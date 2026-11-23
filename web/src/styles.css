@@ -813,13 +813,175 @@ code {
   margin-top: 4px;
 }
 
-/* Whether the peer port is open, in the status bar. */
+/* Whether the peer port is open, in the status bar and its tooltip. */
 .reach-ok {
   color: var(--ok);
 }
 
 .reach-warn {
   color: var(--warn);
+}
+
+.reach-muted {
+  color: var(--muted);
+}
+
+.tip-bubble.reach-tip {
+  max-width: min(480px, calc(100vw - 16px));
+  padding: 10px 12px;
+}
+
+.reach-tip-body {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.reach-grid {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+}
+
+.reach-head,
+.reach-section,
+.reach-row {
+  display: contents;
+}
+
+.reach-th {
+  padding: 0 12px 5px 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.reach-th:last-child {
+  padding-right: 0;
+}
+
+.reach-th-num {
+  text-align: right;
+}
+
+.reach-family {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 4px 6px;
+  margin: 8px -6px 2px;
+  border-radius: 5px;
+  background: var(--surface-2);
+}
+
+.reach-head + .reach-section > .reach-family {
+  margin-top: 6px;
+}
+
+.reach-section:first-child > .reach-family {
+  margin-top: 0;
+}
+
+.reach-family-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.reach-family-ip {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.reach-nat-warn {
+  grid-column: 1 / -1;
+  margin: 2px 0 4px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--text);
+}
+
+.reach-proto,
+.reach-port,
+.reach-status,
+.reach-detail {
+  padding: 4px 12px 4px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
+}
+
+.reach-family + .reach-row > span,
+.reach-nat-warn + .reach-row > span {
+  border-top: none;
+}
+
+.reach-proto {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.reach-port {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.reach-status {
+  white-space: nowrap;
+}
+
+.reach-status.reach-ok,
+.reach-status.reach-warn {
+  font-weight: 500;
+}
+
+.reach-detail {
+  padding-right: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.reach-note {
+  display: block;
+}
+
+.reach-forward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+}
+
+.reach-forward-label {
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.reach-forward-value {
+  overflow-wrap: anywhere;
+}
+
+.reach-footnote {
+  display: block;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
 }
 
 .statusbar-check > button {

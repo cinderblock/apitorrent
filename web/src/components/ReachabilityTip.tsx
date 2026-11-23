@@ -1,0 +1,91 @@
+import type { PortForwardStatus } from "../api/generated/PortForwardStatus";
+import type { Reachability } from "../api/generated/Reachability";
+import { portForwardDetail, reachSections } from "./reachability";
+
+/**
+ * Tabular breakdown inside the status bar's peer-port ⓘ tooltip. Uses phrasing elements
+ * (`<span>`) with ARIA table roles because `Tip` itself renders inside inline spans.
+ */
+export function ReachabilityTip({
+  reachability,
+  portForward,
+  now = Date.now(),
+}: {
+  reachability: Reachability;
+  portForward: PortForwardStatus | null;
+  now?: number;
+}) {
+  const sections = reachSections(reachability, now);
+  const hasRows = sections.some((s) => s.rows.length > 0);
+  const forward = portForward ? portForwardDetail(portForward) : null;
+
+  return (
+    <span className="reach-tip-body">
+      {sections.length > 0 && (
+        <span className="reach-grid" role={hasRows ? "table" : undefined} aria-label={hasRows ? "Peer port reachability" : undefined}>
+          {hasRows && (
+            <span className="reach-head" role="row">
+              <span className="reach-th" role="columnheader">
+                Protocol
+              </span>
+              <span className="reach-th reach-th-num" role="columnheader">
+                Port
+              </span>
+              <span className="reach-th" role="columnheader">
+                Status
+              </span>
+              <span className="reach-th" role="columnheader">
+                Detail
+              </span>
+            </span>
+          )}
+          {sections.map((section) => (
+            <span key={section.label} className="reach-section" role={hasRows ? "rowgroup" : undefined}>
+              <span className="reach-family">
+                <span className="reach-family-name">{section.label}</span>
+                <span className={section.address ? "reach-family-ip" : "muted"}>
+                  {section.address ?? "public address unknown"}
+                </span>
+              </span>
+              {section.doubleNatWarning && <span className="reach-nat-warn">{section.doubleNatWarning}</span>}
+              {section.rows.map((row) => (
+                <span key={row.protocol} className="reach-row" role="row">
+                  <span className="reach-proto" role="cell">
+                    {row.protocol}
+                  </span>
+                  <span className={row.port === null ? "reach-port muted" : "reach-port"} role="cell">
+                    {row.port ?? "—"}
+                  </span>
+                  <span className={`reach-status reach-${row.tone}`} role="cell">
+                    {row.status}
+                  </span>
+                  <span className="reach-detail" role="cell">
+                    {row.notes.map((note) => (
+                      <span key={note} className="reach-note">
+                        {note}
+                      </span>
+                    ))}
+                  </span>
+                </span>
+              ))}
+            </span>
+          ))}
+        </span>
+      )}
+      {forward && (
+        <span className="reach-forward">
+          <span className="reach-forward-label">Router forward</span>
+          <span className="reach-forward-value">
+            <span className={`reach-${forward.tone}`}>{forward.status}</span>
+            {forward.note && <span className="muted"> — {forward.note}</span>}
+          </span>
+        </span>
+      )}
+      <span className="reach-footnote">
+        An incoming connection proves a port open. Until one comes, apitorrent can&apos;t tell a closed port from a quiet
+        swarm, unless you check the port: the service you pick connects back to this port at the daemon&apos;s public
+        address.
+      </span>
+    </span>
+  );
+}

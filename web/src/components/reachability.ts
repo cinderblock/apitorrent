@@ -1,10 +1,33 @@
 import type { FamilyReachability } from "../api/generated/FamilyReachability";
 import type { PortCheckResponse } from "../api/generated/PortCheckResponse";
 import type { PortCheckService } from "../api/generated/PortCheckService";
+import type { PortForwardStatus } from "../api/generated/PortForwardStatus";
 import type { PortReachability } from "../api/generated/PortReachability";
 import type { Reachability } from "../api/generated/Reachability";
 
 export type ReachTone = "ok" | "warn" | "muted";
+export type ReachProtocol = "TCP" | "uTP" | "DHT";
+
+export interface ReachPortRow {
+  protocol: ReachProtocol;
+  port: number | null;
+  status: string;
+  tone: ReachTone;
+  notes: string[];
+}
+
+export interface ReachFamilySection {
+  label: "IPv4" | "IPv6";
+  address: string | null;
+  doubleNatWarning: string | null;
+  rows: ReachPortRow[];
+}
+
+export interface PortForwardView {
+  status: string;
+  tone: ReachTone;
+  note: string | null;
+}
 
 /** The public services that connect back to the peer port, by the host the user knows. */
 export const PORT_CHECKERS: { service: PortCheckService; host: string }[] = [
@@ -57,53 +80,87 @@ export function ago(ms: number, now: number): string {
   return `${Math.floor(hours / 24)} days ago`;
 }
 
-function portLine(name: string, p: PortReachability, now: number): string {
-  const head = `${name} ${p.port}: `;
-  const check = p.check && `${checkerHost(p.check.service)} ${p.check.open ? "got through" : "couldn't connect"} ${ago(p.check.at, now)}`;
+const PROTOCOLS: readonly { protocol: ReachProtocol; key: "tcp" | "utp" | "dht" }[] = [
+  { protocol: "TCP", key: "tcp" },
+  { protocol: "uTP", key: "utp" },
+  { protocol: "DHT", key: "dht" },
+];
+
+function portRow(protocol: ReachProtocol, p: PortReachability | null, now: number): ReachPortRow {
+  if (!p) {
+    return { protocol, port: null, status: "not listening", tone: "muted", notes: [] };
+  }
+  const checkNote =
+    p.check && `${checkerHost(p.check.service)} ${p.check.open ? "got through" : "couldn't connect"} (${ago(p.check.at, now)})`;
   switch (p.state) {
     case "open": {
-      const why = [
-        p.lastIncoming === null ? null : `last incoming connection ${ago(p.lastIncoming, now)}`,
-        p.check?.open ? check : null,
-      ].filter((s) => s !== null);
-      return `${head}open${why.length > 0 ? `, ${why.join("; ")}` : ""}`;
+      const notes = [
+        p.lastIncoming === null ? null : `last incoming ${ago(p.lastIncoming, now)}`,
+        p.check?.open ? checkNote : null,
+      ].filter((s): s is string => s !== null);
+      return { protocol, port: p.port, status: "open", tone: "ok", notes };
     }
     case "closed":
-      return `${head}closed: ${check}, and nothing has come in since`;
+      return {
+        protocol,
+        port: p.port,
+        status: "closed",
+        tone: "warn",
+        notes: [checkNote, "no incoming since"].filter((s): s is string => s !== null),
+      };
     case "probablyClosed":
-      return `${head}probably closed: nothing came in on its own for half an hour after peers learned our address`;
+      return {
+        protocol,
+        port: p.port,
+        status: "probably closed",
+        tone: "warn",
+        notes: ["no incoming for 30+ min after announce"],
+      };
     case "waiting":
-      return p.waitingSince === null
-        ? `${head}no incoming connection yet; waiting for a tracker or the DHT to announce us`
-        : `${head}no incoming connection yet`;
+      return {
+        protocol,
+        port: p.port,
+        status: "waiting",
+        tone: "muted",
+        notes: [p.waitingSince === null ? "waiting for tracker or DHT announce" : "no incoming yet"],
+      };
   }
+}
+
+function doubleNatMessage(f: FamilyReachability): string | null {
+  if (!f.doubleNat || !f.fromRouter) return null;
+  return f.externalIp
+    ? `Router reports ${f.fromRouter}, not ${f.externalIp}: another NAT (often the internet provider's) sits in front, so a router port forward can't open the port.`
+    : `Router reports ${f.fromRouter}, which isn't a public address: another NAT (often the internet provider's) sits in front, so a router port forward can't open the port.`;
+}
+
+function hasFamilyInfo(f: FamilyReachability): boolean {
+  return f.externalIp !== null || (f.doubleNat && f.fromRouter !== null) || f.tcp !== null || f.utp !== null || f.dht !== null;
 }
 
 /**
- * The lines behind the summary, for one family: our public address, a warning when a NAT
- * sits in front of the router, and each port.
+ * Structured sections for the peer-port tooltip, IPv4 first. Any protocol active on either
+ * family gets a row in each active family, so a family that isn't listening on TCP/uTP shows
+ * that explicitly instead of silently omitting the row.
  */
-export function familyLines(label: "IPv4" | "IPv6", f: FamilyReachability, now: number): string[] {
-  const lines: string[] = [];
-  if (f.externalIp) lines.push(`Public ${label} address: ${f.externalIp}`);
-  if (f.doubleNat && f.fromRouter) {
-    lines.push(
-      f.externalIp
-        ? `The router's public address is ${f.fromRouter}, not ${f.externalIp}: another NAT (often the internet provider's) is in front of it, so a port forward on the router can't open the port.`
-        : `The router's public address, ${f.fromRouter}, isn't a public one: another NAT (often the internet provider's) is in front of it, so a port forward on the router can't open the port.`,
-    );
-  }
-  for (const [name, p] of [
-    ["TCP", f.tcp],
-    ["uTP", f.utp],
-    ["DHT", f.dht],
-  ] as const) {
-    if (p) lines.push(`${label} ${portLine(name, p, now)}`);
-  }
-  return lines;
+export function reachSections(r: Reachability, now: number): ReachFamilySection[] {
+  const activeProtocols = PROTOCOLS.filter(({ key }) => r.ipv4[key] !== null || r.ipv6[key] !== null);
+  const families: readonly ["IPv4" | "IPv6", FamilyReachability][] = [
+    ["IPv4", r.ipv4],
+    ["IPv6", r.ipv6],
+  ];
+  return families
+    .filter(([, f]) => hasFamilyInfo(f))
+    .map(([label, f]) => ({
+      label,
+      address: f.externalIp,
+      doubleNatWarning: doubleNatMessage(f),
+      rows: activeProtocols.map(({ protocol, key }) => portRow(protocol, f[key], now)),
+    }));
 }
 
-/** Every line, IPv4 first. */
-export function reachLines(r: Reachability, now: number): string[] {
-  return [...familyLines("IPv4", r.ipv4, now), ...familyLines("IPv6", r.ipv6, now)];
+export function portForwardDetail(pf: PortForwardStatus): PortForwardView {
+  if (pf.method === "upnp") return { status: "UPnP", tone: "ok", note: null };
+  if (pf.method === "natPmp") return { status: "NAT-PMP", tone: "ok", note: null };
+  return { status: "not forwarded", tone: "muted", note: pf.error };
 }
