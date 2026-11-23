@@ -12,7 +12,7 @@ const MARGIN = 8;
  * focus, and on a tap or click, which pins it open until a tap elsewhere or Escape. The
  * bubble is positioned against the window, so it isn't clipped by a dialog or a scroller.
  */
-export function Tip({ label, children }: { label: string; children: ReactNode }) {
+export function Tip({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const bubble = useRef<HTMLSpanElement>(null);
@@ -40,13 +40,23 @@ export function Tip({ label, children }: { label: string; children: ReactNode })
       setPlace(null);
       return;
     }
-    const b = button.current?.getBoundingClientRect();
-    const t = bubble.current?.getBoundingClientRect();
-    if (!b || !t) return;
-    const left = Math.min(Math.max(MARGIN, b.left + b.width / 2 - t.width / 2), window.innerWidth - t.width - MARGIN);
-    const below = b.bottom + GAP;
-    const top = below + t.height + MARGIN > window.innerHeight && b.top - GAP - t.height >= MARGIN ? b.top - GAP - t.height : below;
-    setPlace({ left: Math.max(MARGIN, left), top });
+    const update = () => {
+      const b = button.current?.getBoundingClientRect();
+      const t = bubble.current?.getBoundingClientRect();
+      if (!b || !t) return;
+      const left = Math.min(Math.max(MARGIN, b.left + b.width / 2 - t.width / 2), window.innerWidth - t.width - MARGIN);
+      const below = b.bottom + GAP;
+      const top =
+        below + t.height + MARGIN > window.innerHeight && b.top - GAP - t.height >= MARGIN
+          ? b.top - GAP - t.height
+          : Math.min(below, Math.max(MARGIN, window.innerHeight - t.height - MARGIN));
+      setPlace({ left: Math.max(MARGIN, left), top });
+    };
+    update();
+    if (typeof ResizeObserver === "undefined" || !bubble.current) return;
+    const ro = new ResizeObserver(update);
+    ro.observe(bubble.current);
+    return () => ro.disconnect();
   }, [open]);
 
   // A pinned tip closes on a tap elsewhere, or on Escape (which then goes no further, so a
@@ -110,7 +120,7 @@ export function Tip({ label, children }: { label: string; children: ReactNode })
           ref={bubble}
           id={id}
           role="tooltip"
-          className="tip-bubble"
+          className={className ? `tip-bubble ${className}` : "tip-bubble"}
           style={place ? { left: place.left, top: place.top } : { visibility: "hidden" }}
           onPointerEnter={(e) => e.pointerType === "mouse" && hoverSoon(true)}
           onPointerLeave={(e) => e.pointerType === "mouse" && hoverSoon(false)}

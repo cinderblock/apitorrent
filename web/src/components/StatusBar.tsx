@@ -4,7 +4,8 @@ import { api } from "../api/client";
 import type { PortCheckService } from "../api/generated/PortCheckService";
 import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
-import { checkSummary, checkerHost, PORT_CHECKERS, reachLines, reachSummary } from "./reachability";
+import { checkSummary, checkerHost, PORT_CHECKERS, reachSections, reachSummary } from "./reachability";
+import { ReachabilityTip } from "./ReachabilityTip";
 import { Tip } from "./Tip";
 import { MenuButton } from "./ToolbarMore";
 
@@ -53,7 +54,7 @@ export function StatusBar({ rates }: { rates?: ReactNode }) {
   const ratesHere = rates && <span className="statusbar-rates">{rates}</span>;
   if (!stats) return <footer className="statusbar">{ratesHere}</footer>;
   const reach = reachSummary(stats.reachability);
-  const reachDetail = reachLines(stats.reachability, Date.now());
+  const hasReachDetail = reachSections(stats.reachability, Date.now()).length > 0 || stats.portForward !== null;
   return (
     <footer className="statusbar">
       {ratesHere}
@@ -71,18 +72,9 @@ export function StatusBar({ rates }: { rates?: ReactNode }) {
           (stats.portForward.method
             ? `, forwarded by ${stats.portForward.method === "upnp" ? "UPnP" : "NAT-PMP"}`
             : ", not forwarded")}
-        {reachDetail.length > 0 && (
-          <Tip label="About the peer port">
-            {reachDetail.map((line) => (
-              <span key={line} className="tip-line">
-                {line}
-              </span>
-            ))}
-            <span className="tip-line">
-              An incoming connection proves a port open. Until one comes, apitorrent can't tell
-              a closed port from a quiet swarm, unless you check the port: the service you pick
-              connects back to this port at the daemon's public address.
-            </span>
+        {hasReachDetail && (
+          <Tip label="About the peer port" className="reach-tip">
+            <ReachabilityTip reachability={stats.reachability} portForward={stats.portForward} />
           </Tip>
         )}
       </span>
