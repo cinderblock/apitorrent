@@ -373,6 +373,9 @@ These need a browser and a real Deluge, which the automated tests don't cover:
    identity rule (Settings → Client identity) to apitorrent, watch the Trackers tab on
    one torrent for an accept or a "client not allowed" error, then put the Deluge rule
    back (same list). Then d.
+   2026-11-24: the user says the tracker has an allowed-client list. apitorrent is new
+   and can't be on it, so keep the Deluge identity the import already set; no live test.
+   Current step: d.
 
 ## Things not to do
 
