@@ -81,6 +81,15 @@ Later, not now: our own check-back service (#4) as a third backend.
   (see `plans/file-order-and-move.md`). The note above that pokol ran `56a4105` was wrong.
 - [x] Local desktop app rebuilt at master `80c92ec` and restarted 2026-11-22 10:14 PM PST
   (06:14Z Nov 23; PID 15748; old exe `.bak-20261122-2214`)
+- [x] Tabular peer-port tooltip (`e50dfd1`): IPv4/IPv6 sections with public IPs, aligned
+  Protocol/Port/Status/Detail grid, explicit `not listening` rows, router-forward status,
+  and auto-repositioning pinned `Tip`. Local desktop app rebuilt at `e50dfd1`
+  (2026-11-22 11:33 PM PST; old exe `.bak-20261122-2333`).
+- [x] Cleaned up `reachability` worktree and merged `reachability` / `port-check` branches;
+  pushed `master` (`6017a9e`); deployed `6017a9e` to pokol 2026-11-29 11:35 PM PST
+  (07:35Z Nov 30; `rust:1-bookworm`, `embedded-ui,first-party-plugins`, sha256 `e3ee5e26…`,
+  backups in `/var/lib/apitorrent/backup-2026-11-29-6017a9e/`, 672 restored, site 200 serving
+  `reach-tip`).
 - [ ] Seen in a browser: the status bar's peer port should read "open" once a peer
   connects in, and the check button should answer
 
