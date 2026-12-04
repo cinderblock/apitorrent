@@ -336,9 +336,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
           {auth.authDisabled && (
             <span className="badge badge-warn">No sign-in (development mode)</span>
           )}
-          {isDesktop() ? (
-            <DesktopMenu />
-          ) : (
+          {isDesktop() && <DesktopMenu />}
+          {(!isDesktop() || !auth.authDisabled) && (
             <button type="button" className="account-button" onClick={() => navigate("/account")}>
               {auth.user?.displayName ?? "Account"}
             </button>

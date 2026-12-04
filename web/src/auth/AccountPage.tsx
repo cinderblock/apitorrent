@@ -124,9 +124,11 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
   return (
     <div className="account">
       <AccountHeader>
-        <button type="button" onClick={() => void signOut()}>
-          Sign out
-        </button>
+        {!inApp && (
+          <button type="button" onClick={() => void signOut()}>
+            Sign out
+          </button>
+        )}
       </AccountHeader>
       <InsecureBanner status={status} />
       <section className="account-section">
