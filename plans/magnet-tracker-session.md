@@ -76,8 +76,13 @@ Rebased onto the hybrid fix (`0bbcf0e`, lanes now have `reports` and the announc
        metadata.
 7. [x] Repo checks on sentinel (again after the rebase): fmt, `cargo clippy --all-targets --locked -D warnings`,
        `cargo test --locked` all pass. ISSUES.md entry removed in the fix commit.
-8. [ ] (current) Merge to master + push (if the repo allows), rebuild/restart desktop app, tell the
-       parent thread.
+8. [x] On the user's yes, pushed `a37f80c` to master (2026-12-06 10:34 PM PST). CI green
+       after re-running the Windows job: `apitorrent-plugins` host tests
+       `schedules_events_and_roles` and `one_plugin_cannot_see_another_plugins_kv` timed out
+       ("probe of bob failed: Timeout") on the first run, unrelated to this change, and
+       passed on the re-run. Desktop app rebuilt at `a37f80c` and started (it wasn't
+       running); old exe kept as `apitorrent-desktop.exe.bak-20261206-2310`. Parent thread
+       told.
 
 ## Findings / gotchas
 
