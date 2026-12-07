@@ -66,8 +66,9 @@ Repo first public 2026-11-10; first release 2026-11-12.
      `t3/magnet-one-tracker-session`.
    - [ ] Hybrid double-reporting: T3 thread `mcp:launch:12ee496f…`, branch
      `t3/hybrid-announce-stats`.
-   - [ ] Client identity, plugin or remove (design only, the user picks): T3 thread
-     `mcp:launch:1952e37b…`, branch `t3/identity-plugin-design`.
+   - [ ] Client identity: the user chose to remove it entirely (no plugin, no hidden
+     flag); design in `plans/identity-plugin.md` (`80bd68f`, branch
+     `t3/identity-plugin-design`, not pushed). Implementing it needs the user's go-ahead.
    - [ ] Plans cleanup before pushing more (open question 5).
 5. [ ] Post, one venue at a time, each on the user's yes; answer comments only on a yes.
 6. [ ] Tracker: once there's public traction, the user applies to their tracker.
@@ -83,8 +84,8 @@ Repo first public 2026-11-10; first release 2026-11-12.
 
 ## Open questions
 
-1. ~~Client identity in launch posts~~: left out (the user, 2026-12-06). Plugin or
-   removal is being designed in its own thread.
+1. ~~Client identity in launch posts~~: left out, and the feature is to be removed (the
+   user, 2026-12-06).
 2. ~~Fix the two tracker-facing issues first~~: yes, threads started.
 3. README status line: keep "Don't point it at anything you care about yet" (Neon:
    softening it hides the risk). Its plugin list is stale; fixed.
