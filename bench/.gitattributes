@@ -1,0 +1,4 @@
+# Everything that goes into a Linux container keeps LF endings.
+images/** text eol=lf
+tools/** text eol=lf
+bench.sh text eol=lf

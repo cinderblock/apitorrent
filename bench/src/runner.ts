@@ -1,0 +1,804 @@
+// One run of one cell: tracker, router, reference peers and the client under test are set
+// up from scratch, measured from outside, checked, and torn down. Anything unexpected
+// throws; the suite records the failure with the containers' logs and moves on.
+
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { client } from './clients';
+import type { ClientApi, ClientConfig, ClientDef, ClientId, StartSpec, TorrentStatus } from './clients/types';
+import {
+  type CgroupStat,
+  cpuState,
+  hostLoad,
+  procIo,
+  readCgroup,
+  readCgroupFinal,
+  type Sample,
+  Sampler,
+} from './collect';
+import { type Host, MGMT_NETWORK } from './config';
+import {
+  type Container,
+  containerLogs,
+  exec,
+  removeAllLabelled,
+  removeContainer,
+  restartStopped,
+  startContainer,
+  stopContainer,
+} from './docker';
+import { type Fixture, loadFixture, verifyDownload } from './fixtures';
+import { type Cell, cutLink, type Peer, rttMs } from './matrix';
+import { bt0Counters, DataPlane, type FirewallSpec, type NodeLink, TRACKER_IP } from './net';
+import { GiB, isoNow, log, mono, run, sha256Hex, sleep, stableJson, waitFor } from './util';
+
+/** A run is tainted (and retried) past these. */
+export const TAINT = {
+  /** Mean CPU on the client's cores from anything outside its cgroup, % of those cores. */
+  outsidePct: 10,
+  /** Mean CPU on the client's idle SMT siblings, %. */
+  siblingsPct: 10,
+  /** Busiest reference-peer thread, % of a core (the plan's 75%). */
+  refThreadPct: 75,
+};
+
+const CUT_MGMT = '10.78.0.10';
+const CUT_IP = '10.77.1.10';
+const refMgmt = (i: number) => `10.78.0.${20 + i}`;
+const refIp = (i: number) => `10.77.2.${10 + i}`;
+
+/** Reference peers: equalized limits, default transport and encryption (they follow the client). */
+const REF_CFG: ClientConfig = { tier: 'reference', transport: 'default', encryption: 'default' };
+
+export interface Ctx {
+  host: Host;
+  /** image tag -> image ID, fixed for the suite. */
+  images: Record<string, string>;
+}
+
+export interface RunRecord {
+  cellId: string;
+  cell: Cell;
+  round: number;
+  attempt: number;
+  status: 'ok' | 'failed';
+  error?: string;
+  /** Why the run was tainted (empty: clean). */
+  tainted: string[];
+  startedAt: string;
+  finishedAt?: string;
+  image: string;
+  versions?: Record<string, string>;
+  refs?: Array<{ client: ClientId; image: string; versions: Record<string, string> }>;
+  settings?: unknown;
+  /** Seconds. t0 is the first add (downloads, seeding) or the recheck call. */
+  timings: Record<string, number>;
+  bytes: Record<string, number>;
+  router?: Record<string, { packets: number; bytes: number }>;
+  cgroup?: { start: CgroupStat; end: CgroupStat; final: Record<string, unknown> };
+  procIo?: { start: Record<string, number>; end: Record<string, number> };
+  peaks: Record<string, number>;
+  /** Sampler time of t0, so samples (seconds since sampler start) line up with timings. */
+  sampleT0?: number;
+  samples?: Sample[];
+  latencyMs?: number[];
+  latencyBytes?: number;
+  idle?: Record<string, unknown>;
+  hostState: Record<string, unknown>;
+  logs?: Record<string, string>;
+}
+
+// --- helpers -------------------------------------------------------------------------
+
+async function dropCaches(): Promise<void> {
+  await run(['sync']);
+  writeFileSync('/proc/sys/vm/drop_caches', '3');
+}
+
+function emptyDir(path: string): void {
+  rmSync(path, { recursive: true, force: true });
+  mkdirSync(path, { recursive: true });
+}
+
+async function copyTree(from: string, to: string): Promise<void> {
+  mkdirSync(to, { recursive: true });
+  await run(['cp', '-a', `${from}/.`, to]);
+}
+
+/** One copy of a payload in RAM, shared by reference seeders. */
+async function ramPayload(ctx: Ctx, f: Fixture): Promise<string> {
+  const dir = join(ctx.host.ram, f.id);
+  const marker = join(ctx.host.ram, `${f.id}.complete`);
+  if (existsSync(marker)) return dir;
+  log(`staging ${f.id} in RAM for reference seeders`);
+  emptyDir(dir);
+  await copyTree(f.payloadDir, dir);
+  writeFileSync(marker, isoNow());
+  return dir;
+}
+
+const allDone = (st: TorrentStatus[], n: number) =>
+  st.length === n && st.every(t => t.progress >= 1 && t.state !== 'checking' && t.state !== 'error');
+
+function checkErrors(who: string, st: TorrentStatus[]): void {
+  const bad = st.filter(t => t.state === 'error');
+  if (bad.length) throw new Error(`${who}: torrent error: ${bad.map(t => `${t.name}: ${t.error ?? '?'}`).join('; ')}`);
+}
+
+/**
+ * Waits for every torrent to be complete and seeding (data already in place). A client
+ * that didn't check existing files on add gets one explicit recheck.
+ */
+async function waitSeeding(who: string, api: ClientApi, names: string[], timeoutS: number): Promise<number> {
+  const t0 = mono();
+  let nudged = false;
+  for (;;) {
+    const st = await api.status();
+    checkErrors(who, st);
+    if (allDone(st, names.length)) return mono() - t0;
+    if (!nudged && mono() - t0 > 15) {
+      nudged = true;
+      for (const t of st) {
+        if (t.progress < 1 && t.state !== 'checking' && t.state !== 'queued') await api.recheck(t.name);
+      }
+    }
+    if (mono() - t0 > timeoutS) {
+      throw new Error(`${who}: not seeding after ${timeoutS} s: ${JSON.stringify(st.slice(0, 5))}`);
+    }
+    await sleep(names.length > 1000 ? 2000 : 250);
+  }
+}
+
+async function addAll(api: ClientApi, f: Fixture, savePath: string): Promise<void> {
+  for (const t of f.torrents) await api.add(readFileSync(t.torrentFile), t.name, savePath);
+}
+
+function mean(xs: number[]): number {
+  return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
+}
+
+/** Downloads: the payload's own bytes over the link, for timeouts. */
+function expectedS(cell: Cell, bytes: number): number {
+  const mbit = cell.profile === 'P2' ? 200 : cell.profile === 'P3' ? 4000 : 1000;
+  return (bytes * 8) / (mbit * 1e6);
+}
+
+// --- nodes -----------------------------------------------------------------------------
+
+interface Template {
+  stateDir: string;
+  spec: StartSpec;
+  meta: Record<string, unknown>;
+}
+
+/**
+ * A client's state after its first start (credentials, settings in its own state), made
+ * once per client, config, address and image, and copied for each run.
+ */
+async function template(ctx: Ctx, id: ClientId, cfg: ClientConfig, mgmtIp: string): Promise<Template> {
+  const def = client(id);
+  const image = ctx.images[def.image];
+  if (!image) throw new Error(`image ${def.image} isn't built`);
+  const key = `${id}-${sha256Hex(stableJson({ cfg, mgmtIp, image })).slice(0, 16)}`;
+  const dir = join(ctx.host.work, 'templates', key);
+  const stateDir = join(dir, 'state');
+  const metaFile = join(dir, 'template.json');
+  if (existsSync(metaFile)) {
+    const t = JSON.parse(readFileSync(metaFile, 'utf8')) as Omit<Template, 'stateDir'>;
+    return { stateDir, ...t };
+  }
+  log(`template ${key}: first start of ${def.name}`);
+  emptyDir(stateDir);
+  const spec = await def.prepare(stateDir, cfg, mgmtIp);
+  const name = 'bench-template';
+  await removeContainer(name);
+  const c = await startContainer({
+    name,
+    image: def.image,
+    cpus: ctx.host.cpus.aux,
+    network: MGMT_NETWORK,
+    ip: mgmtIp,
+    binds: { [stateDir]: '/state' },
+    tmpfs: { '/data': '1g' },
+    env: spec.env,
+    cmd: spec.cmd,
+    stopSignal: spec.stopSignal,
+  });
+  try {
+    DataPlane.markReady(c);
+    const meta = await def.init(mgmtIp, stateDir, cfg);
+    await stopContainer(name);
+    writeFileSync(metaFile, JSON.stringify({ spec, meta }, null, 2));
+    return { stateDir, spec, meta };
+  } catch (e) {
+    throw new Error(`template for ${def.name}: ${String(e)}\n--- logs ---\n${await containerLogs(name)}`);
+  } finally {
+    await removeContainer(name);
+  }
+}
+
+type DataMount = { bind: string } | { tmpfs: string };
+
+interface Node {
+  name: string;
+  def: ClientDef;
+  cfg: ClientConfig;
+  mgmtIp: string;
+  ip: string;
+  link: NodeLink;
+  stateDir: string;
+  tpl: Template;
+  container: Container;
+  api?: ClientApi;
+  /** /data inside the container is this host path (ext4) or a tmpfs. */
+  dataHost?: string;
+}
+
+interface NodeOpts {
+  name: string;
+  id: ClientId;
+  cfg: ClientConfig;
+  mgmtIp: string;
+  ip: string;
+  link: NodeLink;
+  cpus: number[];
+  data: DataMount;
+  memory?: string;
+}
+
+async function createNode(ctx: Ctx, runDir: string, o: NodeOpts): Promise<Node> {
+  const def = client(o.id);
+  const tpl = await template(ctx, o.id, o.cfg, o.mgmtIp);
+  const stateDir = join(runDir, o.name, 'state');
+  await copyTree(tpl.stateDir, stateDir);
+  const binds: Record<string, string> = { [stateDir]: '/state', [ctx.host.fixtures]: '/fixtures:ro' };
+  const tmpfs: Record<string, string> = {};
+  if ('bind' in o.data) binds[o.data.bind] = '/data';
+  else tmpfs['/data'] = o.data.tmpfs;
+  const container = await startContainer({
+    name: o.name,
+    image: def.image,
+    cpus: o.cpus,
+    network: MGMT_NETWORK,
+    ip: o.mgmtIp,
+    binds,
+    tmpfs,
+    env: tpl.spec.env,
+    cmd: tpl.spec.cmd,
+    stopSignal: tpl.spec.stopSignal,
+    memory: o.memory,
+  });
+  return {
+    name: o.name,
+    def,
+    cfg: o.cfg,
+    mgmtIp: o.mgmtIp,
+    ip: o.ip,
+    link: o.link,
+    stateDir,
+    tpl,
+    container,
+    dataHost: 'bind' in o.data ? o.data.bind : undefined,
+  };
+}
+
+/** Lets the client start and waits for its API; returns seconds from start to API-ready. */
+async function readyNode(n: Node): Promise<number> {
+  const t0 = mono();
+  DataPlane.markReady(n.container);
+  n.api = await n.def.connect(n.mgmtIp, n.stateDir, n.tpl.meta);
+  return mono() - t0;
+}
+
+const apiOf = (n: Node) => {
+  if (!n.api) throw new Error(`${n.name} isn't connected`);
+  return n.api;
+};
+
+// --- the run -------------------------------------------------------------------------
+
+class Run {
+  readonly runDir: string;
+  readonly cutData: string;
+  plane?: DataPlane;
+  readonly nodes: Node[] = [];
+  readonly rec: RunRecord;
+  fixture?: Fixture;
+
+  constructor(
+    readonly ctx: Ctx,
+    readonly cell: Cell,
+    round: number,
+    attempt: number,
+  ) {
+    this.runDir = join(ctx.host.work, 'run');
+    this.cutData = join(this.runDir, 'cut-data');
+    this.rec = {
+      cellId: cell.id,
+      cell,
+      round,
+      attempt,
+      status: 'failed',
+      tainted: [],
+      startedAt: isoNow(),
+      image: ctx.images[client(cell.client).image] ?? '',
+      timings: {},
+      bytes: {},
+      peaks: {},
+      hostState: {},
+    };
+  }
+
+  get cutCpus(): number[] {
+    return this.cell.cores === 1 ? this.ctx.host.cpus.cutOne : this.ctx.host.cpus.cut;
+  }
+
+  private peerLink(p: Peer): NodeLink {
+    return { up: { rateMbit: p.upMbit, oneWayMs: p.oneWayMs }, down: { oneWayMs: p.oneWayMs } };
+  }
+
+  private get offloads(): boolean {
+    return cutLink(this.cell.profile).offloads;
+  }
+
+  private maxRtt(): number {
+    const peers = this.cell.peers.length ? this.cell.peers : [{ client: 'qbittorrent' as const, oneWayMs: 0 }];
+    return Math.max(...peers.map(p => rttMs(this.cell.profile, p)));
+  }
+
+  /** Router, firewall and tracker. */
+  async network(fw: FirewallSpec): Promise<void> {
+    const aux = this.ctx.host.cpus.aux;
+    this.plane = await DataPlane.create('bench-router', 'apitorrent-bench/base', aux);
+    await this.plane.firewall(fw);
+    const tracker = await startContainer({
+      name: 'bench-tracker',
+      image: 'apitorrent-bench/tracker',
+      cpus: aux,
+      network: 'none',
+    });
+    await this.plane.attach(tracker, TRACKER_IP, { up: { oneWayMs: 0 }, down: { oneWayMs: 0 } }, this.offloads, this.maxRtt());
+    DataPlane.markReady(tracker);
+  }
+
+  async attach(n: Node): Promise<void> {
+    await must(this.plane).attach(n.container, n.ip, n.link, this.offloads, this.maxRtt());
+  }
+
+  async ref(i: number, p: Peer, data: DataMount): Promise<Node> {
+    const n = await createNode(this.ctx, this.runDir, {
+      name: `bench-ref${i}`,
+      id: p.client,
+      cfg: REF_CFG,
+      mgmtIp: refMgmt(i),
+      ip: refIp(i),
+      link: this.peerLink(p),
+      cpus: this.ctx.host.cpus.aux,
+      data,
+    });
+    this.nodes.push(n);
+    await this.attach(n);
+    await readyNode(n);
+    return n;
+  }
+
+  async cut(): Promise<Node> {
+    const c = this.cell;
+    const link = cutLink(c.profile);
+    const data: DataMount =
+      c.storage === 'ext4'
+        ? { bind: this.cutData }
+        : { tmpfs: `${Math.ceil(((this.fixture?.totalBytes ?? 0) + 2 * GiB) / GiB)}g` };
+    const n = await createNode(this.ctx, this.runDir, {
+      name: 'bench-cut',
+      id: c.client,
+      cfg: c.cfg,
+      mgmtIp: CUT_MGMT,
+      ip: CUT_IP,
+      link: { up: link.up, down: link.down },
+      cpus: this.cutCpus,
+      data,
+      memory: c.memory,
+    });
+    this.nodes.push(n);
+    return n;
+  }
+
+  /** Puts the fixture's payload into the client's /data (seeding, recheck, loaded). */
+  async placePayload(n: Node): Promise<void> {
+    const f = must(this.fixture);
+    if (n.dataHost) await copyTree(f.payloadDir, n.dataHost);
+    else await exec(n.name, ['cp', '-a', `/fixtures/${f.id}/payload/.`, '/data/']);
+  }
+
+  async versions(n: Node): Promise<Record<string, string>> {
+    return apiOf(n).version();
+  }
+
+  async teardown(failed: boolean): Promise<void> {
+    if (failed) {
+      const logs: Record<string, string> = {};
+      for (const n of this.nodes) logs[n.name] = await containerLogs(n.name);
+      logs['bench-tracker'] = await containerLogs('bench-tracker');
+      this.rec.logs = logs;
+    }
+    for (const n of this.nodes) n.api?.close();
+    // Graceful stops, so clients that write state on exit don't leave half files behind.
+    await Promise.all(this.nodes.map(n => stopContainer(n.name, 30).catch(() => undefined)));
+    await removeAllLabelled();
+    rmSync(this.runDir, { recursive: true, force: true });
+  }
+
+  taint(samples: Sample[], fromT: number, toT: number): void {
+    const s = samples.filter(x => x.cg && x.t >= fromT && x.t <= toT);
+    const outside = mean(s.map(x => x.outsideCutPct ?? 0));
+    const siblings = mean(s.map(x => x.siblingsPct ?? 0));
+    const refMax = Math.max(0, ...s.map(x => x.refMaxThreadPct ?? 0));
+    this.rec.peaks.refThreadPct = refMax;
+    this.rec.peaks.outsideCutMeanPct = outside;
+    this.rec.peaks.siblingsMeanPct = siblings;
+    if (outside > TAINT.outsidePct) this.rec.tainted.push(`outside load on the client's cores: ${outside.toFixed(1)}%`);
+    if (siblings > TAINT.siblingsPct) this.rec.tainted.push(`load on the idle SMT siblings: ${siblings.toFixed(1)}%`);
+    if (refMax > TAINT.refThreadPct) this.rec.tainted.push(`a reference peer thread reached ${refMax.toFixed(0)}% of a core`);
+  }
+
+  /** Router counters must show the cell's transport carried the payload, and nothing else. */
+  checkTransport(counters: Record<string, { packets: number; bytes: number }>, payload: number): void {
+    const tcp = counters.peer_tcp?.bytes ?? 0;
+    const udp = counters.peer_udp?.bytes ?? 0;
+    const t = this.cell.cfg.transport;
+    const carried = t === 'tcp' ? tcp : t === 'utp' ? udp : tcp + udp;
+    if (carried < payload) {
+      throw new Error(`router saw ${carried} peer bytes over ${t}, less than the ${payload}-byte payload`);
+    }
+  }
+}
+
+function must<T>(v: T | undefined): T {
+  if (v === undefined) throw new Error('internal: used before set');
+  return v;
+}
+
+function firewallFor(cell: Cell, leechers: string[] = []): FirewallSpec {
+  const t = cell.cfg.transport;
+  return {
+    transport: t === 'tcp' ? 'tcp-only' : t === 'utp' ? 'utp-only' : 'any',
+    isolated: leechers.length > 1 ? leechers : undefined,
+  };
+}
+
+/** /proc/<pid>/net/snmp UDP receive-buffer errors inside the client's netns. */
+function udpRcvbufErrors(pid: number): number {
+  const lines = readFileSync(`/proc/${pid}/net/snmp`, 'utf8').split('\n').filter(l => l.startsWith('Udp:'));
+  if (lines.length < 2) return 0;
+  const keys = lines[0]!.split(/\s+/);
+  const vals = lines[1]!.split(/\s+/);
+  return Number(vals[keys.indexOf('RcvbufErrors')] ?? 0);
+}
+
+async function verifyInContainer(name: string, f: Fixture): Promise<void> {
+  for (const t of f.torrents) {
+    const paths = Object.keys(t.files);
+    const out = await exec(name, ['sh', '-c', 'cd /data && xargs -0 sha256sum'], paths.join('\0'));
+    const got = new Map(
+      out
+        .trim()
+        .split('\n')
+        .map(l => {
+          const i = l.indexOf(' ');
+          return [l.slice(i + 2), l.slice(0, i)] as const;
+        }),
+    );
+    for (const [p, want] of Object.entries(t.files)) {
+      if (got.get(p) !== want) throw new Error(`${p}: sha256 ${got.get(p) ?? 'missing'}, expected ${want}`);
+    }
+  }
+}
+
+// --- kinds ---------------------------------------------------------------------------
+
+async function download(r: Run): Promise<void> {
+  const { cell, rec } = r;
+  const f = must(r.fixture);
+  await r.network(firewallFor(cell));
+  const seed = await ramPayload(r.ctx, f);
+  const refs: Node[] = [];
+  for (const [i, p] of cell.peers.entries()) {
+    const n = await r.ref(i, p, { bind: seed });
+    await addAll(apiOf(n), f, '/data');
+    refs.push(n);
+  }
+  await Promise.all(refs.map(n => waitSeeding(n.name, apiOf(n), f.torrents.map(t => t.name), 600)));
+  rec.refs = await Promise.all(refs.map(async n => ({ client: n.def.id, image: r.ctx.images[n.def.image] ?? '', versions: await r.versions(n) })));
+
+  if (cell.storage === 'ext4') emptyDir(r.cutData);
+  const cut = await r.cut();
+  await r.attach(cut);
+  rec.timings.apiReady = await readyNode(cut);
+  const api = apiOf(cut);
+  rec.versions = await r.versions(cut);
+  rec.settings = await api.effectiveSettings();
+  if (cell.storage === 'ext4') await dropCaches();
+
+  const sampler = new Sampler({ cut: cut.container, refs: refs.map(n => n.container), cutCpus: r.cutCpus, idleCpus: r.ctx.host.cpus.idle });
+  const cg0 = readCgroup(cut.container.cgroup);
+  const io0 = procIo(cut.container);
+  const net0 = bt0Counters(cut.container.pid);
+  sampler.start();
+  await sleep(300);
+  const t0 = mono();
+  rec.sampleT0 = t0 - sampler.t0;
+  await addAll(api, f, '/data');
+  rec.timings.add = mono() - t0;
+
+  const timeout = 120 + 10 * expectedS(cell, f.totalBytes) * (cell.cores === 1 ? 2 : 1);
+  let peers = 0;
+  for (;;) {
+    const st = await api.status();
+    checkErrors(cut.name, st);
+    peers = Math.max(peers, ...st.map(t => t.peers ?? 0));
+    if (allDone(st, f.torrents.length)) break;
+    if (mono() - t0 > timeout) throw new Error(`not complete after ${timeout.toFixed(0)} s: ${JSON.stringify(st.slice(0, 3))}`);
+    await sleep(250);
+  }
+  rec.timings.client = mono() - t0;
+  if (cell.storage === 'ext4') {
+    await run(['sync', '-f', r.cutData]);
+    rec.timings.durable = mono() - t0;
+  }
+  await sleep(500);
+  const samples = sampler.stop();
+  const net1 = bt0Counters(cut.container.pid);
+  rec.cgroup = { start: cg0, end: readCgroup(cut.container.cgroup), final: readCgroupFinal(cut.container.cgroup) };
+  rec.procIo = { start: io0, end: procIo(cut.container) };
+  rec.router = await must(r.plane).counters();
+  rec.bytes = {
+    payload: f.totalBytes,
+    rx: net1.rxBytes - net0.rxBytes,
+    tx: net1.txBytes - net0.txBytes,
+    rxPackets: net1.rxPackets - net0.rxPackets,
+    txPackets: net1.txPackets - net0.txPackets,
+    udpRcvbufErrors: udpRcvbufErrors(cut.container.pid),
+  };
+  rec.peaks.peers = peers;
+  rec.peaks.fds = Math.max(0, ...samples.map(s => s.fds ?? 0));
+  rec.peaks.threads = Math.max(0, ...samples.map(s => s.threads ?? 0));
+  rec.samples = samples;
+  if (rec.bytes.rx! < f.totalBytes) throw new Error(`bt0 received ${rec.bytes.rx} bytes, less than the payload: traffic went around the data plane`);
+  r.checkTransport(rec.router, f.totalBytes);
+  r.taint(samples, rec.sampleT0, rec.sampleT0 + rec.timings.client);
+
+  const tv = mono();
+  if (cut.dataHost) for (const t of f.torrents) await verifyDownload(cut.dataHost, t);
+  else await verifyInContainer(cut.name, f);
+  rec.timings.verifyS = mono() - tv;
+}
+
+async function seed(r: Run): Promise<void> {
+  const { cell, rec } = r;
+  const f = must(r.fixture);
+  const leecherIps = cell.peers.map((_, i) => refIp(i));
+  await r.network(firewallFor(cell, leecherIps));
+  if (cell.storage === 'ext4') emptyDir(r.cutData);
+  const cut = await r.cut();
+  await r.placePayload(cut);
+  await r.attach(cut);
+  rec.timings.apiReady = await readyNode(cut);
+  const api = apiOf(cut);
+  rec.versions = await r.versions(cut);
+  rec.settings = await api.effectiveSettings();
+  await addAll(api, f, '/data');
+  rec.timings.initialCheck = await waitSeeding(cut.name, api, f.torrents.map(t => t.name), 600);
+
+  const sizeOf = Math.ceil((f.totalBytes + GiB) / GiB);
+  const leechers: Node[] = [];
+  for (const [i, p] of cell.peers.entries()) leechers.push(await r.ref(i, p, { tmpfs: `${sizeOf}g` }));
+  rec.refs = await Promise.all(leechers.map(async n => ({ client: n.def.id, image: r.ctx.images[n.def.image] ?? '', versions: await r.versions(n) })));
+  if (cell.storage === 'ext4') await dropCaches();
+
+  const sampler = new Sampler({ cut: cut.container, refs: leechers.map(n => n.container), cutCpus: r.cutCpus, idleCpus: r.ctx.host.cpus.idle });
+  const cg0 = readCgroup(cut.container.cgroup);
+  const io0 = procIo(cut.container);
+  const net0 = bt0Counters(cut.container.pid);
+  sampler.start();
+  await sleep(300);
+  const t0 = mono();
+  rec.sampleT0 = t0 - sampler.t0;
+  await Promise.all(leechers.map(n => addAll(apiOf(n), f, '/data')));
+  const want = f.totalBytes * leechers.length;
+  const timeout = 180 + 10 * expectedS(cell, want);
+  const doneAt = new Map<string, number>();
+  let peers = 0;
+  for (;;) {
+    const cs = await api.status();
+    checkErrors(cut.name, cs);
+    peers = Math.max(peers, ...cs.map(t => t.peers ?? 0));
+    for (const n of leechers) {
+      if (doneAt.has(n.name)) continue;
+      const st = await apiOf(n).status();
+      checkErrors(n.name, st);
+      if (allDone(st, f.torrents.length)) doneAt.set(n.name, mono() - t0);
+    }
+    if (doneAt.size === leechers.length) break;
+    if (mono() - t0 > timeout) throw new Error(`leechers not complete after ${timeout.toFixed(0)} s (${doneAt.size}/${leechers.length})`);
+    await sleep(500);
+  }
+  rec.timings.client = Math.max(...doneAt.values());
+  rec.timings.firstLeecher = Math.min(...doneAt.values());
+  await sleep(500);
+  const samples = sampler.stop();
+  const net1 = bt0Counters(cut.container.pid);
+  rec.cgroup = { start: cg0, end: readCgroup(cut.container.cgroup), final: readCgroupFinal(cut.container.cgroup) };
+  rec.procIo = { start: io0, end: procIo(cut.container) };
+  rec.router = await must(r.plane).counters();
+  rec.bytes = { payload: want, rx: net1.rxBytes - net0.rxBytes, tx: net1.txBytes - net0.txBytes };
+  rec.peaks.peers = peers;
+  rec.peaks.fds = Math.max(0, ...samples.map(s => s.fds ?? 0));
+  rec.peaks.threads = Math.max(0, ...samples.map(s => s.threads ?? 0));
+  rec.samples = samples;
+  if (rec.bytes.tx! < want) {
+    throw new Error(`client sent ${rec.bytes.tx} bytes on bt0, less than ${want}: leechers got data elsewhere`);
+  }
+  r.checkTransport(rec.router, want);
+  r.taint(samples, rec.sampleT0, rec.sampleT0 + rec.timings.client);
+}
+
+async function recheck(r: Run): Promise<void> {
+  const { cell, rec } = r;
+  const f = must(r.fixture);
+  const t = f.torrents[0]!;
+  await r.network(firewallFor(cell));
+  if (cell.storage === 'ext4') emptyDir(r.cutData);
+  const cut = await r.cut();
+  await r.placePayload(cut);
+  await r.attach(cut);
+  rec.timings.apiReady = await readyNode(cut);
+  const api = apiOf(cut);
+  rec.versions = await r.versions(cut);
+  rec.settings = await api.effectiveSettings();
+  await addAll(api, f, '/data');
+  rec.timings.initialCheck = await waitSeeding(cut.name, api, [t.name], 600);
+  rec.bytes.payload = t.size;
+
+  const sampler = new Sampler({ cut: cut.container, refs: [], cutCpus: r.cutCpus, idleCpus: r.ctx.host.cpus.idle });
+  const cgStart = readCgroup(cut.container.cgroup);
+  sampler.start();
+  const one = async (label: 'cold' | 'warm') => {
+    const cg0 = readCgroup(cut.container.cgroup);
+    const t0 = mono();
+    rec.timings[`${label}At`] = t0 - sampler.t0;
+    await api.recheck(t.name);
+    // See it start, then finish.
+    await waitFor(`${label} recheck to start`, 10, async () => {
+      const st = await api.status();
+      return st.some(x => x.state === 'checking' || x.state === 'queued' || x.progress < 1) ? true : undefined;
+    }, 20);
+    await waitFor(`${label} recheck to finish`, 600, async () => {
+      const st = await api.status();
+      checkErrors(cut.name, st);
+      return allDone(st, 1) ? true : undefined;
+    }, 50);
+    rec.timings[label] = mono() - t0;
+    const cg1 = readCgroup(cut.container.cgroup);
+    rec.bytes[`${label}CpuUsec`] = cg1.cpuUsec - cg0.cpuUsec;
+    rec.bytes[`${label}ReadBytes`] = cg1.ioReadBytes - cg0.ioReadBytes;
+    return cg1;
+  };
+  if (cell.storage === 'ext4') await dropCaches();
+  const afterCold = await one('cold');
+  // Warm: confirm the payload is resident (charged to the client's page cache) first.
+  rec.bytes.residentFileBytes = afterCold.file - afterCold.shmem;
+  if (rec.bytes.residentFileBytes < 0.9 * t.size) {
+    rec.tainted.push(`warm recheck: only ${rec.bytes.residentFileBytes} of ${t.size} bytes resident`);
+  }
+  await one('warm');
+  const samples = sampler.stop();
+  rec.samples = samples;
+  rec.cgroup = { start: cgStart, end: readCgroup(cut.container.cgroup), final: readCgroupFinal(cut.container.cgroup) };
+  r.taint(samples, rec.timings.coldAt!, rec.timings.coldAt! + rec.timings.cold!);
+}
+
+async function loaded(r: Run): Promise<void> {
+  const { cell, rec } = r;
+  const f = r.fixture;
+  const names = f?.torrents.map(t => t.name) ?? [];
+  await r.network(firewallFor(cell));
+  if (cell.storage === 'ext4') emptyDir(r.cutData);
+  const cut = await r.cut();
+  if (f) await r.placePayload(cut);
+  await r.attach(cut);
+  rec.timings.apiReady = await readyNode(cut);
+  let api = apiOf(cut);
+  rec.versions = await r.versions(cut);
+  rec.settings = await api.effectiveSettings();
+  if (cell.storage === 'ext4') await dropCaches();
+
+  // Adding N torrents whose data is in place, until all are seeding.
+  const t0 = mono();
+  if (f) await addAll(api, f, '/data');
+  rec.timings.add = mono() - t0;
+  if (f) await waitSeeding(cut.name, api, names, 1800);
+  rec.timings.addToReady = mono() - t0;
+
+  const latency = async () => {
+    for (let i = 0; i < 5; i++) await api.listForLatency();
+    const ms: number[] = [];
+    let bytes = 0;
+    for (let i = 0; i < 50; i++) {
+      const a = performance.now();
+      bytes = await api.listForLatency();
+      ms.push(performance.now() - a);
+    }
+    return { ms, bytes };
+  };
+  const lat = await latency();
+  rec.latencyMs = lat.ms;
+  rec.latencyBytes = lat.bytes;
+
+  if (cell.idleS && rec.round >= 1 && rec.round <= 5) {
+    await sleep(10_000);
+    const rel = cut.container.cgroup.replace(/^\/sys\/fs\/cgroup\//, '');
+    const cg0 = readCgroup(cut.container.cgroup);
+    const perf = run([
+      'perf', 'stat', '-x', ',', '-a', '-e', 'context-switches,cpu-migrations,task-clock', '-G', `${rel},${rel},${rel}`,
+      '--', 'sleep', String(cell.idleS),
+    ]);
+    const out = await perf;
+    const cg1 = readCgroup(cut.container.cgroup);
+    rec.idle = {
+      seconds: cell.idleS,
+      cpuUsec: cg1.cpuUsec - cg0.cpuUsec,
+      cpuPct: ((cg1.cpuUsec - cg0.cpuUsec) / 1e6 / cell.idleS) * 100,
+      ioWriteBytes: cg1.ioWriteBytes - cg0.ioWriteBytes,
+      memory: { anon: cg1.anon, pageCache: cg1.file - cg1.shmem, slab: cg1.slab, current: cg1.memCurrent },
+      perf: out.stderr.trim(),
+    };
+  }
+
+  // Restart: graceful stop, start, API-ready, then all-ready (every torrent loaded and seeding).
+  const ts = mono();
+  await stopContainer(cut.name);
+  rec.timings.stop = mono() - ts;
+  api.close();
+  const tr = mono();
+  cut.container = await restartStopped(cut.name);
+  await r.attach(cut);
+  DataPlane.markReady(cut.container);
+  cut.api = await cut.def.connect(cut.mgmtIp, cut.stateDir, cut.tpl.meta);
+  api = cut.api;
+  rec.timings.restartApiReady = mono() - tr;
+  if (f) await waitSeeding(cut.name, api, names, 1800);
+  rec.timings.restartAllReady = mono() - tr;
+  const cg = readCgroup(cut.container.cgroup);
+  rec.cgroup = { start: cg, end: cg, final: readCgroupFinal(cut.container.cgroup) };
+}
+
+const KINDS = { download, seed, recheck, loaded } as const;
+
+/** Runs one attempt of one cell; never throws (failures are recorded). */
+export async function runOnce(ctx: Ctx, cell: Cell, round: number, attempt: number): Promise<RunRecord> {
+  await removeAllLabelled();
+  const r = new Run(ctx, cell, round, attempt);
+  emptyDir(r.runDir);
+  r.rec.hostState.before = { ...hostLoad(), ...cpuState([...r.cutCpus]) };
+  if (cell.fixture !== 'none') r.fixture = loadFixture(ctx.host, cell.fixture);
+  let failed = false;
+  try {
+    await KINDS[cell.kind](r);
+    r.rec.status = 'ok';
+  } catch (e) {
+    failed = true;
+    r.rec.status = 'failed';
+    r.rec.error = e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e);
+  } finally {
+    r.rec.hostState.after = { ...hostLoad(), ...cpuState([...r.cutCpus]) };
+    try {
+      await r.teardown(failed);
+    } catch (e) {
+      r.rec.status = 'failed';
+      r.rec.error = `${r.rec.error ?? ''}\nteardown: ${String(e)}`;
+    }
+    r.rec.finishedAt = isoNow();
+  }
+  return r.rec;
+}

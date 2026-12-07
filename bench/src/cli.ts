@@ -1,0 +1,118 @@
+// bench <command>. Runs inside the controller container (bench.sh starts it), except
+// `estimate`, `list` and `analyze`, which run anywhere Bun does.
+//
+//   estimate [suite...]        cells, runs and hours per suite
+//   list <suite>               the suite's cell ids
+//   build [image...]           build the images (all, or the named ones)
+//   fixtures <suite|all>       write payloads and make torrents
+//   run <suite> [--only RE] [--seed S]
+//   analyze <results-dir>      summary.json, points.csv, summary.md
+//   clean                      remove harness containers, the work dir and the RAM copies
+
+import { existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { analyze } from './analyze';
+import { buildImages } from './build';
+import { cpuList, loadHost } from './config';
+import { removeAllLabelled } from './docker';
+import { ensureFixture, FIXTURES } from './fixtures';
+import { estimateSuite, SUITES, suiteCells } from './matrix';
+import { runSuite } from './suite';
+import { log, run } from './util';
+
+function flag(args: string[], name: string): string | undefined {
+  const i = args.indexOf(name);
+  if (i < 0) return undefined;
+  const v = args[i + 1];
+  if (v === undefined) throw new Error(`${name} needs a value`);
+  args.splice(i, 2);
+  return v;
+}
+
+/** Results are written as root in the controller; hand them back to the user who ran bench.sh. */
+async function giveBack(dir: string): Promise<void> {
+  const owner = process.env.BENCH_OWNER;
+  if (owner && existsSync(dir)) await run(['chown', '-R', owner, dir]);
+}
+
+async function main(argv: string[]): Promise<number> {
+  const [cmd, ...args] = argv;
+  switch (cmd) {
+    case 'estimate': {
+      const names = args.length ? args : Object.keys(SUITES);
+      let total = 0;
+      for (const s of names) {
+        const cells = suiteCells(s);
+        const e = estimateSuite(cells);
+        total += e.hours;
+        console.log(`${s.padEnd(10)} ${String(cells.length).padStart(4)} cells ${String(e.runs).padStart(5)} runs ${e.hours.toFixed(1).padStart(6)} h`);
+      }
+      console.log(`${'total'.padEnd(10)} ${total.toFixed(1).padStart(28)} h`);
+      return 0;
+    }
+    case 'list': {
+      for (const c of suiteCells(args[0] ?? 'smoke')) console.log(`${c.id}  x${c.rounds}`);
+      return 0;
+    }
+    case 'build':
+      await buildImages(loadHost(), args);
+      return 0;
+    case 'fixtures': {
+      const host = loadHost();
+      const which = args[0] ?? 'all';
+      const ids =
+        which === 'all'
+          ? Object.keys(FIXTURES)
+          : [...new Set(suiteCells(which).map(c => c.fixture))].filter(f => f !== 'none');
+      for (const id of ids) {
+        const spec = FIXTURES[id];
+        if (!spec) throw new Error(`unknown fixture ${id}`);
+        await ensureFixture(host, spec);
+      }
+      return 0;
+    }
+    case 'run': {
+      const only = flag(args, '--only');
+      const seed = flag(args, '--seed');
+      const suite = args[0];
+      if (!suite) throw new Error('run <suite>');
+      const host = loadHost();
+      // The controller itself stays off the client's cores.
+      await run(['taskset', '-a', '-p', '-c', cpuList(host.cpus.aux), String(process.pid)]);
+      try {
+        return await runSuite(host, suite, { only: only ? new RegExp(only) : undefined, seed });
+      } finally {
+        await giveBack(host.results);
+      }
+    }
+    case 'analyze': {
+      const dir = args[0];
+      if (!dir) throw new Error('analyze <results-dir>');
+      analyze(dir);
+      await giveBack(dir);
+      log(`wrote ${join(dir, 'summary.md')}, summary.json, points.csv`);
+      return 0;
+    }
+    case 'clean': {
+      const host = loadHost();
+      await removeAllLabelled();
+      rmSync(host.work, { recursive: true, force: true });
+      rmSync(host.ram, { recursive: true, force: true });
+      log('removed harness containers, the work dir and the RAM payloads (fixtures and results kept)');
+      return 0;
+    }
+    default:
+      console.error('usage: bench estimate|list|build|fixtures|run|analyze|clean (see src/cli.ts)');
+      return 2;
+  }
+}
+
+if (import.meta.main) {
+  main(process.argv.slice(2)).then(
+    code => process.exit(code),
+    e => {
+      console.error(e instanceof Error ? (e.stack ?? e.message) : e);
+      process.exit(1);
+    },
+  );
+}

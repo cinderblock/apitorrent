@@ -30,14 +30,26 @@ tests and write the reports"). Nothing in the launch copy waits on this.
 - Real runs on a server only; this machine gets tiny smoke runs that leave nothing behind.
 - Neon designs with me and drafts/reviews the reports.
 - Results stay in the repo; posting anywhere else belongs to the publish thread.
+- Design draft 2 approved, rqbit included (the user, 2026-12-07: "sounds great. do it").
+  Sentinel changes still need a yes on the exact staged commands.
+- Harness shape: a Bun/TypeScript controller in a privileged container (Docker socket,
+  host PID and cgroup namespaces) drives everything; it builds the data plane itself
+  (veth pairs from each client's netns into a router netns, shaped with tc on both ends,
+  nftables in the router), so client containers get no extra capabilities. Every client
+  built from upstream source on one pinned `debian:trixie-slim`, each project's own
+  release build type. Torrents made with libtorrent's Python bindings (neutral tool),
+  payloads from an `openssl` ChaCha20 stream.
 
 ## Plan
 
 1. [x] Survey repo, hosts.
 2. [x] Design with Neon: proposal, then critique of the merged design (draft 2 below).
-3. [ ] ← current Show the user the design; get a yes before building.
-4. [ ] Build `bench/` harness (images, router, tracker, runner, collectors, analysis).
-5. [ ] Stage sentinel setup commands; user's yes; smoke run there; then three night runs.
+3. [x] Show the user the design; get a yes before building.
+4. [x] Build `bench/` harness (images, router, tracker, runner, collectors, analysis).
+   Typechecks and unit tests pass locally; nothing has run under Docker yet.
+5. [ ] ← current Stage sentinel setup commands; user's yes; smoke run there; then the
+   night runs (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
+   night4 7.1 h; rough until the smoke run gives real setup times).
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
 
@@ -135,8 +147,32 @@ investigate and rerun before publishing.
 `bench/RESULTS.md` with "Where apitorrent is slower" near the top. Wording: "not tested in
 this version", never "can't".
 
+## Deviations from draft 2 (made while building; say so in METHODOLOGY.md)
+
+- No netem jitter on P1/P2: netem jitter reorders packets, which tests reordering more
+  than latency. No `fq_codel` either: the link is netem with a queue of one
+  bandwidth-delay product (at least 1000 packets) on each end.
+- S8 uses the same 4 GiB file as its baseline (S1 equalized TCP), against the cross-stack
+  reference only.
+- Four suites, not three nights: S5 at 10k torrents (310 s idle windows, 7 rounds) fills
+  most of a night by itself.
+- Reference-seeder calibration is its own suite (`calibrate`: each reference seeds the
+  other, unshaped, to tmpfs).
+- Taint thresholds: outside load on the client's cores or its idle siblings above 10%
+  (mean over the transfer), or a reference thread above 75% of a core; a tainted run is
+  retried up to 3 attempts, and the last clean one counts.
+
 ## Findings
 
+- sentinel (read-only look, 2026-12-07 2:33 PM PST): Docker 29.1.3, cgroup v2 (systemd
+  driver; `cpuset cpu io memory` available), kernel 7.0.0-44, user `cameron` in `docker`
+  and `sudo`. CCD0 = CPUs 0–5 + 12–17, 96 MiB L3 (V-cache); CCD1 = CPUs 6–11 + 18–23,
+  32 MiB L3, higher preferred-core rank. So the client under test gets cores 6–9 (siblings
+  18–21 left idle), everything else CCD0. Root fs 89% full (205 GB free): the bench disk
+  image is 32 GiB. `rmem_max`/`wmem_max` 4 MiB, cubic, `perf_event_paranoid` 4, governor
+  `powersave` with EPP `balance_performance` (amd-pstate-epp). Load average 2–10 with
+  caddy, ghidra, whisper, farmslicer and others running unpinned, so the taint monitor
+  matters. Bun and perf are on the host.
 - apitorrent defaults (`crates/apitorrent-engine/src/session.rs`): 60 peers/torrent, 500
   connections, 64 half-open, 30 connects/s, 8 upload slots per torrent, request queue
   min 64 (adaptive to 500), 256 MiB in-flight piece buffers (not a disk cache; reads use

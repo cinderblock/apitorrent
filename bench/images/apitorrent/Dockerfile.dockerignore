@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/target
+target
+dist
+web/dist
+bench
+fuzz/artifacts
+fuzz/corpus
+fuzz/target
+.claude
+.t3
+*.log
+.env
+.env.*
