@@ -10,7 +10,7 @@ web UI with passkey login, and sandboxed TypeScript plugins.
 > trackers, the DHT, local discovery and peer exchange, over TCP or uTP with optional
 > encryption, and can be driven from the web UI, with passkey sign-in, or from the desktop
 > app (a thin client to a daemon, or the engine built in). Sandboxed TypeScript plugins
-> run inside the daemon (RSS feeds and Ubuntu releases so far). Don't point it at
+> run inside the daemon (RSS feeds, a qBittorrent Web API layer, and more). Don't point it at
 > anything you care about yet. See
 > [`plans/apitorrent-bootstrap.md`](plans/apitorrent-bootstrap.md) for progress, and
 > [`docs/architecture.md`](docs/architecture.md) for the design.
