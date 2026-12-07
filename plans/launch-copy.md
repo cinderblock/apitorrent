@@ -17,8 +17,7 @@ them.
 
 **AI disclosure:** it's a month old. Claude wrote most of the code; I directed the
 design, specs, and review (almost every commit is co-authored in git). It's an early
-preview: try it on Linux ISOs, not anything you care about. Private trackers don't list
-it as an allowed client yet.
+preview: try it on Linux ISOs, not anything you care about.
 
 - Its own Rust engine (v1, v2, and hybrid torrents; uTP, DHT, PEX, and SOCKS/HTTP
   proxies), with simulation tests and fuzzers
@@ -43,7 +42,7 @@ https://github.com/cinderblock/apitorrent (MIT)
 
 Up front: it's a month old. Claude wrote most of the code; I directed the design, specs,
 and review (almost every commit is co-authored in git). Try it on Linux ISOs, not
-anything you care about. Private trackers don't list it as an allowed client yet.
+anything you care about.
 
 It runs as a daemon on the server, with a web UI (passkeys by default, passwords
 optional) and a desktop app that connects to it or runs the engine itself. The UI, the
