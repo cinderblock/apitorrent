@@ -64,7 +64,11 @@ transfer, on every kind of tracker. Spaces keep reporting per space.
 - [x] Unit tests: private hybrid announces only v1; passkey URL skipped on v2 lane.
 - [x] Integration test (`tests/tracker.rs`): real sessions, HTTP fake tracker, hybrid; per
       hash, per peer id, summed reported totals equal the sessions' real transfer.
-- [ ] Repo checks, commit (remove ISSUES.md entry), merge to master, push, desktop rebuild.
+- [x] Repo checks, commit (remove ISSUES.md entry), merge to master, push, desktop rebuild.
+      Fix `0bbcf0e` pushed to origin/master (CI run 47763437126 green). Merged into local
+      master as `1faf9c6`, which also holds 5 unpushed commits of the publish thread, left
+      for that thread to push. Desktop app rebuilt at `1faf9c6` and running
+      (2026-12-06 11:12 PM PST).
 
 ## Findings / gotchas
 
