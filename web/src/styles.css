@@ -1272,72 +1272,6 @@ code {
   overflow-wrap: anywhere;
 }
 
-.identity-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  gap: 6px 12px;
-  align-items: end;
-}
-
-.identity-fields .field {
-  margin-bottom: 0;
-  min-width: 0;
-}
-
-.identity-fields input,
-.identity-fields select {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-.identity-preview {
-  grid-column: 1 / -1;
-  margin: 2px 0 0;
-}
-
-.identity-preview code {
-  overflow-wrap: anywhere;
-}
-
-.identity-wire {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  gap: 8px 12px;
-  margin: 4px 0 0;
-  padding: 8px 10px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  min-width: 0;
-}
-
-.identity-wire legend {
-  padding: 0 4px;
-  font-size: 0.85em;
-  color: var(--muted);
-}
-
-.identity-wire-dht,
-.identity-wire .check {
-  grid-column: 1 / -1;
-}
-
-.identity-wire-dht > span {
-  display: block;
-  margin-bottom: 4px;
-}
-
-.identity-rule-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.identity-problems {
-  margin: 8px 0 0;
-  padding-left: 18px;
-}
-
 /* Sign-in, setup and account. The cards are the first thing anyone sees, so they get a
    little more room than the dense app: larger type, taller inputs, a full-width action. */
 
@@ -2217,21 +2151,8 @@ button.link.danger-text {
   font-size: 13px;
   padding-inline-start: calc(1rem + 6px);
 }
-.carry-row > :is(table, ul, .field, .carry-advanced) {
+.carry-row > :is(table, ul, .field) {
   margin-inline-start: calc(1rem + 6px);
-}
-.carry-advanced {
-  display: grid;
-  gap: 4px;
-  justify-items: start;
-}
-.carry-advanced > .carry-detail {
-  padding-inline-start: 0;
-}
-.carry-identity {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
 }
 .carry-labels td,
 .carry-labels th {

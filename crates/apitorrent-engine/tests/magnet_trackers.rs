@@ -11,7 +11,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use apitorrent_engine::bitfield::Bitfield;
-use apitorrent_engine::identity::{ClientProfile, HostPattern, IdentityRule, IdentityRules};
 use apitorrent_engine::{AddTorrent, Session, SessionConfig, TorrentHandle};
 use apitorrent_metainfo::{FileSource, Magnet, Torrent, TorrentBuilder, Version};
 
@@ -157,22 +156,6 @@ fn config() -> SessionConfig {
     }
 }
 
-/// A leecher that presents as Deluge to trackers on 127.0.0.1, so its peer id and `key`
-/// are its own, not the session's.
-async fn deluge_leecher() -> Session {
-    let session = Session::start(config()).await.unwrap();
-    session.set_identity_rules(IdentityRules {
-        default: None,
-        rules: vec![IdentityRule {
-            host: HostPattern::parse("127.0.0.1").unwrap(),
-            profile: Some(Arc::new(
-                ClientProfile::deluge("2.1.1", "2.0.10.0").unwrap(),
-            )),
-        }],
-    });
-    session
-}
-
 fn magnet(hash_hex: &str, tracker: &str) -> Magnet {
     let tr: String = tracker
         .bytes()
@@ -187,14 +170,14 @@ fn magnet(hash_hex: &str, tracker: &str) -> Magnet {
     Magnet::parse(&format!("magnet:?xt=urn:btih:{hash_hex}&tr={tr}")).unwrap()
 }
 
-/// Every announce came from one client session: one peer id (Deluge's) and one `key`, the
+/// Every announce came from one client session: one peer id (apitorrent's) and one `key`, the
 /// first is the only `started` (with `left` unknown), and each after it carries the
 /// tracker's id.
 fn assert_one_session(seen: &[Announce]) {
     let first = &seen[0];
     assert_eq!(first.event, "started", "{seen:#?}");
     assert_eq!(first.left, 16 * 1024, "left before metadata: {first:?}");
-    assert!(first.peer_id.starts_with(b"-DE211s-"), "{first:?}");
+    assert!(first.peer_id.starts_with(b"-AT"), "{first:?}");
     for a in seen {
         assert_eq!(a.peer_id, first.peer_id, "one peer id: {seen:#?}");
         assert_eq!(a.key, first.key, "one key: {seen:#?}");
@@ -272,7 +255,7 @@ async fn fetch_then_add(s: &Swarm, leecher: &Session, paused: bool) -> TorrentHa
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_magnet_link_is_one_tracker_session_from_fetch_to_torrent() {
     let s = swarm().await;
-    let leecher = deluge_leecher().await;
+    let leecher = Session::start(config()).await.unwrap();
     let port = leecher.listen_addr().port();
     let leech = fetch_then_add(&s, &leecher, false).await;
     tokio::time::timeout(Duration::from_secs(60), leech.wait_finished())
@@ -301,7 +284,7 @@ async fn a_magnet_link_is_one_tracker_session_from_fetch_to_torrent() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_magnet_link_started_paused_tells_its_trackers_stopped() {
     let s = swarm().await;
-    let leecher = deluge_leecher().await;
+    let leecher = Session::start(config()).await.unwrap();
     let port = leecher.listen_addr().port();
     let leech = fetch_then_add(&s, &leecher, true).await;
     eventually("`stopped`", || {
@@ -320,7 +303,7 @@ async fn a_magnet_link_started_paused_tells_its_trackers_stopped() {
 async fn an_abandoned_fetch_tells_its_trackers_stopped() {
     let tracker = Tracker::default();
     let url = tracker.start().await;
-    let leecher = deluge_leecher().await;
+    let leecher = Session::start(config()).await.unwrap();
     let port = leecher.listen_addr().port();
     // Nobody has this torrent: the fetch waits for peers that never come.
     let fetch = leecher.fetch_metadata(&magnet(&"ab".repeat(20), &url));

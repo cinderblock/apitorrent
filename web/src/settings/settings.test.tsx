@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { Settings } from "../api/generated/Settings";
-import { presetIdentity } from "../components/clientIdentity";
 import {
   SECTIONS,
   dirtySections,
@@ -43,7 +42,6 @@ const BASE: Settings = {
   peerPort: 51413,
   dhtPort: 51414,
   discovery: { dht: true, lsd: true, upnp: true, natpmp: true },
-  identity: { default: presetIdentity("apitorrent"), rules: [] },
   fileOrder: { by: "off" },
   moveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
   proxy: {
@@ -92,8 +90,6 @@ describe("settings page model", () => {
       'Two groups are called "TV".',
       'Label "tv" is in two groups (TV and tv).',
     ]);
-    const identity = { default: presetIdentity("apitorrent"), rules: [{ host: "http://x/", identity: presetIdentity("deluge") }] };
-    expect(draftProblems({ ...BASE, identity })[0]?.section).toBe("identity");
     // A proxy needs a host and a port; while off, anything goes.
     expect(draftProblems({ ...BASE, proxy: { ...BASE.proxy, port: 0 } })).toEqual([]);
     expect(draftProblems({ ...BASE, proxy: { ...SOCKS5, host: " ", port: 0 } })).toEqual([
@@ -112,15 +108,13 @@ describe("settings page model", () => {
     ]);
   });
 
-  test("saving trims group names and tracker hosts", () => {
+  test("saving trims group names, paths and hosts", () => {
     const s = forSaving({
       ...BASE,
       groups: [group(" TV ", ["tv"])],
-      identity: { default: presetIdentity("apitorrent"), rules: [{ host: " t.example ", identity: presetIdentity("deluge") }] },
     });
     expect(s.groups[0]?.name).toBe("TV");
     expect(forSaving({ ...BASE, moveCompleted: { ...BASE.moveCompleted, to: " /srv/public " } }).moveCompleted.to).toBe("/srv/public");
-    expect(s.identity.rules[0]?.host).toBe("t.example");
     expect(forSaving({ ...BASE, proxy: { ...SOCKS5, host: " proxy.example " } }).proxy.host).toBe("proxy.example");
   });
 
@@ -147,7 +141,7 @@ describe("settings page model", () => {
     expect(ids("ports dht")).toEqual(["network"]);
     expect(ids("RATIO")).toEqual(["seeding", "groups"]);
     expect(ids("dark")).toEqual(["appearance"]);
-    expect(ids("deluge")).toEqual(["identity", "deluge"]);
+    expect(ids("deluge")).toEqual(["deluge"]);
     expect(ids("deluge import")).toEqual(["deluge"]);
     expect(ids("socks5")).toEqual(["network"]);
     expect(ids("nothing like this")).toEqual([]);

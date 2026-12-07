@@ -2,7 +2,6 @@
 // with a draft before it is saved, the nav filter, and rate units. No React here.
 
 import type { Settings } from "../api/generated/Settings";
-import { identityProblems } from "../components/clientIdentity";
 import { moveProblems, trimMove } from "../components/fileSettings";
 
 export type SectionId =
@@ -10,7 +9,6 @@ export type SectionId =
   | "seeding"
   | "groups"
   | "network"
-  | "identity"
   | "bans"
   | "files"
   | "library"
@@ -80,15 +78,6 @@ export const SECTIONS: readonly Section[] = [
     summary: "Ports, peer discovery, connections, encryption and proxy",
     keywords: "peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force",
     fields: ["peerPort", "dhtPort", "discovery", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
-    visible: always,
-  },
-  {
-    id: "identity",
-    title: "Client identity",
-    group: "server",
-    summary: "Which client trackers and peers see",
-    keywords: "peer id user agent deluge qbittorrent transmission tracker spoof present as whitelist",
-    fields: ["identity"],
     visible: always,
   },
   {
@@ -218,7 +207,6 @@ export function draftProblems(draft: Settings): Problem[] {
     }
   });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
-  for (const p of identityProblems(draft.identity)) out.push({ section: "identity", message: p });
   if (draft.proxy.type !== "none") {
     if (draft.proxy.host.trim() === "") out.push({ section: "network", message: "The proxy needs a host." });
     if (draft.proxy.port === 0) out.push({ section: "network", message: "The proxy needs a port." });
@@ -226,13 +214,12 @@ export function draftProblems(draft: Settings): Problem[] {
   return out;
 }
 
-/** The draft as it is sent: names, hosts, paths and patterns trimmed. */
+/** The draft as it is sent: names, hosts and paths trimmed. */
 export function forSaving(draft: Settings): Settings {
   return {
     ...draft,
     groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted) })),
     moveCompleted: trimMove(draft.moveCompleted),
-    identity: { ...draft.identity, rules: draft.identity.rules.map((r) => ({ ...r, host: r.host.trim() })) },
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
   };
 }

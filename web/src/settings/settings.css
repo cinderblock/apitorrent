@@ -289,9 +289,7 @@ a.button-link:hover {
 .s-card-body > .s-row + .s-row,
 .s-card-body > .s-nested,
 .s-card-body > .s-row + .s-note,
-.s-card-body > .s-nested + .s-row,
-.s-card-body > .identity-rule + .identity-rule,
-.s-card-body > .s-row + .identity-problems {
+.s-card-body > .s-nested + .s-row {
   border-top: 1px solid var(--border);
 }
 
@@ -721,52 +719,6 @@ fieldset:disabled .s-amount select {
 button.danger-outline {
   color: var(--err);
   border-color: color-mix(in srgb, var(--err) 45%, var(--border));
-}
-
-/* Client identity, inside the page's cards. */
-
-.s-card-body > .identity-fields {
-  padding: 12px 16px;
-}
-
-.s-card-body > .identity-rule {
-  padding: 12px 16px;
-  border-top: none;
-}
-
-.identity-rule-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.identity-rule-n {
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  margin-top: 20px;
-  border-radius: 50%;
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.identity-rule-host {
-  flex: 1;
-  margin-bottom: 0;
-}
-
-.identity-rule-head .identity-rule-actions {
-  margin-top: 19px;
-}
-
-.s-card-body > .identity-problems {
-  margin: 0;
-  padding: 10px 16px 10px 34px;
 }
 
 /* TLS and update facts, inside cards: one column of labels. */

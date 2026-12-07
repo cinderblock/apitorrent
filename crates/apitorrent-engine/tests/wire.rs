@@ -6,7 +6,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use apitorrent_engine::bitfield::Bitfield;
-use apitorrent_engine::identity::{ClientProfile, IdentityRules};
 use apitorrent_engine::{AddTorrent, Session, SessionConfig, TorrentHandle};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 use apitorrent_wire::extended::{
@@ -40,7 +39,6 @@ struct Setup {
     /// Has every piece (a seed), or none.
     seed: bool,
     utp: bool,
-    identity: Option<Arc<ClientProfile>>,
 }
 
 impl Default for Setup {
@@ -50,7 +48,6 @@ impl Default for Setup {
             private: false,
             seed: true,
             utp: false,
-            identity: None,
         }
     }
 }
@@ -85,10 +82,6 @@ async fn start(dir: &Path, len: usize, setup: Setup) -> Under {
     })
     .await
     .unwrap();
-    session.set_identity_rules(IdentityRules {
-        default: setup.identity,
-        rules: Vec::new(),
-    });
     let pieces = u32::try_from(torrent.info.piece_count()).unwrap();
     let handle = session
         .add_torrent(AddTorrent {
@@ -362,50 +355,38 @@ async fn a_deep_request_queue_is_served_and_cancels_are_answered() {
     seed.shutdown().await;
 }
 
-/// The handshakes follow the identity: reserved bits, `reqq`, and whether libtorrent's
-/// extensions are offered (`WireStyle` in the engine).
+/// Our handshakes: reserved bits, `reqq`, and libtorrent's extensions offered.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn handshakes_follow_the_identity() {
-    let deluge = Arc::new(ClientProfile::deluge("2.1.1", "2.0.10.0").unwrap());
-    let transmission = Arc::new(ClientProfile::transmission("4.0.6").unwrap());
-    // (identity, peer id prefix, DHT bit, v2 bit, reqq, libtorrent's extensions). The
-    // session's DHT is off and the torrent is hybrid.
-    for (identity, prefix, dht, v2, reqq, lt) in [
-        (None, &b"-AT"[..], false, true, 2000, true),
-        (Some(deluge), b"-DE211s-", true, true, 2000, true),
-        (Some(transmission), b"-TR4060-", false, false, 512, false),
-    ] {
-        let dir = tempfile::tempdir().unwrap();
-        let u = start(
-            dir.path(),
-            300_000,
-            Setup {
-                version: Version::Hybrid,
-                identity,
-                ..Setup::default()
-            },
-        )
-        .await;
-        let mut p = RawPeer::connect(
-            u.session.listen_addr(),
-            &u.torrent,
-            ExtensionHandshake::default(),
-            1,
-        )
-        .await;
-        let r = p.handshake.reserved;
-        let what = String::from_utf8_lossy(prefix).into_owned();
-        assert!(p.handshake.peer_id.0.starts_with(prefix), "{what}");
-        assert!(r.fast() && r.extension_protocol(), "{what}");
-        assert_eq!((r.dht(), r.v2()), (dht, v2), "{what}: DHT and v2 bits");
-        let ext = p.their_ext().await;
-        assert_eq!(ext.request_queue, Some(reqq), "{what}");
-        for name in [names::UPLOAD_ONLY, names::LT_DONTHAVE, names::UT_HOLEPUNCH] {
-            assert_eq!(ext.id_of(name).is_some(), lt, "{what}: {name}");
-        }
-        assert!(ext.upload_only, "{what}: a seed downloads nothing more");
-        u.handle.shutdown().await;
+async fn our_handshakes() {
+    // The session's DHT is off and the torrent is hybrid.
+    let dir = tempfile::tempdir().unwrap();
+    let u = start(
+        dir.path(),
+        300_000,
+        Setup {
+            version: Version::Hybrid,
+            ..Setup::default()
+        },
+    )
+    .await;
+    let mut p = RawPeer::connect(
+        u.session.listen_addr(),
+        &u.torrent,
+        ExtensionHandshake::default(),
+        1,
+    )
+    .await;
+    let r = p.handshake.reserved;
+    assert!(p.handshake.peer_id.0.starts_with(b"-AT"));
+    assert!(r.fast() && r.extension_protocol());
+    assert_eq!((r.dht(), r.v2()), (false, true), "DHT and v2 bits");
+    let ext = p.their_ext().await;
+    assert_eq!(ext.request_queue, Some(2000));
+    for name in [names::UPLOAD_ONLY, names::LT_DONTHAVE, names::UT_HOLEPUNCH] {
+        assert!(ext.id_of(name).is_some(), "{name}");
     }
+    assert!(ext.upload_only, "a seed downloads nothing more");
+    u.handle.shutdown().await;
 }
 
 /// A peer that wants nothing more, told in the handshake or later by `upload_only`, is

@@ -96,12 +96,6 @@ Most of this is built.
   move a few at a time: a torrent is paused in Deluge (through its daemon) before it
   starts here. Two Deluge instances can become
   two spaces.
-- **Client identity per tracker.** For trackers that only accept clients on their list,
-  a torrent can announce as Deluge, qBittorrent or Transmission (peer id, user agent and
-  announce format), chosen by tracker host. Changing it applies within a second: the
-  tracker sees the old client stop, then a new one start, with nothing shared between
-  them and no bytes reported twice. Many private trackers forbid this: check the
-  tracker's rules first.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr
   and cross-seed work unchanged, signing in with apitorrent API tokens.
 
@@ -344,8 +338,7 @@ always did until a server admin adds another (Settings → Spaces).
   `torrent_pass`, `pid`), with the hosts and how many torrents use each. After rolling
   one at the tracker, enter the new one there and every torrent that used the old one
   gets it. Passkeys are shown masked and kept out of the logs.
-- **One network identity**: a single peer port, DHT node and peer id for every space
-  (a client identity rule gives the torrents on its trackers a peer id of their own).
+- **One network identity**: a single peer port, DHT node and peer id for every space.
 - `--space-host torrents-tv.example.com=tv` puts requests for a host name in a space.
 
 ### Importing Deluge into a space
@@ -375,9 +368,8 @@ Everything about each torrent comes over unless you leave it out: `--no-labels`,
 `--no-added-dates`, `--no-totals` (downloaded/uploaded and seeding time),
 `--download-skipped`, `--original-trackers` (the .torrent's, not Deluge's edited lists),
 `--no-limits` (rates, connections and upload slots), `--no-seed-limits`,
-`--no-move-completed`, `--no-sequential`, `--no-first-last`, `--no-super-seed`. Private trackers see apitorrent;
-`--identity deluge|qbittorrent|transmission` presents as that client instead
-(`--no-identity-for HOST` skips one; many trackers forbid this, so check their rules). `--settings` takes all of
+`--no-move-completed`, `--no-sequential`, `--no-first-last`, `--no-super-seed`. The report
+lists private tracker hosts: they will see apitorrent. `--settings` takes all of
 Deluge's own settings; `--setting NAME` takes one (`download-rate`, `upload-rate`,
 `connections`, `slots`, `slow-torrents`, `stop-at-ratio`, `encryption`, `discovery`,
 `proxy`). The report lists each choice, and which of Deluge's settings were changed from
@@ -392,12 +384,11 @@ ticked ones into a space you choose, or into a new one it creates (server admins
 the outermost save paths as its storage roots. Before importing, "What comes over" lists
 every option the ticked torrents carry (files and progress, labels, queue order, dates,
 totals, skipped files, edited trackers, limits, stop-at-ratio, move when complete,
-sequential download, first and last pieces first, super-seeding, the identity private
-trackers see, whether running ones start here, and each of Deluge's own settings, marked
+sequential download, first and last pieces first, super-seeding, any private trackers,
+whether running torrents start here, and each of Deluge's own settings, marked
 when changed from Deluge's default), each
 with what it amounts to and a box to leave it out; labels can be renamed on the way in.
-Private trackers see apitorrent unless "Present as another client", under the identity
-row's Advanced, is ticked. What can't come over is listed too. Afterwards it offers to move them over
+What can't come over is listed too. Afterwards it offers to move them over
 from Deluge at once, and to go on to the next installation.
 
 Deluge can keep running while you move over. A torrent runs in only one client at a time:
@@ -415,12 +406,12 @@ Every later start asks Deluge again, in case it was resumed there since, and pau
 there first the same way; after a restart, those torrents wait until Deluge has been asked.
 The asking stops once Deluge no longer has the torrent, or its config folder is gone.
 
-Private trackers see apitorrent from then on, so check that each one lists apitorrent
-before starting its torrents here. Asked to present as Deluge (Advanced in the wizard,
-`--identity deluge` on the command line), the import instead adds a client identity rule
-for each of their hosts, with the running daemon's exact Deluge and libtorrent versions
-when it answers, unless a rule of yours already covers the host. Many private trackers
-forbid that: check their rules first. Public trackers aren't touched.
+Private trackers will see apitorrent, so check that each allows apitorrent before
+starting its torrents here.
+
+Upgrading from a version with client identity rules (Settings → Client identity) pauses
+the covered torrents once and logs their trackers: check that each allows apitorrent
+before resuming them.
 
 ## Signing in
 

@@ -1074,44 +1074,6 @@ pub fn private_tracker_hosts(plan: &Plan) -> Vec<String> {
     )
 }
 
-/// The private tracker hosts to give an identity rule, as `options` chooses; empty when
-/// it chooses none.
-#[must_use]
-pub fn identity_hosts(plan: &Plan, options: &DelugeImportOptions) -> Vec<String> {
-    if options.identity == apitorrent_types::ImportIdentity::None {
-        return Vec::new();
-    }
-    let mut out = private_tracker_hosts(plan);
-    out.retain(|h| {
-        !options
-            .identity_skip_hosts
-            .iter()
-            .any(|s| s.trim().eq_ignore_ascii_case(h))
-    });
-    out
-}
-
-/// Refuse options that can't be carried out: an identity the peer id can't hold.
-pub fn check_options(options: &DelugeImportOptions) -> Result<(), String> {
-    if let apitorrent_types::ImportIdentity::Other { identity } = &options.identity {
-        crate::settings::client_profile(identity)
-            .map_err(|e| format!("the identity for private trackers: {e}"))?;
-    }
-    Ok(())
-}
-
-/// The identity those hosts get: Deluge's (asking its daemon for the versions) or the
-/// chosen one.
-pub async fn import_identity(
-    options: &DelugeImportOptions,
-    config_dir: &Path,
-) -> apitorrent_types::ClientIdentity {
-    match &options.identity {
-        apitorrent_types::ImportIdentity::Other { identity } => identity.clone(),
-        _ => crate::takeover::deluge_identity(config_dir).await,
-    }
-}
-
 /// Before an import starts any torrent here, pause Deluge's copies (see `takeover`).
 /// Returns when they were taken over (`None` when nothing starts). If Deluge runs but can't
 /// be made to stop them, everything is imported paused instead, with a warning.
@@ -1172,20 +1134,6 @@ fn count(n: Option<u32>) -> String {
     n.map_or_else(|| "no limit".to_owned(), |n| n.to_string())
 }
 
-fn identity_name(i: &apitorrent_types::ClientIdentity) -> String {
-    use apitorrent_types::ClientIdentity as C;
-    match i {
-        C::Apitorrent => "apitorrent".to_owned(),
-        C::Deluge {
-            version,
-            libtorrent,
-        } => format!("Deluge {version} (libtorrent {libtorrent})"),
-        C::QBittorrent { version } => format!("qBittorrent {version}"),
-        C::Transmission { version } => format!("Transmission {version}"),
-        C::Custom { user_agent, .. } => format!("{user_agent} (custom)"),
-    }
-}
-
 fn ratio(stop: Option<(f64, bool)>) -> String {
     match stop {
         None => "off".to_owned(),
@@ -1211,8 +1159,6 @@ pub struct ReportContext<'a> {
     pub failed: &'a [ImportSkip],
     /// How many torrents the filter left out.
     pub not_selected: u32,
-    /// Tracker hosts that got (or, in a dry run, would get) a Deluge identity rule.
-    pub identity_hosts: &'a [String],
 }
 
 /// A plain-text report of a plan, to paste into a chat.
@@ -1254,16 +1200,12 @@ pub fn report(state: &DelugeState, plan: &Plan, c: &ReportContext<'_>) -> String
             if c.not_selected == 1 { "" } else { "s" }
         );
     }
-    if !c.identity_hosts.is_empty() {
+    let private = private_tracker_hosts(plan);
+    if !private.is_empty() {
         let _ = writeln!(
             out,
-            "Identity:       {} as Deluge to {}",
-            if c.dry_run {
-                "would present"
-            } else {
-                "presents"
-            },
-            c.identity_hosts.join(", ")
+            "Private:        {} (they see apitorrent; check that each allows it)",
+            private.join(", ")
         );
     }
     let _ = writeln!(
@@ -1469,14 +1411,6 @@ COUNTS"
     let _ = writeln!(out, "  sequential:        {}", keep(o.sequential));
     let _ = writeln!(out, "  first/last pieces: {}", keep(o.first_last));
     let _ = writeln!(out, "  super-seeding:     {}", keep(o.super_seed));
-    let identity = match &o.identity {
-        apitorrent_types::ImportIdentity::Deluge => "present as Deluge".to_owned(),
-        apitorrent_types::ImportIdentity::None => "no identity rules".to_owned(),
-        apitorrent_types::ImportIdentity::Other { identity } => {
-            format!("present as {}", identity_name(identity))
-        }
-    };
-    let _ = writeln!(out, "  private trackers:  {identity}");
 
     let limited: Vec<&PlannedTorrent> = plan
         .torrents
@@ -1608,7 +1542,6 @@ pub fn run_offline(
             req.space
         ));
     }
-    check_options(&req.options)?;
     let state = apitorrent_deluge::load(&req.config_dir).map_err(|e| e.to_string())?;
     let db_path = data_dir.join("apitorrent.db");
     let mut db = if req.dry_run {
@@ -1708,21 +1641,11 @@ pub fn run_offline(
     let mut state = state;
     let not_selected = select(&mut state, &req.filter, &req.map, &download_dir);
     let mut plan = plan(&state, &target);
-    let private_hosts = identity_hosts(&plan, &req.options);
-    let mut identity_hosts = Vec::new();
     let (written, failed) = if let (Some(db), false) = (&mut db, req.dry_run) {
         let taken_over_at = block_on(take_over_running(&mut plan, &req.config_dir, &mut warnings));
         let (n, failed) = write(db, &plan, &req.config_dir.to_string_lossy(), taken_over_at);
-        if !private_hosts.is_empty() {
-            let identity = block_on(import_identity(&req.options, &req.config_dir));
-            match add_identity_rules(db, &private_hosts, &identity) {
-                Ok(added) => identity_hosts = added,
-                Err(e) => warnings.push(format!("couldn't add client identity rules: {e}")),
-            }
-        }
         (Some(n), failed)
     } else {
-        identity_hosts.clone_from(&private_hosts);
         let n = running_ids(&plan).len();
         if n > 0 {
             warnings.push(format!(
@@ -1747,30 +1670,8 @@ pub fn run_offline(
             written,
             failed: &failed,
             not_selected,
-            identity_hosts: &identity_hosts,
         },
     ))
-}
-
-/// Add Deluge identity rules for `hosts` to the instance settings stored in `db` (for the
-/// offline import; the daemon does this through `Core::ensure_tracker_identities`).
-fn add_identity_rules(
-    db: &Database,
-    hosts: &[String],
-    identity: &apitorrent_types::ClientIdentity,
-) -> Result<Vec<String>, String> {
-    let mut s: Settings = db
-        .meta(crate::SETTINGS_KEY)
-        .map_err(|e| e.to_string())?
-        .and_then(|j| serde_json::from_str(&j).ok())
-        .unwrap_or_else(|| crate::settings::defaults(&apitorrent_engine::SessionConfig::default()));
-    let added = crate::settings::ensure_tracker_identities(&mut s.identity, hosts, identity);
-    if !added.is_empty() {
-        let json = serde_json::to_string(&s).expect("settings serialize");
-        db.set_meta(crate::SETTINGS_KEY, &json)
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(added)
 }
 
 #[cfg(test)]
@@ -2069,16 +1970,8 @@ mod tests {
         assert_eq!(a.limits.upload_rate, 1024);
         assert_eq!(a.seed.limits.map(|l| l.ratio), Some(3.0));
         assert_eq!(a.torrent.trackers, [["https://new.example.org/announce"]]);
-        assert!(
-            identity_hosts(&p, &DelugeImportOptions::default()).is_empty(),
-            "no identity rules unless asked for"
-        );
-        let as_deluge = DelugeImportOptions {
-            identity: apitorrent_types::ImportIdentity::Deluge,
-            ..DelugeImportOptions::default()
-        };
         assert_eq!(
-            identity_hosts(&p, &as_deluge),
+            private_tracker_hosts(&p),
             ["b.example.org", "new.example.org"]
         );
 
@@ -2198,8 +2091,6 @@ mod tests {
             sequential: false,
             first_last: false,
             super_seed: false,
-            identity: apitorrent_types::ImportIdentity::Deluge,
-            identity_skip_hosts: vec!["B.example.org".into()],
             settings: DelugeSettingsPick::default(),
         };
         let p = plan_with(&state, &o);
@@ -2215,16 +2106,10 @@ mod tests {
         assert_eq!(a.limits, TorrentLimits::default());
         assert_eq!(a.seed.limits, None);
         assert_eq!(a.torrent.trackers, [["https://a.example.org/announce"]]);
-        assert_eq!(identity_hosts(&p, &o), ["a.example.org"]);
 
-        let none = DelugeImportOptions {
-            labels: false,
-            identity: apitorrent_types::ImportIdentity::None,
-            ..o
-        };
+        let none = DelugeImportOptions { labels: false, ..o };
         let p = plan_with(&state, &none);
         assert_eq!(p.torrents[1].label, None);
-        assert!(identity_hosts(&p, &none).is_empty());
     }
 
     #[test]
