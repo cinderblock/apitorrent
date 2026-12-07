@@ -67,8 +67,13 @@ Repo first public 2026-11-10; first release 2026-11-12.
    - [x] Hybrid double-reporting: `0bbcf0e` on origin/master.
    - [ ] Client identity: the user chose to remove it entirely (no plugin, no hidden
      flag); design in `plans/identity-plugin.md` (`80bd68f`, branch
-     `t3/identity-plugin-design`, not pushed). Implementing it needs the user's go-ahead.
-   - [ ] Plans cleanup before pushing more (open question 5).
+     `t3/identity-plugin-design`). The user approved the build (2026-12-06); that thread
+     is implementing it.
+   - [x] Plans cleanup: 12 finished plans removed (`8b56cf0`). Two more finished ones,
+     `identity-switch-hygiene.md` and `deluge-takeover-tracker-handoff.md`, wait until
+     the identity removal lands (it may edit them). `settings-page-redesign.md` (search
+     and save bar not in docs) and `ui-review.md` (stale line) need a touch first; 21
+     plans are still open.
 5. [ ] Post, one venue at a time, each on the user's yes; answer comments only on a yes.
 6. [ ] Tracker: once there's public traction, the user applies to their tracker.
 
@@ -91,8 +96,8 @@ Repo first public 2026-11-10; first release 2026-11-12.
 4. An AI-declaration file in the repo (what AI did at each stage): lemmy and r/homelab
    accept a link to it, r/selfhosted asks the same. Recommend yes; the user writes or
    approves it.
-5. Plans cleanup: 38 files in `plans/` of the public repo, 12 mention pokol. Recommend
-   deleting finished plans (git history keeps them), keeping only open ones.
+5. ~~Plans cleanup~~: delete plans that are fully implemented and documented (the
+   user, 2026-12-06). The launch plan and copy stay public: no business content.
 
 ## Things not to do
 
