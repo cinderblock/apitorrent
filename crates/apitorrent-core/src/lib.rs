@@ -275,6 +275,8 @@ struct Spawn {
     /// Per-file paths overriding the naming policy.
     file_paths: Option<Vec<Vec<String>>>,
     files: crate::files::FileOptions,
+    /// A magnet link's tracker sessions from its metadata fetch, for the entry to carry on.
+    tracker_session: Option<apitorrent_engine::metadata::TrackerSession>,
 }
 
 struct Inner {
@@ -1970,6 +1972,7 @@ impl Core {
                         linked: Vec::new(),
                         file_paths: t.file_paths.clone(),
                         files: t.files.clone(),
+                        tracker_session: None,
                     })
                     .await;
                 match spawned {
@@ -2309,6 +2312,7 @@ impl Core {
                         .as_deref()
                         .and_then(|j| serde_json::from_str(j).ok()),
                     files: file_options.remove(&key).unwrap_or_default(),
+                    tracker_session: None,
                 })
                 .await;
             if let Err(e) = spawned {
@@ -2482,6 +2486,7 @@ impl Core {
         self.spawn_entry(Spawn {
             key: key.clone(),
             peers: fetched.peers,
+            tracker_session: Some(fetched.trackers),
             trackers: torrent.trackers.clone(),
             torrent,
             save_path,
@@ -2695,6 +2700,7 @@ impl Core {
             linked,
             file_paths: custom_paths,
             files: file_options,
+            tracker_session,
         } = s;
         let file_paths = match (&custom_paths, naming_from_byte(naming)) {
             (Some(p), _) => Some(p.clone()),
@@ -2715,6 +2721,7 @@ impl Core {
             group: group.clone(),
             space: Some(engine_space(key.space)),
             paused: paused || queued,
+            tracker_session,
         };
         let (handle, joined) = {
             let mut swarms = self.inner.swarms.lock().expect("swarms lock poisoned");
@@ -2732,6 +2739,7 @@ impl Core {
                         peers,
                         unwanted: engine_policy(unwanted),
                         paused: entry.paused,
+                        tracker_session: entry.tracker_session.clone(),
                         file_priorities: Some(file_priorities.clone()),
                         limits: entry.limits,
                         group: group.clone(),
@@ -2956,6 +2964,7 @@ impl Core {
                 linked,
                 file_paths: None,
                 files: crate::files::FileOptions::default(),
+                tracker_session: None,
             })
             .await;
         if let Err(e) = spawned {
@@ -3862,6 +3871,7 @@ impl Core {
                         group: x.group.clone(),
                         space: Some(engine_space(k.space)),
                         paused: x.paused || x.queued,
+                        tracker_session: None,
                     }
                 })
                 .collect();

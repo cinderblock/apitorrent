@@ -1388,6 +1388,12 @@ unless the user sets it, and the settings say so plainly.
   (an incoming connection is answered with the torrent's peer id), the extension
   handshake, and magnet metadata fetches. The DHT always speaks as apitorrent, and
   torrents with no rule keep the session's shared apitorrent peer id.
+- **Magnet links are one session to their trackers**, as in libtorrent: the metadata
+  fetch chooses the identity once from the link's `tr=` hosts and announces on the
+  torrent's schedule (`left` 16 KiB until the size is known). Its tracker state
+  (`metadata::TrackerSession`) goes to the torrent, which carries it on: the same peer id,
+  `key` and `trackerid`, and no second `started`. A fetch that is abandoned, or a magnet
+  link removed before its metadata arrives, sends `stopped`.
 - **Core API**: `Core::ensure_tracker_identity(host, identity)` and
   `ensure_tracker_identities(hosts, identity)` add a rule for each host no rule covers
   yet, so the Deluge import can give a tracker the identity its torrents had there. Rules
