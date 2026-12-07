@@ -945,7 +945,7 @@ impl Entry {
             key: params.key,
             paused: params.paused,
             urls: trackers.iter().flatten().cloned().collect(),
-            announcer: Announcer::new(&trackers, keys, Instant::now()),
+            announcer: Announcer::new(&trackers, keys, torrent.info.private, Instant::now()),
             throttle: Arc::new(Throttle::new(
                 shared.download.clone(),
                 shared.upload.clone(),
@@ -1131,6 +1131,7 @@ impl TorrentActor {
         };
         let (stats_tx, stats_rx) = watch::channel(initial);
         let (checked_tx, checked_rx) = watch::channel(None);
+        // The v1 hash first: the announcer's first lane is the one that reports transfer.
         let mut keys = Vec::new();
         if let Some(v1) = info_hashes.get_v1() {
             keys.push(v1);
