@@ -11,7 +11,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import { ApiRequestError, api } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { Settings } from "../api/generated/Settings";
-import { ClientIdentitySection } from "../components/ClientIdentitySection";
 import { showDelugeImport, type JobRef } from "../components/importDialog";
 import { TlsSection } from "../components/TlsSection";
 import { TrackerPasskeysSection } from "../components/TrackerPasskeysSection";
@@ -436,7 +435,6 @@ function SectionBody({
       {section.id === "seeding" && <SeedingSection {...props} />}
       {section.id === "groups" && <GroupsSection {...props} />}
       {section.id === "network" && <NetworkSection {...props} />}
-      {section.id === "identity" && <ClientIdentitySection value={draft.identity} onChange={(identity) => update({ identity })} />}
       {section.id === "files" && <FilesSection {...props} />}
       {section.id === "library" && <LibrarySection {...props} />}
     </fieldset>

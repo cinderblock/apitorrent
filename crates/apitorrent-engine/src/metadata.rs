@@ -5,21 +5,31 @@
 //! with `ut_metadata`, and checks the assembled dictionary against the info-hash. Peers
 //! that took part in a dictionary that didn't match are dropped. The result is the raw
 //! info dictionary plus the peers found, for the torrent proper to start with.
+//!
+//! # Trackers see one client throughout
+//!
+//! As in libtorrent, where a magnet link is one torrent from the start, the fetch is the
+//! beginning of the torrent's tracker sessions, not a client of its own. It announces on
+//! the torrent's schedule (see [`crate::announce`]): one `started` per tracker, then the
+//! tracker's interval. Its sessions go to the torrent in [`Fetched::trackers`], which
+//! carries them on: the same `trackerid`, and no second `started`. Without metadata, `left` is
+//! 16 KiB, as libtorrent reports it. A fetch that is dropped, or a [`TrackerSession`] no
+//! torrent takes, tells the trackers `stopped`.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use apitorrent_metainfo::{InfoHashes, Sha1Hash, Sha256Hash};
-use apitorrent_tracker::{AnnounceEvent, AnnounceRequest};
+use apitorrent_tracker::AnnounceResponse;
 use apitorrent_wire::Message;
 use apitorrent_wire::extended::{ExtensionHandshake, METADATA_PIECE_LEN, MetadataMessage, names};
 
-use crate::identity::ActiveIdentity;
+use crate::announce::{Announcer, Job, Totals};
 use crate::limits::Throttle;
 use crate::peer::{self, PeerCmd, PeerEvent};
 use crate::picker::PeerKey;
@@ -32,12 +42,98 @@ pub const MAX_METADATA_SIZE: u64 = 32 * 1024 * 1024;
 const MAX_PEERS: usize = 30;
 /// How long to wait for a requested piece before asking someone else.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
-/// How often to ask the trackers for more peers while still fetching.
-const ANNOUNCE_EVERY: Duration = Duration::from_secs(60);
-/// How often to ask the trackers and the DHT again while no peer has been found.
-const RETRY_WHEN_ALONE: Duration = Duration::from_secs(10);
+/// How often to ask the DHT for more peers while still fetching.
+const DHT_EVERY: Duration = Duration::from_secs(60);
+/// How often to ask the DHT again while no peer has been found.
+const DHT_WHEN_ALONE: Duration = Duration::from_secs(10);
+/// `left` in announces before the size is known: libtorrent's
+/// `value_or(bytes_left(), 16*1024)`. Any non-zero value marks us as a leecher, so the
+/// tracker returns seeds.
+const LEFT_UNKNOWN: u64 = 16 * 1024;
 /// Our extension id for `ut_metadata` in handshakes we send.
 const OUR_UT_METADATA: u8 = 1;
+
+/// An announce and its answer.
+pub(crate) type Answer = (Job, Result<AnnounceResponse, String>);
+
+/// A magnet link's tracker sessions, from its metadata fetch, for the torrent to carry on
+/// (see the module docs). Pass it in [`crate::AddTorrent::tracker_session`]. Clones share
+/// it; the first torrent to start with it takes it. Once no clone is left and nothing took
+/// it, the trackers are told `stopped`.
+#[derive(Clone)]
+pub struct TrackerSession(Arc<Mutex<Option<Carried>>>);
+
+impl std::fmt::Debug for TrackerSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TrackerSession").finish_non_exhaustive()
+    }
+}
+
+impl TrackerSession {
+    pub(crate) fn take(&self) -> Option<Carried> {
+        self.0.lock().expect("tracker session poisoned").take()
+    }
+}
+
+/// The state behind a [`TrackerSession`]. Dropped while it still holds the announcer, it
+/// sends `stopped` to the trackers that heard `started`.
+pub(crate) struct Carried {
+    shared: Arc<Shared>,
+    announcer: Option<Announcer>,
+    /// Answers to announces still under way.
+    answers: Option<mpsc::UnboundedReceiver<Answer>>,
+}
+
+impl Carried {
+    /// The announcer and the answers still to come: the trackers are the caller's to talk
+    /// to from now on.
+    pub(crate) fn adopt(mut self) -> (Announcer, mpsc::UnboundedReceiver<Answer>) {
+        let announcer = self
+            .announcer
+            .take()
+            .expect("announcer present until taken");
+        let answers = self
+            .answers
+            .take()
+            .unwrap_or_else(|| mpsc::unbounded_channel().1);
+        (announcer, answers)
+    }
+
+    /// Drop the sessions without telling the trackers: someone else speaks for this peer
+    /// there.
+    pub(crate) fn forget(mut self) {
+        self.announcer = None;
+    }
+}
+
+impl Drop for Carried {
+    fn drop(&mut self) {
+        let Some(mut announcer) = self.announcer.take() else {
+            return;
+        };
+        let jobs = announcer.stop(Instant::now(), Totals::default());
+        if jobs.is_empty() {
+            return;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            tracing::warn!("metadata fetch ended outside the runtime: trackers not told `stopped`");
+            return;
+        };
+        for job in jobs {
+            let req = crate::torrent::announce_request(&self.shared, &job, LEFT_UNKNOWN, false);
+            let tracker = self.shared.tracker.clone();
+            runtime.spawn(async move {
+                if let Err(e) = tracker.announce(&job.url, &req).await {
+                    tracing::debug!(
+                        url = %apitorrent_tracker::passkey::redact(&job.url),
+                        error = %e,
+                        "metadata fetch: `stopped` failed"
+                    );
+                }
+            });
+        }
+    }
+}
 
 /// Progress of a fetch.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -58,6 +154,9 @@ pub struct Fetched {
     pub info: Bytes,
     /// Peers seen during the fetch, to start the torrent with.
     pub peers: Vec<SocketAddr>,
+    /// The fetch's tracker sessions, for the torrent to carry on: pass them in
+    /// [`crate::AddTorrent::tracker_session`].
+    pub trackers: TrackerSession,
 }
 
 enum Cmd {
@@ -109,10 +208,11 @@ struct FetchPeer {
 struct Fetcher {
     hashes: InfoHashes,
     shared: Arc<Shared>,
-    /// Chosen from the magnet link's trackers, as a torrent's would be.
-    identity: ActiveIdentity,
+    /// The tracker sessions. Its announcer is always present here.
+    session: Carried,
+    answers_tx: mpsc::UnboundedSender<Answer>,
+    answers: mpsc::UnboundedReceiver<Answer>,
     throttle: Arc<Throttle>,
-    trackers: Vec<String>,
     events: mpsc::Receiver<(PeerKey, PeerEvent)>,
     events_tx: peer::EventTx,
     cmd: mpsc::UnboundedReceiver<Cmd>,
@@ -123,14 +223,14 @@ struct Fetcher {
     failed: HashSet<SocketAddr>,
     size: Option<u64>,
     pieces: Vec<Option<(Bytes, SocketAddr)>>,
-    last_announce: Option<Instant>,
+    last_dht: Option<Instant>,
     last_error: Option<String>,
 }
 
 pub(crate) fn start(
     shared: Arc<Shared>,
     hashes: InfoHashes,
-    trackers: Vec<String>,
+    trackers: &[String],
     peers: Vec<SocketAddr>,
 ) -> MetadataFetch {
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
@@ -144,13 +244,27 @@ pub(crate) fn start(
         None,
         crate::limits::TorrentLimits::default(),
     ));
-    let (identity, _) = ActiveIdentity::resolve(&shared, trackers.iter().map(String::as_str));
+    // The tiers `torrent_file` gives the torrent: one tracker each.
+    let tiers: Vec<Vec<String>> = trackers.iter().map(|t| vec![t.clone()]).collect();
+    let announcer = Announcer::new(
+        &tiers,
+        &crate::torrent::announce_hashes(&hashes),
+        // Unknown until the metadata arrives; the torrent fits its lanes then.
+        false,
+        Instant::now(),
+    );
+    let (answers_tx, answers) = mpsc::unbounded_channel();
     let mut f = Fetcher {
         hashes,
-        identity,
+        session: Carried {
+            shared: shared.clone(),
+            announcer: Some(announcer),
+            answers: None,
+        },
+        answers_tx,
+        answers,
         shared,
         throttle,
-        trackers,
         events: events_rx,
         events_tx,
         cmd: cmd_rx,
@@ -161,7 +275,7 @@ pub(crate) fn start(
         failed: HashSet::new(),
         size: None,
         pieces: Vec::new(),
-        last_announce: None,
+        last_dht: None,
         last_error: None,
     };
     f.add(peers);
@@ -194,88 +308,120 @@ impl Fetcher {
     async fn run(mut self) -> Option<Fetched> {
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let (announced_tx, mut announced_rx) = mpsc::unbounded_channel::<Vec<SocketAddr>>();
-        loop {
+        let (dht_tx, mut dht_rx) = mpsc::unbounded_channel::<Vec<SocketAddr>>();
+        let info = loop {
             self.connect_more();
-            // Ask again sooner while nobody has been found.
+            self.announce();
+            // Ask the DHT again sooner while nobody has been found.
             let every = if self.peers.is_empty() {
-                RETRY_WHEN_ALONE
+                DHT_WHEN_ALONE
             } else {
-                ANNOUNCE_EVERY
+                DHT_EVERY
             };
-            if self.last_announce.is_none_or(|t| t.elapsed() >= every) {
-                self.last_announce = Some(Instant::now());
-                self.announce(&announced_tx);
+            if self.last_dht.is_none_or(|t| t.elapsed() >= every) {
+                self.last_dht = Some(Instant::now());
+                self.ask_dht(&dht_tx);
             }
             tokio::select! {
                 cmd = self.cmd.recv() => match cmd {
                     Some(Cmd::AddPeers(p)) => self.add(p),
                     // The handle was dropped: the fetch is cancelled.
-                    None => break,
+                    None => break None,
                 },
-                Some(peers) = announced_rx.recv() => self.add(peers),
+                Some(peers) = dht_rx.recv() => self.add(peers),
+                Some((job, result)) = self.answers.recv() => self.on_answer(&job, result),
                 Some((key, event)) = self.events.recv() => {
                     if let Some(info) = self.on_event(key, event) {
-                        let peers = self.peers.values().map(|p| p.addr).chain(self.candidates.iter().copied()).collect();
-                        self.close_all();
-                        return Some(Fetched { info, peers });
+                        break Some(info);
                     }
                 }
                 _ = tick.tick() => self.request_more(),
             }
             self.publish();
-        }
+        };
+        let peers = self
+            .peers
+            .values()
+            .map(|p| p.addr)
+            .chain(self.candidates.iter().copied())
+            .collect();
         self.close_all();
-        None
+        // Cancelled: dropping the session tells the trackers `stopped`.
+        let info = info?;
+        let mut session = self.session;
+        // Answers still to come are the torrent's.
+        session.answers = Some(self.answers);
+        Some(Fetched {
+            info,
+            peers,
+            trackers: TrackerSession(Arc::new(Mutex::new(Some(session)))),
+        })
     }
 
-    fn announce(&self, out: &mpsc::UnboundedSender<Vec<SocketAddr>>) {
-        // The DHT finds peers for magnet links without trackers.
-        if let Some(dht) = self.shared.dht.clone() {
-            let mut stream = dht.get_peers(*self.wire_hash().as_bytes());
-            let out = out.clone();
-            tokio::spawn(async move {
-                use futures_util::StreamExt;
-                while let Some(peer) = stream.next().await {
-                    tracing::debug!(%peer, "metadata fetch: peer from the DHT");
-                    if out.send(vec![peer]).is_err() {
-                        return;
-                    }
+    /// The DHT finds peers for magnet links without trackers.
+    fn ask_dht(&self, out: &mpsc::UnboundedSender<Vec<SocketAddr>>) {
+        let Some(dht) = self.shared.dht.clone() else {
+            return;
+        };
+        let mut stream = dht.get_peers(*self.wire_hash().as_bytes());
+        let out = out.clone();
+        tokio::spawn(async move {
+            use futures_util::StreamExt;
+            while let Some(peer) = stream.next().await {
+                tracing::debug!(%peer, "metadata fetch: peer from the DHT");
+                if out.send(vec![peer]).is_err() {
+                    return;
                 }
-            });
+            }
+        });
+    }
+
+    fn announcer(&mut self) -> &mut Announcer {
+        self.session
+            .announcer
+            .as_mut()
+            .expect("a fetch's announcer stays until it ends")
+    }
+
+    /// Send the announces that are due.
+    fn announce(&mut self) {
+        let jobs = self
+            .announcer()
+            .due_where(Instant::now(), Totals::default(), |_| true);
+        for job in jobs {
+            self.spawn_announce(job);
         }
-        for url in self.trackers.clone() {
-            let req = AnnounceRequest {
-                info_hash: self.wire_hash(),
-                peer_id: self.identity.peer_id,
-                port: self.shared.listen_port(),
-                uploaded: 0,
-                downloaded: 0,
-                // Unknown until we have the metadata; any non-zero value marks us as a
-                // leecher, so the tracker returns seeds.
-                left: 1,
-                event: AnnounceEvent::Started,
-                num_want: Some(self.identity.num_want(AnnounceEvent::Started, false)),
-                key: self.identity.key,
-                tracker_id: None,
-                style: self.identity.announce_style(),
-                user_agent: self.identity.user_agent(),
-                crypto: crate::torrent::announce_crypto(self.shared.dialer.encryption()),
-            };
-            let tracker = self.shared.tracker.clone();
-            let out = out.clone();
-            tokio::spawn(async move {
-                match tracker.announce(&url, &req).await {
-                    Ok(resp) => {
-                        let _ = out.send(resp.peers);
-                    }
-                    Err(e) => tracing::debug!(
-                        url = %apitorrent_tracker::passkey::redact(&url),
-                        error = %e,
-                        "metadata announce failed"
-                    ),
-                }
-            });
+    }
+
+    fn spawn_announce(&self, job: Job) {
+        let req = crate::torrent::announce_request(&self.shared, &job, LEFT_UNKNOWN, false);
+        let tracker = self.shared.tracker.clone();
+        let answers = self.answers_tx.clone();
+        tokio::spawn(async move {
+            let result = tracker
+                .announce(&job.url, &req)
+                .await
+                .map_err(|e| e.to_string());
+            let _ = answers.send((job, result));
+        });
+    }
+
+    fn on_answer(&mut self, job: &Job, result: Result<AnnounceResponse, String>) {
+        let now = Instant::now();
+        match result {
+            Ok(resp) => {
+                self.shared.reach.announced(resp.external_ip, now);
+                self.announcer().on_success(job, &resp, now);
+                self.add(resp.peers);
+            }
+            Err(e) => {
+                tracing::debug!(
+                    url = %apitorrent_tracker::passkey::redact(&job.url),
+                    error = %apitorrent_tracker::passkey::redact_text(&e),
+                    "metadata announce failed"
+                );
+                self.announcer().on_failure(job, &e, now);
+            }
         }
     }
 
@@ -300,15 +446,11 @@ impl Fetcher {
             );
             // Whether the torrent is private isn't known before its metadata: a magnet
             // link's swarm came from the DHT or trackers, so it is treated as public.
-            let wire = self.identity.wire();
             let ours = peer::our_handshake(
                 self.wire_hash(),
-                self.identity.peer_id,
-                wire.v2(
-                    self.hashes.get_v2().is_some(),
-                    self.hashes.get_v1().is_some(),
-                ),
-                wire.dht(self.shared.dht.is_some(), false),
+                self.shared.peer_id,
+                self.hashes.get_v2().is_some(),
+                self.shared.dht.is_some(),
             );
             tokio::spawn(peer::run_outbound(
                 addr,
@@ -339,7 +481,7 @@ impl Fetcher {
                     return None;
                 }
                 let mut ext = ExtensionHandshake {
-                    client: Some(self.identity.client_name(&self.shared.config.client_name)),
+                    client: Some(self.shared.config.client_name.clone()),
                     listen_port: Some(self.shared.listen_port()),
                     ..Default::default()
                 };

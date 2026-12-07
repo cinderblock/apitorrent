@@ -12,7 +12,7 @@ use url::{Host, Url};
 
 use crate::error::TrackerError;
 use crate::types::{AnnounceRequest, AnnounceResponse, ScrapeResponse};
-use crate::udp::{self, ConnectionCache, ConnectionScope, PeerFamily, RetryPolicy};
+use crate::udp::{self, ConnectionCache, PeerFamily, RetryPolicy};
 use crate::{http, tls};
 
 /// Settings for a [`TrackerClient`].
@@ -192,14 +192,12 @@ fn build_http(
     config: &TrackerConfig,
     proxy: Option<&Proxy>,
 ) -> Result<reqwest::Client, TrackerError> {
-    // No TLS session resumption and no kept-alive connections: either would let a
-    // tracker tie a client identity's announces to the previous identity's after a
-    // switch. libtorrent doesn't reuse them either (it sends `Connection: close`), and
-    // announces are minutes apart, so this costs a handshake nobody would have saved.
-    let mut tls = tls::client_config()?;
-    tls.resumption = rustls::client::Resumption::disabled();
+    // No kept-alive connections: a tracker that closes an idle connection as we reuse it
+    // fails the announce ("error sending request"). libtorrent doesn't reuse them either
+    // (it sends `Connection: close`), and announces are minutes apart, so this costs a
+    // handshake nobody would have saved.
     let builder = reqwest::Client::builder()
-        .tls_backend_preconfigured(tls)
+        .tls_backend_preconfigured(tls::client_config()?)
         .pool_max_idle_per_host(0)
         .redirect(redirect_policy(config.max_redirects))
         // The announce URL can hold a private tracker's passkey; don't hand it to
@@ -273,15 +271,12 @@ impl TrackerClient {
         let (parsed, scheme) = parse_url(url)?;
         let result = match scheme {
             Scheme::Http => {
-                let (status, body) = self
-                    .http_get(&http::announce_url(url, req), req.user_agent.as_deref())
-                    .await?;
+                let (status, body) = self.http_get(&http::announce_url(url, req)).await?;
                 interpret(status, &body, http::parse_announce)
             }
             Scheme::Udp => {
                 self.udp_request(
                     &parsed,
-                    Some(req.key),
                     |conn, tx| udp::encode_announce(conn, tx, req).to_vec(),
                     udp::decode_announce,
                 )
@@ -302,30 +297,16 @@ impl TrackerClient {
         url: &str,
         hashes: &[Sha1Hash],
     ) -> Result<ScrapeResponse, TrackerError> {
-        self.scrape_as(url, hashes, None).await
-    }
-
-    /// [`TrackerClient::scrape`], with this `User-Agent` on an HTTP scrape in place of the
-    /// configured one.
-    pub async fn scrape_as(
-        &self,
-        url: &str,
-        hashes: &[Sha1Hash],
-        user_agent: Option<&str>,
-    ) -> Result<ScrapeResponse, TrackerError> {
         http::check_scrape_hashes(hashes)?;
         let (parsed, scheme) = parse_url(url)?;
         match scheme {
             Scheme::Http => {
-                let (status, body) = self
-                    .http_get(&http::scrape_url(url, hashes)?, user_agent)
-                    .await?;
+                let (status, body) = self.http_get(&http::scrape_url(url, hashes)?).await?;
                 interpret(status, &body, |b| http::parse_scrape(b, hashes))
             }
             Scheme::Udp => {
                 self.udp_request(
                     &parsed,
-                    None,
                     |conn, tx| udp::encode_scrape(conn, tx, hashes).expect("hashes checked"),
                     |buf, tx, _| udp::decode_scrape(buf, tx, hashes),
                 )
@@ -334,13 +315,8 @@ impl TrackerClient {
         }
     }
 
-    /// GET `url` and read the body, up to the size limit. `user_agent` replaces the
-    /// configured one for this request.
-    async fn http_get(
-        &self,
-        url: &str,
-        user_agent: Option<&str>,
-    ) -> Result<(StatusCode, Vec<u8>), TrackerError> {
+    /// GET `url` and read the body, up to the size limit.
+    async fn http_get(&self, url: &str) -> Result<(StatusCode, Vec<u8>), TrackerError> {
         let limit = self.inner.config.max_response_size;
         let http = self
             .inner
@@ -348,14 +324,7 @@ impl TrackerClient {
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let mut request = http.get(url);
-        if let Some(agent) = user_agent {
-            let value = reqwest::header::HeaderValue::from_str(agent).map_err(|_| {
-                TrackerError::InvalidRequest("the user agent is not a valid header")
-            })?;
-            request = request.header(reqwest::header::USER_AGENT, value);
-        }
-        let mut resp = request.send().await?;
+        let mut resp = http.get(url).send().await?;
         let status = resp.status();
         if resp
             .content_length()
@@ -374,11 +343,10 @@ impl TrackerClient {
     }
 
     /// One UDP tracker request: straight to the tracker, or through the proxy when there
-    /// is one. `key` is the announce key, part of the connection id's scope.
+    /// is one.
     async fn udp_request<T>(
         &self,
         url: &Url,
-        key: Option<u32>,
         encode: impl Fn(u64, u32) -> Vec<u8>,
         decode: impl Fn(&[u8], u32, PeerFamily) -> Result<T, TrackerError>,
     ) -> Result<T, TrackerError> {
@@ -386,7 +354,7 @@ impl TrackerClient {
             return self.udp_proxied(&proxy, url, encode, decode).await;
         }
         let addr = self.resolve_udp(url).await?;
-        self.udp_exchange((addr, key), encode, decode).await
+        self.udp_exchange(addr, encode, decode).await
     }
 
     /// A UDP tracker request through a SOCKS5 UDP association, with a fresh connection id
@@ -455,8 +423,8 @@ impl TrackerClient {
         }
     }
 
-    fn cached_connection(&self, scope: &ConnectionScope) -> Option<u64> {
-        self.connections().get(scope, Instant::now().into_std())
+    fn cached_connection(&self, addr: &SocketAddr) -> Option<u64> {
+        self.connections().get(addr, Instant::now().into_std())
     }
 
     fn connections(&self) -> std::sync::MutexGuard<'_, ConnectionCache> {
@@ -466,14 +434,13 @@ impl TrackerClient {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Connect (or reuse a cached connection id for `scope`), then send one request.
+    /// Connect (or reuse the cached connection id for `addr`), then send one request.
     async fn udp_exchange<T>(
         &self,
-        scope: ConnectionScope,
+        addr: SocketAddr,
         encode: impl Fn(u64, u32) -> Vec<u8>,
         decode: impl Fn(&[u8], u32, PeerFamily) -> Result<T, TrackerError>,
     ) -> Result<T, TrackerError> {
-        let addr = scope.0;
         let bind: SocketAddr = if addr.is_ipv4() {
             (Ipv4Addr::UNSPECIFIED, 0).into()
         } else {
@@ -485,7 +452,7 @@ impl TrackerClient {
         let path = UdpPath::Direct(&socket, PeerFamily::of(&addr));
         let mut buf = vec![0u8; udp::MAX_DATAGRAM];
 
-        let mut used_cached = self.cached_connection(&scope);
+        let mut used_cached = self.cached_connection(&addr);
         loop {
             let connection_id = if let Some(id) = used_cached {
                 id
@@ -497,7 +464,7 @@ impl TrackerClient {
                     })
                     .await?;
                 self.connections()
-                    .insert(scope, id, Instant::now().into_std());
+                    .insert(addr, id, Instant::now().into_std());
                 id
             };
 
@@ -513,7 +480,7 @@ impl TrackerClient {
                 Err(e @ (TrackerError::Failure(_) | TrackerError::Timeout)) => {
                     // The tracker may have restarted and forgotten our connection id; many
                     // report that as an error packet. Retry once with a fresh one.
-                    self.connections().remove(&scope);
+                    self.connections().remove(&addr);
                     if used_cached.take().is_some() && matches!(e, TrackerError::Failure(_)) {
                         continue;
                     }

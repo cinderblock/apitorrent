@@ -437,6 +437,58 @@ impl Announcer {
             .unwrap_or_default()
     }
 
+    /// Fit the lanes to `hashes` and `private`, for a magnet link's announcer once the
+    /// metadata says what the torrent is: a lane whose hash stays keeps its tracker
+    /// sessions, a missing one starts fresh, and a lane for any other hash goes, with
+    /// `stopped` for its tiers that had started. The first hash's lane reports transfer, as
+    /// in [`Announcer::new`]. Then the tiers are retargeted to `trackers`
+    /// ([`Announcer::retarget`]), which also drops the trackers a lane no longer announces
+    /// to. Nothing waits for the `stopped` answers.
+    pub(crate) fn fit_lanes(
+        &mut self,
+        hashes: &[Sha1Hash],
+        trackers: &[Vec<String>],
+        private: bool,
+        now: Instant,
+        totals: Totals,
+    ) -> Vec<Job> {
+        self.private = private;
+        let mut old = std::mem::take(&mut self.lanes);
+        for (i, &info_hash) in hashes.iter().enumerate() {
+            let reports = i == 0;
+            let lane = match old.iter().position(|l| l.info_hash == info_hash) {
+                Some(at) => Lane {
+                    reports,
+                    ..old.remove(at)
+                },
+                None => Lane {
+                    info_hash,
+                    reports,
+                    tiers: Vec::new(),
+                },
+            };
+            self.lanes.push(lane);
+        }
+        let mut stops = Vec::new();
+        for (lane_index, lane) in old.into_iter().enumerate() {
+            for (tier_index, t) in lane.tiers.into_iter().enumerate() {
+                if (t.started || t.in_flight) && !t.stopping {
+                    stops.push(Job {
+                        lane: lane_index,
+                        tier: tier_index,
+                        url: t.urls[t.current].clone(),
+                        info_hash: lane.info_hash,
+                        event: AnnounceEvent::Stopped,
+                        tracker_id: t.tracker_id,
+                        report: lane_report(lane.reports, totals.since(t.base.unwrap_or(totals))),
+                    });
+                }
+            }
+        }
+        stops.extend(self.retarget(trackers, now, totals));
+        stops
+    }
+
     /// Change the tiers. A new tier that lists a tracker of an old one takes over that
     /// tier's state (started, tracker id, schedule, an announce under way, the statuses of
     /// the trackers it keeps). Returns `stopped` announces for the old tiers that had
@@ -486,11 +538,14 @@ impl Announcer {
         stops
     }
 
-    /// The tier waiting for this job's answer. Tiers move when they are retargeted, and a
-    /// stop forgets announces under way, so it is found by what it waits for, not by its
-    /// index; an answer nothing waits for is ignored.
+    /// The tier waiting for this job's answer. Tiers move when they are retargeted (and
+    /// lanes when they are fitted), and a stop forgets announces under way, so it is found
+    /// by what it waits for, not by its index; an answer nothing waits for is ignored.
     fn tier(&mut self, job: &Job) -> Option<&mut Tier> {
-        let lane = self.lanes.get_mut(job.lane)?;
+        let lane = self
+            .lanes
+            .iter_mut()
+            .find(|l| l.info_hash == job.info_hash)?;
         let stop = job.event == AnnounceEvent::Stopped;
         let waiting = |t: &Tier| {
             (if stop { t.stopping } else { t.in_flight }) && t.urls[t.current] == job.url
@@ -754,6 +809,74 @@ mod tests {
         };
         a.on_failure(&gone, "late", t0);
         assert!(a.status().iter().all(|s| s.error.is_none()));
+    }
+
+    #[test]
+    fn fitting_lanes_keeps_the_sessions_of_hashes_that_stay() {
+        let t0 = Instant::now();
+        let (v1, bogus, v2) = (Sha1Hash([1; 20]), Sha1Hash([9; 20]), Sha1Hash([2; 20]));
+        let tiers = [urls(&["http://a"])];
+        // A magnet link's announcer: its first hash turns out not to be the torrent's.
+        let mut a = Announcer::new(&tiers, &[bogus, v1], false, t0);
+        let resp = AnnounceResponse {
+            tracker_id: Some("abc".into()),
+            ..response(1800)
+        };
+        for j in a.due(t0, NONE) {
+            a.on_success(&j, &resp, t0);
+        }
+        // The metadata says v1 and v2: the bogus lane stops, v2 starts, v1 carries on and
+        // is now the lane that reports.
+        let stops = a.fit_lanes(&[v1, v2], &tiers, false, t0, NONE);
+        assert_eq!(stops.len(), 1);
+        assert_eq!(
+            (stops[0].info_hash, stops[0].event),
+            (bogus, AnnounceEvent::Stopped)
+        );
+        let due = a.due(t0, NONE);
+        assert_eq!(due.len(), 1);
+        assert_eq!(
+            (due[0].info_hash, due[0].event),
+            (v2, AnnounceEvent::Started)
+        );
+        let t1 = t0 + Duration::from_secs(1800);
+        let later = a.due(t1, totals(10, 20));
+        let kept = later.iter().find(|j| j.info_hash == v1).unwrap();
+        assert_eq!(kept.event, AnnounceEvent::None);
+        assert_eq!(kept.tracker_id.as_deref(), Some("abc"));
+        assert_eq!(kept.report, totals(10, 20), "v1 reports now");
+        // Answers still find their lane after the lanes moved.
+        a.on_success(kept, &response(1800), t1);
+        assert!(
+            a.due(t1 + Duration::from_secs(1800), NONE)
+                .iter()
+                .any(|j| j.info_hash == v1),
+            "the answer reached v1's lane, which is due again"
+        );
+    }
+
+    #[test]
+    fn fitting_lanes_to_a_private_torrent_keeps_v2_off_its_trackers() {
+        let t0 = Instant::now();
+        let (v1, v2) = (Sha1Hash([1; 20]), Sha1Hash([2; 20]));
+        let tiers = [urls(&["http://a"])];
+        // Unknown until the metadata arrives: the fetch announces both hashes.
+        let mut a = Announcer::new(&tiers, &[v1, v2], false, t0);
+        for j in a.due(t0, NONE) {
+            a.on_success(&j, &response(1800), t0);
+        }
+        let stops = a.fit_lanes(&[v1, v2], &tiers, true, t0, NONE);
+        assert_eq!(stops.len(), 1);
+        assert_eq!(
+            (stops[0].info_hash, stops[0].event),
+            (v2, AnnounceEvent::Stopped)
+        );
+        let later = a.due(t0 + Duration::from_secs(1800), NONE);
+        assert_eq!(later.len(), 1);
+        assert_eq!(
+            (later[0].info_hash, later[0].event),
+            (v1, AnnounceEvent::None)
+        );
     }
 
     #[test]
