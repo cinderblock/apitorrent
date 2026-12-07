@@ -376,6 +376,9 @@ These need a browser and a real Deluge, which the automated tests don't cover:
    2026-11-24: the user says the tracker has an allowed-client list. apitorrent is new
    and can't be on it, so keep the Deluge identity the import already set; no live test.
    Current step: d.
+   2026-12-06: **blocked** (the user's call) on the thread "Publish apitorrent and get
+   trackers to support it" (T3 thread `mcp:launch:33e2fcd3…`), which settles when the
+   user's tracker lists apitorrent as a supported client. Resume at d after that.
 
 ## Things not to do
 
