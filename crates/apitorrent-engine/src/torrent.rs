@@ -24,6 +24,7 @@ use crate::hashreq::LayerShape;
 use crate::identity::{ActiveIdentity, WireStyle};
 use crate::layout::{BLOCK_LEN, Layout};
 use crate::limits::{Slot, Throttle, TorrentLimits};
+use crate::metadata::{Carried, TrackerSession};
 use crate::peer::{self, PeerCmd, PeerEvent};
 use crate::picker::{PeerKey, Picker, Received};
 use crate::reputation::Reputation;
@@ -158,6 +159,9 @@ pub struct EntryParams {
     /// The space whose shared limits apply too (see [`crate::Session::set_space`]).
     pub space: Option<String>,
     pub paused: bool,
+    /// The tracker sessions of the magnet link's metadata fetch, for the entry to carry on
+    /// (see [`TrackerSession`]).
+    pub tracker_session: Option<TrackerSession>,
 }
 
 impl EntryParams {
@@ -169,6 +173,7 @@ impl EntryParams {
             group: None,
             space: None,
             paused: false,
+            tracker_session: None,
         }
     }
 }
@@ -344,6 +349,10 @@ pub struct AddTorrent {
     pub first_last: bool,
     /// Super-seeding (see [`TorrentHandle::set_super_seed`]).
     pub super_seed: bool,
+    /// The first entry's tracker sessions from the magnet link's metadata fetch
+    /// ([`crate::metadata::Fetched::trackers`]), so trackers see one client from the
+    /// fetch's first announce on. Without, the torrent starts its own.
+    pub tracker_session: Option<TrackerSession>,
 }
 
 impl AddTorrent {
@@ -373,6 +382,7 @@ impl AddTorrent {
             streams: Vec::new(),
             first_last: false,
             super_seed: false,
+            tracker_session: None,
         }
     }
 
@@ -385,6 +395,7 @@ impl AddTorrent {
             group: self.group.clone(),
             space: self.space.clone(),
             paused: self.paused,
+            tracker_session: self.tracker_session.clone(),
         }
     }
 }
@@ -1131,14 +1142,7 @@ impl TorrentActor {
         };
         let (stats_tx, stats_rx) = watch::channel(initial);
         let (checked_tx, checked_rx) = watch::channel(None);
-        // The v1 hash first: the announcer's first lane is the one that reports transfer.
-        let mut keys = Vec::new();
-        if let Some(v1) = info_hashes.get_v1() {
-            keys.push(v1);
-        }
-        if let Some(v2) = info_hashes.get_v2() {
-            keys.push(v2.truncated());
-        }
+        let keys = announce_hashes(&info_hashes);
         let max_message = Decoder::max_len_for(u64::from(layout.piece_count()));
         let (webseed_tx, webseed_rx) = mpsc::channel(64);
         let mut entries: Vec<Entry> = Vec::new();
@@ -1225,6 +1229,17 @@ impl TorrentActor {
         };
         actor.set_bookends();
         actor.add_candidates(params.peers, None);
+        if let Some(carried) = params
+            .tracker_session
+            .as_ref()
+            .and_then(TrackerSession::take)
+        {
+            let tiers = params
+                .trackers
+                .clone()
+                .unwrap_or_else(|| torrent.trackers.clone());
+            actor.carry_on(params.entry, &tiers, carried);
+        }
         match params.have {
             Some(have) => {
                 let have = validate_resume(actor.storage.as_ref(), &actor.layout, have);
@@ -1895,8 +1910,15 @@ impl TorrentActor {
                 }
                 Command::AddEntry(params) => {
                     if self.entry(params.key).is_none() {
+                        let carried = params
+                            .tracker_session
+                            .as_ref()
+                            .and_then(TrackerSession::take);
                         let entry = Entry::new(params, &self.torrent, &self.keys, &self.shared);
                         self.entries.push(entry);
+                        if let Some(carried) = carried {
+                            self.end_fetch_sessions(carried);
+                        }
                         self.refresh_identity(true);
                         self.announce();
                         self.connect_more();
@@ -2110,6 +2132,61 @@ impl TorrentActor {
         self.identity = fresh;
     }
 
+    /// Carry on the tracker sessions of a magnet link's metadata fetch as entry `key`'s
+    /// (see [`TrackerSession`]): its identity, and its announcer, fitted to the torrent's
+    /// hashes and the entry's trackers. Answers to announces still under way come here. A
+    /// paused entry tells the trackers `stopped`, as pausing it would.
+    fn carry_on(&mut self, key: EntryKey, tiers: &[Vec<String>], carried: Carried) {
+        let hashes = self.keys.clone();
+        let Some(e) = self.entries.iter_mut().find(|e| e.key == key) else {
+            return; // dropped: `stopped` under the fetch's identity
+        };
+        let (identity, generation, mut announcer, mut answers) = carried.adopt();
+        let now = Instant::now();
+        let totals = e.totals();
+        let private = self.torrent.info.private;
+        let stops = announcer.fit_lanes(&hashes, tiers, private, now, totals);
+        e.announcer = announcer;
+        let paused = e.paused;
+        self.identity = identity;
+        self.identity_gen = generation;
+        for job in stops {
+            self.spawn_announce(key, job, false);
+        }
+        let tx = self.tx.clone();
+        tokio::spawn(async move {
+            while let Some((job, result)) = answers.recv().await {
+                let msg = ActorMsg::Announced {
+                    entry: key,
+                    job,
+                    result,
+                };
+                if tx.send(msg).await.is_err() {
+                    return;
+                }
+            }
+        });
+        if paused {
+            self.send_stopped_for(key);
+        }
+        // Switches only if the rules changed since the fetch chose its identity, or the
+        // entry's trackers call for another one than the magnet link's did.
+        self.refresh_identity(true);
+    }
+
+    /// The tracker sessions of a magnet link's fetch that finished after another entry had
+    /// started this torrent (two spaces fetching the same link at once). They end: under
+    /// the identity this torrent announces with (apitorrent's shared peer id), the trackers
+    /// know that peer from the other entry and hear nothing; under another, they are told
+    /// `stopped`.
+    fn end_fetch_sessions(&self, carried: Carried) {
+        let same = carried.identity.peer_id == self.identity.peer_id
+            && carried.identity.key == self.identity.key;
+        if same {
+            carried.forget();
+        }
+    }
+
     fn announce(&mut self) {
         self.refresh_identity(false);
         if self.error.is_some() || self.picker.is_none() {
@@ -2164,22 +2241,13 @@ impl TorrentActor {
     }
 
     fn spawn_announce(&self, key: EntryKey, job: Job, report: bool) {
-        let id = &self.identity;
-        let req = apitorrent_tracker::AnnounceRequest {
-            info_hash: job.info_hash,
-            peer_id: id.peer_id,
-            port: self.shared.listen_port(),
-            uploaded: job.report.uploaded,
-            downloaded: job.report.downloaded,
-            left: self.bytes_left(),
-            event: job.event,
-            num_want: Some(id.num_want(job.event, self.finished)),
-            key: id.key,
-            tracker_id: job.tracker_id.clone(),
-            style: id.announce_style(),
-            user_agent: id.user_agent(),
-            crypto: announce_crypto(self.shared.dialer.encryption()),
-        };
+        let req = announce_request(
+            &self.shared,
+            &self.identity,
+            &job,
+            self.bytes_left(),
+            self.finished,
+        );
         let client = self.shared.tracker.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
@@ -4325,9 +4393,45 @@ impl TorrentActor {
     }
 }
 
-/// How many new pieces a torrent may start, given the session's free memory and the
-/// torrent's own limit. A torrent with nothing in progress may always start one, so no
-/// torrent starves while others hold the budget.
+/// The hashes a torrent is announced under, one lane each (see [`crate::announce`]): v1,
+/// and the truncated v2 hash. The v1 hash first: the first lane is the one that reports
+/// transfer.
+pub(crate) fn announce_hashes(hashes: &InfoHashes) -> Vec<Sha1Hash> {
+    let mut keys = Vec::new();
+    if let Some(v1) = hashes.get_v1() {
+        keys.push(v1);
+    }
+    if let Some(v2) = hashes.get_v2() {
+        keys.push(v2.truncated());
+    }
+    keys
+}
+
+/// The announce `job` makes as `id`, with `left` bytes still to download.
+pub(crate) fn announce_request(
+    shared: &Shared,
+    id: &ActiveIdentity,
+    job: &Job,
+    left: u64,
+    finished: bool,
+) -> apitorrent_tracker::AnnounceRequest {
+    apitorrent_tracker::AnnounceRequest {
+        info_hash: job.info_hash,
+        peer_id: id.peer_id,
+        port: shared.listen_port(),
+        uploaded: job.report.uploaded,
+        downloaded: job.report.downloaded,
+        left,
+        event: job.event,
+        num_want: Some(id.num_want(job.event, finished)),
+        key: id.key,
+        tracker_id: job.tracker_id.clone(),
+        style: id.announce_style(),
+        user_agent: id.user_agent(),
+        crypto: announce_crypto(shared.dialer.encryption()),
+    }
+}
+
 /// Our encryption policy, as an announce reports it.
 pub(crate) fn announce_crypto(
     policy: apitorrent_mse::Policy,
