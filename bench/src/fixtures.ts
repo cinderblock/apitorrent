@@ -80,7 +80,6 @@ function manyTorrents(id: string, count: number, size: number, pieceLength: numb
 
 export const FIXTURES: Record<string, FixtureSpec> = {
   'single-4g': single('single-4g', 4 * GiB, 2 * MiB),
-  'single-2g': single('single-2g', 2 * GiB, 1 * MiB),
   'single-2g-v2': single('single-2g-v2', 2 * GiB, 1 * MiB, 'v2'),
   'single-2g-hybrid': single('single-2g-hybrid', 2 * GiB, 1 * MiB, 'hybrid'),
   'single-512m': single('single-512m', 512 * MiB, 512 * KiB),
