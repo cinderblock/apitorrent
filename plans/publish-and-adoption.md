@@ -22,6 +22,8 @@ Settled when the user's own private tracker lists apitorrent as a supported clie
 - The user wants: launch copy, where to post it (Reddit etc.), and a blog post on
   ArbitraryShit.com; Gemini 4 Neon reviews all public copy, often (2026-12-06).
 - Nothing gets posted on any other site without the user's yes on the exact text.
+- Launch posts leave out client identity, and say nothing about private trackers'
+  allowed-client lists (the user, 2026-12-06).
 
 ## Venues (researched 2026-12-06; Reddit rules from Wayback snapshots, reddit blocks fetchers)
 
@@ -59,7 +61,14 @@ Repo first public 2026-11-10; first release 2026-11-12.
 3. [ ] Blog: draft scaffolded at
    `C:\Users\camer\git\Personal\arbitraryshit.com\app\posts\apitorrent\index.mdx`
    (uncommitted, outline in an MDX comment); waiting on the user's prose.
-4. [ ] Pre-launch fixes the user picks (see Open questions).
+4. [ ] Pre-launch fixes (the user said yes, 2026-12-06), one thread each:
+   - [ ] Magnet metadata fetch ghost peer: T3 thread `mcp:launch:650bcd45…`, branch
+     `t3/magnet-one-tracker-session`.
+   - [ ] Hybrid double-reporting: T3 thread `mcp:launch:12ee496f…`, branch
+     `t3/hybrid-announce-stats`.
+   - [ ] Client identity, plugin or remove (design only, the user picks): T3 thread
+     `mcp:launch:1952e37b…`, branch `t3/identity-plugin-design`.
+   - [ ] Plans cleanup before pushing more (open question 5).
 5. [ ] Post, one venue at a time, each on the user's yes; answer comments only on a yes.
 6. [ ] Tracker: once there's public traction, the user applies to their tracker.
 
@@ -74,17 +83,16 @@ Repo first public 2026-11-10; first release 2026-11-12.
 
 ## Open questions
 
-1. Client identity ("announce as Deluge/qBittorrent/Transmission"): tracker staff tend to
-   treat clients that can impersonate others as a ban risk. Recommend leaving it out of
-   launch posts and asking the user whether it should stay a built-in feature before
-   applying to trackers.
-2. Fix the two tracker-facing issues above before posting to torrent communities?
-   Recommend yes (one thread each).
+1. ~~Client identity in launch posts~~: left out (the user, 2026-12-06). Plugin or
+   removal is being designed in its own thread.
+2. ~~Fix the two tracker-facing issues first~~: yes, threads started.
 3. README status line: keep "Don't point it at anything you care about yet" (Neon:
    softening it hides the risk). Its plugin list is stale; fixed.
 4. An AI-declaration file in the repo (what AI did at each stage): lemmy and r/homelab
    accept a link to it, r/selfhosted asks the same. Recommend yes; the user writes or
    approves it.
+5. Plans cleanup: 38 files in `plans/` of the public repo, 12 mention pokol. Recommend
+   deleting finished plans (git history keeps them), keeping only open ones.
 
 ## Things not to do
 
