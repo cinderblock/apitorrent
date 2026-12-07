@@ -750,7 +750,7 @@ installs each as an upload would: a new plugin waits for approval (nothing runs 
 admin approves its capabilities, and it starts disabled), a newer version within the
 grants upgrades, one asking for more waits as pending. A version is offered once; an older
 version than the installed one never is; a plugin an admin uninstalled is never offered
-again (the store remembers offers). Decided 2026-11-09, `plans/plugin-ecosystem.md`.
+again (the store remembers offers). Decided 2026-11-09.
 
 ## Content library (cross-torrent file sharing)
 
@@ -1100,7 +1100,7 @@ not reach its own public address, or get past the web server's sign-in.
 
 ## Automation
 
-Built in M9 (`plans/m9-automation.md`), in `apitorrent-core/src/automation/`, with its own
+Built in M9, in `apitorrent-core/src/automation/`, with its own
 database, `automation.db`. `Core::start` starts it; the server reaches it through `Core`.
 
 ### Sources and release candidates
