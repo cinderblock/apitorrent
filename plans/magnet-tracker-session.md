@@ -1,5 +1,10 @@
 # Magnet links: one tracker session from fetch to torrent
 
+2026-12-06: client identity was later removed (`plans/identity-plugin.md`). The identity
+parts below no longer apply: the fetch and the torrent both announce with the session's
+peer id and key, and a fetch that finishes after another entry started the torrent ends
+its sessions silently.
+
 ## Goal
 
 A tracker sees exactly one session per torrent per tracker, from the metadata fetch's first

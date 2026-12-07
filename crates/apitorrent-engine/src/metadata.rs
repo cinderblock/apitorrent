@@ -9,11 +9,10 @@
 //! # Trackers see one client throughout
 //!
 //! As in libtorrent, where a magnet link is one torrent from the start, the fetch is the
-//! beginning of the torrent's tracker sessions, not a client of its own. It chooses the
-//! identity once, from the magnet link's trackers, and announces on the torrent's schedule
-//! (see [`crate::announce`]): one `started` per tracker, then the tracker's interval. Its
-//! sessions go to the torrent in [`Fetched::trackers`], which carries them on: the same
-//! peer id, `key` and `trackerid`, and no second `started`. Without metadata, `left` is
+//! beginning of the torrent's tracker sessions, not a client of its own. It announces on
+//! the torrent's schedule (see [`crate::announce`]): one `started` per tracker, then the
+//! tracker's interval. Its sessions go to the torrent in [`Fetched::trackers`], which
+//! carries them on: the same `trackerid`, and no second `started`. Without metadata, `left` is
 //! 16 KiB, as libtorrent reports it. A fetch that is dropped, or a [`TrackerSession`] no
 //! torrent takes, tells the trackers `stopped`.
 
@@ -31,7 +30,6 @@ use apitorrent_wire::Message;
 use apitorrent_wire::extended::{ExtensionHandshake, METADATA_PIECE_LEN, MetadataMessage, names};
 
 use crate::announce::{Announcer, Job, Totals};
-use crate::identity::ActiveIdentity;
 use crate::limits::Throttle;
 use crate::peer::{self, PeerCmd, PeerEvent};
 use crate::picker::PeerKey;
@@ -81,26 +79,15 @@ impl TrackerSession {
 /// sends `stopped` to the trackers that heard `started`.
 pub(crate) struct Carried {
     shared: Arc<Shared>,
-    /// Who the trackers have seen.
-    pub identity: ActiveIdentity,
-    /// The generation of the identity rules `identity` was chosen under.
-    pub identity_gen: u64,
     announcer: Option<Announcer>,
     /// Answers to announces still under way.
     answers: Option<mpsc::UnboundedReceiver<Answer>>,
 }
 
 impl Carried {
-    /// The identity, its rules' generation, the announcer and the answers still to come:
-    /// the trackers are the caller's to talk to from now on.
-    pub(crate) fn adopt(
-        mut self,
-    ) -> (
-        ActiveIdentity,
-        u64,
-        Announcer,
-        mpsc::UnboundedReceiver<Answer>,
-    ) {
+    /// The announcer and the answers still to come: the trackers are the caller's to talk
+    /// to from now on.
+    pub(crate) fn adopt(mut self) -> (Announcer, mpsc::UnboundedReceiver<Answer>) {
         let announcer = self
             .announcer
             .take()
@@ -109,7 +96,7 @@ impl Carried {
             .answers
             .take()
             .unwrap_or_else(|| mpsc::unbounded_channel().1);
-        (self.identity.clone(), self.identity_gen, announcer, answers)
+        (announcer, answers)
     }
 
     /// Drop the sessions without telling the trackers: someone else speaks for this peer
@@ -133,13 +120,7 @@ impl Drop for Carried {
             return;
         };
         for job in jobs {
-            let req = crate::torrent::announce_request(
-                &self.shared,
-                &self.identity,
-                &job,
-                LEFT_UNKNOWN,
-                false,
-            );
+            let req = crate::torrent::announce_request(&self.shared, &job, LEFT_UNKNOWN, false);
             let tracker = self.shared.tracker.clone();
             runtime.spawn(async move {
                 if let Err(e) = tracker.announce(&job.url, &req).await {
@@ -227,13 +208,11 @@ struct FetchPeer {
 struct Fetcher {
     hashes: InfoHashes,
     shared: Arc<Shared>,
-    /// The tracker sessions: the identity (chosen from the magnet link's trackers, as a
-    /// torrent's would be) and the announcer. Its announcer is always present here.
+    /// The tracker sessions. Its announcer is always present here.
     session: Carried,
     answers_tx: mpsc::UnboundedSender<Answer>,
     answers: mpsc::UnboundedReceiver<Answer>,
     throttle: Arc<Throttle>,
-    trackers: Vec<String>,
     events: mpsc::Receiver<(PeerKey, PeerEvent)>,
     events_tx: peer::EventTx,
     cmd: mpsc::UnboundedReceiver<Cmd>,
@@ -251,7 +230,7 @@ struct Fetcher {
 pub(crate) fn start(
     shared: Arc<Shared>,
     hashes: InfoHashes,
-    trackers: Vec<String>,
+    trackers: &[String],
     peers: Vec<SocketAddr>,
 ) -> MetadataFetch {
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
@@ -265,8 +244,6 @@ pub(crate) fn start(
         None,
         crate::limits::TorrentLimits::default(),
     ));
-    let (identity, identity_gen) =
-        ActiveIdentity::resolve(&shared, trackers.iter().map(String::as_str));
     // The tiers `torrent_file` gives the torrent: one tracker each.
     let tiers: Vec<Vec<String>> = trackers.iter().map(|t| vec![t.clone()]).collect();
     let announcer = Announcer::new(
@@ -281,8 +258,6 @@ pub(crate) fn start(
         hashes,
         session: Carried {
             shared: shared.clone(),
-            identity,
-            identity_gen,
             announcer: Some(announcer),
             answers: None,
         },
@@ -290,7 +265,6 @@ pub(crate) fn start(
         answers,
         shared,
         throttle,
-        trackers,
         events: events_rx,
         events_tx,
         cmd: cmd_rx,
@@ -411,7 +385,6 @@ impl Fetcher {
 
     /// Send the announces that are due.
     fn announce(&mut self) {
-        self.refresh_identity();
         let jobs = self
             .announcer()
             .due_where(Instant::now(), Totals::default(), |_| true);
@@ -421,13 +394,7 @@ impl Fetcher {
     }
 
     fn spawn_announce(&self, job: Job) {
-        let req = crate::torrent::announce_request(
-            &self.shared,
-            &self.session.identity,
-            &job,
-            LEFT_UNKNOWN,
-            false,
-        );
+        let req = crate::torrent::announce_request(&self.shared, &job, LEFT_UNKNOWN, false);
         let tracker = self.shared.tracker.clone();
         let answers = self.answers_tx.clone();
         tokio::spawn(async move {
@@ -458,34 +425,6 @@ impl Fetcher {
         }
     }
 
-    /// Choose the identity again if the session's rules changed, as a torrent does (see
-    /// `TorrentActor::refresh_identity`): trackers that heard the old identity are told
-    /// `stopped` under it, and the new one's `started` waits for that answer.
-    fn refresh_identity(&mut self) {
-        if self.shared.identity_gen() == self.session.identity_gen {
-            return;
-        }
-        let (mut fresh, generation) =
-            ActiveIdentity::resolve(&self.shared, self.trackers.iter().map(String::as_str));
-        self.session.identity_gen = generation;
-        if fresh.profile == self.session.identity.profile {
-            return;
-        }
-        fresh.renew_native();
-        tracing::info!(
-            torrent = %self.wire_hash(),
-            from = %self.session.identity.describe(),
-            to = %fresh.describe(),
-            "metadata fetch: client identity changed"
-        );
-        let stops = self.announcer().stop(Instant::now(), Totals::default());
-        // Sent before the switch, so they go out under the old identity.
-        for job in stops {
-            self.spawn_announce(job);
-        }
-        self.session.identity = fresh;
-    }
-
     fn connect_more(&mut self) {
         while self.peers.len() < MAX_PEERS {
             let Some(addr) = self.candidates.pop_front() else {
@@ -507,15 +446,11 @@ impl Fetcher {
             );
             // Whether the torrent is private isn't known before its metadata: a magnet
             // link's swarm came from the DHT or trackers, so it is treated as public.
-            let wire = self.session.identity.wire();
             let ours = peer::our_handshake(
                 self.wire_hash(),
-                self.session.identity.peer_id,
-                wire.v2(
-                    self.hashes.get_v2().is_some(),
-                    self.hashes.get_v1().is_some(),
-                ),
-                wire.dht(self.shared.dht.is_some(), false),
+                self.shared.peer_id,
+                self.hashes.get_v2().is_some(),
+                self.shared.dht.is_some(),
             );
             tokio::spawn(peer::run_outbound(
                 addr,
@@ -546,11 +481,7 @@ impl Fetcher {
                     return None;
                 }
                 let mut ext = ExtensionHandshake {
-                    client: Some(
-                        self.session
-                            .identity
-                            .client_name(&self.shared.config.client_name),
-                    ),
+                    client: Some(self.shared.config.client_name.clone()),
                     listen_port: Some(self.shared.listen_port()),
                     ..Default::default()
                 };

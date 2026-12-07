@@ -21,7 +21,6 @@ use crate::announce::{Announcer, Job, Totals, TrackerStatus};
 use crate::ban::BanReason;
 use crate::bitfield::Bitfield;
 use crate::hashreq::LayerShape;
-use crate::identity::{ActiveIdentity, WireStyle};
 use crate::layout::{BLOCK_LEN, Layout};
 use crate::limits::{Slot, Throttle, TorrentLimits};
 use crate::metadata::{Carried, TrackerSession};
@@ -80,6 +79,11 @@ const OUR_UT_PEX: u8 = 2;
 const OUR_UPLOAD_ONLY: u8 = 3;
 const OUR_UT_HOLEPUNCH: u8 = 4;
 const OUR_LT_DONTHAVE: u8 = 7;
+/// The `reqq` we tell peers: how many requests one may have queued with us at once
+/// (libtorrent's `max_allowed_in_request_queue`).
+pub(crate) const OUR_REQQ: u32 = 2000;
+/// How many peers an announce asks for while downloading.
+pub(crate) const NUM_WANT: u32 = 50;
 /// A peer's send budget, piece bytes being read or waiting to go out: about a second of its
 /// upload rate, within these bounds.
 const SEND_BUDGET_MIN: u64 = 512 * 1024;
@@ -901,7 +905,7 @@ impl Peer {
             peer_choking: true,
             peer_interested: false,
             requests: HashSet::new(),
-            our_reqq: WireStyle::APITORRENT.request_queue,
+            our_reqq: OUR_REQQ,
             upload_queue: VecDeque::new(),
             reading: 0,
             reading_bytes: 0,
@@ -1072,11 +1076,6 @@ pub(crate) struct TorrentActor {
     /// A recheck asked for while files were moving or pieces were being taken in; it
     /// starts once they are done.
     recheck_pending: bool,
-    /// The client this torrent presents as (see [`crate::identity`]): its peer id in
-    /// announces and handshakes, its user agent and `v`.
-    identity: ActiveIdentity,
-    /// The generation of the session's identity rules `identity` was chosen under.
-    identity_gen: u64,
 }
 
 impl TorrentActor {
@@ -1151,12 +1150,6 @@ impl TorrentActor {
                 entries.push(Entry::new(e, &torrent, &keys, &shared));
             }
         }
-        let (identity, identity_gen) = ActiveIdentity::resolve(
-            &shared,
-            entries
-                .iter()
-                .flat_map(|e| e.urls.iter().map(String::as_str)),
-        );
         let mut actor = TorrentActor {
             info_hashes,
             short_hash: info_hashes.primary_short(),
@@ -1224,8 +1217,6 @@ impl TorrentActor {
             prefilled: HashMap::new(),
             no_prefill: HashSet::new(),
             recheck_pending: false,
-            identity,
-            identity_gen,
         };
         actor.set_bookends();
         actor.add_candidates(params.peers, None);
@@ -1916,10 +1907,13 @@ impl TorrentActor {
                             .and_then(TrackerSession::take);
                         let entry = Entry::new(params, &self.torrent, &self.keys, &self.shared);
                         self.entries.push(entry);
+                        // A magnet link's fetch that finished after another entry had
+                        // started this torrent (two spaces fetching the same link at once):
+                        // the trackers know this peer, the same peer id and key, from that
+                        // entry, so its sessions end without a word.
                         if let Some(carried) = carried {
-                            self.end_fetch_sessions(carried);
+                            carried.forget();
                         }
-                        self.refresh_identity(true);
                         self.announce();
                         self.connect_more();
                         self.publish_stats();
@@ -1928,7 +1922,6 @@ impl TorrentActor {
                 Command::RemoveEntry(key) => {
                     self.pause_entry(key);
                     self.entries.retain(|e| e.key != key);
-                    self.refresh_identity(true);
                     // Its trackers may now be the next entry's to announce to.
                     self.announce();
                     self.connect_more();
@@ -2001,7 +1994,6 @@ impl TorrentActor {
                     for job in stops.unwrap_or_default() {
                         self.spawn_announce(key, job, false);
                     }
-                    self.refresh_identity(true);
                     self.announce();
                 }
                 Command::ReleaseHeld(files) => {
@@ -2086,70 +2078,22 @@ impl TorrentActor {
 
     // ----- trackers -----------------------------------------------------------------------
 
-    /// Choose the identity again if the session's rules changed (or `force`, when the
-    /// torrent's trackers did). On a change, trackers that heard the old identity's
-    /// `started` are told `stopped` under it, and the new identity's `started` waits for
-    /// that answer (see [`Announcer::stop`]). The new identity shares nothing a tracker
-    /// could tie to the old one: a fresh peer id and key (apitorrent's own too), no
-    /// `trackerid`, and stats counted from zero. Open peer connections keep the peer id
-    /// they were made with; trackers never see those.
-    fn refresh_identity(&mut self, force: bool) {
-        if !force && self.shared.identity_gen() == self.identity_gen {
-            return;
-        }
-        let (mut fresh, generation) = ActiveIdentity::resolve(
-            &self.shared,
-            self.entries
-                .iter()
-                .flat_map(|e| e.urls.iter().map(String::as_str)),
-        );
-        self.identity_gen = generation;
-        if fresh.profile == self.identity.profile {
-            return;
-        }
-        fresh.renew_native();
-        tracing::info!(
-            torrent = %self.short_hash,
-            from = %self.identity.describe(),
-            to = %fresh.describe(),
-            "client identity changed"
-        );
-        let now = Instant::now();
-        let mut stops = Vec::new();
-        for e in &mut self.entries {
-            let totals = e.totals();
-            stops.extend(
-                e.announcer
-                    .stop(now, totals)
-                    .into_iter()
-                    .map(|j| (e.key, j)),
-            );
-        }
-        // Spawned before the switch, so they go out under the old identity.
-        for (key, job) in stops {
-            self.spawn_announce(key, job, true);
-        }
-        self.identity = fresh;
-    }
-
     /// Carry on the tracker sessions of a magnet link's metadata fetch as entry `key`'s
-    /// (see [`TrackerSession`]): its identity, and its announcer, fitted to the torrent's
-    /// hashes and the entry's trackers. Answers to announces still under way come here. A
+    /// (see [`TrackerSession`]): its announcer, fitted to the torrent's hashes and the
+    /// entry's trackers. Answers to announces still under way come here. A
     /// paused entry tells the trackers `stopped`, as pausing it would.
     fn carry_on(&mut self, key: EntryKey, tiers: &[Vec<String>], carried: Carried) {
         let hashes = self.keys.clone();
         let Some(e) = self.entries.iter_mut().find(|e| e.key == key) else {
-            return; // dropped: `stopped` under the fetch's identity
+            return; // dropped: the trackers are told `stopped`
         };
-        let (identity, generation, mut announcer, mut answers) = carried.adopt();
+        let (mut announcer, mut answers) = carried.adopt();
         let now = Instant::now();
         let totals = e.totals();
         let private = self.torrent.info.private;
         let stops = announcer.fit_lanes(&hashes, tiers, private, now, totals);
         e.announcer = announcer;
         let paused = e.paused;
-        self.identity = identity;
-        self.identity_gen = generation;
         for job in stops {
             self.spawn_announce(key, job, false);
         }
@@ -2169,26 +2113,9 @@ impl TorrentActor {
         if paused {
             self.send_stopped_for(key);
         }
-        // Switches only if the rules changed since the fetch chose its identity, or the
-        // entry's trackers call for another one than the magnet link's did.
-        self.refresh_identity(true);
-    }
-
-    /// The tracker sessions of a magnet link's fetch that finished after another entry had
-    /// started this torrent (two spaces fetching the same link at once). They end: under
-    /// the identity this torrent announces with (apitorrent's shared peer id), the trackers
-    /// know that peer from the other entry and hear nothing; under another, they are told
-    /// `stopped`.
-    fn end_fetch_sessions(&self, carried: Carried) {
-        let same = carried.identity.peer_id == self.identity.peer_id
-            && carried.identity.key == self.identity.key;
-        if same {
-            carried.forget();
-        }
     }
 
     fn announce(&mut self) {
-        self.refresh_identity(false);
         if self.error.is_some() || self.picker.is_none() {
             return;
         }
@@ -2241,13 +2168,7 @@ impl TorrentActor {
     }
 
     fn spawn_announce(&self, key: EntryKey, job: Job, report: bool) {
-        let req = announce_request(
-            &self.shared,
-            &self.identity,
-            &job,
-            self.bytes_left(),
-            self.finished,
-        );
+        let req = announce_request(&self.shared, &job, self.bytes_left(), self.finished);
         let client = self.shared.tracker.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
@@ -2507,15 +2428,11 @@ impl TorrentActor {
     }
 
     fn our_handshake(&self) -> Handshake {
-        let wire = self.identity.wire();
         peer::our_handshake(
             self.short_hash,
-            self.identity.peer_id,
-            wire.v2(
-                self.info_hashes.get_v2().is_some(),
-                self.info_hashes.get_v1().is_some(),
-            ),
-            wire.dht(self.shared.dht.is_some(), self.torrent.info.private),
+            self.shared.peer_id,
+            self.info_hashes.get_v2().is_some(),
+            self.shared.dht.is_some(),
         )
     }
 
@@ -2679,7 +2596,7 @@ impl TorrentActor {
         if outbound == other_outbound {
             return false;
         }
-        let keep_ours = self.identity.peer_id.0 < peer_id.0;
+        let keep_ours = self.shared.peer_id.0 < peer_id.0;
         if outbound != keep_ours {
             tracing::debug!(key, "closing a second connection to the same peer");
             return false;
@@ -2712,7 +2629,6 @@ impl TorrentActor {
         // Brought up to date first, so this peer hears the same as the others.
         self.sync_upload_only();
         let have = self.picker.as_ref().expect("checked").have().clone();
-        let wire = self.identity.wire();
         let Some(peer) = self.peers.get_mut(&key) else {
             let _ = tx.send(PeerCmd::Close);
             return;
@@ -2722,7 +2638,7 @@ impl TorrentActor {
         peer.peer_id = Some(peer_id);
         peer.fast = reserved.fast();
         peer.v2 = reserved.v2();
-        peer.our_reqq = wire.request_queue;
+        peer.our_reqq = OUR_REQQ;
         // Tell DHT-capable peers where our DHT listens (BEP 5). Not for private torrents:
         // their peers come only from the tracker.
         if reserved.dht()
@@ -2733,8 +2649,8 @@ impl TorrentActor {
         }
         if reserved.extension_protocol() {
             let mut ext = ExtensionHandshake {
-                client: Some(self.identity.client_name(&self.shared.config.client_name)),
-                request_queue: Some(wire.request_queue),
+                client: Some(self.shared.config.client_name.clone()),
+                request_queue: Some(OUR_REQQ),
                 metadata_size: Some(self.torrent.info.raw().len() as u64),
                 upload_only: self.told_upload_only,
                 listen_port: Some(self.shared.listen_port()),
@@ -2747,14 +2663,12 @@ impl TorrentActor {
             if !self.torrent.info.private {
                 ext.extensions.insert(names::UT_PEX.to_owned(), OUR_UT_PEX);
             }
-            if wire.libtorrent_extensions {
-                ext.extensions
-                    .insert(names::UPLOAD_ONLY.to_owned(), OUR_UPLOAD_ONLY);
-                ext.extensions
-                    .insert(names::LT_DONTHAVE.to_owned(), OUR_LT_DONTHAVE);
-                ext.extensions
-                    .insert(names::UT_HOLEPUNCH.to_owned(), OUR_UT_HOLEPUNCH);
-            }
+            ext.extensions
+                .insert(names::UPLOAD_ONLY.to_owned(), OUR_UPLOAD_ONLY);
+            ext.extensions
+                .insert(names::LT_DONTHAVE.to_owned(), OUR_LT_DONTHAVE);
+            ext.extensions
+                .insert(names::UT_HOLEPUNCH.to_owned(), OUR_UT_HOLEPUNCH);
             peer.send(Message::Extended {
                 id: 0,
                 payload: Bytes::from(ext.encode()),
@@ -3028,7 +2942,6 @@ impl TorrentActor {
         if self.torrent.info.private {
             return;
         }
-        let offer_holepunch = self.identity.wire().libtorrent_extensions;
         // What we know first-hand about each peer we pass on (BEP 11 flags).
         let connected: HashMap<SocketAddr, PexFlags> = self
             .peers
@@ -3045,10 +2958,9 @@ impl TorrentActor {
                 if p.link.utp {
                     flags |= 0x04;
                 }
-                if offer_holepunch
-                    && p.extensions
-                        .as_ref()
-                        .is_some_and(|e| e.id_of(names::UT_HOLEPUNCH).is_some())
+                if p.extensions
+                    .as_ref()
+                    .is_some_and(|e| e.id_of(names::UT_HOLEPUNCH).is_some())
                 {
                     // We can introduce others to it.
                     flags |= 0x08;
@@ -3114,9 +3026,6 @@ impl TorrentActor {
             return;
         }
         self.told_upload_only = now;
-        if !self.identity.wire().libtorrent_extensions {
-            return;
-        }
         for peer in self.peers.values() {
             if let Some(id) = peer
                 .extensions
@@ -3134,9 +3043,6 @@ impl TorrentActor {
     /// We no longer have `piece` (its file was deselected and dropped): peers that were
     /// told we had it hear otherwise (libtorrent's `lt_donthave`), so they stop asking.
     fn piece_dropped(&self, piece: u32) {
-        if !self.identity.wire().libtorrent_extensions {
-            return;
-        }
         for peer in self.peers.values() {
             if let Some(id) = peer
                 .extensions
@@ -3151,11 +3057,10 @@ impl TorrentActor {
         }
     }
 
-    /// Whether we take part in holepunching (BEP 55) for this torrent: the identity offers
-    /// it, and the torrent is public (a private torrent's peers come only from its tracker,
-    /// BEP 27).
+    /// Whether we take part in holepunching (BEP 55) for this torrent: only when it is
+    /// public (a private torrent's peers come only from its tracker, BEP 27).
     fn holepunching(&self) -> bool {
-        self.identity.wire().libtorrent_extensions && !self.torrent.info.private
+        !self.torrent.info.private
     }
 
     /// The id peer `key` takes `ut_holepunch` messages on, if it offered the extension.
@@ -4407,41 +4312,25 @@ pub(crate) fn announce_hashes(hashes: &InfoHashes) -> Vec<Sha1Hash> {
     keys
 }
 
-/// The announce `job` makes as `id`, with `left` bytes still to download.
+/// The announce `job` makes, with `left` bytes still to download.
 pub(crate) fn announce_request(
     shared: &Shared,
-    id: &ActiveIdentity,
     job: &Job,
     left: u64,
     finished: bool,
 ) -> apitorrent_tracker::AnnounceRequest {
     apitorrent_tracker::AnnounceRequest {
         info_hash: job.info_hash,
-        peer_id: id.peer_id,
+        peer_id: shared.peer_id,
         port: shared.listen_port(),
         uploaded: job.report.uploaded,
         downloaded: job.report.downloaded,
         left,
         event: job.event,
-        num_want: Some(id.num_want(job.event, finished)),
-        key: id.key,
+        // 0 once finished: a seed needs no peers from the tracker.
+        num_want: Some(if finished { 0 } else { NUM_WANT }),
+        key: shared.announce_key,
         tracker_id: job.tracker_id.clone(),
-        style: id.announce_style(),
-        user_agent: id.user_agent(),
-        crypto: announce_crypto(shared.dialer.encryption()),
-    }
-}
-
-/// Our encryption policy, as an announce reports it.
-pub(crate) fn announce_crypto(
-    policy: apitorrent_mse::Policy,
-) -> apitorrent_tracker::AnnounceCrypto {
-    use apitorrent_mse::Policy;
-    use apitorrent_tracker::AnnounceCrypto;
-    match policy {
-        Policy::Disabled => AnnounceCrypto::Disabled,
-        Policy::Enabled(_) => AnnounceCrypto::Enabled,
-        Policy::Required => AnnounceCrypto::Required,
     }
 }
 
@@ -4465,6 +4354,9 @@ fn request_depth(rate: u64, floor: usize, peer_reqq: Option<u32>) -> usize {
     for_rate.max(floor).min(cap)
 }
 
+/// How many new pieces a torrent may start, given the session's free memory and the
+/// torrent's own limit. A torrent with nothing in progress may always start one, so no
+/// torrent starves while others hold the budget.
 fn new_piece_room(
     layout: &Layout,
     in_progress: usize,

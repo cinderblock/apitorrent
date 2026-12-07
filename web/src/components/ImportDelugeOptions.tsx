@@ -1,30 +1,8 @@
-import { useState } from "react";
-import type { ClientIdentity } from "../api/generated/ClientIdentity";
 import type { DelugeImportOptions } from "../api/generated/DelugeImportOptions";
 import type { DelugePreview } from "../api/generated/DelugePreview";
 import type { DelugePreviewTorrent } from "../api/generated/DelugePreviewTorrent";
 import { formatBytes } from "../format";
-import { presetIdentity } from "./clientIdentity";
 import { carried, labelAfter, renameLabel, settingRows } from "./delugeImport";
-
-type IdentityKind = "deluge" | "none" | "qBittorrent" | "transmission";
-/** The clients an import can present as, under Advanced. */
-const SPOOFABLE = ["deluge", "qBittorrent", "transmission"] as const;
-
-function identityName(i: ClientIdentity): string {
-  switch (i.client) {
-    case "apitorrent":
-      return "apitorrent";
-    case "deluge":
-      return `Deluge ${i.version}`;
-    case "qBittorrent":
-      return `qBittorrent ${i.version}`;
-    case "transmission":
-      return `Transmission ${i.version}`;
-    case "custom":
-      return i.userAgent || "a custom client";
-  }
-}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** The verb for `n` things: `one` for a single one. */
@@ -66,8 +44,8 @@ function Row({
 
 /**
  * Everything an import brings over from Deluge, for the ticked torrents: each option with
- * what it amounts to, a box to leave it out, and, for labels and the tracker identity, a
- * way to change it on the way in.
+ * what it amounts to, a box to leave it out, and, for labels, a way to rename them on the
+ * way in.
  */
 export function ImportDelugeOptions({
   preview,
@@ -90,20 +68,8 @@ export function ImportDelugeOptions({
   const c = carried(ticked, preview.settings.stopAtRatio);
   const set = <K extends keyof DelugeImportOptions>(k: K) => (v: DelugeImportOptions[K]) => setOptions({ ...o, [k]: v });
   const none = "None of the ticked torrents have any.";
-  const kind: IdentityKind = o.identity.kind === "other" ? (o.identity.identity.client as IdentityKind) : o.identity.kind;
-  const presented = o.identity.kind === "other" ? o.identity.identity : preview.delugeIdentity;
-  // Advanced holds presenting as another client: closed unless that's already chosen.
-  const [advanced, setAdvanced] = useState(kind !== "none");
-  const covered = new Set(preview.coveredHosts);
   const settings = settingRows(preview.settings, defaultSpace);
   const anySetting = Object.values(o.settings).some(Boolean);
-
-  function chooseIdentity(k: IdentityKind) {
-    setOptions({
-      ...o,
-      identity: k === "deluge" || k === "none" ? { kind: k } : { kind: "other", identity: presetIdentity(k) },
-    });
-  }
 
   return (
     <fieldset className="settings-section carry">
@@ -306,67 +272,18 @@ export function ImportDelugeOptions({
         title="Client private trackers see"
         detail={
           c.privateHosts.length === 0
-            ? "None of the ticked torrents are private: public trackers see apitorrent."
-            : kind === "none"
-              ? "apitorrent. These trackers knew the torrents as Deluge's, and many allow only clients on a list: check that yours list apitorrent before starting the torrents here."
-              : `${identityName(presented)} on the trackers ticked below, apitorrent everywhere else. Change it later in Settings → Client identity.`
+            ? "None of the ticked torrents are private. Public trackers see apitorrent."
+            : "apitorrent. These trackers saw Deluge before, and many allow only approved clients: check that yours allow apitorrent before starting the torrents here."
         }
       >
         {c.privateHosts.length > 0 && (
-          <div className="carry-advanced">
-            <button type="button" className="link" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
-              {advanced ? "Hide advanced" : "Advanced"}
-            </button>
-            {advanced && (
-              <>
-                <label className="check">
-                  <input type="checkbox" checked={kind !== "none"} onChange={(e) => chooseIdentity(e.target.checked ? "deluge" : "none")} />
-                  Present as another client
-                </label>
-                <div className="carry-detail muted">
-                  Private trackers see the client chosen here instead of apitorrent. Many forbid pretending to be another client and disable accounts that do: check each
-                  tracker&apos;s rules first.
-                </div>
-                {kind !== "none" && (
-                  <div className="carry-identity" role="radiogroup" aria-label="Present as">
-                    {SPOOFABLE.map((k) => (
-                      <label key={k} className="check">
-                        <input type="radio" name="import-identity" checked={kind === k} onChange={() => chooseIdentity(k)} />
-                        {identityName(k === "deluge" ? preview.delugeIdentity : presetIdentity(k))}
-                        {k === "deluge" && <span className="muted"> (as before)</span>}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-            {advanced && kind !== "none" && (
-              <ul className="carry-hosts">
-                {c.privateHosts.map(([host, n]) => {
-                  const skip = o.identitySkipHosts.some((h) => h.toLowerCase() === host);
-                  return (
-                    <li key={host}>
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={!covered.has(host) && !skip}
-                          disabled={covered.has(host)}
-                          onChange={(e) =>
-                            setOptions({
-                              ...o,
-                              identitySkipHosts: e.target.checked ? o.identitySkipHosts.filter((h) => h.toLowerCase() !== host) : [...o.identitySkipHosts, host],
-                            })
-                          }
-                        />
-                        {host} <span className="muted">({plural(n, "torrent")})</span>
-                        {covered.has(host) && <span className="muted"> · already has a rule, left as it is</span>}
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
+          <ul className="carry-hosts">
+            {c.privateHosts.map(([host, n]) => (
+              <li key={host}>
+                {host} <span className="muted">({plural(n, "torrent")})</span>
+              </li>
+            ))}
+          </ul>
         )}
       </Row>
 

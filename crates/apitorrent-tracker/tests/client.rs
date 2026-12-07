@@ -34,9 +34,6 @@ fn request(info_hash: Sha1Hash) -> AnnounceRequest {
         num_want: Some(25),
         key: 0x0BAD_F00D,
         tracker_id: None,
-        style: apitorrent_tracker::AnnounceStyle::Apitorrent,
-        user_agent: None,
-        crypto: apitorrent_tracker::AnnounceCrypto::Enabled,
     }
 }
 
@@ -189,56 +186,20 @@ async fn http_announce_compact() {
 }
 
 #[tokio::test]
-async fn http_announce_sends_the_requested_user_agent() {
+async fn http_announce_sends_our_user_agent() {
     let (addr, seen) = http_tracker_heads(Reply::ok(compact_body())).await;
     let url = format!("http://{addr}/announce");
     client().announce(&url, &request(HASH)).await.unwrap();
-    let mut req = request(HASH);
-    req.user_agent = Some("Deluge/2.1.1 libtorrent/2.0.10.0".into());
-    req.style = apitorrent_tracker::AnnounceStyle::Libtorrent;
-    client().announce(&url, &req).await.unwrap();
-    client()
-        .scrape_as(&url, &[HASH], Some("Transmission/4.0.6"))
-        .await
-        .ok();
 
     let heads = seen.lock().unwrap().clone();
-    assert_eq!(heads.len(), 3);
-    let agents: Vec<Vec<&str>> = heads
-        .iter()
-        .map(|h| {
-            h.lines()
-                .filter_map(|l| l.split_once(':'))
-                .filter(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
-                .map(|(_, v)| v.trim())
-                .collect()
-        })
+    assert_eq!(heads.len(), 1);
+    let agents: Vec<&str> = heads[0]
+        .lines()
+        .filter_map(|l| l.split_once(':'))
+        .filter(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+        .map(|(_, v)| v.trim())
         .collect();
-    let ours = concat!("apitorrent/", env!("CARGO_PKG_VERSION"));
-    assert_eq!(agents[0], [ours], "the default");
-    assert_eq!(
-        agents[1],
-        ["Deluge/2.1.1 libtorrent/2.0.10.0"],
-        "replaced, not added"
-    );
-    assert_eq!(agents[2], ["Transmission/4.0.6"]);
-    assert!(
-        heads[1].contains("&corrupt=0&key=0BADF00D&event=started&numwant=25"),
-        "{}",
-        heads[1]
-    );
-    assert!(
-        heads[2].starts_with("GET /scrape?info_hash="),
-        "{}",
-        heads[2]
-    );
-
-    // A user agent that would break the header line is refused, not sent.
-    req.user_agent = Some("x\r\nEvil: 1".into());
-    assert!(matches!(
-        client().announce(&url, &req).await,
-        Err(TrackerError::InvalidRequest(_))
-    ));
+    assert_eq!(agents, [concat!("apitorrent/", env!("CARGO_PKG_VERSION"))]);
 }
 
 #[tokio::test]

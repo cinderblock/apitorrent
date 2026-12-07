@@ -175,8 +175,7 @@ stored port that is taken at start is replaced, with a warning. `--peer-listen`,
 `--dht-port` and a desktop profile's port override them and aren't stored; a change in
 Settings applies on restart.
 
-**Requests and uploads.** A peer may queue up to our `reqq` requests (2000, or the
-identity's). Queued requests are read from disk only as its send budget allows: piece
+**Requests and uploads.** A peer may queue up to our `reqq` requests (2000). Queued requests are read from disk only as its send budget allows: piece
 bytes being read or not yet written to its socket stay under about one second of its
 upload rate (512 KiB to 4 MiB), and consecutive blocks of a piece are read in one go. The
 connection reports what it wrote, which frees budget, so a throttled or slow peer holds no
@@ -1316,12 +1315,9 @@ recheck. That is the onboarding path for existing Deluge users.
   running and finished jobs in view. The import writes its rows 64 torrents to a
   transaction and probes each save path's volume once, rather than several commits and a
   probe per torrent.
-- **Identity on import.** The tracker hosts of the imported private torrents get a Deluge
-  identity rule (`ensure_tracker_identities`: only hosts no rule covers, so the user's
-  rules win), before the torrents announce. The versions are the daemon's own
-  (`daemon.get_version`, `core.get_libtorrent_version`) when it answers and the peer id
-  can carry them, else Deluge 2.1.1 on libtorrent 2.0.10. Public torrents' trackers get
-  no rule. `ImportReport.identityHosts` (and the CLI report's "Identity" line) lists them.
+- **Private trackers.** Imported torrents announce as apitorrent everywhere. The wizard's
+  "What comes over" and the CLI report's "Private" line list the private torrents'
+  tracker hosts, to check that each lists apitorrent before starting them here.
 - **With the daemon stopped.** The command writes the rows into `apitorrent.db`; they
   start on the daemon's next start. One planner (`apitorrent_core::deluge_import`) serves
   both ways in.
@@ -1338,13 +1334,11 @@ recheck. That is the onboarding path for existing Deluge users.
   added dates, totals and seeding time, skipped files (else downloaded), Deluge's tracker
   lists (else the `.torrent`'s), per-torrent limits (with upload slots) and stop-at-ratio,
   move when complete, sequential download, first and last pieces first, and super-seeding
-  (the last two in `files::FileOptions`). `identity` is
-  Deluge, none, or another identity; `identitySkipHosts` leaves hosts out. Files, progress
+  (the last two in `files::FileOptions`). Files, progress
   and renamed files always come (the files are found through them). The preview carries
   what the wizard needs to show each option for the ticked torrents (per torrent: private,
   limits, stop-at-ratio, skipped and renamed files, totals, edited trackers, options with
-  no equivalent; per installation: Deluge's settings, label options, its identity, hosts a
-  rule already covers).
+  no equivalent; per installation: Deluge's settings and label options).
 - **Settings** (`options.settings`, one switch each; `--settings` takes all, `--setting
   NAME` one): into `default`, the picked ones become the instance's; into another space,
   its rates, connections and slots become the space's, and Deluge's global stop-at-ratio
@@ -1364,47 +1358,21 @@ recheck. That is the onboarding path for existing Deluge users.
   `TorrentSummary::leftover_from` ("Deluge leftover" in the list and detail pane).
 - **Twice is safe.** Torrents the space already has are listed and left alone.
 
-### Client identity
+### One client identity
 
-Some private trackers accept only clients on a list, recognised by the peer id prefix and
-the `User-Agent` of HTTP announces. A torrent moved over from Deluge must keep looking
-like the client the tracker knows, or the tracker may refuse it. So apitorrent can present
-itself as another client, chosen per tracker. Many trackers forbid this, so it is off
-unless the user sets it, and the settings say so plainly.
+apitorrent always presents as itself: the session's `-AT…-` peer id and announce `key`
+for every torrent, its own `User-Agent` and announce format, and its own handshakes.
+Earlier versions could present as another client to chosen trackers; that was removed.
+Settings stored by those versions keep their rules under `identity`: on the first start
+after upgrading, `apitorrent_core::identity_removed` pauses the torrents those rules
+covered, logs an error naming the trackers to check, and drops the rules, so no torrent
+silently starts announcing as apitorrent to a tracker that may not allow it.
 
-- **Profiles** (`apitorrent_engine::identity::ClientProfile`): Deluge (with its
-  libtorrent version), qBittorrent, Transmission, or a custom prefix and user agent. Each
-  sets the peer id prefix and how the other bytes are filled, the `User-Agent` of HTTP
-  announces and scrapes, the client name (`v`) in the extension handshake, and the shape
-  of the HTTP announce: libtorrent's or Transmission's parameters, order, escaping and
-  `numwant`, with a peer id and `key` per torrent as those clients have.
-- **Settings** (`Settings.identity`): a default identity for the instance (apitorrent
-  unless changed) and an ordered list of rules from a tracker host (`tracker.example.org`,
-  or `*.example.org` for that domain and every name under it) to an identity. A torrent
-  uses the first rule that matches the host of any of its trackers, or else the default.
-  Changes apply live: each torrent picks up the new rules at its next announce tick, sends
-  `stopped` under the old identity and `started` under the new one.
-- **Where it shows**: announces (HTTP and UDP), both directions of the peer handshake
-  (an incoming connection is answered with the torrent's peer id), the extension
-  handshake, and magnet metadata fetches. The DHT always speaks as apitorrent, and
-  torrents with no rule keep the session's shared apitorrent peer id.
-- **Magnet links are one session to their trackers**, as in libtorrent: the metadata
-  fetch chooses the identity once from the link's `tr=` hosts and announces on the
-  torrent's schedule (`left` 16 KiB until the size is known). Its tracker state
-  (`metadata::TrackerSession`) goes to the torrent, which carries it on: the same peer id,
-  `key` and `trackerid`, and no second `started`. A fetch that is abandoned, or a magnet
-  link removed before its metadata arrives, sends `stopped`.
-- **Core API**: `Core::ensure_tracker_identity(host, identity)` and
-  `ensure_tracker_identities(hosts, identity)` add a rule for each host no rule covers
-  yet, so the Deluge import can give a tracker the identity its torrents had there. Rules
-  the user made always win.
-- **What still differs** from the real client, documented in `identity.rs`: HTTP headers
-  other than `User-Agent`, libtorrent's `ipv4=`/`ipv6=` and `event=paused`, Transmission's
-  separate IPv4 and IPv6 announces, the TLS `ClientHello` of HTTPS announces, and some
-  of what peers see (the `m` ids, which keys the extension handshake carries, uTP and
-  encryption behaviour). Each profile's `WireStyle` does match the client's handshake
-  reserved bits, its `reqq`, and whether it offers libtorrent's extensions; a custom
-  identity sets these in its settings (`PeerWire`).
+**Magnet links are one session to their trackers**, as in libtorrent: the metadata fetch
+announces on the torrent's schedule (`left` 16 KiB until the size is known). Its tracker
+state (`metadata::TrackerSession`) goes to the torrent, which carries it on: the same
+`trackerid`, and no second `started`. A fetch that is abandoned, or a magnet link removed
+before its metadata arrives, sends `stopped`.
 
 ## Spaces
 

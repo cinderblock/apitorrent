@@ -39,7 +39,7 @@ describe("a job's progress", () => {
 
 describe("how a job ended", () => {
   test("an import", () => {
-    const report = { imported: ["a", "b"], notSelected: 0, identityHosts: [], skipped: [{ name: "c", reason: "r" }], warnings: [] };
+    const report = { imported: ["a", "b"], notSelected: 0, skipped: [{ name: "c", reason: "r" }], warnings: [] };
     expect(jobSummary(job({}, { kind: "delugeImport", report }))).toBe("Imported 2 torrents, skipped 1.");
   });
 

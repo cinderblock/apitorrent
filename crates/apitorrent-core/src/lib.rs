@@ -12,6 +12,7 @@ pub mod deluge_import;
 pub mod files;
 pub mod fingerprint;
 pub mod folders;
+mod identity_removed;
 pub mod import;
 mod jobs;
 pub mod library;
@@ -350,6 +351,7 @@ impl Core {
             .expect("database open panicked")?;
         let root = roots::root_for(&db, &config.download_dir)?;
         roots::write_marker(&root);
+        identity_removed::retire(&db)?;
         let stored = db.meta(SETTINGS_KEY)?;
         let settings = match stored.as_deref().map(serde_json::from_str::<Settings>) {
             Some(Ok(s)) => s,
@@ -468,56 +470,10 @@ impl Core {
         Ok(())
     }
 
-    /// Present as `identity` to trackers on `host`, unless a rule already covers that
-    /// host (see [`Core::ensure_tracker_identities`]). Returns whether a rule was added.
-    pub async fn ensure_tracker_identity(
-        &self,
-        host: &str,
-        identity: apitorrent_types::ClientIdentity,
-    ) -> Result<bool, CoreError> {
-        let added = self
-            .ensure_tracker_identities(&[host.to_owned()], identity)
-            .await?;
-        Ok(!added.is_empty())
-    }
-
-    /// Add a client identity rule (see [`apitorrent_types::IdentitySettings`]) for each of
-    /// `hosts` that no rule covers yet: neither a rule for that host nor a `*.domain` rule
-    /// that matches it. Rules the user made always win. Used by the Deluge import, which
-    /// gives each tracker host its torrents use the Deluge identity they had there.
-    ///
-    /// The rules are stored and apply at once, like any settings change: torrents on those
-    /// trackers announce with the new identity from their next announce. Returns the hosts
-    /// that got a rule; bad host names are skipped.
-    pub async fn ensure_tracker_identities(
-        &self,
-        hosts: &[String],
-        identity: apitorrent_types::ClientIdentity,
-    ) -> Result<Vec<String>, CoreError> {
-        settings::client_profile(&identity)
-            .map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
-        let mut s = self.settings();
-        let added = settings::ensure_tracker_identities(&mut s.identity, hosts, &identity);
-        if !added.is_empty() {
-            tracing::info!(hosts = ?added, "added client identity rules");
-            self.set_settings(s).await?;
-        }
-        Ok(added)
-    }
-
     /// Push the settings' rates, connection limits and groups into the engine.
     fn apply_session_settings(&self) {
         let s = self.settings();
         let session = &self.inner.session;
-        match settings::identity_rules(&s.identity) {
-            Ok(rules) => session.set_identity_rules(rules),
-            // Only stored settings from another version could get here; new ones are
-            // validated. Torrents present as apitorrent until they are fixed.
-            Err(e) => {
-                tracing::warn!(error = %e, "client identity settings don't apply");
-                session.set_identity_rules(apitorrent_engine::identity::IdentityRules::default());
-            }
-        }
         session.set_rate_limits(s.download_rate, s.upload_rate);
         session.set_encryption(settings::encryption_policy(s.encryption));
         if let Err(e) = session.set_proxy(settings::proxy_settings(&s.proxy)) {
@@ -1542,34 +1498,6 @@ impl Core {
             &target_space.settings.storage_roots
         };
         let summaries = deluge_import::summarize(&state, &map, &download_dir);
-        // Hosts of private torrents an identity rule already covers: the import adds none.
-        let private: Vec<String> = {
-            let mut h: Vec<String> = summaries
-                .iter()
-                .filter(|s| s.details.private)
-                .flat_map(|s| s.hosts.clone())
-                .collect();
-            h.sort();
-            h.dedup();
-            h
-        };
-        let covered_hosts = {
-            let mut probe = self.settings().identity;
-            let added = settings::ensure_tracker_identities(
-                &mut probe,
-                &private,
-                &apitorrent_types::ClientIdentity::Apitorrent,
-            );
-            private.into_iter().filter(|h| !added.contains(h)).collect()
-        };
-        // Only for showing the choice: a slow daemon mustn't hold up the preview (the
-        // import asks again).
-        let deluge_identity = tokio::time::timeout(
-            Duration::from_secs(3),
-            takeover::deluge_identity(Path::new(&req.config_dir)),
-        )
-        .await
-        .unwrap_or_else(|_| apitorrent_types::ClientIdentity::deluge_default());
         let mut labels: Vec<String> = summaries.iter().filter_map(|s| s.label.clone()).collect();
         labels.sort();
         labels.dedup();
@@ -1637,8 +1565,6 @@ impl Core {
             settings: deluge_import::settings_view(&state.settings),
             label_options: state.label_options,
             warnings: state.warnings,
-            deluge_identity,
-            covered_hosts,
         })
     }
 
@@ -1738,7 +1664,6 @@ impl Core {
         /// isn't held long at a time.
         const BATCH: usize = 64;
         let target_space = self.space(space)?;
-        deluge_import::check_options(&req.options).map_err(CoreError::InvalidRequest)?;
         progress.phase("Reading Deluge's state", 0);
         let dir = PathBuf::from(&req.config_dir);
         let mut state = tokio::task::spawn_blocking(move || apitorrent_deluge::load(&dir))
@@ -1819,26 +1744,7 @@ impl Core {
         let taken_over_at =
             deluge_import::take_over_running(&mut plan, Path::new(&req.config_dir), &mut warnings)
                 .await;
-        // Private trackers knew these torrents as Deluge's: keep presenting as Deluge there.
-        let private_hosts = deluge_import::identity_hosts(&plan, &req.options);
-        let identity_hosts = if private_hosts.is_empty() {
-            Vec::new()
-        } else {
-            let identity =
-                deluge_import::import_identity(&req.options, Path::new(&req.config_dir)).await;
-            match self
-                .ensure_tracker_identities(&private_hosts, identity)
-                .await
-            {
-                Ok(added) => added,
-                Err(e) => {
-                    warnings.push(format!("couldn't add client identity rules: {e}"));
-                    Vec::new()
-                }
-            }
-        };
         let mut report = ImportReport {
-            identity_hosts,
             warnings,
             skipped: plan.skipped.clone(),
             not_selected,

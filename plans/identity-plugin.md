@@ -15,7 +15,7 @@ is, so it should only ever present as what it is. The per-tracker client identit
   built in behind an off-by-default flag. (a) was chosen.
 - No history rewrite.
 - An instance that had identity rules must never silently start announcing as apitorrent
-  on those trackers: the upgrade stops those torrents with an error instead.
+  on those trackers: the upgrade pauses those torrents and logs an error instead.
 
 ## What goes
 
@@ -46,21 +46,29 @@ is, so it should only ever present as what it is. The per-tracker client identit
 
 ## Steps
 
-1. [ ] Engine and tracker: drop profiles; apitorrent's announce only.
-2. [ ] Types and core: remove the settings and import types; schema migration (below);
-   regenerate TS types.
-3. [ ] Import: remove the identity options and version probe; keep the tracker check.
-4. [ ] Web UI: remove the section and the import box.
-5. [ ] Docs: README, `plans/deluge-coexistence.md`, `ISSUES.md`.
-6. [ ] Land as a single commit.
+1. [x] Engine and tracker: drop profiles; apitorrent's announce only. Also gone, since
+   they only served identity switches: the UDP connection id per announce key (back to
+   one per tracker address), and the tracker HTTP client's disabled TLS resumption.
+   Keep-alive stays off (see Findings).
+2. [x] Types and core: remove the settings and import types; the upgrade step (below);
+   TS types (hand-edited, checked identical to ts-rs output).
+3. [x] Import: remove the identity options and version probe; the wizard and the CLI
+   report list the private trackers' hosts.
+4. [x] Web UI: remove the section and the import box.
+5. [x] Docs: README, `docs/architecture.md`, `plans/deluge-coexistence.md`,
+   `plans/identity-switch-hygiene.md`, `ISSUES.md`. Public copy reviewed by Gemini 4 Neon
+   ("allows apitorrent" wording).
+6. [x] Land as a single commit.
 
 ## Migration
 
-A schema step reads the stored `identity` before the field is dropped (`Settings` has no
-`deny_unknown_fields`, so without this it would vanish silently). If it had rules or a
-default other than apitorrent, each torrent with a tracker on one of those hosts (every
-torrent, for a non-apitorrent default) is stopped with: "Client identity was removed in
-<version>. Check that <host> lists apitorrent, then resume." Resuming clears it.
+Not a schema migration (settings are JSON in `meta`): `apitorrent_core::identity_removed`
+runs at each start, before the settings load, and does nothing once `identity` is gone.
+`Settings` has no `deny_unknown_fields`, so without it the rules would vanish silently.
+If the stored rules presented as another client, every torrent with a tracker a rule for
+another client matches (every torrent no apitorrent rule matches, for a non-apitorrent
+default) is paused, once, and an error log names the trackers to check. Rule order is
+ignored, so it errs toward pausing. Then `identity` is dropped from the stored settings.
 
 ## Verification
 
@@ -68,5 +76,18 @@ torrent, for a non-apitorrent default) is stopped with: "Client identity was rem
   typecheck.
 - `git grep -i -E "Deluge/|qBittorrent/|Transmission/|-DE2|-qB4|-TR4"` over `crates/` and
   `web/src` finds no client strings outside the Deluge import's own reading of Deluge.
-- Migration test: a database with a rule for a host loads; a torrent on that host is
-  stopped with the error and never announces; the saved settings have no `identity`.
+- Migration tests: `identity_removed` unit tests, and `lifecycle.rs`
+  `identity_rules_from_an_older_build_pause_their_torrents` (a covered torrent comes up
+  paused, another doesn't, and the stored settings lose `identity`).
+
+Run 2026-12-06 on sentinel: `cargo clippy --all-targets -D warnings` and `cargo test`
+(default members) pass; `web/`: typecheck, `bun test` (151 pass), build. Rerun after
+rebasing onto the magnet tracker-session commit (`a37f80c`), whose fetch-to-torrent
+session lost its identity parts here: `plans/magnet-tracker-session.md` has a note.
+
+## Findings
+
+- HTTP keep-alive must stay off. With reqwest's pooling back on,
+  `tests/tracker.rs` `peers_meet_through_a_tracker` failed about 1 run in 10 on sentinel:
+  `error: Some("network error: error sending request")`, a reused idle connection the
+  test tracker had closed. `origin/master` (pooling off) passed 8 of 8.
