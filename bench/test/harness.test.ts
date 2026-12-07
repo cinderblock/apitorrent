@@ -1,0 +1,100 @@
+import { describe, expect, test } from 'bun:test';
+import { IMAGES } from '../src/build';
+import { CLIENTS } from '../src/clients';
+import { loadVersions, parseCpuList } from '../src/config';
+import { FIXTURES } from '../src/fixtures';
+import { cutLink, rttMs, SUITES, suiteCells } from '../src/matrix';
+import { compare, quantile, summarize } from '../src/stats';
+import { prng, shuffle, stableJson } from '../src/util';
+
+describe('util', () => {
+  test('prng and shuffle repeat for a seed', () => {
+    const a = shuffle([1, 2, 3, 4, 5, 6, 7, 8], prng('night1/round1'));
+    const b = shuffle([1, 2, 3, 4, 5, 6, 7, 8], prng('night1/round1'));
+    const c = shuffle([1, 2, 3, 4, 5, 6, 7, 8], prng('night1/round2'));
+    expect(a).toEqual(b);
+    expect(a).not.toEqual(c);
+    expect([...a].sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  test('prng is uniform enough', () => {
+    const r = prng('x');
+    const xs = Array.from({ length: 10000 }, r);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...xs)).toBeLessThan(1);
+    expect(Math.abs(xs.reduce((a, b) => a + b) / xs.length - 0.5)).toBeLessThan(0.02);
+  });
+
+  test('stableJson sorts keys', () => {
+    expect(stableJson({ b: 1, a: [{ d: 1, c: 2 }] })).toBe('{"a":[{"c":2,"d":1}],"b":1}');
+  });
+
+  test('parseCpuList', () => {
+    expect(parseCpuList('0-2,6,18-19')).toEqual([0, 1, 2, 6, 18, 19]);
+  });
+});
+
+describe('stats', () => {
+  test('quantiles match numpy', () => {
+    const s = [1, 2, 3, 4, 10];
+    expect(quantile(s, 0.25)).toBe(2);
+    expect(quantile(s, 0.5)).toBe(3);
+    expect(quantile([1, 2, 3, 4], 0.5)).toBe(2.5);
+    expect(summarize([10, 1, 3, 2, 4]).iqr).toBe(2);
+  });
+
+  test('tie rule', () => {
+    const fast = summarize([100, 101, 102, 103, 104]);
+    const slow = summarize([80, 81, 82, 83, 84]);
+    const close = summarize([98, 99, 100, 101, 102]);
+    expect(compare(fast, close, true)).toEqual({ tie: true, why: 'within 5%' });
+    expect(compare(fast, slow, true)).toMatchObject({ tie: false, better: 'a' });
+    expect(compare(fast, slow, false)).toMatchObject({ tie: false, better: 'b' });
+    expect(compare(fast, slow, true, 84)).toEqual({ tie: true, why: 'link-saturated' });
+    const wide = summarize([60, 80, 92, 102, 120]);
+    expect(compare(fast, wide, true)).toEqual({ tie: true, why: 'overlapping IQRs' });
+  });
+});
+
+describe('matrix', () => {
+  for (const name of Object.keys(SUITES)) {
+    test(`${name}: cells are unique, valid and supported`, () => {
+      const cells = suiteCells(name);
+      expect(cells.length).toBeGreaterThan(0);
+      for (const c of cells) {
+        const def = CLIENTS[c.client];
+        expect(def).toBeDefined();
+        if (c.fixture !== 'none') expect(FIXTURES[c.fixture]).toBeDefined();
+        if (c.cfg.transport === 'utp') expect(def.support.utp).toBe(true);
+        if (c.cfg.encryption === 'required') expect(def.support.encryption).toBe(true);
+        if (c.kind === 'recheck') expect(def.support.recheck).toBe(true);
+        if (c.fixture.endsWith('-v2')) expect(def.support.v2).toBe(true);
+        if (c.fixture.endsWith('-hybrid')) expect(def.support.hybrid).toBe(true);
+        if (c.kind === 'download' || c.kind === 'seed') expect(c.peers.length).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  test('P1 is 20 ms round trip to a reference', () => {
+    expect(rttMs('P1', { client: 'qbittorrent', oneWayMs: 5 })).toBe(20);
+    expect(rttMs('P2', { client: 'qbittorrent', oneWayMs: 10 })).toBe(40);
+    expect(cutLink('P3').offloads).toBe(true);
+  });
+
+  test('S2 seeders sit at 15/30/60/100 ms', () => {
+    const s2 = suiteCells('night2').find(c => c.scenario === 'S2')!;
+    expect(s2.peers.map(p => rttMs('S2', p))).toEqual([15, 30, 60, 100]);
+  });
+});
+
+describe('images', () => {
+  test('every image resolves its build args from versions.json', () => {
+    const v = loadVersions();
+    for (const img of IMAGES) {
+      for (const [k, val] of Object.entries(img.args(v))) {
+        expect(val, `${img.tag} ${k}`).toBeTruthy();
+      }
+    }
+    for (const c of Object.values(CLIENTS)) expect(IMAGES.some(i => i.tag === c.image)).toBe(true);
+  });
+});
