@@ -263,7 +263,7 @@ export function suiteCells(name: string): Cell[] {
 export function estimateRunS(c: Cell): number {
   const setup = 25 + c.peers.length * 4;
   const bytes: Record<string, number> = {
-    'single-4g': 4096, 'single-2g': 2048, 'single-2g-v2': 2048, 'single-2g-hybrid': 2048, 'single-512m': 512,
+    'single-4g': 4096, 'single-2g-v2': 2048, 'single-2g-hybrid': 2048, 'single-512m': 512,
     'single-256m': 256, 'files-1000': 2048, 'seed-4x256m': 1024 * 8, 'burst-100x16m': 1600,
   };
   const mbit = c.profile === 'P2' ? 200 : c.profile === 'P3' ? 4000 : 1000;
