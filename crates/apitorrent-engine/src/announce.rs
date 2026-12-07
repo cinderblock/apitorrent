@@ -9,7 +9,14 @@
 //! - A tier's first successful announce carries `started`. Finishing the download sends
 //!   `completed` straight away; stopping sends `stopped` to the tiers that had started.
 //! - A hybrid torrent is announced under both its v1 hash and its truncated v2 hash, which
-//!   are separate swarms on most trackers. Each hash is a separate lane.
+//!   are separate swarms on most trackers. Each hash is a separate lane. Only the first lane
+//!   (the v1 hash) reports uploaded and downloaded; the others report 0, so a tracker that
+//!   registers both hashes and credits them to one account counts each byte once. A tracker
+//!   that credits accounts (every tracker of a private torrent, and any whose URL carries a
+//!   passkey) gets the first lane only: where it maps both hashes to one torrent, a second
+//!   session's numbers would reset its per-peer counter and the next announce would be
+//!   credited again. libtorrent 2.0 sends the same totals under both hashes; see
+//!   `plans/hybrid-announce-stats.md` for why this differs.
 //! - The tiers can change while running ([`Announcer::retarget`]). A tier that keeps one of
 //!   its trackers keeps its state, so a tracker that stays never sees `stopped` and
 //!   `started` again; a started tier whose trackers are all gone gets `stopped`.
@@ -25,7 +32,7 @@ use std::time::{Duration, Instant};
 use rand::seq::SliceRandom;
 
 use apitorrent_metainfo::Sha1Hash;
-use apitorrent_tracker::{AnnounceEvent, AnnounceResponse};
+use apitorrent_tracker::{AnnounceEvent, AnnounceResponse, passkey};
 
 /// Never announce more often than this, whatever the tracker says.
 const MIN_INTERVAL: Duration = Duration::from_secs(60);
@@ -182,33 +189,74 @@ fn fresh_status(url: &str, tier: usize) -> TrackerStatus {
     }
 }
 
+/// The tiers a lane announces to, each with its index in `trackers`. A lane that doesn't
+/// report transfer leaves out the trackers that credit accounts.
+fn lane_tiers(
+    trackers: &[Vec<String>],
+    reports: bool,
+    private: bool,
+) -> impl Iterator<Item = (usize, Vec<String>)> + '_ {
+    trackers.iter().enumerate().filter_map(move |(i, urls)| {
+        let urls: Vec<String> = urls
+            .iter()
+            .filter(|u| reports || !credits_accounts(u, private))
+            .cloned()
+            .collect();
+        (!urls.is_empty()).then_some((i, urls))
+    })
+}
+
+/// Whether a tracker keeps per-account upload and download counts: every tracker of a
+/// private torrent, and any whose URL carries a passkey.
+fn credits_accounts(url: &str, private: bool) -> bool {
+    private || passkey::find(url).is_some()
+}
+
+/// What a lane reports, given the bytes since its tracker session began.
+fn lane_report(reports: bool, since: Totals) -> Totals {
+    if reports { since } else { Totals::default() }
+}
+
 #[derive(Debug)]
 struct Lane {
     info_hash: Sha1Hash,
+    /// Whether this lane reports the entry's transfer. Only the first lane does.
+    reports: bool,
     tiers: Vec<Tier>,
 }
 
 #[derive(Debug)]
 pub(crate) struct Announcer {
     lanes: Vec<Lane>,
+    /// The torrent is private: its trackers credit accounts.
+    private: bool,
 }
 
 impl Announcer {
-    pub(crate) fn new(trackers: &[Vec<String>], hashes: &[Sha1Hash], now: Instant) -> Self {
+    /// `hashes` lists the torrent's info hashes, the one that reports transfer first (the v1
+    /// hash of a hybrid). `private` is the torrent's private flag.
+    pub(crate) fn new(
+        trackers: &[Vec<String>],
+        hashes: &[Sha1Hash],
+        private: bool,
+        now: Instant,
+    ) -> Self {
         let mut rng = rand::rng();
         let lanes = hashes
             .iter()
-            .map(|&info_hash| Lane {
-                info_hash,
-                tiers: trackers
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, urls)| !urls.is_empty())
-                    .map(|(i, urls)| Tier::new(urls, i, now, &mut rng))
-                    .collect(),
+            .enumerate()
+            .map(|(i, &info_hash)| {
+                let reports = i == 0;
+                Lane {
+                    info_hash,
+                    reports,
+                    tiers: lane_tiers(trackers, reports, private)
+                        .map(|(i, urls)| Tier::new(&urls, i, now, &mut rng))
+                        .collect(),
+                }
             })
             .collect();
-        Self { lanes }
+        Self { lanes, private }
     }
 
     /// The announces that are due now. Each is marked in flight until its result comes back.
@@ -228,6 +276,7 @@ impl Announcer {
     ) -> Vec<Job> {
         let mut jobs = Vec::new();
         for (lane_index, lane) in self.lanes.iter_mut().enumerate() {
+            let reports = lane.reports;
             for (tier_index, tier) in lane.tiers.iter_mut().enumerate() {
                 if tier.stopping {
                     if tier.next > now {
@@ -255,7 +304,7 @@ impl Announcer {
                     info_hash: lane.info_hash,
                     event,
                     tracker_id: tier.tracker_id.clone(),
-                    report: totals.since(base),
+                    report: lane_report(reports, totals.since(base)),
                 });
             }
         }
@@ -346,6 +395,7 @@ impl Announcer {
     pub(crate) fn stop(&mut self, now: Instant, totals: Totals) -> Vec<Job> {
         let mut jobs = Vec::new();
         for (lane_index, lane) in self.lanes.iter_mut().enumerate() {
+            let reports = lane.reports;
             for (tier_index, tier) in lane.tiers.iter_mut().enumerate() {
                 if tier.stopping {
                     // Already stopped, and waiting for that answer.
@@ -357,7 +407,7 @@ impl Announcer {
                         info_hash: lane.info_hash,
                         event: AnnounceEvent::Stopped,
                         tracker_id: tier.tracker_id.clone(),
-                        report: totals.since(tier.base.unwrap_or(totals)),
+                        report: lane_report(reports, totals.since(tier.base.unwrap_or(totals))),
                     });
                     tier.stopping = true;
                     tier.next = now + STOP_WAIT;
@@ -404,8 +454,8 @@ impl Announcer {
                 .into_iter()
                 .map(Some)
                 .collect();
-            for (i, urls) in trackers.iter().enumerate().filter(|(_, u)| !u.is_empty()) {
-                let mut tier = Tier::new(urls, i, now, &mut rng);
+            for (i, urls) in lane_tiers(trackers, lane.reports, self.private) {
+                let mut tier = Tier::new(&urls, i, now, &mut rng);
                 let prev = old
                     .iter_mut()
                     .find(|t| {
@@ -429,7 +479,7 @@ impl Announcer {
                     info_hash: lane.info_hash,
                     event: AnnounceEvent::Stopped,
                     tracker_id: t.tracker_id,
-                    report: totals.since(t.base.unwrap_or(totals)),
+                    report: lane_report(lane.reports, totals.since(t.base.unwrap_or(totals))),
                 });
             }
         }
@@ -482,6 +532,7 @@ mod tests {
         let mut a = Announcer::new(
             &[vec!["http://a/announce".into()]],
             &[Sha1Hash([1; 20])],
+            false,
             t0,
         );
         let jobs = a.due(t0, NONE);
@@ -518,7 +569,7 @@ mod tests {
     #[test]
     fn a_started_waits_for_the_stopped_before_it() {
         let t0 = Instant::now();
-        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], t0);
+        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = a.due(t0, NONE).remove(0);
         a.on_success(&start, &response(1800), t0);
         let stop = a.stop(t0, NONE).remove(0);
@@ -528,7 +579,7 @@ mod tests {
         assert_eq!(a.due(t0, NONE)[0].event, AnnounceEvent::Started);
 
         // An unanswered stop holds the tier for STOP_WAIT, then gives up.
-        let mut b = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], t0);
+        let mut b = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = b.due(t0, NONE).remove(0);
         b.on_success(&start, &response(1800), t0);
         let stop = b.stop(t0, NONE).remove(0);
@@ -547,7 +598,7 @@ mod tests {
 
         // A `started` still under way when stopping gets a `stopped` too, and its own
         // late answer is ignored.
-        let mut c = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], t0);
+        let mut c = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = c.due(t0, NONE).remove(0);
         let stop = c.stop(t0, NONE).remove(0);
         c.on_success(&start, &response(1800), t0);
@@ -559,7 +610,7 @@ mod tests {
     #[test]
     fn stats_are_per_tracker_session() {
         let t0 = Instant::now();
-        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], t0);
+        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         // Bytes before the first `started` aren't this session's.
         let start = a.due(t0, totals(100, 50)).remove(0);
         assert_eq!(start.report, NONE);
@@ -580,7 +631,7 @@ mod tests {
     #[test]
     fn a_stop_forgets_the_tracker_id() {
         let t0 = Instant::now();
-        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], t0);
+        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let start = a.due(t0, NONE).remove(0);
         let resp = AnnounceResponse {
             tracker_id: Some("abc".into()),
@@ -596,7 +647,7 @@ mod tests {
     #[test]
     fn tiny_intervals_are_clamped() {
         let t0 = Instant::now();
-        let mut a = Announcer::new(&[vec!["http://a".into()]], &[Sha1Hash([1; 20])], t0);
+        let mut a = Announcer::new(&[vec!["http://a".into()]], &[Sha1Hash([1; 20])], false, t0);
         let jobs = a.due(t0, NONE);
         a.on_success(&jobs[0], &response(1), t0);
         assert!(a.due(t0 + Duration::from_secs(59), NONE).is_empty());
@@ -607,7 +658,7 @@ mod tests {
     fn failover_within_a_tier_then_backoff() {
         let t0 = Instant::now();
         let urls = vec!["http://a".to_owned(), "http://b".to_owned()];
-        let mut a = Announcer::new(&[urls], &[Sha1Hash([1; 20])], t0);
+        let mut a = Announcer::new(&[urls], &[Sha1Hash([1; 20])], false, t0);
         let first = a.due(t0, NONE).remove(0);
         a.on_failure(&first, "refused", t0);
         // The other tracker is tried immediately.
@@ -625,7 +676,7 @@ mod tests {
     fn working_tracker_moves_to_front() {
         let t0 = Instant::now();
         let urls = vec!["http://a".to_owned(), "http://b".to_owned()];
-        let mut a = Announcer::new(&[urls], &[Sha1Hash([1; 20])], t0);
+        let mut a = Announcer::new(&[urls], &[Sha1Hash([1; 20])], false, t0);
         let first = a.due(t0, NONE).remove(0);
         a.on_failure(&first, "down", t0);
         let second = a.due(t0, NONE).remove(0);
@@ -644,6 +695,7 @@ mod tests {
         let mut a = Announcer::new(
             &[urls(&["http://a"]), urls(&["http://b"])],
             &[Sha1Hash([1; 20])],
+            false,
             t0,
         );
         let jobs = a.due(t0, NONE);
@@ -677,7 +729,7 @@ mod tests {
     #[test]
     fn an_answer_under_way_survives_retargeting() {
         let t0 = Instant::now();
-        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], t0);
+        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
         let job = a.due(t0, NONE).remove(0);
         // a moves to the second tier while its announce is under way.
         assert!(
@@ -710,6 +762,7 @@ mod tests {
         let mut a = Announcer::new(
             &[vec!["udp://a".into()], vec!["udp://b".into()]],
             &[Sha1Hash([1; 20]), Sha1Hash([2; 20])],
+            false,
             t0,
         );
         let jobs = a.due(t0, NONE);
@@ -719,6 +772,201 @@ mod tests {
                 .filter(|j| j.info_hash == Sha1Hash([2; 20]))
                 .count(),
             2
+        );
+    }
+
+    const V1: Sha1Hash = Sha1Hash([1; 20]);
+    const V2: Sha1Hash = Sha1Hash([2; 20]);
+
+    /// A tracker that credits one account for everything it hears, the way ratio trackers
+    /// do (UNIT3D's `ProcessAnnounce`): per torrent and peer, what the client reports minus
+    /// what it reported last, never negative. `alias` maps both hashes of a hybrid to one
+    /// torrent; otherwise each registered hash is a torrent of its own.
+    #[derive(Default)]
+    struct RatioTracker {
+        alias: bool,
+        /// The last report of each peer session, by (tracker, torrent).
+        sessions: std::collections::HashMap<(String, Sha1Hash), Totals>,
+        /// Credited to the account, by tracker.
+        credited: std::collections::HashMap<String, Totals>,
+        /// Every hash announced, by tracker.
+        hashes: std::collections::HashMap<String, Vec<Sha1Hash>>,
+    }
+
+    impl RatioTracker {
+        fn announce(&mut self, job: &Job) {
+            let torrent = if self.alias { V1 } else { job.info_hash };
+            let key = (job.url.clone(), torrent);
+            if job.event == AnnounceEvent::Started {
+                self.sessions.remove(&key);
+            }
+            let last = self.sessions.get(&key).copied().unwrap_or_default();
+            let delta = job.report.since(last);
+            let c = self.credited.entry(job.url.clone()).or_default();
+            c.uploaded += delta.uploaded;
+            c.downloaded += delta.downloaded;
+            if job.event == AnnounceEvent::Stopped {
+                self.sessions.remove(&key);
+            } else {
+                self.sessions.insert(key, job.report);
+            }
+            let seen = self.hashes.entry(job.url.clone()).or_default();
+            if !seen.contains(&job.info_hash) {
+                seen.push(job.info_hash);
+            }
+        }
+
+        /// Runs and answers the announces due now.
+        fn step(&mut self, a: &mut Announcer, now: Instant, moved: Totals) {
+            let jobs = a.due(now, moved);
+            self.run(a, &jobs, now);
+        }
+
+        /// Answers every job, in order.
+        fn run(&mut self, a: &mut Announcer, jobs: &[Job], now: Instant) {
+            for job in jobs {
+                self.announce(job);
+                a.on_success(job, &response(60), now);
+            }
+        }
+
+        fn credited(&self, url: &str) -> Totals {
+            self.credited.get(url).copied().unwrap_or_default()
+        }
+    }
+
+    /// A hybrid's whole life against `tracker`: regular announces while transferring,
+    /// `completed`, a stop and resume, and a tracker added on the way. Returns the entry's
+    /// final totals, and its totals when `http://late` was added.
+    fn hybrid_life(
+        tracker: &mut RatioTracker,
+        trackers: &[&str],
+        private: bool,
+    ) -> (Totals, Totals) {
+        let t0 = Instant::now();
+        let mut tiers: Vec<Vec<String>> = trackers.iter().map(|&u| urls(&[u])).collect();
+        let mut a = Announcer::new(&tiers, &[V1, V2], private, t0);
+        let mut now = t0;
+        let mut moved = NONE;
+        tracker.step(&mut a, now, moved);
+        for i in 1..=5u64 {
+            now += MIN_INTERVAL;
+            moved = totals(moved.uploaded + 1000 * i, moved.downloaded + 700);
+            tracker.step(&mut a, now, moved);
+        }
+        a.completed(now);
+        moved = totals(moved.uploaded + 5, moved.downloaded + 3);
+        tracker.step(&mut a, now, moved);
+        // Paused and resumed, with bytes moving in between.
+        moved = totals(moved.uploaded + 40, moved.downloaded + 20);
+        let stops = a.stop(now, moved);
+        tracker.run(&mut a, &stops, now);
+        moved = totals(moved.uploaded + 11, moved.downloaded);
+        tracker.step(&mut a, now, moved);
+        // A tracker is added.
+        tiers.push(urls(&["http://late/announce"]));
+        let added_at = moved;
+        let gone = a.retarget(&tiers, now, moved);
+        assert!(gone.is_empty());
+        tracker.step(&mut a, now, moved);
+        for _ in 0..3 {
+            now += MIN_INTERVAL;
+            moved = totals(moved.uploaded + 333, moved.downloaded + 1);
+            tracker.step(&mut a, now, moved);
+        }
+        moved = totals(moved.uploaded + 9, moved.downloaded + 9);
+        let stops = a.stop(now, moved);
+        tracker.run(&mut a, &stops, now);
+        (moved, added_at)
+    }
+
+    /// A public hybrid on trackers that register both hashes: each byte is credited once,
+    /// whether the tracker keeps the hashes as two torrents or as one.
+    #[test]
+    fn a_hybrid_reports_each_byte_once() {
+        let mut separate = RatioTracker::default();
+        let (end, added_at) =
+            hybrid_life(&mut separate, &["http://a/announce", "udp://b:1"], false);
+        for url in ["http://a/announce", "udp://b:1"] {
+            assert_eq!(separate.hashes[url], vec![V1, V2], "both swarms joined");
+            assert_eq!(separate.credited(url), end, "{url}");
+        }
+        assert_eq!(
+            separate.credited("http://late/announce"),
+            end.since(added_at)
+        );
+
+        // A ratio tracker that aliases the two hashes is reached through a passkey; it gets
+        // one session, so nothing resets its counter.
+        let mut alias = RatioTracker {
+            alias: true,
+            ..RatioTracker::default()
+        };
+        let keyed = "https://t.example/a1b2c3d4e5f6a7b8c9d0/announce";
+        let (end, _) = hybrid_life(&mut alias, &[keyed], false);
+        assert_eq!(alias.hashes[keyed], vec![V1]);
+        assert_eq!(alias.credited(keyed), end);
+    }
+
+    /// A private hybrid announces only its v1 hash, with the transfer, to every tracker:
+    /// the sum is right whether the tracker registers one hash, both, or aliases them.
+    #[test]
+    fn a_private_hybrid_announces_its_v1_hash_only() {
+        for alias in [false, true] {
+            let mut t = RatioTracker {
+                alias,
+                ..RatioTracker::default()
+            };
+            let (end, added_at) = hybrid_life(&mut t, &["http://a/announce", "udp://b:1"], true);
+            for url in ["http://a/announce", "udp://b:1"] {
+                assert_eq!(t.hashes[url], vec![V1], "{url}");
+                assert_eq!(t.credited(url), end, "{url}");
+            }
+            assert_eq!(t.hashes["http://late/announce"], vec![V1]);
+            assert_eq!(t.credited("http://late/announce"), end.since(added_at));
+        }
+    }
+
+    /// The v2 lane of a public hybrid reports nothing, and leaves out a tracker with a
+    /// passkey, also when trackers change.
+    #[test]
+    fn the_second_lane_reports_nothing_and_skips_ratio_trackers() {
+        let t0 = Instant::now();
+        let keyed = "http://t.example/announce?passkey=0123456789abcdef0123";
+        let mut a = Announcer::new(
+            &[urls(&[keyed, "http://open/announce"])],
+            &[V1, V2],
+            false,
+            t0,
+        );
+        let jobs = a.due(t0, NONE);
+        let lanes: Vec<(&str, Sha1Hash)> =
+            jobs.iter().map(|j| (j.url.as_str(), j.info_hash)).collect();
+        assert!(lanes.contains(&("http://open/announce", V2)), "{lanes:?}");
+        assert!(!lanes.contains(&(keyed, V2)), "{lanes:?}");
+        for j in &jobs {
+            a.on_success(j, &response(60), t0);
+        }
+        let later = a.due(t0 + MIN_INTERVAL, totals(500, 200));
+        for j in &later {
+            let expected = if j.info_hash == V1 {
+                totals(500, 200)
+            } else {
+                NONE
+            };
+            assert_eq!(j.report, expected, "{j:?}");
+        }
+        // A passkey tracker added later doesn't join the v2 lane either.
+        let other = "udp://x.example:80/c0ffee0123456789abcd/announce";
+        a.retarget(&[urls(&["http://open/announce"]), urls(&[other])], t0, NONE);
+        let due = a.due(t0 + MIN_INTERVAL, NONE);
+        assert!(
+            due.iter().any(|j| j.url == other && j.info_hash == V1),
+            "{due:?}"
+        );
+        assert!(
+            !due.iter().any(|j| j.url == other && j.info_hash == V2),
+            "{due:?}"
         );
     }
 }

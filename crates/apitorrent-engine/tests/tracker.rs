@@ -185,11 +185,13 @@ async fn peers_meet_through_a_tracker() {
 /// One announce as the tracker saw it.
 #[derive(Debug)]
 struct Seen {
+    info_hash: Vec<u8>,
     peer_id: Vec<u8>,
     user_agent: String,
     event: String,
     numwant: String,
     uploaded: u64,
+    downloaded: u64,
 }
 
 fn parse_heads(heads: &[String]) -> Vec<Seen> {
@@ -212,11 +214,13 @@ fn parse_heads(heads: &[String]) -> Vec<Seen> {
                 .map(|(_, v)| v.trim().to_owned())
                 .unwrap_or_default();
             Seen {
+                info_hash: percent_decode(&param("info_hash")),
                 peer_id: percent_decode(&param("peer_id")),
                 user_agent,
                 event: param("event"),
                 numwant: param("numwant"),
                 uploaded: param("uploaded").parse().unwrap_or(0),
+                downloaded: param("downloaded").parse().unwrap_or(0),
             }
         })
         .collect()
@@ -361,4 +365,163 @@ async fn a_torrent_presents_as_its_trackers_identity() {
     }
     leech.shutdown().await;
     seed.shutdown().await;
+}
+
+/// What a ratio tracker credits each peer id, summed over every hash it heard: per
+/// (hash, peer id) session, what the client reports minus what it reported last. A tracker
+/// that registers both hashes of a hybrid as torrents of one account credits this.
+fn credited(seen: &[Seen], peer_id: &[u8]) -> (u64, u64) {
+    let mut last: HashMap<&[u8], (u64, u64)> = HashMap::new();
+    let (mut up, mut down) = (0, 0);
+    for s in seen.iter().filter(|s| s.peer_id == peer_id) {
+        if s.event == "started" {
+            last.remove(s.info_hash.as_slice());
+        }
+        let (u, d) = last
+            .get(s.info_hash.as_slice())
+            .copied()
+            .unwrap_or_default();
+        up += s.uploaded.saturating_sub(u);
+        down += s.downloaded.saturating_sub(d);
+        if s.event == "stopped" {
+            last.remove(s.info_hash.as_slice());
+        } else {
+            last.insert(&s.info_hash, (s.uploaded, s.downloaded));
+        }
+    }
+    (up, down)
+}
+
+/// A hybrid joins both swarms on a tracker, and a tracker that registers both hashes and
+/// credits them to one account counts each byte once: the sums over both hashes equal what
+/// each side really sent and received. Only the v1 hash carries the numbers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_hybrid_reports_each_byte_once() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/announce", listener.local_addr().unwrap());
+    let heads = Arc::new(Mutex::new(Vec::new()));
+    tokio::spawn(run_tracker_logging(
+        listener,
+        Swarms::default(),
+        Arc::default(),
+        heads.clone(),
+    ));
+
+    let data: Vec<u8> = (0..300_000u32)
+        .map(|i| u8::try_from(i % 241).unwrap())
+        .collect();
+    let bytes = TorrentBuilder::new("file.bin", Version::Hybrid)
+        .piece_length(32 * 1024)
+        .tracker_tier(vec![url])
+        .file(FileSource::from_bytes(&[], data.clone()))
+        .build()
+        .unwrap();
+    let torrent = Arc::new(Torrent::from_bytes(&bytes).unwrap());
+
+    let seed_dir = tempfile::tempdir().unwrap();
+    std::fs::write(seed_dir.path().join("file.bin"), &data).unwrap();
+    let seeder = Session::start(config()).await.unwrap();
+    let seed = seeder
+        .add_torrent(AddTorrent::new(
+            torrent.clone(),
+            seed_dir.path().to_path_buf(),
+        ))
+        .unwrap();
+    seed.wait_finished().await;
+    let hashes = seed.info_hashes();
+    let v1 = hashes.get_v1().unwrap().0.to_vec();
+    let v2 = hashes.get_v2().unwrap().truncated().0.to_vec();
+
+    let leech_dir = tempfile::tempdir().unwrap();
+    let leecher = Session::start(config()).await.unwrap();
+    let pieces = u32::try_from(torrent.info.piece_count()).unwrap();
+    let leech = leecher
+        .add_torrent(AddTorrent {
+            have: Some(Bitfield::new(pieces)),
+            ..AddTorrent::new(torrent.clone(), leech_dir.path().to_path_buf())
+        })
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(60), leech.wait_finished())
+        .await
+        .unwrap_or_else(|_| panic!("download via tracker timed out: {:?}", leech.stats()));
+    // Two seeds have nothing to send each other; wait for the last blocks under way and
+    // for the published stats to catch up (they refresh every second).
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    let (seed_stats, leech_stats) = (seed.stats(), leech.stats());
+    assert!(
+        leech_stats.downloaded >= data.len() as u64,
+        "{leech_stats:?}"
+    );
+    assert!(seed_stats.uploaded >= data.len() as u64, "{seed_stats:?}");
+
+    // Stopping reports the rest under each hash.
+    leech.shutdown().await;
+    seed.shutdown().await;
+    let ids = [seeder.peer_id().0, leecher.peer_id().0];
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let seen = loop {
+        let seen = parse_heads(&heads.lock().unwrap());
+        let stopped = |id: &[u8], hash: &[u8]| {
+            seen.iter()
+                .any(|s| s.peer_id == id && s.info_hash == hash && s.event == "stopped")
+        };
+        if ids.iter().all(|id| stopped(id, &v1) && stopped(id, &v2)) {
+            break seen;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "no `stopped` under both hashes: {seen:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+
+    for s in seen.iter().filter(|s| s.info_hash == v2) {
+        assert_eq!((s.uploaded, s.downloaded), (0, 0), "{s:?}");
+    }
+    let (_, down) = credited(&seen, &leecher.peer_id().0);
+    assert_eq!(down, leech_stats.downloaded, "{seen:?}");
+    let (up, _) = credited(&seen, &seeder.peer_id().0);
+    assert_eq!(up, seed_stats.uploaded, "{seen:?}");
+}
+
+/// A private hybrid is announced under its v1 hash only: a ratio tracker hears one
+/// session per client, however it maps the two hashes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_private_hybrid_announces_its_v1_hash_only() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/announce", listener.local_addr().unwrap());
+    let heads = Arc::new(Mutex::new(Vec::new()));
+    tokio::spawn(run_tracker_logging(
+        listener,
+        Swarms::default(),
+        Arc::default(),
+        heads.clone(),
+    ));
+    let data = vec![7u8; 100_000];
+    let bytes = TorrentBuilder::new("file.bin", Version::Hybrid)
+        .piece_length(32 * 1024)
+        .private(true)
+        .tracker_tier(vec![url])
+        .file(FileSource::from_bytes(&[], data.clone()))
+        .build()
+        .unwrap();
+    let torrent = Arc::new(Torrent::from_bytes(&bytes).unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("file.bin"), &data).unwrap();
+    let session = Session::start(config()).await.unwrap();
+    let seed = session
+        .add_torrent(AddTorrent::new(torrent.clone(), dir.path().to_path_buf()))
+        .unwrap();
+    seed.wait_finished().await;
+    let v1 = seed.info_hashes().get_v1().unwrap().0.to_vec();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while heads.lock().unwrap().is_empty() {
+        assert!(tokio::time::Instant::now() < deadline, "no announce");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    seed.shutdown().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let seen = parse_heads(&heads.lock().unwrap());
+    assert!(seen.iter().any(|s| s.event == "stopped"), "{seen:?}");
+    assert!(seen.iter().all(|s| s.info_hash == v1), "{seen:?}");
 }
