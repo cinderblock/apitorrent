@@ -91,11 +91,3 @@ announce, and never sends `stopped`. Once the metadata arrives, `torrent.rs` res
 identity and starts again under another peer id. A private tracker sees two peers from one
 client, the first left to time out. No stats are reported by it (always 0/0), so ratios
 are safe, but it breaks "one client, one session".
-
-## Hybrid torrents report the same bytes under both info hashes
-
-`crates/apitorrent-engine/src/announce.rs`: a v1+v2 hybrid announces in two lanes (v1 hash
-and truncated v2 hash), and both lanes report the entry's whole uploaded/downloaded. A
-tracker that tracks both hashes and credits them to one account counts every byte twice.
-Most private trackers register only the v1 hash, so the v2 announce fails there, but this
-should be checked before it matters: ratios must never be double-counted.
