@@ -54,7 +54,11 @@ Repo first public 2026-11-10; first release 2026-11-12.
 2. [ ] ← current Draft the core pitch and per-venue posts; Neon review; show the user.
    Neon review 1 done: install one-liner moved off the headline, AI disclosure and
    "early" up top, qBittorrent layer qualified, Deluge reframed, highlights reordered.
-3. [ ] Blog post scaffold (draft) with an outline; the user writes the prose.
+   Neon review 2 done: blunt AI disclosure, no uniform bold bullets, megathread version
+   (under 150 words), r/rust outline. Waiting on the user's yes to the megathread text.
+3. [ ] Blog: draft scaffolded at
+   `C:\Users\camer\git\Personal\arbitraryshit.com\app\posts\apitorrent\index.mdx`
+   (uncommitted, outline in an MDX comment); waiting on the user's prose.
 4. [ ] Pre-launch fixes the user picks (see Open questions).
 5. [ ] Post, one venue at a time, each on the user's yes; answer comments only on a yes.
 6. [ ] Tracker: once there's public traction, the user applies to their tracker.
