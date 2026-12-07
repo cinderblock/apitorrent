@@ -1,5 +1,9 @@
 # Identity switch: clean stop, clean start, honest stats
 
+Client identity was removed on 2026-12-06 (`plans/identity-plugin.md`), so there are no
+identity switches any more. What still applies: stats per tracker session, and a new
+`started` (after a pause and resume) waits for the `stopped` to be answered.
+
 ## Goal
 
 When a torrent's client identity changes (a per-tracker rule edited), the tracker should

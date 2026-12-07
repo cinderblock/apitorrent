@@ -13,8 +13,8 @@ files, and take torrents over a few at a time. Asked for on 2026-11-12:
 4. (The user will stop `deluged` for good once everything is moved; nothing to build.)
 5. A GUI-driven import (a plugin if it had to be; it doesn't, there's a built-in route),
    with filters in both the GUI and the CLI. Two Deluge instances, each its own space.
-6. Client identity spoofing (user agent, peer id) for trackers that only allow known
-   clients, set automatically by the import.
+6. ~~Client identity per tracker, set by the import.~~ Removed 2026-12-06:
+   apitorrent always announces as itself (`plans/identity-plugin.md`).
 7. Tracker passkeys: detect the passkey in tracker URLs and change it on every torrent at
    once (for when the user rolls their token). Asked the same day.
 
@@ -59,13 +59,6 @@ files, and take torrents over a few at a time. Asked for on 2026-11-12:
   by an automatic pass; they are reported as "waiting for you", and "Deduplicate now"
   merges them too. A torrent finishing wakes a pass soon after, instead of waiting for
   the hourly one.
-- **Identity is chosen per tracker, with an instance default.** Presets (apitorrent,
-  Deluge/libtorrent, qBittorrent, Transmission) set the peer-id prefix, the HTTP
-  User-Agent and the extension-handshake `v`. A torrent uses the identity of its
-  trackers' rule (first match), for its announces and its peer handshakes. The DHT keeps
-  apitorrent's. The import adds a rule, for each tracker host its torrents use, with the
-  Deluge identity (exact versions from the daemon when it is reachable), unless a rule
-  for that host exists. The UI warns that many private trackers forbid spoofing.
 - **Import filters (CLI and GUI, same model):** label (include/exclude), tracker host,
   save-path prefix, state (seeding/downloading/paused/error), name substring, info-hash
   list. The GUI previews the Deluge torrents and lets the user tick them.
@@ -82,11 +75,7 @@ Work is split three ways; integration of 2 and 3 into the import happens last.
        2026-11-12: `apitorrent_deluge::rpc` (`DelugeClient`), checked against a real
        Deluge 2.1.1 daemon. API and how it was tested under Findings. Merged to master
        2026-11-13.
-3. [x] Client identity: engine, tracker, settings, UI (delegate, worktree, branch
-       `t3/client-identity-per-tracker`). Done 2026-11-13: profiles and per-tracker rules
-       in the engine, `Settings.identity`, `Core::ensure_tracker_identity` /
-       `ensure_tracker_identities` for step 7, a "Client identity" section in Settings,
-       docs. See Findings, "Client identity". Merged to master 2026-11-13.
+3. [x] Client identity. Merged 2026-11-13; removed 2026-12-06 (`plans/identity-plugin.md`).
 4. [x] Dedupe policy (main thread), `e54a3fc`: an `imported` table (migration 14:
        space, torrent, source config dir, imported_at, taken_over_at) written by both
        import paths; automatic passes hold imported copies (`heldBytes/heldFiles`),
@@ -119,10 +108,8 @@ Work is split three ways; integration of 2 and 3 into the import happens last.
        unit has `--ui-interface ::`, reached at `::1`). "Stopped" stays Deluge's polled
        answer: `Paused`, or `Error` (Deluge refuses to pause an errored torrent, and won't
        restart it by itself).
-7. [x] Import sets identity rules (main thread), 2026-11-13. Both import paths add a
-       Deluge rule for the tracker hosts of imported **private** torrents (public ones
-       keep apitorrent's identity), with the daemon's versions when it answers.
-       `ImportReport.identityHosts`; the wizard's result and the CLI report list them.
+7. [x] Import sets identity rules, 2026-11-13; removed with step 3 on 2026-12-06. The
+       import now lists the private trackers' hosts so they can be checked.
 8. [x] Tracker passkeys (main thread). Detector in `apitorrent-tracker/src/passkey.rs`,
        grouping/replace in `apitorrent-core/src/passkeys.rs`, routes
        `/tracker-passkeys` (named so to stay clear of the WebAuthn `/auth/passkeys`), web
@@ -286,53 +273,10 @@ It ran for 10 minutes on sentinel, 12:38–12:48 PM PST (20:38–20:48Z) on 2026
 `rbuild -- 'cd fuzz && cargo +nightly fuzz run deluge_rpc -- -max_total_time=600'`.
 cargo-fuzz 0.13.2 is installed on sentinel in `~/.cargo/bin`, alongside the nightly toolchain.
 
-### Client identity (step 3)
-
-Formats, from each client's source at the versions the presets use:
-
-- **Deluge 2.1.1** on libtorrent 2.0.10: peer id `-DE211s-` + 12 characters from
-  libtorrent's `url_random` alphabet (`0-9A-Za-z-_.!~*()`). Deluge calls
-  `generate_fingerprint("DE", major, minor, patch, 0)` (version digits 0-9 then A-Z) and
-  puts its release character in the 7th place: `s` stable, `D` dev, else the first letter
-  of the pre-release suffix. User agent and `v`:
-  `Deluge/2.1.1 libtorrent/2.0.10.0`.
-  [core.py](https://github.com/deluge-torrent/deluge/blob/deluge-2.1.1/deluge/core/core.py),
-  [generate_peer_id.cpp](https://github.com/arvidn/libtorrent/blob/v2.0.10/src/generate_peer_id.cpp),
-  [fingerprint.cpp](https://github.com/arvidn/libtorrent/blob/v2.0.10/src/fingerprint.cpp).
-- **qBittorrent 4.6.5**: `-qB4650-` + libtorrent's random tail; user agent and `v`
-  `qBittorrent/4.6.5`.
-  [sessionimpl.cpp](https://github.com/qbittorrent/qBittorrent/blob/release-4.6.5/src/base/bittorrent/sessionimpl.cpp).
-- **Transmission 4.0.6**: `-TR4060-` (major, minor, patch in base 62, then `0` release,
-  `B` beta, `Z` dev) + 11 lower-case base-36 characters + a check character that makes
-  the sum a multiple of 36. User agent `Transmission/4.0.6`, `v` `Transmission 4.0.6`.
-  [session.cc `tr_peerIdInit`](https://github.com/transmission/transmission/blob/4.0.6/libtransmission/session.cc),
-  [announcer-http.cc](https://github.com/transmission/transmission/blob/4.0.6/libtransmission/announcer-http.cc).
-- **Announces**: libtorrent's parameter order and escaping (lower-case hex, keeps
-  `-_.!~*()`), `numwant=200`
-  ([http_tracker_connection.cpp](https://github.com/arvidn/libtorrent/blob/v2.0.10/src/http_tracker_connection.cpp));
-  Transmission's order, `numwant=80`, `supportcrypto`/`requirecrypto`; both `numwant=0`
-  on `stopped`. A peer id and `key` per torrent, as both clients do.
-
-What can still tell a spoof apart (also in `crates/apitorrent-engine/src/identity.rs`):
-
-- HTTP headers: we send `accept: */*` and no `Accept-Encoding`; libtorrent sends
-  `Accept-Encoding: gzip` and `Connection: close`; Transmission's curl sends its own set.
-- libtorrent's `ipv4=`/`ipv6=` on private torrents and `event=paused`; Transmission's
-  separate IPv4 and IPv6 announces. Not done.
-- The TLS `ClientHello` of HTTPS announces (rustls, not OpenSSL or curl).
-- Peers (not trackers) see the `m` ids, which extension handshake keys are sent (`e`,
-  `complete_ago`), uTP and encryption behaviour. Since 2026-11-22 (`plans/peer-wire-extensions.md`)
-  the reserved bits, `reqq` and the offered extensions follow the profile.
-
-Gotchas: a rule change takes effect at each torrent's next 1 s tick (a generation counter,
-no messages), and sends `stopped` with the old peer id before `started` with the new one,
-so the tracker doesn't count a ghost peer. Torrents with no rule keep the session's shared
-`-AT` peer id; the DHT always uses apitorrent's `v`.
-
 ## Progress log
 
 - [x] 2026-11-12: plan written. Delegates started for steps 2 (Deluge RPC) and 3
-      (identity), each in its own worktree.
+      (client identity, since removed), each in its own worktree.
 - [x] Step 1 ports, step 4 dedupe committed on master.
 - [x] 2026-11-12 2:15 PM PST (22:15Z): step 2, the Deluge daemon RPC client, done and
       checked against a real Deluge 2.1.1 daemon (the throwaway daemon has since stopped).
@@ -360,25 +304,14 @@ These need a browser and a real Deluge, which the automated tests don't cover:
 1. The import wizard against one of the real Deluge config dirs (preview, filters,
    ticks, a new space).
 2. A take-over with Deluge running: Deluge's copy shows Paused, apitorrent's starts.
-3. A private tracker accepting the Deluge identity after import.
-4. Deluge 2's `.parts` files after an import (see Findings).
+3. Deluge 2's `.parts` files after an import (see Findings).
 
 ## Open questions for the user
 
 1. ✅ Answered 2026-11-22: **change the tracker snippet** to the plugin's URLs (no nginx
    forward; a forward would have to put the key in a public, unauthenticated URL).
-   Before d (asked 2026-11-22): test whether the tracker accepts apitorrent's own
-   identity or needs the Deluge spoof. Current step: the user checks the tracker's rules
-   for an allowed-client list. If none is mentioned, live test: switch that host's
-   identity rule (Settings → Client identity) to apitorrent, watch the Trackers tab on
-   one torrent for an accept or a "client not allowed" error, then put the Deluge rule
-   back (same list). Then d.
-   2026-11-24: the user says the tracker has an allowed-client list. apitorrent is new
-   and can't be on it, so keep the Deluge identity the import already set; no live test.
-   Current step: d.
-   2026-12-06: **blocked** (the user's call) on the thread "Publish apitorrent and get
-   trackers to support it" (T3 thread `mcp:launch:33e2fcd3…`), which settles when the
-   user's tracker lists apitorrent as a supported client. Resume at d after that.
+   2026-11-24: the tracker has an allowed-client list that apitorrent isn't on yet.
+   Moving its torrents waits until the tracker lists apitorrent. Current step: d.
 
 ## Things not to do
 

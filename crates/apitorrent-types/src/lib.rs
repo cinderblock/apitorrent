@@ -433,9 +433,6 @@ pub struct Settings {
     /// restart; the daemon's `--no-dht` and `--no-lsd` turn those off whatever this says.
     #[serde(default)]
     pub discovery: DiscoverySettings,
-    /// Which client apitorrent presents itself as, per tracker.
-    #[serde(default)]
-    pub identity: IdentitySettings,
     /// The order torrents' files download in, unless their group or the torrent itself
     /// says otherwise.
     #[serde(default)]
@@ -689,115 +686,6 @@ pub struct PortCheckResponse {
 pub struct PortCheckAnswer {
     pub open: Option<bool>,
     pub error: Option<String>,
-}
-
-/// Which client apitorrent presents itself as: its peer id, the `User-Agent` of HTTP
-/// announces and the client name in the extension handshake. Some private trackers only
-/// accept clients on a list; many others forbid presenting as another client and ban
-/// accounts that do. Use another identity only where the tracker allows or needs it.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
-#[ts(export)]
-pub struct IdentitySettings {
-    /// The identity of torrents no rule matches. `apitorrent` by default.
-    pub default: ClientIdentity,
-    /// Per-tracker identities. A torrent takes the first rule that matches the host of any
-    /// of its trackers.
-    pub rules: Vec<TrackerIdentityRule>,
-}
-
-/// The identity a torrent uses when one of its trackers is on `host`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct TrackerIdentityRule {
-    /// A host name (`tracker.example.org`), or `*.example.org` for that domain and every
-    /// name under it. Case doesn't matter; the port is ignored.
-    pub host: String,
-    pub identity: ClientIdentity,
-}
-
-/// A client to present as. Versions are dotted numbers (`2.1.1`); each part goes into the
-/// peer id as one character, so parts above 35 can't be written.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(tag = "client", rename_all = "camelCase")]
-#[ts(export)]
-pub enum ClientIdentity {
-    /// apitorrent itself: peer id `-ATxyz0-`.
-    #[default]
-    Apitorrent,
-    /// Deluge on libtorrent: peer id `-DE211s-`, user agent
-    /// `Deluge/2.1.1 libtorrent/2.0.10.0`.
-    Deluge { version: String, libtorrent: String },
-    /// qBittorrent (on libtorrent): peer id `-qB4650-`, user agent `qBittorrent/4.6.5`.
-    QBittorrent { version: String },
-    /// Transmission: peer id `-TR4060-`, user agent `Transmission/4.0.6`.
-    Transmission { version: String },
-    /// Anything else. The peer id is the prefix followed by random characters to 20 bytes.
-    Custom {
-        #[serde(rename = "peerIdPrefix")]
-        peer_id_prefix: String,
-        #[serde(rename = "userAgent")]
-        user_agent: String,
-        /// Sent to peers in the extension handshake (`v`).
-        #[serde(rename = "clientName")]
-        client_name: String,
-        /// The rest of what peers see. libtorrent's by default.
-        #[serde(default)]
-        wire: PeerWire,
-    },
-}
-
-/// What peers see of an identity besides its name: the reserved bits of the BitTorrent
-/// handshake, how many requests it takes at once, and which extensions it offers. Trackers
-/// never see any of it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
-#[ts(export)]
-pub struct PeerWire {
-    pub dht_bit: DhtBit,
-    /// Set the v2 bit for hybrid torrents. v2-only torrents always set it.
-    pub v2_bit: bool,
-    /// `reqq`: how many requests a peer may have queued with us, 1 to 10000.
-    pub request_queue: u32,
-    /// Offer libtorrent's extensions: `upload_only`, `lt_donthave` and `ut_holepunch`.
-    pub libtorrent_extensions: bool,
-}
-
-impl Default for PeerWire {
-    /// libtorrent 2.0's, which Deluge and qBittorrent use.
-    fn default() -> Self {
-        Self {
-            dht_bit: DhtBit::Always,
-            v2_bit: true,
-            request_queue: 2000,
-            libtorrent_extensions: true,
-        }
-    }
-}
-
-/// When the handshake's DHT bit is set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub enum DhtBit {
-    /// Always, even with the DHT off (libtorrent).
-    #[default]
-    Always,
-    /// While the DHT runs (apitorrent).
-    WhenRunning,
-    /// While the DHT runs, for public torrents only (Transmission).
-    PublicWhenRunning,
-}
-
-impl ClientIdentity {
-    /// Deluge 2.1.1 on libtorrent 2.0.10, the newest stable Deluge release.
-    pub fn deluge_default() -> Self {
-        Self::Deluge {
-            version: "2.1.1".into(),
-            libtorrent: "2.0.10.0".into(),
-        }
-    }
 }
 
 /// Message stream encryption (MSE) for peer connections. It hides BitTorrent traffic from
@@ -1210,11 +1098,6 @@ pub struct DelugeImportOptions {
     pub first_last: bool,
     /// Keep Deluge's super-seeding.
     pub super_seed: bool,
-    /// The client private trackers see for these torrents: apitorrent's own unless asked
-    /// to present as another client.
-    pub identity: ImportIdentity,
-    /// Tracker hosts to leave out of the identity rules.
-    pub identity_skip_hosts: Vec<String>,
     /// Which of Deluge's own settings to take (into the space's settings, or the
     /// instance's for the default space).
     pub settings: DelugeSettingsPick,
@@ -1236,8 +1119,6 @@ impl Default for DelugeImportOptions {
             sequential: true,
             first_last: true,
             super_seed: true,
-            identity: ImportIdentity::None,
-            identity_skip_hosts: Vec::new(),
             settings: DelugeSettingsPick::default(),
         }
     }
@@ -1274,21 +1155,6 @@ impl DelugeImportOptions {
 pub struct LabelRename {
     pub from: String,
     pub to: Option<String>,
-}
-
-/// The client private trackers see for imported torrents.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-#[ts(export)]
-pub enum ImportIdentity {
-    /// Deluge, at the versions its daemon reports (or the newest release when it isn't
-    /// running): what those trackers saw before. Only when asked for.
-    Deluge,
-    /// No rules: apitorrent's own identity (or whatever rules already exist).
-    #[default]
-    None,
-    /// Another identity.
-    Other { identity: ClientIdentity },
 }
 
 /// Which of Deluge's settings an import takes.
@@ -1445,10 +1311,6 @@ pub struct DelugePreview {
     pub settings: DelugeSettingsView,
     /// Label plugin options that don't carry over, in plain words.
     pub label_options: Vec<String>,
-    /// The identity Deluge presents (its daemon's versions when it answers).
-    pub deluge_identity: ClientIdentity,
-    /// Tracker hosts an identity rule already covers: the import leaves them alone.
-    pub covered_hosts: Vec<String>,
 }
 
 /// One torrent in a Deluge installation.
@@ -1536,10 +1398,6 @@ pub struct ImportReport {
     /// How many torrents the filter left out.
     #[serde(default)]
     pub not_selected: u32,
-    /// Tracker hosts that now get the Deluge client identity (the import's private
-    /// torrents' trackers no identity rule covered yet).
-    #[serde(default)]
-    pub identity_hosts: Vec<String>,
     pub skipped: Vec<ImportSkip>,
     /// Problems that didn't stop the import.
     pub warnings: Vec<String>,

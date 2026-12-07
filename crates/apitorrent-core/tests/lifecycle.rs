@@ -1126,8 +1126,7 @@ async fn deluge_take_over() {
     let data: Vec<u8> = (0..40_000u32)
         .map(|i| u8::try_from(i % 251).unwrap())
         .collect();
-    // A private torrent, so the import (asked to present as Deluge) gives its tracker the
-    // Deluge identity. The tracker doesn't exist; announces to it just fail.
+    // A private torrent. The tracker doesn't exist; announces to it just fail.
     let bytes = TorrentBuilder::new("single", Version::V1)
         .piece_length(16 * 1024)
         .private(true)
@@ -1184,10 +1183,7 @@ async fn deluge_take_over() {
             apitorrent_types::ImportDelugeRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: Vec::new(),
-                options: apitorrent_types::DelugeImportOptions {
-                    identity: apitorrent_types::ImportIdentity::Deluge,
-                    ..apitorrent_types::DelugeImportOptions::default()
-                },
+                options: apitorrent_types::DelugeImportOptions::default(),
                 paused: false,
                 filter: apitorrent_types::DelugeImportFilter::default(),
             },
@@ -1201,15 +1197,6 @@ async fn deluge_take_over() {
             .iter()
             .any(|w| w.contains("imported paused")),
         "{report:?}"
-    );
-    // Deluge's daemon didn't answer properly, so the release everyone has.
-    assert_eq!(report.identity_hosts, ["tracker.private.invalid"]);
-    let rules = core.settings().identity.rules;
-    assert_eq!(rules.len(), 1);
-    assert_eq!(rules[0].host, "tracker.private.invalid");
-    assert_eq!(
-        rules[0].identity,
-        apitorrent_types::ClientIdentity::deluge_default()
     );
     wait_for(&core, &id, TorrentState::Paused).await;
     let waiting = core.imports_not_taken_over(DEFAULT_SPACE).await.unwrap();
@@ -1356,71 +1343,60 @@ fn k(id: &str) -> Key {
     Key::new(DEFAULT_SPACE, id)
 }
 
+/// Settings from a build that could present as another client: the torrents a rule
+/// covered are paused on the next start, the others keep running, and the rules are gone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn tracker_identity_rules_are_added_once_and_kept() {
-    use apitorrent_types::{ClientIdentity, TrackerIdentityRule};
-
+async fn identity_rules_from_an_older_build_pause_their_torrents() {
     let root = tempfile::tempdir().unwrap();
     let cfg = config(root.path());
-    let core = Core::start(cfg.clone()).await.unwrap();
-    assert_eq!(core.settings().identity.default, ClientIdentity::Apitorrent);
-
-    // A rule the user made wins over the import's.
-    let mut settings = core.settings();
-    settings.identity.rules.push(TrackerIdentityRule {
-        host: "*.mine.example".into(),
-        identity: ClientIdentity::Apitorrent,
-    });
-    core.set_settings(settings).await.unwrap();
-
-    let deluge = ClientIdentity::deluge_default();
-    assert!(
-        core.ensure_tracker_identity("Tracker.Example.org", deluge.clone())
-            .await
+    let on = |tracker: &str, fill: u8| {
+        TorrentBuilder::new(tracker, Version::V1)
+            .piece_length(16 * 1024)
+            .private(true)
+            .tracker_tier(vec![format!("http://{tracker}/announce")])
+            .file(FileSource::from_bytes(&[], vec![fill; 40_000]))
+            .build()
             .unwrap()
-    );
-    assert!(
-        !core
-            .ensure_tracker_identity("tracker.example.org", deluge.clone())
-            .await
-            .unwrap(),
-        "already has one"
-    );
-    let added = core
-        .ensure_tracker_identities(
-            &["t.mine.example".into(), "other.example".into()],
-            deluge.clone(),
-        )
+    };
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let covered = core
+        .add(DEFAULT_SPACE, add_bytes(&on("tracker.private.invalid", 1)))
         .await
         .unwrap();
-    assert_eq!(added, ["other.example"]);
-
-    // A bad identity is refused, and nothing changes.
-    let bad = ClientIdentity::QBittorrent {
-        version: "x".into(),
-    };
-    assert!(matches!(
-        core.ensure_tracker_identity("new.example", bad).await,
-        Err(CoreError::InvalidRequest(_))
-    ));
-
-    let hosts: Vec<String> = core
-        .settings()
-        .identity
-        .rules
-        .iter()
-        .map(|r| r.host.clone())
-        .collect();
-    assert_eq!(
-        hosts,
-        ["*.mine.example", "tracker.example.org", "other.example"]
-    );
-
-    // They are stored.
+    let other = core
+        .add(DEFAULT_SPACE, add_bytes(&on("other.invalid", 2)))
+        .await
+        .unwrap();
     core.shutdown().await.unwrap();
     drop(core);
+
+    let db_path = cfg.data_dir.join("apitorrent.db");
+    let db = apitorrent_core::db::Database::open(&db_path).unwrap();
+    let mut stored: serde_json::Value = db.meta("settings").unwrap().map_or_else(
+        || serde_json::json!({}),
+        |s| serde_json::from_str(&s).unwrap(),
+    );
+    stored["identity"] = serde_json::json!({
+        "default": { "client": "apitorrent" },
+        "rules": [{
+            "host": "tracker.private.invalid",
+            "identity": { "client": "deluge", "version": "2.1.1", "libtorrent": "2.0.10.0" },
+        }],
+    });
+    db.set_meta("settings", &stored.to_string()).unwrap();
+    drop(db);
+
     let core = Core::start(cfg).await.unwrap();
-    assert_eq!(core.settings().identity.rules.len(), 3);
-    assert_eq!(core.settings().identity.rules[1].identity, deluge);
+    wait_for(&core, &covered, TorrentState::Paused).await;
+    assert_ne!(
+        core.store().get(&k(&other)).map(|s| s.state),
+        Some(TorrentState::Paused)
+    );
     core.shutdown().await.unwrap();
+    drop(core);
+
+    let db = apitorrent_core::db::Database::open(&db_path).unwrap();
+    let stored: serde_json::Value =
+        serde_json::from_str(&db.meta("settings").unwrap().unwrap()).unwrap();
+    assert!(stored.get("identity").is_none(), "{stored}");
 }

@@ -280,11 +280,6 @@ export function ImportDeluge({ onClose, job: openOn = null }: { onClose: () => v
               ))}
             </ul>
           )}
-          {report.identityHosts.length > 0 && (
-            <p className="hint muted">
-              These private trackers see the client chosen under Advanced, not apitorrent: {report.identityHosts.join(", ")}. Change that in Settings → Client identity.
-            </p>
-          )}
           {report.warnings.length > 0 && (
             <ul className="outcomes muted">
               {report.warnings.map((w) => (

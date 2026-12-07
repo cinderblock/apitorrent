@@ -3,7 +3,6 @@ import type { DiscoverySettings } from "./DiscoverySettings";
 import type { EncryptionPolicy } from "./EncryptionPolicy";
 import type { FileOrder } from "./FileOrder";
 import type { GroupSettings } from "./GroupSettings";
-import type { IdentitySettings } from "./IdentitySettings";
 import type { LibrarySettings } from "./LibrarySettings";
 import type { MoveCompleted } from "./MoveCompleted";
 import type { NamingPolicy } from "./NamingPolicy";
@@ -56,10 +55,6 @@ dhtPort: number,
  * restart; the daemon's `--no-dht` and `--no-lsd` turn those off whatever this says.
  */
 discovery: DiscoverySettings, 
-/**
- * Which client apitorrent presents itself as, per tracker.
- */
-identity: IdentitySettings, 
 /**
  * The order torrents' files download in, unless their group or the torrent itself
  * says otherwise.

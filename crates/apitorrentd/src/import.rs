@@ -108,27 +108,11 @@ struct OptionArgs {
     /// Leave Deluge's super-seeding behind.
     #[arg(long)]
     no_super_seed: bool,
-    /// The client private trackers see for these torrents: `none` (apitorrent's own;
-    /// adds no rules), or another client to present as: `deluge` (as before),
-    /// `qbittorrent` or `transmission`.
-    #[arg(long, value_enum, default_value = "none")]
-    identity: IdentityName,
-    /// Add no identity rule for this tracker host. Repeatable.
-    #[arg(long = "no-identity-for", value_name = "HOST")]
-    no_identity_for: Vec<String>,
-}
-
-#[derive(Debug, Clone, Copy, clap::ValueEnum)]
-enum IdentityName {
-    Deluge,
-    None,
-    Qbittorrent,
-    Transmission,
 }
 
 impl DelugeArgs {
     fn options(&self) -> Result<apitorrent_types::DelugeImportOptions, String> {
-        use apitorrent_types::{ClientIdentity, DelugeSettingsPick, ImportIdentity, LabelRename};
+        use apitorrent_types::{DelugeSettingsPick, LabelRename};
         let o = &self.options;
         let mut settings = if self.settings {
             DelugeSettingsPick::all()
@@ -160,20 +144,6 @@ impl DelugeArgs {
                     .ok_or_else(|| format!("--rename-label takes FROM=TO, not {r:?}"))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let identity = match o.identity {
-            IdentityName::Deluge => ImportIdentity::Deluge,
-            IdentityName::None => ImportIdentity::None,
-            IdentityName::Qbittorrent => ImportIdentity::Other {
-                identity: ClientIdentity::QBittorrent {
-                    version: "4.6.5".into(),
-                },
-            },
-            IdentityName::Transmission => ImportIdentity::Other {
-                identity: ClientIdentity::Transmission {
-                    version: "4.0.6".into(),
-                },
-            },
-        };
         Ok(apitorrent_types::DelugeImportOptions {
             labels: !o.no_labels,
             label_renames,
@@ -188,8 +158,6 @@ impl DelugeArgs {
             sequential: !o.no_sequential,
             first_last: !o.no_first_last,
             super_seed: !o.no_super_seed,
-            identity,
-            identity_skip_hosts: o.no_identity_for.clone(),
             settings,
         })
     }

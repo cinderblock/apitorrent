@@ -187,9 +187,7 @@ async fn peers_meet_through_a_tracker() {
 struct Seen {
     info_hash: Vec<u8>,
     peer_id: Vec<u8>,
-    user_agent: String,
     event: String,
-    numwant: String,
     uploaded: u64,
     downloaded: u64,
 }
@@ -207,164 +205,15 @@ fn parse_heads(heads: &[String]) -> Vec<Seen> {
                     .unwrap_or("")
                     .to_owned()
             };
-            let user_agent = h
-                .lines()
-                .filter_map(|l| l.split_once(':'))
-                .find(|(k, _)| k.eq_ignore_ascii_case("user-agent"))
-                .map(|(_, v)| v.trim().to_owned())
-                .unwrap_or_default();
             Seen {
                 info_hash: percent_decode(&param("info_hash")),
                 peer_id: percent_decode(&param("peer_id")),
-                user_agent,
                 event: param("event"),
-                numwant: param("numwant"),
                 uploaded: param("uploaded").parse().unwrap_or(0),
                 downloaded: param("downloaded").parse().unwrap_or(0),
             }
         })
         .collect()
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_torrent_presents_as_its_trackers_identity() {
-    use apitorrent_engine::identity::{ClientProfile, HostPattern, IdentityRule, IdentityRules};
-
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/announce", listener.local_addr().unwrap());
-    let heads = Arc::new(Mutex::new(Vec::new()));
-    tokio::spawn(run_tracker_logging(
-        listener,
-        Swarms::default(),
-        Arc::default(),
-        heads.clone(),
-    ));
-
-    let data: Vec<u8> = (0..200_000u32)
-        .map(|i| u8::try_from(i % 251).unwrap())
-        .collect();
-    let bytes = TorrentBuilder::new("file.bin", Version::V1)
-        .piece_length(32 * 1024)
-        .tracker_tier(vec![url])
-        .file(FileSource::from_bytes(&[], data.clone()))
-        .build()
-        .unwrap();
-    let torrent = Arc::new(Torrent::from_bytes(&bytes).unwrap());
-
-    // The seeder presents as Deluge to trackers on 127.0.0.1; the leecher has no rules.
-    let seed_dir = tempfile::tempdir().unwrap();
-    std::fs::write(seed_dir.path().join("file.bin"), &data).unwrap();
-    let seeder = Session::start(config()).await.unwrap();
-    let deluge = Arc::new(ClientProfile::deluge("2.1.1", "2.0.10.0").unwrap());
-    let rules = IdentityRules {
-        default: None,
-        rules: vec![IdentityRule {
-            host: HostPattern::parse("127.0.0.1").unwrap(),
-            profile: Some(deluge.clone()),
-        }],
-    };
-    seeder.set_identity_rules(rules);
-    let seed = seeder
-        .add_torrent(AddTorrent::new(
-            torrent.clone(),
-            seed_dir.path().to_path_buf(),
-        ))
-        .unwrap();
-    seed.wait_finished().await;
-
-    let leech_dir = tempfile::tempdir().unwrap();
-    let leecher = Session::start(config()).await.unwrap();
-    let pieces = u32::try_from(torrent.info.piece_count()).unwrap();
-    let leech = leecher
-        .add_torrent(AddTorrent {
-            have: Some(Bitfield::new(pieces)),
-            ..AddTorrent::new(torrent.clone(), leech_dir.path().to_path_buf())
-        })
-        .unwrap();
-    // The clients the leecher's peers present as, watched while it downloads: once it
-    // finishes, the two seeds have nothing for each other and hang up.
-    let mut clients = std::collections::BTreeSet::new();
-    let finished = leech.wait_finished();
-    tokio::pin!(finished);
-    let deadline = tokio::time::sleep(Duration::from_secs(60));
-    tokio::pin!(deadline);
-    loop {
-        tokio::select! {
-            _ = &mut finished => break,
-            () = &mut deadline => panic!("download timed out: {:?}", leech.stats()),
-            () = tokio::time::sleep(Duration::from_millis(10)) => {
-                clients.extend(leech.peers().await.into_iter().map(|p| p.client));
-            }
-        }
-    }
-
-    // The tracker saw the seeder as Deluge, with libtorrent's numwant, and the leecher as
-    // apitorrent, as before.
-    let seen = parse_heads(&heads.lock().unwrap());
-    let ours = concat!("apitorrent/", env!("CARGO_PKG_VERSION"));
-    let spoofed: Vec<&Seen> = seen
-        .iter()
-        .filter(|s| s.peer_id.starts_with(b"-DE211s-"))
-        .collect();
-    assert!(!spoofed.is_empty(), "{seen:?}");
-    for s in &spoofed {
-        assert_eq!(s.user_agent, "Deluge/2.1.1 libtorrent/2.0.10.0", "{s:?}");
-        assert_eq!(s.numwant, "200", "{s:?}");
-    }
-    let deluge_id = spoofed[0].peer_id.clone();
-    assert!(
-        spoofed.iter().all(|s| s.peer_id == deluge_id),
-        "one peer id for the session"
-    );
-    let native: Vec<&Seen> = seen
-        .iter()
-        .filter(|s| s.peer_id.starts_with(b"-AT"))
-        .collect();
-    assert!(!native.is_empty(), "{seen:?}");
-    assert!(native.iter().all(|s| s.user_agent == ours), "{native:?}");
-    assert_eq!(native[0].peer_id, leecher.peer_id().0);
-
-    // Peers see it too: the seeder's handshake carried the Deluge peer id, and its
-    // extension handshake Deluge's `v`.
-    assert!(
-        clients.contains("Deluge/2.1.1 libtorrent/2.0.10.0"),
-        "{clients:?}"
-    );
-
-    // Taking the rule away applies live, and looks like one client quitting and another
-    // starting: `stopped` from the Deluge identity first, then `started` from apitorrent,
-    // under a peer id the tracker hasn't seen (not even the session's), with the upload
-    // reported once, by the `stopped`.
-    let before = heads.lock().unwrap().len();
-    seeder.set_identity_rules(IdentityRules::default());
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    loop {
-        let after = parse_heads(&heads.lock().unwrap()[before..]);
-        let stopped = after
-            .iter()
-            .position(|s| s.peer_id == deluge_id && s.event == "stopped");
-        let restarted = after.iter().position(|s| {
-            s.peer_id.starts_with(b"-AT")
-                && s.peer_id != leecher.peer_id().0
-                && s.event == "started"
-        });
-        if let (Some(stop), Some(start)) = (stopped, restarted) {
-            assert!(stop < start, "`started` before `stopped`: {after:?}");
-            let (stop, start) = (&after[stop], &after[start]);
-            assert_eq!(start.user_agent, ours);
-            assert_ne!(start.peer_id, seeder.peer_id().0, "a fresh peer id");
-            assert!(stop.uploaded >= data.len() as u64, "{stop:?}");
-            assert_eq!(start.uploaded, 0, "nothing reported twice: {start:?}");
-            break;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "no switch seen: {after:?}"
-        );
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    leech.shutdown().await;
-    seed.shutdown().await;
 }
 
 /// What a ratio tracker credits each peer id, summed over every hash it heard: per
