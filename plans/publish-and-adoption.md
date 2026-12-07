@@ -61,17 +61,14 @@ Repo first public 2026-11-10; first release 2026-11-12.
 3. [ ] Blog: draft scaffolded at
    `C:\Users\camer\git\Personal\arbitraryshit.com\app\posts\apitorrent\index.mdx`
    (uncommitted, outline in an MDX comment); waiting on the user's prose.
-4. [ ] Pre-launch fixes (the user said yes, 2026-12-06), one thread each:
-   - [x] Magnet metadata fetch ghost peer: `a37f80c` on origin/master (one session from
-     fetch to torrent; `plans/magnet-tracker-session.md`).
-   - [x] Hybrid double-reporting: `0bbcf0e` on origin/master.
-   - [ ] Client identity: the user chose to remove it entirely (no plugin, no hidden
-     flag); design in `plans/identity-plugin.md` (`80bd68f`, branch
-     `t3/identity-plugin-design`). The user approved the build (2026-12-06); that thread
-     is implementing it.
-   - [x] Plans cleanup: 12 finished plans removed (`8b56cf0`). Two more finished ones,
-     `identity-switch-hygiene.md` and `deluge-takeover-tracker-handoff.md`, wait until
-     the identity removal lands (it may edit them). `settings-page-redesign.md` (search
+4. [x] Pre-launch fixes (the user said yes, 2026-12-06), one thread each:
+   - [x] Magnet metadata fetch ghost peer: `a37f80c` (one session from fetch to
+     torrent; `plans/magnet-tracker-session.md`).
+   - [x] Hybrid double-reporting: `0bbcf0e`.
+   - [x] Client identity removed: `8d8f1c9` (`plans/identity-plugin.md`).
+   - [x] Plans cleanup: 13 finished plans removed (`8b56cf0`, then
+     `deluge-takeover-tracker-handoff.md`). `identity-switch-hygiene.md` stays: its
+     pause/resume rules still apply. `settings-page-redesign.md` (search
      and save bar not in docs) and `ui-review.md` (stale line) need a touch first; 21
      plans are still open.
 5. [ ] Post, one venue at a time, each on the user's yes; answer comments only on a yes.
