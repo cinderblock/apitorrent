@@ -26,7 +26,10 @@ other agents.
 
 The user runs the desktop app on the development machine from
 `target/desktop-app/run/apitorrent-desktop.exe`. After a change lands on master, always
-rebuild it and restart it, without asking (the user, 2026-11-22: "yes. always"):
+rebuild it and restart it, without asking (the user, 2026-11-22: "yes. always").
+
+When the user-level skill `apitorrent-local-builds` is listed, follow it instead of the
+steps below: it holds the user's own build and deploy steps. Otherwise:
 
 1. Build from a clean worktree at that commit, so other threads' uncommitted work stays
    out: `bun run build` in `web/`, then `cargo build --release -p apitorrent-desktop
