@@ -201,12 +201,34 @@ this version", never "can't".
   Deluge's linked libtorrent; qBittorrent/Deluge upload-slot and queue defaults;
   sentinel's cgroup v2 `io`/`memory` delegation; whether `net.core.rmem_max` is per netns.
 
+## Staged for sentinel (awaiting the user's yes; asked 2026-12-07)
+
+Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker uses
+172.17–172.20), 202 GB free on `/`, ~70 GB RAM available, python3 and git present.
+
+1. Here: `git bundle create "$TEMP/apitorrent-bench.bundle" t3/client-benchmarks`, then
+   `scp` it to `sentinel:~/apitorrent-bench.bundle` (no push needed).
+2. sentinel: `git clone -b t3/client-benchmarks ~/apitorrent-bench.bundle ~/apitorrent-bench`,
+   `rm ~/apitorrent-bench.bundle`.
+3. sentinel, bench disk: `fallocate -l 32G ~/apitorrent-bench.img`;
+   `mkfs.ext4 -q -m 0 -L apitorrent-bench ~/apitorrent-bench.img`;
+   `sudo mkdir /mnt/apitorrent-bench`;
+   `dev=$(sudo losetup --find --show --direct-io=on ~/apitorrent-bench.img)` (direct I/O:
+   no second page cache under the filesystem); `sudo mount -o noatime "$dev" /mnt/apitorrent-bench`;
+   `sudo chown cameron: /mnt/apitorrent-bench`.
+4. sentinel, in `~/apitorrent-bench`, with `BENCH_DISK=/mnt/apitorrent-bench` and
+   `BENCH_RESULTS=~/apitorrent-bench/bench/results/<date>-sentinel-smoke`:
+   `bench/bench.sh build`, `bench/bench.sh fixtures smoke`, `bench/bench.sh run smoke`,
+   `bench/bench.sh analyze "$BENCH_RESULTS"`, `bench/bench.sh clean`.
+5. Here: copy the results directory back over `scp` and commit it.
+6. Teardown when the whole effort ends: `docker network rm apitorrent-bench-mgmt`; remove
+   `apitorrent-bench/*` images and their build cache; `sudo umount /mnt/apitorrent-bench`;
+   `sudo losetup -d "$dev"`;
+   `sudo rmdir /mnt/apitorrent-bench`; `rm ~/apitorrent-bench.img`; `rm -r ~/apitorrent-bench`.
+
 ## Open questions
 
-1. Host access on sentinel (staged commands to follow, each needs a yes): Docker use, a
-   privileged helper container (drop caches, sysctls, offloads, nftables), and a
-   dedicated ext4 filesystem (loop image on the NVMe, ~64 GiB, or a spare LV).
-   Recommend a loop image under the user's home, removed after.
+1. Approve the staged sentinel commands above (smoke run first; nights later).
 2. Three ~8 h night runs on a shared box: does Eric need a heads-up, and which nights?
 3. rqbit as a bonus column: recommend yes (r/rust will ask).
 
