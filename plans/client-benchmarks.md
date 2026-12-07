@@ -201,7 +201,11 @@ this version", never "can't".
   Deluge's linked libtorrent; qBittorrent/Deluge upload-slot and queue defaults;
   the build host's cgroup v2 `io`/`memory` delegation; whether `net.core.rmem_max` is per netns.
 
-## Staged for the build host (awaiting the user's yes; asked 2026-12-07)
+## Build host setup (approved by the user 2026-12-07)
+
+Done: steps 1–3 (clone at `~/apitorrent-bench`, bench disk on `/dev/loop10` mounted at
+`/mnt/apitorrent-bench`, direct I/O). Step 4 running as `~/apitorrent-bench/bench-smoke.sh`
+(nohup), log `~/apitorrent-bench/smoke.log`.
 
 Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker uses
 172.17–172.20), 202 GB free on `/`, ~70 GB RAM available, python3 and git present.
@@ -228,9 +232,7 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
 
 ## Open questions
 
-1. Approve the staged the build host commands above (smoke run first; nights later).
-2. Three ~8 h night runs on a shared box: which nights?
-3. rqbit as a bonus column: recommend yes (r/rust will ask).
+1. Night runs: the yes covered the smoke run; ask before starting the nights.
 
 ## Things not to do
 
