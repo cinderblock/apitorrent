@@ -1,0 +1,183 @@
+# Client benchmarks
+
+## Goal
+
+Reproducible, fair benchmarks of apitorrent against other BitTorrent clients, run on a
+server, with published reports (method, configs, raw data, variance) that hold up on
+r/rust and Show HN. Asked for by the user 2026-12-07 ("do it. use Neon to help design the
+tests and write the reports"). Nothing in the launch copy waits on this.
+
+## Environment
+
+- Worktree: `C:\Users\camer\.t3\worktrees\apitorrent\t3-client-benchmarks-a8b6c22a7717651c`,
+  branch `t3/client-benchmarks`. Repo is public.
+- Existing benchmark: `crates/apitorrent-engine/tests/throughput.rs` (ignored, in-process,
+  loopback, apitorrent to apitorrent only).
+- Hosts (both need the user's per-change yes):
+  - sentinel: Ryzen 9 7900X3D (12C/24T, two CCDs: V-cache and high-clock), 128 GB, NVMe,
+    Ubuntu 26.04. Shared with Eric's workloads (`ops/servers/sentinel/README.md`).
+  - pokol: Xeon E3-1271 v3 (4C/8T), 32 GB, 4x10 TB HDD, Ubuntu 24.04. Production Deluge
+    seeds from it (`ops/servers/pokol/README.md`).
+- Neon: T3 provider `antigravity`, model `gemini-4-neon`, `thought_level: high`.
+  Proposal: [Neon: benchmark methodology proposal](t3-thread://v2/ab3781d7-a1dd-4bbb-b3e9-6331e19b7569/thread:delegated-task:command%3Amcp%3A9945b5fb-d173-4236-aed8-3fc3b2290ae9%3Adelegate-task%3Ad9afd1ea-c707-4cd0-94c0-093017e30497).
+  Critique: [Neon: critique merged benchmark design](t3-thread://v2/ab3781d7-a1dd-4bbb-b3e9-6331e19b7569/thread:delegated-task:command%3Amcp%3Ada87792c-250b-49d0-90ec-7b2070142fbf%3Adelegate-task%3A800ccbfd-6e51-4c62-b8d4-fb62a98245e6).
+
+## Decisions already made (don't re-ask)
+
+- Every client in a container pinned by digest, isolated network, own torrents, own
+  tracker and seeders; never public swarms or real trackers (brief, 2026-12-07).
+- Harness checked in under `bench/`, scripted end to end.
+- Real runs on a server only; this machine gets tiny smoke runs that leave nothing behind.
+- Neon designs with me and drafts/reviews the reports.
+- Results stay in the repo; posting anywhere else belongs to the publish thread.
+
+## Plan
+
+1. [x] Survey repo, hosts.
+2. [x] Design with Neon: proposal, then critique of the merged design (draft 2 below).
+3. [ ] ← current Show the user the design; get a yes before building.
+4. [ ] Build `bench/` harness (images, router, tracker, runner, collectors, analysis).
+5. [ ] Stage sentinel setup commands; user's yes; smoke run there; then three night runs.
+6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
+7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
+
+## Design (draft 2, after Neon's critique)
+
+**Clients.** One glibc base image pinned by digest; each client from the distro package
+if current, else built from the upstream tag (`-O2`, portable, no `-march=native`):
+apitorrent (pinned commit, release features `embedded-ui,first-party-plugins`, release
+profile as shipped), qBittorrent-nox 5.3.x, Transmission 4.1.x, Deluge 2.2.0, rTorrent
+0.16.x, and rqbit as a bonus column. Appendix: qBittorrent-nox on libtorrent 1.2 for S1,
+S4, S6 (qBittorrent 5.3 itself suggests the 1.2 build for heavy seeding). No
+linuxserver.io images. Manifest records versions, linked libtorrent/OpenSSL/glibc,
+compiler and LTO flags, and whether SHA-NI is used.
+
+**Topology.** Two networks per client: management (harness API calls only) and an
+`--internal` benchmark network through a router container that does all shaping and
+transport enforcement (clients need no `NET_ADMIN`). TSO/GSO/GRO/LRO off and MTU 1500 on
+shaped profiles; offloads left on for the unshaped ceiling profile (labelled). Own tracker
+(opentracker, pinned, long announce interval). Router nftables counters split peer TCP,
+peer UDP and tracker bytes. Every torrent is `private=1` with one tracker URL, in
+addition to DHT/LSD/PEX/UPnP/NAT-PMP off in every client's config (apitorrent has no PEX
+switch; private is how it stops PEX). `rmem_max`/`wmem_max` raised the same for all and
+`RcvbufErrors` logged. `ulimit -n 65536` for all. `iperf3` + ping calibration per suite.
+
+**Transport cells are enforced by the router**, not trusted to config: uTP-only rejects
+peer TCP with a reset; TCP-only rejects peer UDP. A run fails if the wrong transport
+carried any bytes.
+
+**Profiles.** P1 clean WAN 1 Gbit/s, 20 ms RTT ±2 ms, no forced loss, `fq_codel`
+(primary). P2 lossy 200 Mbit/s, 40 ms ±5 ms, 0.05% loss. P3 unshaped (engine ceiling).
+
+**Storage.** A dedicated ext4 filesystem (not shared with Docker or anyone's data) for
+download and state dirs, wiped between runs, `sync` then `drop_caches`. tmpfs only for
+the ceiling and seeding cells. Three completion times per download: last payload byte on
+the wire, client-reported 100%, and durable (after `sync -f`). Output hashes verified
+every run.
+
+**Reference peers.** Downloads run against a libtorrent reference (qBittorrent-nox) and a
+Transmission reference, reported side by side, never averaged; cells where the client
+under test shares the reference's stack are marked and summaries use the cross-stack
+number. Swarms and the seeding test use a 50/50 pool. Reference seeders are
+pre-calibrated to ≥ 2 Gbit/s unshaped (else the 1.2 build is the libtorrent reference). A
+run is tainted if any reference/router thread passes 75% of a core.
+
+**Config tiers.** Out-of-the-box: defaults, only isolation changed. Equalized: transport,
+encryption, sparse preallocation, queueing off, and a neutral non-binding ceiling for
+everyone (≥ 1000 connections, ≥ 100 per torrent, ≥ 16 upload slots per torrent, global
+slots unlimited; apitorrent via its settings and per-torrent limits API). Disk caches
+stay at each client's own design (documented, not equalized). Each run records peak
+peers, connections and unchoked peers; a cell is flagged if any reached 75% of a limit.
+Out-of-the-box cells where a default queue or slot cap binds are tagged.
+
+**Metrics** (from outside the client): wire/client/durable completion times and
+goodput; 2 Hz throughput curve with ramp-up, steady rate, endgame tail and wasted bytes;
+CPU-seconds per GiB (`cpu.stat`); memory on ext4 runs only, as `anon`, page cache
+(`file − shmem`), `slab`, `memory.peak`; one `memory.max=512M` run per client with
+`memory.events` and PSI; app write amplification (`/proc/*/io` `wchar`) and block write
+amplification (`io.stat` after `sync -f`, container still alive); peak open FDs;
+startup to all-ready (count = N and nothing checking/loading), API-ready as secondary
+labelled sync/async loader; idle CPU from `cpu.stat`, wakeups via `perf stat` on the
+cgroup; list-torrents latency over keep-alive with a standard field set, plus payload
+bytes. CPU clock, temperature, NVMe temperature per round.
+
+**Host and pinning.** sentinel. Client under test on 4 physical cores of the high-clock
+CCD, one thread per core, SMT siblings left idle; reference peers, router and tracker on
+the other CCD. A 1-core sweep (S1-TCP, S6-warm, S8-forced) shows single- vs
+multi-threaded scaling. A host monitor taints and reruns any round with outside load.
+pokol isn't used (production Deluge on its HDDs, 4 cores).
+
+**Scenarios and budget (about 21 h of runs plus ~12% reruns, three ~8 h nights):**
+
+- S1 1→1, 4 GiB single file, 2 MiB pieces. Out-of-the-box (default transport,
+  encryption) on ext4/P1, both refs. Equalized TCP-only and uTP-only on ext4/P1, both
+  refs. Ceiling on tmpfs/P3, plus `memory.max=512M`.
+- S2 4 seeders (15/30/60/100 ms, 300 Mbit/s each) → 1, 4 GiB. Both tiers.
+- S3 2 GiB in 1,000 files (16 KiB to 10 MiB), 4→1. Equalized.
+- S4 seeding: 4 × 256 MiB torrents to 8 leechers, leecher↔leecher blocked. Both tiers on
+  ext4, Equalized on tmpfs.
+- S5 0 / 1k / 10k torrents: startup and API latency (1 warmup + 7), idle windows
+  (5 × 180 s; 10k window 310 s to catch apitorrent's 300 s fingerprint timer). One tier.
+- S6 recheck 4 GiB, cold and warm (warm confirmed resident). Equalized.
+- S7 lossy WAN 512 MiB, TCP and uTP. Equalized.
+- S8 encryption forced, 2 GiB (off baseline = S1 Equalized TCP). Equalized.
+- S9 burst-add 100 × 16 MiB. Equalized only (default queues would dominate).
+- S10 v2 and hybrid, 2 GiB, where the tested versions support them. Equalized.
+
+**Stats.** 1 warmup + 5 rounds (7 for S5–S7), client order shuffled each round with a
+recorded seed. Median, IQR, min–max, every raw point. No bootstrap CIs (false precision at
+this n). Pre-registered tie: link-saturated (≥ 95% of the iperf3 ceiling; then compare
+CPU and memory), or medians within 5%, or overlapping IQRs. IQR/median > 10% means
+investigate and rerun before publishing.
+
+**Outputs.** `bench/` (harness, Dockerfiles, per-client configs for each tier),
+`bench/results/<date>-sentinel/` (raw data, `run-manifest.json`), `bench/METHODOLOGY.md`,
+`bench/RESULTS.md` with "Where apitorrent is slower" near the top. Wording: "not tested in
+this version", never "can't".
+
+## Findings
+
+- apitorrent defaults (`crates/apitorrent-engine/src/session.rs`): 60 peers/torrent, 500
+  connections, 64 half-open, 30 connects/s, 8 upload slots per torrent, request queue
+  min 64 (adaptive to 500), 256 MiB in-flight piece buffers (not a disk cache; reads use
+  `pread` and the OS page cache), uTP preferred, encryption `enabled` (not forced).
+- Daemon flags cover memory limit, uTP, prefer TCP, encryption, DHT, LSD
+  (`crates/apitorrentd/src/main.rs:438`). Global connection limits are in Settings
+  (`crates/apitorrent-core/src/lib.rs:484`); per-torrent connections and upload slots via
+  `PUT /torrents/{id}/limits` (`lib.rs:612`). I first wrote these were fixed; Neon caught it.
+- apitorrent has no PEX switch (only `private` stops it) and no TCP-off switch (falls back
+  to TCP after 5 s). Queue default: unlimited. Discovery default: DHT, LSD, UPnP and
+  NAT-PMP all on (`crates/apitorrent-types/src/lib.rs:548`).
+- apitorrent calls `fdatasync` per file at completion before reporting done
+  (`torrent.rs:3500`); others may report done with dirty pages, hence three timestamps.
+- API needs a token: bootstrap with `--write-setup-token`, then create a user and token.
+- Release build: `--features embedded-ui,first-party-plugins` (`.github/workflows/release.yml:97`).
+- No Docker on this machine (`docker: command not found`, 2026-12-07). Installing Docker
+  Desktop would leave things behind, so smoke runs happen on the server.
+- tmpfs pages are charged to the writing container's memory (`shmem`, included in
+  `file`), so memory numbers come from ext4 runs only (Neon).
+- Versions (web search 2026-12-07; confirm upstream when pinning): qBittorrent 5.3.1
+  (libtorrent 2.1.x default, 1.2 build also ships), Transmission 4.1.x (Debian 4.1.4),
+  Deluge 2.2.0, rTorrent 0.16.27, rqbit (uTP via `librqbit-utp`; v2 not found).
+- Verify when pinning: libtorrent 2.1's default disk backend (release notes say
+  `pread_disk_io`; Neon says mmap still on 64-bit) and what qBittorrent 5.3.1 selects;
+  Transmission 4.1 defaults (`cache-size-mb` 4, queue 5) and v2 support; rTorrent uTP/v2;
+  Deluge's linked libtorrent; qBittorrent/Deluge upload-slot and queue defaults;
+  sentinel's cgroup v2 `io`/`memory` delegation; whether `net.core.rmem_max` is per netns.
+
+## Open questions
+
+1. Host access on sentinel (staged commands to follow, each needs a yes): Docker use, a
+   privileged helper container (drop caches, sysctls, offloads, nftables), and a
+   dedicated ext4 filesystem (loop image on the NVMe, ~64 GiB, or a spare LV).
+   Recommend a loop image under the user's home, removed after.
+2. Three ~8 h night runs on a shared box: does Eric need a heads-up, and which nights?
+3. rqbit as a bonus column: recommend yes (r/rust will ask).
+
+## Things not to do
+
+- No public swarms, real trackers, or DHT bootstrap nodes.
+- No speed claims in launch copy from this thread; no posting results outside the repo.
+- Don't say what another client "can't do"; don't pitch apitorrent as a replacement.
+- Don't change sentinel's CPU governor (shared box); record it instead.
+- Don't compare memory from tmpfs runs; don't average across reference seeders.
