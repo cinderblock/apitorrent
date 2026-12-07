@@ -62,10 +62,9 @@ Repo first public 2026-11-10; first release 2026-11-12.
    `C:\Users\camer\git\Personal\arbitraryshit.com\app\posts\apitorrent\index.mdx`
    (uncommitted, outline in an MDX comment); waiting on the user's prose.
 4. [ ] Pre-launch fixes (the user said yes, 2026-12-06), one thread each:
-   - [ ] Magnet metadata fetch ghost peer: T3 thread `mcp:launch:650bcd45…`, branch
-     `t3/magnet-one-tracker-session`.
-   - [ ] Hybrid double-reporting: T3 thread `mcp:launch:12ee496f…`, branch
-     `t3/hybrid-announce-stats`.
+   - [x] Magnet metadata fetch ghost peer: `a37f80c` on origin/master (one session from
+     fetch to torrent; `plans/magnet-tracker-session.md`).
+   - [x] Hybrid double-reporting: `0bbcf0e` on origin/master.
    - [ ] Client identity: the user chose to remove it entirely (no plugin, no hidden
      flag); design in `plans/identity-plugin.md` (`80bd68f`, branch
      `t3/identity-plugin-design`, not pushed). Implementing it needs the user's go-ahead.
