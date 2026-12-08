@@ -16,8 +16,9 @@ function rc(cfg: ClientConfig): string {
   const lines = [
     'directory.default.set = /data',
     'session.path.set = /state/session',
-    'network.port_range.set = 6881-6881',
-    'network.port_random.set = no',
+    // rTorrent 0.16 names (0.9's network.port_range.set and .port_random.set are gone).
+    'network.listen.port.range.set = 6881-6881',
+    'network.listen.port.random.set = no',
     `network.scgi.open_port = 0.0.0.0:${PORT}`,
     'network.xmlrpc.size_limit.set = 64M',
     'dht.mode.set = disable',
@@ -62,8 +63,8 @@ class Api implements ClientApi {
     for (const m of [
       'throttle.max_peers.normal', 'throttle.max_peers.seed', 'throttle.max_uploads', 'throttle.max_uploads.global',
       'throttle.max_downloads.global', 'network.max_open_sockets', 'network.max_open_files', 'pieces.memory.max',
-      'system.file.allocate', 'protocol.pex', 'dht.port', 'network.port_range', 'throttle.global_down.max_rate',
-      'throttle.global_up.max_rate', 'pieces.hash.on_completion', 'network.http.max_open',
+      'system.file.allocate', 'protocol.pex', 'dht.port', 'network.listen.port.range', 'throttle.global_down.max_rate',
+      'throttle.global_up.max_rate', 'pieces.hash.on_completion', 'protocol.encryption',
     ]) {
       try {
         out[m] = await this.x(m, ['']);
