@@ -321,6 +321,14 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    Chromium build (`~/takkel-bench`, `takkel ... daemon serve`) held every core (load 27)
    and tainted every run (outside load ~95% on CPUs 6–9 and 18–21). Check `uptime` and
    pick a window with nothing heavy scheduled.
+   Even quiet, runs taint at 10–12% outside load on CPUs 6–9 (smoke 2, 2026-12-07
+   7:45 PM PST). A 15 s sample of threads that last ran there: `goal_0` in
+   `balls-counter.service` (user@1000) 4.6% of the four cores, a `mux0:rawvideo` thread,
+   `stitchd` (a container, ~10% of a core) and the Ghidra containers. All unpinned.
+   Recommendation (needs the user's yes, server change): for each night only,
+   `sudo systemctl set-property --runtime user-1000.slice AllowedCPUs=0-5,10-17,22-23`
+   and `docker update --cpuset-cpus 0-5,10-17,22-23` for each non-bench container;
+   revert with `AllowedCPUs=` and `--cpuset-cpus 0-23` right after.
 2. S5 design after the add-phase finding. Recommendation: build each client's N-torrent
    state once per suite (add, wait until all seeding, graceful stop, keep the state dir
    as a template), then each round restores it and measures restart, latency and idle
