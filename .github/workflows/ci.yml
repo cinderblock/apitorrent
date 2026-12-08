@@ -187,7 +187,9 @@ jobs:
 
           docker run -d --name plain -p 127.0.0.1:8742:8742 apitorrent:ci
           healthy plain http://localhost:8742/health
-          docker logs plain 2>&1 | grep -qF 'http://localhost:8742/setup#token='
+          # Read the log whole: `grep -q` quits early, and with pipefail the cut pipe fails.
+          docker logs plain > "$RUNNER_TEMP/plain.log" 2>&1
+          grep -qF 'http://localhost:8742/setup#token=' "$RUNNER_TEMP/plain.log"
 
           # Built-in HTTPS, self-signed: the health check pins the served key, and so does
           # curl here (the key is in the container's data volume).

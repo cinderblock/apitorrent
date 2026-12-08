@@ -196,7 +196,7 @@ mod tests {
         let (other_cert, other_key) = self_signed();
         let impostor = serve_tls(&other_cert, &other_key).await;
         let err = check(impostor, pinned).await.unwrap_err();
-        assert!(err.contains("pinned"), "{err}");
+        assert!(err.contains("PinMismatch"), "{err}");
 
         // Without built-in TLS there is nothing to pin, and the check uses plain HTTP.
         let plain = Flags::try_parse_from(["apitorrentd"]).unwrap();
