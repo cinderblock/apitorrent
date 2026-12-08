@@ -22,6 +22,11 @@ onboarding feature, not a pitch.
 This applies to READMEs, docs, UI copy, release notes, commit messages, and briefs for
 other agents.
 
+## Pushing
+
+Push finished work to `master` without asking, once the checks pass (the user,
+2026-12-08). The repo is public, so CI costs nothing.
+
 ## The local desktop app
 
 The user runs the desktop app on the development machine from
