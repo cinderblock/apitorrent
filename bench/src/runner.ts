@@ -49,8 +49,13 @@ const CUT_IP = '10.77.1.10';
 const refMgmt = (i: number) => `10.78.0.${20 + i}`;
 const refIp = (i: number) => `10.77.2.${10 + i}`;
 
-/** Reference peers: equalized limits, default transport and encryption (they follow the client). */
-const REF_CFG: ClientConfig = { tier: 'reference', transport: 'default', encryption: 'default' };
+/**
+ * Reference peers: equalized limits and default transport. Their encryption follows the
+ * cell, so the whole swarm shares one policy: with the client under test refusing
+ * encrypted peers and a reference preferring encryption, the handshake fails (libtorrent
+ * closes uTP with `protocol_blocked`) and the run measures handshake recovery instead.
+ */
+const refCfg = (cell: Cell): ClientConfig => ({ tier: 'reference', transport: 'default', encryption: cell.cfg.encryption });
 
 export interface Ctx {
   host: Host;
@@ -397,7 +402,7 @@ class Run {
     const n = await createNode(this.ctx, this.runDir, {
       name: `bench-ref${i}`,
       id: p.client,
-      cfg: REF_CFG,
+      cfg: refCfg(this.cell),
       mgmtIp: refMgmt(i),
       ip: refIp(i),
       link: this.peerLink(p),
