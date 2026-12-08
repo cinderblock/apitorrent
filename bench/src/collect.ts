@@ -34,6 +34,13 @@ function keyed(text: string): Record<string, number> {
 
 const readText = (p: string) => readFileSync(p, 'utf8');
 
+/** The cgroup's total CPU time (µs), alone: cheap enough to read every few ms. */
+export function cpuUsageUsec(cg: string): number {
+  const m = /^usage_usec (\d+)$/m.exec(readText(`${cg}/cpu.stat`));
+  if (!m) throw new Error(`no usage_usec in ${cg}/cpu.stat`);
+  return Number(m[1]);
+}
+
 export function readCgroup(cg: string): CgroupStat {
   const cpu = keyed(readText(`${cg}/cpu.stat`));
   const mem = keyed(readText(`${cg}/memory.stat`));
