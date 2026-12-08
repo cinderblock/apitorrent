@@ -223,12 +223,15 @@ this version", never "can't".
   burst, cgroup at 10 ms), with the API-visible time as `coldApiS`/`warmApiS`
   (`a71960b`). Say so in METHODOLOGY.md.
 - Anomaly to investigate: Transmission downloading 256 MiB over TCP from qBittorrent on
-  P1 took 15.81, 15.81 and 15.82 s (~136 Mbit/s on a 947 Mbit/s, 20 ms link), even
-  under the Chromium load that made every other client's times vary. A fixed ceiling
-  like that suggests a window limit (136 Mbit/s × 20 ms ≈ 340 KB in flight), not CPU.
-  apitorrent pulling from a Transmission seeder over uTP took 15.9–18.9 s. Check
-  Transmission's socket buffers and request queue before the night runs; if it's a
-  harness setting, fix it; if it's Transmission's default, report it as such.
+  P1 takes a steady 15.5–15.8 s. Not a throughput cap: the bt0 curve (smoke,
+  2026-12-07 6:57 PM PST) shows no bytes for the first 10.5 s after the add, then the
+  whole payload in ~4.6 s (~470 Mbit/s; `ss` showed a 24 MB autotuned receive buffer).
+  So something delays Transmission's first connection by ~10 s (announce timing?).
+  Downloads *from* a Transmission seeder are also slow (qBittorrent 10–12 s TCP,
+  ~20 s uTP; Deluge 7–11 s; apitorrent uTP 16–19 s) on a quiet box: check their curves
+  too. Find the cause (Transmission's log at message-level 3, trackerStats); if it's a
+  harness artifact, fix it; if it's Transmission's default, report it as start-up
+  latency, separate from throughput (wire time already splits these).
 - Seed cells (`peers-qbittorrent+transmission`): the Transmission leecher never gets a
   byte, with qBittorrent or apitorrent seeding. It sends uTP SYNs to the seeder, gets
   no reply, never tries TCP, and stops within seconds; the seeder doesn't learn its
