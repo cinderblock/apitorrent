@@ -1,6 +1,7 @@
 //! `apitorrentd`: the headless apitorrent daemon.
 
 mod bundled;
+mod health;
 mod import;
 mod plugins;
 mod register;
@@ -84,6 +85,9 @@ enum Command {
     /// Print a one-use token, valid ten minutes, that registers the desktop app as a
     /// user's device without a browser. Run it on the server as the daemon's user.
     RegisterDevice(register::RegisterArgs),
+    /// Exit 0 if the running daemon answers `GET /health` on its API address (the same
+    /// settings as the daemon), else 1. For container health checks.
+    Healthcheck,
 }
 
 #[derive(Debug, Parser)]
@@ -341,6 +345,9 @@ async fn main() -> ExitCode {
     }
     if let Some(Command::RegisterDevice(r)) = &args.command {
         return register::run(r, &data_dir);
+    }
+    if let Some(Command::Healthcheck) = &args.command {
+        return health::run(args.api, &args.tls, &data_dir).await;
     }
     if let Some(Command::Update(u)) = &args.command {
         return update::run_cli(u, data_dir, args.no_update_check).await;
