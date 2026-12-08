@@ -83,7 +83,10 @@ async function main(argv: string[]): Promise<number> {
       for (const [sig, code] of [['SIGTERM', 143], ['SIGINT', 130]] as const) {
         process.once(sig, () => {
           log(`${sig}: stopping; finished runs are kept and the suite resumes from them`);
-          giveBack(host.results).finally(() => process.exit(code));
+          // The run in progress is abandoned: remove its containers, then hand results back.
+          removeAllLabelled()
+            .catch(e => log(`removing bench containers failed: ${String(e)}`))
+            .finally(() => giveBack(host.results).finally(() => process.exit(code)));
         });
       }
       // The controller itself stays off the client's cores.
