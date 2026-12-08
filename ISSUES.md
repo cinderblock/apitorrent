@@ -2,6 +2,17 @@
 
 Problems found while working on something else. Each entry is enough to start a fix.
 
+## A fast recheck never shows as checking in the API
+
+Found 2026-12-07 by the client benchmarks. With a 512 MiB single-file torrent seeding
+from a fast disk, `POST /api/v1/torrents/{id}/recheck` answers 204, and `GET
+/api/v1/torrents` polled every few milliseconds keeps showing `seeding` at progress 1.0
+throughout; the torrent's state never reads `checking`. The engine does recheck (damage
+on disk is found). Reproduce: add a torrent whose data is in place, wait for seeding, POST
+a recheck and poll the list. Why it matters: UIs, scripts and plugins can't tell that a
+recheck ran or when it finished, and state changes in general can appear up to a second
+late.
+
 ## The peer port listens on IPv4 only by default
 
 Found 2026-11-22. `apitorrentd --peer-listen` defaults to `0.0.0.0:0`
