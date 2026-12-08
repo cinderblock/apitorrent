@@ -266,7 +266,11 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
 
 ## Open questions
 
-1. Night runs: the yes covered the smoke run; ask before starting the nights.
+1. Night runs: the yes covered the smoke run; ask before starting the nights. They need
+   sentinel quiet: during the smoke run (2026-12-07 5:26 PM PST) another session's
+   Chromium build (`~/takkel-bench`, `takkel ... daemon serve`) held every core (load 27)
+   and tainted every run (outside load ~95% on CPUs 6–9 and 18–21). Check `uptime` and
+   pick a window with nothing heavy scheduled.
 
 ## Things not to do
 
