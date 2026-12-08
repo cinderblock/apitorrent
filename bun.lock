@@ -29,7 +29,7 @@
     },
     "plugins/qbittorrent-api": {
       "name": "@apitorrent/plugin-qbittorrent-api",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": {
         "@apitorrent/plugin-sdk": "workspace:*",
       },
