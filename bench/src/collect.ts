@@ -137,9 +137,9 @@ export function threadCount(c: Container): number {
   return n;
 }
 
-/** utime+stime ticks of every thread in a container, keyed by tid. */
-function threadTicks(c: Container): Map<string, number> {
-  const out = new Map<string, number>();
+/** utime+stime ticks of every thread in a container, keyed by tid, with its name. */
+function threadTicks(c: Container): Map<string, { ticks: number; comm: string }> {
+  const out = new Map<string, { ticks: number; comm: string }>();
   for (const pid of pidsOf(c)) {
     let tids: string[];
     try {
@@ -152,7 +152,8 @@ function threadTicks(c: Container): Map<string, number> {
         const stat = readText(`/proc/${pid}/task/${tid}/stat`);
         const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
         // Fields after the command: state is [0]; utime is field 14 overall, [11] here.
-        out.set(tid, Number(rest[11]) + Number(rest[12]));
+        const comm = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'));
+        out.set(tid, { ticks: Number(rest[11]) + Number(rest[12]), comm });
       } catch {
         // exited
       }
@@ -194,6 +195,8 @@ export interface Sample {
   threads?: number;
   /** Busiest single thread of any reference peer over the last second, in % of a core. */
   refMaxThreadPct?: number;
+  /** That thread: container and thread name. */
+  refMaxThread?: string;
   /** CPU used on the client's cores by anything outside its cgroup, % of those cores. */
   outsideCutPct?: number;
   /** CPU used on the idle SMT siblings, % of those CPUs. */
@@ -215,7 +218,7 @@ export class Sampler {
   readonly samples: Sample[] = [];
   private fast?: ReturnType<typeof setInterval>;
   private slow?: ReturnType<typeof setInterval>;
-  private prevThreads = new Map<string, Map<string, number>>();
+  private prevThreads = new Map<string, Map<string, { ticks: number; comm: string }>>();
   private prevCpu = perCpuTimes();
   private prevCut?: CgroupStat;
   private prevT = mono();
@@ -256,12 +259,16 @@ export class Sampler {
       this.prevT = now;
       const cg = readCgroup(this.opts.cut.cgroup);
       let refMax = 0;
+      let refMaxThread: string | undefined;
       for (const r of this.opts.refs) {
         const cur = threadTicks(r);
         const prev = this.prevThreads.get(r.name) ?? new Map();
-        for (const [tid, ticks] of cur) {
-          const d = ticks - (prev.get(tid) ?? ticks);
-          refMax = Math.max(refMax, ((d / TICK) / dt) * 100);
+        for (const [tid, { ticks, comm }] of cur) {
+          const pct = ((ticks - (prev.get(tid)?.ticks ?? ticks)) / TICK / dt) * 100;
+          if (pct > refMax) {
+            refMax = pct;
+            refMaxThread = `${r.name}:${comm}`;
+          }
         }
         this.prevThreads.set(r.name, cur);
       }
@@ -281,6 +288,7 @@ export class Sampler {
         fds: openFds(this.opts.cut),
         threads: threadCount(this.opts.cut),
         refMaxThreadPct: refMax,
+        refMaxThread,
         outsideCutPct: (outside / (dt * this.opts.cutCpus.length)) * 100,
         siblingsPct: this.opts.idleCpus.length ? (siblings / (dt * this.opts.idleCpus.length)) * 100 : 0,
       });

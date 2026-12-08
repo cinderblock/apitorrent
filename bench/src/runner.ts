@@ -484,13 +484,16 @@ class Run {
     const s = samples.filter(x => x.cg && x.t >= fromT && x.t <= toT);
     const outside = mean(s.map(x => x.outsideCutPct ?? 0));
     const siblings = mean(s.map(x => x.siblingsPct ?? 0));
-    const refMax = Math.max(0, ...s.map(x => x.refMaxThreadPct ?? 0));
+    const busiest = s.reduce<Sample | undefined>((b, x) => ((x.refMaxThreadPct ?? 0) > (b?.refMaxThreadPct ?? 0) ? x : b), undefined);
+    const refMax = busiest?.refMaxThreadPct ?? 0;
     this.rec.peaks.refThreadPct = refMax;
     this.rec.peaks.outsideCutMeanPct = outside;
     this.rec.peaks.siblingsMeanPct = siblings;
     if (outside > TAINT.outsidePct) this.rec.tainted.push(`outside load on the client's cores: ${outside.toFixed(1)}%`);
     if (siblings > TAINT.siblingsPct) this.rec.tainted.push(`load on the idle SMT siblings: ${siblings.toFixed(1)}%`);
-    if (refMax > TAINT.refThreadPct) this.rec.tainted.push(`a reference peer thread reached ${refMax.toFixed(0)}% of a core`);
+    if (refMax > TAINT.refThreadPct) {
+      this.rec.tainted.push(`a reference peer thread (${busiest?.refMaxThread ?? '?'}) reached ${refMax.toFixed(0)}% of a core`);
+    }
   }
 
   /** Router counters must show the cell's transport carried the payload, and nothing else. */
