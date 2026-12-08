@@ -133,11 +133,78 @@ without a tunnel, see "Reaching it from other machines" below.
 
 Elsewhere, run the `apitorrentd` executable from the release directly.
 
+### Docker
+
+The daemon, with the web UI and the first-party plugins, is the image
+`ghcr.io/cinderblock/apitorrent` (amd64 and arm64):
+
+```sh
+docker run -d --name apitorrent --restart unless-stopped \
+  -p 127.0.0.1:8742:8742 \
+  -p 28742:28742/tcp -p 28742:28742/udp -p 28743:28743/udp \
+  -v apitorrent-config:/config -v /srv/torrents:/downloads \
+  ghcr.io/cinderblock/apitorrent:latest
+```
+
+Or with Compose, as `compose.yaml`, then `docker compose up -d`:
+
+```yaml
+services:
+  apitorrent:
+    image: ghcr.io/cinderblock/apitorrent:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8742:8742" # web UI and API, this machine only
+      - "28742:28742/tcp"     # peers
+      - "28742:28742/udp"     # peers over uTP
+      - "28743:28743/udp"     # DHT
+    volumes:
+      - config:/config              # database and state
+      - /srv/torrents:/downloads    # downloads
+volumes:
+  config:
+```
+
+- **First admin**: `docker logs apitorrent` shows the setup link,
+  `http://localhost:8742/setup#token=…`. Open it on the Docker host, or from another
+  computer through `ssh -L 8742:localhost:8742 your-server` (passkeys work on
+  `localhost`). Or give the token to the desktop app ("Register with a token"). Later
+  devices: `docker exec apitorrent apitorrentd register-device [--user NAME]`.
+- **The UI** is at `http://localhost:8742` on the host. Inside the container the API
+  serves plain HTTP on all addresses (`APITORRENT_ALLOW_INSECURE_LAN=true`), so publish it
+  on `127.0.0.1` only. To reach it from other machines, put a TLS reverse proxy on the same
+  Docker network and set `APITORRENT_PUBLIC_URLS=https://torrents.example.com` and
+  `APITORRENT_TRUSTED_PROXIES` to the proxy's address (see "Reaching it from other
+  machines"), or use built-in HTTPS (`APITORRENT_ACME_DOMAINS`, `APITORRENT_TLS_CERT`; see
+  "Built-in HTTPS") and publish the port on all addresses.
+- **Host networking** (`--network host`, `network_mode: host`) shares the host's
+  addresses: peers reach it over IPv6 too and local discovery works, with no port
+  mappings. Then set `APITORRENT_API=127.0.0.1:8742`, or the API serves plain HTTP on
+  every address of the host.
+- **Settings** are `APITORRENT_*` variables (`-e`, or `environment:` in Compose); `docker
+  run --rm ghcr.io/cinderblock/apitorrent --help` lists them. The image sets the data and
+  download directories, the API address, the peer port (28742, TCP and UDP) and the DHT
+  port (28743, UDP). To use other ports, change the variable and the mapping together:
+  `-e APITORRENT_PEER_LISTEN=0.0.0.0:51000 -p 51000:51000/tcp -p 51000:51000/udp`.
+- **Files** belong to UID/GID 65532. A bind-mounted download folder must be writable by
+  it (`sudo chown 65532:65532 /srv/torrents`), or run the container as your own user
+  (`--user 1000:1000`, `user: "1000:1000"`) with `/config` owned by that user too.
+- **Health**: the image's health check runs `apitorrentd healthcheck`, which asks the
+  daemon's `GET /health`. It needs nothing extra.
+- **Upgrading**: `docker compose pull && docker compose up -d` (or pull and recreate the
+  container). The data stays in the `/config` volume. The image doesn't update itself.
+  Tags: `0.2.0` (exact; pushed when the version is tagged), `0.2` (its latest patch) and
+  `latest` (both moved once the release is published). Each version's image has a signed
+  build provenance: `gh attestation verify oci://ghcr.io/cinderblock/apitorrent:0.2.0 -R
+  cinderblock/apitorrent`.
+
 ## Development
 
 You need Rust (stable) and Bun. CI (`.github/workflows/ci.yml`) runs the same checks on
 Linux, Windows and macOS; `release.yml` builds the release binaries and installers from a
-version tag into a draft release.
+version tag into a draft release, and pushes the container image. `docker build -t
+apitorrent .` builds the image locally (`Dockerfile`; CI builds and runs it on amd64 and
+arm64).
 
 The reflink tests (`cargo test -p apitorrent-core -p apitorrent-engine --lib reflink`) only
 prove cloning on a volume that clones. Set `APITORRENT_REFLINK_DIR` to a directory on

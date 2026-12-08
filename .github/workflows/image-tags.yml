@@ -1,0 +1,69 @@
+# Moves the container image's moving tags when a person publishes a release. The version
+# tag (`0.2.0`) is pushed when the git tag builds (release.yml); only on publishing do
+# `0.2` and `latest` (and, from 1.0, `1`) point at that same image, so a plain
+# `docker pull ghcr.io/<owner>/apitorrent` never gets a release that is still a draft.
+# Prereleases get no moving tags, and `latest` moves only for the repository's latest
+# release (not for a fix to an older line).
+#
+# Each tag is a copy of the version's manifest list, digest for digest, so its
+# attestations apply unchanged.
+
+name: Image tags
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  tags:
+    name: Move the image tags
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Is it the latest release?
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          echo "latest=$([ "$latest" = "$TAG" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          # `0` would say nothing about compatibility before 1.0.
+          tags: |
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }}
+            type=semver,pattern={{major}},value=${{ github.event.release.tag_name }},enable=${{ !startsWith(github.event.release.tag_name, 'v0.') }}
+            type=raw,value=latest,enable=${{ steps.latest.outputs.latest == 'true' }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Point the tags at the version's image
+        run: |
+          set -euo pipefail
+          version="$IMAGE:${TAG#v}"
+          digest=$(docker buildx imagetools inspect "$version" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "$version is $digest"
+          for t in $(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON"); do
+            docker buildx imagetools create -t "$t" "$IMAGE@$digest"
+            got=$(docker buildx imagetools inspect "$t" --format '{{json .Manifest}}' | jq -r .digest)
+            if [ "$got" != "$digest" ]; then
+              echo "::error::$t is $got, not $digest"
+              exit 1
+            fi
+            echo "$t -> $digest"
+          done

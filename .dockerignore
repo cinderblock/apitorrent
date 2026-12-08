@@ -1,0 +1,21 @@
+# The image build sends only what the Dockerfile copies. Everything else stays out, so a
+# change to docs or plans doesn't invalidate the build's layers.
+*
+!Cargo.toml
+!Cargo.lock
+!.cargo/
+!crates/
+!apps/
+!release/
+!LICENSE
+!package.json
+!bun.lock
+!packages/
+!plugins/
+!scripts/build-first-party.ts
+!web/
+
+# Build output and installed dependencies inside those, from a local checkout.
+**/node_modules
+**/target
+web/dist
