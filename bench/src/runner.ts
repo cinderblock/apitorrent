@@ -28,9 +28,9 @@ import {
   stopContainer,
   whileRunning,
 } from './docker';
-import { type Fixture, loadFixture, verifyDownload } from './fixtures';
+import { announceHashes, type Fixture, loadFixture, verifyDownload } from './fixtures';
 import { type Cell, cutLink, type Peer, rttMs } from './matrix';
-import { bt0Counters, DataPlane, type FirewallSpec, type NodeLink, TRACKER_IP } from './net';
+import { bt0Counters, DataPlane, type FirewallSpec, type NodeLink, TRACKER_IP, TRACKER_PORT } from './net';
 import { GiB, isoNow, log, mono, run, sha256Hex, sleep, stableJson, waitFor } from './util';
 
 /** A run is tainted (and retried) past these. */
@@ -352,14 +352,40 @@ class Run {
     const aux = this.ctx.host.cpus.aux;
     this.plane = await DataPlane.create('bench-router', 'apitorrent-bench/base', aux);
     await this.plane.firewall(fw);
+    // Debian's opentracker is built with a whitelist and refuses any other info hash. It
+    // chroots into its rootdir before reading it, so the path is relative to that.
+    const dir = join(this.runDir, 'tracker');
+    emptyDir(dir);
+    const hashes = (this.fixture?.torrents ?? []).flatMap(announceHashes);
+    writeFileSync(join(dir, 'whitelist.txt'), hashes.map(h => `${h}\n`).join(''));
+    writeFileSync(join(dir, 'opentracker.conf'), 'tracker.rootdir /tracker\ntracker.user _opentracker\naccess.whitelist whitelist.txt\n');
     const tracker = await startContainer({
       name: 'bench-tracker',
       image: 'apitorrent-bench/tracker',
       cpus: aux,
       network: 'none',
+      binds: { [dir]: '/tracker:ro' },
     });
     await this.plane.attach(tracker, TRACKER_IP, { up: { oneWayMs: 0 }, down: { oneWayMs: 0 } }, this.offloads, this.maxRtt());
     DataPlane.markReady(tracker);
+  }
+
+  /**
+   * Waits until the tracker lists `seeders` complete peers for every torrent, so the
+   * client under test gets the reference peers from its first announce.
+   */
+  async announced(seeders: number, timeoutS = 60): Promise<void> {
+    const f = must(this.fixture);
+    for (const t of f.torrents) {
+      const h = announceHashes(t)[0]!;
+      const q = h.replace(/../g, '%$&');
+      await waitFor(`${seeders} seeder(s) of ${t.name} on the tracker`, timeoutS, async () => {
+        const body = await exec('bench-tracker', ['curl', '-sf', `http://127.0.0.1:${TRACKER_PORT}/scrape?info_hash=${q}`]);
+        const m = /8:completei(\d+)e/.exec(body);
+        if (!m) throw new Error(`tracker scrape: ${body}`);
+        return Number(m[1]) >= seeders ? true : undefined;
+      });
+    }
   }
 
   async attach(n: Node): Promise<void> {
@@ -510,6 +536,7 @@ async function download(r: Run): Promise<void> {
     refs.push(n);
   }
   await Promise.all(refs.map(n => waitSeeding(n.name, apiOf(n), f.torrents.map(t => t.name), 600)));
+  await r.announced(refs.length);
   rec.refs = await Promise.all(refs.map(async n => ({ client: n.def.id, image: r.ctx.images[n.def.image] ?? '', versions: await r.versions(n) })));
 
   if (cell.storage === 'ext4') emptyDir(r.cutData);
@@ -590,6 +617,7 @@ async function seed(r: Run): Promise<void> {
   rec.settings = await api.effectiveSettings();
   await addAll(api, f, '/data');
   rec.timings.initialCheck = await waitSeeding(cut.name, api, f.torrents.map(t => t.name), 600);
+  await r.announced(1);
 
   const sizeOf = Math.ceil((f.totalBytes + GiB) / GiB);
   const leechers: Node[] = [];
