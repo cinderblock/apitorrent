@@ -40,8 +40,12 @@ on 2026-12-07.
    reviewed), which `release.yml` requires for a tag.
 5. [x] The user said yes to tag and publish (2026-12-08). Tagged with `fc693b7` (uTP
    selective ACKs, another thread's fix, CI green) included and a line in the notes.
-6. [ ] ← current Watch the release workflow; check every asset and the image.
-7. [ ] Clean-machine smoke tests: `.github/workflows/smoke.yml` (manual, with the tag) on
+6. [x] Release run 48173882663 green (14 jobs); draft has v0.1.3's asset set plus
+   `install.sh`; image `ghcr.io/cinderblock/apitorrent:0.2.0` public, amd64 + arm64.
+   Published 2026-12-08 2:32 PM PST (22:32Z); `latest.json` reports 0.2.0; image-tags run
+   48177384511 moved `0.2` and `latest`.
+7. [x] Smoke: draft run 48177189293 and published run 48177457713 all green (the
+   published Linux run used the curl one-liner). Clean-machine smoke tests: `.github/workflows/smoke.yml` (manual, with the tag) on
    fresh GitHub-hosted VMs: `install.sh` as a systemd service on amd64 and arm64 (checks
    `/health`, the setup token, and the peer port on IPv4 and IPv6, TCP and UDP, then
    uninstalls), the Docker image on amd64 and arm64 (anonymous pull, healthy, `/health`,
@@ -63,9 +67,7 @@ on 2026-12-07.
 
 ## Open questions
 
-1. When the image's `latest` moves: built to move when the release is published (as the
-   apps update only from published releases). Recommend keeping that.
-2. A new GHCR package may start private: check after the first tag, make it public.
+None. (`latest` moves on publish, kept; the GHCR package came up public.)
 
 ## Things not to do
 
