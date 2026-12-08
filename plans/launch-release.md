@@ -58,15 +58,14 @@ on 2026-12-07.
 - Upgrade from 0.1.3: databases migrate one way; the daemon's ports move from 6881/6882 to
   random kept ones (old settings have no `peerPort`); UPnP/NAT-PMP default on; dedupe on
   where settings were never saved. All in the notes.
+- Local uTP loopback tests flake on this machine at `e2e10c7` too (2 of 8 runs; 0 of 8
+  with the IPv6 change): logged in `ISSUES.md`, not a regression. CI passes.
 
 ## Open questions
 
 1. When the image's `latest` moves: built to move when the release is published (as the
    apps update only from published releases). Recommend keeping that.
 2. A new GHCR package may start private: check after the first tag, make it public.
-
-- Local uTP loopback tests flake on this machine at `e2e10c7` too (2 of 8 runs; 0 of 8
-  with the IPv6 change): logged in `ISSUES.md`, not a regression. CI passes.
 
 ## Things not to do
 
