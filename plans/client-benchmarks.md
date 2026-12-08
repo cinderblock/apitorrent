@@ -62,8 +62,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
 5. [ ] ← current Stage sentinel setup commands (done, approved); smoke run there
    (passes 1–3 done, results in `bench/results/2026-12-07-sentinel-smoke-3/`; smoke-5
    reran the libtorrent 1.2 and recheck cells after their fixes and both pass, results in
-   `bench/results/2026-12-07-sentinel-smoke-5/`); then the night runs, which wait on open
-   questions 1–3 (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
+   `bench/results/2026-12-07-sentinel-smoke-5/`); the uTP fix (master fc693b7, merged in
+   864f0b2) confirmed by smoke-6 (`bench/results/2026-12-08-sentinel-smoke-6/`); then the
+   night runs, night 1 from the evening of 2026-12-08 with the approved pinning (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
    night4 7.1 h; rough until the smoke run gives real setup times).
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
@@ -333,6 +334,20 @@ this version", never "can't".
   and `bench-router` running; a stopped suite now removes them (b0a3e18). Smoke 5
   (11:23–11:27 PM PST): qBittorrent (libtorrent 1.2) downloads in 10.4–12.2 s;
   `residentPct` reads 100% for apitorrent and 0% for qBittorrent, as expected.
+- The uTP stall was apitorrent refusing selective-ACK masks whose length isn't a multiple
+  of 4 bytes (libtorrent sizes them to the packets it holds), which dropped the whole
+  packet; fixed on master in fc693b7 by the fix thread
+  (`mcp:503a28b8-b9dd-47a7-a178-2520468c8ca1`). Smoke 6 (2026-12-08 4:47–4:52 AM PST):
+  apitorrent's seed cell 32.7–33.2 s in all six attempts (was 197–331 s; qBittorrent 32 s);
+  uTP download from Transmission 14.9 s and 18.8 s (the spread is Transmission's start).
+- The smoke seed cell (2 leechers) measures the Transmission leecher more than the seeder:
+  Transmission downloads at a flat ~430–510 Mbit/s from any seeder here, so after the
+  qBittorrent leecher finishes (~15 s) the rest runs at ~430 Mbit/s for every seeder
+  (steadyMbit 431 apitorrent, 435 qBittorrent). Its qBittorrent leecher's main thread at
+  77–87% of a core taints every attempt. The night S4 cells use 8 leechers (4 + 4), whose
+  combined intake is well over the seeder's ~956 Mbit/s link, so there the seeder is the
+  limit and each leecher carries an eighth. Check the reference-thread taint rate after
+  night 2 (S4 runs that night).
 - The apitorrent image's context still took `ISSUES.md` and `CLAUDE.md`, so a notes commit
   rebuilt the image under test and blocked a resume; both are excluded now (de1cad4).
 - Seed cell, apitorrent seeding to qBittorrent + Transmission: 203 s. The first leecher
