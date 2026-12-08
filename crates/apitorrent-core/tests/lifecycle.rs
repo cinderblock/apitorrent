@@ -1400,3 +1400,60 @@ async fn identity_rules_from_an_older_build_pause_their_torrents() {
         serde_json::from_str(&db.meta("settings").unwrap().unwrap()).unwrap();
     assert!(stored.get("identity").is_none(), "{stored}");
 }
+
+/// A recheck of a seeding single-file torrent whose data was already in place reads it
+/// again: damage on disk shows up as missing pieces.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn recheck_of_a_seeding_torrent_finds_damage() {
+    use std::io::{Seek, SeekFrom, Write};
+
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let data: Vec<u8> = (0..600_000u32)
+        .map(|i| u8::try_from(i % 239).unwrap())
+        .collect();
+    let torrent = TorrentBuilder::new("one.bin", Version::V1)
+        .piece_length(32 * 1024)
+        .file(FileSource::from_bytes(&[], data.clone()))
+        .build()
+        .unwrap();
+    std::fs::create_dir_all(&cfg.download_dir).unwrap();
+    let file = cfg.download_dir.join("one.bin");
+    std::fs::write(&file, &data).unwrap();
+
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let req = AddTorrentRequest {
+        source: AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(&torrent),
+        },
+        save_path: Some(cfg.download_dir.to_string_lossy().into_owned()),
+        paused: false,
+        label: None,
+        file_priorities: None,
+        unwanted_policy: UnwantedPolicy::Hold,
+    };
+    let id = core.add(DEFAULT_SPACE, req).await.unwrap();
+    wait_for(&core, &id, TorrentState::Seeding).await;
+
+    {
+        let mut f = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+        f.seek(SeekFrom::Start(100_000)).unwrap();
+        f.write_all(&[0xAB; 1000]).unwrap();
+    }
+    core.recheck(&k(&id)).await.unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let s = core.store().get(&k(&id));
+        if s.as_ref()
+            .is_some_and(|s| s.progress < 1.0 && s.state != TorrentState::Checking)
+        {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the recheck never found the damage: {s:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    core.shutdown().await.unwrap();
+}

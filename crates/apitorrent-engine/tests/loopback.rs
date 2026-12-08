@@ -1774,3 +1774,28 @@ async fn recheck_finds_damaged_and_repaired_pieces() {
     })
     .await;
 }
+
+/// A recheck of a running, seeding torrent reads every piece again too: damage on disk
+/// shows up as a missing piece without pausing first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn recheck_of_a_seeding_torrent_finds_damage() {
+    use std::io::{Seek, SeekFrom, Write};
+
+    let fx = fixture(Version::V1);
+    let dir = tempfile::tempdir().unwrap();
+    let (_session, seed) = seed_fixture(&fx, dir.path()).await;
+    let total = seed.stats().pieces_total;
+    wait_for("seeding", || seed.stats().state == TorrentState::Seeding).await;
+
+    let big = dir.path().join("pack").join("big.bin");
+    {
+        let mut f = std::fs::OpenOptions::new().write(true).open(&big).unwrap();
+        f.seek(SeekFrom::Start(200_000)).unwrap();
+        f.write_all(&[0xAB; 1000]).unwrap();
+    }
+    seed.recheck().await;
+    wait_for("the recheck to find the damage", || {
+        seed.stats().pieces_have == total - 1
+    })
+    .await;
+}
