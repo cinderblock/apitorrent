@@ -41,7 +41,10 @@ NVMe). Adding 1,000 small torrents (64 KiB each, data in place) one after anothe
 API took 37.9 s: `POST /api/v1/torrents` followed by `PUT /api/v1/torrents/{id}/limits`,
 about 38 ms per pair. The same loop adds the same 1,000 torrents to qBittorrent in 0.27 s,
 and `GET /api/v1/torrents` with all 1,000 loaded answers in about 1 ms, so the time is in
-the add path, not the client or auth. Reproduce: `bench/bench.sh run smoke --only
+the add path, not the client or auth. Timing the adds alone (limits set afterwards; smoke
+pass 3, 2026-12-07 10:15 PM PST, busy host) gave 44.4 s for 1,000 adds with 6.4
+CPU-seconds used, so each add spends most of its time waiting rather than computing.
+Reproduce: `bench/bench.sh run smoke --only
 'loaded-1k.*apitorrent'` and read `timings.add` in the run record. Why it matters: bulk
 adds (imports, RSS, scripts adding hundreds) take minutes at 10k torrents.
 
