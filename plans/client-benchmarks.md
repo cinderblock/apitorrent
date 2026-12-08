@@ -48,9 +48,10 @@ tests and write the reports"). Nothing in the launch copy waits on this.
 4. [x] Build `bench/` harness (images, router, tracker, runner, collectors, analysis).
    Typechecks and unit tests pass locally; nothing has run under Docker yet.
 5. [ ] ← current Stage sentinel setup commands (done, approved); smoke run there
-   (passes 1–3 done; results of pass 3 in `bench/results/2026-12-07-sentinel-smoke-3/`;
-   smoke-4 reruns the libtorrent 1.2 cell and the recheck cell after their fixes); then
-   the night runs, which wait on open questions 1–3 (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
+   (passes 1–3 done, results in `bench/results/2026-12-07-sentinel-smoke-3/`; smoke-5
+   reran the libtorrent 1.2 and recheck cells after their fixes and both pass, results in
+   `bench/results/2026-12-07-sentinel-smoke-5/`); then the night runs, which wait on open
+   questions 1–3 (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
    night4 7.1 h; rough until the smoke run gives real setup times).
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
@@ -314,6 +315,12 @@ this version", never "can't".
   `ISSUES.md`). uTP download from Transmission: apitorrent 18.8 s, qBittorrent 20.9–23.7 s.
 - `residentPct` read 104% for apitorrent: it was the cgroup's page cache (binary and state
   included) over the payload size. Now `fincore` on the payload files (0697f58).
+- Smoke 4 (2026-12-07 11:20 PM PST) stopped at once: `fincore` is in Debian's
+  `util-linux-extra`, not `util-linux` (`Executable not found in $PATH: "fincore"`); the
+  controller image has it now. Stopping the controller left `bench-cut`, `bench-tracker`
+  and `bench-router` running; a stopped suite now removes them (b0a3e18). Smoke 5
+  (11:23–11:27 PM PST): qBittorrent (libtorrent 1.2) downloads in 10.4–12.2 s;
+  `residentPct` reads 100% for apitorrent and 0% for qBittorrent, as expected.
 - The apitorrent image's context still took `ISSUES.md` and `CLAUDE.md`, so a notes commit
   rebuilt the image under test and blocked a resume; both are excluded now (de1cad4).
 - Seed cell, apitorrent seeding to qBittorrent + Transmission: 203 s. The first leecher
