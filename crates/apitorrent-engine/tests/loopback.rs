@@ -66,9 +66,26 @@ fn assert_files(root: &Path, fx: &Fixture) {
 
 fn local_config() -> SessionConfig {
     SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         ..SessionConfig::default()
     }
+}
+
+/// Loopback on both families, as the default listen addresses are every address of both.
+fn dual_stack_config() -> SessionConfig {
+    SessionConfig {
+        listen: vec!["127.0.0.1:0".parse().unwrap(), "[::1]:0".parse().unwrap()],
+        ..SessionConfig::default()
+    }
+}
+
+/// The seeder's IPv6 listen address.
+fn ipv6_addr(session: &Session) -> std::net::SocketAddr {
+    *session
+        .listen_addrs()
+        .iter()
+        .find(|a| a.is_ipv6())
+        .expect("an IPv6 listener")
 }
 
 async fn transfer(version: Version) {
@@ -680,7 +697,7 @@ async fn lying_seeder(
     }
     std::fs::write(&big, bytes).unwrap();
     let liar = Session::start(SessionConfig {
-        listen: format!("{ip}:0").parse().unwrap(),
+        listen: vec![format!("{ip}:0").parse().unwrap()],
         ..SessionConfig::default()
     })
     .await
@@ -754,7 +771,7 @@ async fn blocklisted_peers_are_refused() {
     let (good, _g) = seed_fixture(&fx, good_dir.path()).await;
     write_files(blocked_dir.path(), &fx);
     let blocked = Session::start(SessionConfig {
-        listen: "127.0.0.3:0".parse().unwrap(),
+        listen: vec!["127.0.0.3:0".parse().unwrap()],
         ..SessionConfig::default()
     })
     .await
@@ -1439,6 +1456,16 @@ async fn link_between(
     leech_config: SessionConfig,
     patience: Duration,
 ) -> Option<((bool, bool), (bool, bool))> {
+    link_via(seed_config, leech_config, patience, Session::listen_addr).await
+}
+
+/// [`link_between`], with the leecher told of the seeder at `seed_addr(&seeder)`.
+async fn link_via(
+    seed_config: SessionConfig,
+    leech_config: SessionConfig,
+    patience: Duration,
+    seed_addr: fn(&Session) -> std::net::SocketAddr,
+) -> Option<((bool, bool), (bool, bool))> {
     // These tests check which link is chosen, not how fast it is made. Under load, the
     // default 5 s uTP connect timed out and the leecher fell back to TCP (seen as a
     // flake, with "uTP: connect failed: the connection timed out" in the log). So when
@@ -1468,7 +1495,7 @@ async fn link_between(
     let leech = leecher
         .add_torrent(AddTorrent {
             have: Some(Bitfield::new(pieces)),
-            peers: vec![seeder.listen_addr()],
+            peers: vec![seed_addr(&seeder)],
             ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
         })
         .unwrap();
@@ -1505,6 +1532,52 @@ const CONNECT_PATIENCE: Duration = Duration::from_secs(30);
 async fn default_links_are_encrypted_utp() {
     let views = link_between(local_config(), local_config(), CONNECT_PATIENCE).await;
     assert_eq!(views, Some(((true, true), (true, true))));
+}
+
+/// The peer port takes both families on one port number, and IPv6 peers connect over uTP
+/// and TCP alike.
+#[tokio::test]
+async fn ipv6_peers_connect_over_utp_and_tcp() {
+    let session = Session::start(dual_stack_config()).await.unwrap();
+    let addrs = session.listen_addrs();
+    assert_eq!(addrs.len(), 2, "{addrs:?}");
+    assert!(addrs[0].is_ipv4() && addrs[1].is_ipv6(), "{addrs:?}");
+    assert_eq!(addrs[0].port(), addrs[1].port());
+    assert_eq!(session.utp_addrs(), addrs, "uTP on the same addresses");
+    let report = session.reachability();
+    for family in [&report.ipv4, &report.ipv6] {
+        assert!(family.tcp.is_some() && family.utp.is_some(), "{report:?}");
+    }
+    drop(session);
+
+    let views = link_via(
+        dual_stack_config(),
+        dual_stack_config(),
+        CONNECT_PATIENCE,
+        ipv6_addr,
+    )
+    .await;
+    assert_eq!(views, Some(((true, true), (true, true))));
+    let leech = SessionConfig {
+        prefer_utp: false,
+        ..dual_stack_config()
+    };
+    let views = link_via(dual_stack_config(), leech, CONNECT_PATIENCE, ipv6_addr).await;
+    assert_eq!(views, Some(((false, true), (false, true))));
+}
+
+/// Listen addresses with different ports are refused rather than half used.
+#[tokio::test]
+async fn listen_addresses_share_one_port() {
+    let config = SessionConfig {
+        listen: vec![
+            "127.0.0.1:0".parse().unwrap(),
+            "[::1]:6881".parse().unwrap(),
+        ],
+        ..SessionConfig::default()
+    };
+    let e = Session::start(config).await.unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput, "{e}");
 }
 
 #[tokio::test]

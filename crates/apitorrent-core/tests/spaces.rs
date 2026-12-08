@@ -140,7 +140,7 @@ async fn one_torrent_in_two_spaces() {
 
     // A seeder elsewhere, found through the first space's tracker.
     let seeder = Session::start(SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         ..SessionConfig::default()
     })
     .await
@@ -168,7 +168,7 @@ async fn one_torrent_in_two_spaces() {
         data_dir: root.path().join("data"),
         download_dir: root.path().join("downloads"),
         session: SessionConfig {
-            listen: "127.0.0.1:0".parse().unwrap(),
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
             ..SessionConfig::default()
         },
     })
@@ -288,7 +288,7 @@ async fn one_torrent_in_two_spaces() {
         data_dir: root.path().join("data"),
         download_dir: root.path().join("downloads"),
         session: SessionConfig {
-            listen: "127.0.0.1:0".parse().unwrap(),
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
             ..SessionConfig::default()
         },
     })

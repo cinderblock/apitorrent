@@ -22,7 +22,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         library: apitorrent_types::LibrarySettings::default(),
         encryption: encryption_setting(session.encryption),
         seed_limits: apitorrent_types::SeedLimits::default(),
-        peer_port: session.listen.port(),
+        peer_port: session.listen_port(),
         dht_port: session
             .dht
             .as_ref()

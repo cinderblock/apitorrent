@@ -107,11 +107,17 @@ struct Args {
     #[arg(long, env = "APITORRENT_API", default_value = DEFAULT_API)]
     api: SocketAddr,
 
-    /// Address for incoming BitTorrent connections. Port 0 (the default) uses the port in
-    /// the settings, which is picked at random from a high range on the first start and
-    /// then kept, so it can't clash with another client's usual 6881.
-    #[arg(long, env = "APITORRENT_PEER_LISTEN", default_value = "0.0.0.0:0")]
-    peer_listen: SocketAddr,
+    /// Addresses for incoming BitTorrent connections (TCP, and UDP for uTP), separated by
+    /// commas; all with the same port. The default takes IPv4 and IPv6 on every interface.
+    /// Port 0 uses the port in the settings, which is picked at random from a high range on
+    /// the first start and then kept, so it can't clash with another client's usual 6881.
+    #[arg(
+        long,
+        env = "APITORRENT_PEER_LISTEN",
+        value_delimiter = ',',
+        default_value = "0.0.0.0:0,[::]:0"
+    )]
+    peer_listen: Vec<SocketAddr>,
 
     /// An IP blocklist to load (P2P, DAT or CIDR lines).
     #[arg(long, env = "APITORRENT_BLOCKLIST")]
