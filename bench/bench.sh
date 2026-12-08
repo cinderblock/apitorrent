@@ -46,13 +46,18 @@ for v in BENCH_CUT_CPUS BENCH_AUX_CPUS BENCH_IDLE_CPUS; do
   if [ -n "${!v:-}" ]; then cpu_env+=(-e "$v"); fi
 done
 
+# Builds fetch base images and sources, so they get the default bridge; everything else
+# uses the internal management network, which has no way out.
+net=(--network "$MGMT" --ip "$CONTROLLER_IP")
+if [ "${1:-}" = build ]; then net=(--network bridge); fi
+
 tty=()
 if [ -t 1 ]; then tty=(-t); fi
 
 exec docker run --rm --init "${tty[@]}" \
   --name apitorrent-bench-controller \
   --privileged --pid=host --cgroupns=host \
-  --network "$MGMT" --ip "$CONTROLLER_IP" \
+  "${net[@]}" \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /sys/fs/cgroup:/sys/fs/cgroup \
   -v "$repo:$repo" \
