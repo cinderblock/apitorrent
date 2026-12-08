@@ -20,6 +20,14 @@ export interface FixtureSpec {
   version: TorrentVersion;
 }
 
+/**
+ * The info hashes a client announces for `t`, as hex: the v1 hash and the v2 hash
+ * truncated to 20 bytes (a hybrid torrent is announced under both).
+ */
+export function announceHashes(t: FixtureTorrent): string[] {
+  return [t.v1, t.v2?.slice(0, 40)].filter((h): h is string => !!h);
+}
+
 export interface FixtureTorrent {
   name: string;
   torrentFile: string;

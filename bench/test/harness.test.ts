@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { IMAGES } from '../src/build';
 import { CLIENTS } from '../src/clients';
 import { loadVersions, parseCpuList } from '../src/config';
-import { FIXTURES } from '../src/fixtures';
+import { announceHashes, FIXTURES } from '../src/fixtures';
 import { cutLink, rttMs, SUITES, suiteCells } from '../src/matrix';
 import { compare, quantile, summarize } from '../src/stats';
 import { prng, shuffle, stableJson } from '../src/util';
@@ -96,5 +96,16 @@ describe('images', () => {
       }
     }
     for (const c of Object.values(CLIENTS)) expect(IMAGES.some(i => i.tag === c.image)).toBe(true);
+  });
+});
+
+describe('fixtures', () => {
+  test('announce hashes: v1 as is, v2 truncated to 20 bytes, hybrid both', () => {
+    const v1 = 'a'.repeat(40);
+    const v2 = 'b'.repeat(40) + 'c'.repeat(24);
+    const t = (a: string | null, b: string | null) => ({ name: 'x', torrentFile: 'x', size: 1, v1: a, v2: b, files: {} });
+    expect(announceHashes(t(v1, null))).toEqual([v1]);
+    expect(announceHashes(t(null, v2))).toEqual(['b'.repeat(40)]);
+    expect(announceHashes(t(v1, v2))).toEqual([v1, 'b'.repeat(40)]);
   });
 });
