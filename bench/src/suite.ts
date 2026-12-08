@@ -10,6 +10,7 @@ import type { Host } from './config';
 import { imageId, removeAllLabelled, startContainer } from './docker';
 import { FIXTURES } from './fixtures';
 import { type Cell, cutLink, estimateSuite, type ProfileId, suiteCells } from './matrix';
+import { setIoDevice } from './collect';
 import { DataPlane } from './net';
 import { type Ctx, type RunRecord, runOnce } from './runner';
 import { isoNow, log, prng, run, shuffle } from './util';
@@ -140,6 +141,7 @@ export async function suiteImages(cells: Cell[]): Promise<Record<string, string>
 export async function preflight(host: Host, cells: Cell[]): Promise<void> {
   const fs = (await run(['findmnt', '-no', 'FSTYPE', host.disk], { allowFail: true })).stdout.trim();
   if (fs !== 'ext4') throw new Error(`BENCH_DISK ${host.disk} must be its own ext4 mount (found "${fs || 'not a mount point'}")`);
+  setIoDevice((await run(['findmnt', '-no', 'MAJ:MIN', host.disk])).stdout.trim());
   const ids = [...new Set(cells.map(c => c.fixture))].filter(f => f !== 'none');
   for (const f of ids) if (!FIXTURES[f]) throw new Error(`unknown fixture ${f}`);
   const missing = ids.filter(f => !existsSync(join(host.fixtures, f, 'fixture.json')));
