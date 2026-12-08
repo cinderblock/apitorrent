@@ -78,8 +78,9 @@ class Api implements ClientApi {
     });
     const sid = (res.headers.getSetCookie?.() ?? [res.headers.get('set-cookie') ?? ''])
       .map(c => c.split(';')[0])
-      .find(c => c?.startsWith('SID='));
-    if (!sid) throw new Error(`qBittorrent login gave no SID cookie: ${await res.text()}`);
+      // qBittorrent 5 names the cookie QBT_SID_<port>; older versions call it SID.
+      .find(c => c !== undefined && /^(QBT_SID_\d+|SID)=/.test(c));
+    if (!sid) throw new Error(`qBittorrent login gave no session cookie: ${await res.text()}`);
     return new Api(base, sid);
   }
 
