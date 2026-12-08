@@ -297,6 +297,9 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
 - No speed claims in launch copy from this thread; no posting results outside the repo.
 - Don't say what another client "can't do"; don't pitch apitorrent as a replacement.
 - Don't change sentinel's CPU governor (shared box); record it instead.
+- Don't sync commits that touch anything outside `bench/` and `plans/` (crates, tests,
+  ISSUES.md) to sentinel in the middle of a suite: they rebuild the apitorrent image and
+  the manifest refuses to resume (by design). Harness-only changes are safe to sync.
 - Benchmark only the public build (this repo's commit), in our own containers. Never touch
   pokol's running apitorrent or the desktop app, and keep the private build out of the repo
   and reports (publish thread, 2026-12-07).
