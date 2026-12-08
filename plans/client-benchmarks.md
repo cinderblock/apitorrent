@@ -32,6 +32,18 @@ tests and write the reports"). Nothing in the launch copy waits on this.
 - Results stay in the repo; posting anywhere else belongs to the publish thread.
 - Design draft 2 approved, rqbit included (the user, 2026-12-07: "sounds great. do it").
   Sentinel changes still need a yes on the exact staged commands.
+- The user, 2026-12-08 ~4:20 AM PST (answers to the four night-run questions):
+  - S5 redesign approved (loaded state built once per suite; add-to-seeding reported once
+    per client).
+  - CPU pinning on sentinel approved for each night only: before the night,
+    `sudo systemctl set-property --runtime user-1000.slice AllowedCPUs=0-5,10-17,22-23`
+    and `docker update --cpuset-cpus 0-5,10-17,22-23` on each non-bench container;
+    right after, `AllowedCPUs=` and `--cpuset-cpus 0-23`.
+  - Fix the uTP upload stall first, in its own thread; the nights run on the fixed build.
+    Thread: "Fix apitorrent uTP upload stall to libtorrent peers" (`mcp:503a28b8-b9dd-47a7-a178-2520468c8ca1`,
+    branch `t3/fix-utp-stalled-connections`). When it lands on master: merge master into
+    this branch, sync, rerun the smoke seed cell (`--only 'smoke-seed/.*/apitorrent$'`).
+  - Night 1 starts the evening of 2026-12-08 (not earlier).
 - Harness shape: a Bun/TypeScript controller in a privileged container (Docker socket,
   host PID and cgroup namespaces) drives everything; it builds the data plane itself
   (veth pairs from each client's netns into a router netns, shaped with tc on both ends,
@@ -361,7 +373,7 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
 
 ## Open questions
 
-1. Night runs: the yes covered the smoke run; ask before starting the nights. They need
+1. Answered 2026-12-08 (see Decisions: pinning yes, night 1 that evening). Was: Night runs: the yes covered the smoke run; ask before starting the nights. They need
    sentinel quiet: during the smoke run (2026-12-07 5:26 PM PST) another session's
    Chromium build (`~/takkel-bench`, `takkel ... daemon serve`) held every core (load 27)
    and tainted every run (outside load ~95% on CPUs 6–9 and 18–21). Check `uptime` and
@@ -374,7 +386,7 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    `sudo systemctl set-property --runtime user-1000.slice AllowedCPUs=0-5,10-17,22-23`
    and `docker update --cpuset-cpus 0-5,10-17,22-23` for each non-bench container;
    revert with `AllowedCPUs=` and `--cpuset-cpus 0-23` right after.
-2. S5 design after the add-phase finding. Recommendation: build each client's N-torrent
+2. Answered 2026-12-08: approved (see Decisions). Was: S5 design after the add-phase finding. Recommendation: build each client's N-torrent
    state once per suite (add, wait until all seeding, graceful stop, keep the state dir
    as a template), then each round restores it and measures restart, latency and idle
    only. Report add-to-seeding once per client as its own single-shot metric, at each
