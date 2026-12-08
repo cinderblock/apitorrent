@@ -14,3 +14,6 @@ fuzz/target
 .env
 .env.*
 plans
+# Notes nothing in the build reads; edits to them must not change the image under test.
+ISSUES.md
+CLAUDE.md
