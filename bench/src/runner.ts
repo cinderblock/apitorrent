@@ -672,7 +672,7 @@ async function recheck(r: Run): Promise<void> {
     await waitFor(`${label} recheck to start`, 10, async () => {
       const st = await api.status();
       return st.some(x => x.state === 'checking' || x.state === 'queued' || x.progress < 1) ? true : undefined;
-    }, 20);
+    }, 5);
     await waitFor(`${label} recheck to finish`, 600, async () => {
       const st = await api.status();
       checkErrors(cut.name, st);
