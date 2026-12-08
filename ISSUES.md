@@ -13,6 +13,27 @@ a recheck and poll the list. Why it matters: UIs, scripts and plugins can't tell
 recheck ran or when it finished, and state changes in general can appear up to a second
 late.
 
+## uTP uploads to a libtorrent peer stall until the peer reconnects
+
+Found 2026-12-07 by the client benchmarks (smoke seed cell on sentinel: apitorrent seeding
+4 × 256 MiB to qBittorrent 5.3.1 / libtorrent 2.1.3 and Transmission 4.1, encryption off,
+P1 link). Transmission gets all 1 GiB in ~35 s; qBittorrent takes 130–270 s. qBittorrent
+opens four uTP connections at once; within 5–15 s each stops carrying data and never
+closes. About 65 s later qBittorrent opens new ones, which stall the same way.
+
+On one stalled connection (router capture, 2026-12-07 9:30 PM PST): apitorrent sent
+seq 49316–49350; qBittorrent's STATE packets (with selective-ack extension) acked
+cumulatively up to 49350. apitorrent then resent seq 49316 at 0.5, 1, 2, 4, 8 and 16 s
+and sent nothing newer. Its own `ack_nr` stayed at 28665 throughout, although
+qBittorrent sent and resent a 13-byte data packet with seq 28666. No FIN or RESET either
+way. qBittorrent seeding the same files to the same two leechers takes ~33 s.
+
+Reproduce on sentinel: `~/apitorrent-bench-debug-cell.sh 'smoke-seed/.*/apitorrent$' <label>`
+(capture and decoded trace from the first run are in
+`~/apitorrent-bench-debug/seed-apitorrent-cap/`). Why it matters: every uTP upload to
+libtorrent peers (qBittorrent, Deluge) can sit idle for a minute at a time; the
+benchmark's seeding and uTP cells will show it.
+
 ## Adding torrents one at a time takes about 38 ms each
 
 Found 2026-12-07 by the client benchmarks (smoke `loaded-1k` cell on sentinel, ext4 on
