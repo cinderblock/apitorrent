@@ -336,6 +336,24 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    client's default checking concurrency, named as such. Per-round adds would make S5-1k
    take hours and S5-10k impossible for clients that check one torrent at a time.
    Run this past Neon and the user before the nights.
+   Neon agreed (2026-12-07 8:15 PM PST) and added, all checked against the code:
+   - Build the N-torrent state once per suite per client; each round restores it.
+     Report add-to-seeding at 1k only, as a single-shot template-build metric split into
+     `addApiS` (all add calls return) and `addToSeedingS` (all seeding), next to each
+     client's default checking policy and CPU-seconds, cross-referenced with S6. Equalizing
+     checking concurrency isn't possible across clients (Transmission and rTorrent verify
+     one at a time by design). For the 10k template only (unmeasured), speed up checking
+     where a client allows it, then put the cell's exact config back before the template's
+     graceful stop, and check that the restored state restarts without rechecking.
+   - Each round: copy state, place `/data` with mtimes kept, then `sync` and drop caches
+     before the start. The restart timer starts at `markReady` (it now includes Docker
+     restart and veth setup); the stop timeout goes well past 120 s and graceful stop
+     (exit 0, no SIGKILL) is asserted and reported.
+   - Adapters: rTorrent's `add` reads the full list after every add (O(N²) at 10k);
+     rqbit's `status` makes one HTTP call per torrent per poll (inflates its
+     restart-to-ready); apitorrent's add sends a per-torrent limits PUT (time it apart,
+     or use a global default if there is one).
+   - `loaded()` takes no samples and never taints: add the sampler and taint checks.
 
 ## Things not to do
 
