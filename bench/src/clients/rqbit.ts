@@ -17,11 +17,10 @@ function cmd(cfg: ClientConfig): string[] {
     '--http-api-listen-addr', `0.0.0.0:${PORT}`,
     '--disable-dht', '--disable-dht-persistence', '--disable-upnp-port-forward', '--disable-lsd',
     '--listen-port', '6881',
-    '--persistence-location', '/state/session',
-    '--fastresume',
   ];
   if (cfg.tier !== 'ootb') c.push('--peer-limit', String(EQUALIZED_LIMITS.connectionsPerTorrent));
-  c.push('server', 'start', '/data');
+  // Persistence options belong to `server start`, not the global options.
+  c.push('server', 'start', '--persistence-location', '/state/session', '--fastresume', '/data');
   return c;
 }
 
