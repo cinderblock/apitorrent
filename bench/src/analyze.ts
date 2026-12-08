@@ -6,6 +6,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { client } from './clients';
+import type { ClientId } from './clients/types';
 import type { Cell } from './matrix';
 import type { RunRecord } from './runner';
 import { type Summary, SPREAD_LIMIT, summarize } from './stats';
@@ -147,10 +148,10 @@ export function metrics(r: RunRecord): Metrics {
       break;
     }
     case 'loaded': {
-      if (T.addToReady !== undefined) m.addToReadyS = T.addToReady;
+      // Start with N torrents already added: to API-ready, to all seeding; graceful stop.
+      m.apiReadyS = T.apiReady!;
+      m.allReadyS = T.allReady!;
       m.stopS = T.stop!;
-      m.restartApiReadyS = T.restartApiReady!;
-      m.restartAllReadyS = T.restartAllReady!;
       const lat = summarize(r.latencyMs ?? []);
       m.listP50Ms = lat.median;
       m.listP90Ms = [...(r.latencyMs ?? [])].sort((a, b) => a - b)[Math.floor(0.9 * ((r.latencyMs?.length ?? 1) - 1))] ?? NaN;
@@ -223,7 +224,7 @@ export const HEADLINE: Record<Cell['kind'], string[]> = {
   download: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'wireS', 'durableS', 'cpuSPerGiB', 'memPeakMiB'],
   seed: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'cpuSPerGiB', 'memPeakMiB', 'blockReadAmp'],
   recheck: ['coldS', 'warmS', 'coldCpuS', 'warmCpuS', 'coldApiS', 'warmApiS', 'residentPct', 'warmDiskReadPct'],
-  loaded: ['addToReadyS', 'restartAllReadyS', 'listP50Ms', 'idleCpuPct', 'idleAnonMiB', 'idleWakeupsPerS'],
+  loaded: ['allReadyS', 'apiReadyS', 'listP50Ms', 'stopS', 'idleCpuPct', 'idleAnonMiB', 'idleWakeupsPerS'],
 };
 
 const fmt = (v: number) => (!Number.isFinite(v) ? '–' : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
@@ -281,5 +282,29 @@ export function analyze(results: string): void {
       md.push(`| ${client(c.cell.client).name} | ${cells.join(' | ')} | ${c.rounds.length} | ${notes.join('; ')} |`);
     }
   }
+  md.push(...templateBuilds(results));
   writeFileSync(join(results, 'summary.md'), md.join('\n') + '\n');
+}
+
+/**
+ * S5's add-to-seeding: measured once per client, when its loaded template is built, at
+ * the client's own default checking policy. One value each, so no median or IQR.
+ */
+function templateBuilds(results: string): string[] {
+  const dir = join(results, 'template-builds');
+  if (!existsSync(dir)) return [];
+  const builds = readdirSync(dir)
+    .filter(f => f.endsWith('.json'))
+    .map(f => JSON.parse(readFileSync(join(dir, f), 'utf8')) as { client: ClientId; fixture: string; torrents: number; addApiS: number; addToSeedingS: number; cpuS: number; stopS: number })
+    .sort((a, b) => a.fixture.localeCompare(b.fixture) || a.client.localeCompare(b.client));
+  if (!builds.length) return [];
+  const md = [
+    '',
+    '## Adding N torrents whose data is in place (once per client, n = 1)',
+    '',
+    '| client | torrents | addApiS | addToSeedingS | cpuS | stopS |',
+    '|---|---:|---:|---:|---:|---:|',
+  ];
+  for (const b of builds) md.push(`| ${client(b.client).name} | ${b.torrents} | ${fmt(b.addApiS)} | ${fmt(b.addToSeedingS)} | ${fmt(b.cpuS)} | ${fmt(b.stopS)} |`);
+  return md;
 }

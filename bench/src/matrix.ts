@@ -277,9 +277,10 @@ export function estimateRunS(c: Cell): number {
     case 'recheck':
       return setup + 30;
     case 'loaded': {
-      const adds = c.fixture === 'loaded-10k' ? 120 : c.fixture === 'loaded-1k' ? 15 : 0;
-      // Idle windows run in rounds 1-5 of 7 (+ warmup): about 5/8 of runs.
-      return setup + adds * 2 + 30 + ((c.idleS ?? 0) * 5) / 8;
+      // Rounds start from the loaded template; the restart itself is seconds. Idle windows
+      // run in rounds 1-5 of 7 (+ warmup): about 5/8 of runs.
+      const copy = c.fixture === 'loaded-10k' ? 60 : c.fixture === 'loaded-1k' ? 10 : 0;
+      return setup + copy + 30 + ((c.idleS ?? 0) * 5) / 8;
     }
   }
 }
@@ -290,6 +291,8 @@ export function estimateSuite(cells: Cell[]): { runs: number; hours: number } {
   for (const c of cells) {
     runs += c.rounds + 1;
     s += estimateRunS(c) * (c.rounds + 1);
+    // The loaded template, once per cell: libtorrent's default checks one torrent a second.
+    if (c.kind === 'loaded') s += c.fixture === 'loaded-10k' ? 10_000 : c.fixture === 'loaded-1k' ? 1000 : 0;
   }
   return { runs, hours: s / 3600 };
 }

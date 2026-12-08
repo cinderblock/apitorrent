@@ -222,7 +222,7 @@ export async function runSuite(host: Host, suite: string, opts: SuiteOpts = {}):
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, `r${round}-a${attempt}.json`), JSON.stringify(rec));
         const what = rec.status === 'failed' ? `FAILED: ${rec.error?.split('\n')[0]}` : rec.tainted.length ? `tainted: ${rec.tainted.join('; ')}` : 'ok';
-        const t = rec.timings.client ?? rec.timings.cold ?? rec.timings.restartAllReady;
+        const t = rec.timings.client ?? rec.timings.cold ?? rec.timings.allReady;
         log(`[r${round} a${attempt}] ${cell.id} ${t !== undefined ? `${t.toFixed(2)} s ` : ''}${what}`);
         if (rec.status === 'ok') ok = true;
         if (rec.status === 'ok' && !rec.tainted.length) break;

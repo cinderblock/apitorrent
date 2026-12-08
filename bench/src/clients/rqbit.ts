@@ -47,10 +47,14 @@ class Api implements ClientApi {
   }
 
   async status(): Promise<TorrentStatus[]> {
-    const list = (await (await this.req('/torrents')).json()) as { torrents: Array<{ id: number; name: string }> };
+    // One call for every torrent's stats, so polling costs the same at 10 or 10,000.
+    const list = (await (await this.req('/torrents?with_stats=true')).json()) as {
+      torrents: Array<{ id: number; name: string; stats?: Record<string, unknown> }>;
+    };
     const out: TorrentStatus[] = [];
     for (const t of list.torrents) {
-      const s = (await (await this.req(`/torrents/${t.id}/stats/v1`)).json()) as Record<string, unknown>;
+      const s = t.stats;
+      if (!s) throw new Error(`rqbit listed ${t.name} without stats (with_stats=true)`);
       const total = Number(s.total_bytes);
       const done = Number(s.progress_bytes);
       const live = s.live as { snapshot?: { peer_stats?: { live?: number } } } | null;
