@@ -1,10 +1,10 @@
-// Benchmark payloads and their .torrent files. Payloads are a ChaCha20 keystream keyed by
+// Benchmark payloads and their .torrent files. Payloads are an OpenSSL ChaCha20 keystream keyed by
 // the fixture and file name: incompressible, and the same bytes on every machine. The
 // torrents are made by libtorrent's own creator (tools/make_torrents.py, run in the
 // Deluge image), private, with our tracker as the only one.
 
-import { createCipheriv, createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import type { Host } from './config';
 import { TRACKER_IP, TRACKER_PORT } from './net';
@@ -91,27 +91,26 @@ export const FIXTURES: Record<string, FixtureSpec> = {
   'loaded-10k': manyTorrents('loaded-10k', 10000, 64 * KiB, 64 * KiB),
 };
 
-const CHUNK = 4 * MiB;
-
-/** Writes one payload file and returns its sha256. */
+/**
+ * Writes one payload file (OpenSSL's ChaCha20 keystream: zeros encrypted with a key derived
+ * from `key`, all-zero IV) and returns its sha256.
+ */
 async function writePayload(path: string, size: number, key: string): Promise<string> {
   mkdirSync(dirname(path), { recursive: true });
-  const k = createHash('sha256').update(key).digest();
-  const cipher = createCipheriv('chacha20', k, Buffer.alloc(16));
-  const zeros = Buffer.alloc(CHUNK);
-  const hash = createHash('sha256');
-  const writer = Bun.file(path).writer();
-  let left = size;
-  while (left > 0) {
-    const n = Math.min(CHUNK, left);
-    const block = cipher.update(n === CHUNK ? zeros : zeros.subarray(0, n));
-    hash.update(block);
-    writer.write(block);
-    left -= n;
-    await writer.flush();
-  }
-  await writer.end();
-  return hash.digest('hex');
+  const k = createHash('sha256').update(key).digest('hex');
+  await run([
+    'sh', '-c', 'head -c "$1" /dev/zero | openssl enc -chacha20 -K "$2" -iv "$3" -out "$4"',
+    'payload', String(size), k, '0'.repeat(32), path,
+  ]);
+  const got = statSync(path).size;
+  if (got !== size) throw new Error(`${path}: wrote ${got} bytes, wanted ${size}`);
+  return sha256File(path);
+}
+
+async function sha256File(path: string): Promise<string> {
+  const h = new Bun.CryptoHasher('sha256');
+  for await (const chunk of Bun.file(path).stream()) h.update(chunk);
+  return h.digest('hex');
 }
 
 export function fixtureDir(host: Host, id: string): string {
@@ -186,10 +185,7 @@ export async function verifyDownload(saveDir: string, t: FixtureTorrent): Promis
   for (const [path, want] of Object.entries(t.files)) {
     const file = join(saveDir, path);
     if (!existsSync(file)) throw new Error(`missing ${relative(saveDir, file)}`);
-    const h = new Bun.CryptoHasher('sha256');
-    const stream = Bun.file(file).stream();
-    for await (const chunk of stream) h.update(chunk);
-    const got = h.digest('hex');
+    const got = await sha256File(file);
     if (got !== want) throw new Error(`${path}: sha256 ${got}, expected ${want}`);
   }
 }
