@@ -26,19 +26,27 @@ on 2026-12-07.
 ## Plan
 
 1. [x] Start this plan.
-2. [ ] ← current Peer listener on IPv4 and IPv6 by default (TCP and uTP), tests, docs,
-   `ISSUES.md` entry removed in the fix commit. Code written; `cargo check` running.
-   Pre-release fixes found by the upgrade review: qBittorrent plugin 1.1.0 → 1.1.1 (its
-   `moving` state never reached upgraders: the daemon offers a bundled plugin only when its
-   version changes); desktop profiles refused an automatic (0) peer port.
-3. [ ] Docker image (delegated child, own worktree): multi-stage, small runtime, non-root, volumes, ports, `/health`
-   healthcheck; GHCR from `release.yml` (amd64, arm64); compose example in the README.
-4. [ ] Version v0.2.0; notes in `release/notes/v0.2.0.md`, which `release.yml` now
-   requires for a tag and puts above the generated changelog link. Neon review running.
-5. [ ] Stop: show the user the version and the notes; tag on their yes.
+2. [x] Peer listener on IPv4 and IPv6 by default (TCP and uTP), tests, docs, `ISSUES.md`
+   entry removed (`61bcf58`). Pre-release fixes found by the upgrade review: qBittorrent
+   plugin 1.1.0 → 1.1.1 (`f4d5f65`; its `moving` state never reached upgraders: the daemon
+   offers a bundled plugin only when its version changes); desktop profiles refused an
+   automatic (0) peer port (`2ba177f`).
+3. [x] Docker image (`14c08a4`..`9f16ef3`): distroless `cc-debian13:nonroot`, UID 65532,
+   `/config` and `/downloads`, API 8742 (published on host loopback in the docs), peer
+   28742 TCP+UDP, DHT 28743/udp, `apitorrentd healthcheck` → `GET /health`. Tag pushes
+   `:0.2.0`; `image-tags.yml` moves `0.2` and `latest` when the release is published. CI
+   ran the image healthy on amd64 and arm64 (run 47987590188).
+4. [x] Version v0.2.0 (`d90df36`); notes in `release/notes/v0.2.0.md` (`8c6aa34`, Neon
+   reviewed), which `release.yml` requires for a tag.
+5. [ ] ← current Local clippy and tests, push master, CI green; then stop: show the user
+   the version and the notes; tag on their yes.
 6. [ ] Watch the release workflow; check every asset and the image.
-7. [ ] Clean-machine smoke tests: `install.sh` in a throwaway Linux container, the Docker
-   image, the Windows installer.
+7. [ ] Clean-machine smoke tests: `.github/workflows/smoke.yml` (manual, with the tag) on
+   fresh GitHub-hosted VMs: `install.sh` as a systemd service on amd64 and arm64 (checks
+   `/health`, the setup token, and the peer port on IPv4 and IPv6, TCP and UDP, then
+   uninstalls), the Docker image on amd64 and arm64 (anonymous pull, healthy, `/health`,
+   first-admin link), and the Windows installer (silent install, app stays up, uninstall)
+   and daemon (`/health`). Run on the draft, and again once published.
 
 ## Findings
 
@@ -52,6 +60,10 @@ on 2026-12-07.
   where settings were never saved. All in the notes.
 
 ## Open questions
+
+1. When the image's `latest` moves: built to move when the release is published (as the
+   apps update only from published releases). Recommend keeping that.
+2. A new GHCR package may start private: check after the first tag, make it public.
 
 ## Things not to do
 
