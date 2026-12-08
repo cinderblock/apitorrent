@@ -24,6 +24,8 @@ Settled when the user's own private tracker lists apitorrent as a supported clie
 - Nothing gets posted on any other site without the user's yes on the exact text.
 - Launch posts leave out client identity, and say nothing about private trackers'
   allowed-client lists (the user, 2026-12-06).
+- Launch posts don't mention passwords; the web UI is "passkey sign-in". The optional
+  `--passwords` modes stay in the code, off by default (the user, 2026-12-08).
 
 ## Venues (researched 2026-12-06; Reddit rules from Wayback snapshots, reddit blocks fetchers)
 
