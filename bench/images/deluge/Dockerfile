@@ -40,6 +40,7 @@ RUN fetch "$DELUGE_URL" "$DELUGE_SHA256" deluge.tar.xz \
 
 FROM ${BASE}
 COPY --from=build /opt/client /opt/client
+ENV LD_LIBRARY_PATH=/opt/client/lib
 RUN apt-get update \
  && xargs -a /opt/client/runtime-packages.txt apt-get install -y --no-install-recommends \
  && apt-get install -y --no-install-recommends \
@@ -49,5 +50,4 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && sort -u /opt/client/site-dir > /usr/lib/python3/dist-packages/bench-client.pth \
  && python3 -c 'import libtorrent, deluge; print("libtorrent", libtorrent.__version__)'
-ENV LD_LIBRARY_PATH=/opt/client/lib
 CMD ["/opt/client/bin/deluged", "--do-not-daemonize", "--config", "/state", "--loglevel", "warning"]
