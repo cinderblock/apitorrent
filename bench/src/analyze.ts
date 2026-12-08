@@ -143,7 +143,9 @@ export function metrics(r: RunRecord): Metrics {
       m.warmApiS = T.warmApi!;
       // Payload in the client's page cache before the warm check, and how much of it the
       // warm check read from disk anyway.
-      m.residentPct = (r.bytes.residentFileBytes! / size) * 100;
+      // Records before 2026-12-08 hold only the cgroup's page cache (binary and state
+      // included), which isn't the payload; they get no residentPct.
+      if (r.bytes.residentPayloadBytes !== undefined) m.residentPct = (r.bytes.residentPayloadBytes / size) * 100;
       m.warmDiskReadPct = (r.bytes.warmReadBytes! / size) * 100;
       break;
     }

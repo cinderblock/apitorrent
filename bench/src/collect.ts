@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import type { Container } from './docker';
 import { pidsOf } from './docker';
 import { bt0Counters } from './net';
-import { mono } from './util';
+import { mono, run } from './util';
 
 export interface CgroupStat {
   cpuUsec: number;
@@ -296,6 +296,19 @@ export class Sampler {
       // The container is going away.
     }
   }
+}
+
+/** Bytes of these files that are in the page cache (util-linux `fincore`, i.e. mincore(2)). */
+export async function residentBytes(files: string[]): Promise<number> {
+  if (!files.length) throw new Error('residentBytes: no files');
+  const out = await run(['fincore', '--bytes', '--noheadings', '--raw', '--output', 'RES', ...files]);
+  const lines = out.stdout.trim().split(/\r?\n/);
+  if (lines.length !== files.length) throw new Error(`fincore: ${lines.length} lines for ${files.length} files: ${out.stdout}`);
+  return lines.reduce((sum, l) => {
+    const n = Number(l.trim());
+    if (!Number.isFinite(n)) throw new Error(`fincore: unexpected line ${l}`);
+    return sum + n;
+  }, 0);
 }
 
 /** Host facts for the manifest. */
