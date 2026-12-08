@@ -18,6 +18,10 @@ COPY . .
 RUN bun install --frozen-lockfile && bun run build:first-party
 
 FROM ${RUST} AS build
+# rusty_v8 fetches its prebuilt static library with curl, as on the release runners.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /repo
 COPY . .
 COPY --from=web /repo/web/dist web/dist
