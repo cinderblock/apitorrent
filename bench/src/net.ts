@@ -129,32 +129,7 @@ export class DataPlane {
   }
 
   async firewall(spec: FirewallSpec): Promise<void> {
-    const lines = [
-      'table inet bench {',
-      '  counter tracker {}', '  counter peer_tcp {}', '  counter peer_udp {}',
-      '  counter tcp_rejected {}', '  counter udp_rejected {}', '  counter isolated {}', '  counter other {}',
-    ];
-    const iso = spec.isolated ?? [];
-    if (iso.length) lines.push(`  set isolated_hosts { type ipv4_addr; elements = { ${iso.join(', ')} } }`);
-    lines.push(
-      '  chain fwd {',
-      '    type filter hook forward priority 0; policy accept;',
-      `    ip daddr ${TRACKER_IP} tcp dport ${TRACKER_PORT} counter name tracker accept`,
-      `    ip saddr ${TRACKER_IP} tcp sport ${TRACKER_PORT} counter name tracker accept`,
-    );
-    if (iso.length) {
-      lines.push('    ip saddr @isolated_hosts ip daddr @isolated_hosts counter name isolated reject with icmpx type admin-prohibited');
-    }
-    if (spec.transport === 'utp-only') lines.push('    meta l4proto tcp counter name tcp_rejected reject with tcp reset');
-    if (spec.transport === 'tcp-only') lines.push('    meta l4proto udp counter name udp_rejected reject with icmpx type port-unreachable');
-    lines.push(
-      '    meta l4proto tcp counter name peer_tcp accept',
-      '    meta l4proto udp counter name peer_udp accept',
-      '    counter name other accept',
-      '  }',
-      '}',
-    );
-    await inNs(this.router.pid, ['nft', '-f', '-'], lines.join('\n') + '\n');
+    await inNs(this.router.pid, ['nft', '-f', '-'], nftRuleset(spec));
   }
 
   async counters(): Promise<Record<string, { packets: number; bytes: number }>> {
@@ -171,6 +146,37 @@ export class DataPlane {
   static markReady(c: Container): void {
     writeFileSync(`/proc/${c.pid}/root/run/bench-ready`, '');
   }
+}
+
+/** The router's nftables ruleset: transport enforcement, isolation and byte counters. */
+export function nftRuleset(spec: FirewallSpec): string {
+  const lines = [
+    'table inet bench {',
+    '  counter tracker {}', '  counter peer_tcp {}', '  counter peer_udp {}',
+    '  counter tcp_rejected {}', '  counter udp_rejected {}', '  counter isolated {}', '  counter other {}',
+  ];
+  const iso = spec.isolated ?? [];
+  if (iso.length) lines.push(`  set isolated_hosts { type ipv4_addr; elements = { ${iso.join(', ')} } }`);
+  lines.push(
+    // `fwd` is an nftables keyword, so the chain has a longer name.
+    '  chain forward_filter {',
+    '    type filter hook forward priority 0; policy accept;',
+    `    ip daddr ${TRACKER_IP} tcp dport ${TRACKER_PORT} counter name tracker accept`,
+    `    ip saddr ${TRACKER_IP} tcp sport ${TRACKER_PORT} counter name tracker accept`,
+  );
+  if (iso.length) {
+    lines.push('    ip saddr @isolated_hosts ip daddr @isolated_hosts counter name isolated reject with icmpx type admin-prohibited');
+  }
+  if (spec.transport === 'utp-only') lines.push('    meta l4proto tcp counter name tcp_rejected reject with tcp reset');
+  if (spec.transport === 'tcp-only') lines.push('    meta l4proto udp counter name udp_rejected reject with icmpx type port-unreachable');
+  lines.push(
+    '    meta l4proto tcp counter name peer_tcp accept',
+    '    meta l4proto udp counter name peer_udp accept',
+    '    counter name other accept',
+    '  }',
+    '}',
+  );
+  return lines.join('\n') + '\n';
 }
 
 /** bt0 byte and packet counters of a container, read without forking. */
