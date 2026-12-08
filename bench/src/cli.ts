@@ -79,6 +79,13 @@ async function main(argv: string[]): Promise<number> {
       const suite = args[0];
       if (!suite) throw new Error('run <suite>');
       const host = loadHost();
+      // `docker stop` or Ctrl-C skips the finally below; hand the results back first.
+      for (const [sig, code] of [['SIGTERM', 143], ['SIGINT', 130]] as const) {
+        process.once(sig, () => {
+          log(`${sig}: stopping; finished runs are kept and the suite resumes from them`);
+          giveBack(host.results).finally(() => process.exit(code));
+        });
+      }
       // The controller itself stays off the client's cores.
       await run(['taskset', '-a', '-p', '-c', cpuList(host.cpus.aux), String(process.pid)]);
       try {
