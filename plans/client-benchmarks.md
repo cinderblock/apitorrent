@@ -265,6 +265,15 @@ this version", never "can't".
   37.9 s (~38 ms per add + limits PUT; list latency 1 ms), all seeding at 38.4 s; logged
   in `ISSUES.md`. Stop took 18.3 s for qBittorrent vs 0.79 s for apitorrent. See open
   question 2.
+- qBittorrent 5.3.1 (libtorrent 2.1.3, `disk_io_type 0`, `disk_io_read_mode 1`) leaves
+  ~1 MB of a 512 MiB payload in its page cache after a recheck, and its second recheck
+  reads the whole payload from disk again. The resident check had tainted all three
+  attempts; it is the client's design, so residency (`residentPct`) and the warm check's
+  disk reads (`warmDiskReadPct`) are now reported instead. METHODOLOGY must say "warm"
+  means "second check, immediately after", with residency shown per client.
+- Seed cell, apitorrent seeding to qBittorrent + Transmission: 203 s. The first leecher
+  had all 1 GiB at 21 s; the other got nothing from ~25 s to ~125 s, a short burst, then
+  nothing until ~195 s. Same family as the Transmission leecher stall above.
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
