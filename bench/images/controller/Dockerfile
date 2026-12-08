@@ -17,4 +17,6 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
+# BuildKit builds go through the buildx plugin.
+COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 ENTRYPOINT []
