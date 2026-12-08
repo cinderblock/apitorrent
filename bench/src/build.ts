@@ -74,7 +74,9 @@ export const IMAGES: ImageDef[] = [
   },
 ];
 
+/** Builds each image in order; a failure doesn't stop the rest, and all failures are thrown at the end. */
 export async function buildImages(host: Host, only?: string[]): Promise<void> {
+  const failed: string[] = [];
   for (const img of IMAGES) {
     const short = img.tag.split('/')[1]!;
     if (only?.length && !only.includes(short)) continue;
@@ -84,6 +86,12 @@ export async function buildImages(host: Host, only?: string[]): Promise<void> {
     for (const [k, v] of Object.entries(img.args(host.versions))) args.push('--build-arg', `${k}=${v}`);
     args.push(context);
     log(`building ${img.tag}`);
-    await runInherit(args, { DOCKER_BUILDKIT: '1' });
+    try {
+      await runInherit(args, { DOCKER_BUILDKIT: '1' });
+    } catch (e) {
+      log(`FAILED ${img.tag}: ${String(e).split('\n')[0]}`);
+      failed.push(img.tag);
+    }
   }
+  if (failed.length) throw new Error(`images failed to build: ${failed.join(', ')}`);
 }
