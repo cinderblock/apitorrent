@@ -106,7 +106,9 @@ class Api implements ClientApi {
     form.append('stopped', 'false');
     form.append('paused', 'false');
     const body = await (await this.req('/torrents/add', { method: 'POST', body: form })).text();
-    if (body.trim() !== 'Ok.') throw new Error(`qBittorrent refused ${name}: ${body}`);
+    // qBittorrent 5.3 answers with counts as JSON; earlier versions with "Ok.".
+    const ok = body.trim() === 'Ok.' || (body.trim().startsWith('{') && (JSON.parse(body) as { success_count?: number }).success_count === 1);
+    if (!ok) throw new Error(`qBittorrent refused ${name}: ${body}`);
   }
 
   async status(): Promise<TorrentStatus[]> {
