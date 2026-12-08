@@ -38,9 +38,9 @@ on 2026-12-07.
    ran the image healthy on amd64 and arm64 (run 47987590188).
 4. [x] Version v0.2.0 (`d90df36`); notes in `release/notes/v0.2.0.md` (`8c6aa34`, Neon
    reviewed), which `release.yml` requires for a tag.
-5. [ ] ← current Local clippy and tests pass; pushed `c3fa3cc`; CI run 48008330618 green
-   (14 jobs, Docker on amd64 and arm64). Waiting on the user's yes to tag `v0.2.0`.
-6. [ ] Watch the release workflow; check every asset and the image.
+5. [x] The user said yes to tag and publish (2026-12-08). Tagged with `fc693b7` (uTP
+   selective ACKs, another thread's fix, CI green) included and a line in the notes.
+6. [ ] ← current Watch the release workflow; check every asset and the image.
 7. [ ] Clean-machine smoke tests: `.github/workflows/smoke.yml` (manual, with the tag) on
    fresh GitHub-hosted VMs: `install.sh` as a systemd service on amd64 and arm64 (checks
    `/health`, the setup token, and the peer port on IPv4 and IPv6, TCP and UDP, then
