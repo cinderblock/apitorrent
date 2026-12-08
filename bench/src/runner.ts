@@ -24,9 +24,9 @@ import {
   exec,
   removeAllLabelled,
   removeContainer,
-  restartStopped,
   startContainer,
   stopContainer,
+  stopGracefully,
   whileRunning,
 } from './docker';
 import { announceHashes, type Fixture, loadFixture, verifyDownload } from './fixtures';
@@ -133,12 +133,13 @@ function checkErrors(who: string, st: TorrentStatus[]): void {
 }
 
 /**
- * Waits for every torrent to be complete and seeding (data already in place). A client
- * that didn't check existing files on add gets one explicit recheck.
+ * Waits for every torrent to be complete and seeding (data already in place). After an
+ * add, a client that didn't check existing files gets one explicit recheck (`nudge`); a
+ * restart is never nudged, so it's measured as the client does it.
  */
-async function waitSeeding(who: string, api: ClientApi, names: string[], timeoutS: number): Promise<number> {
+async function waitSeeding(who: string, api: ClientApi, names: string[], timeoutS: number, nudge = true): Promise<number> {
   const t0 = mono();
-  let nudged = false;
+  let nudged = !nudge;
   for (;;) {
     const st = await api.status();
     checkErrors(who, st);
@@ -156,8 +157,16 @@ async function waitSeeding(who: string, api: ClientApi, names: string[], timeout
   }
 }
 
+/**
+ * Adds every torrent of a fixture, one call at a time, and returns once the client lists
+ * them all. Per-torrent equalized settings (where a client has no global default for them)
+ * go in afterwards, so they aren't part of the add.
+ */
 async function addAll(api: ClientApi, f: Fixture, savePath: string): Promise<void> {
   for (const t of f.torrents) await api.add(readFileSync(t.torrentFile), t.name, savePath);
+  const n = f.torrents.length;
+  await waitFor(`the client to list all ${n} torrents`, Math.max(60, n / 10), async () => ((await api.status()).length >= n ? true : undefined));
+  if (api.equalize) for (const t of f.torrents) await api.equalize(t.name);
 }
 
 function mean(xs: number[]): number {
@@ -251,13 +260,16 @@ interface NodeOpts {
   cpus: number[];
   data: DataMount;
   memory?: string;
+  /** State to start from instead of the client's first-start template. */
+  stateFrom?: string;
 }
 
 async function createNode(ctx: Ctx, runDir: string, o: NodeOpts): Promise<Node> {
   const def = client(o.id);
   const tpl = await template(ctx, o.id, o.cfg, o.mgmtIp);
   const stateDir = join(runDir, o.name, 'state');
-  await copyTree(tpl.stateDir, stateDir);
+  emptyDir(stateDir);
+  await copyTree(o.stateFrom ?? tpl.stateDir, stateDir);
   const binds: Record<string, string> = { [stateDir]: '/state', [ctx.host.fixtures]: '/fixtures:ro' };
   const tmpfs: Record<string, string> = {};
   if ('bind' in o.data) binds[o.data.bind] = '/data';
@@ -415,7 +427,7 @@ class Run {
     return n;
   }
 
-  async cut(): Promise<Node> {
+  async cut(stateFrom?: string): Promise<Node> {
     const c = this.cell;
     const link = cutLink(c.profile);
     const data: DataMount =
@@ -432,6 +444,7 @@ class Run {
       cpus: this.cutCpus,
       data,
       memory: c.memory,
+      stateFrom,
     });
     this.nodes.push(n);
     return n;
@@ -768,52 +781,115 @@ async function recheck(r: Run): Promise<void> {
   r.taint(samples, rec.timings.coldAt!, rec.timings.coldAt! + rec.timings.cold!);
 }
 
+/**
+ * A client's state with every torrent of a fixture added and seeding, made once per
+ * suite, client, config and image: adding thousands of torrents and waiting for each
+ * client's own checking queue takes minutes to hours, so S5 rounds start from this state
+ * instead. The build is timed once (`template-builds/` in the results) and stopped
+ * gracefully, so the state holds whatever the client saves on exit.
+ */
+async function loadedTemplate(r: Run): Promise<string> {
+  const { ctx, cell } = r;
+  const f = must(r.fixture);
+  const def = client(cell.client);
+  const key = `${cell.client}-${f.id}-${sha256Hex(stableJson({ cfg: cell.cfg, image: ctx.images[def.image], results: ctx.host.results })).slice(0, 16)}`;
+  const dir = join(ctx.host.work, 'loaded-templates', key);
+  const stateDir = join(dir, 'state');
+  const done = join(dir, 'complete');
+  if (existsSync(done)) return stateDir;
+  const n = f.torrents.length;
+  log(`loaded template ${key}: adding ${n} torrents to ${def.name}`);
+  emptyDir(dir);
+  const cut = await r.cut();
+  await r.placePayload(cut);
+  await r.attach(cut);
+  await readyNode(cut);
+  const api = apiOf(cut);
+  const settings = await api.effectiveSettings();
+  if (cell.storage === 'ext4') await dropCaches();
+  const cg0 = readCgroup(cut.container.cgroup);
+  const t0 = mono();
+  await addAll(api, f, '/data');
+  const addApiS = mono() - t0;
+  await waitSeeding(cut.name, api, f.torrents.map(t => t.name), Math.max(1800, 2 * n));
+  const addToSeedingS = mono() - t0;
+  const cg1 = readCgroup(cut.container.cgroup);
+  // Let it finish writing resume data before the stop.
+  const cg = cut.container.cgroup;
+  let prev = { t: mono(), usec: cpuUsageUsec(cg) };
+  let quietSince = prev.t;
+  while (mono() - quietSince < 2 && mono() - prev.t < 120) {
+    await sleep(100);
+    const now = mono();
+    const usec = cpuUsageUsec(cg);
+    if ((usec - prev.usec) / 1e6 / (now - prev.t) > 0.1) quietSince = now;
+    prev = { t: now, usec };
+  }
+  api.close();
+  const ts = mono();
+  const exitCode = await stopGracefully(cut.name, 900);
+  const stopS = mono() - ts;
+  await copyTree(cut.stateDir, stateDir);
+  await removeContainer(cut.name);
+  r.nodes.splice(r.nodes.indexOf(cut), 1);
+  const builds = join(ctx.host.results, 'template-builds');
+  mkdirSync(builds, { recursive: true });
+  writeFileSync(
+    join(builds, `${cell.id.replaceAll('/', '__')}.json`),
+    JSON.stringify({ cellId: cell.id, client: cell.client, fixture: f.id, torrents: n, builtAt: isoNow(), addApiS, addToSeedingS, cpuS: (cg1.cpuUsec - cg0.cpuUsec) / 1e6, stopS, exitCode, settings }, null, 2),
+  );
+  writeFileSync(done, isoNow());
+  log(`loaded template ${key}: adds ${addApiS.toFixed(1)} s, all seeding ${addToSeedingS.toFixed(1)} s`);
+  return stateDir;
+}
+
+/**
+ * S5: start with N torrents already added (from the loaded template), then time API-ready
+ * and all-seeding, list latency, idle cost, and a graceful stop.
+ */
 async function loaded(r: Run): Promise<void> {
   const { cell, rec } = r;
   const f = r.fixture;
   const names = f?.torrents.map(t => t.name) ?? [];
   await r.network(firewallFor(cell));
+  const from = f ? await loadedTemplate(r) : undefined;
   if (cell.storage === 'ext4') emptyDir(r.cutData);
-  const cut = await r.cut();
+  const cut = await r.cut(from);
   if (f) await r.placePayload(cut);
   await r.attach(cut);
-  rec.timings.apiReady = await readyNode(cut);
-  let api = apiOf(cut);
-  rec.versions = await r.versions(cut);
-  rec.settings = await api.effectiveSettings();
   if (cell.storage === 'ext4') await dropCaches();
 
-  // Adding N torrents whose data is in place, until all are seeding.
+  const sampler = new Sampler({ cut: cut.container, refs: [], cutCpus: r.cutCpus, idleCpus: r.ctx.host.cpus.idle });
+  sampler.start();
+  const cgStart = readCgroup(cut.container.cgroup);
+  // From the client's start (it waits for markReady) to API-ready, then to all seeding.
   const t0 = mono();
-  if (f) await addAll(api, f, '/data');
-  rec.timings.add = mono() - t0;
-  if (f) await waitSeeding(cut.name, api, names, 1800);
-  rec.timings.addToReady = mono() - t0;
+  rec.sampleT0 = t0 - sampler.t0;
+  rec.timings.apiReady = await readyNode(cut);
+  const api = apiOf(cut);
+  if (f) await waitSeeding(cut.name, api, names, 1800, false);
+  rec.timings.allReady = mono() - t0;
+  rec.versions = await r.versions(cut);
+  rec.settings = await api.effectiveSettings();
 
-  const latency = async () => {
-    for (let i = 0; i < 5; i++) await api.listForLatency();
-    const ms: number[] = [];
-    let bytes = 0;
-    for (let i = 0; i < 50; i++) {
-      const a = performance.now();
-      bytes = await api.listForLatency();
-      ms.push(performance.now() - a);
-    }
-    return { ms, bytes };
-  };
-  const lat = await latency();
-  rec.latencyMs = lat.ms;
-  rec.latencyBytes = lat.bytes;
+  for (let i = 0; i < 5; i++) await api.listForLatency();
+  const ms: number[] = [];
+  for (let i = 0; i < 50; i++) {
+    const a = performance.now();
+    rec.latencyBytes = await api.listForLatency();
+    ms.push(performance.now() - a);
+  }
+  rec.latencyMs = ms;
+  const measuredEnd = mono() - sampler.t0;
 
   if (cell.idleS && rec.round >= 1 && rec.round <= 5) {
     await sleep(10_000);
     const rel = cut.container.cgroup.replace(/^\/sys\/fs\/cgroup\//, '');
     const cg0 = readCgroup(cut.container.cgroup);
-    const perf = run([
+    const out = await run([
       'perf', 'stat', '-x', ',', '-a', '-e', 'context-switches,cpu-migrations,task-clock', '-G', `${rel},${rel},${rel}`,
       '--', 'sleep', String(cell.idleS),
     ]);
-    const out = await perf;
     const cg1 = readCgroup(cut.container.cgroup);
     rec.idle = {
       seconds: cell.idleS,
@@ -825,22 +901,17 @@ async function loaded(r: Run): Promise<void> {
     };
   }
 
-  // Restart: graceful stop, start, API-ready, then all-ready (every torrent loaded and seeding).
-  const ts = mono();
-  await stopContainer(cut.name);
-  rec.timings.stop = mono() - ts;
+  const cgEnd = readCgroup(cut.container.cgroup);
+  const final = readCgroupFinal(cut.container.cgroup);
   api.close();
-  const tr = mono();
-  cut.container = await restartStopped(cut.name);
-  await r.attach(cut);
-  DataPlane.markReady(cut.container);
-  cut.api = await cut.def.connect(cut.mgmtIp, cut.stateDir, cut.tpl.meta);
-  api = cut.api;
-  rec.timings.restartApiReady = mono() - tr;
-  if (f) await waitSeeding(cut.name, api, names, 1800);
-  rec.timings.restartAllReady = mono() - tr;
-  const cg = readCgroup(cut.container.cgroup);
-  rec.cgroup = { start: cg, end: cg, final: readCgroupFinal(cut.container.cgroup) };
+  const ts = mono();
+  rec.bytes.stopExitCode = await stopGracefully(cut.name, 900);
+  rec.timings.stop = mono() - ts;
+  const samples = sampler.stop();
+  rec.samples = samples;
+  rec.cgroup = { start: cgStart, end: cgEnd, final };
+  // Timed part only: the idle window measures the client's own cgroup.
+  r.taint(samples, rec.sampleT0, measuredEnd);
 }
 
 const KINDS = { download, seed, recheck, loaded } as const;

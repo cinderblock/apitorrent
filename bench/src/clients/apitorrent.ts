@@ -87,6 +87,11 @@ class Api implements ClientApi {
     });
     const { id } = (await res.json()) as { id: string };
     this.ids.set(name, id);
+  }
+
+  async equalize(name: string) {
+    const id = this.ids.get(name);
+    if (!id) throw new Error(`no id for ${name}`);
     if (this.cfg.tier !== 'ootb') {
       await this.req(`/torrents/${id}/limits`, {
         method: 'PUT',

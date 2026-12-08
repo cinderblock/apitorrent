@@ -76,8 +76,9 @@ class Api implements ClientApi {
   }
 
   async add(torrent: Uint8Array, name: string, savePath: string) {
+    // Loads asynchronously; the runner waits until every added torrent is listed.
     await this.x('load.raw_start', ['', new Base64(torrent), `d.directory.set=${savePath}`]);
-    await waitFor(`rTorrent to load ${name}`, 60, async () => ((await this.status()).some(t => t.name === name) ? true : undefined));
+    void name;
   }
 
   private async rows(fields: string[]) {

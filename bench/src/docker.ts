@@ -92,6 +92,17 @@ export async function stopContainer(name: string, timeoutS = 120): Promise<void>
   await run(['docker', 'stop', '-t', String(timeoutS), name]);
 }
 
+/**
+ * Stops a container and checks the client shut down by itself: 137 means it was still
+ * running at the timeout and Docker killed it. Returns the exit code.
+ */
+export async function stopGracefully(name: string, timeoutS: number): Promise<number> {
+  await stopContainer(name, timeoutS);
+  const code = Number((await run(['docker', 'inspect', '-f', '{{.State.ExitCode}}', name])).stdout.trim());
+  if (code === 137) throw new Error(`${name} didn't stop within ${timeoutS} s and was killed`);
+  return code;
+}
+
 export async function removeContainer(name: string): Promise<void> {
   await run(['docker', 'rm', '-f', '-v', name], { allowFail: true });
 }

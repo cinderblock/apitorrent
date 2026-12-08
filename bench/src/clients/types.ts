@@ -62,6 +62,11 @@ export interface ClientApi {
   effectiveSettings(): Promise<unknown>;
   /** Adds a .torrent; files go in (or are already in) `savePath` inside the container. */
   add(torrent: Uint8Array, name: string, savePath: string): Promise<void>;
+  /**
+   * Per-torrent equalized settings, for a client that has no global default for them. Run
+   * after the adds, so they aren't timed as part of adding.
+   */
+  equalize?(name: string): Promise<void>;
   /** Every torrent's progress. */
   status(): Promise<TorrentStatus[]>;
   /** The standard "list torrents" call for the API latency test; returns response bytes. */
