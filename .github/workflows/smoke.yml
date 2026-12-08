@@ -1,0 +1,182 @@
+# Installs a release on fresh GitHub-hosted machines the way a user would, and checks that
+# it runs: install.sh on Linux (amd64 and arm64, as a systemd service), the Docker image
+# (amd64 and arm64), and the Windows installer and daemon. Nothing is left behind: each job
+# is a throwaway VM.
+#
+# Run it by hand with the tag, on the draft after `release.yml` builds it (install.sh then
+# installs the draft's executable with --binary, since a draft can't be downloaded by URL),
+# and again once the release is published (then it runs the documented one-liner, which
+# downloads and checks the executable itself). The image must be public to pull.
+
+name: Smoke test a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v0.2.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: install.sh (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      # A draft release is only visible to tokens that can write to the repository.
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      TARGET: ${{ matrix.target }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Install
+        shell: bash
+        run: |
+          set -euo pipefail
+          draft=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)
+          if [ "$draft" = true ]; then
+            echo "::notice::$TAG is a draft: installing its executable with --binary"
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p install.sh -p "apitorrentd-$TAG-$TARGET"
+            chmod +x "apitorrentd-$TAG-$TARGET"
+            sudo sh install.sh --binary "./apitorrentd-$TAG-$TARGET"
+          else
+            curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh" -o install.sh
+            curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh" \
+              | sudo sh -s -- --version "$TAG"
+          fi
+      - name: Check
+        shell: bash
+        run: |
+          set -euo pipefail
+          systemctl is-active apitorrentd
+          v=$(/opt/apitorrent/apitorrentd --version); echo "$v"
+          grep -qF "${TAG#v}" <<< "$v"
+          ok=
+          for _ in $(seq 60); do
+            curl -fsS http://127.0.0.1:8742/health && { ok=1; break; }
+            sleep 1
+          done
+          [ -n "$ok" ] || { sudo journalctl -u apitorrentd --no-pager | tail -50; exit 1; }
+          sudo test -s /var/lib/apitorrent/setup-token
+          # The peer port listens on IPv4 and IPv6, TCP and UDP (uTP), on one port.
+          sudo ss -H -ltnup | grep apitorrentd | tee sockets.txt
+          port=$(awk '$1 == "tcp" && $5 ~ /^0\.0\.0\.0:/ { sub(/.*:/, "", $5); if ($5 != 8742) print $5 }' sockets.txt | head -n 1)
+          [ -n "$port" ] || { echo "::error::no IPv4 peer listener"; exit 1; }
+          for want in "tcp 0.0.0.0:$port" "tcp [::]:$port" "udp 0.0.0.0:$port" "udp [::]:$port"; do
+            awk -v p="${want%% *}" -v a="${want#* }" '$1 == p && $5 == a { f = 1 } END { exit !f }' sockets.txt \
+              || { echo "::error::not listening on $want"; exit 1; }
+          done
+          echo "peer port $port: IPv4 and IPv6, TCP and UDP"
+      - name: Uninstall
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo sh install.sh --uninstall
+          if systemctl is-active --quiet apitorrentd; then echo "::error::still running"; exit 1; fi
+          test ! -e /opt/apitorrent/apitorrentd
+
+  docker:
+    name: Docker image (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux/amd64 }
+          - { os: ubuntu-24.04-arm, platform: linux/arm64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Pull, run and check
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${TAG#v}"
+          # Anonymously, as a user would: this fails while the package is private.
+          docker pull --platform "${{ matrix.platform }}" "$image"
+          v=$(docker run --rm "$image" --version); echo "$v"
+          grep -qF "${TAG#v}" <<< "$v"
+          docker run -d --name smoke -p 127.0.0.1:8742:8742 \
+            -p 28742:28742/tcp -p 28742:28742/udp -p 28743:28743/udp "$image"
+          status=
+          for _ in $(seq 90); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' smoke)
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          if [ "$status" != healthy ]; then
+            docker logs smoke
+            echo "::error::the container is $status"
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:8742/health
+          docker logs smoke 2>&1 | grep -F '/setup#token=' > /dev/null \
+            || { docker logs smoke; echo "::error::no first-admin link in the log"; exit 1; }
+          docker rm -f smoke
+
+  windows:
+    name: Windows installer and daemon
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
+            -p "apitorrent_${v}_x64-setup.exe" -p "apitorrentd-$TAG-x86_64-pc-windows-msvc.zip"
+          ls -l
+      - name: Desktop app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = $env:TAG.TrimStart('v')
+          $setup = Get-Item "apitorrent_${v}_x64-setup.exe"
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the installer exited with $($p.ExitCode)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\apitorrent", "$env:ProgramFiles\apitorrent" `
+            -Filter 'apitorrent*.exe' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notlike '*uninstall*' } | Select-Object -First 1
+          if (-not $exe) { throw 'the installed app was not found' }
+          Write-Host "installed: $($exe.FullName) $($exe.VersionInfo.ProductVersion)"
+          $app = Start-Process $exe.FullName -PassThru
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) { throw "the app exited with $($app.ExitCode)" }
+          Write-Host "the app is running (PID $($app.Id))"
+          Stop-Process -Id $app.Id -Force
+          $uninstall = Get-ChildItem $exe.DirectoryName -Filter 'uninstall*.exe' | Select-Object -First 1
+          if (-not $uninstall) { throw 'no uninstaller' }
+          Start-Process $uninstall.FullName -ArgumentList '/S' -Wait
+      - name: Daemon
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive "apitorrentd-$env:TAG-x86_64-pc-windows-msvc.zip" -DestinationPath daemon
+          $exe = Get-ChildItem daemon -Recurse -Filter apitorrentd.exe | Select-Object -First 1
+          $version = & $exe.FullName --version
+          Write-Host $version
+          if ($version -notmatch [regex]::Escape($env:TAG.TrimStart('v'))) { throw 'wrong version' }
+          $data = Join-Path $env:RUNNER_TEMP 'apitorrent-data'
+          $d = Start-Process $exe.FullName -PassThru -ArgumentList '--data-dir', $data, `
+            '--download-dir', (Join-Path $env:RUNNER_TEMP 'apitorrent-downloads')
+          $ok = $false
+          foreach ($i in 1..60) {
+            try { Invoke-RestMethod http://127.0.0.1:8742/health | Out-Null; $ok = $true; break } catch { Start-Sleep 1 }
+          }
+          Stop-Process -Id $d.Id -Force
+          if (-not $ok) { throw 'the daemon never answered /health' }
+          Write-Host 'the daemon answered /health'
