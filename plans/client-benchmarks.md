@@ -255,6 +255,16 @@ this version", never "can't".
   driver script lived there once and changed the image ID; `plans/` is now excluded.
 - A killed run left root-owned records (chown ran in `finally`); SIGTERM/SIGINT now
   hand results back first.
+- S5 add phase, `loaded-1k` (smoke, 2026-12-07 6:59–7:16 PM PST): qBittorrent took
+  1000.7 s from add to all seeding, about one torrent per second, though the adds
+  themselves took 0.27 s and restart-to-all-ready was 0.52 s. Its effective settings show
+  `max_active_checking_torrents 1` (the default; the equalized tier turns queueing off but
+  not the checking queue), and libtorrent seems to move its checking queue once per
+  second. At 10k that is ~2.8 h per run, over the 1800 s `waitSeeding` timeout, and
+  S5-1k alone would cost ~2.2 h per libtorrent client per night. apitorrent: adds took
+  37.9 s (~38 ms per add + limits PUT; list latency 1 ms), all seeding at 38.4 s; logged
+  in `ISSUES.md`. Stop took 18.3 s for qBittorrent vs 0.79 s for apitorrent. See open
+  question 2.
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
@@ -293,6 +303,13 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    Chromium build (`~/takkel-bench`, `takkel ... daemon serve`) held every core (load 27)
    and tainted every run (outside load ~95% on CPUs 6–9 and 18–21). Check `uptime` and
    pick a window with nothing heavy scheduled.
+2. S5 design after the add-phase finding. Recommendation: build each client's N-torrent
+   state once per suite (add, wait until all seeding, graceful stop, keep the state dir
+   as a template), then each round restores it and measures restart, latency and idle
+   only. Report add-to-seeding once per client as its own single-shot metric, at each
+   client's default checking concurrency, named as such. Per-round adds would make S5-1k
+   take hours and S5-10k impossible for clients that check one torrent at a time.
+   Run this past Neon and the user before the nights.
 
 ## Things not to do
 

@@ -13,6 +13,17 @@ a recheck and poll the list. Why it matters: UIs, scripts and plugins can't tell
 recheck ran or when it finished, and state changes in general can appear up to a second
 late.
 
+## Adding torrents one at a time takes about 38 ms each
+
+Found 2026-12-07 by the client benchmarks (smoke `loaded-1k` cell on sentinel, ext4 on
+NVMe). Adding 1,000 small torrents (64 KiB each, data in place) one after another over the
+API took 37.9 s: `POST /api/v1/torrents` followed by `PUT /api/v1/torrents/{id}/limits`,
+about 38 ms per pair. The same loop adds the same 1,000 torrents to qBittorrent in 0.27 s,
+and `GET /api/v1/torrents` with all 1,000 loaded answers in about 1 ms, so the time is in
+the add path, not the client or auth. Reproduce: `bench/bench.sh run smoke --only
+'loaded-1k.*apitorrent'` and read `timings.add` in the run record. Why it matters: bulk
+adds (imports, RSS, scripts adding hundreds) take minutes at 10k torrents.
+
 ## The peer port listens on IPv4 only by default
 
 Found 2026-11-22. `apitorrentd --peer-listen` defaults to `0.0.0.0:0`
