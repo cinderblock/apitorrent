@@ -58,6 +58,18 @@ unavailable for it. Why it matters: with spaces that keep their downloads elsewh
 thin client can't open their files. A fix makes every space storage root a root (id and
 marker when the space settings change, listed per the request's space).
 
+## uTP links fail now and then in the engine tests on Windows
+
+Seen 2026-12-07 about 9 PM PST (05:00Z) on the development machine, at `e2e10c7` and after
+it alike. Eight runs of `cargo test -p apitorrent-engine --test loopback` at `e2e10c7`:
+two failed, once `default_links_are_encrypted_utp` and once
+`retries_in_plaintext_when_the_peer_refuses_encryption`. In other runs that day,
+`ipv6_peers_connect_over_utp_and_tcp` and `required_encryption_refuses_plaintext_peers`
+failed the same way, and twice in a row `--test wire`'s `a_holepunch_connect_dials_over_utp`
+(no uTP connection within 10 s) and `an_unreachable_peer_is_asked_of_its_introducer`.
+Run alone they pass, and CI passes. Each one waits on an outgoing uTP connection. Why it
+matters: a flaky uTP connect looks like a regression, and may be a real one under load.
+
 ## Engine loopback tests time out under heavy load
 
 Seen 2026-11-10 about 5:40 PM PST (01:40Z) while stress-testing the link tests: six
