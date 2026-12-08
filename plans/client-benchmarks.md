@@ -223,6 +223,12 @@ this version", never "can't".
 - Transmission 4.1.4 with no default route: `Couldn't obtain source address in any IP
   protocol, no network connections possible`, 0 peers. Client netns now route default
   via the router (which has no way out).
+- Debian's opentracker is built with a whitelist: with none, every announce got
+  `Requested download is not authorized for use with this tracker` (0 peers in every
+  download). Each run mounts a config and whitelist (v1 + truncated v2 hashes). It
+  chroots into `tracker.rootdir` before reading the whitelist, so the path is relative
+  (an absolute one gives `Can't open accesslist file`). The runner then scrapes until
+  the seeders are listed before the measured add.
 - Any file in the repo outside `bench/` is in the apitorrent image's build context: the
   driver script lived there once and changed the image ID; `plans/` is now excluded.
 - A killed run left root-owned records (chown ran in `finally`); SIGTERM/SIGINT now
