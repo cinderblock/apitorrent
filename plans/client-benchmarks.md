@@ -213,9 +213,21 @@ this version", never "can't".
   for `GET /api/v1/info`.
 - qBittorrent 5.3.1: session cookie `QBT_SID_8080` (not `SID`); `torrents/add` answers
   JSON `{"success_count":1,...}`, not `Ok.`.
-- apitorrent rechecks 256 MiB cold in 1.10 s (~230 MB/s); too fast for 100 ms polling,
-  so the start poll is 5 ms and the smoke recheck uses 512 MiB. Check the loop disk's
-  cold read speed before reading recheck numbers.
+- apitorrent's recheck never showed as `checking`, even polled every 5 ms on 512 MiB.
+  Not the harness: core publishes summaries on a 1 s timer (`REFRESH`,
+  `crates/apitorrent-core/src/lib.rs:65`), and a recheck that finishes inside one tick is
+  invisible (both observed times, 1.00 s and 1.10 s, sat on the tick). Reproduced outside
+  the harness (POST 204, `seeding 1.0` for 12 s); engine and core rechecks of a seeding
+  torrent work (new tests, `37ae0da`). Logged in ISSUES.md. qBittorrent also batches
+  status on a timer, so rechecks are now timed by the client's CPU (end of its last
+  burst, cgroup at 10 ms), with the API-visible time as `coldApiS`/`warmApiS`
+  (`a71960b`). Say so in METHODOLOGY.md.
+- Seed cells (`peers-qbittorrent+transmission`): the Transmission leecher never gets a
+  byte, with qBittorrent or apitorrent seeding. It sends uTP SYNs to the seeder, gets
+  no reply, never tries TCP, and stops within seconds; the seeder doesn't learn its
+  address until its next announce (30 min). The seeder's netns showed 44 UDP
+  `RcvbufErrors` while the Chromium build held its cores. Retest on a quiet sentinel
+  before treating it as an interop problem.
 - Deluge: Debian's pip put the `--prefix` install under `/opt/client/local` (no
   `/opt/client/bin/deluged`; template waited 120 s for a certificate). Fixed with
   `DEB_PYTHON_INSTALL_LAYOUT=deb_system`; template init and readiness now fail as soon
