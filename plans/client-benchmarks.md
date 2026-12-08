@@ -154,6 +154,8 @@ this version", never "can't".
   bandwidth-delay product (at least 1000 packets) on each end.
 - S8 uses the same 4 GiB file as its baseline (S1 equalized TCP), against the cross-stack
   reference only.
+- Reference peers take the cell's encryption setting (off / required / default), not
+  their own defaults: a mixed policy made encrypted handshakes fail in "off" cells.
 - Four suites, not three nights: S5 at 10k torrents (310 s idle windows, 7 rounds) fills
   most of a night by itself.
 - Reference-seeder calibration is its own suite (`calibrate`: each reference seeds the
@@ -232,6 +234,13 @@ this version", never "can't".
   too. Find the cause (Transmission's log at message-level 3, trackerStats); if it's a
   harness artifact, fix it; if it's Transmission's default, report it as start-up
   latency, separate from throughput (wire time already splits these).
+- **Solved (2026-12-07 7:33 PM PST capture):** the seed-cell Transmission stall was an
+  encryption mismatch the harness made. References ran default encryption (Transmission:
+  prefer encrypted) while the client under test had encryption off (refuse encrypted).
+  Transmission's uTP SYN was answered, its MSE handshake (random bytes, 193–468 B) drew a
+  uTP FIN with libtorrent close reason 13 (`protocol_blocked`), and its retries 30 s
+  later got no reply. References now take the cell's encryption setting, so the whole
+  swarm shares one policy (METHODOLOGY: say so). Original notes:
 - Seed cells (`peers-qbittorrent+transmission`): the Transmission leecher never gets a
   byte, with qBittorrent or apitorrent seeding. It sends uTP SYNs to the seeder, gets
   no reply, never tries TCP, and stops within seconds; the seeder doesn't learn its
