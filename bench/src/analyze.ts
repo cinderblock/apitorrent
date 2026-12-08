@@ -118,6 +118,9 @@ export function metrics(r: RunRecord): Metrics {
       m.warmGiBps = size / GiB / T.warm!;
       m.coldCpuS = r.bytes.coldCpuUsec! / 1e6;
       m.warmCpuS = r.bytes.warmCpuUsec! / 1e6;
+      // When the API showed it done: includes the client's status refresh interval.
+      m.coldApiS = T.coldApi!;
+      m.warmApiS = T.warmApi!;
       break;
     }
     case 'loaded': {
@@ -196,7 +199,7 @@ export function summarizeCell(recs: RunRecord[]): CellSummary {
 export const HEADLINE: Record<Cell['kind'], string[]> = {
   download: ['clientS', 'goodputMbit', 'wireS', 'durableS', 'cpuSPerGiB', 'memPeakMiB'],
   seed: ['clientS', 'goodputMbit', 'cpuSPerGiB', 'memPeakMiB', 'blockReadAmp'],
-  recheck: ['coldS', 'warmS', 'coldCpuS', 'warmCpuS'],
+  recheck: ['coldS', 'warmS', 'coldCpuS', 'warmCpuS', 'coldApiS', 'warmApiS'],
   loaded: ['addToReadyS', 'restartAllReadyS', 'listP50Ms', 'idleCpuPct', 'idleAnonMiB', 'idleWakeupsPerS'],
 };
 

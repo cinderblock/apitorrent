@@ -9,6 +9,7 @@ import type { ClientApi, ClientConfig, ClientDef, ClientId, StartSpec, TorrentSt
 import {
   type CgroupStat,
   cpuState,
+  cpuUsageUsec,
   hostLoad,
   procIo,
   readCgroup,
@@ -697,23 +698,54 @@ async function recheck(r: Run): Promise<void> {
   const sampler = new Sampler({ cut: cut.container, refs: [], cutCpus: r.cutCpus, idleCpus: r.ctx.host.cpus.idle });
   const cgStart = readCgroup(cut.container.cgroup);
   sampler.start();
+  // A client's API can trail its engine by a refresh interval (apitorrent and qBittorrent
+  // both publish torrent state on a timer), so a recheck shorter than that may never show
+  // as checking. The time is taken from the client's own CPU instead: the end of its last
+  // burst of work after the request. The API still has to show the torrent done, the CPU
+  // spent has to be enough to have hashed the payload, and the client has to go quiet.
   const one = async (label: 'cold' | 'warm') => {
-    const cg0 = readCgroup(cut.container.cgroup);
+    const cgPath = cut.container.cgroup;
+    const cg0 = readCgroup(cgPath);
     const t0 = mono();
     rec.timings[`${label}At`] = t0 - sampler.t0;
     await api.recheck(t.name);
-    // See it start, then finish.
-    await waitFor(`${label} recheck to start`, 10, async () => {
-      const st = await api.status();
-      return st.some(x => x.state === 'checking' || x.state === 'queued' || x.progress < 1) ? true : undefined;
-    }, 5);
-    await waitFor(`${label} recheck to finish`, 600, async () => {
-      const st = await api.status();
-      checkErrors(cut.name, st);
-      return allDone(st, 1) ? true : undefined;
-    }, 50);
-    rec.timings[label] = mono() - t0;
-    const cg1 = readCgroup(cut.container.cgroup);
+    const TICK_S = 0.01;
+    const ACTIVE = 0.1; // of one core
+    const QUIET_S = 0.5;
+    // SHA-1 and SHA-256 run under ~2 GB/s per core, so hashing the payload takes at least
+    // half of this; less means the recheck hasn't happened.
+    const minCpuUsec = (t.size / 4e9) * 1e6;
+    let prev = { t: t0, usec: cg0.cpuUsec };
+    let lastActive = t0;
+    let apiDoneAt: number | undefined;
+    let sawChecking = false;
+    let nextPoll = t0;
+    for (;;) {
+      await sleep(TICK_S * 1000);
+      const now = mono();
+      const usec = cpuUsageUsec(cgPath);
+      if ((usec - prev.usec) / 1e6 / (now - prev.t) > ACTIVE) lastActive = now;
+      prev = { t: now, usec };
+      if (now >= nextPoll) {
+        nextPoll = now + 0.05;
+        const st = await api.status();
+        checkErrors(cut.name, st);
+        if (allDone(st, 1)) apiDoneAt ??= mono();
+        else {
+          sawChecking = true;
+          apiDoneAt = undefined;
+        }
+      }
+      const worked = sawChecking || usec - cg0.cpuUsec >= minCpuUsec;
+      if (worked && apiDoneAt !== undefined && now - lastActive >= QUIET_S) {
+        rec.timings[`${label}Api`] = apiDoneAt - t0;
+        break;
+      }
+      if (now - t0 > 600) throw new Error(`${label} recheck not done after 600 s (api done: ${apiDoneAt !== undefined}, cpu ${(usec - cg0.cpuUsec) / 1e6} s)`);
+    }
+    rec.timings[label] = lastActive - t0;
+    rec.bytes[`${label}SawChecking`] = sawChecking ? 1 : 0;
+    const cg1 = readCgroup(cgPath);
     rec.bytes[`${label}CpuUsec`] = cg1.cpuUsec - cg0.cpuUsec;
     rec.bytes[`${label}ReadBytes`] = cg1.ioReadBytes - cg0.ioReadBytes;
     return cg1;
