@@ -38,8 +38,8 @@ on 2026-12-07.
    ran the image healthy on amd64 and arm64 (run 47987590188).
 4. [x] Version v0.2.0 (`d90df36`); notes in `release/notes/v0.2.0.md` (`8c6aa34`, Neon
    reviewed), which `release.yml` requires for a tag.
-5. [ ] ← current Local clippy and tests, push master, CI green; then stop: show the user
-   the version and the notes; tag on their yes.
+5. [ ] ← current Local clippy and tests pass; pushed `c3fa3cc`; CI run 48008330618 green
+   (14 jobs, Docker on amd64 and arm64). Waiting on the user's yes to tag `v0.2.0`.
 6. [ ] Watch the release workflow; check every asset and the image.
 7. [ ] Clean-machine smoke tests: `.github/workflows/smoke.yml` (manual, with the tag) on
    fresh GitHub-hosted VMs: `install.sh` as a systemd service on amd64 and arm64 (checks
@@ -64,6 +64,9 @@ on 2026-12-07.
 1. When the image's `latest` moves: built to move when the release is published (as the
    apps update only from published releases). Recommend keeping that.
 2. A new GHCR package may start private: check after the first tag, make it public.
+
+- Local uTP loopback tests flake on this machine at `e2e10c7` too (2 of 8 runs; 0 of 8
+  with the IPv6 change): logged in `ISSUES.md`, not a regression. CI passes.
 
 ## Things not to do
 
