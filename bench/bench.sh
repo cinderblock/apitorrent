@@ -28,10 +28,10 @@ if ! git -C "$repo" diff --quiet HEAD --; then commit="$commit-dirty"; fi
 version() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); print(v[sys.argv[2]])' "$here/images/versions.json" "$1"; }
 
 # The controller and its base, every time (cached builds take seconds), so edits take effect.
-docker build -q -t apitorrent-bench/base --label apitorrent-bench=1 \
+docker build -q -t apitorrent-bench/base --label apitorrent-bench.image=1 \
   --build-arg DEBIAN="$(version debian)" --build-arg DEBIAN_SNAPSHOT="$(version debianSnapshot)" \
   "$here/images/base" >/dev/null
-docker build -q -t apitorrent-bench/controller --label apitorrent-bench=1 \
+docker build -q -t apitorrent-bench/controller --label apitorrent-bench.image=1 \
   --build-arg BUN="$(version bun)" --build-arg DOCKER_CLI="$(version dockerCli)" \
   "$here/images/controller" >/dev/null
 

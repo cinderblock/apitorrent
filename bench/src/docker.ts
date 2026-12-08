@@ -2,7 +2,7 @@
 // makes carries the `apitorrent-bench` label, so `bench clean` can find all of them.
 
 import { readFileSync } from 'node:fs';
-import { LABEL } from './config';
+import { CONTROLLER_NAME, LABEL } from './config';
 import { run } from './util';
 
 export interface ContainerSpec {
@@ -112,10 +112,14 @@ export async function imageId(image: string): Promise<string> {
   return (await run(['docker', 'image', 'inspect', '-f', '{{.Id}}', image])).stdout.trim();
 }
 
-/** All labelled containers, for cleanup. */
+/**
+ * All labelled containers, for cleanup. Images carry a different label key
+ * (`apitorrent-bench.image`), since containers inherit their image's labels; the
+ * controller is excluded by name as well.
+ */
 export async function labelledContainers(): Promise<string[]> {
   const out = await run(['docker', 'ps', '-a', '--filter', `label=${LABEL}`, '--format', '{{.Names}}']);
-  return out.stdout.split('\n').filter(Boolean);
+  return out.stdout.split('\n').filter(n => n && n !== CONTROLLER_NAME);
 }
 
 export async function removeAllLabelled(): Promise<void> {

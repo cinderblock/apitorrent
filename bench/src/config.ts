@@ -50,6 +50,8 @@ export const MGMT_NETWORK = 'apitorrent-bench-mgmt';
 export const MGMT_SUBNET = '10.78.0.0/24';
 export const CONTROLLER_MGMT_IP = '10.78.0.2';
 export const LABEL = 'apitorrent-bench';
+/** bench.sh names the controller container this. */
+export const CONTROLLER_NAME = 'apitorrent-bench-controller';
 
 export function benchDir(): string {
   return resolve(import.meta.dir, '..');
