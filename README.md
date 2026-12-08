@@ -63,7 +63,8 @@ Most of this is built.
   trackers (add, remove, replace a URL), deselected-file policy and location for all of
   them, showing where they differ. Moving files runs in the background, one torrent at a
   time, and keeps what was downloaded. Recheck verifies the files on disk again.
-- **Knows whether peers can reach it.** The status bar says whether the peer port is open,
+- **Knows whether peers can reach it.** The peer port takes IPv4 and IPv6 peers, over TCP
+  and uTP, on one port number. The status bar says whether that port is open,
   judged from connections that come in on their own (over TCP and uTP, and DHT queries
   from nodes it never contacted). For an answer right away, a button has the daemon ask
   Transmission's port test or ifconfig.co to connect back, over IPv4 and IPv6. It shows

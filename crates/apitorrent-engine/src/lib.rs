@@ -27,7 +27,9 @@ mod webseed;
 
 pub use announce::TrackerStatus;
 pub use apitorrent_proxy::{Credentials, Proxy, ProxyKind};
-pub use session::{AddError, ProxySettings, Session, SessionConfig};
+pub use session::{
+    AddError, ProxySettings, Session, SessionConfig, listen_everywhere, peer_port_free,
+};
 pub use storage::{AdoptMode, Adopted};
 pub use torrent::{
     AddTorrent, AdoptRefused, Adoption, EntryKey, EntryParams, EntryStats, FileEvent, Offered,

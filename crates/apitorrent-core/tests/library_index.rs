@@ -20,7 +20,7 @@ fn config(root: &Path) -> CoreConfig {
         data_dir: root.join("data"),
         download_dir: root.join("downloads"),
         session: SessionConfig {
-            listen: "127.0.0.1:0".parse().unwrap(),
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
             ..SessionConfig::default()
         },
     }
@@ -75,7 +75,7 @@ fn torrent(name: &str, version: Version, piece: u64, bytes: &[u8]) -> Vec<u8> {
 /// A fresh engine checks a torrent's files from scratch: they must all verify.
 async fn verifies(bytes: &[u8], save: &Path) {
     let session = Session::start(SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         ..SessionConfig::default()
     })
     .await

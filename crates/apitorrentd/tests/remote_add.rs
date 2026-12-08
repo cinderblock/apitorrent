@@ -124,7 +124,7 @@ async fn a_tracker_link_adds_a_torrent_the_server_fetches() {
         data_dir: root.path().join("data"),
         download_dir: root.path().join("downloads"),
         session: SessionConfig {
-            listen: "127.0.0.1:0".parse().unwrap(),
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
             ..SessionConfig::default()
         },
     })

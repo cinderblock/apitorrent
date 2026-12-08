@@ -175,7 +175,7 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
         data_dir: root.path().join("data"),
         download_dir: downloads.clone(),
         session: SessionConfig {
-            listen: "127.0.0.1:0".parse().unwrap(),
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
             ..SessionConfig::default()
         },
     })
