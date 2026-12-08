@@ -649,7 +649,12 @@ async function seed(r: Run): Promise<void> {
       if (allDone(st, f.torrents.length)) doneAt.set(n.name, mono() - t0);
     }
     if (doneAt.size === leechers.length) break;
-    if (mono() - t0 > timeout) throw new Error(`leechers not complete after ${timeout.toFixed(0)} s (${doneAt.size}/${leechers.length})`);
+    if (mono() - t0 > timeout) {
+      const stuck = await Promise.all(
+        leechers.filter(n => !doneAt.has(n.name)).map(async n => `${n.name} (${n.def.id}): ${JSON.stringify((await apiOf(n).status()).slice(0, 2))}`),
+      );
+      throw new Error(`leechers not complete after ${timeout.toFixed(0)} s (${doneAt.size}/${leechers.length}): ${stuck.join('; ')}`);
+    }
     await sleep(500);
   }
   rec.timings.client = Math.max(...doneAt.values());
