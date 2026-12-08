@@ -148,6 +148,8 @@ export const apitorrent: ClientDef = {
     const setupToken = await waitFor('apitorrent setup token', 60, async () =>
       existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : undefined,
     );
+    // The token is written before the API listens; /info answers without signing in.
+    await waitFor('apitorrent API', 60, async () => (await http(`${base}/info`)) && true, 50);
     const setup = await http(`${base}/auth/setup/password`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

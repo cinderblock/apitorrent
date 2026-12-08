@@ -153,6 +153,8 @@ export interface SuiteOpts {
   seed?: string;
   /** Only cells whose id matches. */
   only?: RegExp;
+  /** Give cells whose earlier attempts all failed a fresh set of attempts (after a fix). */
+  retryFailed?: boolean;
 }
 
 export async function runSuite(host: Host, suite: string, opts: SuiteOpts = {}): Promise<number> {
@@ -208,9 +210,10 @@ export async function runSuite(host: Host, suite: string, opts: SuiteOpts = {}):
     for (const cell of order) {
       if (broken.has(cell.id)) continue;
       const prior = attempts(results, cell, round);
-      if (prior.some(clean) || prior.length >= MAX_ATTEMPTS) continue;
+      const budget = opts.retryFailed && !prior.some(a => a.status === 'ok') ? prior.length + MAX_ATTEMPTS : MAX_ATTEMPTS;
+      if (prior.some(clean) || prior.length >= budget) continue;
       let ok = false;
-      for (let attempt = prior.length + 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      for (let attempt = prior.length + 1; attempt <= budget; attempt++) {
         const rec = await runOnce(ctx, cell, round, attempt);
         ran++;
         const dir = runDir(results, cell);

@@ -5,7 +5,7 @@
 //   list <suite>               the suite's cell ids
 //   build [image...]           build the images (all, or the named ones)
 //   fixtures <suite|all>       write payloads and make torrents
-//   run <suite> [--only RE] [--seed S]
+//   run <suite> [--only RE] [--seed S] [--retry-failed]
 //   analyze <results-dir>      summary.json, points.csv, summary.md
 //   clean                      remove harness containers, the work dir and the RAM copies
 
@@ -73,6 +73,8 @@ async function main(argv: string[]): Promise<number> {
     }
     case 'run': {
       const only = flag(args, '--only');
+      const retryFailed = args.includes('--retry-failed');
+      if (retryFailed) args.splice(args.indexOf('--retry-failed'), 1);
       const seed = flag(args, '--seed');
       const suite = args[0];
       if (!suite) throw new Error('run <suite>');
@@ -80,7 +82,7 @@ async function main(argv: string[]): Promise<number> {
       // The controller itself stays off the client's cores.
       await run(['taskset', '-a', '-p', '-c', cpuList(host.cpus.aux), String(process.pid)]);
       try {
-        return await runSuite(host, suite, { only: only ? new RegExp(only) : undefined, seed });
+        return await runSuite(host, suite, { only: only ? new RegExp(only) : undefined, seed, retryFailed });
       } finally {
         await giveBack(host.results);
       }
