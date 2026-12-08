@@ -48,8 +48,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
 4. [x] Build `bench/` harness (images, router, tracker, runner, collectors, analysis).
    Typechecks and unit tests pass locally; nothing has run under Docker yet.
 5. [ ] ← current Stage sentinel setup commands (done, approved); smoke run there
-   (passes 1–2 done, each found harness problems now fixed; pass 3 with the S5 redesign
-   next, after capture runs of the two Transmission stalls); then the night runs (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
+   (passes 1–3 done; results of pass 3 in `bench/results/2026-12-07-sentinel-smoke-3/`;
+   smoke-4 reruns the libtorrent 1.2 cell and the recheck cell after their fixes); then
+   the night runs, which wait on open questions 1–3 (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
    night4 7.1 h; rough until the smoke run gives real setup times).
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
@@ -302,6 +303,19 @@ this version", never "can't".
   before the first byte (15.8 s for 256 MiB): not the encryption mismatch. Pass 2 was
   stopped at 8:33 PM when another session's takkel/Emscripten build took every core
   (outside load 50–98%).
+- Smoke pass 3 (2026-12-07 10:12 PM–11:15 PM PST, S5 redesign, 72 runs): every cell but
+  qBittorrent (libtorrent 1.2) completed (its failure: a template key assumed one adapter
+  file per client, fixed in 9f8eece). Almost every attempt was tainted by 14–60% outside
+  load; only apitorrent's loaded-1k and download cells came out clean. The S5 redesign
+  works: restart to all seeding with 1,000 torrents, apitorrent 0.31 s, qBittorrent 0.61 s;
+  list p50 1.0 ms and 56.7 ms; graceful stop 0.33 s and 18.3 s. qBittorrent's one-off
+  template build took 1000 s to all seeding (176 CPU-s); apitorrent's 44.4 s (6.4 CPU-s).
+  Seed cell: apitorrent 197–331 s against qBittorrent's 32 s (the uTP stall in
+  `ISSUES.md`). uTP download from Transmission: apitorrent 18.8 s, qBittorrent 20.9–23.7 s.
+- `residentPct` read 104% for apitorrent: it was the cgroup's page cache (binary and state
+  included) over the payload size. Now `fincore` on the payload files (0697f58).
+- The apitorrent image's context still took `ISSUES.md` and `CLAUDE.md`, so a notes commit
+  rebuilt the image under test and blocked a resume; both are excluded now (de1cad4).
 - Seed cell, apitorrent seeding to qBittorrent + Transmission: 203 s. The first leecher
   had all 1 GiB at 21 s; the other got nothing from ~25 s to ~125 s, a short burst, then
   nothing until ~195 s. Same family as the Transmission leecher stall above.
@@ -385,9 +399,10 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
 - No speed claims in launch copy from this thread; no posting results outside the repo.
 - Don't say what another client "can't do"; don't pitch apitorrent as a replacement.
 - Don't change sentinel's CPU governor (shared box); record it instead.
-- Don't sync commits that touch anything outside `bench/` and `plans/` (crates, tests,
-  ISSUES.md) to sentinel in the middle of a suite: they rebuild the apitorrent image and
-  the manifest refuses to resume (by design). Harness-only changes are safe to sync.
+- Don't sync commits that touch anything outside `bench/`, `plans/`, `ISSUES.md` and
+  `CLAUDE.md` (crates, web, plugins, docs) to sentinel in the middle of a suite: they
+  rebuild the apitorrent image and the manifest refuses to resume (by design). Changes to
+  those four paths are safe to sync (see `bench/images/apitorrent/Dockerfile.dockerignore`).
 - Benchmark only the public build (this repo's commit), in our own containers. Never touch
   pokol's running apitorrent or the desktop app, and keep the private build out of the repo
   and reports (publish thread, 2026-12-07).
