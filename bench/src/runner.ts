@@ -14,6 +14,7 @@ import {
   procIo,
   readCgroup,
   readCgroupFinal,
+  residentBytes,
   type Sample,
   Sampler,
 } from './collect';
@@ -784,10 +785,14 @@ async function recheck(r: Run): Promise<void> {
   };
   if (cell.storage === 'ext4') await dropCaches();
   const afterCold = await one('cold');
-  // Warm: how much of the payload the cold check left in the client's page cache. A client
-  // whose reads bypass or drop the page cache reads from disk again; that's its design, so
-  // it is reported (residentPct, warm read bytes), not retried.
-  rec.bytes.residentFileBytes = afterCold.file - afterCold.shmem;
+  // Warm: how much of the payload the cold check left in the page cache. A client whose
+  // reads bypass or drop the page cache reads from disk again; that's its design, so it is
+  // reported (residentPct, warm read bytes), not retried. Counted per payload file, not
+  // from the cgroup's page cache, which also holds the client's binary and state.
+  if (!cut.dataHost) throw new Error('recheck needs the payload on a host path (ext4 storage)');
+  const dataHost = cut.dataHost;
+  rec.bytes.residentPayloadBytes = await residentBytes(Object.keys(t.files).map(p => join(dataHost, p)));
+  rec.bytes.cgroupPageCacheBytes = afterCold.file - afterCold.shmem;
   await one('warm');
   const samples = sampler.stop();
   rec.samples = samples;
