@@ -127,6 +127,28 @@ export async function removeAllLabelled(): Promise<void> {
   if (names.length) await run(['docker', 'rm', '-f', '-v', ...names]);
 }
 
+/**
+ * Settles with `work`, or rejects as soon as the container stops running, so a client
+ * that dies at startup fails now instead of after the caller's readiness timeout.
+ */
+export async function whileRunning<T>(name: string, work: Promise<T>): Promise<T> {
+  let settled = false;
+  const watch = (async (): Promise<never> => {
+    for (;;) {
+      await Bun.sleep(500);
+      if (settled) return new Promise<never>(() => {});
+      const r = await run(['docker', 'inspect', '-f', '{{.State.Status}} {{.State.ExitCode}}', name], { allowFail: true });
+      const [status, code] = r.stdout.trim().split(' ');
+      if (status !== 'running') throw new Error(`container ${name} is ${status || 'gone'} (exit code ${code ?? '?'})`);
+    }
+  })();
+  try {
+    return await Promise.race([work, watch]);
+  } finally {
+    settled = true;
+  }
+}
+
 /** Starts a stopped container again (same writable layer, new PID and network namespace). */
 export async function restartStopped(name: string): Promise<Container> {
   await run(['docker', 'start', name]);

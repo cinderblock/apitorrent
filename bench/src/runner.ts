@@ -26,6 +26,7 @@ import {
   restartStopped,
   startContainer,
   stopContainer,
+  whileRunning,
 } from './docker';
 import { type Fixture, loadFixture, verifyDownload } from './fixtures';
 import { type Cell, cutLink, type Peer, rttMs } from './matrix';
@@ -206,7 +207,7 @@ async function template(ctx: Ctx, id: ClientId, cfg: ClientConfig, mgmtIp: strin
   });
   try {
     DataPlane.markReady(c);
-    const meta = await def.init(mgmtIp, stateDir, cfg);
+    const meta = await whileRunning(name, def.init(mgmtIp, stateDir, cfg));
     await stopContainer(name);
     writeFileSync(metaFile, JSON.stringify({ spec, meta }, null, 2));
     return { stateDir, spec, meta };
@@ -286,7 +287,7 @@ async function createNode(ctx: Ctx, runDir: string, o: NodeOpts): Promise<Node> 
 async function readyNode(n: Node): Promise<number> {
   const t0 = mono();
   DataPlane.markReady(n.container);
-  n.api = await n.def.connect(n.mgmtIp, n.stateDir, n.tpl.meta);
+  n.api = await whileRunning(n.name, n.def.connect(n.mgmtIp, n.stateDir, n.tpl.meta));
   return mono() - t0;
 }
 
