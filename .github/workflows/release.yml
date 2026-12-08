@@ -245,6 +245,20 @@ jobs:
           # The Linux installer, at releases/latest/download/install.sh.
           cp packaging/linux/install.sh files/
           ls -l files
+      # A version's release notes are written by hand in release/notes/<tag>.md and
+      # committed before the tag; the generated changelog link follows them. A tag without
+      # notes stops here. (A manual run of this workflow, not on a tag, needs none.)
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          notes="release/notes/${GITHUB_REF_NAME}.md"
+          if [ -s "$notes" ]; then
+            echo "path=$notes" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::no release notes: write $notes before tagging"
+            exit 1
+          fi
       # Every file gets a signature (the updater bundles have theirs already). Then the
       # manifests are written from the files and signed themselves.
       - name: Sign, and write the update manifests
@@ -272,5 +286,6 @@ jobs:
       - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           draft: true
+          body_path: ${{ steps.notes.outputs.path }}
           generate_release_notes: true
           files: files/*
