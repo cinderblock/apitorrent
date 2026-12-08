@@ -225,6 +225,17 @@ this version", never "can't".
   status on a timer, so rechecks are now timed by the client's CPU (end of its last
   burst, cgroup at 10 ms), with the API-visible time as `coldApiS`/`warmApiS`
   (`a71960b`). Say so in METHODOLOGY.md.
+- **Explained (capture, 2026-12-07 9:57 PM PST):** Transmission's ~10 s start is its
+  own timing. It connects to the qBittorrent seeder at once and sends its handshake and
+  extension handshake (0.5 s apart), then sends nothing for 8.5 s; at +9.5 s it sends
+  interested + requests (549 B) and qBittorrent answers with data within 10 ms. So
+  Transmission declares interest on a periodic pulse (about 10 s); the transfer then runs
+  at link rate. Report it as start-up time (`startS`), separate from throughput; the
+  METHODOLOGY says what it is. Downloads *from* a Transmission seeder start ~7 s late,
+  likely the same pulse on the unchoke side (not captured).
+- **Explained (capture, 2026-12-07 9:30 PM PST):** apitorrent's slow seed cells are an
+  apitorrent uTP bug: uploads to libtorrent stall (`ISSUES.md`). The slow leecher was
+  qBittorrent, not Transmission (done in ~35 s).
 - Anomaly to investigate: Transmission downloading 256 MiB over TCP from qBittorrent on
   P1 takes a steady 15.5–15.8 s. Not a throughput cap: the bt0 curve (smoke,
   2026-12-07 6:57 PM PST) shows no bytes for the first 10.5 s after the add, then the
