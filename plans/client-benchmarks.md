@@ -201,11 +201,39 @@ this version", never "can't".
   Deluge's linked libtorrent; qBittorrent/Deluge upload-slot and queue defaults;
   sentinel's cgroup v2 `io`/`memory` delegation; whether `net.core.rmem_max` is per netns.
 
+### Smoke-run findings (sentinel, 2026-12-07)
+
+- All images build. P1 link: 947 Mbit/s down, 956 up, RTT 20.07 ms (two calibrations agree).
+- The controller on the `--internal` network can't reach registries, so `bench.sh build`
+  uses the default bridge; runs stay on the management network.
+- Containers inherit image labels: images carry `apitorrent-bench.image=1`, or the
+  cleanup removed the controller itself (exit 137).
+- `fwd` is an nft keyword (`syntax error ... chain fwd`): chain is `forward_filter`.
+- apitorrent writes its setup token before its API listens (ECONNREFUSED): init waits
+  for `GET /api/v1/info`.
+- qBittorrent 5.3.1: session cookie `QBT_SID_8080` (not `SID`); `torrents/add` answers
+  JSON `{"success_count":1,...}`, not `Ok.`.
+- apitorrent rechecks 256 MiB cold in 1.10 s (~230 MB/s); too fast for 100 ms polling,
+  so the start poll is 5 ms and the smoke recheck uses 512 MiB. Check the loop disk's
+  cold read speed before reading recheck numbers.
+- Deluge: Debian's pip put the `--prefix` install under `/opt/client/local` (no
+  `/opt/client/bin/deluged`; template waited 120 s for a certificate). Fixed with
+  `DEB_PYTHON_INSTALL_LAYOUT=deb_system`; template init and readiness now fail as soon
+  as the container exits.
+- Transmission 4.1.4 with no default route: `Couldn't obtain source address in any IP
+  protocol, no network connections possible`, 0 peers. Client netns now route default
+  via the router (which has no way out).
+- Any file in the repo outside `bench/` is in the apitorrent image's build context: the
+  driver script lived there once and changed the image ID; `plans/` is now excluded.
+- A killed run left root-owned records (chown ran in `finally`); SIGTERM/SIGINT now
+  hand results back first.
+
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
 Done: steps 1–3 (clone at `~/apitorrent-bench`, bench disk on `/dev/loop10` mounted at
-`/mnt/apitorrent-bench`, direct I/O). Step 4 running as `~/apitorrent-bench/bench-smoke.sh`
-(nohup), log `~/apitorrent-bench/smoke.log`. No heads-up to Eric needed.
+`/mnt/apitorrent-bench`, direct I/O). Step 4 runs as `~/apitorrent-bench-smoke.sh` (outside
+the clone, so it isn't in any build context), log `~/apitorrent-bench-smoke.log`. Sync is
+a git bundle plus `git pull --ff-only` in the clone. No heads-up to Eric needed.
 
 Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker uses
 172.17–172.20), 202 GB free on `/`, ~70 GB RAM available, python3 and git present.
