@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-# rqbit from its git tag (commit checked), with its own Cargo.lock and release profile.
+# rqbit from its git tag (commit checked), with its own Cargo.lock, release profile and
+# default features, as released (its web UI is built with npm).
 ARG RUST
 ARG BASE=apitorrent-bench/base
 
@@ -7,7 +8,7 @@ FROM ${RUST} AS build
 ARG RQBIT_REPO
 ARG RQBIT_COMMIT
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git pkg-config libssl-dev \
+ && apt-get install -y --no-install-recommends git pkg-config libssl-dev nodejs npm \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 RUN git init rqbit && cd rqbit \
