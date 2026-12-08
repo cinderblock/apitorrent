@@ -75,15 +75,14 @@ Repo first public 2026-11-10; first release 2026-11-12.
      pause/resume rules still apply. `settings-page-redesign.md` (search
      and save bar not in docs) and `ui-review.md` (stale line) need a touch first; 21
      plans are still open.
-4a. [ ] Launch readiness (checked 2026-12-07). The user said yes (2026-12-07) to one
-   thread for the IPv6 fix, the Docker image, the release, and the smoke test
-   (`plans/launch-release.md`, branch `t3/launch-release`). It tags only on the user's yes.
-   - [ ] New release: v0.1.3 (2026-11-13) is 164 commits behind master; the posts point
-     at the releases page.
-   - [ ] Clean-machine smoke test of that release: `packaging/linux/install.sh` on a fresh
-     Linux VM, and the Windows installer.
-   - [ ] Docker image (r/selfhosted expects one; copy says "next").
-   - [ ] IPv6 peer listen default (`ISSUES.md`: IPv4 only by default).
+4a. [ ] Launch readiness (checked 2026-12-07; `plans/launch-release.md`):
+   - [x] Release v0.2.0, published 2026-12-08:
+     https://github.com/cinderblock/apitorrent/releases/tag/v0.2.0
+   - [x] Clean-machine smoke tests (`install.sh` on amd64 and arm64, Docker, and the
+     Windows installer) green on the draft and on the published release.
+   - [x] Docker image `ghcr.io/cinderblock/apitorrent` (0.2.0, 0.2, and latest; amd64 and
+     arm64). Launch copy updated to match.
+   - [x] IPv6 peer listen by default.
    - [ ] AI-declaration file (open question 4).
    - [ ] Benchmarks (3a): optional; not a blocker.
 5. [ ] Post, one venue at a time, each on the user's yes; answer comments only on a yes.
