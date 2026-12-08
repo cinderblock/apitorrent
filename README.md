@@ -185,7 +185,9 @@ volumes:
   run --rm ghcr.io/cinderblock/apitorrent --help` lists them. The image sets the data and
   download directories, the API address, the peer port (28742, TCP and UDP) and the DHT
   port (28743, UDP). To use other ports, change the variable and the mapping together:
-  `-e APITORRENT_PEER_LISTEN=0.0.0.0:51000 -p 51000:51000/tcp -p 51000:51000/udp`.
+  `-e APITORRENT_PEER_LISTEN=0.0.0.0:51000,[::]:51000 -p 51000:51000/tcp -p
+  51000:51000/udp`. The peer port listens on IPv4 and IPv6; IPv6 peers reach it where the
+  Docker network has IPv6, or with host networking.
 - **Files** belong to UID/GID 65532. A bind-mounted download folder must be writable by
   it (`sudo chown 65532:65532 /srv/torrents`), or run the container as your own user
   (`--user 1000:1000`, `user: "1000:1000"`) with `/config` owned by that user too.
