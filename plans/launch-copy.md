@@ -11,9 +11,8 @@ the user's confirmation or rewrite.
 
 **apitorrent**: https://github.com/cinderblock/apitorrent (MIT)
 
-I'm building a BitTorrent client for my own headless seedbox: a daemon, a web UI
-(passkeys by default, passwords optional), a desktop app, and one REST API under all of
-them.
+I'm building a BitTorrent client for my own headless seedbox: a daemon, a web UI with
+passkey sign-in, a desktop app, and one REST API under all of them.
 
 **AI disclosure:** it's a month old. Claude wrote most of the code; I directed the
 design, specs, and review (almost every commit is co-authored in git). It's an early
@@ -45,8 +44,7 @@ Up front: it's a month old. Claude wrote most of the code; I directed the design
 and review (almost every commit is co-authored in git). Try it on Linux ISOs, not
 anything you care about.
 
-It runs as a daemon on the server, with a web UI (passkeys by default, passwords
-optional) and a desktop app that connects to it or runs the engine itself. The UI, the
+It runs as a daemon on the server, with a web UI (passkey sign-in) and a desktop app that connects to it or runs the engine itself. The UI, the
 desktop app, the CLI, and plugins all use the same REST API. I've enjoyed Deluge and
 other clients for years, and apitorrent borrows ideas from them along with some of its
 own.
