@@ -140,6 +140,10 @@ export function metrics(r: RunRecord): Metrics {
       // When the API showed it done: includes the client's status refresh interval.
       m.coldApiS = T.coldApi!;
       m.warmApiS = T.warmApi!;
+      // Payload in the client's page cache before the warm check, and how much of it the
+      // warm check read from disk anyway.
+      m.residentPct = (r.bytes.residentFileBytes! / size) * 100;
+      m.warmDiskReadPct = (r.bytes.warmReadBytes! / size) * 100;
       break;
     }
     case 'loaded': {
@@ -218,7 +222,7 @@ export function summarizeCell(recs: RunRecord[]): CellSummary {
 export const HEADLINE: Record<Cell['kind'], string[]> = {
   download: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'wireS', 'durableS', 'cpuSPerGiB', 'memPeakMiB'],
   seed: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'cpuSPerGiB', 'memPeakMiB', 'blockReadAmp'],
-  recheck: ['coldS', 'warmS', 'coldCpuS', 'warmCpuS', 'coldApiS', 'warmApiS'],
+  recheck: ['coldS', 'warmS', 'coldCpuS', 'warmCpuS', 'coldApiS', 'warmApiS', 'residentPct', 'warmDiskReadPct'],
   loaded: ['addToReadyS', 'restartAllReadyS', 'listP50Ms', 'idleCpuPct', 'idleAnonMiB', 'idleWakeupsPerS'],
 };
 

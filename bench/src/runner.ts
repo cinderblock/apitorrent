@@ -752,11 +752,10 @@ async function recheck(r: Run): Promise<void> {
   };
   if (cell.storage === 'ext4') await dropCaches();
   const afterCold = await one('cold');
-  // Warm: confirm the payload is resident (charged to the client's page cache) first.
+  // Warm: how much of the payload the cold check left in the client's page cache. A client
+  // whose reads bypass or drop the page cache reads from disk again; that's its design, so
+  // it is reported (residentPct, warm read bytes), not retried.
   rec.bytes.residentFileBytes = afterCold.file - afterCold.shmem;
-  if (rec.bytes.residentFileBytes < 0.9 * t.size) {
-    rec.tainted.push(`warm recheck: only ${rec.bytes.residentFileBytes} of ${t.size} bytes resident`);
-  }
   await one('warm');
   const samples = sampler.stop();
   rec.samples = samples;
