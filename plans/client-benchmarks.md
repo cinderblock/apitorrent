@@ -222,6 +222,13 @@ this version", never "can't".
   status on a timer, so rechecks are now timed by the client's CPU (end of its last
   burst, cgroup at 10 ms), with the API-visible time as `coldApiS`/`warmApiS`
   (`a71960b`). Say so in METHODOLOGY.md.
+- Anomaly to investigate: Transmission downloading 256 MiB over TCP from qBittorrent on
+  P1 took 15.81, 15.81 and 15.82 s (~136 Mbit/s on a 947 Mbit/s, 20 ms link), even
+  under the Chromium load that made every other client's times vary. A fixed ceiling
+  like that suggests a window limit (136 Mbit/s × 20 ms ≈ 340 KB in flight), not CPU.
+  apitorrent pulling from a Transmission seeder over uTP took 15.9–18.9 s. Check
+  Transmission's socket buffers and request queue before the night runs; if it's a
+  harness setting, fix it; if it's Transmission's default, report it as such.
 - Seed cells (`peers-qbittorrent+transmission`): the Transmission leecher never gets a
   byte, with qBittorrent or apitorrent seeding. It sends uTP SYNs to the seeder, gets
   no reply, never tries TCP, and stops within seconds; the seeder doesn't learn its
