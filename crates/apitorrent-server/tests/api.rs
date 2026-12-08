@@ -446,6 +446,41 @@ async fn serves_the_embedded_ui() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn health_needs_no_sign_in() {
+    let root = tempfile::tempdir().unwrap();
+    let core = core(root.path()).await;
+    let f = AuthFixture::new(root.path(), PasswordMode::Off, &[]);
+    let bundle: &'static _ = Box::leak(Box::new(apitorrent_webui::Bundle::new(EMBEDDED)));
+    let cfg = ServerConfig {
+        web_ui: WebUi::Embedded(bundle),
+        ..server_config(AuthMode::Enabled(f.auth.clone()))
+    };
+    let app = router(core.clone(), &cfg);
+
+    // No credential, from this machine or another, and the UI's fallback doesn't take it.
+    for req in [
+        Req::get("/health"),
+        Req::get("/health").host("127.0.0.1:8742"),
+        Req::get("/health")
+            .host("torrents.example.com")
+            .peer("10.1.2.3"),
+    ] {
+        let resp = send(&app, req).await;
+        assert_eq!(resp.status, StatusCode::OK);
+        assert_eq!(resp.body, b"ok\n");
+        assert_eq!(resp.headers["cache-control"], "no-store");
+        assert_eq!(resp.headers["content-type"], "text/plain; charset=utf-8");
+    }
+    // The Host check still applies.
+    let resp = send(&app, Req::get("/health").host("evil.example.com")).await;
+    assert_eq!(resp.status, StatusCode::MISDIRECTED_REQUEST);
+    // Nothing else opens up beside it.
+    let resp = send(&app, Req::get("/api/v1/torrents")).await;
+    assert_eq!(resp.status, StatusCode::UNAUTHORIZED);
+    core.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bans() {
     let root = tempfile::tempdir().unwrap();
     let core = core(root.path()).await;

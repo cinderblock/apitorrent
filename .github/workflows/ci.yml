@@ -1,6 +1,7 @@
 # Checks every push to master and every pull request: the web UI, the plugin SDK and the
-# first-party plugins, the Rust workspace on Linux, Windows and macOS, the desktop app, and
-# ACME (TLS-ALPN-01, HTTP-01 and DNS-01 through a plugin) against a local Pebble.
+# first-party plugins, the Rust workspace on Linux, Windows and macOS, the desktop app, the
+# container image on amd64 and arm64, and ACME (TLS-ALPN-01, HTTP-01 and DNS-01 through a
+# plugin) against a local Pebble.
 #
 # Actions are pinned by commit, with the release in a comment. Bump them together.
 
@@ -132,6 +133,75 @@ jobs:
           key: desktop
       - run: cargo clippy --locked -p apitorrent-desktop --all-targets -- -D warnings
       - run: cargo test --locked -p apitorrent-desktop -p apitorrent-client
+
+  # The container image (Dockerfile at the root), built natively on each architecture and
+  # run: it must report healthy, answer /health from the host, print the first-admin link,
+  # and do the same over built-in HTTPS. Nothing is pushed. A full build is a few minutes
+  # and runs beside the longer jobs; the layer cache makes a change that doesn't touch the
+  # image's inputs (docs, plans) nearly free.
+  docker:
+    name: Docker image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, platform: linux/amd64, arch: amd64 }
+          - { runner: ubuntu-24.04-arm, platform: linux/arm64, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          tags: apitorrent:ci
+          load: true
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
+      - name: Run it
+        run: |
+          set -euo pipefail
+          docker run --rm apitorrent:ci --version
+          test "$(docker image inspect apitorrent:ci --format '{{.Config.User}}')" = 65532:65532
+
+          # Waits for the container's health check, then asks /health from the host.
+          healthy() { # NAME URL [CURL ARGS...]
+            local name=$1 url=$2 status=
+            shift 2
+            for _ in $(seq 60); do
+              status=$(docker inspect --format '{{.State.Health.Status}}' "$name")
+              [ "$status" = healthy ] && break
+              [ "$(docker inspect --format '{{.State.Running}}' "$name")" = true ] || break
+              sleep 2
+            done
+            if [ "$status" != healthy ]; then
+              echo "::error::$name is $status"
+              docker inspect --format '{{json .State.Health}}' "$name" | jq .
+              docker logs "$name"
+              return 1
+            fi
+            test "$(curl -fsS --max-time 5 "$@" "$url")" = ok
+            echo "$name is healthy, and $url answers"
+          }
+
+          docker run -d --name plain -p 127.0.0.1:8742:8742 apitorrent:ci
+          healthy plain http://localhost:8742/health
+          # Read the log whole: `grep -q` quits early, and with pipefail the cut pipe fails.
+          docker logs plain > "$RUNNER_TEMP/plain.log" 2>&1
+          grep -qF 'http://localhost:8742/setup#token=' "$RUNNER_TEMP/plain.log"
+
+          # Built-in HTTPS, self-signed: the health check pins the served key, and so does
+          # curl here (the key is in the container's data volume).
+          docker run -d --name tls -e APITORRENT_TLS_SELF_SIGNED=true -p 127.0.0.1:8743:8742 apitorrent:ci
+          for _ in $(seq 30); do
+            docker cp tls:/config/tls/self-signed/cert.pem "$RUNNER_TEMP/cert.pem" 2>/dev/null && break
+            sleep 1
+          done
+          healthy tls https://localhost:8743/health --cacert "$RUNNER_TEMP/cert.pem"
+
+          docker stop plain tls
+          docker rm plain tls
 
   acme:
     name: ACME against Pebble

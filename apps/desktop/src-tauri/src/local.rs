@@ -121,7 +121,7 @@ impl LocalNode {
 
         let peer = profile.peer_port;
         let mut session = SessionConfig {
-            listen: SocketAddr::from(([0, 0, 0, 0], peer)),
+            listen: apitorrent_engine::listen_everywhere(peer),
             lsd: Some(apitorrent_engine::lsd::LsdConfig::default()),
             dht: Some(apitorrent_dht::DhtConfig {
                 bind_v4: Some(SocketAddr::from(([0, 0, 0, 0], dht_port(peer)))),

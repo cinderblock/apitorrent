@@ -43,7 +43,7 @@ fn fixture(root: &Path) -> Arc<Torrent> {
 
 fn config(utp: bool) -> SessionConfig {
     SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         utp,
         prefer_utp: utp,
         encryption: apitorrent_mse::Policy::Disabled,

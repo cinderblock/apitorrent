@@ -60,7 +60,11 @@ Repo first public 2026-11-10; first release 2026-11-12.
    (under 150 words), r/rust outline. Waiting on the user's yes to the megathread text.
 3. [ ] Blog: draft scaffolded at
    `C:\Users\camer\git\Personal\arbitraryshit.com\app\posts\apitorrent\index.mdx`
-   (uncommitted, outline in an MDX comment); waiting on the user's prose.
+   (committed locally as `0f8fa0b`, not pushed; outline in an MDX comment); waiting on
+   the user's prose.
+3a. [ ] Benchmarks against other clients (the user, 2026-12-07): own thread, Neon designs
+   the tests and writes the reports; `plans/client-benchmarks.md` on branch
+   `t3/client-benchmarks`. Launch copy makes no speed claims until it reports.
 4. [x] Pre-launch fixes (the user said yes, 2026-12-06), one thread each:
    - [x] Magnet metadata fetch ghost peer: `a37f80c` (one session from fetch to
      torrent; `plans/magnet-tracker-session.md`).
@@ -71,6 +75,17 @@ Repo first public 2026-11-10; first release 2026-11-12.
      pause/resume rules still apply. `settings-page-redesign.md` (search
      and save bar not in docs) and `ui-review.md` (stale line) need a touch first; 21
      plans are still open.
+4a. [ ] Launch readiness (checked 2026-12-07). The user said yes (2026-12-07) to one
+   thread for the IPv6 fix, the Docker image, the release, and the smoke test
+   (`plans/launch-release.md`, branch `t3/launch-release`). It tags only on the user's yes.
+   - [ ] New release: v0.1.3 (2026-11-13) is 164 commits behind master; the posts point
+     at the releases page.
+   - [ ] Clean-machine smoke test of that release: `packaging/linux/install.sh` on a fresh
+     Linux VM, and the Windows installer.
+   - [ ] Docker image (r/selfhosted expects one; copy says "next").
+   - [ ] IPv6 peer listen default (`ISSUES.md`: IPv4 only by default).
+   - [ ] AI-declaration file (open question 4).
+   - [ ] Benchmarks (3a): optional; not a blocker.
 5. [ ] Post, one venue at a time, each on the user's yes; answer comments only on a yes.
 6. [ ] Tracker: once there's public traction, the user applies to their tracker.
 

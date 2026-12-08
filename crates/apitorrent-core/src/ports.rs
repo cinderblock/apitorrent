@@ -10,7 +10,7 @@
 //! [`apply_discovery`] applies the stored discovery settings (DHT, LSD, port forwarding)
 //! the same way, before the session starts.
 
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::Path;
 
 use apitorrent_engine::SessionConfig;
@@ -62,7 +62,7 @@ fn discovery_into(d: apitorrent_types::DiscoverySettings, session: &mut SessionC
     });
 }
 
-/// Fill in `session`'s automatic ports (port 0 on the peer listen address or the DHT's
+/// Fill in `session`'s automatic ports (port 0 on the peer listen addresses or the DHT's
 /// bind addresses): the stored one if it is still free, else a new free one, which is
 /// stored. Run before `Core::start`, with the daemon not running.
 ///
@@ -70,7 +70,7 @@ fn discovery_into(d: apitorrent_types::DiscoverySettings, session: &mut SessionC
 ///
 /// The database can't be opened or written.
 pub fn resolve(data_dir: &Path, session: &mut SessionConfig) -> Result<(), CoreError> {
-    let peer_auto = session.listen.port() == 0;
+    let peer_auto = !session.listen.is_empty() && session.listen.iter().all(|a| a.port() == 0);
     let dht_auto = session
         .dht
         .as_ref()
@@ -86,12 +86,14 @@ pub fn resolve(data_dir: &Path, session: &mut SessionConfig) -> Result<(), CoreE
         .unwrap_or_else(|| settings::defaults(session));
     let before = (s.peer_port, s.dht_port);
     if peer_auto {
-        let ip = session.listen.ip();
+        let ips: Vec<std::net::IpAddr> = session.listen.iter().map(SocketAddr::ip).collect();
+        let utp = session.utp;
+        let free = |port| apitorrent_engine::peer_port_free(&ips, port, utp);
         let stored = s.peer_port;
-        let port = if stored != 0 && peer_port_free(ip, stored, session.utp) {
+        let port = if stored != 0 && free(stored) {
             stored
         } else {
-            let port = pick(|p| peer_port_free(ip, p, session.utp) && p != s.dht_port);
+            let port = pick(|p| free(p) && p != s.dht_port);
             if stored != 0 {
                 tracing::warn!(
                     old = stored,
@@ -101,12 +103,12 @@ pub fn resolve(data_dir: &Path, session: &mut SessionConfig) -> Result<(), CoreE
             }
             port
         };
-        session.listen.set_port(port);
+        session.set_listen_port(port);
         s.peer_port = port;
     }
+    let peer = session.listen_port();
     if dht_auto && let Some(dht) = session.dht.as_mut() {
         let stored = s.dht_port;
-        let peer = session.listen.port();
         let port = if stored != 0 && stored != peer && udp_free(stored) {
             stored
         } else {
@@ -148,17 +150,6 @@ fn pick(free: impl Fn(u16) -> bool) -> u16 {
         .unwrap_or(0)
 }
 
-/// Whether TCP (and UDP, for uTP) can bind `port` on `ip` right now.
-fn peer_port_free(ip: std::net::IpAddr, port: u16, utp: bool) -> bool {
-    let addr = SocketAddr::new(ip, port);
-    let Ok(tcp) = TcpListener::bind(addr) else {
-        return false;
-    };
-    let ok = !utp || UdpSocket::bind(addr).is_ok();
-    drop(tcp);
-    ok
-}
-
 /// Whether UDP can bind `port` on all IPv4 addresses right now.
 fn udp_free(port: u16) -> bool {
     UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).is_ok()
@@ -170,7 +161,7 @@ mod tests {
 
     fn auto_session() -> SessionConfig {
         SessionConfig {
-            listen: SocketAddr::from(([127, 0, 0, 1], 0)),
+            listen: vec![SocketAddr::from(([127, 0, 0, 1], 0))],
             dht: Some(apitorrent_dht::DhtConfig {
                 bind_v4: Some(SocketAddr::from(([0, 0, 0, 0], 0))),
                 bind_v6: None,
@@ -185,7 +176,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut first = auto_session();
         resolve(dir.path(), &mut first).unwrap();
-        let peer = first.listen.port();
+        let peer = first.listen_port();
         let dht = first.dht.as_ref().unwrap().bind_v4.unwrap().port();
         assert!(RANGE.contains(&peer), "{peer}");
         assert!(RANGE.contains(&dht), "{dht}");
@@ -193,7 +184,7 @@ mod tests {
 
         let mut second = auto_session();
         resolve(dir.path(), &mut second).unwrap();
-        assert_eq!(second.listen.port(), peer);
+        assert_eq!(second.listen_port(), peer);
         assert_eq!(second.dht.as_ref().unwrap().bind_v4.unwrap().port(), dht);
     }
 
@@ -202,18 +193,48 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut first = auto_session();
         resolve(dir.path(), &mut first).unwrap();
-        let peer = first.listen.port();
+        let peer = first.listen_port();
         // Something else takes it before the next start.
-        let _held = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], peer))).unwrap();
+        let _held = std::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], peer))).unwrap();
         let mut second = auto_session();
         resolve(dir.path(), &mut second).unwrap();
-        assert_ne!(second.listen.port(), peer);
+        assert_ne!(second.listen_port(), peer);
         let mut third = auto_session();
         resolve(dir.path(), &mut third).unwrap();
         assert_eq!(
-            third.listen.port(),
-            second.listen.port(),
+            third.listen_port(),
+            second.listen_port(),
             "the new one is kept"
+        );
+    }
+
+    /// The port has to be free on every listen address: one held on IPv6 alone is replaced.
+    #[test]
+    fn a_port_taken_on_one_family_is_replaced() {
+        let dual = || SessionConfig {
+            listen: vec![
+                SocketAddr::from(([127, 0, 0, 1], 0)),
+                SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 0)),
+            ],
+            dht: None,
+            ..SessionConfig::default()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = dual();
+        resolve(dir.path(), &mut first).unwrap();
+        let peer = first.listen_port();
+        assert!(first.listen.iter().all(|a| a.port() == peer));
+        let _held =
+            std::net::UdpSocket::bind(SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, peer)))
+                .unwrap();
+        let mut second = dual();
+        resolve(dir.path(), &mut second).unwrap();
+        assert_ne!(second.listen_port(), peer);
+        assert!(
+            second
+                .listen
+                .iter()
+                .all(|a| a.port() == second.listen_port())
         );
     }
 
@@ -221,12 +242,12 @@ mod tests {
     fn explicit_ports_are_left_alone_and_not_stored() {
         let dir = tempfile::tempdir().unwrap();
         let mut s = SessionConfig {
-            listen: SocketAddr::from(([127, 0, 0, 1], 6881)),
+            listen: vec![SocketAddr::from(([127, 0, 0, 1], 6881))],
             dht: None,
             ..SessionConfig::default()
         };
         resolve(dir.path(), &mut s).unwrap();
-        assert_eq!(s.listen.port(), 6881);
+        assert_eq!(s.listen_port(), 6881);
         assert!(!dir.path().join("apitorrent.db").exists());
     }
 }

@@ -1,6 +1,7 @@
 //! `apitorrentd`: the headless apitorrent daemon.
 
 mod bundled;
+mod health;
 mod import;
 mod plugins;
 mod register;
@@ -84,6 +85,9 @@ enum Command {
     /// Print a one-use token, valid ten minutes, that registers the desktop app as a
     /// user's device without a browser. Run it on the server as the daemon's user.
     RegisterDevice(register::RegisterArgs),
+    /// Exit 0 if the running daemon answers `GET /health` on its API address (the same
+    /// settings as the daemon), else 1. For container health checks.
+    Healthcheck,
 }
 
 #[derive(Debug, Parser)]
@@ -107,11 +111,17 @@ struct Args {
     #[arg(long, env = "APITORRENT_API", default_value = DEFAULT_API)]
     api: SocketAddr,
 
-    /// Address for incoming BitTorrent connections. Port 0 (the default) uses the port in
-    /// the settings, which is picked at random from a high range on the first start and
-    /// then kept, so it can't clash with another client's usual 6881.
-    #[arg(long, env = "APITORRENT_PEER_LISTEN", default_value = "0.0.0.0:0")]
-    peer_listen: SocketAddr,
+    /// Addresses for incoming BitTorrent connections (TCP, and UDP for uTP), separated by
+    /// commas; all with the same port. The default takes IPv4 and IPv6 on every interface.
+    /// Port 0 uses the port in the settings, which is picked at random from a high range on
+    /// the first start and then kept, so it can't clash with another client's usual 6881.
+    #[arg(
+        long,
+        env = "APITORRENT_PEER_LISTEN",
+        value_delimiter = ',',
+        default_value = "0.0.0.0:0,[::]:0"
+    )]
+    peer_listen: Vec<SocketAddr>,
 
     /// An IP blocklist to load (P2P, DAT or CIDR lines).
     #[arg(long, env = "APITORRENT_BLOCKLIST")]
@@ -335,6 +345,9 @@ async fn main() -> ExitCode {
     }
     if let Some(Command::RegisterDevice(r)) = &args.command {
         return register::run(r, &data_dir);
+    }
+    if let Some(Command::Healthcheck) = &args.command {
+        return health::run(args.api, &args.tls, &data_dir).await;
     }
     if let Some(Command::Update(u)) = &args.command {
         return update::run_cli(u, data_dir, args.no_update_check).await;

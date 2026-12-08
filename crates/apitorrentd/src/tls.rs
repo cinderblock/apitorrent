@@ -215,7 +215,7 @@ pub fn setup(
         sans.extend(public_hosts.iter().cloned());
         sans.sort();
         sans.dedup();
-        let dir = data_dir.join("tls").join("self-signed");
+        let dir = self_signed_dir(data_dir);
         let loaded = apitorrent_tls::ensure_self_signed(&dir, &sans, SystemTime::now())
             .map_err(|e| format!("self-signed certificate: {e}"))?;
         print_pairing_banner(&loaded.info);
@@ -264,11 +264,7 @@ pub fn setup(
             .resolvers
             .clone_from(&args.acme_dns_resolver);
         config.dns_propagation.timeout = Duration::from_secs(args.acme_dns_timeout.max(10));
-        config.directory_url = match (&args.acme_directory, args.acme_staging) {
-            (Some(url), _) => url.to_string(),
-            (None, true) => acme::LETS_ENCRYPT_STAGING.to_owned(),
-            (None, false) => acme::LETS_ENCRYPT_PRODUCTION.to_owned(),
-        };
+        config.directory_url = acme_directory_url(args);
         if let Some(path) = &args.acme_directory_ca {
             let pem = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
             config.directory_roots = apitorrent_tls::read_pem_certificates(&pem)
@@ -327,6 +323,43 @@ pub fn setup(
         acme: acme_manager,
         dns_provider,
     }))
+}
+
+fn acme_directory_url(args: &TlsArgs) -> String {
+    match (&args.acme_directory, args.acme_staging) {
+        (Some(url), _) => url.to_string(),
+        (None, true) => acme::LETS_ENCRYPT_STAGING.to_owned(),
+        (None, false) => acme::LETS_ENCRYPT_PRODUCTION.to_owned(),
+    }
+}
+
+fn self_signed_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("tls").join("self-signed")
+}
+
+/// The PEM file that holds the certificate the daemon serves (leaf first), for
+/// `apitorrentd healthcheck` to pin. `None` without built-in TLS. Under ACME the file
+/// appears once the first certificate is issued.
+pub fn served_cert_path(args: &TlsArgs, data_dir: &Path) -> Option<PathBuf> {
+    if let Some(cert) = &args.tls_cert {
+        return Some(cert.clone());
+    }
+    if args.tls_self_signed {
+        return Some(self_signed_dir(data_dir).join("cert.pem"));
+    }
+    if args.acme_domain.is_empty() {
+        return None;
+    }
+    // Only the domains and the directory decide the path; the domains normalized as
+    // `AcmeConfig::validate` does.
+    let domains = args
+        .acme_domain
+        .iter()
+        .map(|d| d.trim().trim_end_matches('.').to_ascii_lowercase())
+        .collect();
+    let mut config = AcmeConfig::new(domains, data_dir.join("acme"), ChallengeKind::TlsAlpn01);
+    config.directory_url = acme_directory_url(args);
+    Some(config.cert_path())
 }
 
 fn is_local_name(name: &str) -> bool {

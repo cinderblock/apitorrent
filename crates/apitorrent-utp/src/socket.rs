@@ -249,6 +249,11 @@ fn shut_down() -> io::Error {
 fn bind_udp(addr: SocketAddr) -> io::Result<UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let socket = Socket::new(Domain::for_address(addr), Type::DGRAM, Some(Protocol::UDP))?;
+    // IPv6 only, the same on every OS (Linux defaults to dual-stack), so an IPv4 socket can
+    // share the port. A dual-stack socket would also see IPv4 peers as `::ffff:a.b.c.d`.
+    if addr.is_ipv6() {
+        socket.set_only_v6(true)?;
+    }
     // Bulk transfers need more than the default buffers (64 KiB on Windows). The OS may
     // grant less; that only costs throughput.
     let _ = socket.set_recv_buffer_size(SOCKET_BUFFER);

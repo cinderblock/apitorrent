@@ -19,7 +19,7 @@ fn config(root: &std::path::Path) -> CoreConfig {
         data_dir: root.join("data"),
         download_dir: root.join("downloads"),
         session: SessionConfig {
-            listen: "127.0.0.1:0".parse().unwrap(),
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
             ..SessionConfig::default()
         },
     }
@@ -100,7 +100,7 @@ async fn tracker_with_peer(peer: std::net::SocketAddr) -> String {
 /// A seeding session, uploading at most `rate` bytes per second (0: no limit).
 async fn seeder(rate: u64) -> Session {
     Session::start(SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         upload_rate: rate,
         ..SessionConfig::default()
     })

@@ -10,6 +10,8 @@ repository.workspace = true
 
 [dependencies]
 apitorrent-auth.workspace = true
+# `apitorrentd healthcheck`: its strict TLS trust (a pinned key).
+apitorrent-client.workspace = true
 apitorrent-core.workspace = true
 apitorrent-dht.workspace = true
 apitorrent-mse.workspace = true
@@ -23,6 +25,7 @@ apitorrent-types.workspace = true
 apitorrent-update.workspace = true
 clap.workspace = true
 directories.workspace = true
+reqwest.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -34,7 +37,9 @@ apitorrent-metainfo.workspace = true
 apitorrent-types.workspace = true
 axum.workspace = true
 rcgen.workspace = true
+rustls.workspace = true
 tempfile.workspace = true
+tokio-rustls.workspace = true
 # The DNS-01 test runs Pebble.
 tokio = { workspace = true, features = ["process"] }
 

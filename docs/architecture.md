@@ -173,7 +173,13 @@ from 20000–48999 on the first start, checked free, and stored in the settings
 machine, which most likely holds 6881, is never in the way (`apitorrent_core::ports`). A
 stored port that is taken at start is replaced, with a warning. `--peer-listen`,
 `--dht-port` and a desktop profile's port override them and aren't stored; a change in
-Settings applies on restart.
+Settings applies on restart. The peer port listens on IPv4 and IPv6 alike (`0.0.0.0` and
+`[::]` by default; `--peer-listen` takes a comma-separated list, all on one port): one
+socket per family, the IPv6 one IPv6-only on every OS, for TCP and for uTP, the way the
+DHT has a node per family. A port picked at random must be free on all of them. An
+address that can't be bound for a reason other than the port being taken (a host without
+IPv6) is left out with a warning, and the status bar's reachability shows no line for
+that family.
 
 **Requests and uploads.** A peer may queue up to our `reqq` requests (2000). Queued requests are read from disk only as its send budget allows: piece
 bytes being read or not yet written to its socket stay under about one second of its

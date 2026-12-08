@@ -553,3 +553,196 @@ async fn a_dropped_stream_lingers_for_lost_final_acks() {
         .expect("close took too long")
         .expect("the client's shutdown failed");
 }
+
+/// One connection of [`libtorrent_style_peer_with_parallel_connections`]'s peer.
+struct LtConn {
+    /// The id we send our SYN with; the server sends to us with it.
+    recv_id: u16,
+    /// Our next sequence number.
+    seq_nr: u16,
+    /// The server's last packet received in order; `None` before its SYN ACK.
+    ack_nr: Option<u16>,
+    /// Packets received past a gap: sequence number and payload length.
+    out_of_order: std::collections::BTreeMap<u16, usize>,
+    received: usize,
+    /// Our `have` message's sequence number, once sent.
+    have_seq: Option<u16>,
+    have_acked: bool,
+}
+
+impl LtConn {
+    /// The selective-ACK bitmask the way libtorrent sizes it: just enough bytes for the
+    /// furthest packet held, not a multiple of 4.
+    fn mask(&self) -> Option<Vec<u8>> {
+        let base = self.ack_nr?.wrapping_add(2);
+        let last = usize::from(self.out_of_order.keys().last()?.wrapping_sub(base));
+        let mut mask = vec![0u8; last / 8 + 1];
+        for s in self.out_of_order.keys() {
+            let i = usize::from(s.wrapping_sub(base));
+            mask[i / 8] |= 1 << (i % 8);
+        }
+        Some(mask)
+    }
+
+    /// A packet to the server, carrying a selective ACK whenever packets are held.
+    fn packet(&self, ty: PacketType, seq_nr: u16, payload: &[u8]) -> Vec<u8> {
+        let h = Header {
+            ty,
+            connection_id: self.recv_id.wrapping_add(1),
+            timestamp: 1,
+            timestamp_diff: 0,
+            wnd_size: 1 << 20,
+            seq_nr,
+            ack_nr: self.ack_nr.unwrap_or(0),
+        };
+        let mut out = Vec::new();
+        packet::encode(&h, None, &[], &mut out);
+        if let Some(mask) = self.mask() {
+            out[1] = packet::EXT_SELECTIVE_ACK;
+            out.extend_from_slice(&[0, u8::try_from(mask.len()).unwrap()]);
+            out.extend_from_slice(&mask);
+        }
+        out.extend_from_slice(payload);
+        out
+    }
+}
+
+/// How qBittorrent (libtorrent 2.1.3) downloads from us, from a router capture of a
+/// benchmark seed (2026-12-07): four uTP connections at once from one port, selective
+/// ACKs sized to the packets held (2, 3, 5 or 11 bytes rather than a multiple of 4), and
+/// a 9-byte `have` message sent as DATA with a selective ACK on it. Each connection here
+/// is missing its first data packet, so everything the peer sends carries a mask. The
+/// server must read those packets: they hold the ACKs it needs to resend the gap, and
+/// the peer's data. When it dropped them, every connection stalled with no FIN or reset.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn libtorrent_style_peer_with_parallel_connections() {
+    const CONNS: u16 = 4;
+    // Four full packets each, so the masks stay one byte long.
+    const LEN: usize = 4 * (1400 - packet::HEADER_LEN);
+    // A BitTorrent `have` for piece 0x1ea, as in the capture.
+    const HAVE: [u8; 9] = [0, 0, 0, 5, 4, 0, 0, 1, 0xea];
+
+    let server = UtpSocket::bind_with_config(localhost(), fast())
+        .await
+        .unwrap();
+    let to = server.local_addr();
+    let accepts = {
+        let server = server.clone();
+        tokio::spawn(async move {
+            let mut tasks = Vec::new();
+            for _ in 0..CONNS {
+                let (mut s, _) = server.accept().await.unwrap();
+                tasks.push(tokio::spawn(async move {
+                    s.write_all(&data(LEN, 5)).await.unwrap();
+                    let mut have = [0u8; 9];
+                    s.read_exact(&mut have).await.unwrap();
+                    assert_eq!(have, HAVE);
+                    s
+                }));
+            }
+            let mut streams = Vec::new();
+            for t in tasks {
+                streams.push(t.await.unwrap());
+            }
+            streams
+        })
+    };
+
+    let sock = UdpSocket::bind(localhost()).await.unwrap();
+    let mut conns: Vec<LtConn> = (0..CONNS)
+        .map(|i| LtConn {
+            recv_id: 4727 + i * 1000,
+            seq_nr: 28_000 + i * 3,
+            ack_nr: None,
+            out_of_order: std::collections::BTreeMap::new(),
+            received: 0,
+            have_seq: None,
+            have_acked: false,
+        })
+        .collect();
+    for c in &mut conns {
+        let syn = Header {
+            ty: PacketType::Syn,
+            connection_id: c.recv_id,
+            timestamp: 1,
+            timestamp_diff: 0,
+            wnd_size: 1 << 20,
+            seq_nr: c.seq_nr,
+            ack_nr: 0,
+        };
+        let mut out = Vec::new();
+        packet::encode(&syn, None, &[], &mut out);
+        sock.send_to(&out, to).await.unwrap();
+        c.seq_nr = c.seq_nr.wrapping_add(1);
+    }
+
+    let peer = async {
+        let mut buf = [0u8; 2048];
+        while !conns.iter().all(|c| c.received == LEN && c.have_acked) {
+            let got =
+                tokio::time::timeout(Duration::from_millis(100), sock.recv_from(&mut buf)).await;
+            let Ok(Ok((n, _))) = got else {
+                // libtorrent resends an unacknowledged packet with its current mask.
+                for c in &conns {
+                    if let (Some(seq), false) = (c.have_seq, c.have_acked) {
+                        sock.send_to(&c.packet(PacketType::Data, seq, &HAVE), to)
+                            .await
+                            .unwrap();
+                    }
+                }
+                continue;
+            };
+            let p = Packet::decode(&buf[..n]).unwrap();
+            let h = p.header;
+            let Some(c) = conns.iter_mut().find(|c| c.recv_id == h.connection_id) else {
+                continue;
+            };
+            if c.have_seq.is_some_and(|s| packet::seq::le(s, h.ack_nr)) {
+                c.have_acked = true;
+            }
+            let Some(mut ack_nr) = c.ack_nr else {
+                if h.ty == PacketType::State {
+                    // The SYN ACK carries the server's first sequence number.
+                    c.ack_nr = Some(h.seq_nr.wrapping_sub(1));
+                    sock.send_to(&c.packet(PacketType::State, c.seq_nr, &[]), to)
+                        .await
+                        .unwrap();
+                }
+                continue;
+            };
+            if h.ty != PacketType::Data {
+                continue;
+            }
+            if h.seq_nr == ack_nr.wrapping_add(1) && !c.have_acked {
+                // Keep the gap open until our `have` is through.
+                continue;
+            }
+            if packet::seq::lt(ack_nr, h.seq_nr) {
+                c.out_of_order.insert(h.seq_nr, p.payload.len());
+            }
+            while let Some(len) = c.out_of_order.remove(&ack_nr.wrapping_add(1)) {
+                ack_nr = ack_nr.wrapping_add(1);
+                c.received += len;
+            }
+            c.ack_nr = Some(ack_nr);
+            sock.send_to(&c.packet(PacketType::State, c.seq_nr, &[]), to)
+                .await
+                .unwrap();
+            if c.have_seq.is_none() {
+                c.have_seq = Some(c.seq_nr);
+                sock.send_to(&c.packet(PacketType::Data, c.seq_nr, &HAVE), to)
+                    .await
+                    .unwrap();
+                c.seq_nr = c.seq_nr.wrapping_add(1);
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), peer)
+        .await
+        .expect("the connections stalled");
+    let streams = tokio::time::timeout(Duration::from_secs(5), accepts)
+        .await
+        .expect("the server never read the `have` messages")
+        .unwrap();
+    assert_eq!(streams.len(), usize::from(CONNS));
+}
