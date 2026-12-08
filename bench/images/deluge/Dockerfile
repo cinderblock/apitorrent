@@ -25,10 +25,13 @@ RUN fetch "$LT_URL" "$LT_SHA256" lt.tar.gz \
     -DPython3_EXECUTABLE=/usr/bin/python3 \
  && cmake --build lt/build \
  && cmake --install lt/build
+# Debian's pip puts a --prefix install under <prefix>/local unless the deb_system layout
+# is asked for; the CMD below expects /opt/client/bin.
 RUN fetch "$DELUGE_URL" "$DELUGE_SHA256" deluge.tar.xz \
  && mkdir deluge && tar xf deluge.tar.xz -C deluge --strip-components=1 \
- && pip install --no-deps --no-build-isolation --break-system-packages \
+ && DEB_PYTHON_INSTALL_LAYOUT=deb_system pip install --no-deps --no-build-isolation --break-system-packages \
     --prefix=/opt/client ./deluge \
+ && test -x /opt/client/bin/deluged \
  && rm -rf /opt/client/include /opt/client/share/man \
  && runtime-deps /opt/client \
  # Where pip and CMake put the Python packages, for PYTHONPATH below.
