@@ -17,7 +17,7 @@ import {
   type Sample,
   Sampler,
 } from './collect';
-import { type Host, MGMT_NETWORK } from './config';
+import { benchDir, type Host, MGMT_NETWORK } from './config';
 import {
   type Container,
   containerLogs,
@@ -189,13 +189,18 @@ interface Template {
 
 /**
  * A client's state after its first start (credentials, settings in its own state), made
- * once per client, config, address and image, and copied for each run.
+ * once per client, config, address, image and adapter source, and copied for each run.
+ * The source is in the key because `prepare` and `init` write settings into the state: an
+ * edited setting must not be served from an older template.
  */
+/** The adapter code that writes a client's settings, for template keys. */
+const adapterSource = (id: ClientId) => ['types.ts', `${id}.ts`].map(f => readFileSync(join(benchDir(), 'src', 'clients', f), 'utf8'));
+
 async function template(ctx: Ctx, id: ClientId, cfg: ClientConfig, mgmtIp: string): Promise<Template> {
   const def = client(id);
   const image = ctx.images[def.image];
   if (!image) throw new Error(`image ${def.image} isn't built`);
-  const key = `${id}-${sha256Hex(stableJson({ cfg, mgmtIp, image })).slice(0, 16)}`;
+  const key = `${id}-${sha256Hex(stableJson({ cfg, mgmtIp, image, source: adapterSource(id) })).slice(0, 16)}`;
   const dir = join(ctx.host.work, 'templates', key);
   const stateDir = join(dir, 'state');
   const metaFile = join(dir, 'template.json');
@@ -792,7 +797,7 @@ async function loadedTemplate(r: Run): Promise<string> {
   const { ctx, cell } = r;
   const f = must(r.fixture);
   const def = client(cell.client);
-  const key = `${cell.client}-${f.id}-${sha256Hex(stableJson({ cfg: cell.cfg, image: ctx.images[def.image], results: ctx.host.results })).slice(0, 16)}`;
+  const key = `${cell.client}-${f.id}-${sha256Hex(stableJson({ cfg: cell.cfg, image: ctx.images[def.image], results: ctx.host.results, source: adapterSource(cell.client) })).slice(0, 16)}`;
   const dir = join(ctx.host.work, 'loaded-templates', key);
   const stateDir = join(dir, 'state');
   const done = join(dir, 'complete');
