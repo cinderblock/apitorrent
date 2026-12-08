@@ -31,6 +31,23 @@ function wireTime(r: RunRecord): number {
   return hit ? hit.t - t0 : NaN;
 }
 
+/**
+ * Start-up: seconds from the add until 1% of the run's bytes (`dir`) had moved. Peer
+ * discovery, connection, interest and unchoke all land here, separate from throughput.
+ */
+function firstPercent(r: RunRecord, dir: 'rx' | 'tx'): number {
+  const s = r.samples ?? [];
+  const t0 = r.sampleT0 ?? 0;
+  const done = t0 + (r.timings.client ?? 0);
+  const before = s.filter(x => x.t <= t0);
+  const base = before.length ? before[before.length - 1]![dir] : s[0]?.[dir];
+  const atDone = s.filter(x => x.t <= done + 0.1);
+  if (base === undefined || !atDone.length) return NaN;
+  const total = atDone[atDone.length - 1]![dir] - base;
+  const hit = s.find(x => x.t >= t0 && x[dir] - base >= 0.01 * total);
+  return hit ? hit.t - t0 : NaN;
+}
+
 /** 2 Hz throughput curve (bit/s) from the 10 Hz counters; `dir` rx or tx. */
 export function curve(r: RunRecord, dir: 'rx' | 'tx'): Array<[number, number]> {
   const s = r.samples ?? [];
@@ -83,6 +100,7 @@ export function metrics(r: RunRecord): Metrics {
       const payload = r.bytes.payload!;
       m.clientS = T.client!;
       m.wireS = wireTime(r);
+      m.startS = firstPercent(r, 'rx');
       if (T.durable !== undefined) m.durableS = T.durable;
       m.goodputMbit = (payload * 8) / T.client! / 1e6;
       m.steadyMbit = steadyRate(r, 'rx') / 1e6;
@@ -100,6 +118,7 @@ export function metrics(r: RunRecord): Metrics {
       const payload = r.bytes.payload!;
       m.clientS = T.client!;
       m.firstLeecherS = T.firstLeecher!;
+      m.startS = firstPercent(r, 'tx');
       m.goodputMbit = (payload * 8) / T.client! / 1e6;
       m.steadyMbit = steadyRate(r, 'tx') / 1e6;
       m.cpuSPerGiB = cpuS / (payload / GiB);
@@ -197,8 +216,8 @@ export function summarizeCell(recs: RunRecord[]): CellSummary {
 
 /** The metrics each kind of cell is judged on, in table order. */
 export const HEADLINE: Record<Cell['kind'], string[]> = {
-  download: ['clientS', 'goodputMbit', 'wireS', 'durableS', 'cpuSPerGiB', 'memPeakMiB'],
-  seed: ['clientS', 'goodputMbit', 'cpuSPerGiB', 'memPeakMiB', 'blockReadAmp'],
+  download: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'wireS', 'durableS', 'cpuSPerGiB', 'memPeakMiB'],
+  seed: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'cpuSPerGiB', 'memPeakMiB', 'blockReadAmp'],
   recheck: ['coldS', 'warmS', 'coldCpuS', 'warmCpuS', 'coldApiS', 'warmApiS'],
   loaded: ['addToReadyS', 'restartAllReadyS', 'listP50Ms', 'idleCpuPct', 'idleAnonMiB', 'idleWakeupsPerS'],
 };

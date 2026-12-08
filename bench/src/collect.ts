@@ -41,13 +41,26 @@ export function cpuUsageUsec(cg: string): number {
   return Number(m[1]);
 }
 
+/**
+ * The bench filesystem's block device (MAJ:MIN). io.stat lists every device a cgroup
+ * touched, and a loop device's I/O is charged again to the disk under it, so only this
+ * one is counted.
+ */
+let ioDevice: string | undefined;
+export function setIoDevice(majMin: string): void {
+  if (!/^\d+:\d+$/.test(majMin)) throw new Error(`not a MAJ:MIN device: "${majMin}"`);
+  ioDevice = majMin;
+}
+
 export function readCgroup(cg: string): CgroupStat {
   const cpu = keyed(readText(`${cg}/cpu.stat`));
   const mem = keyed(readText(`${cg}/memory.stat`));
+  if (!ioDevice) throw new Error('the bench disk device is not set (setIoDevice)');
   let rb = 0;
   let wb = 0;
   if (existsSync(`${cg}/io.stat`)) {
     for (const line of readText(`${cg}/io.stat`).split('\n')) {
+      if (!line.startsWith(`${ioDevice} `)) continue;
       for (const field of line.split(/\s+/).slice(1)) {
         const [k, v] = field.split('=');
         if (k === 'rbytes') rb += Number(v);
