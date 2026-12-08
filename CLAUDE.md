@@ -22,11 +22,19 @@ onboarding feature, not a pitch.
 This applies to READMEs, docs, UI copy, release notes, commit messages, and briefs for
 other agents.
 
+## Pushing
+
+Push finished work to `master` without asking, once the checks pass (the user,
+2026-12-08). The repo is public, so CI costs nothing.
+
 ## The local desktop app
 
 The user runs the desktop app on the development machine from
 `target/desktop-app/run/apitorrent-desktop.exe`. After a change lands on master, always
-rebuild it and restart it, without asking (the user, 2026-11-22: "yes. always"):
+rebuild it and restart it, without asking (the user, 2026-11-22: "yes. always").
+
+When the user-level skill `apitorrent-local-builds` is listed, follow it instead of the
+steps below: it holds the user's own build and deploy steps. Otherwise:
 
 1. Build from a clean worktree at that commit, so other threads' uncommitted work stays
    out: `bun run build` in `web/`, then `cargo build --release -p apitorrent-desktop

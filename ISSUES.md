@@ -13,27 +13,6 @@ a recheck and poll the list. Why it matters: UIs, scripts and plugins can't tell
 recheck ran or when it finished, and state changes in general can appear up to a second
 late.
 
-## uTP uploads to a libtorrent peer stall until the peer reconnects
-
-Found 2026-12-07 by the client benchmarks (smoke seed cell on sentinel: apitorrent seeding
-4 × 256 MiB to qBittorrent 5.3.1 / libtorrent 2.1.3 and Transmission 4.1, encryption off,
-P1 link). Transmission gets all 1 GiB in ~35 s; qBittorrent takes 130–270 s. qBittorrent
-opens four uTP connections at once; within 5–15 s each stops carrying data and never
-closes. About 65 s later qBittorrent opens new ones, which stall the same way.
-
-On one stalled connection (router capture, 2026-12-07 9:30 PM PST): apitorrent sent
-seq 49316–49350; qBittorrent's STATE packets (with selective-ack extension) acked
-cumulatively up to 49350. apitorrent then resent seq 49316 at 0.5, 1, 2, 4, 8 and 16 s
-and sent nothing newer. Its own `ack_nr` stayed at 28665 throughout, although
-qBittorrent sent and resent a 13-byte data packet with seq 28666. No FIN or RESET either
-way. qBittorrent seeding the same files to the same two leechers takes ~33 s.
-
-Reproduce on sentinel: `~/apitorrent-bench-debug-cell.sh 'smoke-seed/.*/apitorrent$' <label>`
-(capture and decoded trace from the first run are in
-`~/apitorrent-bench-debug/seed-apitorrent-cap/`). Why it matters: every uTP upload to
-libtorrent peers (qBittorrent, Deluge) can sit idle for a minute at a time; the
-benchmark's seeding and uTP cells will show it.
-
 ## Adding torrents one at a time takes about 38 ms each
 
 Found 2026-12-07 by the client benchmarks (smoke `loaded-1k` cell on sentinel, ext4 on
@@ -47,16 +26,6 @@ CPU-seconds used, so each add spends most of its time waiting rather than comput
 Reproduce: `bench/bench.sh run smoke --only
 'loaded-1k.*apitorrent'` and read `timings.add` in the run record. Why it matters: bulk
 adds (imports, RSS, scripts adding hundreds) take minutes at 10k torrents.
-
-## The peer port listens on IPv4 only by default
-
-Found 2026-11-22. `apitorrentd --peer-listen` defaults to `0.0.0.0:0`
-(`crates/apitorrentd/src/main.rs`), so TCP and uTP take connections over IPv4 only, while
-the DHT binds both families. Reproduce: start the daemon with defaults and list its
-listening sockets (`ss -ltnu` / `netstat -ano`): no IPv6 entry on the peer port. Why it
-matters: IPv6 peers can't connect in, which hurts most where IPv4 sits behind a
-carrier-grade NAT and IPv6 is the only way in; the status bar's reachability shows no IPv6
-TCP or uTP line.
 
 ## qBittorrent plugin: recheck does nothing, no set location
 
@@ -113,6 +82,18 @@ can't verify a path mapping for a torrent saved there and "Show in folder" stays
 unavailable for it. Why it matters: with spaces that keep their downloads elsewhere, the
 thin client can't open their files. A fix makes every space storage root a root (id and
 marker when the space settings change, listed per the request's space).
+
+## uTP links fail now and then in the engine tests on Windows
+
+Seen 2026-12-07 about 9 PM PST (05:00Z) on the development machine, at `e2e10c7` and after
+it alike. Eight runs of `cargo test -p apitorrent-engine --test loopback` at `e2e10c7`:
+two failed, once `default_links_are_encrypted_utp` and once
+`retries_in_plaintext_when_the_peer_refuses_encryption`. In other runs that day,
+`ipv6_peers_connect_over_utp_and_tcp` and `required_encryption_refuses_plaintext_peers`
+failed the same way, and twice in a row `--test wire`'s `a_holepunch_connect_dials_over_utp`
+(no uTP connection within 10 s) and `an_unreachable_peer_is_asked_of_its_introducer`.
+Run alone they pass, and CI passes. Each one waits on an outgoing uTP connection. Why it
+matters: a flaky uTP connect looks like a regression, and may be a real one under load.
 
 ## Engine loopback tests time out under heavy load
 

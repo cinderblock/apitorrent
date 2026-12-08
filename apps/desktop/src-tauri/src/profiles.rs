@@ -147,10 +147,8 @@ impl Profile {
                     m.validate().map_err(ProfileError::Invalid)?;
                 }
             }
+            // A peer port of 0 is automatic: picked on the first start, then kept.
             ProfileKind::Local(l) => {
-                if l.peer_port == 0 {
-                    return Err(ProfileError::Invalid("choose a BitTorrent port".into()));
-                }
                 if let Some(lan) = &l.lan {
                     if lan.listen.ip().is_loopback() {
                         return Err(ProfileError::Invalid(
@@ -559,6 +557,18 @@ mod tests {
             Err(ProfileError::TooNew(99))
         ));
         assert_eq!(std::fs::read(&path).unwrap(), newer);
+    }
+
+    /// An empty port box (0) means automatic, and saves.
+    #[test]
+    fn a_local_profile_may_leave_the_port_automatic() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut store, _) = ProfileStore::open(dir.path().join("profiles.json"));
+        let mut p = local("b");
+        if let ProfileKind::Local(l) = &mut p.kind {
+            l.peer_port = 0;
+        }
+        store.upsert(p).unwrap();
     }
 
     #[test]

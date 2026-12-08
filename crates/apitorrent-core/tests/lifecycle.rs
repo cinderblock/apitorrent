@@ -17,7 +17,7 @@ fn config(root: &std::path::Path) -> CoreConfig {
         data_dir: root.join("data"),
         download_dir: root.join("downloads"),
         session: SessionConfig {
-            listen: "127.0.0.1:0".parse().unwrap(),
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
             ..SessionConfig::default()
         },
     }
@@ -384,7 +384,7 @@ async fn magnet_link_end_to_end() {
     let seed_dir = tempfile::tempdir().unwrap();
     std::fs::write(seed_dir.path().join("linux.iso"), &data).unwrap();
     let seeder = Session::start(SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         ..SessionConfig::default()
     })
     .await
@@ -772,7 +772,7 @@ async fn a_repack_downloads_only_what_changed() {
     wait_for(&core, &s, TorrentState::Seeding).await;
 
     let seeder = Session::start(SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         ..SessionConfig::default()
     })
     .await
@@ -903,7 +903,7 @@ async fn seed_limits_pause_then_remove() {
     // A leecher downloads the whole torrent from the core: ratio 1 (by size, since the
     // core downloaded nothing).
     let leecher = Session::start(SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         ..SessionConfig::default()
     })
     .await

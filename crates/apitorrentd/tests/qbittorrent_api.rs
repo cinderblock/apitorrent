@@ -175,7 +175,7 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
         data_dir: root.path().join("data"),
         download_dir: downloads.clone(),
         session: SessionConfig {
-            listen: "127.0.0.1:0".parse().unwrap(),
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
             ..SessionConfig::default()
         },
     })
@@ -229,14 +229,15 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
     let host = PluginHost::start(hc, CorePluginApi::new(core.clone())).unwrap();
     let r = host.install(bundle).await.unwrap();
     assert!(r.needs_approval, "a plugin waits for approval");
-    let wanted = r.plugin.pending.unwrap().new_capabilities;
+    let pending = r.plugin.pending.unwrap();
+    let wanted = pending.new_capabilities;
     assert!(
         wanted
             .iter()
             .any(|c| c.contains("haven't signed in to apitorrent")),
         "{wanted:?}"
     );
-    host.approve("qbittorrent-api".into(), "1.1.0".into())
+    host.approve("qbittorrent-api".into(), pending.manifest.version)
         .await
         .unwrap();
     host.set_enabled("qbittorrent-api".into(), true)

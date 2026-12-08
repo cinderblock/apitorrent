@@ -81,8 +81,9 @@ pub(crate) struct Link {
 /// encrypt.
 #[derive(Debug)]
 pub(crate) struct Dialer {
-    /// The uTP socket on the peer port, when uTP is on.
-    pub(crate) utp: Option<UtpSocket>,
+    /// The uTP sockets on the peer port, one per address family it listens on; none when
+    /// uTP is off.
+    pub(crate) utp: Vec<UtpSocket>,
     /// Try uTP before TCP. Either way the other is the fallback.
     pub(crate) prefer_utp: bool,
     /// Changeable while running; connections already open keep what they settled on.
@@ -94,6 +95,11 @@ pub(crate) struct Dialer {
 }
 
 impl Dialer {
+    /// The uTP socket that can reach `addr`: the one of its address family.
+    pub(crate) fn utp_for(&self, addr: SocketAddr) -> Option<&UtpSocket> {
+        self.utp.iter().find(|s| reaches(s.local_addr(), addr))
+    }
+
     pub(crate) fn encryption(&self) -> Policy {
         *self
             .encryption
@@ -126,11 +132,7 @@ impl Dialer {
     /// doesn't speak uTP gets TCP first, so it doesn't cost a uTP connect timeout.
     fn order(&self, addr: SocketAddr, hint: UtpHint) -> &'static [bool] {
         // uTP can't go through a proxy.
-        let utp = self.proxy().is_none()
-            && self
-                .utp
-                .as_ref()
-                .is_some_and(|s| reaches(s.local_addr(), addr));
+        let utp = self.proxy().is_none() && self.utp_for(addr).is_some();
         if hint == UtpHint::Only {
             return if utp { &[true] } else { &[] };
         }
@@ -157,7 +159,7 @@ impl Dialer {
         }
         if utp {
             // The socket gives up on its own, after `SessionConfig::utp_connect_timeout`.
-            let socket = self.utp.as_ref().ok_or("uTP is off")?;
+            let socket = self.utp_for(addr).ok_or("uTP is off")?;
             self.reach.dialed_utp(addr.ip(), std::time::Instant::now());
             let stream = socket
                 .connect(addr)
@@ -525,7 +527,7 @@ pub(crate) fn our_handshake(
 
 #[cfg(test)]
 mod tests {
-    use super::{Dialer, UtpHint, reaches};
+    use super::{Dialer, UtpHint, UtpSocket, reaches};
 
     /// PEX saying a peer has no uTP puts TCP first; it never stops uTP being tried, and
     /// never overrides a preference for TCP.
@@ -535,7 +537,7 @@ mod tests {
             .await
             .unwrap();
         let mut d = Dialer {
-            utp: Some(socket),
+            utp: vec![socket],
             prefer_utp: true,
             encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled),
             reach: std::sync::Arc::new(crate::reachability::Reachability::new(
@@ -568,6 +570,32 @@ mod tests {
         })));
         d.prefer_utp = true;
         assert_eq!(d.order(peer, UtpHint::Yes), [false]);
+    }
+
+    /// With a uTP socket per family, each peer is dialed on the socket of its own family.
+    #[tokio::test]
+    async fn utp_socket_per_family() {
+        let v4 = apitorrent_utp::UtpSocket::bind("127.0.0.1:0".parse().unwrap())
+            .await
+            .unwrap();
+        let v6 = apitorrent_utp::UtpSocket::bind("[::1]:0".parse().unwrap())
+            .await
+            .unwrap();
+        let (a4, a6) = (v4.local_addr(), v6.local_addr());
+        let d = Dialer {
+            utp: vec![v4, v6],
+            prefer_utp: true,
+            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled),
+            reach: std::sync::Arc::new(crate::reachability::Reachability::new(
+                std::time::Instant::now(),
+            )),
+            proxy: std::sync::Mutex::new(None),
+        };
+        let peer4 = "127.0.0.1:7000".parse().unwrap();
+        let peer6 = "[::1]:7000".parse().unwrap();
+        assert_eq!(d.utp_for(peer4).map(UtpSocket::local_addr), Some(a4));
+        assert_eq!(d.utp_for(peer6).map(UtpSocket::local_addr), Some(a6));
+        assert_eq!(d.order(peer6, UtpHint::Unknown), [true, false]);
     }
 
     #[test]

@@ -22,8 +22,11 @@ use crate::torrent::{ActorMsg, AddTorrent, TorrentActor, TorrentHandle};
 
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
-    /// Where to accept peer connections. Port 0 picks a free port.
-    pub listen: SocketAddr,
+    /// Where to accept peer connections, TCP and (for uTP) UDP: one socket per address, all
+    /// on the same port. Port 0 picks a port free on all of them. An address that can't be
+    /// bound for a reason other than the port being taken (no IPv6 on this host, say) is
+    /// left out with a warning, as long as another one binds.
+    pub listen: Vec<SocketAddr>,
     pub max_peers_per_torrent: usize,
     /// The fewest block requests kept outstanding to a peer. Faster peers get more: three
     /// seconds of their rate, up to 500 or what the peer takes (its `reqq`).
@@ -76,7 +79,7 @@ pub struct SessionConfig {
 impl Default for SessionConfig {
     fn default() -> Self {
         Self {
-            listen: SocketAddr::from(([0, 0, 0, 0], 6881)),
+            listen: listen_everywhere(6881),
             max_peers_per_torrent: 60,
             request_queue: 64,
             upload_slots: 8,
@@ -96,6 +99,29 @@ impl Default for SessionConfig {
             utp_connect_timeout: std::time::Duration::from_secs(5),
             encryption: apitorrent_mse::Policy::default(),
             port_mapping: None,
+        }
+    }
+}
+
+/// Every IPv4 and every IPv6 address, on `port`: the usual peer listen addresses.
+pub fn listen_everywhere(port: u16) -> Vec<SocketAddr> {
+    vec![
+        SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, port)),
+        SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, port)),
+    ]
+}
+
+impl SessionConfig {
+    /// The peer port the listen addresses name (0: pick one). Checked to be the same on
+    /// every address when the session starts.
+    pub fn listen_port(&self) -> u16 {
+        self.listen.first().map_or(0, SocketAddr::port)
+    }
+
+    /// Set the peer port on every listen address.
+    pub fn set_listen_port(&mut self, port: u16) {
+        for a in &mut self.listen {
+            a.set_port(port);
         }
     }
 }
@@ -314,11 +340,11 @@ impl Shared {
 #[derive(Debug, Clone)]
 pub struct Session {
     shared: Arc<Shared>,
-    listen_addr: SocketAddr,
+    /// The TCP listeners' addresses, in the order configured.
+    listen_addrs: Vec<SocketAddr>,
     lsd_addr: Option<SocketAddr>,
-    utp_addr: Option<SocketAddr>,
-    /// Which families the TCP listener takes connections on: IPv4, IPv6.
-    tcp_families: [bool; 2],
+    /// The uTP sockets' addresses.
+    utp_addrs: Vec<SocketAddr>,
     port_mapper: Arc<Mutex<Option<apitorrent_portmap::PortMapper>>>,
     /// When each port check service was last asked.
     port_checks: Arc<crate::port_check::Cooldown>,
@@ -327,9 +353,17 @@ pub struct Session {
 impl Session {
     /// Bind the listen socket and start accepting peers.
     pub async fn start(config: SessionConfig) -> io::Result<Self> {
-        let (listener, utp) = bind_peer_port(&config).await?;
-        let listen_addr = listener.local_addr()?;
-        let tcp_families = listen_families(&listener)?;
+        let (listeners, utp) = bind_peer_port(&config).await?;
+        let listen_addrs = listeners
+            .iter()
+            .map(TcpListener::local_addr)
+            .collect::<io::Result<Vec<_>>>()?;
+        let utp_addrs: Vec<SocketAddr> = utp
+            .iter()
+            .map(apitorrent_utp::UtpSocket::local_addr)
+            .collect();
+        let listen_port = listen_addrs[0].port();
+        tracing::info!(tcp = ?listen_addrs, utp = ?utp_addrs, "listening for peers");
         let version = version_digits();
         let peer_id = PeerId::azureus(*b"AT", version, rand::random());
         let tracker = TrackerClient::new().map_err(io::Error::other)?;
@@ -377,7 +411,7 @@ impl Session {
             peer_id,
             tracker,
             announce_key: rand::random(),
-            listen_port: listen_addr.port(),
+            listen_port,
             next_key: AtomicU64::new(1),
             torrents: Mutex::new(HashMap::new()),
             skeys: Mutex::new(apitorrent_mse::SkeyTable::new()),
@@ -385,9 +419,10 @@ impl Session {
             files: tokio::sync::broadcast::channel(PIECE_EVENTS).0,
             reach,
         });
-        tokio::spawn(accept_loop(listener, shared.clone()));
-        let utp_addr = utp.as_ref().map(apitorrent_utp::UtpSocket::local_addr);
-        if let Some(socket) = utp {
+        for listener in listeners {
+            tokio::spawn(accept_loop(listener, shared.clone()));
+        }
+        for socket in utp {
             tokio::spawn(utp_accept_loop(socket, shared.clone()));
         }
         if shared.dht.is_some() {
@@ -401,12 +436,12 @@ impl Session {
             use apitorrent_portmap::{PortMapper, Protocol, Request};
             let mut requests = vec![Request {
                 protocol: Protocol::Tcp,
-                port: listen_addr.port(),
+                port: listen_port,
             }];
-            if let Some(a) = utp_addr {
+            if !utp_addrs.is_empty() {
                 requests.push(Request {
                     protocol: Protocol::Udp,
-                    port: a.port(),
+                    port: listen_port,
                 });
             }
             if let Some(port) = shared.dht_port() {
@@ -419,17 +454,27 @@ impl Session {
         });
         Ok(Self {
             shared,
-            listen_addr,
+            listen_addrs,
             lsd_addr,
-            utp_addr,
-            tcp_families,
+            utp_addrs,
             port_mapper: Arc::new(Mutex::new(port_mapper)),
             port_checks: Arc::default(),
         })
     }
 
+    /// The first peer listen address (IPv4 with the default addresses).
     pub fn listen_addr(&self) -> SocketAddr {
-        self.listen_addr
+        self.listen_addrs[0]
+    }
+
+    /// Every address the peer port takes TCP connections on.
+    pub fn listen_addrs(&self) -> &[SocketAddr] {
+        &self.listen_addrs
+    }
+
+    /// Which families the TCP listeners take connections on: IPv4, IPv6.
+    fn tcp_families(&self) -> [bool; 2] {
+        families(&self.listen_addrs)
     }
 
     /// Every piece any torrent verifies from now on: downloaded, offered, or found in an
@@ -447,9 +492,9 @@ impl Session {
         self.shared.files.subscribe()
     }
 
-    /// The uTP socket's address, when uTP is on.
-    pub fn utp_addr(&self) -> Option<SocketAddr> {
-        self.utp_addr
+    /// The uTP sockets' addresses, one per family; empty when uTP is off.
+    pub fn utp_addrs(&self) -> &[SocketAddr] {
+        &self.utp_addrs
     }
 
     /// The router's port forwards, when port mapping is on.
@@ -465,14 +510,10 @@ impl Session {
     /// what our public address is (see [`crate::reachability`]).
     pub fn reachability(&self) -> ReachabilityReport {
         let dht = self.shared.dht.as_ref();
-        let utp = self.utp_addr.map(|a| a.ip().to_canonical());
         let inputs = crate::reachability::Inputs {
-            peer_port: self.listen_addr.port(),
-            tcp_families: self.tcp_families,
-            utp_families: [
-                utp.is_some_and(|ip| ip.is_ipv4()),
-                utp.is_some_and(|ip| ip.is_ipv6()),
-            ],
+            peer_port: self.shared.listen_port(),
+            tcp_families: self.tcp_families(),
+            utp_families: families(&self.utp_addrs),
             dht_ports: [
                 dht.and_then(apitorrent_dht::Dht::local_addr_v4)
                     .map(|a| a.port()),
@@ -497,7 +538,8 @@ impl Session {
         if self.shared.forced() {
             return Err(PortCheckError::ForceProxy);
         }
-        if !self.tcp_families.contains(&true) {
+        let tcp_families = self.tcp_families();
+        if !tcp_families.contains(&true) {
             return Err(PortCheckError::NotListening);
         }
         self.port_checks
@@ -506,10 +548,10 @@ impl Session {
                 checker,
                 secs: wait.as_secs().max(1),
             })?;
-        let port = self.listen_addr.port();
+        let port = self.shared.listen_port();
         let name = &self.shared.config.client_name;
         let ask = |family: usize| async move {
-            if !self.tcp_families[family] {
+            if !tcp_families[family] {
                 return None;
             }
             let answer = crate::port_check::check(checker, port, family, name).await;
@@ -876,52 +918,164 @@ async fn accept_loop(listener: TcpListener, shared: Arc<Shared>) {
     }
 }
 
-/// Which families a listener takes connections on: IPv4, IPv6. An IPv6 wildcard takes
-/// IPv4 too unless the socket is IPv6-only (the default on Windows, and on Linux with
-/// `net.ipv6.bindv6only`).
-fn listen_families(listener: &TcpListener) -> io::Result<[bool; 2]> {
-    let addr = listener.local_addr()?;
-    Ok(match addr.ip() {
-        std::net::IpAddr::V6(ip) if ip.to_ipv4_mapped().is_some() => [true, false],
-        std::net::IpAddr::V6(ip) if ip.is_unspecified() => {
-            [!socket2::SockRef::from(listener).only_v6()?, true]
-        }
-        std::net::IpAddr::V6(_) => [false, true],
-        std::net::IpAddr::V4(_) => [true, false],
-    })
+/// Which families sockets bound to `addrs` take connections on: IPv4, IPv6. Every IPv6
+/// socket on the peer port is IPv6-only (see [`bind_tcp`]).
+fn families(addrs: &[SocketAddr]) -> [bool; 2] {
+    [
+        addrs.iter().any(SocketAddr::is_ipv4),
+        addrs.iter().any(SocketAddr::is_ipv6),
+    ]
 }
 
-/// Bind the peer port: TCP, and the same port on UDP for uTP when it is on. When the
-/// configured port is 0, keep trying free TCP ports until one is also free on UDP, so the
-/// two always match (peers reach uTP on the port they learn for TCP). A fixed port whose
-/// UDP side is taken runs without uTP.
-async fn bind_peer_port(
-    config: &SessionConfig,
-) -> io::Result<(TcpListener, Option<apitorrent_utp::UtpSocket>)> {
-    const ATTEMPTS: usize = 20;
-    let utp_config = apitorrent_utp::Config {
-        connect_timeout: config.utp_connect_timeout,
-        ..apitorrent_utp::Config::default()
+/// A TCP listener on `addr`. An IPv6 one is IPv6-only, the same on every OS (Linux defaults
+/// to dual-stack), so an IPv4 listener can share its port, and IPv4 peers never show up as
+/// `::ffff:a.b.c.d`.
+fn bind_tcp(addr: SocketAddr) -> io::Result<TcpListener> {
+    let socket = peer_socket(addr, socket2::Type::STREAM)?;
+    socket.set_nonblocking(true)?;
+    socket.listen(1024)?;
+    TcpListener::from_std(socket.into())
+}
+
+/// A socket bound to `addr` the way the peer port binds it: an IPv6 one IPv6-only.
+fn peer_socket(addr: SocketAddr, kind: socket2::Type) -> io::Result<socket2::Socket> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let protocol = if kind == Type::STREAM {
+        Protocol::TCP
+    } else {
+        Protocol::UDP
     };
-    let mut attempt = 0;
-    loop {
-        attempt += 1;
-        let listener = TcpListener::bind(config.listen).await?;
-        if !config.utp {
-            return Ok((listener, None));
-        }
-        let addr = listener.local_addr()?;
-        match apitorrent_utp::UtpSocket::bind_with_config(addr, utp_config).await {
-            Ok(socket) => return Ok((listener, Some(socket))),
-            Err(e) if config.listen.port() == 0 && attempt < ATTEMPTS => {
-                tracing::debug!(%addr, error = %e, "UDP side taken, trying another port");
-            }
-            Err(e) => {
-                tracing::warn!(%addr, error = %e, "uTP is off: could not bind");
-                return Ok((listener, None));
+    let socket = Socket::new(Domain::for_address(addr), kind, Some(protocol))?;
+    if addr.is_ipv6() {
+        socket.set_only_v6(true)?;
+    }
+    // As tokio's `TcpListener::bind` does: a restart can take the port back while old
+    // connections sit in TIME_WAIT. (On Windows the option means something else.)
+    #[cfg(not(windows))]
+    if kind == Type::STREAM {
+        socket.set_reuse_address(true)?;
+    }
+    socket.bind(&addr.into())?;
+    Ok(socket)
+}
+
+/// Whether the peer port can bind `port` on every one of `ips` right now: TCP, and UDP as
+/// well when `utp` is set, the way [`Session::start`] binds it. An address this host can't
+/// listen on at all (no IPv6, say) doesn't count against the port.
+pub fn peer_port_free(ips: &[std::net::IpAddr], port: u16, utp: bool) -> bool {
+    let mut held = Vec::new();
+    for &ip in ips {
+        let addr = SocketAddr::new(ip, port);
+        let kinds: &[socket2::Type] = if utp {
+            &[socket2::Type::STREAM, socket2::Type::DGRAM]
+        } else {
+            &[socket2::Type::STREAM]
+        };
+        for &kind in kinds {
+            match peer_socket(addr, kind) {
+                Ok(s) => held.push(s),
+                Err(e) if e.kind() == io::ErrorKind::AddrInUse => return false,
+                // Windows refuses ports in its excluded ranges (Hyper-V reserves some) as
+                // access denied.
+                Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return false,
+                Err(_) => {}
             }
         }
     }
+    !held.is_empty()
+}
+
+/// The peer port's sockets: TCP listeners, and uTP sockets on the same addresses.
+type PeerSockets = (Vec<TcpListener>, Vec<apitorrent_utp::UtpSocket>);
+
+/// Why binding the peer port failed.
+enum BindError {
+    /// The port is taken on one of the addresses: worth another try with another port.
+    Taken(SocketAddr, io::Error),
+    Failed(io::Error),
+}
+
+/// Bind the peer port on every listen address: TCP, and the same port on UDP for uTP when
+/// it is on. When the configured port is 0, keep trying ports until one is free on all of
+/// them, TCP and UDP, so they all match (peers reach uTP on the port they learn for TCP).
+/// A fixed port whose UDP side is taken runs without uTP there.
+async fn bind_peer_port(config: &SessionConfig) -> io::Result<PeerSockets> {
+    const ATTEMPTS: usize = 20;
+    let port = config.listen_port();
+    if config.listen.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "no address to listen for peers on",
+        ));
+    }
+    if config.listen.iter().any(|a| a.port() != port) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "the peer listen addresses must all have the same port: {:?}",
+                config.listen
+            ),
+        ));
+    }
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let retry = port == 0 && attempt < ATTEMPTS;
+        match try_bind_peer_port(config, retry).await {
+            Ok(sockets) => return Ok(sockets),
+            Err(BindError::Taken(addr, e)) if retry => {
+                tracing::debug!(%addr, error = %e, "port taken, trying another");
+            }
+            Err(BindError::Taken(_, e) | BindError::Failed(e)) => return Err(e),
+        }
+    }
+}
+
+/// One try of [`bind_peer_port`]. `retry`: a port taken on UDP is an error worth another
+/// try, rather than running without uTP there.
+async fn try_bind_peer_port(config: &SessionConfig, retry: bool) -> Result<PeerSockets, BindError> {
+    let mut port = config.listen_port();
+    let mut tcp = Vec::new();
+    let mut failed = None;
+    for &addr in &config.listen {
+        let addr = SocketAddr::new(addr.ip(), port);
+        match bind_tcp(addr) {
+            Ok(listener) => {
+                if port == 0 {
+                    port = listener.local_addr().map_err(BindError::Failed)?.port();
+                }
+                tcp.push(listener);
+            }
+            Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
+                return Err(BindError::Taken(addr, e));
+            }
+            Err(e) => {
+                tracing::warn!(%addr, error = %e, "not listening for peers on this address");
+                failed = Some(e);
+            }
+        }
+    }
+    if tcp.is_empty() {
+        return Err(BindError::Failed(failed.unwrap_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "no peer listen address")
+        })));
+    }
+    let mut utp = Vec::new();
+    if config.utp {
+        let utp_config = apitorrent_utp::Config {
+            connect_timeout: config.utp_connect_timeout,
+            ..apitorrent_utp::Config::default()
+        };
+        for listener in &tcp {
+            let addr = listener.local_addr().map_err(BindError::Failed)?;
+            match apitorrent_utp::UtpSocket::bind_with_config(addr, utp_config).await {
+                Ok(socket) => utp.push(socket),
+                Err(e) if retry => return Err(BindError::Taken(addr, e)),
+                Err(e) => tracing::warn!(%addr, error = %e, "uTP is off here: could not bind"),
+            }
+        }
+    }
+    Ok((tcp, utp))
 }
 
 async fn utp_accept_loop(socket: apitorrent_utp::UtpSocket, shared: Arc<Shared>) {

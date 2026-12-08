@@ -79,7 +79,7 @@ fn percent_decode(s: &str) -> Vec<u8> {
 
 fn config() -> SessionConfig {
     SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         ..SessionConfig::default()
     }
 }

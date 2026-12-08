@@ -3086,7 +3086,9 @@ impl TorrentActor {
     /// connected, ask it to introduce us, once (libtorrent does this after a failed
     /// connect too). Both ends then dial each other over uTP at once.
     fn ask_introducer(&mut self, addr: SocketAddr) {
-        if !self.holepunching() || self.shared.dialer.utp.is_none() || self.punched.contains(&addr)
+        if !self.holepunching()
+            || self.shared.dialer.utp_for(addr).is_none()
+            || self.punched.contains(&addr)
         {
             return;
         }
@@ -3145,7 +3147,7 @@ impl TorrentActor {
             }
             HolepunchMessage::Connect(addr) => {
                 let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
-                if self.shared.dialer.utp.is_none()
+                if self.shared.dialer.utp_for(addr).is_none()
                     || self.peers.values().any(|p| p.addr == addr)
                     || self.shared.filter.is_blocked(addr.ip())
                 {

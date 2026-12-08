@@ -62,9 +62,15 @@ the user wanting to try apitorrent on their seedbox next to Deluge
 4. [ ] **apt/dnf repository on GitHub Pages:** workflow on `release: published` (and by
    hand) rebuilds it from the last 3 releases' packages, signs with a repo GPG key kept in
    Actions secrets; a script makes the key (like `scripts/update-signing-key.ts`).
-5. [ ] **Docker image** `ghcr.io/cinderblock/apitorrent`: multi-arch, from the release
-   binaries, `ca-certificates`, `/data` volume; docs recommend `--network host` (peer
-   ports, and the API stays on loopback).
+5. [ ] **Docker image** `ghcr.io/cinderblock/apitorrent` (branch `t3/docker-image-ghcr-daemon`,
+   awaiting review): multi-stage `Dockerfile` (Bun → Rust → distroless `cc-debian13`,
+   UID 65532), `/config` and `/downloads` volumes, fixed peer (28742 TCP/UDP) and DHT
+   (28743 UDP) ports, API on `0.0.0.0:8742` with `--allow-insecure-lan` published to the
+   host's loopback; `GET /health` and `apitorrentd healthcheck`. `release.yml` pushes the
+   exact version at tag time (amd64 + arm64 natively, by digest, one manifest list,
+   attested); `image-tags.yml` moves `0.2`/`latest` when the release is published. CI
+   builds and runs it on both architectures. Host networking is documented as an option
+   (with `APITORRENT_API=127.0.0.1:8742`), not the default.
 6. [ ] **Docs:** README install section per channel (the script's is written); the
    `docs/architecture.md` "Services" bullet is fixed.
 

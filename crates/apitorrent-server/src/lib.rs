@@ -13,6 +13,7 @@
 //!
 //! Then authentication (see `authn`): every `/api/v1` route except `info` and the sign-in
 //! endpoints needs a session cookie or an API token, and so does the sync WebSocket.
+//! `GET /health` answers without one, and says only that the server is up.
 //!
 //! [`serve`] listens on a non-loopback address only with authentication enabled, and only
 //! behind a trusted reverse proxy or with `allow_insecure_lan`. [`serve_tls`] serves HTTPS
@@ -361,7 +362,9 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
             state.clone(),
             authn::layer,
         ));
-    let mut app = Router::new().nest("/api/v1", api);
+    let mut app = Router::new()
+        .route("/health", get(health))
+        .nest("/api/v1", api);
     match &config.web_ui {
         WebUi::None => {}
         WebUi::Dir(dir) => {
@@ -405,6 +408,18 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         tower::ServiceBuilder::new()
             .map_request(space::strip_prefix)
             .service(app),
+    )
+}
+
+/// `GET /health`: 200 while the server answers, for container health checks and load
+/// balancers. No sign-in, and it reveals nothing; the Host check still applies.
+async fn health() -> impl axum::response::IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        "ok\n",
     )
 }
 

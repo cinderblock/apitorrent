@@ -73,7 +73,7 @@ async fn start(dir: &Path, len: usize, setup: Setup) -> Under {
         .unwrap();
     let torrent = Arc::new(Torrent::from_bytes(&built).unwrap());
     let session = Session::start(SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         utp: setup.utp,
         prefer_utp: setup.utp,
         utp_connect_timeout: Duration::from_secs(1),

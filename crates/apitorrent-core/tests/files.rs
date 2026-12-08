@@ -17,7 +17,7 @@ fn config(root: &Path) -> CoreConfig {
         data_dir: root.join("data"),
         download_dir: root.join("downloads"),
         session: SessionConfig {
-            listen: "127.0.0.1:0".parse().unwrap(),
+            listen: vec!["127.0.0.1:0".parse().unwrap()],
             ..SessionConfig::default()
         },
     }
@@ -301,7 +301,7 @@ async fn files_move_as_they_complete_while_downloading() {
     let (ep1, ep2) = (data(300_000, 4), data(200_000, 5));
 
     let seeder = Session::start(SessionConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
         upload_rate: 1024 * 1024,
         ..SessionConfig::default()
     })

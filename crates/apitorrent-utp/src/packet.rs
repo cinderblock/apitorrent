@@ -112,20 +112,18 @@ impl SelectiveAck {
         }
     }
 
-    /// Parse a mask from the wire. Masks over 32 bytes are cut to 32: the bits beyond only
-    /// cost us a later retransmission. `None` when the length is not a positive multiple
-    /// of 4.
-    pub fn from_bytes(data: &[u8]) -> Option<Self> {
-        if data.is_empty() || !data.len().is_multiple_of(4) {
-            return None;
-        }
+    /// Parse a mask from the wire, of any length. BEP 29 asks for a multiple of 4 bytes,
+    /// and we send that, but libtorrent sizes its mask to the packets it holds: 2, 3, 5 or
+    /// 59 bytes are all normal. Masks over 32 bytes are cut to 32: the bits beyond only
+    /// cost us a later retransmission.
+    pub fn from_bytes(data: &[u8]) -> Self {
         let n = data.len().min(MAX_SACK_BYTES);
         let mut bits = [0; MAX_SACK_BYTES];
         bits[..n].copy_from_slice(&data[..n]);
-        Some(Self {
+        Self {
             bits,
             len: u8::try_from(n).expect("at most 32"),
-        })
+        }
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -200,10 +198,7 @@ impl<'a> Packet<'a> {
                 return Err(PacketError::BadExtension);
             }
             if ext == EXT_SELECTIVE_ACK {
-                sack = Some(
-                    SelectiveAck::from_bytes(&data[pos..pos + len])
-                        .ok_or(PacketError::BadExtension)?,
-                );
+                sack = Some(SelectiveAck::from_bytes(&data[pos..pos + len]));
             }
             // Other extensions (such as the legacy extension-bits one) are skipped.
             pos += len;
@@ -296,8 +291,43 @@ mod tests {
         assert_eq!(&out[16..20], &[0xff, 0xfe, 0, 3]);
         assert_eq!(&out[20..], b"xy");
         // The first bit of the mask is ack_nr + 2, least significant bit first.
-        let s = SelectiveAck::from_bytes(&[0b0000_0101, 0, 0, 0x80]).unwrap();
+        let s = SelectiveAck::from_bytes(&[0b0000_0101, 0, 0, 0x80]);
         assert!(s.get(0) && !s.get(1) && s.get(2) && s.get(31));
+    }
+
+    /// libtorrent sizes its mask to the packets it holds, not to a multiple of 4 bytes.
+    /// These are qBittorrent 5.3.1 (libtorrent 2.1.3) packets from a router capture,
+    /// after the 20-byte header: a DATA packet carrying a `have` message, and STATEs.
+    #[test]
+    fn libtorrent_masks_of_any_length_are_read() {
+        let mut h = header(PacketType::Data);
+        h.seq_nr = 28_666;
+        h.ack_nr = 49_350;
+        let mut out = Vec::new();
+        encode(&h, None, b"", &mut out);
+        out[1] = EXT_SELECTIVE_ACK;
+        out.extend_from_slice(&[0x00, 0x02, 0xe0, 0xff]);
+        out.extend_from_slice(&[0, 0, 0, 5, 4, 0, 0, 1, 0xea]);
+        let p = Packet::decode(&out).unwrap();
+        assert_eq!(p.header, h);
+        assert_eq!(p.payload, &[0, 0, 0, 5, 4, 0, 0, 1, 0xea]);
+        let s = p.sack.unwrap();
+        assert_eq!(s.bit_len(), 16);
+        assert!(!s.get(4) && (5..16).all(|i| s.get(i)) && !s.get(16));
+
+        for len in 1..=64u8 {
+            let mut out = Vec::new();
+            encode(&header(PacketType::State), None, b"", &mut out);
+            out[1] = EXT_SELECTIVE_ACK;
+            out.extend_from_slice(&[0, len]);
+            out.extend(std::iter::repeat_n(0xff, usize::from(len)));
+            let p = Packet::decode(&out).unwrap_or_else(|e| panic!("{len} bytes: {e}"));
+            let s = p.sack.unwrap();
+            let bits = usize::from(len).min(MAX_SACK_BYTES) * 8;
+            assert_eq!(s.bit_len(), bits);
+            assert!(s.get(bits - 1) && !s.get(bits));
+            assert!(p.payload.is_empty());
+        }
     }
 
     #[test]
@@ -324,7 +354,8 @@ mod tests {
         out[0] = 0x01;
         out[1] = 1;
         assert_eq!(Packet::decode(&out), Err(PacketError::BadExtension));
-        out.extend_from_slice(&[0, 3, 1, 2, 3]);
+        // A mask longer than the datagram.
+        out.extend_from_slice(&[0, 5, 1, 2, 3]);
         assert_eq!(Packet::decode(&out), Err(PacketError::BadExtension));
     }
 

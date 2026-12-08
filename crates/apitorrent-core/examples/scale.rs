@@ -40,7 +40,7 @@ fn config(root: &std::path::Path) -> CoreConfig {
         data_dir: root.join("data"),
         download_dir: root.join("downloads"),
         session: SessionConfig {
-            listen: "127.0.0.1:0".parse().expect("address"),
+            listen: vec!["127.0.0.1:0".parse().expect("address")],
             ..SessionConfig::default()
         },
     }
