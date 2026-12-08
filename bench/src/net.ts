@@ -13,7 +13,7 @@ import type { Container } from './docker';
 import { startContainer } from './docker';
 import { run } from './util';
 
-export const SUBNET = '10.77.0.0/16';
+// Data-plane addresses are in 10.77.0.0/16.
 export const ROUTER_IP = '10.77.0.1';
 export const TRACKER_IP = '10.77.0.2';
 export const TRACKER_PORT = 6969;
@@ -116,7 +116,10 @@ export class DataPlane {
     await inNs(c.pid, ['ip', 'addr', 'add', `${ip}/32`, 'dev', 'bt0']);
     await inNs(c.pid, ['ip', 'link', 'set', 'bt0', 'up']);
     await inNs(c.pid, ['ip', 'route', 'add', `${ROUTER_IP}/32`, 'dev', 'bt0']);
-    await inNs(c.pid, ['ip', 'route', 'add', SUBNET, 'via', ROUTER_IP, 'dev', 'bt0']);
+    // A default route, as on any real host: Transmission (and others) find their source
+    // address by routing toward a public one and won't open peer connections without it.
+    // The router has no route out, so nothing off the bench subnet goes anywhere.
+    await inNs(c.pid, ['ip', 'route', 'add', 'default', 'via', ROUTER_IP, 'dev', 'bt0']);
     if (!offloads) {
       await offloadsOff(c.pid, 'bt0');
       await offloadsOff(r, dev);
