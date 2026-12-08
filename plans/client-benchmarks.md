@@ -47,8 +47,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
 3. [x] Show the user the design; get a yes before building.
 4. [x] Build `bench/` harness (images, router, tracker, runner, collectors, analysis).
    Typechecks and unit tests pass locally; nothing has run under Docker yet.
-5. [ ] ← current Stage sentinel setup commands; user's yes; smoke run there; then the
-   night runs (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
+5. [ ] ← current Stage sentinel setup commands (done, approved); smoke run there
+   (passes 1–2 done, each found harness problems now fixed; pass 3 with the S5 redesign
+   next, after capture runs of the two Transmission stalls); then the night runs (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
    night4 7.1 h; rough until the smoke run gives real setup times).
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
@@ -280,6 +281,16 @@ this version", never "can't".
   attempts; it is the client's design, so residency (`residentPct`) and the warm check's
   disk reads (`warmDiskReadPct`) are now reported instead. METHODOLOGY must say "warm"
   means "second check, immediately after", with residency shown per client.
+- Smoke pass 2 (2026-12-07 7:39–8:33 PM PST, after the encryption fix): every client
+  completes its download cells; qBittorrent seeds both leechers in ~33 s (tainted:
+  a reference thread at 76–77% of a core, all three attempts). apitorrent seeding to the
+  same pair still takes 132 s and 262 s: the first leecher is done by ~33 s, then the
+  Transmission leecher gets ~2.7 s bursts at ~800 Mbit/s about 60 s apart (about one
+  torrent per burst). apitorrent's uTP table is keyed by address and connection id, so
+  it isn't a demux collision; to capture. Transmission's own downloads still idle ~10 s
+  before the first byte (15.8 s for 256 MiB): not the encryption mismatch. Pass 2 was
+  stopped at 8:33 PM when another session's takkel/Emscripten build took every core
+  (outside load 50–98%).
 - Seed cell, apitorrent seeding to qBittorrent + Transmission: 203 s. The first leecher
   had all 1 GiB at 21 s; the other got nothing from ~25 s to ~125 s, a short burst, then
   nothing until ~195 s. Same family as the Transmission leecher stall above.
@@ -312,7 +323,9 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
 6. Teardown when the whole effort ends: `docker network rm apitorrent-bench-mgmt`; remove
    `apitorrent-bench/*` images and their build cache; `sudo umount /mnt/apitorrent-bench`;
    `sudo losetup -d "$dev"`;
-   `sudo rmdir /mnt/apitorrent-bench`; `rm ~/apitorrent-bench.img`; `rm -r ~/apitorrent-bench`.
+   `sudo rmdir /mnt/apitorrent-bench`; `rm ~/apitorrent-bench.img`; `rm -r ~/apitorrent-bench`;
+   `rm -r ~/apitorrent-bench-debug`; `rm ~/apitorrent-bench-smoke.sh ~/apitorrent-bench-smoke.log
+   ~/apitorrent-bench-debug-cell.sh ~/apitorrent-bench-recheck-repro.sh`.
 
 ## Open questions
 
