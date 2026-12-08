@@ -13,3 +13,4 @@ fuzz/target
 *.log
 .env
 .env.*
+plans
