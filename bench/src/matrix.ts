@@ -222,7 +222,8 @@ function smoke(): Cell[] {
   for (const c of ['apitorrent', 'qbittorrent'] as const) {
     out.push(cell(c, { scenario: 'smoke-utp', kind: 'download', tier: 'equalized', transport: 'utp', fixture: 'single-256m', profile: 'P1', storage: 'tmpfs', peers: [ref('transmission', 'P1')], rounds: 1 }));
     out.push(cell(c, { scenario: 'smoke-seed', kind: 'seed', tier: 'equalized', fixture: 'seed-4x256m', profile: 'P1', storage: 'ext4', peers: POOL(2, 'P1'), rounds: 1 }));
-    out.push(cell(c, { scenario: 'smoke-recheck', kind: 'recheck', tier: 'equalized', fixture: 'single-256m', profile: 'P1', storage: 'ext4', peers: [], rounds: 1 }));
+    // 512 MiB: a warm recheck of 256 MiB can finish before the first status poll sees it.
+    out.push(cell(c, { scenario: 'smoke-recheck', kind: 'recheck', tier: 'equalized', fixture: 'single-512m', profile: 'P1', storage: 'ext4', peers: [], rounds: 1 }));
     out.push(cell(c, { scenario: 'smoke-loaded', kind: 'loaded', tier: 'equalized', fixture: 'loaded-1k', profile: 'P1', storage: 'ext4', peers: [], rounds: 1, idleS: 20 }));
   }
   return out;
