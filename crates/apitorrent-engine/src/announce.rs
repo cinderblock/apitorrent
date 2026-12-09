@@ -437,6 +437,26 @@ impl Announcer {
             .unwrap_or_default()
     }
 
+    /// Highest swarm seeder and leecher counts reported by any tracker in the first lane.
+    pub(crate) fn swarm_counts(&self) -> (Option<u32>, Option<u32>) {
+        let Some(lane) = self.lanes.first() else {
+            return (None, None);
+        };
+        let mut seeds: Option<u32> = None;
+        let mut leechers: Option<u32> = None;
+        for tier in &lane.tiers {
+            for s in &tier.status {
+                if let Some(n) = s.seeders {
+                    seeds = Some(seeds.map_or(n, |cur| cur.max(n)));
+                }
+                if let Some(n) = s.leechers {
+                    leechers = Some(leechers.map_or(n, |cur| cur.max(n)));
+                }
+            }
+        }
+        (seeds, leechers)
+    }
+
     /// Fit the lanes to `hashes` and `private`, for a magnet link's announcer once the
     /// metadata says what the torrent is: a lane whose hash stays keeps its tracker
     /// sessions, a missing one starts fresh, and a lane for any other hash goes, with
