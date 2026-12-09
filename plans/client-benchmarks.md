@@ -64,7 +64,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    reran the libtorrent 1.2 and recheck cells after their fixes and both pass, results in
    `bench/results/2026-12-07-sentinel-smoke-5/`); the uTP fix (master fc693b7, merged in
    864f0b2) confirmed by smoke-6 (`bench/results/2026-12-08-sentinel-smoke-6/`); then the
-   night runs, night 1 from the evening of 2026-12-08 with the approved pinning (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
+   night runs. Night 1 started 2026-12-08 6:01 PM PST (02:01Z) via `~/apitorrent-bench-night.sh
+   night1 2026-12-08-sentinel-night1` (log `~/apitorrent-bench-night1.log`); the script pins on
+   start and reverts on exit (trap), with the approved pinning (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
    night4 7.1 h; rough until the smoke run gives real setup times).
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
@@ -353,6 +355,12 @@ this version", never "can't".
 - Seed cell, apitorrent seeding to qBittorrent + Transmission: 203 s. The first leecher
   had all 1 GiB at 21 s; the other got nothing from ~25 s to ~125 s, a short burst, then
   nothing until ~195 s. Same family as the Transmission leecher stall above.
+- Night 1 pinning: `docker ps --filter label!=apitorrent-bench` fails ("invalid filter
+  'label!'"), so the script pinned only the user slice; the containers were pinned by hand at
+  6:02 PM PST, before the first cell (the controller, which carries no label, was caught and
+  unpinned at once). The script now skips the controller by name and bench containers by
+  inspecting the label; copy it to sentinel only between nights (bash reads a running script
+  as it goes). Load at the start was 12–33 from other users (their processes aren't pinned).
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
