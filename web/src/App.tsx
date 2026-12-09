@@ -1,19 +1,34 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
 import { api } from "./api/client";
 import type { AuthStatus } from "./api/generated/AuthStatus";
-import { SyncClient } from "./api/sync";
 import type { BulkReport } from "./api/generated/BulkReport";
+import type { SessionStats } from "./api/generated/SessionStats";
+import { SyncClient } from "./api/sync";
 import { AddTorrent } from "./components/AddTorrent";
 import { BulkEdit, BulkResult } from "./components/BulkEdit";
 import { ConfirmRemove } from "./components/ConfirmRemove";
 import { DetailPane } from "./components/DetailPane";
 import { EmptyStart, loadingCount, loadingText } from "./components/EmptyStart";
-import { StatusBar } from "./components/StatusBar";
+import {
+  IconEdit,
+  IconMenu,
+  IconPause,
+  IconPlay,
+  IconPlus,
+  IconQueueBottom,
+  IconQueueDown,
+  IconQueueTop,
+  IconQueueUp,
+  IconRefresh,
+  IconTrash,
+  IconUser,
+} from "./components/Icons";
 import { Sidebar } from "./components/Sidebar";
-import { TorrentCards } from "./components/TorrentCards";
-import { ThemePicker } from "./components/ThemePicker";
+import { StatusBar } from "./components/StatusBar";
+import { ThemeButton } from "./components/ThemePicker";
 import { MenuButton, ToolbarMore } from "./components/ToolbarMore";
+import { TorrentCards } from "./components/TorrentCards";
 import { TorrentTable } from "./components/TorrentTable";
 import { UpdateButton } from "./components/Updates";
 import { DesktopMenu } from "./desktop/DesktopGate";
@@ -22,28 +37,51 @@ import { useIncomingLinks } from "./desktop/links";
 import { formatRate } from "./format";
 import { navigate } from "./router";
 import { openDelugeImport } from "./settings/SettingsPage";
-import { eachOf } from "./state/bulkEdit";
-import { openTorrentWindow, useDetailsMode } from "./state/details";
-import { useSelectionStyle } from "./state/selectionStyle";
-import { countByFilter, labels as labelCounts, visibleTorrents, type SortKey, type View } from "./state/torrents";
 import { SpaceSwitcher } from "./spaces/SpaceSwitcher";
 import { atLeast, useSpaceContext } from "./spaces/context";
+import { eachOf } from "./state/bulkEdit";
+import { openTorrentWindow, useDetailsMode } from "./state/details";
+import { createHistory, recordConnections, recordRates } from "./state/history";
+import { useSelectionStyle } from "./state/selectionStyle";
+import {
+  countByFilter,
+  groups as groupCounts,
+  labels as labelCounts,
+  trackers as trackerCounts,
+  visibleTorrents,
+  type SortKey,
+  type View,
+} from "./state/torrents";
 import { useNarrow } from "./useNarrow";
+import { useWindowTitle } from "./windowTitle";
 
 const sync = SyncClient.forCurrentPage();
 
 /** Keys that sort large-first by default; text and state sort A–Z. */
 const DESCENDING_FIRST: ReadonlySet<SortKey> = new Set([
   "size",
+  "remaining",
   "progress",
   "downloadRate",
   "uploadRate",
+  "activity",
   "peers",
+  "seeds",
+  "trackerSeeds",
+  "trackerLeechers",
   "ratio",
+  "downloaded",
+  "uploaded",
+  "seedingSecs",
+  "downloadLimit",
+  "uploadLimit",
+  "libraryBytes",
+  "pieces",
   "addedAt",
 ]);
 
 export function App({ status: auth }: { status: AuthStatus }) {
+  useWindowTitle();
   useEffect(() => {
     sync.acquire();
     return () => sync.release();
@@ -60,6 +98,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [view, setView] = useState<View>({
     filter: "all",
     label: null,
+    tracker: null,
+    group: null,
     search: "",
     sort: { key: "addedAt", descending: true },
   });
@@ -77,6 +117,28 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const detailsMode = useDetailsMode();
   // The filters drawer, on a phone.
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // Rolling history for bandwidth and connections sparklines.
+  const historyRef = useRef(createHistory());
+  const torrentsRef = useRef(state.torrents);
+  torrentsRef.current = state.torrents;
+  const [, setHistoryTick] = useState(0);
+  const [connections, setConnections] = useState<number | null>(null);
+
+  useEffect(() => {
+    const sample = () => {
+      if (torrentsRef.current.size === 0 && historyRef.current.sessionDown.length === 0) return;
+      recordRates(historyRef.current, torrentsRef.current);
+      setHistoryTick((n) => n + 1);
+    };
+    const timer = setInterval(sample, 2000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleStats = useCallback((stats: SessionStats) => {
+    setConnections(stats.connections);
+    recordConnections(historyRef.current, stats.connections);
+    setHistoryTick((n) => n + 1);
+  }, []);
 
   // Magnet links and .torrent files the OS hands the desktop app.
   useIncomingLinks(({ files, magnets }) => {
@@ -103,6 +165,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
     );
   const counts = useMemo(() => countByFilter(state.torrents), [state.torrents]);
   const labels = useMemo(() => labelCounts(state.torrents), [state.torrents]);
+  const trackers = useMemo(() => trackerCounts(state.torrents), [state.torrents]);
+  const groups = useMemo(() => groupCounts(state.torrents), [state.torrents]);
   const names = useMemo(() => new Map([...state.torrents.values()].map((t) => [t.id, t.name])), [state.torrents]);
   const folders = useMemo(() => [...new Set([...state.torrents.values()].map((t) => t.savePath))].sort(), [state.torrents]);
   const totals = useMemo(() => {
@@ -178,11 +242,19 @@ export function App({ status: auth }: { status: AuthStatus }) {
     }));
   }
 
-  // Resuming a torrent Deluge still has pauses it there first: say so on the button.
+  // Resuming a torrent Deluge still has pauses it there first: say so in the tooltip.
   const selectionInDeluge = selection.filter((id) => state.torrents.get(id)?.inDeluge).length;
   const selectionRunning = selection.some((id) => state.torrents.get(id)?.state !== "paused");
+  const selectionPaused = selection.some((id) => state.torrents.get(id)?.state === "paused");
+  const resumeTooltip =
+    selectionInDeluge > 0
+      ? `Resume (pauses ${selectionInDeluge === 1 ? "it" : selectionInDeluge} in Deluge first)`
+      : "Resume";
   const pauseResumeLabel =
     selectionInDeluge > 0 && !selectionRunning ? `Resume, pausing ${selectionInDeluge === 1 ? "it" : selectionInDeluge} in Deluge` : "Pause / Resume";
+  const loadingShort = state.loading ? loadingCount(state.loading) : null;
+  const connLabel =
+    status === "live" ? (loadingShort ? `Loading ${loadingShort}` : "Live") : status === "connecting" ? "Connecting…" : "Reconnecting…";
 
   function onKey(e: KeyboardEvent) {
     if (e.key === "Escape" && (selection.length > 0 || focus !== null)) {
@@ -237,76 +309,98 @@ export function App({ status: auth }: { status: AuthStatus }) {
       <header className="toolbar">
         <button
           type="button"
-          className="narrow-only"
+          className="icon-btn narrow-only"
+          title="Filters"
+          aria-label="Filters"
           aria-expanded={filtersOpen}
           aria-controls="filters"
           onClick={() => setFiltersOpen((o) => !o)}
         >
-          ☰ Filters
+          <IconMenu />
         </button>
-        <h1 className="brand">apitorrent</h1>
+        {isDesktop() ? (
+          <DesktopMenu status={status} loadingLabel={loadingShort} />
+        ) : (
+          <span className="brand-group">
+            <h1 className="brand">apitorrent</h1>
+            <span className={`conn-dot conn-${status}`} role="status" title={connLabel} aria-label={connLabel} />
+          </span>
+        )}
         <SpaceSwitcher />
         {mayWrite && (
           <>
-            <button type="button" className="primary" onClick={() => setAdding([])}>
-              Add
+            <button type="button" className="icon-btn primary" title="Add torrent" aria-label="Add torrent" onClick={() => setAdding([])}>
+              <IconPlus />
             </button>
-            <button type="button" className="wide-only" disabled={selection.length === 0} onClick={() => pauseOrResume(selection)}>
-              {pauseResumeLabel}
-            </button>
-            <button type="button" className="wide-only" disabled={selection.length === 0} onClick={() => setRemoving(selection)}>
-              Remove
-            </button>
-            <button type="button" className="wide-only" disabled={selection.length === 0} onClick={() => setEditing(selection)}>
-              Edit…
-            </button>
-            {selection.length > 0 && (
-              <MenuButton
-                className="wide-only"
-                label="More ▾"
-                name="More actions for the selection"
-                items={[{ label: "Recheck files", onSelect: () => runOnEach("recheck", selection, api.recheck) }]}
-              />
-            )}
-            <div className="button-group wide-only" role="group" aria-label="Queue">
-              <button type="button" disabled={selection.length === 0} aria-label="Move to the top of the queue" onClick={() => queueMove("top")}>
-                ⤒
+            <div className="button-group wide-only" role="group" aria-label="Torrent actions">
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={selection.length === 0 || !selectionPaused}
+                title={resumeTooltip}
+                aria-label={resumeTooltip}
+                onClick={() => runOnEach("resume", selection.filter((id) => state.torrents.get(id)?.state === "paused"), api.resume)}
+              >
+                <IconPlay />
               </button>
-              <button type="button" disabled={selection.length === 0} aria-label="Move up the queue" onClick={() => queueMove("up")}>
-                ↑
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={selection.length === 0 || !selectionRunning}
+                title="Pause"
+                aria-label="Pause"
+                onClick={() => runOnEach("pause", selection.filter((id) => state.torrents.get(id)?.state !== "paused"), api.pause)}
+              >
+                <IconPause />
               </button>
-              <button type="button" disabled={selection.length === 0} aria-label="Move down the queue" onClick={() => queueMove("down")}>
-                ↓
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={selection.length === 0}
+                title="Edit…"
+                aria-label="Edit selected torrents"
+                onClick={() => setEditing(selection)}
+              >
+                <IconEdit />
               </button>
-              <button type="button" disabled={selection.length === 0} aria-label="Move to the bottom of the queue" onClick={() => queueMove("bottom")}>
-                ⤓
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={selection.length === 0}
+                title="Recheck files"
+                aria-label="Recheck files"
+                onClick={() => runOnEach("recheck", selection, api.recheck)}
+              >
+                <IconRefresh />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={selection.length === 0}
+                title="Remove…"
+                aria-label="Remove selected torrents"
+                onClick={() => setRemoving(selection)}
+              >
+                <IconTrash />
               </button>
             </div>
-            {selection.length > 0 && (
-              <span className="selection-count wide-only" aria-live="polite">
-                <span className="muted">{selection.length} selected</span>
-                <button type="button" className="link" onClick={clearSelection}>
-                  Clear
-                </button>
-              </span>
-            )}
+            <div className="button-group wide-only" role="group" aria-label="Queue">
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move to top of queue" aria-label="Move to the top of the queue" onClick={() => queueMove("top")}>
+                <IconQueueTop />
+              </button>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move up the queue" aria-label="Move up the queue" onClick={() => queueMove("up")}>
+                <IconQueueUp />
+              </button>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move down the queue" aria-label="Move down the queue" onClick={() => queueMove("down")}>
+                <IconQueueDown />
+              </button>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move to bottom of queue" aria-label="Move to the bottom of the queue" onClick={() => queueMove("bottom")}>
+                <IconQueueBottom />
+              </button>
+            </div>
           </>
         )}
         {!mayWrite && <span className="badge">Read only</span>}
-        <button type="button" className="wide-only" onClick={() => navigate("/settings")}>
-          Settings
-        </button>
-        <button type="button" className="wide-only" onClick={() => navigate("/rules")}>
-          Rules
-        </button>
-        {spaceAdmin && (
-          <button type="button" className="wide-only" onClick={() => navigate("/plugins")}>
-            Plugins
-          </button>
-        )}
-        <span className="wide-only">
-          <ThemePicker />
-        </span>
         <ToolbarMore
           items={[
             { label: "Settings", onSelect: () => navigate("/settings") },
@@ -314,32 +408,33 @@ export function App({ status: auth }: { status: AuthStatus }) {
             ...(spaceAdmin ? [{ label: "Plugins", onSelect: () => navigate("/plugins") }] : []),
           ]}
         />
-        <UpdateButton isAdmin={serverAdmin} />
-        {/* Search, rates, status and account: the group takes the row's spare width, right
-            aligned. The search box gives up its width first; when the row is too narrow even
-            with it at its smallest, the group moves to a second row as one. */}
         <div className="toolbar-end">
           <input
             type="search"
             className="search"
-            placeholder="Search"
+            placeholder="Search torrents, labels, trackers…"
             aria-label="Search torrents"
             value={view.search}
             onChange={(e) => setView({ ...view, search: e.target.value })}
           />
-          <div className="rates" aria-label="Total transfer rates">
-            {rates}
-          </div>
-          <span className={`conn conn-${status}`} role="status">
-            {status === "live" ? (state.loading ? loadingCount(state.loading) : "Live") : status === "connecting" ? "Connecting…" : "Reconnecting…"}
-          </span>
-          {auth.authDisabled && (
-            <span className="badge badge-warn">No sign-in (development mode)</span>
+          <UpdateButton isAdmin={serverAdmin} />
+          {auth.authDisabled && !isDesktop() && (
+            <span className="badge badge-warn" title="No sign-in (development mode)">
+              Dev
+            </span>
           )}
-          {isDesktop() && <DesktopMenu />}
+          <span className="wide-only">
+            <ThemeButton />
+          </span>
           {(!isDesktop() || !auth.authDisabled) && (
-            <button type="button" className="account-button" onClick={() => navigate("/account")}>
-              {auth.user?.displayName ?? "Account"}
+            <button
+              type="button"
+              className="icon-btn"
+              title={auth.user?.displayName ? `Account (${auth.user.displayName})` : "Account"}
+              aria-label={auth.user?.displayName ? `Account (${auth.user.displayName})` : "Account"}
+              onClick={() => navigate("/account")}
+            >
+              <IconUser />
             </button>
           )}
         </div>
@@ -349,8 +444,12 @@ export function App({ status: auth }: { status: AuthStatus }) {
         onClose={() => setFiltersOpen(false)}
         filter={view.filter}
         label={view.label}
+        tracker={view.tracker ?? null}
+        group={view.group ?? null}
         counts={counts}
         labels={labels}
+        trackers={trackers}
+        groups={groups}
         onFilter={(filter) => {
           setView({ ...view, filter });
           setFiltersOpen(false);
@@ -359,6 +458,21 @@ export function App({ status: auth }: { status: AuthStatus }) {
           setView({ ...view, label });
           setFiltersOpen(false);
         }}
+        onTracker={(tracker) => {
+          setView({ ...view, tracker });
+          setFiltersOpen(false);
+        }}
+        onGroup={(group) => {
+          setView({ ...view, group });
+          setFiltersOpen(false);
+        }}
+        spaceAdmin={spaceAdmin}
+        sessionDown={historyRef.current.sessionDown}
+        sessionUp={historyRef.current.sessionUp}
+        connectionsHistory={historyRef.current.connections}
+        totalDown={totals.down}
+        totalUp={totals.up}
+        connections={connections}
       />
       <main className="main">
         {narrow ? (
@@ -392,6 +506,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
             onKey={onKey}
             checkboxes={mayWrite && selectionStyle === "boxes"}
             empty={empty}
+            history={historyRef.current.perTorrent}
           />
         )}
         {detailShown &&
@@ -425,7 +540,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
           />
         </div>
       )}
-      <StatusBar rates={rates} />
+      <StatusBar rates={rates} selectedCount={narrow ? 0 : selection.length} onClearSelection={clearSelection} onStats={handleStats} />
       {adding && (
         <AddTorrent
           key={addingMagnet + adding.map((f) => f.name).join()}

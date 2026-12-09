@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { IconMore } from "./Icons";
 import { ThemePicker } from "./ThemePicker";
 
 export interface MoreItem {
@@ -80,7 +81,7 @@ export function MenuButton({ label, name, items, className = "", up = false, chi
  */
 export function ToolbarMore({ items }: { items: MoreItem[] }) {
   return (
-    <MenuButton label="⋯" name="More" items={items} className="narrow-only">
+    <MenuButton label={<IconMore />} name="More" items={items} className="narrow-only">
       <label className="toolbar-more-theme">
         <span>Theme</span>
         <ThemePicker />

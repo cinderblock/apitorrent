@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { migrateV1, moveColumn, normalize, parsePrefs, placeColumn, toggleColumn, visibleColumns, type ColumnInfo } from "./columns";
+import { migrateV1, moveColumn, normalize, parsePrefs, placeColumn, resizeColumn, toggleColumn, visibleColumns, type ColumnInfo } from "./columns";
 
 const ALL: ColumnInfo[] = [
   { id: "name", defaultVisible: true, required: true },
@@ -58,5 +58,18 @@ describe("columns", () => {
     expect(migrateV1({ order: ["name"], hidden: [] })).toEqual({ order: ["name"], hidden: [] });
     expect(parsePrefs("not json")).toBeNull();
     expect(parsePrefs(null)).toBeNull();
+  });
+
+  test("resize saves clamped widths and preserves them across toggles and moves", () => {
+    const r = resizeColumn(ALL, null, "size", 140.4);
+    expect(r.widths).toEqual({ size: 140 });
+    const clamped = resizeColumn(ALL, r, "rate", 10);
+    expect(clamped.widths).toEqual({ size: 140, rate: 44 });
+    const moved = moveColumn(ALL, clamped, "rate", -1);
+    expect(moved.widths).toEqual({ size: 140, rate: 44 });
+    const cleared = resizeColumn(ALL, moved, "size", null);
+    expect(cleared.widths).toEqual({ rate: 44 });
+    const parsed = parsePrefs(JSON.stringify(cleared));
+    expect(parsed?.widths).toEqual({ rate: 44 });
   });
 });

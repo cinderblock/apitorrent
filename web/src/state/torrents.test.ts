@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { applySync, countByFilter, initialSyncState, visibleTorrents } from "./torrents";
+import { applySync, countByFilter, groups, initialSyncState, trackers, visibleTorrents } from "./torrents";
 
 function t(id: string, over: Partial<TorrentSummary> = {}): TorrentSummary {
   return {
@@ -31,6 +31,13 @@ function t(id: string, over: Partial<TorrentSummary> = {}): TorrentSummary {
     supersededBy: null,
     inDeluge: null,
     leftoverFrom: null,
+    trackers: [],
+    trackerSeeds: null,
+    trackerLeechers: null,
+    downloadLimit: 0,
+    uploadLimit: 0,
+    seedingSecs: 0,
+    libraryBytes: 0,
     ...over,
   };
 }
@@ -146,4 +153,35 @@ test("queued torrents are counted and sort by queue position", () => {
   expect(countByFilter(map).queued).toBe(1);
   const rows = visibleTorrents(map, { filter: "all", label: null, search: "", sort: { key: "queuePosition", descending: false } });
   expect(rows.map((r) => r.id)).toEqual(["c", "b", "a"]);
+});
+
+test("filters by tracker and group, and sorts by tracker and remaining", () => {
+  const map = new Map(
+    [
+      t("a", { trackers: ["alpha.org", "backup.org"], group: "tv", size: 1000, progress: 0.2 }),
+      t("b", { trackers: ["beta.org"], group: "movies", size: 1000, progress: 0.9 }),
+      t("c", { trackers: [], group: null, size: 1000, progress: 0.5 }),
+    ].map((x) => [x.id, x]),
+  );
+  expect(trackers(map)).toEqual([
+    ["alpha.org", 1],
+    ["backup.org", 1],
+    ["beta.org", 1],
+  ]);
+  expect(groups(map)).toEqual([
+    ["movies", 1],
+    ["tv", 1],
+  ]);
+  expect(
+    visibleTorrents(map, { filter: "all", label: null, tracker: "backup.org", search: "", sort: { key: "name", descending: false } }).map((r) => r.id),
+  ).toEqual(["a"]);
+  expect(
+    visibleTorrents(map, { filter: "all", label: null, group: "movies", search: "", sort: { key: "name", descending: false } }).map((r) => r.id),
+  ).toEqual(["b"]);
+  expect(
+    visibleTorrents(map, { filter: "all", label: null, search: "", sort: { key: "tracker", descending: false } }).map((r) => r.id),
+  ).toEqual(["a", "b", "c"]);
+  expect(
+    visibleTorrents(map, { filter: "all", label: null, search: "", sort: { key: "remaining", descending: true } }).map((r) => r.id),
+  ).toEqual(["a", "c", "b"]);
 });
