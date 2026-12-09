@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AuthHeader } from "../auth/AuthHeader";
+import { IconServer } from "../components/Icons";
+import { refreshDesktopTarget, useDesktopTarget } from "../windowTitle";
 import { desktop, type DesktopState } from "./bridge";
 import { DesktopNotices } from "./DesktopNotices";
 import { addNotice } from "./notices";
@@ -95,19 +97,34 @@ export function ProfilesDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The toolbar's connection button: the profile's name; opens the profile list. */
-export function DesktopMenu() {
+/** The toolbar's connection button: shows the connected server (with optional live dot) and opens Connections. */
+export function DesktopMenu({ status, loadingLabel }: { status?: "connecting" | "live" | "reconnecting"; loadingLabel?: string | null }) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState<string | null>(null);
-  useEffect(() => {
-    void desktop.state().then((s) => setName(s.profiles.find((p) => p.id === s.connection?.profileId)?.name ?? null));
-  }, []);
+  const target = useDesktopTarget();
+  const label = target?.name ?? "Connections";
+  const statusText =
+    status === "live" ? (loadingLabel ? `Loading ${loadingLabel}` : "Connected") : status === "connecting" ? "Connecting…" : status === "reconnecting" ? "Reconnecting…" : null;
+  const titleParts = [target?.detail ? `${label} (${target.detail})` : label, statusText, "Click to switch server"].filter(Boolean);
   return (
     <>
-      <button type="button" className="account-button" onClick={() => setOpen(true)}>
-        {name ?? "Connections"}
+      <button
+        type="button"
+        className="server-button"
+        title={titleParts.join(" — ")}
+        aria-label={`Server: ${label}${statusText ? `, ${statusText}` : ""}`}
+        onClick={() => setOpen(true)}
+      >
+        {status ? <span className={`conn-dot conn-${status}`} aria-hidden="true" /> : <IconServer size={14} />}
+        <span className="server-button-name">{label}</span>
       </button>
-      {open && <ProfilesDialog onClose={() => setOpen(false)} />}
+      {open && (
+        <ProfilesDialog
+          onClose={() => {
+            setOpen(false);
+            refreshDesktopTarget();
+          }}
+        />
+      )}
     </>
   );
 }

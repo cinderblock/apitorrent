@@ -15,7 +15,9 @@ import type { SpaceRole } from "../api/generated/SpaceRole";
 import type { SpaceView } from "../api/generated/SpaceView";
 import { Cancelled, describeError, withReauth } from "../auth/flow";
 import { ReauthDialog } from "../auth/ReauthDialog";
+import { isDesktop } from "../desktop/bridge";
 import { navigate } from "../router";
+import { useWindowTitle } from "../windowTitle";
 import { invitationsApi, usersApi } from "../users/api";
 import { InvitationList, InviteForm, NewLink, type Change } from "../users/Invitations";
 import { spacesApi } from "./api";
@@ -33,6 +35,7 @@ const ROLES: { value: SpaceRole; text: string }[] = [
 type Editing = { slug: string | null; form: SpaceForm } | null;
 
 export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus: (s: AuthStatus) => void }) {
+  useWindowTitle("Spaces");
   const ctx = useSpaceContext();
   const serverAdmin = ctx?.serverAdmin ?? false;
   const [reauth, setReauth] = useState<{ resolve: () => void; reject: (e: unknown) => void } | null>(null);
@@ -136,7 +139,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
   return (
     <div className="account spaces-page">
       <header className="toolbar account-toolbar">
-        <h1 className="brand">apitorrent</h1>
+        {!isDesktop() && <h1 className="brand">apitorrent</h1>}
         <button type="button" className="link" onClick={() => navigate("/")}>
           ← Torrents
         </button>

@@ -227,6 +227,8 @@ export const desktop = {
    * own, or bring that page's window forward if it's open already.
    */
   openWindow: (path: string) => call<void>("window_open", { path }),
+  /** Update the current window's OS title bar. */
+  setTitle: (title: string) => call<void>("window_title", { title }),
   /** The window's own theme (title bar, background), kept in step with the page's. */
   setTheme: (theme: ThemePreference) => call<void>("theme_set", { theme }),
   /** The last update check (at most a day old), or a fresh one with `force`. */
