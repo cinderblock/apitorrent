@@ -48,8 +48,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
   disturbed); bench containers move to their own top-level slice, and the per-night pinning
   is now `sudo systemctl set-property --runtime system.slice AllowedCPUs=0-5,10-17,22-23` and
   the same for `user.slice` (all users, Eric included), reverted with `AllowedCPUs=` on both
-  right after. This replaces the user-1000.slice and `docker update` pinning above. Night 1
-  restarts the evening of 2026-12-09.
+  right after. This replaces the user-1000.slice and `docker update` pinning above.
+- The user, 2026-12-09 ~12:40 AM PST: "start at 4am not 6pm". Night 1 restarts
+  2026-12-09 4:00 AM PST; later nights also start at 4:00 AM PST unless the user says otherwise.
 - Harness shape: a Bun/TypeScript controller in a privileged container (Docker socket,
   host PID and cgroup namespaces) drives everything; it builds the data plane itself
   (veth pairs from each client's netns into a router netns, shaped with tc on both ends,
@@ -72,7 +73,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    864f0b2) confirmed by smoke-6 (`bench/results/2026-12-08-sentinel-smoke-6/`); then the
    night runs. Night 1 ran 2026-12-08 6:01 PM – 12:34 AM PST and was stopped (outside load;
    partial results in `bench/results/2026-12-08-sentinel-night1-aborted/`, not for the
-   report). Restart the evening of 2026-12-09 with the slice pinning:
+   report). Restart 2026-12-09 4:00 AM PST with the slice pinning:
    `~/apitorrent-bench-night.sh night1 2026-12-09-sentinel-night1` (log
    `~/apitorrent-bench-night1.log`); the script pins on start and reverts on exit (trap)
    (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
