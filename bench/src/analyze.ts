@@ -63,23 +63,28 @@ export function curve(r: RunRecord, dir: 'rx' | 'tx'): Array<[number, number]> {
   return out;
 }
 
-/** Median rate while the middle 80% of the bytes moved, bit/s. */
-function steadyRate(r: RunRecord, dir: 'rx' | 'tx'): number {
+/**
+ * Rate over the middle 80% of the bytes (from the sample where 10% had moved to the one
+ * where 90% had), bit/s. Bytes over elapsed time, not a median of 100 ms rates: clients
+ * that move data in timed bursts have mostly empty 100 ms intervals.
+ */
+export function steadyRate(r: Pick<RunRecord, 'samples' | 'sampleT0' | 'timings'>, dir: 'rx' | 'tx'): number {
   const s = r.samples ?? [];
   const t0 = r.sampleT0 ?? 0;
   const run = s.filter(x => x.t >= t0 && x.t <= t0 + (r.timings.client ?? Infinity));
   if (run.length < 3) return NaN;
   const a = run[0]![dir];
   const z = run[run.length - 1]![dir];
-  const lo = a + 0.1 * (z - a);
-  const hi = a + 0.9 * (z - a);
-  const mid = run.filter(x => x[dir] >= lo && x[dir] <= hi);
-  const rates: number[] = [];
-  for (let i = 1; i < mid.length; i++) {
-    const dt = mid[i]!.t - mid[i - 1]!.t;
-    if (dt > 0) rates.push(((mid[i]![dir] - mid[i - 1]![dir]) * 8) / dt);
-  }
-  return summarize(rates).median;
+  const from = run.find(x => x[dir] >= a + 0.1 * (z - a));
+  const to = run.find(x => x[dir] >= a + 0.9 * (z - a));
+  if (!from || !to || to.t <= from.t) return NaN;
+  return ((to[dir] - from[dir]) * 8) / (to.t - from.t);
+}
+
+/** Highest anonymous memory (the client's own, not page cache) over the 1 Hz samples, bytes. */
+export function peakAnon(r: Pick<RunRecord, 'samples'>): number {
+  const v = (r.samples ?? []).flatMap(x => (x.cg ? [x.cg.anon] : []));
+  return v.length ? Math.max(...v) : NaN;
 }
 
 export function metrics(r: RunRecord): Metrics {
@@ -88,7 +93,9 @@ export function metrics(r: RunRecord): Metrics {
   const cpuS = delta(r, 'cpuUsec') / 1e6;
   const memory = (into: Metrics) => {
     if (r.cell.storage !== 'ext4' || !r.cgroup) return;
-    into.memPeakMiB = Number(r.cgroup.final.memoryPeak) / MiB;
+    // memory.peak counts the payload's page cache too, so it tracks payload size, not the client.
+    into.memPeakInclCacheMiB = Number(r.cgroup.final.memoryPeak) / MiB;
+    into.memAnonPeakMiB = peakAnon(r) / MiB;
     into.memAnonMiB = r.cgroup.end.anon / MiB;
     into.memPageCacheMiB = (r.cgroup.end.file - r.cgroup.end.shmem) / MiB;
     into.memSlabMiB = r.cgroup.end.slab / MiB;
@@ -223,8 +230,8 @@ export function summarizeCell(recs: RunRecord[]): CellSummary {
 
 /** The metrics each kind of cell is judged on, in table order. */
 export const HEADLINE: Record<Cell['kind'], string[]> = {
-  download: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'wireS', 'durableS', 'cpuSPerGiB', 'memPeakMiB'],
-  seed: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'cpuSPerGiB', 'memPeakMiB', 'blockReadAmp'],
+  download: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'wireS', 'durableS', 'cpuSPerGiB', 'memAnonPeakMiB'],
+  seed: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'cpuSPerGiB', 'memAnonPeakMiB', 'blockReadAmp'],
   recheck: ['coldS', 'warmS', 'coldCpuS', 'warmCpuS', 'coldApiS', 'warmApiS', 'residentPct', 'warmDiskReadPct'],
   loaded: ['allReadyS', 'apiReadyS', 'listP50Ms', 'stopS', 'idleCpuPct', 'idleAnonMiB', 'idleWakeupsPerS'],
 };
