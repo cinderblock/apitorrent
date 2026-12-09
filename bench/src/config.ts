@@ -52,6 +52,13 @@ export const CONTROLLER_MGMT_IP = '10.78.0.2';
 export const LABEL = 'apitorrent-bench';
 /** bench.sh names the controller container this. */
 export const CONTROLLER_NAME = 'apitorrent-bench-controller';
+/**
+ * Top-level systemd slice for every bench container (bench.sh puts the controller there too).
+ * It sits outside system.slice and user.slice, so a host can keep everything else off the
+ * client's cores by setting AllowedCPUs on those two slices without touching the bench.
+ * No dash in the name: systemd reads dashes as nesting.
+ */
+export const SLICE = 'apitorrentbench.slice';
 
 export function benchDir(): string {
   return resolve(import.meta.dir, '..');

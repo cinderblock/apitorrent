@@ -44,6 +44,12 @@ tests and write the reports"). Nothing in the launch copy waits on this.
     branch `t3/fix-utp-stalled-connections`). When it lands on master: merge master into
     this branch, sync, rerun the smoke seed cell (`--only 'smoke-seed/.*/apitorrent$'`).
   - Night 1 starts the evening of 2026-12-08 (not earlier).
+- The user, 2026-12-09 ~12:30 AM PST ("Stop, widen pinning"): night 1 stopped (most runs
+  disturbed); bench containers move to their own top-level slice, and the per-night pinning
+  is now `sudo systemctl set-property --runtime system.slice AllowedCPUs=0-5,10-17,22-23` and
+  the same for `user.slice` (all users, Eric included), reverted with `AllowedCPUs=` on both
+  right after. This replaces the user-1000.slice and `docker update` pinning above. Night 1
+  restarts the evening of 2026-12-09.
 - Harness shape: a Bun/TypeScript controller in a privileged container (Docker socket,
   host PID and cgroup namespaces) drives everything; it builds the data plane itself
   (veth pairs from each client's netns into a router netns, shaped with tc on both ends,
@@ -64,9 +70,12 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    reran the libtorrent 1.2 and recheck cells after their fixes and both pass, results in
    `bench/results/2026-12-07-sentinel-smoke-5/`); the uTP fix (master fc693b7, merged in
    864f0b2) confirmed by smoke-6 (`bench/results/2026-12-08-sentinel-smoke-6/`); then the
-   night runs. Night 1 started 2026-12-08 6:01 PM PST (02:01Z) via `~/apitorrent-bench-night.sh
-   night1 2026-12-08-sentinel-night1` (log `~/apitorrent-bench-night1.log`); the script pins on
-   start and reverts on exit (trap), with the approved pinning (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
+   night runs. Night 1 ran 2026-12-08 6:01 PM – 12:34 AM PST and was stopped (outside load;
+   partial results in `bench/results/2026-12-08-sentinel-night1-aborted/`, not for the
+   report). Restart the evening of 2026-12-09 with the slice pinning:
+   `~/apitorrent-bench-night.sh night1 2026-12-09-sentinel-night1` (log
+   `~/apitorrent-bench-night1.log`); the script pins on start and reverts on exit (trap)
+   (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
    night4 7.1 h; rough until the smoke run gives real setup times).
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
@@ -361,6 +370,19 @@ this version", never "can't".
   unpinned at once). The script now skips the controller by name and bench containers by
   inspecting the label; copy it to sentinel only between nights (bash reads a running script
   as it goes). Load at the start was 12–33 from other users (their processes aren't pinned).
+- Night 1 was mostly disturbed: after 2 h, 15 of 58 attempts clean, 31 flagged "outside load
+  on the client's cores" (10–24%) or on the idle SMT siblings, in every 10-minute window.
+  Sampled 2026-12-08 8:03 PM PST: a `node server/scripts/precompress.mjs` at 100% on CPU 18
+  (an idle sibling) from another thread's `docker build -t sharedcopper:dev`; BuildKit runs
+  build steps in `system.slice/system.slice:docker:<id>` cgroups, which no container update
+  reaches, and Eric's `user-1001.slice` wasn't pinned either. Fix (user-approved): bench
+  containers in `apitorrentbench.slice` (`--cgroup-parent`; host path
+  `/sys/fs/cgroup/apitorrentbench.slice/docker-<id>.scope`, checked on sentinel), and
+  pin `system.slice` and `user.slice` per night instead.
+- To look at from the aborted night (raw data in the aborted dir): Transmission in the
+  ceiling cell (P3, tmpfs) took 76.9 s with steadyMbit 0 while the others took 2.8–6.5 s,
+  and `memPeakMiB` is ~4230 for every client in S1 (likely counts the 4 GiB payload's page
+  cache, not the client).
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
