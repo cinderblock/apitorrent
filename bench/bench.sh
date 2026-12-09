@@ -56,6 +56,7 @@ if [ -t 1 ]; then tty=(-t); fi
 
 exec docker run --rm --init "${tty[@]}" \
   --name apitorrent-bench-controller \
+  --cgroup-parent apitorrentbench.slice \
   --privileged --pid=host --cgroupns=host \
   "${net[@]}" \
   -v /var/run/docker.sock:/var/run/docker.sock \

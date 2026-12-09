@@ -2,7 +2,7 @@
 // makes carries the `apitorrent-bench` label, so `bench clean` can find all of them.
 
 import { readFileSync } from 'node:fs';
-import { CONTROLLER_NAME, LABEL } from './config';
+import { CONTROLLER_NAME, LABEL, SLICE } from './config';
 import { run } from './util';
 
 export interface ContainerSpec {
@@ -31,7 +31,7 @@ export interface Container {
   id: string;
   /** Host PID of the container's init. */
   pid: number;
-  /** cgroup v2 directory on the host, e.g. /sys/fs/cgroup/system.slice/docker-<id>.scope */
+  /** cgroup v2 directory on the host, e.g. /sys/fs/cgroup/apitorrentbench.slice/docker-<id>.scope */
   cgroup: string;
   ip: string;
 }
@@ -41,6 +41,7 @@ export async function startContainer(spec: ContainerSpec): Promise<Container> {
     'docker', 'run', '--detach', '--init',
     '--name', spec.name,
     '--label', `${LABEL}=1`,
+    '--cgroup-parent', SLICE,
     '--network', spec.network,
     ...(spec.ip ? ['--ip', spec.ip] : []),
     '--cpuset-cpus', spec.cpus.join(','),

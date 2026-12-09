@@ -47,6 +47,20 @@ prints its cells. CPU placement is chosen from the host's cache topology (the cl
 test on four cores of one L3, their SMT siblings idle, everything else elsewhere);
 `BENCH_CUT_CPUS`, `BENCH_AUX_CPUS` and `BENCH_IDLE_CPUS` override it.
 
+Every bench container runs in its own top-level systemd slice, `apitorrentbench.slice`
+(Docker's systemd cgroup driver). On a shared host, the rest of the machine can be kept
+off the client's cores and their siblings for the length of a run, and released after:
+
+```sh
+sudo systemctl set-property --runtime system.slice AllowedCPUs=<other cpus>
+sudo systemctl set-property --runtime user.slice AllowedCPUs=<other cpus>
+# ... run ...
+sudo systemctl set-property --runtime system.slice AllowedCPUs=
+sudo systemctl set-property --runtime user.slice AllowedCPUs=
+```
+
+Runs still flag any outside load that gets through (kernel threads, for one).
+
 ## What it leaves behind
 
 While running: containers and a Docker network labelled `apitorrent-bench`, images tagged
