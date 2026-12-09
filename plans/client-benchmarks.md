@@ -73,10 +73,13 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    864f0b2) confirmed by smoke-6 (`bench/results/2026-12-08-sentinel-smoke-6/`); then the
    night runs. Night 1 ran 2026-12-08 6:01 PM – 12:34 AM PST and was stopped (outside load;
    partial results in `bench/results/2026-12-08-sentinel-night1-aborted/`, not for the
-   report). Restart 2026-12-09 4:00 AM PST with the slice pinning:
-   `~/apitorrent-bench-night.sh night1 2026-12-09-sentinel-night1` (log
-   `~/apitorrent-bench-night1.log`); the script pins on start and reverts on exit (trap)
-   (`bun src/cli.ts estimate`: night1 7.8 h, night2 8.4 h, night3 8.9 h,
+   report). Night 1 done: 2026-12-09 4:00 AM – 1:33 PM PST with the slice pinning, results in
+   `bench/results/2026-12-09-sentinel-night1/` (386 attempts, 348 clean, 0 outside load,
+   0 failed; the 38 flagged are reference-limited, see Findings); pinning reverted (log shows
+   both slices `AllowedCPUs=`). Next: night 2, 2026-12-10 4:00 AM PST:
+   `~/apitorrent-bench-night.sh night2 2026-12-10-sentinel-night2` (log
+   `~/apitorrent-bench-night2.log`); the script pins on start and reverts on exit (trap)
+   (`bun src/cli.ts estimate`: night1 7.8 h (took 9.5 h), night2 8.4 h, night3 8.9 h,
    night4 7.1 h; rough until the smoke run gives real setup times).
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
@@ -390,6 +393,28 @@ this version", never "can't".
   the Transmission reference seeder's main thread sits at 100–101% of a core, and every
   client there takes ~14.1–16.4 s (Deluge and qBittorrent alike). That cell measures the
   Transmission seeder, not the client, so it can never come out clean (see open question 3).
+- Analysis fixes from night 1 (ecf7bd3): `memPeakMiB` was the cgroup's `memory.peak`, which
+  counts the payload's page cache (every client ~4230 MiB on a 4 GiB download); tables now
+  show `memAnonPeakMiB`, the peak of the 1 Hz anon samples (a spike shorter than 1 s can be
+  missed: say so in the methodology). `steadyMbit` was a median of 100 ms rates and read 0
+  for Transmission, which moves data in timed bursts; it is now bytes over time across the
+  middle 80% of the transfer.
+- Night 1 anomalies to investigate (step 6) before the report says anything about them:
+  - Transmission as the downloader holds ~420–530 Mbit/s over TCP in every cell, even the
+    unshaped P3 cell (0.02 ms RTT) at ~6% of a core, so it isn't round-trip or CPU bound.
+    Our settings turn speed limits, alt-speed and queues off. Find whether it's a
+    Transmission pacing default (bandwidth pulse, per-peer read size) or something of ours
+    (socket buffers, the router), e.g. by running it against two or four seeders.
+  - Transmission over uTP: ~100–109 Mbit/s as the downloader (342–355 s for 4 GiB), and it is
+    the default transport in ootb, so its ootb cells take ~345 s.
+  - Whenever Transmission is involved (as the client or as the reference seeder), the first
+    payload byte comes ~8–15 s after start (`startS`), against ~1–2 s otherwise. Check the
+    adapter and announce timing before calling it the client's own behaviour.
+  - Every libtorrent-based client and apitorrent download uTP from the qBittorrent
+    reference at the same ~435 Mbit/s: likely the reference's uTP sender, so the uTP cells
+    rank nothing above that; say so.
+  - S1-ceiling against the qBittorrent reference: apitorrent 12.2 Gbit/s goodput, rqbit and
+    rTorrent ~5.3 Gbit/s. Check the record (wire bytes, hash verify) before reporting a 2×.
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
