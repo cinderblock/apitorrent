@@ -13,12 +13,28 @@ import { MenuButton } from "./ToolbarMore";
  * Session-wide numbers along the bottom, refreshed every few seconds. `rates`: the total
  * transfer rates, shown here instead of in the toolbar when the window is mid-width.
  */
-export function StatusBar({ rates }: { rates?: ReactNode }) {
+export function StatusBar({
+  rates,
+  selectedCount = 0,
+  onClearSelection,
+  onStats,
+}: {
+  rates?: ReactNode;
+  selectedCount?: number;
+  onClearSelection?: () => void;
+  onStats?: (stats: SessionStats) => void;
+}) {
   const [stats, setStats] = useState<SessionStats | null>(null);
   const alive = useRef(true);
+  const onStatsRef = useRef(onStats);
+  onStatsRef.current = onStats;
   const load = useCallback(() => {
     api.stats().then(
-      (s) => alive.current && setStats(s),
+      (s) => {
+        if (!alive.current) return;
+        setStats(s);
+        onStatsRef.current?.(s);
+      },
       () => alive.current && setStats(null),
     );
   }, []);
@@ -52,12 +68,30 @@ export function StatusBar({ rates }: { rates?: ReactNode }) {
     });
   };
   const ratesHere = rates && <span className="statusbar-rates">{rates}</span>;
-  if (!stats) return <footer className="statusbar">{ratesHere}</footer>;
+  const selectionHere = selectedCount > 0 && (
+    <span className="statusbar-selection" aria-live="polite">
+      <span>{selectedCount} selected</span>
+      {onClearSelection && (
+        <button type="button" className="link" onClick={onClearSelection}>
+          Clear
+        </button>
+      )}
+    </span>
+  );
+  if (!stats) {
+    return (
+      <footer className="statusbar">
+        {ratesHere}
+        {selectionHere}
+      </footer>
+    );
+  }
   const reach = reachSummary(stats.reachability);
   const hasReachDetail = reachSections(stats.reachability, Date.now()).length > 0 || stats.portForward !== null;
   return (
     <footer className="statusbar">
       {ratesHere}
+      {selectionHere}
       <span>{stats.connections} connections</span>
       <span>
         Piece memory {formatBytes(stats.memoryUsed) || "0 B"} of {formatBytes(stats.memoryLimit)}
