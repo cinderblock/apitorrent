@@ -384,6 +384,12 @@ this version", never "can't".
   ceiling cell (P3, tmpfs) took 76.9 s with steadyMbit 0 while the others took 2.8–6.5 s,
   and `memPeakMiB` is ~4230 for every client in S1 (likely counts the 4 GiB payload's page
   cache, not the client).
+- Night 1 restart (2026-12-09 4:00 AM PST, slice pinning): at 8:00 AM PST 146 of 159
+  attempts clean, 0 outside-load taints, 0 failures. The slice pinning works. All 13 taints
+  are a reference thread at its limit, mostly `S1-ceiling/.../P3/tmpfs/peers-transmission`:
+  the Transmission reference seeder's main thread sits at 100–101% of a core, and every
+  client there takes ~14.1–16.4 s (Deluge and qBittorrent alike). That cell measures the
+  Transmission seeder, not the client, so it can never come out clean (see open question 3).
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
@@ -457,6 +463,12 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
      restart-to-ready); apitorrent's add sends a per-torrent limits PUT (time it apart,
      or use a global default if there is one).
    - `loaded()` takes no samples and never taints: add the sampler and taint checks.
+3. The unshaped ceiling cell with a Transmission reference seeder is limited by that
+   seeder (one thread at 100% of a core), so every client lands at ~14–16 s and every
+   attempt is flagged. Recommendation: in the report, show the ceiling only against the
+   qBittorrent reference (which isn't at its limit) and list the Transmission-reference
+   ceiling cell under "limited by the reference peer", numbers shown but not ranked. No
+   rerun needed. Decide with Neon when drafting the reports.
 
 ## Things not to do
 
