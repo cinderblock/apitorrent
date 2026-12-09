@@ -10,6 +10,7 @@ import type { SessionInfo } from "../api/generated/SessionInfo";
 import type { TokenScope } from "../api/generated/TokenScope";
 import { formatDateTime, formatUtc } from "../format";
 import { navigate } from "../router";
+import { useWindowTitle } from "../windowTitle";
 import { Cancelled, describeError, describeUserAgent, withReauth } from "./flow";
 import { InsecureBanner } from "./LoginPage";
 import { ReauthDialog } from "./ReauthDialog";
@@ -176,9 +177,10 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
 }
 
 function AccountHeader({ children }: { children?: ReactNode }) {
+  useWindowTitle("Account");
   return (
     <header className="toolbar account-toolbar">
-      <h1 className="brand">apitorrent</h1>
+      {!isDesktop() && <h1 className="brand">apitorrent</h1>}
       <button type="button" className="link" onClick={() => navigate("/")}>
         ← Torrents
       </button>

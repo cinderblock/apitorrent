@@ -3,6 +3,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import { SyncClient } from "../api/sync";
 import { atLeast, useSpaceContext } from "../spaces/context";
+import { useWindowTitle } from "../windowTitle";
 import { DetailPane } from "./DetailPane";
 
 /**
@@ -21,9 +22,7 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
   const summary = state.torrents.get(id);
   const loaded = state.revision !== null;
 
-  useEffect(() => {
-    document.title = summary ? `${summary.name} · apitorrent` : "apitorrent";
-  }, [summary?.name]);
+  useWindowTitle(summary?.name);
 
   return (
     <div className="torrent-window">

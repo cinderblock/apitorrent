@@ -15,7 +15,9 @@ import { showDelugeImport, type JobRef } from "../components/importDialog";
 import { TlsSection } from "../components/TlsSection";
 import { TrackerPasskeysSection } from "../components/TrackerPasskeysSection";
 import { UpdatesSection } from "../components/Updates";
+import { isDesktop } from "../desktop/bridge";
 import { navigate, usePath } from "../router";
+import { useWindowTitle } from "../windowTitle";
 import { useSpaceContext } from "../spaces/context";
 import { withPrefix } from "../spaces/prefix";
 import { useNarrow } from "../useNarrow";
@@ -55,6 +57,7 @@ export function openDelugeImport(job?: JobRef): void {
 }
 
 export function SettingsPage({ status }: { status: AuthStatus }) {
+  useWindowTitle("Settings");
   const path = usePath();
   const narrow = useNarrow();
   const space = useSpaceContext();
@@ -190,7 +193,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
   return (
     <div className="account settings-page">
       <header className="toolbar account-toolbar">
-        <h1 className="brand">apitorrent</h1>
+        {!isDesktop() && <h1 className="brand">apitorrent</h1>}
         <a className="button-link" href={withPrefix(location.pathname, "/")} onClick={(e) => onAppLink(e, () => leave("/"))}>
           ← Torrents
         </a>

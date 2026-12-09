@@ -176,7 +176,11 @@ pub async fn profile_save<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn profile_delete(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+pub async fn profile_delete<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    id: String,
+) -> CmdResult<()> {
     let was_active = state
         .store
         .lock()
@@ -185,6 +189,7 @@ pub async fn profile_delete(state: State<'_, AppState>, id: String) -> CmdResult
         .is_some_and(|a| a.id == id);
     if was_active {
         state::disconnect(&state).await;
+        state::sync_window_title(&app, None);
     }
     // A paired device is removed on the server too (read before the profile goes).
     let device = paired_device(&state, &id);
@@ -225,8 +230,12 @@ pub async fn profile_activate<R: Runtime>(
 
 /// Disconnect and forget the active profile (back to the profile chooser).
 #[tauri::command]
-pub async fn profile_disconnect(state: State<'_, AppState>) -> CmdResult<()> {
+pub async fn profile_disconnect<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+) -> CmdResult<()> {
     state::disconnect(&state).await;
+    state::sync_window_title(&app, None);
     state
         .store
         .lock()

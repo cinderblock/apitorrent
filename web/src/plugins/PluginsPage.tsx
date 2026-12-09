@@ -15,8 +15,10 @@ import type { PluginManifest } from "../api/generated/PluginManifest";
 import type { PluginSettings } from "../api/generated/PluginSettings";
 import { Cancelled, describeError, withReauth } from "../auth/flow";
 import { ReauthDialog } from "../auth/ReauthDialog";
+import { isDesktop } from "../desktop/bridge";
 import { formatDateTime, formatUtc } from "../format";
 import { navigate } from "../router";
+import { useWindowTitle } from "../windowTitle";
 import { useSpaceContext } from "../spaces/context";
 import { pluginsApi, readBundle } from "./api";
 import { SchemaForm } from "./SchemaForm";
@@ -41,6 +43,7 @@ const STATUS_TEXT: Record<PluginInfo["status"], string> = {
 };
 
 export function PluginsPage({ status, onStatus }: { status: AuthStatus; onStatus: (s: AuthStatus) => void }) {
+  useWindowTitle("Plugins");
   const ctx = useSpaceContext();
   const serverAdmin = ctx ? ctx.serverAdmin : status.authDisabled || status.user?.role === "admin";
   // With several spaces, a space-aware plugin's settings are this space's.
@@ -111,10 +114,16 @@ export function PluginsPage({ status, onStatus }: { status: AuthStatus; onStatus
     }
   }
 
+  useEffect(() => {
+    if (!plugins || !location.hash.startsWith("#plugin-")) return;
+    const el = document.getElementById(location.hash.slice(1));
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [plugins]);
+
   return (
     <div className="account plugins-page">
       <header className="toolbar account-toolbar">
-        <h1 className="brand">apitorrent</h1>
+        {!isDesktop() && <h1 className="brand">apitorrent</h1>}
         <button type="button" className="link" onClick={() => navigate("/")}>
           ← Torrents
         </button>
@@ -252,7 +261,7 @@ function PluginCard({
   const toggle = (section: typeof open) => setOpen(open === section ? null : section);
 
   return (
-    <section className="account-section plugin-card">
+    <section id={`plugin-${p.id}`} className="account-section plugin-card">
       <div className="plugin-head">
         <div className="plugin-title">
           {manifest ? <ManifestSummary m={manifest} /> : <strong>{p.id}</strong>}

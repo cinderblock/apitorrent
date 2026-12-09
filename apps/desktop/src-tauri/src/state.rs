@@ -136,6 +136,18 @@ pub async fn disconnect(state: &AppState) {
     }
 }
 
+/// Update the main window's title to show the connected server, or plain "apitorrent" when
+/// disconnected.
+pub fn sync_window_title<R: Runtime>(app: &AppHandle<R>, profile_name: Option<&str>) {
+    let title = match profile_name.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(name) => format!("{name} — apitorrent"),
+        None => "apitorrent".to_owned(),
+    };
+    if let Some(w) = app.get_webview_window(crate::MAIN_WINDOW) {
+        let _ = w.set_title(&title);
+    }
+}
+
 /// Connect with a profile, replacing any current connection. A Remote profile connects
 /// lazily (its first request reaches the server); a Local one starts the core.
 pub async fn connect<R: Runtime>(
@@ -144,14 +156,17 @@ pub async fn connect<R: Runtime>(
     profile: Profile,
 ) -> Result<(), String> {
     disconnect(state).await;
+    sync_window_title(app, None);
     let result = build(state, &profile).await;
     match result {
         Ok(backend) => {
             *state.connect_error.lock().expect("not poisoned") = None;
+            let name = profile.name.clone();
             *state.active.write().await = Some(Active {
                 profile,
                 backend: backend.clone(),
             });
+            sync_window_title(app, Some(&name));
             crate::notify::watch(app, state, backend);
             Ok(())
         }
