@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { peakAnon, steadyRate } from '../src/analyze';
 import { IMAGES } from '../src/build';
 import { CLIENTS } from '../src/clients';
 import { loadVersions, parseCpuList } from '../src/config';
@@ -107,5 +108,20 @@ describe('fixtures', () => {
     expect(announceHashes(t(v1, null))).toEqual([v1]);
     expect(announceHashes(t(null, v2))).toEqual(['b'.repeat(40)]);
     expect(announceHashes(t(v1, v2))).toEqual([v1, 'b'.repeat(40)]);
+  });
+});
+
+describe('analysis', () => {
+  // 10 Hz samples of a 100 Mbit/s transfer that moves data only every 5th sample (timed bursts).
+  const bursty = Array.from({ length: 101 }, (_, i) => ({ t: i / 10, rx: Math.floor(i / 5) * 5 * 1.25e6, tx: 0 }));
+  test('steadyRate is bytes over time across the middle 80%, not a median of bursts', () => {
+    const r = steadyRate({ samples: bursty, sampleT0: 0, timings: { client: 10 } }, 'rx');
+    expect(r / 1e6).toBeCloseTo(100, 0);
+  });
+  test('peakAnon takes the highest anon sample and ignores page cache', () => {
+    const cg = (anon: number, file: number) => ({ anon, file }) as never;
+    const samples = [{ t: 0, rx: 0, tx: 0, cg: cg(10, 4e9) }, { t: 1, rx: 0, tx: 0, cg: cg(30, 4e9) }, { t: 2, rx: 0, tx: 0, cg: cg(20, 4e9) }];
+    expect(peakAnon({ samples })).toBe(30);
+    expect(peakAnon({ samples: [] })).toBeNaN();
   });
 });
