@@ -325,6 +325,13 @@ mod tests {
             superseded_by: None,
             in_deluge: None,
             leftover_from: None,
+            trackers: Vec::new(),
+            tracker_seeds: None,
+            tracker_leechers: None,
+            download_limit: 0,
+            upload_limit: 0,
+            seeding_secs: 0,
+            library_bytes: 0,
         }
     }
 

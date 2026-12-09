@@ -194,6 +194,8 @@ pub struct EntryStats {
     pub upload_rate: u64,
     pub peers: u32,
     pub seeds: u32,
+    pub tracker_seeds: Option<u32>,
+    pub tracker_leechers: Option<u32>,
 }
 
 /// One connected peer, for display. The flags are the protocol's own state.
@@ -4254,6 +4256,7 @@ impl TorrentActor {
                     .filter(|p| p.tx.is_some() && p.entry == e.key);
                 let (peers, seeds) =
                     mine.fold((0, 0), |(n, s), p| (n + 1, s + u32::from(p.is_seed)));
+                let (tracker_seeds, tracker_leechers) = e.announcer.swarm_counts();
                 EntryStats {
                     key: e.key,
                     paused: e.paused,
@@ -4263,6 +4266,8 @@ impl TorrentActor {
                     upload_rate: e.uploaded - e.last_uploaded,
                     peers,
                     seeds,
+                    tracker_seeds,
+                    tracker_leechers,
                 }
             })
             .collect();

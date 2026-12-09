@@ -102,6 +102,35 @@ pub struct TorrentSummary {
     /// folder, which Deluge itself didn't list (so it never ran there).
     #[serde(default)]
     pub leftover_from: Option<String>,
+    /// Unique lowercase tracker hostnames, in tier order (the first is the primary tracker).
+    /// Daemons from before this don't send it.
+    #[serde(default)]
+    pub trackers: Vec<String>,
+    /// Swarm seeders reported by the trackers (highest across announcing trackers), or
+    /// `None` until an announce answers.
+    #[serde(default)]
+    pub tracker_seeds: Option<u32>,
+    /// Swarm leechers reported by the trackers (highest across announcing trackers), or
+    /// `None` until an announce answers.
+    #[serde(default)]
+    pub tracker_leechers: Option<u32>,
+    /// The torrent's own download rate limit in bytes/sec (0: unlimited).
+    #[ts(type = "number")]
+    #[serde(default)]
+    pub download_limit: u64,
+    /// The torrent's own upload rate limit in bytes/sec (0: unlimited).
+    #[ts(type = "number")]
+    #[serde(default)]
+    pub upload_limit: u64,
+    /// Time spent seeding in seconds, rounded down to whole minutes in summaries so idle
+    /// seeding torrents don't broadcast a sync patch every second.
+    #[ts(type = "number")]
+    #[serde(default)]
+    pub seeding_secs: u64,
+    /// Bytes of this torrent's files supplied by the content library.
+    #[ts(type = "number")]
+    #[serde(default)]
+    pub library_bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

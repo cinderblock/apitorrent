@@ -42,4 +42,36 @@ inDeluge: string | null,
  * Imported from a `.torrent` file left in this Deluge config directory's state
  * folder, which Deluge itself didn't list (so it never ran there).
  */
-leftoverFrom: string | null, };
+leftoverFrom: string | null, 
+/**
+ * Unique lowercase tracker hostnames, in tier order (the first is the primary tracker).
+ * Daemons from before this don't send it.
+ */
+trackers: Array<string>, 
+/**
+ * Swarm seeders reported by the trackers (highest across announcing trackers), or
+ * `None` until an announce answers.
+ */
+trackerSeeds: number | null, 
+/**
+ * Swarm leechers reported by the trackers (highest across announcing trackers), or
+ * `None` until an announce answers.
+ */
+trackerLeechers: number | null, 
+/**
+ * The torrent's own download rate limit in bytes/sec (0: unlimited).
+ */
+downloadLimit: number, 
+/**
+ * The torrent's own upload rate limit in bytes/sec (0: unlimited).
+ */
+uploadLimit: number, 
+/**
+ * Time spent seeding in seconds, rounded down to whole minutes in summaries so idle
+ * seeding torrents don't broadcast a sync patch every second.
+ */
+seedingSecs: number, 
+/**
+ * Bytes of this torrent's files supplied by the content library.
+ */
+libraryBytes: number, };

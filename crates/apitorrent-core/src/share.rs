@@ -175,6 +175,25 @@ impl ReuseBook {
             .sum()
     }
 
+    /// Bytes supplied by the content library for one torrent.
+    pub(crate) fn bytes_of(&self, torrent: &str) -> u64 {
+        self.files
+            .read()
+            .expect("reuse lock poisoned")
+            .get(torrent)
+            .map_or(0, |m| m.values().map(|r| r.bytes).sum())
+    }
+
+    /// Bytes supplied by the content library, keyed by torrent id.
+    pub(crate) fn totals_by_torrent(&self) -> HashMap<String, u64> {
+        self.files
+            .read()
+            .expect("reuse lock poisoned")
+            .iter()
+            .map(|(id, m)| (id.clone(), m.values().map(|r| r.bytes).sum()))
+            .collect()
+    }
+
     /// The files of a torrent's add-time matches still waiting for its check.
     pub(crate) fn pending_files(&self, torrent: &str) -> Vec<usize> {
         self.pending

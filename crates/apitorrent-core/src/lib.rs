@@ -4297,13 +4297,15 @@ impl Core {
 
     /// Publish one torrent's summary, when only it changed.
     fn refresh_one(&self, key: &Key) {
+        let seed_ms = self.seed_state(key).seed_ms;
+        let library_bytes = self.inner.reuse.bytes_of(&key.id);
         let summary = self
             .inner
             .torrents
             .read()
             .expect("torrents lock poisoned")
             .get(key)
-            .map(|e| summarize(key, e));
+            .map(|e| summarize(key, e, seed_ms, library_bytes));
         if let Some(s) = summary {
             self.inner.store.apply(vec![s], Vec::new());
         }
@@ -4311,10 +4313,19 @@ impl Core {
 
     /// Rebuild every summary from the engine and publish the changes.
     fn refresh(&self) {
+        let seeding = self.inner.seeding.lock().expect("seeding lock poisoned");
+        let reuse = self.inner.reuse.totals_by_torrent();
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-        let mut summaries: Vec<TorrentSummary> =
-            torrents.iter().map(|(k, e)| summarize(k, e)).collect();
+        let mut summaries: Vec<TorrentSummary> = torrents
+            .iter()
+            .map(|(k, e)| {
+                let seed_ms = seeding.get(k).map_or(0, |s| s.seed_ms);
+                let lib = reuse.get(&k.id).copied().unwrap_or(0);
+                summarize(k, e, seed_ms, lib)
+            })
+            .collect();
         drop(torrents);
+        drop(seeding);
         let pending = self.inner.pending.read().expect("pending lock poisoned");
         summaries.extend(pending.iter().map(|(k, p)| summarize_pending(k, p)));
         drop(pending);
@@ -4478,10 +4489,25 @@ fn entry_stats(stats: &apitorrent_engine::TorrentStats, key: &Key) -> EntryStats
             upload_rate: 0,
             peers: 0,
             seeds: 0,
+            tracker_seeds: None,
+            tracker_leechers: None,
         })
 }
 
-fn summarize(key: &Key, e: &Entry) -> TorrentSummary {
+/// Unique lowercase tracker hostnames in order of first appearance.
+fn tracker_hosts<'a>(urls: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut out = Vec::new();
+    for url in urls {
+        if let Some(host) = deluge_import::tracker_host(url)
+            && !out.contains(&host)
+        {
+            out.push(host);
+        }
+    }
+    out
+}
+
+fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentSummary {
     let stats = e.handle.stats();
     let mine = entry_stats(&stats, key);
     let info = &e.torrent.info;
@@ -4532,6 +4558,13 @@ fn summarize(key: &Key, e: &Entry) -> TorrentSummary {
         superseded_by: e.superseded_by.clone(),
         in_deluge: e.in_deluge.clone(),
         leftover_from: e.leftover_from.clone(),
+        trackers: tracker_hosts(e.trackers.iter().flatten().map(String::as_str)),
+        tracker_seeds: mine.tracker_seeds,
+        tracker_leechers: mine.tracker_leechers,
+        download_limit: e.limits.download_rate,
+        upload_limit: e.limits.upload_rate,
+        seeding_secs: (seed_ms / 60_000) * 60,
+        library_bytes,
     }
 }
 
@@ -4578,6 +4611,13 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         superseded_by: None,
         in_deluge: None,
         leftover_from: None,
+        trackers: tracker_hosts(p.magnet.trackers.iter().map(String::as_str)),
+        tracker_seeds: None,
+        tracker_leechers: None,
+        download_limit: 0,
+        upload_limit: 0,
+        seeding_secs: 0,
+        library_bytes: 0,
     }
 }
 
