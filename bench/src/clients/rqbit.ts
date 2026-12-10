@@ -40,10 +40,12 @@ class Api implements ClientApi {
     return { note: 'rqbit takes its settings as command-line flags; see the run record.' };
   }
 
-  async add(torrent: Uint8Array, name: string, savePath: string) {
-    const q = new URLSearchParams({ overwrite: 'true', output_folder: savePath });
+  async add(torrent: Uint8Array, name: string, savePath: string, multiFile: boolean) {
+    // An explicit output_folder is used as-is: rqbit adds the torrent-name subfolder only to
+    // its default folder. Name it ourselves so the layout matches the other clients.
+    const output_folder = multiFile ? `${savePath}/${name}` : savePath;
+    const q = new URLSearchParams({ overwrite: 'true', output_folder });
     await this.req(`/torrents?${q}`, { method: 'POST', body: torrent, headers: { 'content-type': 'application/x-bittorrent' } });
-    void name;
   }
 
   async status(): Promise<TorrentStatus[]> {

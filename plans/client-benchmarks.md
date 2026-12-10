@@ -415,6 +415,14 @@ this version", never "can't".
     rank nothing above that; say so.
   - S1-ceiling against the qBittorrent reference: apitorrent 12.2 Gbit/s goodput, rqbit and
     rTorrent ~5.3 Gbit/s. Check the record (wire bytes, hash verify) before reporting a 2×.
+- Night 2 (2026-12-10), our bug: rqbit failed S3 files-1000 on all 3 attempts with
+  `FAILED: missing files-1000/d00/f0000.bin` after ~18 s. rqbit uses an explicit
+  `output_folder` as-is and adds the torrent-name folder only to its default folder, so the
+  files landed one level up. Fixed after night 2 started (the adapter now names
+  `<savePath>/<name>` for multi-file torrents); that cell needs a rerun with the fix
+  (night 2's controller image predates it). Same night: Transmission's first S9
+  burst-100x16m attempt stalled at 82% of one torrent for 254 s; the retry finished in 27 s
+  (flagged reference-limited). Watch whether it recurs.
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
