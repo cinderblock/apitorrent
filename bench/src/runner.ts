@@ -164,7 +164,10 @@ async function waitSeeding(who: string, api: ClientApi, names: string[], timeout
  * go in afterwards, so they aren't part of the add.
  */
 async function addAll(api: ClientApi, f: Fixture, savePath: string): Promise<void> {
-  for (const t of f.torrents) await api.add(readFileSync(t.torrentFile), t.name, savePath);
+  for (const t of f.torrents) {
+    const multiFile = Object.keys(t.files).some(p => p.startsWith(`${t.name}/`));
+    await api.add(readFileSync(t.torrentFile), t.name, savePath, multiFile);
+  }
   const n = f.torrents.length;
   await waitFor(`the client to list all ${n} torrents`, Math.max(60, n / 10), async () => ((await api.status()).length >= n ? true : undefined));
   if (api.equalize) for (const t of f.torrents) await api.equalize(t.name);

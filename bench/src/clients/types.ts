@@ -60,8 +60,12 @@ export interface ClientApi {
   version(): Promise<Record<string, string>>;
   /** The client's effective settings, verbatim, for the run record. */
   effectiveSettings(): Promise<unknown>;
-  /** Adds a .torrent; files go in (or are already in) `savePath` inside the container. */
-  add(torrent: Uint8Array, name: string, savePath: string): Promise<void>;
+  /**
+   * Adds a .torrent; files go in (or are already in) `savePath` inside the container. A
+   * multi-file torrent's files sit under `savePath/<name>/`, as every client lays them out
+   * by default.
+   */
+  add(torrent: Uint8Array, name: string, savePath: string, multiFile: boolean): Promise<void>;
   /**
    * Per-torrent equalized settings, for a client that has no global default for them. Run
    * after the adds, so they aren't timed as part of adding.
