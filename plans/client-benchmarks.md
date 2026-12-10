@@ -418,8 +418,10 @@ this version", never "can't".
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
-Done: steps 1–3 (clone at `~/apitorrent-bench`, bench disk on `/dev/loop10` mounted at
-`/mnt/apitorrent-bench`, direct I/O). Step 4 runs as `~/apitorrent-bench-smoke.sh` (outside
+Done: steps 1–3 (clone at `~/apitorrent-bench`, bench disk mounted at
+`/mnt/apitorrent-bench`, direct I/O). The mount doesn't survive a reboot: sentinel rebooted
+2026-12-10 ~2:06 AM PST, and before night 2 the image went back on with step 3's `losetup`
+and `mount` (now `/dev/loop18`; find it with `losetup -j ~/apitorrent-bench.img`). Step 4 runs as `~/apitorrent-bench-smoke.sh` (outside
 the clone, so it isn't in any build context), log `~/apitorrent-bench-smoke.log`. Sync is
 a git bundle plus `git pull --ff-only` in the clone. No heads-up to Eric needed.
 
