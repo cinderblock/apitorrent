@@ -423,6 +423,26 @@ this version", never "can't".
   (night 2's controller image predates it). Same night: Transmission's first S9
   burst-100x16m attempt stalled at 82% of one torrent for 254 s; the retry finished in 27 s
   (flagged reference-limited). Watch whether it recurs.
+- Night 2 mid-run (noon PST): 154 attempts, 106 ok, 20 reference-limited (all
+  `bench-ref0:qbittorrent-nox` above 75%), 28 failed, 0 outside load; 9 cells given up after
+  3 failures, which cost r0 ~3.5 h (each seed-cell failure waits 867 s). Round r1 took
+  75 min. Given-up cells, to investigate after the night (debug cell on sentinel, not
+  during a night):
+  - apitorrent, S10-hybrid (`single-2g-hybrid` from the qBittorrent 5.3.1 / libtorrent
+    2.1.3 reference): `progress 0, peers 0` after 292 s, all 3 attempts. The engine added
+    it as `1/73d86c3e…` (the v2 hash); every other client finished it in 20–46 s, and
+    apitorrent's S10-v2 cell passes. Find out whether apitorrent announces or connects for a
+    hybrid torrent before filing it in `ISSUES.md`.
+  - S4 equalized seed cells with rqbit, rTorrent or Transmission seeding (ext4 and tmpfs):
+    `leechers not complete after 867 s (4/8)`; the Transmission leechers sit at
+    `progress 0, peers 0` on some torrents. apitorrent, Deluge and qBittorrent seeding pass,
+    and all six pass ootb. Check whether the Transmission leechers ever connect to the seeder
+    (announce timing, seeder peer limits, Transmission's reconnect backoff).
+  - S4 ootb with qBittorrent seeding: `timed out after 60 s waiting for 1 seeder(s) of
+    seed-4x256m-00003.bin on the tracker`, every attempt. Likely qBittorrent's default queue
+    (3 active uploads), so the 4th torrent never starts: real ootb behaviour, but the cell
+    then measures nothing. Decide with Neon how the ootb seed cell handles a default queue.
+  - rqbit, S3 files-1000: the adapter bug above (fixed in 18037fe).
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
