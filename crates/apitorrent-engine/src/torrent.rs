@@ -3492,8 +3492,9 @@ impl TorrentActor {
             .unwrap_or_default();
         if !completed.is_empty() {
             // Written, but maybe only to the OS's cache: make the files whole on disk before
-            // anyone moves them.
-            let _ = self.storage.sync();
+            // anyone moves them. Only these files: flushing every open file on each
+            // completion made a 1,000-file torrent ten times slower.
+            let _ = self.storage.sync_files(&completed);
         }
         for file in completed {
             let _ = self.shared.files.send(FileEvent {
