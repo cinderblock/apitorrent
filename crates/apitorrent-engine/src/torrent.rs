@@ -2415,10 +2415,12 @@ impl TorrentActor {
             self.peers.insert(key, peer);
             let ours = self.our_handshake();
             let hint = self.utp_hints.remove(&addr).unwrap_or_default();
+            let upgrade = self.info_hashes.get_v2().map(|v2| v2.truncated());
             tokio::spawn(peer::run_outbound(
                 addr,
                 hint,
                 ours,
+                upgrade,
                 key,
                 self.max_message,
                 self.peer_tx.clone(),
