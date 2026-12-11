@@ -80,6 +80,13 @@ pub trait Storage: Send + Sync + std::fmt::Debug {
     /// Flush written data to stable storage.
     fn sync(&self) -> io::Result<()>;
 
+    /// Flush the written data of files `files` only. Storage that can't flush one file
+    /// alone flushes everything.
+    fn sync_files(&self, files: &[usize]) -> io::Result<()> {
+        let _ = files;
+        self.sync()
+    }
+
     /// Create the torrent's zero-length files. They hold no pieces, so no write ever
     /// creates them.
     fn create_empty_files(&self) -> io::Result<()>;
@@ -652,6 +659,27 @@ impl Storage for FileStorage {
             }
         }
         self.parts.sync()
+    }
+
+    fn sync_files(&self, files: &[usize]) -> io::Result<()> {
+        let mut parts = false;
+        for &i in files {
+            let slot = &self.files[i];
+            parts |= slot
+                .placement
+                .read()
+                .expect("placement lock poisoned")
+                .placement
+                == Placement::Parts;
+            let h = slot.handle.lock().expect("handle lock poisoned").clone();
+            if let Some(h) = h {
+                h.sync_data()?;
+            }
+        }
+        if parts {
+            self.parts.sync()?;
+        }
+        Ok(())
     }
 
     fn linked(&self) -> Vec<bool> {
