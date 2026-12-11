@@ -1076,6 +1076,39 @@ pub(crate) struct TorrentActor {
     /// A recheck asked for while files were moving or pieces were being taken in; it
     /// starts once they are done.
     recheck_pending: bool,
+    /// Files just completed, for [`spawn_flusher`].
+    flusher: mpsc::UnboundedSender<Vec<usize>>,
+}
+
+/// Flushes completed files to disk off the torrent's task, in the order they completed,
+/// and sends each one's [`FileEvent`] once it is flushed, so nobody moves a file whose
+/// bytes are only in the OS's cache. On the torrent's task, each flush stalled every
+/// peer of the torrent. Ends when the torrent drops its sender.
+fn spawn_flusher(
+    storage: Arc<dyn Storage>,
+    events: tokio::sync::broadcast::Sender<FileEvent>,
+    torrent: InfoHashes,
+) -> mpsc::UnboundedSender<Vec<usize>> {
+    let (tx, mut rx) = mpsc::unbounded_channel::<Vec<usize>>();
+    tokio::spawn(async move {
+        while let Some(mut files) = rx.recv().await {
+            // Files that completed during the last flush go in this one.
+            while let Ok(more) = rx.try_recv() {
+                files.extend(more);
+            }
+            let storage = storage.clone();
+            let these = files.clone();
+            match tokio::task::spawn_blocking(move || storage.sync_files(&these)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => tracing::warn!(error = %e, "could not flush completed files"),
+                Err(e) => tracing::warn!(error = %e, "flushing completed files failed"),
+            }
+            for file in files {
+                let _ = events.send(FileEvent { torrent, file });
+            }
+        }
+    });
+    tx
 }
 
 impl TorrentActor {
@@ -1150,6 +1183,7 @@ impl TorrentActor {
                 entries.push(Entry::new(e, &torrent, &keys, &shared));
             }
         }
+        let flusher = spawn_flusher(storage.clone(), shared.files.clone(), info_hashes);
         let mut actor = TorrentActor {
             info_hashes,
             short_hash: info_hashes.primary_short(),
@@ -1217,6 +1251,7 @@ impl TorrentActor {
             prefilled: HashMap::new(),
             no_prefill: HashSet::new(),
             recheck_pending: false,
+            flusher,
         };
         actor.set_bookends();
         actor.add_candidates(params.peers, None);
@@ -3489,16 +3524,8 @@ impl TorrentActor {
             .map(Picker::take_completed_files)
             .unwrap_or_default();
         if !completed.is_empty() {
-            // Written, but maybe only to the OS's cache: make the files whole on disk before
-            // anyone moves them. Only these files: flushing every open file on each
-            // completion made a 1,000-file torrent ten times slower.
-            let _ = self.storage.sync_files(&completed);
-        }
-        for file in completed {
-            let _ = self.shared.files.send(FileEvent {
-                torrent: self.info_hashes,
-                file,
-            });
+            // The flusher reports them once they are on disk.
+            let _ = self.flusher.send(completed);
         }
         if !self.finished && self.picker.as_ref().is_some_and(Picker::is_finished) {
             self.finished = true;
