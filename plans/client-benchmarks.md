@@ -76,11 +76,19 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    report). Night 1 done: 2026-12-09 4:00 AM – 1:33 PM PST with the slice pinning, results in
    `bench/results/2026-12-09-sentinel-night1/` (386 attempts, 348 clean, 0 outside load,
    0 failed; the 38 flagged are reference-limited, see Findings); pinning reverted (log shows
-   both slices `AllowedCPUs=`). Next: night 2, 2026-12-10 4:00 AM PST:
-   `~/apitorrent-bench-night.sh night2 2026-12-10-sentinel-night2` (log
-   `~/apitorrent-bench-night2.log`); the script pins on start and reverts on exit (trap)
-   (`bun src/cli.ts estimate`: night1 7.8 h (took 9.5 h), night2 8.4 h, night3 8.9 h,
-   night4 7.1 h; rough until the smoke run gives real setup times).
+   both slices `AllowedCPUs=`). Night 2 done: 2026-12-10 4:00 AM – 4:16 PM PST, results in
+   `bench/results/2026-12-10-sentinel-night2/` (b0fdfa9; 317 attempts, 234 clean, 55
+   reference-limited, 28 failed, 0 outside load; 9 cells given up, see Findings); pinning
+   reverted. Next: night 3, 2026-12-11 4:00 AM PST:
+   `~/apitorrent-bench-night.sh night3 2026-12-11-sentinel-night3 night2
+   '^(S10-hybrid/.*/apitorrent|S3/.*/rqbit)$' 2026-12-11-sentinel-night2-reruns` (log
+   `~/apitorrent-bench-night3.log`); the optional last three arguments rerun the two cells
+   fixed since night 2 under the same pinning, into their own results directory. The script
+   pins on start and reverts on exit (trap). Night 3 is the first night built with the engine
+   fix b1678c0 (outgoing handshake check only). Night 4 follows 2026-12-12; the fixed S4
+   cells (Open question 4) need an extra slot after that.
+   (`bun src/cli.ts estimate`: night1 7.8 h (took 9.5 h), night2 8.4 h (took 12.3 h, 3.5 h
+   of it retries of given-up cells), night3 8.9 h, night4 7.1 h.)
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
 
@@ -441,8 +449,17 @@ this version", never "can't".
   - S4 equalized seed cells with rqbit, rTorrent or Transmission seeding (ext4 and tmpfs):
     `leechers not complete after 867 s (4/8)`; the Transmission leechers sit at
     `progress 0, peers 0` on some torrents. apitorrent, Deluge and qBittorrent seeding pass,
-    and all six pass ootb. Check whether the Transmission leechers ever connect to the seeder
-    (announce timing, seeder peer limits, Transmission's reconnect backoff).
+    and all six pass ootb. Debug run with rTorrent seeding (2026-12-10 5:52 PM PST, capture
+    in sentinel `~/apitorrent-bench-debug/seed-rtorrent-cap/`): each Transmission leecher
+    gets the seeder from the tracker (`tracker gave a list of 7 peers`), sends only uTP SYNs
+    (12 per leecher, UDP) to it, gets ICMP `udp port 6881 unreachable` for each (rTorrent
+    has no uTP), and never dials TCP. The qBittorrent leechers try uTP, then TCP, and
+    connect. The seeders that pass dial the leechers over TCP themselves, which hides it.
+    Hypothesis, not yet proven: Transmission retries a failed outgoing connection over TCP
+    only on its encrypted-handshake fallback path, and our "off" maps to encryption 0
+    (tolerated), while ootb (1, preferred) passes. The Transmission-seeder failure (it does
+    uTP) isn't explained yet. A harness problem (our reference leechers), not the seeder's:
+    no seed numbers for these three until fixed. Design: Open question 4.
   - S4 ootb with qBittorrent seeding: `timed out after 60 s waiting for 1 seeder(s) of
     seed-4x256m-00003.bin on the tracker`, every attempt. Likely qBittorrent's default queue
     (3 active uploads), so the 4th torrent never starts: real ootb behaviour, but the cell
@@ -529,6 +546,16 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    qBittorrent reference (which isn't at its limit) and list the Transmission-reference
    ceiling cell under "limited by the reference peer", numbers shown but not ranked. No
    rerun needed. Decide with Neon when drafting the reports.
+4. Seed cells (S4), from night 2 (Findings): (a) equalized S4 with rqbit, rTorrent or
+   Transmission seeding gets no data to the Transmission reference leechers; (b) ootb S4
+   with qBittorrent seeding never starts its 4th torrent (likely the default queue).
+   Asked Neon 2026-12-10 6:10 PM PST; its quota ran out (resets ~2026-12-12 1:50 PM PST),
+   so ask again then. Recommendation to put to it: (a) first confirm the hypothesis with
+   one rerun of the rTorrent cell with Transmission references at encryption 1; if
+   confirmed, make Transmission references in seed cells TCP-only (references are harness;
+   every seeder then gets the same reachable pool) and say so in the method; (b) keep
+   qBittorrent's default queue in ootb and report the cell as "seeds 3 of the 4 torrents at
+   once by default (queueing on); not timed", with the equalized cell as the comparison.
 
 ## Things not to do
 
