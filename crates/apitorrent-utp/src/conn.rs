@@ -372,9 +372,11 @@ impl Connection {
     pub fn read(&mut self, buf: &mut [u8]) -> Result<Option<usize>, std::io::Error> {
         if !self.readable.is_empty() {
             let n = buf.len().min(self.readable.len());
-            for (dst, src) in buf.iter_mut().zip(self.readable.drain(..n)) {
-                *dst = src;
-            }
+            let (front, back) = self.readable.as_slices();
+            let from_front = n.min(front.len());
+            buf[..from_front].copy_from_slice(&front[..from_front]);
+            buf[from_front..n].copy_from_slice(&back[..n - from_front]);
+            self.readable.drain(..n);
             // Tell the peer when its window opens up again.
             let wnd = self.adv_window();
             let mss = self.cfg.packet_size;
@@ -860,7 +862,12 @@ impl Connection {
             };
             if n > 0 {
                 self.window_limited = n < self.send_queue.len();
-                let payload: Vec<u8> = self.send_queue.drain(..n).collect();
+                let (front, back) = self.send_queue.as_slices();
+                let from_front = n.min(front.len());
+                let mut payload = Vec::with_capacity(n);
+                payload.extend_from_slice(&front[..from_front]);
+                payload.extend_from_slice(&back[..n - from_front]);
+                self.send_queue.drain(..n);
                 return Some(self.push_and_send(PacketType::Data, payload, now));
             }
             self.window_limited = true;
