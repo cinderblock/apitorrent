@@ -86,7 +86,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    cells fixed since night 2 under the same pinning, into their own results directory. The
    script pins on start and reverts on exit (trap). Night 3 is the first night built with
    the engine fixes b1678c0 (hybrid handshake; on master as 8307793) and 6caffa9 (per-file
-   flush on completion). Night 4 follows 2026-12-12; the fixed S4 cells (Open question 4)
+   flush on completion; on master as 9b497dc, CI green). Night 4 follows 2026-12-12; the fixed S4 cells (Open question 4)
    need an extra slot after that.
    (`bun src/cli.ts estimate`: night1 7.8 h (took 9.5 h), night2 8.4 h (took 12.3 h, 3.5 h
    of it retries of given-up cells), night3 8.9 h, night4 7.1 h.)
