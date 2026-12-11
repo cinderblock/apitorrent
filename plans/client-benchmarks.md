@@ -429,10 +429,15 @@ this version", never "can't".
   75 min. Given-up cells, to investigate after the night (debug cell on sentinel, not
   during a night):
   - apitorrent, S10-hybrid (`single-2g-hybrid` from the qBittorrent 5.3.1 / libtorrent
-    2.1.3 reference): `progress 0, peers 0` after 292 s, all 3 attempts. The engine added
-    it as `1/73d86c3e…` (the v2 hash); every other client finished it in 20–46 s, and
-    apitorrent's S10-v2 cell passes. Find out whether apitorrent announces or connects for a
-    hybrid torrent before filing it in `ISSUES.md`.
+    2.1.3 reference): `progress 0, peers 0` after 292 s, all 3 attempts; every other
+    client finished it in 20–46 s. **apitorrent engine bug, fixed in b1678c0.** The
+    capture showed apitorrent dialing under the v1 hash with its v2 bit set, qBittorrent
+    answering under the truncated v2 hash (BEP 52's upgrade) *without* setting the v2 bit
+    in its answer, and apitorrent resetting; debug log: `peer closed ...
+    reason=peer answered for a different torrent`. The outgoing handshake check now takes
+    the upgrade when our v2 bit was set. Rerun with the fix (2026-12-10 5:40 PM PST): 22.6 s.
+    The report says apitorrent failed this cell at night 2's commit and why. Master still
+    has the bug (`crates/apitorrent-engine/src/peer.rs`); the fix needs to land there too.
   - S4 equalized seed cells with rqbit, rTorrent or Transmission seeding (ext4 and tmpfs):
     `leechers not complete after 867 s (4/8)`; the Transmission leechers sit at
     `progress 0, peers 0` on some torrents. apitorrent, Deluge and qBittorrent seeding pass,
