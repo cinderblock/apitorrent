@@ -273,12 +273,34 @@ pub(crate) enum UtpHint {
     Only,
 }
 
-/// Connect to `addr`, handshake, and run the connection until it closes.
+/// Whether the handshake a peer sent back answers ours. A hybrid torrent dialed under its
+/// v1 hash with our v2 bit set may be answered under its truncated v2 hash (`upgrade`):
+/// BEP 52's upgrade to the v2 swarm. libtorrent 2.x does this, and leaves the v2 bit out
+/// of its own answer, so only ours is required.
+pub(crate) fn check_answer(
+    ours: &Handshake,
+    theirs: &Handshake,
+    upgrade: Option<Sha1Hash>,
+) -> Result<(), String> {
+    let upgraded = ours.reserved.v2() && upgrade.is_some_and(|v2| v2 == theirs.info_hash);
+    if theirs.info_hash != ours.info_hash && !upgraded {
+        return Err("peer answered for a different torrent".to_owned());
+    }
+    if theirs.peer_id == ours.peer_id {
+        return Err("connected to ourselves".to_owned());
+    }
+    Ok(())
+}
+
+/// Connect to `addr`, handshake, and run the connection until it closes. `upgrade` is the
+/// truncated v2 hash of a hybrid torrent, which the peer may answer under (see
+/// [`check_answer`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_outbound(
     addr: SocketAddr,
     hint: UtpHint,
     ours: Handshake,
+    upgrade: Option<Sha1Hash>,
     key: PeerKey,
     max_message: u32,
     events: EventTx,
@@ -287,12 +309,7 @@ pub(crate) async fn run_outbound(
 ) {
     let result = async {
         let (stream, theirs, link) = dialer.dial(addr, &ours, hint).await?;
-        if theirs.info_hash != ours.info_hash {
-            return Err("peer answered for a different torrent".to_owned());
-        }
-        if theirs.peer_id == ours.peer_id {
-            return Err("connected to ourselves".to_owned());
-        }
+        check_answer(&ours, &theirs, upgrade)?;
         Ok((stream, theirs, link))
     }
     .await;
@@ -527,7 +544,32 @@ pub(crate) fn our_handshake(
 
 #[cfg(test)]
 mod tests {
-    use super::{Dialer, UtpHint, UtpSocket, reaches};
+    use super::{Dialer, UtpHint, UtpSocket, check_answer, our_handshake, reaches};
+    use apitorrent_metainfo::Sha1Hash;
+    use apitorrent_wire::PeerId;
+
+    /// A hybrid torrent dialed under its v1 hash with our v2 bit set may be answered under
+    /// its truncated v2 hash (BEP 52), with or without their v2 bit, and under nothing else.
+    #[test]
+    fn a_hybrid_answer_may_upgrade_to_the_v2_hash() {
+        let v1 = Sha1Hash([1; 20]);
+        let v2 = Sha1Hash([2; 20]);
+        let ours = our_handshake(v1, PeerId([7; 20]), true, false);
+        let answer = |hash, v2_bit| our_handshake(hash, PeerId([8; 20]), v2_bit, false);
+        assert!(check_answer(&ours, &answer(v1, false), Some(v2)).is_ok());
+        assert!(check_answer(&ours, &answer(v2, true), Some(v2)).is_ok());
+        // libtorrent 2.x answers the upgrade without the v2 bit.
+        assert!(check_answer(&ours, &answer(v2, false), Some(v2)).is_ok());
+        // Not for a torrent with no v2 hash, not under another hash.
+        assert!(check_answer(&ours, &answer(v2, true), None).is_err());
+        assert!(check_answer(&ours, &answer(Sha1Hash([3; 20]), true), Some(v2)).is_err());
+        // Not without ours.
+        let v1_only = our_handshake(v1, PeerId([7; 20]), false, false);
+        assert!(check_answer(&v1_only, &answer(v2, true), Some(v2)).is_err());
+        // Ourselves, under either hash.
+        let me = our_handshake(v2, PeerId([7; 20]), true, false);
+        assert!(check_answer(&ours, &me, Some(v2)).is_err());
+    }
 
     /// PEX saying a peer has no uTP puts TCP first; it never stops uTP being tried, and
     /// never overrides a preference for TCP.
