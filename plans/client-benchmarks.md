@@ -89,7 +89,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    the engine fixes b1678c0 (hybrid handshake; on master as 8307793) and 6caffa9 (per-file
    flush on completion; on master as 9b497dc, CI green), plus 07957d8 and 4ae0bcd (flushes
    off the torrent's task, many files at once; on master as 1e6238d, CI green) and 7b5fe1e
-   (uTP 4 MiB receive window; on master as 3b569c6); see Findings. The sentinel clone is
+   (uTP 4 MiB receive window; on master as 3b569c6, CI green); see Findings. The sentinel clone is
    at 7b5fe1e. Night 4 follows 2026-12-13; the fixed S4 cells (Open question 4)
    need an extra slot after that.
    (`bun src/cli.ts estimate`: night1 7.8 h (took 9.5 h), night2 8.4 h (took 12.3 h, 3.5 h
@@ -508,6 +508,17 @@ this version", never "can't".
   debug conditions (unpinned, router capture, Transmission references logging at level 5)
   hurt it; only a pinned night run compares the two. Night 3's reruns include apitorrent's
   S2 cells for that.
+- S4 seeding (equalized, ext4) is link-saturated for every client that ran (steady
+  992–999 Mbit/s; a tie on speed by the pre-registered rule), so memory is the gap:
+  apitorrent 235 MiB anon peak against qBittorrent 32 and Deluge 65. apitorrent runs 89–167
+  threads while seeding (qBittorrent 23): each queued read is a `spawn_blocking` job, up to
+  4 MiB of reads in flight per peer, so tokio's blocking pool grows a thread per concurrent
+  read. Debug runs 2026-12-11 (unpinned, sentinel `~/apitorrent-bench-debug/s4-base/` and
+  `s4-arena2/`): baseline 232–264 MiB, 76.0–79.1 s; with `MALLOC_ARENA_MAX=2` (a temporary
+  adapter edit, put back) 181–201 MiB, 76.1–79.2 s. So ~55 MiB is glibc keeping freed read
+  buffers in per-thread arenas; ~185 MiB is still unexplained (149 MiB already 6 s in).
+  Next: a bounded disk I/O pool (libtorrent uses 10 `aio_threads`) and a heap profile of
+  the first seconds.
   Night 3's rerun slot measures the fix; the report gives night 2's number, the cause and
   the rerun.
 
@@ -546,7 +557,7 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    ~/apitorrent-bench-debug-cell.sh ~/apitorrent-bench-recheck-repro.sh
    ~/apitorrent-bench-debug-cell2.sh ~/apitorrent-bench-verify.sh ~/apitorrent-bench-queue.sh
    ~/apitorrent-bench-night.sh ~/apitorrent-bench-night*.log ~/apitorrent-bench-s3fix.sh
-   ~/apitorrent-bench-pcaprate.py ~/apitorrent-bench-s2run.sh`.
+   ~/apitorrent-bench-pcaprate.py ~/apitorrent-bench-s2run.sh ~/apitorrent-bench-s4arena.sh`.
 
 ## Open questions
 
