@@ -10,7 +10,10 @@ pub struct Config {
     /// Bytes the application may queue for sending, including bytes in flight.
     pub send_buffer: usize,
     /// Bytes we buffer for the application, in order or not. This is the window we
-    /// advertise.
+    /// advertise, so it caps a connection's download at `recv_buffer` per round trip: the
+    /// default, 4 MiB, allows ~350 Mbit/s at 95 ms (1 MiB allowed ~88 Mbit/s). It is only
+    /// filled while the application falls behind or packets arrive out of order. Linux
+    /// lets a TCP receive window grow to 6 MiB.
     pub recv_buffer: usize,
     /// LEDBAT's queuing-delay target.
     pub target_delay: Duration,
@@ -36,7 +39,7 @@ impl Default for Config {
         Self {
             packet_size: 1400,
             send_buffer: 1024 * 1024,
-            recv_buffer: 1024 * 1024,
+            recv_buffer: 4 * 1024 * 1024,
             target_delay: Duration::from_millis(100),
             connect_timeout: Duration::from_secs(10),
             max_timeouts: 7,
