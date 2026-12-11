@@ -79,14 +79,17 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    both slices `AllowedCPUs=`). Night 2 done: 2026-12-10 4:00 AM – 4:16 PM PST, results in
    `bench/results/2026-12-10-sentinel-night2/` (b0fdfa9; 317 attempts, 234 clean, 55
    reference-limited, 28 failed, 0 outside load; 9 cells given up, see Findings); pinning
-   reverted. Next: night 3, 2026-12-11 4:00 AM PST:
-   `~/apitorrent-bench-night.sh night3 2026-12-11-sentinel-night3 night2
-   '^(S10-hybrid/.*/apitorrent|S3/.*/(apitorrent|rqbit))$' 2026-12-11-sentinel-night2-reruns`
+   reverted. Night 3 didn't run 2026-12-11: the 4:00 AM wake-up never fired (found pending
+   at 11 AM). **Next: night 3, 2026-12-12 4:00 AM PST** (wake-up fc50feb3):
+   `~/apitorrent-bench-night.sh night3 2026-12-12-sentinel-night3 night2
+   '^(S10-hybrid/.*/apitorrent|S3/.*/(apitorrent|rqbit))$' 2026-12-12-sentinel-night2-reruns`
    (log `~/apitorrent-bench-night3.log`); the optional last three arguments rerun the three
    cells fixed since night 2 under the same pinning, into their own results directory. The
    script pins on start and reverts on exit (trap). Night 3 is the first night built with
    the engine fixes b1678c0 (hybrid handshake; on master as 8307793) and 6caffa9 (per-file
-   flush on completion; on master as 9b497dc, CI green). Night 4 follows 2026-12-12; the fixed S4 cells (Open question 4)
+   flush on completion; on master as 9b497dc, CI green), plus 07957d8 and 4ae0bcd (flushes
+   off the torrent's task, many files at once) and 7b5fe1e (uTP 4 MiB receive window); see
+   Findings. Night 4 follows 2026-12-13; the fixed S4 cells (Open question 4)
    need an extra slot after that.
    (`bun src/cli.ts estimate`: night1 7.8 h (took 9.5 h), night2 8.4 h (took 12.3 h, 3.5 h
    of it retries of given-up cells), night3 8.9 h, night4 7.1 h.)
@@ -482,6 +485,22 @@ this version", never "can't".
   26.7–33.4 s, every round ok. Still behind the others' ~20 s: the rate holds 870–990 Mbit/s
   to ~16 s, then falls to ~240 Mbit/s over the last 10 s (fds still peak at 1028). Look at
   the tail (endgame, or the remaining per-file flushes on the torrent's task) in step 6.
+  **07957d8** moved the per-file flush off the torrent's task (a flusher task sends each
+  file's event once it is flushed): 24.9–25.9 s, every round ok (2026-12-10 10:04 PM PST,
+  `~/apitorrent-bench-debug/files-apitorrent-flusher2/`). The rate now holds 1,000 Mbit/s
+  (the tier's cap) to the last byte at ~19.5 s, but "download complete" comes ~5 s later:
+  the finish flush (`storage.sync()`) waits on ~1,000 files flushed one at a time. On the
+  bench disk (2026-12-11, 1,000 files of 2 MiB): `sync -f` 1.0 s; one `fdatasync` at a
+  time 19.6 s; 4 at once 6.2 s, 16 at once 3.7 s, 64 at once 1.5 s (ext4 commits
+  overlapping flushes together). **4ae0bcd** flushes up to 64 files at once in `sync` and
+  `sync_files`: 19.85–20.10 s, every round ok, "complete" at the last byte, durable
+  19.86–20.12 s (2026-12-11 11:20 AM PST, `~/apitorrent-bench-debug/files-apitorrent-parsync/`).
+  rqbit, for comparison: client 18.4 s, durable (after the bench's `sync -f`) 18.5–20.6 s.
+- S2 over uTP (night 2): apitorrent and qBittorrent both level off at ~790 Mbit/s (5 s
+  buckets) against 1,000 for rqbit and rTorrent over TCP. A 1 MiB advertised window allows
+  ~88 Mbit/s at the 95 ms peer and ~150 at 55 ms; the four peers' caps add to ~840.
+  **7b5fe1e** raises apitorrent's uTP receive window to 4 MiB (and copies slices instead of
+  bytes). Debug run `s2-utp4m` (apitorrent and qBittorrent, equalized) measures it.
   Night 3's rerun slot measures the fix; the report gives night 2's number, the cause and
   the rerun.
 
@@ -519,7 +538,8 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    `rm -r ~/apitorrent-bench-debug`; `rm ~/apitorrent-bench-smoke.sh ~/apitorrent-bench-smoke.log
    ~/apitorrent-bench-debug-cell.sh ~/apitorrent-bench-recheck-repro.sh
    ~/apitorrent-bench-debug-cell2.sh ~/apitorrent-bench-verify.sh ~/apitorrent-bench-queue.sh
-   ~/apitorrent-bench-night.sh ~/apitorrent-bench-night*.log`.
+   ~/apitorrent-bench-night.sh ~/apitorrent-bench-night*.log ~/apitorrent-bench-s3fix.sh
+   ~/apitorrent-bench-pcaprate.py ~/apitorrent-bench-s2run.sh`.
 
 ## Open questions
 
