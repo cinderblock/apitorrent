@@ -477,8 +477,13 @@ this version", never "can't".
   13 Mbit/s at the end, with ~1,000 files open (`peaks.fds` 1028; qBittorrent 137).
   **apitorrent engine bug, fixed in 6caffa9:** each file completion flushed every open file
   of the torrent (`storage.sync()` in `torrent.rs`), on the torrent's task, so the work grew
-  with every file finished. Now it flushes only the completed files. Night 3's rerun slot
-  measures the fix; the report gives night 2's number, the cause and the rerun.
+  with every file finished. Now it flushes only the completed files. Debug run with the fix
+  (2026-12-10 7:38 PM PST, unpinned, sentinel `~/apitorrent-bench-debug/files-apitorrent-fixed/`):
+  26.7–33.4 s, every round ok. Still behind the others' ~20 s: the rate holds 870–990 Mbit/s
+  to ~16 s, then falls to ~240 Mbit/s over the last 10 s (fds still peak at 1028). Look at
+  the tail (endgame, or the remaining per-file flushes on the torrent's task) in step 6.
+  Night 3's rerun slot measures the fix; the report gives night 2's number, the cause and
+  the rerun.
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
