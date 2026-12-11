@@ -80,16 +80,17 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    `bench/results/2026-12-10-sentinel-night2/` (b0fdfa9; 317 attempts, 234 clean, 55
    reference-limited, 28 failed, 0 outside load; 9 cells given up, see Findings); pinning
    reverted. Night 3 didn't run 2026-12-11: the 4:00 AM wake-up never fired (found pending
-   at 11 AM). **Next: night 3, 2026-12-12 4:00 AM PST** (wake-up fc50feb3):
+   at 11 AM). **Next: night 3, 2026-12-12 4:00 AM PST** (wake-up a82b0782):
    `~/apitorrent-bench-night.sh night3 2026-12-12-sentinel-night3 night2
-   '^(S10-hybrid/.*/apitorrent|S3/.*/(apitorrent|rqbit))$' 2026-12-12-sentinel-night2-reruns`
+   '^(S10-hybrid/.*/apitorrent|S3/.*/(apitorrent|rqbit)|S2/.*/apitorrent)$' 2026-12-12-sentinel-night2-reruns`
    (log `~/apitorrent-bench-night3.log`); the optional last three arguments rerun the three
    cells fixed since night 2 under the same pinning, into their own results directory. The
    script pins on start and reverts on exit (trap). Night 3 is the first night built with
    the engine fixes b1678c0 (hybrid handshake; on master as 8307793) and 6caffa9 (per-file
    flush on completion; on master as 9b497dc, CI green), plus 07957d8 and 4ae0bcd (flushes
-   off the torrent's task, many files at once) and 7b5fe1e (uTP 4 MiB receive window); see
-   Findings. Night 4 follows 2026-12-13; the fixed S4 cells (Open question 4)
+   off the torrent's task, many files at once; on master as 1e6238d, CI green) and 7b5fe1e
+   (uTP 4 MiB receive window; on master as 3b569c6); see Findings. The sentinel clone is
+   at 7b5fe1e. Night 4 follows 2026-12-13; the fixed S4 cells (Open question 4)
    need an extra slot after that.
    (`bun src/cli.ts estimate`: night1 7.8 h (took 9.5 h), night2 8.4 h (took 12.3 h, 3.5 h
    of it retries of given-up cells), night3 8.9 h, night4 7.1 h.)
@@ -500,7 +501,13 @@ this version", never "can't".
   buckets) against 1,000 for rqbit and rTorrent over TCP. A 1 MiB advertised window allows
   ~88 Mbit/s at the 95 ms peer and ~150 at 55 ms; the four peers' caps add to ~840.
   **7b5fe1e** raises apitorrent's uTP receive window to 4 MiB (and copies slices instead of
-  bytes). Debug run `s2-utp4m` (apitorrent and qBittorrent, equalized) measures it.
+  bytes). Debug run (2026-12-11 11:30 AM PST, unpinned, capture on, sentinel
+  `~/apitorrent-bench-debug/s2-utp4m/`): apitorrent 43.6–47.7 s (median 43.9; night 2
+  52.1), uTP rate now levels off at ~950 Mbit/s, memory 176 MiB (night 2 156), 11.7 CPU
+  s/GiB. The qBittorrent control in the same run took 66.3–80.1 s (night 2 53–54 s), so
+  debug conditions (unpinned, router capture, Transmission references logging at level 5)
+  hurt it; only a pinned night run compares the two. Night 3's reruns include apitorrent's
+  S2 cells for that.
   Night 3's rerun slot measures the fix; the report gives night 2's number, the cause and
   the rerun.
 
