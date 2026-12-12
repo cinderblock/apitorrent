@@ -83,7 +83,11 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    at 11 AM). **Night 3 running since 2026-12-12 4:02 AM PST** (pid 2205656, both slices
    pinned; another project's sharedcopper build containers were cycling at the start, 15-min
    load 9.5 at 4:01 AM, so watch the outside-load taint count; checks at 4:35 AM, 9:00 AM and
-   1:30 PM): `~/apitorrent-bench-night.sh night3 2026-12-12-night3 night2
+   1:30 PM). At 9:00 AM: 112 attempts, 109 ok, 0 tainted by outside load (pinning kept
+   sharedcopper's load off CPUs 6–9); one cell given up, S5-0 rtorrent, a harness bug: our
+   XML-RPC reader rejected rTorrent's empty list `<array><data/></array>` (fixed on this
+   branch after the run started; rerun S5-0 rtorrent in night 4's slot, or with
+   `verify.sh` before it): `~/apitorrent-bench-night.sh night3 2026-12-12-night3 night2
    '^(S10-hybrid/.*/apitorrent|S3/.*/(apitorrent|rqbit)|S2/.*/apitorrent)$' 2026-12-12-night2-reruns`
    (log `~/apitorrent-bench-night3.log`); the optional last three arguments rerun the three
    cells fixed since night 2 under the same pinning, into their own results directory. The
