@@ -80,8 +80,10 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    `bench/results/2026-12-10-sentinel-night2/` (b0fdfa9; 317 attempts, 234 clean, 55
    reference-limited, 28 failed, 0 outside load; 9 cells given up, see Findings); pinning
    reverted. Night 3 didn't run 2026-12-11: the 4:00 AM wake-up never fired (found pending
-   at 11 AM). **Next: night 3, 2026-12-12 4:00 AM PST** (wake-up a82b0782):
-   `~/apitorrent-bench-night.sh night3 2026-12-12-sentinel-night3 night2
+   at 11 AM). **Night 3 running since 2026-12-12 4:02 AM PST** (pid 2205656, both slices
+   pinned; another project's sharedcopper build containers were cycling at the start, 15-min
+   load 9.5 at 4:01 AM, so watch the outside-load taint count; checks at 4:35 AM, 9:00 AM and
+   1:30 PM): `~/apitorrent-bench-night.sh night3 2026-12-12-sentinel-night3 night2
    '^(S10-hybrid/.*/apitorrent|S3/.*/(apitorrent|rqbit)|S2/.*/apitorrent)$' 2026-12-12-sentinel-night2-reruns`
    (log `~/apitorrent-bench-night3.log`); the optional last three arguments rerun the three
    cells fixed since night 2 under the same pinning, into their own results directory. The
