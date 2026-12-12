@@ -51,6 +51,14 @@ describe('xmlrpc', () => {
     expect(parseResponse(xml)).toEqual([['a.bin', 4294967296, 1], { k: 'bare', b: true }]);
   });
 
+  test('parses empty arrays and structs', () => {
+    const empty = (v: string) => `<methodResponse><params><param><value>${v}</value></param></params></methodResponse>`;
+    expect(parseResponse(empty('<array><data/></array>'))).toEqual([]);
+    expect(parseResponse(empty('<array/>'))).toEqual([]);
+    expect(parseResponse(empty('<struct/>'))).toEqual({});
+    expect(parseResponse(empty('<struct></struct>'))).toEqual({});
+  });
+
   test('faults throw', () => {
     const xml = `<methodResponse><fault><value><struct><member><name>faultCode</name><value><i4>-506</i4></value></member><member><name>faultString</name><value><string>no such method</string></value></member></struct></value></fault></methodResponse>`;
     expect(() => parseResponse(xml)).toThrow('xmlrpc fault -506: no such method');

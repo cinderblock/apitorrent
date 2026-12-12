@@ -79,16 +79,20 @@ class Reader {
     const t = this.s[this.i] === '<' ? this.peek() : '';
     if (TYPES.includes(t.replace(/\/$/, ''))) {
       if (t.endsWith('/')) {
-        // An empty element, like <string/>.
+        // An empty element, like <string/> or <array/>.
         this.tag();
-        out = '';
+        out = t === 'array/' ? [] : t === 'struct/' ? {} : t === 'base64/' ? new Uint8Array() : '';
       } else {
         this.tag();
         if (t === 'array') {
-          this.expect('data');
           const items: XValue[] = [];
-          while (this.peek() === 'value') items.push(this.value());
-          this.expect('/data');
+          // rTorrent sends an empty list as <array><data/></array>.
+          if (this.peek() === 'data/') this.tag();
+          else {
+            this.expect('data');
+            while (this.peek() === 'value') items.push(this.value());
+            this.expect('/data');
+          }
           out = items;
         } else if (t === 'struct') {
           const o: Record<string, XValue> = {};
