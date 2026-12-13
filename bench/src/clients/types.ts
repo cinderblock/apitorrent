@@ -115,8 +115,11 @@ export async function http(
   url: string,
   init: RequestInit & { timeoutMs?: number } = {},
 ): Promise<Response> {
-  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(init.timeoutMs ?? 30_000) });
-  if (!res.ok) throw new HttpError(res.status, await res.text(), `${init.method ?? 'GET'} ${url}`);
+  const what = `${init.method ?? 'GET'} ${url}`;
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(init.timeoutMs ?? 30_000) }).catch((e: unknown) => {
+    throw new Error(`${what}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+  });
+  if (!res.ok) throw new HttpError(res.status, await res.text(), what);
   return res;
 }
 

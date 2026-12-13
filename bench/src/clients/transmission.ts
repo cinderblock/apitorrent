@@ -81,6 +81,8 @@ class Api implements ClientApi {
         headers: { authorization: AUTH, 'x-transmission-session-id': this.session, 'content-type': 'application/json' },
         body: JSON.stringify({ method, arguments: args }),
         signal: AbortSignal.timeout(30_000),
+      }).catch((e: unknown) => {
+        throw new Error(`transmission ${method} at ${this.url}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
       });
       if (res.status === 409) {
         this.session = res.headers.get('x-transmission-session-id') ?? '';
