@@ -702,7 +702,7 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    ~/apitorrent-bench-pcaprate.py ~/apitorrent-bench-s2run.sh ~/apitorrent-bench-s4arena.sh
    ~/apitorrent-bench-sqlsync.sh ~/apitorrent-bench-s4tcp.sh ~/apitorrent-bench-perf.sh
    ~/apitorrent-bench-perf2.sh ~/apitorrent-bench-perf3.sh ~/apitorrent-bench-s4mem.sh
-   ~/apitorrent-bench-s4budget.sh`.
+   ~/apitorrent-bench-s4budget.sh ~/apitorrent-bench-trthreads.sh ~/apitorrent-bench.bundle`.
 
 ## Open questions
 
