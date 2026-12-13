@@ -99,8 +99,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    flush on completion; on master as 9b497dc, CI green), plus 07957d8 and 4ae0bcd (flushes
    off the torrent's task, many files at once; on master as 1e6238d, CI green) and 7b5fe1e
    (uTP 4 MiB receive window; on master as 3b569c6, CI green); see Findings. The sentinel clone is
-   at 7b5fe1e. **Next: night 4, 2026-12-13 4:00 AM PST** (wake-up 337cd495), clone at the
-   branch tip (with 8acbd6c SQLite NORMAL, cfcabe6 S4 design, 4e3d1aa read pool):
+   at 7b5fe1e. **Now: night 4, started 2026-12-13 4:00 AM PST, hung on Deluge at 10k
+   (Findings), restarted 6:18 AM PST at fb7fd39**; ends ~7:30 PM PST. Built with 8acbd6c
+   (SQLite NORMAL), cfcabe6 (S4 design), 4e3d1aa (read pool) and e373dc3 (send budget):
    `~/apitorrent-bench-night.sh night4 2026-12-13-sentinel-night4 night2 '^S4/'
    2026-12-13-sentinel-s4 night3 '^S5-0/.*/rtorrent$' 2026-12-13-sentinel-s5-0-rtorrent`
    (the script now takes several rerun triples; log `~/apitorrent-bench-night4.log`). The
@@ -222,7 +223,7 @@ this version", never "can't".
 - Taint thresholds: outside load on the client's cores or its idle siblings above 10%
   (mean over the transfer), or a reference thread above 75% of a core; a tainted run is
   retried up to 3 attempts, and the last clean one counts.
-- The Deluge adapter asks `core.get_torrents_status` again after 5 s without an answer, as
+- The Deluge adapter asks `core.get_torrents_status` again after 2 s without an answer, as
   Deluge's UIs keep polling (see Findings, night 4 hang). The log counts every re-ask.
 
 ## Findings
@@ -606,6 +607,17 @@ this version", never "can't".
   every Deluge RPC call fails after 120 s. Night 4 was stopped by PID (pinning reverted by
   the trap), and the abandoned attempt is recorded as a failed r0 attempt. Say in
   METHODOLOGY.md that the Deluge adapter polls this way, and how often it had to.
+  A verify run of d46525d (unpinned, `~/apitorrent-bench-debug/deluge10k/`) passed 8/8 but
+  put a 5.3 s sample in the measured list latency in 7 of 8 rounds: once an alert is
+  dropped, each alert answers the call before the one that asked, so the first list call
+  got the leftover status call's answer. fb7fd39 takes any waiting call's answer, asks
+  again at once when the keys differ (Deluge answers from its 1.5 s cache), and asks again
+  after 2 s (the harness's own poll interval at 10k) instead of 5. Verify run
+  (`deluge10k-2/`, 2026-12-13 5:17–6:15 AM PST): 8/8 ok, list p50 182–189 ms, max 221–484
+  ms; API ready 2.2 s (one 6.0), all seeding 8.2–9.0 s. Status calls go unanswered for
+  4–6 s in a row right after start, while libtorrent's alert queue is full, so the all-ready
+  time is Deluge's own. Night 4 restarted 2026-12-13 6:18 AM PST (hung log kept as
+  `~/apitorrent-bench-night4-hung.log`).
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
