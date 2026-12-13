@@ -161,14 +161,23 @@ const S2_SEEDERS: Peer[] = [
 const POOL = (n: number, profile: ProfileId): Peer[] =>
   Array.from({ length: n }, (_, i) => ref(i % 2 ? 'transmission' : 'qbittorrent', profile));
 
+/**
+ * Seed cells: equalized runs the whole swarm over TCP (the references follow the cell's
+ * transport in seed cells). Transmission leechers dial a seeder over uTP only and never fall
+ * back to TCP at encryption 0, so with uTP on, seeders without uTP got no Transmission
+ * leechers, and seeders with it served a different uTP/TCP mix than those without. ootb
+ * keeps every client's default transport.
+ */
+const seedTransport = (tier: 'ootb' | 'equalized') => (tier === 'equalized' ? { transport: 'tcp' as const } : {});
+
 function night2(): Cell[] {
   const out: Cell[] = [];
   for (const c of MAIN) {
     for (const tier of ['ootb', 'equalized'] as const) {
       out.push(cell(c, { scenario: 'S2', kind: 'download', tier, fixture: 'single-4g', profile: 'S2', storage: 'ext4', peers: S2_SEEDERS, rounds: 5 }));
-      out.push(cell(c, { scenario: 'S4', kind: 'seed', tier, fixture: 'seed-4x256m', profile: 'P1', storage: 'ext4', peers: POOL(8, 'P1'), rounds: 5 }));
+      out.push(cell(c, { scenario: 'S4', kind: 'seed', tier, ...seedTransport(tier), fixture: 'seed-3x341m', profile: 'P1', storage: 'ext4', peers: POOL(8, 'P1'), rounds: 5 }));
     }
-    out.push(cell(c, { scenario: 'S4', kind: 'seed', tier: 'equalized', fixture: 'seed-4x256m', profile: 'P1', storage: 'tmpfs', peers: POOL(8, 'P1'), rounds: 5 }));
+    out.push(cell(c, { scenario: 'S4', kind: 'seed', tier: 'equalized', transport: 'tcp', fixture: 'seed-3x341m', profile: 'P1', storage: 'tmpfs', peers: POOL(8, 'P1'), rounds: 5 }));
     out.push(cell(c, { scenario: 'S3', kind: 'download', tier: 'equalized', fixture: 'files-1000', profile: 'P1', storage: 'ext4', peers: POOL(4, 'P1'), rounds: 5 }));
     out.push(cell(c, { scenario: 'S9', kind: 'download', tier: 'equalized', fixture: 'burst-100x16m', profile: 'P1', storage: 'ext4', peers: POOL(2, 'P1'), rounds: 5 }));
     if (supports(c, 'v2')) out.push(cell(c, { scenario: 'S10-v2', kind: 'download', tier: 'equalized', transport: 'tcp', fixture: 'single-2g-v2', profile: 'P1', storage: 'ext4', peers: [ref('qbittorrent', 'P1')], rounds: 5 }));
@@ -208,7 +217,7 @@ function night4(): Cell[] {
   for (const r of ['qbittorrent', 'transmission'] as const) {
     out.push(cell(lt12, { scenario: 'S1', kind: 'download', tier: 'equalized', transport: 'tcp', fixture: 'single-4g', profile: 'P1', storage: 'ext4', peers: [ref(r, 'P1')], rounds: 5 }));
   }
-  out.push(cell(lt12, { scenario: 'S4', kind: 'seed', tier: 'equalized', fixture: 'seed-4x256m', profile: 'P1', storage: 'ext4', peers: POOL(8, 'P1'), rounds: 5 }));
+  out.push(cell(lt12, { scenario: 'S4', kind: 'seed', tier: 'equalized', transport: 'tcp', fixture: 'seed-3x341m', profile: 'P1', storage: 'ext4', peers: POOL(8, 'P1'), rounds: 5 }));
   out.push(cell(lt12, { scenario: 'S6', kind: 'recheck', tier: 'equalized', fixture: 'single-4g', profile: 'P1', storage: 'ext4', peers: [], rounds: 7 }));
   return out;
 }
@@ -221,7 +230,7 @@ function smoke(): Cell[] {
   }
   for (const c of ['apitorrent', 'qbittorrent'] as const) {
     out.push(cell(c, { scenario: 'smoke-utp', kind: 'download', tier: 'equalized', transport: 'utp', fixture: 'single-256m', profile: 'P1', storage: 'tmpfs', peers: [ref('transmission', 'P1')], rounds: 1 }));
-    out.push(cell(c, { scenario: 'smoke-seed', kind: 'seed', tier: 'equalized', fixture: 'seed-4x256m', profile: 'P1', storage: 'ext4', peers: POOL(2, 'P1'), rounds: 1 }));
+    out.push(cell(c, { scenario: 'smoke-seed', kind: 'seed', tier: 'equalized', transport: 'tcp', fixture: 'seed-3x341m', profile: 'P1', storage: 'ext4', peers: POOL(2, 'P1'), rounds: 1 }));
     // 512 MiB: a warm recheck of 256 MiB can finish before the first status poll sees it.
     out.push(cell(c, { scenario: 'smoke-recheck', kind: 'recheck', tier: 'equalized', fixture: 'single-512m', profile: 'P1', storage: 'ext4', peers: [], rounds: 1 }));
     out.push(cell(c, { scenario: 'smoke-loaded', kind: 'loaded', tier: 'equalized', fixture: 'loaded-1k', profile: 'P1', storage: 'ext4', peers: [], rounds: 1, idleS: 20 }));
@@ -265,7 +274,7 @@ export function estimateRunS(c: Cell): number {
   const setup = 25 + c.peers.length * 4;
   const bytes: Record<string, number> = {
     'single-4g': 4096, 'single-2g-v2': 2048, 'single-2g-hybrid': 2048, 'single-512m': 512,
-    'single-256m': 256, 'files-1000': 2048, 'seed-4x256m': 1024 * 8, 'burst-100x16m': 1600,
+    'single-256m': 256, 'files-1000': 2048, 'seed-3x341m': 1023 * 8, 'burst-100x16m': 1600,
   };
   const mbit = c.profile === 'P2' ? 200 : c.profile === 'P3' ? 4000 : 1000;
   switch (c.kind) {

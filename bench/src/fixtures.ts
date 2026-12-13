@@ -93,7 +93,8 @@ export const FIXTURES: Record<string, FixtureSpec> = {
   'single-512m': single('single-512m', 512 * MiB, 512 * KiB),
   'single-256m': single('single-256m', 256 * MiB, 512 * KiB),
   'files-1000': manyFiles('files-1000', 1000, 2 * GiB, 1 * MiB),
-  'seed-4x256m': manyTorrents('seed-4x256m', 4, 256 * MiB, 512 * KiB),
+  // 3, not 4: qBittorrent seeds 3 torrents at once by default, and ootb S4 keeps defaults.
+  'seed-3x341m': manyTorrents('seed-3x341m', 3, 341 * MiB, 512 * KiB),
   'burst-100x16m': manyTorrents('burst-100x16m', 100, 16 * MiB, 256 * KiB),
   'loaded-1k': manyTorrents('loaded-1k', 1000, 64 * KiB, 64 * KiB),
   'loaded-10k': manyTorrents('loaded-10k', 10000, 64 * KiB, 64 * KiB),
