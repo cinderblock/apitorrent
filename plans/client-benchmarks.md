@@ -107,7 +107,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    PST) ran under pinning, which was reverted at the end. The tagged apitorrent image
    (f57d58a7, built 2026-12-12 10:14 PM PST from the same engine source) is the one both
    reruns used. **Next: the night 4 main suite, 2026-12-14 4:00 AM PST** (wake-up
-   694a5c62), in a new results dir `2026-12-14-night4`. Built with 8acbd6c (SQLite NORMAL), cfcabe6
+   b6771c19), in a new results dir: `~/apitorrent-bench-night.sh night4
+   2026-12-14-night4 night2 '^S4/ootb/.*/transmission$'
+   2026-12-14-s4-transmission-ootb` (log `~/apitorrent-bench-night4b.log`). Built with 8acbd6c (SQLite NORMAL), cfcabe6
    (S4 design), 4e3d1aa (read pool) and e373dc3 (send budget). The 2026-12-13 command was:
    `~/apitorrent-bench-night.sh night4 2026-12-13-night4 night2 '^S4/'
    2026-12-13-s4 night3 '^S5-0/.*/rtorrent$' 2026-12-13-s5-0-rtorrent`
@@ -656,7 +658,11 @@ this version", never "can't".
     may be inflated). 90dc5bc polls the seeder on its own loop: timeouts are logged and
     counted (`peaks.statusTimeouts`), other errors still fail, one answered call after the
     transfer checks for errors, the call times go in `statusMs`, and the summary shows the
-    slowest answer (`seederStatusMaxMs`).
+    slowest answer (`seederStatusMaxMs`). Verify run (unpinned, 2:41–3:05 PM PST,
+    `s4-ootb-poll/`): 12/12 ok; Transmission 120.2–161.9 s (four rounds at 120–122) with one or two 30 s
+    status timeouts per round; apitorrent 75.5–81.6 s, in line with its pinned 77.6, so the
+    change doesn't move other clients. The cell reruns in full on 2026-12-14 in its own
+    dir, `2026-12-14-s4-transmission-ootb`.
 
 ## Build host setup (approved by the user 2026-12-07)
 
