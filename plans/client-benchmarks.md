@@ -99,9 +99,16 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    flush on completion; on master as 9b497dc, CI green), plus 07957d8 and 4ae0bcd (flushes
    off the torrent's task, many files at once; on master as 1e6238d, CI green) and 7b5fe1e
    (uTP 4 MiB receive window; on master as 3b569c6, CI green); see Findings. The sentinel clone is
-   at 7b5fe1e. **Now: night 4, started 2026-12-13 4:00 AM PST, hung on Deluge at 10k
-   (Findings), restarted 6:18 AM PST at fb7fd39**; ends ~7:30 PM PST. Built with 8acbd6c
-   (SQLite NORMAL), cfcabe6 (S4 design), 4e3d1aa (read pool) and e373dc3 (send budget):
+   at 7b5fe1e. **Night 4 (2026-12-13) ran only its reruns.** It started at 4:00 AM PST
+   and hung on Deluge at 10k (Findings). After the restart at 6:18 AM PST at fb7fd39, the
+   main suite refused to resume: `Error: apitorrent-bench/apitorrent changed since this
+   suite started (sha256:169049ea… -> sha256:f57d58a7…); use a new BENCH_RESULTS`. The
+   S4 rerun (108 runs, 6:19–8:56 AM PST) and the S5-0 rTorrent rerun (8/8 ok, done 9:14 AM
+   PST) ran under pinning, which was reverted at the end. The tagged apitorrent image
+   (f57d58a7, built 2026-12-12 10:14 PM PST from the same engine source) is the one both
+   reruns used. **Next: the night 4 main suite, 2026-12-14 4:00 AM PST** (wake-up
+   694a5c62), in a new results dir `2026-12-14-sentinel-night4`. Built with 8acbd6c (SQLite NORMAL), cfcabe6
+   (S4 design), 4e3d1aa (read pool) and e373dc3 (send budget). The 2026-12-13 command was:
    `~/apitorrent-bench-night.sh night4 2026-12-13-sentinel-night4 night2 '^S4/'
    2026-12-13-sentinel-s4 night3 '^S5-0/.*/rtorrent$' 2026-12-13-sentinel-s5-0-rtorrent`
    (the script now takes several rerun triples; log `~/apitorrent-bench-night4.log`). The
@@ -618,6 +625,23 @@ this version", never "can't".
   4–6 s in a row right after start, while libtorrent's alert queue is full, so the all-ready
   time is Deluge's own. Night 4 restarted 2026-12-13 6:18 AM PST (hung log kept as
   `~/apitorrent-bench-night4-hung.log`).
+- S4 rerun in the new design (2026-12-13, `2026-12-13-sentinel-s4`, fb7fd39, pinned; 5
+  measured rounds; median):
+  - Equalized (TCP) ext4: apitorrent 72.6 s, 0.62 CPU s/GiB, 40.6 MiB anon peak; Deluge
+    73.2 s, 1.53, 52.9 MiB; qBittorrent 74.5 s, 1.42, 21.1 MiB; rTorrent 73.2 s, 0.48,
+    4.9 MiB; rqbit 77.5 s, 1.11, 9.2 MiB; Transmission 77.5 s, 1.05, 737 MiB. tmpfs is
+    similar.
+  - ootb ext4: Deluge 73.6 s, rTorrent 76.1, apitorrent 77.6, qBittorrent 79.1, rqbit
+    80.4. CPU: uTP clients 10.2–10.5 s/GiB (apitorrent 10.5), the TCP-only rqbit and
+    rTorrent ~1. Memory: apitorrent 92 MiB against Deluge 61 and qBittorrent 21, so
+    apitorrent is slower and bigger than Deluge here.
+  - Transmission ootb: r0 119 s, r1 150 s (first leecher 99.5 s, steady 659 Mbit/s), then
+    three r2 attempts failed about 45 s in with only `The operation timed out.` (a 30 s API
+    fetch timeout), and the harness gave up on the cell for the rest of the run. Its
+    equalized runs are normal (77–82 s). qBittorrent ootb also had one slow round (r3,
+    143 s). acf5ce4 makes API timeouts name the call and node. A debug capture of this
+    cell (unpinned, `~/apitorrent-bench-debug/s4-tr-ootb/`, 2026-12-13 12:45 PM PST) is
+    running.
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
