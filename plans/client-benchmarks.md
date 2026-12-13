@@ -80,14 +80,17 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    `bench/results/2026-12-10-night2/` (b0fdfa9; 317 attempts, 234 clean, 55
    reference-limited, 28 failed, 0 outside load; 9 cells given up, see Findings); pinning
    reverted. Night 3 didn't run 2026-12-11: the 4:00 AM wake-up never fired (found pending
-   at 11 AM). **Night 3 running since 2026-12-12 4:02 AM PST** (pid 2205656, both slices
-   pinned; another project's sharedcopper build containers were cycling at the start, 15-min
-   load 9.5 at 4:01 AM, so watch the outside-load taint count; checks at 4:35 AM, 9:00 AM and
-   1:30 PM). At 9:00 AM: 112 attempts, 109 ok, 0 tainted by outside load (pinning kept
-   sharedcopper's load off CPUs 6–9); one cell given up, S5-0 rtorrent, a harness bug: our
-   XML-RPC reader rejected rTorrent's empty list `<array><data/></array>` (fixed on this
-   branch after the run started; rerun S5-0 rtorrent in night 4's slot, or with
-   `verify.sh` before it): `~/apitorrent-bench-night.sh night3 2026-12-12-night3 night2
+   at 11 AM). Night 3 done: 2026-12-12 4:03 AM – 6:22 PM PST (14.3 h; `estimate` said
+   8.9 h, so the estimator is low: rounds are a warmup plus 7 measured, ~1.9 h each), then
+   the night 2 reruns 6:22–6:44 PM (30 runs, 0 failed); pinning reverted (log shows both
+   slices `AllowedCPUs=`). Results in `bench/results/2026-12-12-night3/` and
+   `bench/results/2026-12-12-night2-reruns/` on the build host (7b5fe1e). 361 attempts,
+   358 ok, 0 tainted by outside load (another project's sharedcopper builds ran all day,
+   15-min load up to ~11, and pinning kept them off CPUs 6–9); one cell given up, S5-0
+   rtorrent, a harness bug: our XML-RPC reader rejected rTorrent's empty list
+   `<array><data/></array>` (fixed in 095d42c; the build host clone synced to 72c6ebc
+   2026-12-12 7:20 PM PST; an unpinned `verify.sh` run checks the fix, and the measured
+   rerun goes in night 4's rerun slot). Command was: `~/apitorrent-bench-night.sh night3 2026-12-12-night3 night2
    '^(S10-hybrid/.*/apitorrent|S3/.*/(apitorrent|rqbit)|S2/.*/apitorrent)$' 2026-12-12-night2-reruns`
    (log `~/apitorrent-bench-night3.log`); the optional last three arguments rerun the three
    cells fixed since night 2 under the same pinning, into their own results directory. The
@@ -527,6 +530,34 @@ this version", never "can't".
   the first seconds.
   Night 3's rerun slot measures the fix; the report gives night 2's number, the cause and
   the rerun.
+- Night 2 reruns, pinned (2026-12-12 evening, 7b5fe1e, medians over 5 rounds):
+  S10-hybrid apitorrent 20.9 s (night 2: failed every round), beside qBittorrent 19.9,
+  rTorrent 20.1, Deluge 23.1 (night 2). S3 apitorrent 20.9 s (19.9–22.9; night 2 224 s),
+  beside Deluge 19.9, rTorrent 20.1, qBittorrent 20.2 (night 2) and rqbit 18.4 (rerun;
+  night 2 failed). S2 apitorrent 43.9 s in both tiers (night 2 52.1), steady 889 Mbit/s,
+  171 MiB, 11.4 CPU s/GiB; the TCP-only clients rqbit 39.6 and rTorrent 40.7 level off at
+  ~990 Mbit/s, qBittorrent 53.2 and Deluge 58.2 (night 2, both on the same uTP stack).
+  Pinned, the plateau is 889 (950 in the unpinned debug run), so S2 still has a gap to TCP.
+  Cross-night comparisons only for apitorrent's own before/after; the report's tables
+  need one apitorrent build (Open question 6).
+- Adding 1,000 torrents (S5-1k template build, night 3, n = 1): apitorrent 41.3 s of API
+  calls with 3.98 CPU s, against 0.37–1.13 s for every other client. The harness makes 2,000
+  calls one at a time (each `POST /torrents`, then each `PUT /torrents/{id}/limits`), so
+  ~20.6 ms a call, which matches one `fdatasync` on this disk (1,000 serial flushes took
+  19.6 s). Likely cause: `crates/apitorrent-core/src/db.rs` opens SQLite with WAL and
+  `synchronous=FULL`, so every committed change waits for a flush before the API answers.
+  Not yet confirmed with a syscall count. Open question 7.
+- S5 idle (night 3): with no torrents apitorrent wakes 57 times a second (qBittorrent 7.7,
+  rqbit 5.5, Transmission 30.6, Deluge 16.7), at 0.08% CPU and 5.1 MiB. With 1,000
+  torrents: 388 wakeups/s, 0.83% CPU, 105 MiB (Deluge 111, qBittorrent 58, rqbit 54,
+  rTorrent 30, Transmission 16.5). API list p50 1.03 ms at 1,000 (the fastest but rqbit's
+  0.47). Startup 0.29 s to all ready at 1,000 (fastest).
+- S6 recheck of 4 GiB (night 3): apitorrent cold 2.81 s, warm 2.22 s; rTorrent 2.18 / 2.02,
+  Transmission 2.35 / 2.04, Deluge 3.18 / 2.86, qBittorrent 3.34 / 1.93. With one core the
+  same order (apitorrent 2.76 cold). ~0.6 s behind rTorrent cold; not yet looked at.
+- S7 on the asymmetric P2 link: every client within ~10% of the others over TCP and over
+  uTP; apitorrent's TCP CPU (6.3 s/GiB) is among the lowest, its uTP CPU (11.1–11.4) higher
+  than qBittorrent's (9.8–10.4) and Transmission's (7.7–8.0).
 
 ## Build host setup (approved by the user 2026-12-07)
 
@@ -621,6 +652,21 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    every seeder then gets the same reachable pool) and say so in the method; (b) keep
    qBittorrent's default queue in ootb and report the cell as "seeds 3 of the 4 torrents at
    once by default (queueing on); not timed", with the equalized cell as the comparison.
+5. Asked the user 2026-12-11: may I run `sudo -n perf record -p <apitorrent pid>` on
+   the build host during a debug cell, to profile apitorrent's higher CPU per GiB over uTP?
+   (the build host has `perf_event_paranoid=4`.) Not approved until answered.
+6. The nights ran different apitorrent builds (the clone's commit per summary: night 1
+   23d40f1, night 2 09da82f, night 3 7b5fe1e). Recommendation: once the speed fixes settle, rerun every apitorrent
+   cell at one commit in its own pinned slot, and the report's tables use that build.
+7. SQLite durability (Findings, adding 1,000 torrents): `synchronous=FULL` with WAL makes
+   each API change wait for a flush (~20 ms here). Recommendation: `synchronous=NORMAL`
+   for the core database, SQLite's suggested setting with WAL: the database stays
+   consistent after power loss, an app crash loses nothing, and an OS crash or power loss
+   can lose only the changes since the last checkpoint. Keep FULL for `auth.db` and the
+   plugin store. Confirm the cause with an image built with NORMAL first. Needs the user's
+   yes (it changes a durability guarantee).
+8. Asked the user 2026-12-11: does the S4 memory work (a bounded disk I/O pool, then a
+   heap profile) come next, or speed only?
 
 ## Things not to do
 
