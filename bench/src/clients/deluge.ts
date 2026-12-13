@@ -65,14 +65,17 @@ const STATES: Record<string, TorrentState> = {
 
 const LIST_KEYS = ['name', 'hash', 'state', 'total_size', 'progress', 'download_payload_rate', 'upload_payload_rate', 'num_peers', 'num_seeds'];
 
-/** How long a core.get_torrents_status call may go unanswered before we ask again. */
-const STATUS_ASK_AGAIN_MS = 5000;
+/**
+ * How long a core.get_torrents_status call may go unanswered before we ask again: the
+ * harness's own status poll interval with more than 1,000 torrents (runner.ts waitSeeding).
+ */
+const STATUS_ASK_AGAIN_MS = 2000;
 
 /** Exported for tests. */
 export class Api implements ClientApi {
   private ids = new Map<string, string>();
-  /** Unanswered core.get_torrents_status calls, by key list. */
-  private unanswered = new Map<string, Set<Promise<RValue>>>();
+  /** Unanswered core.get_torrents_status calls, with the key list each asked for. */
+  private unanswered = new Map<Promise<RValue>, string>();
   constructor(
     private rpc: Pick<DelugeRpc, 'call' | 'close'>,
     private askAgainMs = STATUS_ASK_AGAIN_MS,
@@ -80,31 +83,37 @@ export class Api implements ClientApi {
 
   /**
    * core.get_torrents_status for every torrent. Deluge answers it when libtorrent posts the
-   * state-update alert the call asks for (torrentmanager.torrents_status_update), and answers
-   * waiting calls oldest first, one per alert. With thousands of torrents announcing at once,
-   * libtorrent's alert queue (Deluge sets 10,000) can overflow and drop that alert; the call
-   * then waits until a later call's alert answers it. Deluge's own UIs poll every few seconds,
-   * so they get their answer on the next poll. We do the same: after 5 s without an answer we
-   * ask again, and take the first answer to any of our waiting calls with the same keys. Every
-   * answer is built when its alert arrives, so it is as fresh as an answer to the newest call.
+   * state-update alert the call asks for (torrentmanager.torrents_status_update), or at once
+   * from its cache within 1.5 s of the last alert; each alert answers the oldest waiting call.
+   * With thousands of torrents announcing at once, libtorrent's alert queue (Deluge sets
+   * 10,000) can overflow and drop that alert. The call then waits for a later call's alert,
+   * and from then on every alert answers the call before the one that asked for it. Deluge's
+   * own UIs keep polling, so they get answers. We do the same: after 2 s without an answer
+   * we ask again, and take the first answer to any of our waiting calls (each is built when
+   * its alert arrives, so it is as fresh as an answer to the newest call). If that answer has
+   * another call's keys, we ask again at once, and Deluge answers from its cache.
    */
   private async torrentsStatus(keys: string[]): Promise<RValue> {
     const k = keys.join();
-    const waiting = this.unanswered.get(k) ?? new Set<Promise<RValue>>();
-    this.unanswered.set(k, waiting);
     const ask = () => {
       const p = this.rpc.call('core.get_torrents_status', [{}, keys]);
-      waiting.add(p);
+      this.unanswered.set(p, k);
       p.then(
-        () => waiting.delete(p),
-        () => waiting.delete(p),
+        () => this.unanswered.delete(p),
+        () => this.unanswered.delete(p),
       );
     };
     ask();
-    for (let asked = 1; ; asked++) {
-      const r = await Promise.race([...waiting, sleep(this.askAgainMs).then(() => undefined)]);
-      if (r !== undefined) return r;
-      log(`deluge: core.get_torrents_status unanswered after ${(asked * this.askAgainMs) / 1000} s; asking again`);
+    for (let waited = 0; ; ) {
+      const answers = [...this.unanswered].map(([p, pk]) => p.then(v => ({ v, pk })));
+      const r = await Promise.race([...answers, sleep(this.askAgainMs).then(() => undefined)]);
+      if (r?.pk === k) return r.v;
+      if (r === undefined) {
+        waited += this.askAgainMs;
+        log(`deluge: core.get_torrents_status unanswered after ${waited / 1000} s; asking again`);
+      } else {
+        log('deluge: core.get_torrents_status answered an earlier call with other keys; asking again');
+      }
       ask();
     }
   }
