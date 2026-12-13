@@ -222,6 +222,8 @@ this version", never "can't".
 - Taint thresholds: outside load on the client's cores or its idle siblings above 10%
   (mean over the transfer), or a reference thread above 75% of a core; a tainted run is
   retried up to 3 attempts, and the last clean one counts.
+- The Deluge adapter asks `core.get_torrents_status` again after 5 s without an answer, as
+  Deluge's UIs keep polling (see Findings, night 4 hang). The log counts every re-ask.
 
 ## Findings
 
@@ -590,6 +592,20 @@ this version", never "can't".
 - S7 on the asymmetric P2 link: every client within ~10% of the others over TCP and over
   uTP; apitorrent's TCP CPU (6.3 s/GiB) is among the lowest, its uTP CPU (11.1–11.4) higher
   than qBittorrent's (9.8–10.4) and Transmission's (7.7–8.0).
+- Night 4 hung on Deluge at 10k (2026-12-13 4:05–4:39 AM PST). The S5-10k Deluge template
+  built fine (adds 14.7 s, all seeding 14.8 s), but in the loaded cell's first attempt
+  (r0, warmup) one `core.get_torrents_status` call got no reply for 30 minutes while
+  deluged sat at 2% CPU and logged `Warning total alerts queued, 10000, passes 90% of
+  queue size.` every ~190 s. Deluge answers that call when libtorrent posts the
+  `state_update_alert` it asks for (`torrentmanager.torrents_status_update`), answering
+  waiting calls oldest first, one per alert; Deluge sets the alert queue to 10,000, and
+  10,000 torrents announcing at once overflow it and drop that alert. Deluge's own UIs
+  poll again and get answered; our harness sent one call and had no RPC timeout. Fixed in
+  d46525d: the adapter asks again after 5 s and takes the first answer to any of its
+  waiting calls (each answer is built when its alert arrives), logging each re-ask, and
+  every Deluge RPC call fails after 120 s. Night 4 was stopped by PID (pinning reverted by
+  the trap), and the abandoned attempt is recorded as a failed r0 attempt. Say in
+  METHODOLOGY.md that the Deluge adapter polls this way, and how often it had to.
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
