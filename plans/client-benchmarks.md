@@ -232,6 +232,9 @@ this version", never "can't".
   retried up to 3 attempts, and the last clean one counts.
 - The Deluge adapter asks `core.get_torrents_status` again after 2 s without an answer, as
   Deluge's UIs keep polling (see Findings, night 4 hang). The log counts every re-ask.
+- S4 polls the seeder's status on its own loop, apart from the leechers' completion; a
+  seeder status call that times out (30 s) is counted, not fatal, and the slowest answer
+  is reported (see Findings, S4 rerun, Transmission ootb).
 
 ## Findings
 
@@ -639,9 +642,21 @@ this version", never "can't".
     three r2 attempts failed about 45 s in with only `The operation timed out.` (a 30 s API
     fetch timeout), and the harness gave up on the cell for the rest of the run. Its
     equalized runs are normal (77–82 s). qBittorrent ootb also had one slow round (r3,
-    143 s). acf5ce4 makes API timeouts name the call and node. A debug capture of this
-    cell (unpinned, `~/apitorrent-bench-debug/s4-tr-ootb/`, 2026-12-13 12:45 PM PST) is
-    running.
+    143 s). acf5ce4 makes API timeouts name the call and node. Debug runs (unpinned,
+    2026-12-13 12:33–1:39 PM PST, `~/apitorrent-bench-debug/s4-tr-ootb/` and
+    `s4-tr-ootb2/`) failed 6 of 6 the same way: `transmission torrent-get at
+    http://10.78.0.10:9091/transmission/rpc: The operation timed out.`, the seeder's own
+    RPC. Per-thread CPU every 5 s (`~/apitorrent-bench-trthreads.sh`,
+    `s4-tr-threads.txt`): one transmission-daemon thread at 82–100% from the start of the
+    transfer to the end, anon memory growing to ~550 MiB; its log (debug level) is silent
+    throughout. So seeding at this rate over uTP saturates Transmission's event thread,
+    and RPC requests wait behind it. That is Transmission's behavior, not a harness fault,
+    but the harness made it fatal, and it also polled seeder, then leechers, in turn, so a
+    slow seeder answer delayed noticing the leechers finish (r0 and r1 at 119 and 150 s
+    may be inflated). 90dc5bc polls the seeder on its own loop: timeouts are logged and
+    counted (`peaks.statusTimeouts`), other errors still fail, one answered call after the
+    transfer checks for errors, the call times go in `statusMs`, and the summary shows the
+    slowest answer (`seederStatusMaxMs`).
 
 ## Build host setup (approved by the user 2026-12-07)
 
