@@ -3923,7 +3923,7 @@ impl TorrentActor {
             let storage = self.storage.clone();
             let offset = self.layout.piece_offset(first.piece) + u64::from(first.offset);
             let tx = self.tx.clone();
-            tokio::task::spawn_blocking(move || {
+            self.shared.disk.spawn(move || {
                 let mut buf = vec![0u8; len as usize];
                 let result = storage
                     .read(offset, &mut buf)
