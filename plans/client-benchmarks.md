@@ -594,7 +594,8 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    ~/apitorrent-bench-debug-cell.sh ~/apitorrent-bench-recheck-repro.sh
    ~/apitorrent-bench-debug-cell2.sh ~/apitorrent-bench-verify.sh ~/apitorrent-bench-queue.sh
    ~/apitorrent-bench-night.sh ~/apitorrent-bench-night*.log ~/apitorrent-bench-s3fix.sh
-   ~/apitorrent-bench-pcaprate.py ~/apitorrent-bench-s2run.sh ~/apitorrent-bench-s4arena.sh`.
+   ~/apitorrent-bench-pcaprate.py ~/apitorrent-bench-s2run.sh ~/apitorrent-bench-s4arena.sh
+   ~/apitorrent-bench-sqlsync.sh ~/apitorrent-bench-s4tcp.sh`.
 
 ## Open questions
 
@@ -652,6 +653,22 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    every seeder then gets the same reachable pool) and say so in the method; (b) keep
    qBittorrent's default queue in ootb and report the cell as "seeds 3 of the 4 torrents at
    once by default (queueing on); not timed", with the equalized cell as the comparison.
+   **Neon's answer (2026-12-12 7:40 PM PST):** (a) agrees on TCP-only Transmission
+   references (rejects encryption 1: it contradicts enc-off and brought back libtorrent's
+   `protocol_blocked` stalls in smoke; rejects having the seeder dial: a per-client nudge),
+   but goes further: make equalized S4 `transport: tcp` and have `refCfg` follow the cell's
+   transport, so uTP-capable seeders don't serve half their bytes over uTP (CPU/GiB is the
+   metric that matters in a link-saturated cell) while rTorrent and rqbit serve all TCP.
+   ootb S4 keeps default transport. (b) rejects "not timed": use 3 torrents in ootb S4 for
+   every client (fits qBittorrent's 3 active uploads, Deluge's 5, the rest unlimited) and
+   say why in METHODOLOGY.md; rejects raising only qBittorrent's queue. Also: use the same
+   3-torrent fixture (3 × 341 MiB ≈ 1 GiB) in equalized S4 so the tiers compare; check
+   first that the TCP swarm fixes Transmission and rqbit seeding (the Transmission-seeder
+   failure is unexplained); report the first-to-last leecher spread; watch reference taint.
+   The check runs on the build host after the SQLite test (`~/apitorrent-bench-s4tcp.sh`,
+   temporary clone edit, results `~/apitorrent-bench-debug/s4-tcp/`). Recommendation:
+   adopt all of Neon's picks, rerun every client's S4 cells in night 4. Needs the user's
+   yes (a change to the approved design).
 5. Asked the user 2026-12-11: may I run `sudo -n perf record -p <apitorrent pid>` on
    the build host during a debug cell, to profile apitorrent's higher CPU per GiB over uTP?
    (the build host has `perf_event_paranoid=4`.) Not approved until answered.
