@@ -84,10 +84,12 @@ const OUR_LT_DONTHAVE: u8 = 7;
 pub(crate) const OUR_REQQ: u32 = 2000;
 /// How many peers an announce asks for while downloading.
 pub(crate) const NUM_WANT: u32 = 50;
-/// A peer's send budget, piece bytes being read or waiting to go out: about a second of its
-/// upload rate, within these bounds.
-const SEND_BUDGET_MIN: u64 = 512 * 1024;
-const SEND_BUDGET_MAX: u64 = 4 * 1024 * 1024;
+/// A peer's send budget, piece bytes being read or waiting to go out: half a second of its
+/// upload rate, within these bounds (libtorrent: 50% of the rate, at most 500 KiB). The
+/// socket's own send buffer holds what's in flight on the wire, so this only has to cover
+/// a disk read. At 4 MiB a peer, seeding 3 torrents to 8 peers held ~100 MiB.
+const SEND_BUDGET_MIN: u64 = 256 * 1024;
+const SEND_BUDGET_MAX: u64 = 1024 * 1024;
 /// Most bytes read from disk in one go: queued requests for consecutive blocks of a piece
 /// are read together.
 const READ_RUN_MAX: u32 = 256 * 1024;
@@ -4372,10 +4374,10 @@ pub(crate) fn announce_request(
 }
 
 /// How many piece bytes may be read or waiting to go out for a peer uploading at `rate`
-/// bytes a second: about a second's worth, within [`SEND_BUDGET_MIN`] and
+/// bytes a second: half a second's worth, within [`SEND_BUDGET_MIN`] and
 /// [`SEND_BUDGET_MAX`].
 fn send_budget(rate: u64) -> u64 {
-    rate.clamp(SEND_BUDGET_MIN, SEND_BUDGET_MAX)
+    (rate / 2).clamp(SEND_BUDGET_MIN, SEND_BUDGET_MAX)
 }
 
 /// How many requests to keep outstanding to a peer sending `rate` bytes a second: enough
@@ -4540,7 +4542,7 @@ mod tests {
     #[test]
     fn send_budget_follows_the_rate() {
         assert_eq!(send_budget(0), SEND_BUDGET_MIN);
-        assert_eq!(send_budget(2 * 1024 * 1024), 2 * 1024 * 1024);
+        assert_eq!(send_budget(1024 * 1024), 512 * 1024);
         assert_eq!(send_budget(u64::MAX), SEND_BUDGET_MAX);
     }
 
