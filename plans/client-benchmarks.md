@@ -546,7 +546,9 @@ this version", never "can't".
   ~20.6 ms a call, which matches one `fdatasync` on this disk (1,000 serial flushes took
   19.6 s). Likely cause: `crates/apitorrent-core/src/db.rs` opens SQLite with WAL and
   `synchronous=FULL`, so every committed change waits for a flush before the API answers.
-  Not yet confirmed with a syscall count. Open question 7.
+  **Confirmed** 2026-12-12 8:00 PM PST (unpinned debug runs, same build but for one line,
+  the build host `~/apitorrent-bench-debug/sql-full/` and `sql-normal/`): `FULL` 38.4 s,
+  `NORMAL` 1.7 s for the 1,000 adds and their limits. Open question 7.
 - S5 idle (night 3): with no torrents apitorrent wakes 57 times a second (qBittorrent 7.7,
   rqbit 5.5, Transmission 30.6, Deluge 16.7), at 0.08% CPU and 5.1 MiB. With 1,000
   torrents: 388 wakeups/s, 0.83% CPU, 105 MiB (Deluge 111, qBittorrent 58, rqbit 54,
@@ -680,8 +682,8 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    for the core database, SQLite's suggested setting with WAL: the database stays
    consistent after power loss, an app crash loses nothing, and an OS crash or power loss
    can lose only the changes since the last checkpoint. Keep FULL for `auth.db` and the
-   plugin store. Confirm the cause with an image built with NORMAL first. Needs the user's
-   yes (it changes a durability guarantee).
+   plugin store. Confirmed as the cause (38.4 s → 1.7 s, Findings). Needs the user's yes
+   (it changes a durability guarantee).
 8. Asked the user 2026-12-11: does the S4 memory work (a bounded disk I/O pool, then a
    heap profile) come next, or speed only?
 
