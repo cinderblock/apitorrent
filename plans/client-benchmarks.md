@@ -563,6 +563,14 @@ this version", never "can't".
 - S6 recheck of 4 GiB (night 3): apitorrent cold 2.81 s, warm 2.22 s; rTorrent 2.18 / 2.02,
   Transmission 2.35 / 2.04, Deluge 3.18 / 2.86, qBittorrent 3.34 / 1.93. With one core the
   same order (apitorrent 2.76 cold). ~0.6 s behind rTorrent cold; not yet looked at.
+- S4 memory, read pool A/B (2026-12-12 10:00–10:35 PM PST, unpinned debug runs, new S4
+  design: equalized TCP, 3 × 341 MiB; sentinel `~/apitorrent-bench-debug/s4-nopool/` and
+  `s4-pool/`): without the pool, anon peak 121–130 MiB, 67–90 MiB at the end, 5.7–5.9 CPU s;
+  with 4e3d1aa, 94–107 MiB, 22–34 MiB at the end, 5.0–5.1 CPU s; time the same (72.5–75.7
+  s). The old design's 235 MiB was half uTP. The rest matches the send budget: 24
+  connections (3 torrents × 8 peers) × 4 MiB. e373dc3 makes it half a second of the rate,
+  256 KiB to 1 MiB (libtorrent: 50%, at most 500 KiB); its A/B, with the ootb (uTP) cell
+  for throughput, runs as `~/apitorrent-bench-s4budget.sh` (`s4-pool-ootb/`, `s4-budget/`).
 - uTP CPU profile (2026-12-12 9:20 PM PST; `sudo -n perf record -F 999` on apitorrentd for
   20 s mid-transfer in round 4 of an unpinned S2 equalized debug cell, 7b5fe1e; sentinel
   `~/apitorrent-bench-debug/perf-s2/perf-r4.data`, symbols via `--symfs=symfs`): 68% kernel,
@@ -615,7 +623,8 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    ~/apitorrent-bench-night.sh ~/apitorrent-bench-night*.log ~/apitorrent-bench-s3fix.sh
    ~/apitorrent-bench-pcaprate.py ~/apitorrent-bench-s2run.sh ~/apitorrent-bench-s4arena.sh
    ~/apitorrent-bench-sqlsync.sh ~/apitorrent-bench-s4tcp.sh ~/apitorrent-bench-perf.sh
-   ~/apitorrent-bench-perf2.sh ~/apitorrent-bench-perf3.sh ~/apitorrent-bench-s4mem.sh`.
+   ~/apitorrent-bench-perf2.sh ~/apitorrent-bench-perf3.sh ~/apitorrent-bench-s4mem.sh
+   ~/apitorrent-bench-s4budget.sh`.
 
 ## Open questions
 
