@@ -99,10 +99,16 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    flush on completion; on master as 9b497dc, CI green), plus 07957d8 and 4ae0bcd (flushes
    off the torrent's task, many files at once; on master as 1e6238d, CI green) and 7b5fe1e
    (uTP 4 MiB receive window; on master as 3b569c6, CI green); see Findings. The build host clone is
-   at 7b5fe1e. Night 4 follows 2026-12-13; the fixed S4 cells (Open question 4)
-   need an extra slot after that.
+   at 7b5fe1e. **Next: night 4, 2026-12-13 4:00 AM PST** (wake-up 337cd495), clone at the
+   branch tip (with 8acbd6c SQLite NORMAL, cfcabe6 S4 design, 4e3d1aa read pool):
+   `~/apitorrent-bench-night.sh night4 2026-12-13-night4 night2 '^S4/'
+   2026-12-13-s4 night3 '^S5-0/.*/rtorrent$' 2026-12-13-s5-0-rtorrent`
+   (the script now takes several rerun triples; log `~/apitorrent-bench-night4.log`). The
+   S4 rerun is every client's S4 cells in the new design (108 runs). Expect ~13 h: the
+   qBittorrent 10k template alone may take ~2.8 h (its 1k took 1,001 s).
    (`bun src/cli.ts estimate`: night1 7.8 h (took 9.5 h), night2 8.4 h (took 12.3 h, 3.5 h
-   of it retries of given-up cells), night3 8.9 h, night4 7.1 h.)
+   of it retries of given-up cells), night3 8.9 h (took 14.3 h; rounds are a warmup plus 7),
+   night4 now says 21.4 h because it counts 10,000 s of template for every client.)
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
 
@@ -557,6 +563,17 @@ this version", never "can't".
 - S6 recheck of 4 GiB (night 3): apitorrent cold 2.81 s, warm 2.22 s; rTorrent 2.18 / 2.02,
   Transmission 2.35 / 2.04, Deluge 3.18 / 2.86, qBittorrent 3.34 / 1.93. With one core the
   same order (apitorrent 2.76 cold). ~0.6 s behind rTorrent cold; not yet looked at.
+- uTP CPU profile (2026-12-12 9:20 PM PST; `sudo -n perf record -F 999` on apitorrentd for
+  20 s mid-transfer in round 4 of an unpinned S2 equalized debug cell, 7b5fe1e; the build host
+  `~/apitorrent-bench-debug/perf-s2/perf-r4.data`, symbols via `--symfs=symfs`): 68% kernel,
+  17% apitorrentd, 7.5% libc, 2.4% vdso. In apitorrentd: SHA-1 3.3%, the picker's scan of
+  partial pieces (`pick_inner` iterating a `HashMap<u32, Partial>`) 1.8%, uTP
+  `poll_transmit` 0.9%, the rest under 0.7% each. So the uTP CPU gap (11.4 CPU s/GiB in S2
+  against ~5.5 for TCP downloads) is mostly the kernel handling one datagram per system
+  call. Kernel symbols don't resolve without root `perf report` (not asked for). The
+  standard fix is batched UDP I/O: `recvmmsg` with UDP GRO on receive, `sendmmsg` with GSO
+  on send (what `quinn-udp` does). The first two profiles caught the template start and
+  `docker-init`; only `perf-r4.data` is the transfer.
 - S7 on the asymmetric P2 link: every client within ~10% of the others over TCP and over
   uTP; apitorrent's TCP CPU (6.3 s/GiB) is among the lowest, its uTP CPU (11.1–11.4) higher
   than qBittorrent's (9.8–10.4) and Transmission's (7.7–8.0).
@@ -597,7 +614,8 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    ~/apitorrent-bench-debug-cell2.sh ~/apitorrent-bench-verify.sh ~/apitorrent-bench-queue.sh
    ~/apitorrent-bench-night.sh ~/apitorrent-bench-night*.log ~/apitorrent-bench-s3fix.sh
    ~/apitorrent-bench-pcaprate.py ~/apitorrent-bench-s2run.sh ~/apitorrent-bench-s4arena.sh
-   ~/apitorrent-bench-sqlsync.sh ~/apitorrent-bench-s4tcp.sh`.
+   ~/apitorrent-bench-sqlsync.sh ~/apitorrent-bench-s4tcp.sh ~/apitorrent-bench-perf.sh
+   ~/apitorrent-bench-perf2.sh ~/apitorrent-bench-perf3.sh ~/apitorrent-bench-s4mem.sh`.
 
 ## Open questions
 
@@ -673,11 +691,10 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    rTorrent 72.6–75.6 s, rqbit 74.0–76.6 s, Transmission 77.1–78.2 s (night 2: every round
    failed). So the Transmission-seeder failure was the same reference-leecher problem.
    Recommendation:
-   adopt all of Neon's picks, rerun every client's S4 cells in night 4. Needs the user's
-   yes (a change to the approved design).
-5. Asked the user 2026-12-11: may I run `sudo -n perf record -p <apitorrent pid>` on
-   the build host during a debug cell, to profile apitorrent's higher CPU per GiB over uTP?
-   (the build host has `perf_event_paranoid=4`.) Not approved until answered.
+   adopt all of Neon's picks, rerun every client's S4 cells in night 4. Answered
+   2026-12-12 ("Yes"): done in cfcabe6; night 4 reruns all S4 cells.
+5. Answered 2026-12-12 ("Yes"): `sudo -n perf record` on the build host approved; done
+   (Findings, uTP CPU profile).
 6. The nights ran different apitorrent builds (the clone's commit per summary: night 1
    23d40f1, night 2 09da82f, night 3 7b5fe1e). Recommendation: once the speed fixes settle, rerun every apitorrent
    cell at one commit in its own pinned slot, and the report's tables use that build.
@@ -686,10 +703,12 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    for the core database, SQLite's suggested setting with WAL: the database stays
    consistent after power loss, an app crash loses nothing, and an OS crash or power loss
    can lose only the changes since the last checkpoint. Keep FULL for `auth.db` and the
-   plugin store. Confirmed as the cause (38.4 s → 1.7 s, Findings). Needs the user's yes
-   (it changes a durability guarantee).
-8. Asked the user 2026-12-11: does the S4 memory work (a bounded disk I/O pool, then a
-   heap profile) come next, or speed only?
+   plugin store. Answered 2026-12-12 ("Yes"): done, 8acbd6c on this branch, ac175e4 on
+   master.
+8. Answered 2026-12-12 ("Yes"): the S4 memory work comes next. Fixed read pool 4e3d1aa
+   on this branch (not on master until the A/B shows it helps); A/B queued on the build host
+   (`~/apitorrent-bench-s4mem.sh`, results `~/apitorrent-bench-debug/s4-nopool/` and
+   `s4-pool/`).
 
 ## Things not to do
 
