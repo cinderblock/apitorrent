@@ -408,10 +408,14 @@ impl Database {
     }
 
     fn init(conn: Connection) -> rusqlite::Result<Self> {
-        // WAL lets readers run alongside the writer. FULL sync makes every committed change
-        // survive power loss; writes here are infrequent enough that the cost doesn't matter.
+        // WAL lets readers run alongside the writer. NORMAL sync, SQLite's suggested setting
+        // with WAL, flushes at checkpoints rather than on every commit: the database stays
+        // consistent after power loss, a crash of the app loses nothing, and an OS crash or
+        // power loss can lose only the changes since the last checkpoint. FULL waited for a
+        // flush on every API change: adding 1,000 torrents (and setting their limits) took
+        // 38.4 s with FULL and 1.7 s with NORMAL on an ext4 SSD.
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "synchronous", "FULL")?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         let mut db = Self { conn };
         db.migrate()?;
