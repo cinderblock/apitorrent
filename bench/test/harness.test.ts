@@ -12,19 +12,23 @@ import { prng, shuffle, stableJson } from '../src/util';
 
 describe('deluge', () => {
   // Deluge's torrents_status_update: each call asks libtorrent for an alert, and each alert
-  // answers the oldest waiting call. Here the first call's alert is dropped.
+  // answers the oldest waiting call, with that call's keys. Here the first call's alert is
+  // dropped. (No 1.5 s cache: every call here gets an alert.)
   function fakeDeluge(dropFirstAlert: boolean) {
-    const waiting: { resolve: (v: RValue) => void }[] = [];
+    const waiting: { resolve: (v: RValue) => void; keys: RValue[] }[] = [];
     let calls = 0;
     let alerts = 0;
     const rpc = {
-      call: (_method: string, _args: RValue[] = []) =>
+      call: (_method: string, args: RValue[] = []) =>
         new Promise<RValue>(resolve => {
           calls++;
-          waiting.push({ resolve });
+          waiting.push({ resolve, keys: args[1] as RValue[] });
           if (dropFirstAlert && calls === 1) return;
           alerts++;
-          setTimeout(() => waiting.shift()?.resolve({ h: { name: `answer-${alerts}`, progress: 100, state: 'Seeding' } }), 1);
+          setTimeout(() => {
+            const w = waiting.shift();
+            w?.resolve({ h: { name: `answer-${alerts}`, progress: 100, state: 'Seeding', keys: w.keys.join() } });
+          }, 1);
         }),
       close: () => {},
     };
@@ -37,10 +41,14 @@ describe('deluge', () => {
     const st = await api.status();
     expect(st.map(t => t.name)).toEqual(['answer-1']);
     expect(d.calls()).toBe(2);
-    // From now on each call is answered by the next one's alert; the waiting call's answer serves it.
+    // From now on each alert answers the call before; that waiting call's answer serves it.
     const st2 = await api.status();
     expect(st2.map(t => t.name)).toEqual(['answer-2']);
     expect(d.calls()).toBe(3);
+    // A list call's alert answers the waiting status call (other keys): it asks again, and
+    // that alert answers the list call itself, without waiting.
+    await api.listForLatency();
+    expect(d.calls()).toBe(5);
   });
 
   test('a status call is asked once when Deluge answers', async () => {
