@@ -96,12 +96,22 @@ export interface RunRecord {
   samples?: Sample[];
   latencyMs?: number[];
   latencyBytes?: number;
+  /** Seeding: how long each of the seeder's status calls took during the transfer (timeouts left out). */
+  statusMs?: number[];
   idle?: Record<string, unknown>;
   hostState: Record<string, unknown>;
   logs?: Record<string, string>;
 }
 
 // --- helpers -------------------------------------------------------------------------
+
+/** An API call that got no answer in time (AbortSignal.timeout, or the Deluge RPC timeout), however wrapped. */
+function isTimeout(e: unknown): boolean {
+  for (let c = e; c instanceof Error || c instanceof DOMException; c = (c as Error).cause) {
+    if (c.name === 'TimeoutError') return true;
+  }
+  return false;
+}
 
 async function dropCaches(): Promise<void> {
   await run(['sync']);
@@ -680,24 +690,52 @@ async function seed(r: Run): Promise<void> {
   const timeout = 180 + 10 * expectedS(cell, want);
   const doneAt = new Map<string, number>();
   let peers = 0;
-  for (;;) {
-    const cs = await api.status();
-    checkErrors(cut.name, cs);
-    peers = Math.max(peers, ...cs.map(t => t.peers ?? 0));
-    for (const n of leechers) {
-      if (doneAt.has(n.name)) continue;
-      const st = await apiOf(n).status();
-      checkErrors(n.name, st);
-      if (allDone(st, f.torrents.length)) doneAt.set(n.name, mono() - t0);
+  // The seeder's own status (errors, peer count) is polled on its own loop, so a slow answer
+  // doesn't delay seeing the leechers finish. A busy seeder may not answer within the API
+  // timeout: that is logged and counted, and the run goes on; any other error fails it.
+  const statusMs: number[] = [];
+  let statusTimeouts = 0;
+  let seederError: unknown;
+  let transferring = true;
+  const seederLoop = (async () => {
+    while (transferring) {
+      const a = performance.now();
+      try {
+        const cs = await api.status();
+        statusMs.push(performance.now() - a);
+        checkErrors(cut.name, cs);
+        peers = Math.max(peers, ...cs.map(t => t.peers ?? 0));
+      } catch (e) {
+        if (!isTimeout(e)) {
+          seederError = e;
+          return;
+        }
+        statusTimeouts++;
+        log(`${cut.name}: status call unanswered after ${((performance.now() - a) / 1000).toFixed(0)} s while seeding: ${String(e)}`);
+      }
+      await sleep(500);
     }
-    if (doneAt.size === leechers.length) break;
-    if (mono() - t0 > timeout) {
-      const stuck = await Promise.all(
-        leechers.filter(n => !doneAt.has(n.name)).map(async n => `${n.name} (${n.def.id}): ${JSON.stringify((await apiOf(n).status()).slice(0, 2))}`),
-      );
-      throw new Error(`leechers not complete after ${timeout.toFixed(0)} s (${doneAt.size}/${leechers.length}): ${stuck.join('; ')}`);
+  })();
+  try {
+    for (;;) {
+      if (seederError) throw seederError;
+      for (const n of leechers) {
+        if (doneAt.has(n.name)) continue;
+        const st = await apiOf(n).status();
+        checkErrors(n.name, st);
+        if (allDone(st, f.torrents.length)) doneAt.set(n.name, mono() - t0);
+      }
+      if (doneAt.size === leechers.length) break;
+      if (mono() - t0 > timeout) {
+        const stuck = await Promise.all(
+          leechers.filter(n => !doneAt.has(n.name)).map(async n => `${n.name} (${n.def.id}): ${JSON.stringify((await apiOf(n).status()).slice(0, 2))}`),
+        );
+        throw new Error(`leechers not complete after ${timeout.toFixed(0)} s (${doneAt.size}/${leechers.length}): ${stuck.join('; ')}`);
+      }
+      await sleep(500);
     }
-    await sleep(500);
+  } finally {
+    transferring = false;
   }
   rec.timings.client = Math.max(...doneAt.values());
   rec.timings.firstLeecher = Math.min(...doneAt.values());
@@ -708,6 +746,13 @@ async function seed(r: Run): Promise<void> {
   rec.procIo = { start: io0, end: procIo(cut.container) };
   rec.router = await must(r.plane).counters();
   rec.bytes = { payload: want, rx: net1.rxBytes - net0.rxBytes, tx: net1.txBytes - net0.txBytes };
+  // After the end measurements: the seeder loop may still be waiting on a status call.
+  await seederLoop;
+  if (seederError) throw seederError;
+  // One answered status call after the transfer, so a seeder error is never missed.
+  checkErrors(cut.name, await api.status());
+  rec.statusMs = statusMs;
+  rec.peaks.statusTimeouts = statusTimeouts;
   rec.peaks.peers = peers;
   rec.peaks.fds = Math.max(0, ...samples.map(s => s.fds ?? 0));
   rec.peaks.threads = Math.max(0, ...samples.map(s => s.threads ?? 0));

@@ -134,6 +134,12 @@ export function metrics(r: RunRecord): Metrics {
       if (r.cell.storage === 'ext4') m.blockReadAmp = delta(r, 'ioReadBytes') / unique;
       m.peakFds = r.peaks.fds ?? NaN;
       m.peakPeers = r.peaks.peers ?? NaN;
+      // The seeder's own API while it seeds (records before 2026-12-13 have none).
+      if (r.statusMs) {
+        m.seederStatusP50Ms = summarize(r.statusMs).median;
+        m.seederStatusMaxMs = r.statusMs.length ? Math.max(...r.statusMs) : NaN;
+        m.seederStatusTimeouts = r.peaks.statusTimeouts ?? NaN;
+      }
       memory(m);
       break;
     }
@@ -224,14 +230,17 @@ export function summarizeCell(recs: RunRecord[]): CellSummary {
   const ms: Record<string, Summary> = {};
   for (const k of keys) ms[k] = summarize(per.map(m => m[k] ?? NaN));
   const headline = HEADLINE[cell.kind];
-  const noisy = keys.filter(k => headline.includes(k) && ms[k]!.spread > SPREAD_LIMIT);
+  const noisy = keys.filter(k => headline.includes(k) && !SHOWN_NOT_JUDGED.has(k) && ms[k]!.spread > SPREAD_LIMIT);
   return { cell, rounds: chosen.map(r => r.round), taintedRounds, failedRounds, metrics: ms, noisy };
 }
+
+/** In the table, but a maximum: its spread across rounds isn't flagged as noise. */
+const SHOWN_NOT_JUDGED = new Set(['seederStatusMaxMs']);
 
 /** The metrics each kind of cell is judged on, in table order. */
 export const HEADLINE: Record<Cell['kind'], string[]> = {
   download: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'wireS', 'durableS', 'cpuSPerGiB', 'memAnonPeakMiB'],
-  seed: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'cpuSPerGiB', 'memAnonPeakMiB', 'blockReadAmp'],
+  seed: ['clientS', 'goodputMbit', 'startS', 'steadyMbit', 'cpuSPerGiB', 'memAnonPeakMiB', 'blockReadAmp', 'seederStatusMaxMs'],
   recheck: ['coldS', 'warmS', 'coldCpuS', 'warmCpuS', 'coldApiS', 'warmApiS', 'residentPct', 'warmDiskReadPct'],
   loaded: ['allReadyS', 'apiReadyS', 'listP50Ms', 'stopS', 'idleCpuPct', 'idleAnonMiB', 'idleWakeupsPerS'],
 };
