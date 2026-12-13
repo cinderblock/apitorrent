@@ -7,6 +7,7 @@
 mod announce;
 pub mod ban;
 pub mod bitfield;
+mod disk;
 pub mod fileid;
 pub mod hashreq;
 pub mod layout;

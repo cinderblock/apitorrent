@@ -173,6 +173,8 @@ pub(crate) struct Shared {
     /// Sent with every announce so trackers can recognise us across IP changes.
     pub(crate) announce_key: u32,
     pub(crate) memory: MemoryBudget,
+    /// The threads that read the blocks peers ask for.
+    pub(crate) disk: crate::disk::DiskPool,
     pub(crate) filter: IpFilter,
     /// For web seeds: verified TLS, no proxies from the environment, and the configured
     /// proxy when peers go through one. Replaced when that changes.
@@ -402,6 +404,7 @@ impl Session {
             public: Mutex::new(HashSet::new()),
             config,
             memory,
+            disk: crate::disk::DiskPool::new()?,
             filter,
             http: std::sync::RwLock::new(http),
             proxy: Mutex::new(None),
