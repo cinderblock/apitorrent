@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DelugeRpc } from '../proto/deluge-rpc';
 import { encode, type RValue } from '../proto/rencode';
-import { waitFor } from '../util';
+import { log, sleep, waitFor } from '../util';
 import type { ClientApi, ClientConfig, ClientDef, StartSpec, TorrentState, TorrentStatus } from './types';
 import { b64, EQUALIZED_LIMITS } from './types';
 
@@ -65,9 +65,49 @@ const STATES: Record<string, TorrentState> = {
 
 const LIST_KEYS = ['name', 'hash', 'state', 'total_size', 'progress', 'download_payload_rate', 'upload_payload_rate', 'num_peers', 'num_seeds'];
 
-class Api implements ClientApi {
+/** How long a core.get_torrents_status call may go unanswered before we ask again. */
+const STATUS_ASK_AGAIN_MS = 5000;
+
+/** Exported for tests. */
+export class Api implements ClientApi {
   private ids = new Map<string, string>();
-  constructor(private rpc: DelugeRpc) {}
+  /** Unanswered core.get_torrents_status calls, by key list. */
+  private unanswered = new Map<string, Set<Promise<RValue>>>();
+  constructor(
+    private rpc: Pick<DelugeRpc, 'call' | 'close'>,
+    private askAgainMs = STATUS_ASK_AGAIN_MS,
+  ) {}
+
+  /**
+   * core.get_torrents_status for every torrent. Deluge answers it when libtorrent posts the
+   * state-update alert the call asks for (torrentmanager.torrents_status_update), and answers
+   * waiting calls oldest first, one per alert. With thousands of torrents announcing at once,
+   * libtorrent's alert queue (Deluge sets 10,000) can overflow and drop that alert; the call
+   * then waits until a later call's alert answers it. Deluge's own UIs poll every few seconds,
+   * so they get their answer on the next poll. We do the same: after 5 s without an answer we
+   * ask again, and take the first answer to any of our waiting calls with the same keys. Every
+   * answer is built when its alert arrives, so it is as fresh as an answer to the newest call.
+   */
+  private async torrentsStatus(keys: string[]): Promise<RValue> {
+    const k = keys.join();
+    const waiting = this.unanswered.get(k) ?? new Set<Promise<RValue>>();
+    this.unanswered.set(k, waiting);
+    const ask = () => {
+      const p = this.rpc.call('core.get_torrents_status', [{}, keys]);
+      waiting.add(p);
+      p.then(
+        () => waiting.delete(p),
+        () => waiting.delete(p),
+      );
+    };
+    ask();
+    for (let asked = 1; ; asked++) {
+      const r = await Promise.race([...waiting, sleep(this.askAgainMs).then(() => undefined)]);
+      if (r !== undefined) return r;
+      log(`deluge: core.get_torrents_status unanswered after ${(asked * this.askAgainMs) / 1000} s; asking again`);
+      ask();
+    }
+  }
 
   async version() {
     return {
@@ -87,7 +127,7 @@ class Api implements ClientApi {
   }
 
   async status(): Promise<TorrentStatus[]> {
-    const r = (await this.rpc.call('core.get_torrents_status', [{}, ['name', 'progress', 'state', 'num_peers', 'num_seeds', 'message']])) as Record<
+    const r = (await this.torrentsStatus(['name', 'progress', 'state', 'num_peers', 'num_seeds', 'message'])) as Record<
       string,
       Record<string, RValue>
     >;
@@ -104,7 +144,7 @@ class Api implements ClientApi {
   }
 
   async listForLatency() {
-    const r = await this.rpc.call('core.get_torrents_status', [{}, LIST_KEYS]);
+    const r = await this.torrentsStatus(LIST_KEYS);
     return encode(r).length;
   }
 

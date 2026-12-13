@@ -75,14 +75,23 @@ export class DelugeRpc {
     else p.reject(new Error(`deluged ${String(msg[2])}: ${String(msg[3])}`));
   }
 
-  call(method: string, args: RValue[] = [], kwargs: Record<string, RValue> = {}): Promise<RValue> {
+  /** Fails after `timeoutMs` without a reply, rather than waiting forever. */
+  call(method: string, args: RValue[] = [], kwargs: Record<string, RValue> = {}, timeoutMs = 120_000): Promise<RValue> {
     const id = this.nextId++;
     const body = deflateSync(Buffer.from(encode([[id, method, args, kwargs]])));
     const header = Buffer.alloc(5);
     header[0] = PROTOCOL_VERSION;
     header.writeUInt32BE(body.length, 1);
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`deluged: no reply to ${method} after ${timeoutMs / 1000} s`));
+      }, timeoutMs);
+      const done = () => clearTimeout(timer);
+      this.pending.set(id, {
+        resolve: v => (done(), resolve(v)),
+        reject: e => (done(), reject(e)),
+      });
       this.socket.write(Buffer.concat([header, body]));
     });
   }

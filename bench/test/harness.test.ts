@@ -2,11 +2,54 @@ import { describe, expect, test } from 'bun:test';
 import { peakAnon, steadyRate } from '../src/analyze';
 import { IMAGES } from '../src/build';
 import { CLIENTS } from '../src/clients';
+import { Api as DelugeApi } from '../src/clients/deluge';
+import type { RValue } from '../src/proto/rencode';
 import { loadVersions, parseCpuList } from '../src/config';
 import { announceHashes, FIXTURES } from '../src/fixtures';
 import { cutLink, rttMs, SUITES, suiteCells } from '../src/matrix';
 import { compare, quantile, summarize } from '../src/stats';
 import { prng, shuffle, stableJson } from '../src/util';
+
+describe('deluge', () => {
+  // Deluge's torrents_status_update: each call asks libtorrent for an alert, and each alert
+  // answers the oldest waiting call. Here the first call's alert is dropped.
+  function fakeDeluge(dropFirstAlert: boolean) {
+    const waiting: { resolve: (v: RValue) => void }[] = [];
+    let calls = 0;
+    let alerts = 0;
+    const rpc = {
+      call: (_method: string, _args: RValue[] = []) =>
+        new Promise<RValue>(resolve => {
+          calls++;
+          waiting.push({ resolve });
+          if (dropFirstAlert && calls === 1) return;
+          alerts++;
+          setTimeout(() => waiting.shift()?.resolve({ h: { name: `answer-${alerts}`, progress: 100, state: 'Seeding' } }), 1);
+        }),
+      close: () => {},
+    };
+    return { rpc, calls: () => calls };
+  }
+
+  test('a status call whose alert was dropped is asked again', async () => {
+    const d = fakeDeluge(true);
+    const api = new DelugeApi(d.rpc, 20);
+    const st = await api.status();
+    expect(st.map(t => t.name)).toEqual(['answer-1']);
+    expect(d.calls()).toBe(2);
+    // From now on each call is answered by the next one's alert; the waiting call's answer serves it.
+    const st2 = await api.status();
+    expect(st2.map(t => t.name)).toEqual(['answer-2']);
+    expect(d.calls()).toBe(3);
+  });
+
+  test('a status call is asked once when Deluge answers', async () => {
+    const d = fakeDeluge(false);
+    const api = new DelugeApi(d.rpc, 20);
+    expect((await api.status()).map(t => t.state)).toEqual(['seeding']);
+    expect(d.calls()).toBe(1);
+  });
+});
 
 describe('util', () => {
   test('prng and shuffle repeat for a seed', () => {
