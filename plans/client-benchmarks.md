@@ -569,8 +569,13 @@ this version", never "can't".
   with 4e3d1aa, 94–107 MiB, 22–34 MiB at the end, 5.0–5.1 CPU s; time the same (72.5–75.7
   s). The old design's 235 MiB was half uTP. The rest matches the send budget: 24
   connections (3 torrents × 8 peers) × 4 MiB. e373dc3 makes it half a second of the rate,
-  256 KiB to 1 MiB (libtorrent: 50%, at most 500 KiB); its A/B, with the ootb (uTP) cell
-  for throughput, runs as `~/apitorrent-bench-s4budget.sh` (`s4-pool-ootb/`, `s4-budget/`).
+  256 KiB to 1 MiB (libtorrent: 50%, at most 500 KiB). A/B (2026-12-12 11:00–11:45 PM
+  PST, `~/apitorrent-bench-s4budget.sh`, `s4-pool-ootb/`, `s4-budget/`): equalized 40–43
+  MiB peak (was 94–107 with the pool alone), 4.8 CPU s, 72.5–73.6 s; ootb (uTP, encryption
+  default) 88–96 MiB (was 161–170), 75.5–78.1 s (was 76.6–79.6), ~85 CPU s either way. uTP
+  seeding costs ~10.6 CPU s/GiB served, the same as Deluge and qBittorrent on libtorrent
+  (10.2–10.5 at night 2), against ~0.6 for TCP. On master: 5d84fd1 (pool) and 279d5f8
+  (budget), full checks passed on the build host.
 - uTP CPU profile (2026-12-12 9:20 PM PST; `sudo -n perf record -F 999` on apitorrentd for
   20 s mid-transfer in round 4 of an unpinned S2 equalized debug cell, 7b5fe1e; the build host
   `~/apitorrent-bench-debug/perf-s2/perf-r4.data`, symbols via `--symfs=symfs`): 68% kernel,
