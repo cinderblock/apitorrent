@@ -667,8 +667,12 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    3-torrent fixture (3 × 341 MiB ≈ 1 GiB) in equalized S4 so the tiers compare; check
    first that the TCP swarm fixes Transmission and rqbit seeding (the Transmission-seeder
    failure is unexplained); report the first-to-last leecher spread; watch reference taint.
-   The check runs on the build host after the SQLite test (`~/apitorrent-bench-s4tcp.sh`,
-   temporary clone edit, results `~/apitorrent-bench-debug/s4-tcp/`). Recommendation:
+   **Checked** 2026-12-12 8:15–8:25 PM PST (`~/apitorrent-bench-s4tcp.sh`, temporary clone
+   edit put back, unpinned, `~/apitorrent-bench-debug/s4-tcp/`): with the cell and its
+   references on TCP, rqbit, rTorrent and Transmission seeding each pass 6 of 6 rounds,
+   rTorrent 72.6–75.6 s, rqbit 74.0–76.6 s, Transmission 77.1–78.2 s (night 2: every round
+   failed). So the Transmission-seeder failure was the same reference-leecher problem.
+   Recommendation:
    adopt all of Neon's picks, rerun every client's S4 cells in night 4. Needs the user's
    yes (a change to the approved design).
 5. Asked the user 2026-12-11: may I run `sudo -n perf record -p <apitorrent pid>` on
