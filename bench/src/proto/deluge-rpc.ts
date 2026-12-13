@@ -85,7 +85,9 @@ export class DelugeRpc {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`deluged: no reply to ${method} after ${timeoutMs / 1000} s`));
+        const e = new Error(`deluged: no reply to ${method} after ${timeoutMs / 1000} s`);
+        e.name = 'TimeoutError';
+        reject(e);
       }, timeoutMs);
       const done = () => clearTimeout(timer);
       this.pending.set(id, {
