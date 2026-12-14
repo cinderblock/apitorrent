@@ -115,8 +115,11 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    keeps them off CPUs 6–9, but the reference peers share the other cores with them, so the
    night waits: `~/apitorrent-bench-wait-start.sh` (PID 64411, log
    `~/apitorrent-bench-night4b-wait.log`) starts the command above once the 5-min load is
-   under 10 on two checks 5 min apart, and gives up at 9:00 AM PST. Wake-up ed98358a checks
-   at 5:00 AM PST. Built with 8acbd6c (SQLite NORMAL), cfcabe6
+   under 10 on two checks 5 min apart, and gives up at 9:00 AM PST. **The night started at
+   5:47 AM PST** (load5 6.3); pinning applied. The S5-10k rTorrent r0 passed (14.2 s). By
+   6:00 AM another thread's SharedCopper/autorouter jobs were back (1-min load 29), the
+   same bursty load night 3 ran under with 0 outside-load taints. Checks: 6:35 AM,
+   12:15 PM and 7:15 PM PST (end). Built with 8acbd6c (SQLite NORMAL), cfcabe6
    (S4 design), 4e3d1aa (read pool) and e373dc3 (send budget). The 2026-12-13 command was:
    `~/apitorrent-bench-night.sh night4 2026-12-13-sentinel-night4 night2 '^S4/'
    2026-12-13-sentinel-s4 night3 '^S5-0/.*/rtorrent$' 2026-12-13-sentinel-s5-0-rtorrent`
