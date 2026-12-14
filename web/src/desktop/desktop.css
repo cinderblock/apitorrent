@@ -54,9 +54,120 @@
   margin-left: 24px;
 }
 
+.profile-editor .url-field {
+  flex: 2 1 18rem;
+}
+
+.profile-editor .name-field {
+  flex: 1 1 10rem;
+}
+
+.profile-editor .hint {
+  margin: 0 0 10px;
+}
+
+.profile-editor .field-row + .hint {
+  margin-top: -6px;
+}
+
 .profile-editor code.key {
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+/* Segmented controls for small fixed sets (sign-in method, certificate trust). */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  max-width: 100%;
+}
+
+.segmented button {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 6px;
+  padding: 5px 10px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.segmented button:hover:not(:disabled):not([aria-checked="true"]) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.segmented button[aria-checked="true"] {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  box-shadow: 0 1px 2px var(--shadow);
+}
+
+/* Secondary settings (custom certificates, folder mappings) tucked out of the way until needed. */
+.profile-disclosure {
+  margin-bottom: 12px;
+}
+
+.disclosure-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.disclosure-toggle:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+.disclosure-chevron {
+  display: inline-block;
+  width: 1em;
+  text-align: center;
+  font-size: 11px;
+}
+
+.disclosure-body {
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.disclosure-body .segmented {
+  background: var(--surface-2);
+}
+
+.disclosure-body input {
+  background: var(--surface);
+}
+
+.disclosure-body .inline-edit {
+  margin-bottom: 8px;
+}
+
+.disclosure-body > :last-child {
+  margin-bottom: 0;
+}
+
+.signin-section {
+  margin-top: 4px;
+}
+
+.signin-panel .field:last-child {
+  margin-bottom: 4px;
 }
 
 .mappings input {
