@@ -886,15 +886,22 @@ async function loadedTemplate(r: Run): Promise<string> {
   await waitSeeding(cut.name, api, f.torrents.map(t => t.name), Math.max(1800, 2 * n));
   const addToSeedingS = mono() - t0;
   const cg1 = readCgroup(cut.container.cgroup);
-  // Let it finish writing resume data before the stop.
+  // Let it finish writing resume data before the stop: wait for a 2 s window averaging under
+  // a tenth of a core, for 120 s at most. (A client seeding 10,000 torrents ticks in short
+  // bursts, so no 2 s run of 100 ms samples is ever quiet; the average is what matters.)
   const cg = cut.container.cgroup;
-  let prev = { t: mono(), usec: cpuUsageUsec(cg) };
-  let quietSince = prev.t;
-  while (mono() - quietSince < 2 && mono() - prev.t < 120) {
-    await sleep(100);
+  const quietStart = mono();
+  let prev = { t: quietStart, usec: cpuUsageUsec(cg) };
+  for (;;) {
+    await sleep(2000);
     const now = mono();
     const usec = cpuUsageUsec(cg);
-    if ((usec - prev.usec) / 1e6 / (now - prev.t) > 0.1) quietSince = now;
+    const cores = (usec - prev.usec) / 1e6 / (now - prev.t);
+    if (cores <= 0.1) break;
+    if (now - quietStart >= 120) {
+      log(`loaded template ${key}: ${def.name} still busy (${cores.toFixed(2)} cores) after 120 s; stopping it anyway`);
+      break;
+    }
     prev = { t: now, usec };
   }
   api.close();
