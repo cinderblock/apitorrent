@@ -82,7 +82,9 @@ export async function buildImages(host: Host, only?: string[]): Promise<void> {
     if (only?.length && !only.includes(short)) continue;
     const dockerfile = join(host.benchDir, 'images', img.dir, 'Dockerfile');
     const context = img.context === 'repo' ? host.repoDir : join(host.benchDir, 'images', img.dir);
-    const args = ['docker', 'build', '-t', img.tag, '-f', dockerfile, '--label', 'apitorrent-bench.image=1'];
+    // No provenance or SBOM attestations: they carry the build's time, so every rebuild got a
+    // new image ID even with all layers cached, and the suite refused to resume.
+    const args = ['docker', 'build', '--provenance=false', '--sbom=false', '-t', img.tag, '-f', dockerfile, '--label', 'apitorrent-bench.image=1'];
     for (const [k, v] of Object.entries(img.args(host.versions))) args.push('--build-arg', `${k}=${v}`);
     args.push(context);
     log(`building ${img.tag}`);
