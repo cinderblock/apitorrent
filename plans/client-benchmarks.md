@@ -106,20 +106,21 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    S4 rerun (108 runs, 6:19–8:56 AM PST) and the S5-0 rTorrent rerun (8/8 ok, done 9:14 AM
    PST) ran under pinning, which was reverted at the end. The tagged apitorrent image
    (f57d58a7, built 2026-12-12 10:14 PM PST from the same engine source) is the one both
-   reruns used. **Next: the night 4 main suite, 2026-12-14 4:00 AM PST** (wake-up
-   b6771c19), in a new results dir: `~/apitorrent-bench-night.sh night4
-   2026-12-14-sentinel-night4 night2 '^S4/ootb/.*/transmission$'
-   2026-12-14-sentinel-s4-transmission-ootb` (log `~/apitorrent-bench-night4b.log`).
-   **At 4:01 AM PST sentinel was busy** (load 35: another thread's takkel Chromium build at
-   -j24, a KiCadWeb wasm build at -j24 in docker, and an autorouter Freerouting run). Pinning
-   keeps them off CPUs 6–9, but the reference peers share the other cores with them, so the
-   night waits: `~/apitorrent-bench-wait-start.sh` (PID 64411, log
-   `~/apitorrent-bench-night4b-wait.log`) starts the command above once the 5-min load is
-   under 10 on two checks 5 min apart, and gives up at 9:00 AM PST. **The night started at
-   5:47 AM PST** (load5 6.3); pinning applied. The S5-10k rTorrent r0 passed (14.2 s). By
-   6:00 AM another thread's SharedCopper/autorouter jobs were back (1-min load 29), the
-   same bursty load night 3 ran under with 0 outside-load taints. Checks: 6:35 AM,
-   12:15 PM and 7:15 PM PST (end). Built with 8acbd6c (SQLite NORMAL), cfcabe6
+   reruns used. **Night 4 main suite, 2026-12-14 (current).** At 4:01 AM PST sentinel was
+   busy (load 35: another thread's takkel Chromium build at -j24, a KiCadWeb wasm build at
+   -j24 in docker, and an autorouter Freerouting run). Pinning keeps them off CPUs 6–9, but
+   the reference peers share the other cores with them, so the night waited
+   (`~/apitorrent-bench-wait-start.sh`: start once the 5-min load is under 10 on two checks
+   5 min apart) and started at 5:47 AM PST. It sat 35 min in the apitorrent 10k loaded
+   template's wait-for-quiet loop (harness bug, Findings), was stopped at 6:39 AM PST
+   (log `~/apitorrent-bench-night4b-stuck.log`), fixed in de679b3, and refused to resume
+   because the apitorrent image ID changed again on rebuild (log
+   `~/apitorrent-bench-night4b-guard.log`; fixed in 52d87c4, Findings). **Restarted fresh at
+   ~6:43 AM PST at 52d87c4:** `~/apitorrent-bench-night.sh night4 2026-12-14-sentinel-night4b
+   night2 '^S4/ootb/.*/transmission$' 2026-12-14-sentinel-s4-transmission-ootb-b` (log
+   `~/apitorrent-bench-night4b.log`). The abandoned dirs `2026-12-14-sentinel-night4` and
+   `2026-12-14-sentinel-s4-transmission-ootb` are not results. Checks: 12:15 PM and
+   7:15 PM PST (end; the run may need until ~8 PM). Built with 8acbd6c (SQLite NORMAL), cfcabe6
    (S4 design), 4e3d1aa (read pool) and e373dc3 (send budget). The 2026-12-13 command was:
    `~/apitorrent-bench-night.sh night4 2026-12-13-sentinel-night4 night2 '^S4/'
    2026-12-13-sentinel-s4 night3 '^S5-0/.*/rtorrent$' 2026-12-13-sentinel-s5-0-rtorrent`
@@ -672,7 +673,28 @@ this version", never "can't".
     `s4-ootb-poll/`): 12/12 ok; Transmission 120.2–161.9 s (four rounds at 120–122) with one or two 30 s
     status timeouts per round; apitorrent 75.5–81.6 s, in line with its pinned 77.6, so the
     change doesn't move other clients. The cell reruns in full on 2026-12-14 in its own
-    dir, `2026-12-14-sentinel-s4-transmission-ootb`.
+    dir, `2026-12-14-sentinel-s4-transmission-ootb-b`.
+- **Night 4 (2026-12-14) stuck building apitorrent's 10k loaded template (harness bug,
+  fixed in de679b3).** The adds finished 6:03 AM PST; the API listed all 10,000 torrents
+  seeding with progress 1 (checked by signing in as the bench user), but the harness sat
+  silent for 35 min with no API traffic (15 s tcpdump on :8742: 0 packets). It was in the
+  wait-for-quiet loop before the template's graceful stop: its 120 s cap compared against
+  the previous 100 ms sample, so it never tripped, and the loop needed 2 s of 100 ms
+  samples all under 0.1 cores. apitorrent seeding 10,000 torrents averages 0.08 cores
+  (20 s cgroup sample) in short bursts, so no such run came. On SIGTERM:
+  `ENOENT: no such file or directory, open '/sys/fs/cgroup/apitorrentbench.slice/docker-8db8…`
+  (the cgroup read in that loop). Now: 2 s windows, break when the window averages ≤ 0.1
+  cores, at most 120 s, and log when it gives up. (apitorrent's 0.08 cores idle at 10k is
+  for S5's idle numbers to show; the 1k template went quiet fine.)
+- **Rebuilds changed the apitorrent image ID with every layer cached (fixed in 52d87c4).**
+  The restart refused to resume: `apitorrent-bench/apitorrent changed since this suite
+  started (sha256:5f1c4df0… -> sha256:69ceb032…)`. 69ceb032's config says created
+  2026-12-12 10:14 PM PST, the same build as 2026-12-13's f57d58a7: only the BuildKit
+  provenance attestation (it records the build's time) differed, and under Docker's
+  containerd image store `{{.Id}}` is the index digest that includes it. This also caused
+  2026-12-13's refusal. Images now build with `--provenance=false --sbom=false`; two
+  back-to-back `bench.sh build`s on sentinel gave identical IDs for all 11 images
+  (apitorrent `sha256:d37474a8…`).
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
@@ -713,7 +735,8 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    ~/apitorrent-bench-sqlsync.sh ~/apitorrent-bench-s4tcp.sh ~/apitorrent-bench-perf.sh
    ~/apitorrent-bench-perf2.sh ~/apitorrent-bench-perf3.sh ~/apitorrent-bench-s4mem.sh
    ~/apitorrent-bench-s4budget.sh ~/apitorrent-bench-trthreads.sh ~/apitorrent-bench.bundle
-   ~/apitorrent-bench-wait-start.sh ~/apitorrent-bench-night4b-wait.log`.
+   ~/apitorrent-bench-wait-start.sh ~/apitorrent-bench-night4b-wait.log
+   ~/apitorrent-bench-night4b-stuck.log ~/apitorrent-bench-night4b-guard.log ~/apitorrent-bench-debug/db/`.
 
 ## Open questions
 
