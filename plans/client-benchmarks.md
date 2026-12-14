@@ -119,8 +119,14 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    ~6:43 AM PST at 52d87c4:** `~/apitorrent-bench-night.sh night4 2026-12-14-sentinel-night4b
    night2 '^S4/ootb/.*/transmission$' 2026-12-14-sentinel-s4-transmission-ootb-b` (log
    `~/apitorrent-bench-night4b.log`). The abandoned dirs `2026-12-14-sentinel-night4` and
-   `2026-12-14-sentinel-s4-transmission-ootb` are not results. Checks: 12:15 PM and
-   7:15 PM PST (end; the run may need until ~8 PM). Built with 8acbd6c (SQLite NORMAL), cfcabe6
+   `2026-12-14-sentinel-s4-transmission-ootb` are not results. **At 12:15 PM PST: 44 of 74
+   runs, all ok, 0 taints**, pinning active. All six 10k loaded templates built
+   (qBittorrent 10,003 s to all seeding, Deluge 15.5, rqbit 22.5, apitorrent 195.3 (adds),
+   rTorrent 46.2, Transmission 6.3). The new quiet wait gave up after 120 s for rqbit
+   (0.19 cores) and rTorrent (0.87 cores), then stopped them gracefully, as designed. S5-10k
+   Deluge passes (8.5–8.9 s, 19 "asking again" re-asks so far); apitorrent 1.22–1.26 s.
+   Expect the main suite done ~2 PM and the Transmission rerun ~3:30 PM PST; end check
+   3:45 PM PST. Built with 8acbd6c (SQLite NORMAL), cfcabe6
    (S4 design), 4e3d1aa (read pool) and e373dc3 (send budget). The 2026-12-13 command was:
    `~/apitorrent-bench-night.sh night4 2026-12-13-sentinel-night4 night2 '^S4/'
    2026-12-13-sentinel-s4 night3 '^S5-0/.*/rtorrent$' 2026-12-13-sentinel-s5-0-rtorrent`
