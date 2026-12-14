@@ -109,7 +109,14 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    reruns used. **Next: the night 4 main suite, 2026-12-14 4:00 AM PST** (wake-up
    b6771c19), in a new results dir: `~/apitorrent-bench-night.sh night4
    2026-12-14-night4 night2 '^S4/ootb/.*/transmission$'
-   2026-12-14-s4-transmission-ootb` (log `~/apitorrent-bench-night4b.log`). Built with 8acbd6c (SQLite NORMAL), cfcabe6
+   2026-12-14-s4-transmission-ootb` (log `~/apitorrent-bench-night4b.log`).
+   **At 4:01 AM PST the build host was busy** (load 35: another thread's takkel Chromium build at
+   -j24, a KiCadWeb wasm build at -j24 in docker, and an autorouter Freerouting run). Pinning
+   keeps them off CPUs 6–9, but the reference peers share the other cores with them, so the
+   night waits: `~/apitorrent-bench-wait-start.sh` (PID 64411, log
+   `~/apitorrent-bench-night4b-wait.log`) starts the command above once the 5-min load is
+   under 10 on two checks 5 min apart, and gives up at 9:00 AM PST. Wake-up ed98358a checks
+   at 5:00 AM PST. Built with 8acbd6c (SQLite NORMAL), cfcabe6
    (S4 design), 4e3d1aa (read pool) and e373dc3 (send budget). The 2026-12-13 command was:
    `~/apitorrent-bench-night.sh night4 2026-12-13-night4 night2 '^S4/'
    2026-12-13-s4 night3 '^S5-0/.*/rtorrent$' 2026-12-13-s5-0-rtorrent`
@@ -702,7 +709,8 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    ~/apitorrent-bench-pcaprate.py ~/apitorrent-bench-s2run.sh ~/apitorrent-bench-s4arena.sh
    ~/apitorrent-bench-sqlsync.sh ~/apitorrent-bench-s4tcp.sh ~/apitorrent-bench-perf.sh
    ~/apitorrent-bench-perf2.sh ~/apitorrent-bench-perf3.sh ~/apitorrent-bench-s4mem.sh
-   ~/apitorrent-bench-s4budget.sh ~/apitorrent-bench-trthreads.sh ~/apitorrent-bench.bundle`.
+   ~/apitorrent-bench-s4budget.sh ~/apitorrent-bench-trthreads.sh ~/apitorrent-bench.bundle
+   ~/apitorrent-bench-wait-start.sh ~/apitorrent-bench-night4b-wait.log`.
 
 ## Open questions
 
