@@ -13,7 +13,7 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function act(id: string, action: () => Promise<unknown>, reload: boolean) {
+  async function act(id: string, action: () => Promise<unknown>, reload: boolean, refreshOnError = false) {
     setBusy(id);
     setError(null);
     try {
@@ -22,6 +22,7 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
       else onChanged();
     } catch (err) {
       setError(describe(err));
+      if (refreshOnError) onChanged();
     } finally {
       setBusy(null);
     }
@@ -32,11 +33,13 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
       <ProfileEditor
         initial={editing}
         connected={state.connection?.profileId === editing.id}
+        autoConnect={state.connection === null}
         onCancel={() => setEditing(null)}
-        onSaved={(saved) => {
+        onSaved={(saved, shouldConnect) => {
           setEditing(null);
           // A saved active profile reconnects; reload so the UI uses the new connection.
           if (saved.id === state.activeId) location.reload();
+          else if (shouldConnect) void act(saved.id, () => desktop.activate(saved.id), true, true);
           else onChanged();
         }}
       />
@@ -44,10 +47,13 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
   }
 
   const conn = state.connection;
+  const connectingNew = busy !== null && busy !== "" && !state.profiles.some((p) => p.id === busy);
   return (
     <div className="profiles">
       {state.connectError && <p className="error-text">Couldn't connect: {state.connectError}</p>}
-      {state.profiles.length === 0 ? (
+      {connectingNew ? (
+        <p className="muted">Connecting…</p>
+      ) : state.profiles.length === 0 ? (
         <p className="muted">
           Connect to an apitorrent server (a seedbox or NAS running the daemon), or run apitorrent right here.
         </p>
@@ -63,8 +69,8 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
                     {p.mode === "remote" ? (
                       <>
                         <code>{p.baseUrl}</code>
-                        {!p.hasToken && <span className="error-text"> · no API token saved</span>}
-                        {p.trust.kind === "pinned" && " · paired key"}
+                        {!p.hasToken && <span className="error-text"> · not signed in</span>}
+                        {p.trust.kind === "pinned" && " · pinned key"}
                         {p.trust.kind === "privateCa" && " · private CA"}
                       </>
                     ) : (
@@ -98,19 +104,21 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
         </ul>
       )}
       {error && <p className="error-text">{error}</p>}
-      <div className="actions actions-start">
-        <button type="button" onClick={() => setEditing(newRemote())}>
-          Add a server
-        </button>
-        <button type="button" onClick={() => setEditing(newLocal())}>
-          Run on this computer
-        </button>
-        {conn && (
-          <button type="button" onClick={() => void act("", () => desktop.disconnect(), true)}>
-            Disconnect
+      {!connectingNew && (
+        <div className="actions actions-start">
+          <button type="button" className={state.profiles.length === 0 ? "primary" : undefined} onClick={() => setEditing(newRemote())}>
+            Add a server
           </button>
-        )}
-      </div>
+          <button type="button" onClick={() => setEditing(newLocal())}>
+            Run on this computer
+          </button>
+          {conn && (
+            <button type="button" onClick={() => void act("", () => desktop.disconnect(), true)}>
+              Disconnect
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -127,7 +135,7 @@ function LanInfo({ lan }: { lan: NonNullable<DesktopState["connection"]>["lan"] 
       )}
       {lan.pairingCode && (
         <p>
-          Pairing code for other apps: <code className="key">{lan.pairingCode}</code>
+          Server key code for other apps: <code className="key">{lan.pairingCode}</code>
         </p>
       )}
       {lan.setupLink && (
