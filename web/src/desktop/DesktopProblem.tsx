@@ -12,7 +12,8 @@ import { describe } from "./util";
 const EXPLAIN: Record<Exclude<AuthView, "app" | "loading">, string> = {
   unreachable: "apitorrent couldn't reach the server.",
   login: "The server didn't accept this connection's sign-in, or none is saved. Open Connections to edit this server and sign in.",
-  secondFactor: "This connection's sign-in isn't valid anymore. Open Connections to sign in again.",
+  secondFactor:
+    "The server is asking for a password, which the desktop app doesn't use. Open Connections, edit this server, and sign in as a device.",
   setup: "The server has no accounts yet. Open Connections to register with its startup token, or open the setup link it printed in a browser first.",
 };
 
