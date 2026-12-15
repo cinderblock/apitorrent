@@ -3,10 +3,13 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEven
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio, stateClass, stateLabel } from "../format";
-import { loadColumnPrefs, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, placeColumn, resizeColumn, saveColumnPrefs, visibleColumns, type ColumnInfo, type ColumnPrefs } from "../state/columns";
+import { loadColumnPrefs, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, placeColumn, resizeColumn, saveColumnPrefs, toggleColumn, visibleColumns, type ColumnInfo, type ColumnPrefs } from "../state/columns";
 import type { RateSeries } from "../state/history";
 import { etaSeconds, primaryTracker, remainingBytes, type Sort, type SortKey } from "../state/torrents";
 import { ColumnChooser } from "./ColumnChooser";
+import { ContextMenu } from "./ContextMenu";
+import type { ContextMenuEntry, Point } from "./contextMenuModel";
+import { IconColumns, IconEyeOff, IconRefresh, IconSortAsc, IconSortDesc } from "./Icons";
 import { formatSeedingTime } from "./SeedLimitsFields";
 import { BandwidthSparkline } from "./Sparkline";
 
@@ -262,12 +265,18 @@ interface Props {
   selected: ReadonlySet<string>;
   sort: Sort;
   onSort: (key: SortKey) => void;
+  /** Set sort key and direction directly (from the header context menu). */
+  onSetSort?: (sort: Sort) => void;
   onSelect: (ids: Set<string>, focus: string | null) => void;
   focus: string | null;
   onOpen: (id: string) => void;
   /** A click on the empty space under the rows: select nothing. */
   onClear: () => void;
   onKey: (e: KeyboardEvent) => void;
+  /** Right-click or ContextMenu key on a torrent row. */
+  onRowContextMenu?: (anchor: Point, id: string) => void;
+  /** Right-click on empty space in the table body. */
+  onEmptyContextMenu?: (anchor: Point, openColumns: () => void) => void;
   /** A checkbox on each row, and one in the header for all rows. */
   checkboxes?: boolean;
   /** What to show when there are no rows. */
@@ -304,11 +313,28 @@ function AllBox({ rows, selected, onSelect }: { rows: TorrentSummary[]; selected
   );
 }
 
-export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, onOpen, onClear, onKey, checkboxes = false, empty, history }: Props) {
+export function TorrentTable({
+  rows,
+  selected,
+  sort,
+  onSort,
+  onSetSort,
+  onSelect,
+  focus,
+  onOpen,
+  onClear,
+  onKey,
+  onRowContextMenu,
+  onEmptyContextMenu,
+  checkboxes = false,
+  empty,
+  history,
+}: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const headScroller = useRef<HTMLDivElement>(null);
   const [prefs, setPrefs] = useState<ColumnPrefs | null>(loadColumnPrefs);
   const [choosing, setChoosing] = useState(false);
+  const [headerMenu, setHeaderMenu] = useState<{ anchor: Point; column: Column | null } | null>(null);
   // A header being dragged to a new place, and where it would land (before that column, or
   // last for null).
   const [dragged, setDragged] = useState<string | null>(null);
@@ -415,6 +441,19 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
   }
 
   function move(e: KeyboardEvent) {
+    if ((e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) && focus && onRowContextMenu) {
+      e.preventDefault();
+      const rowEl = scroller.current?.querySelector<HTMLElement>(".tr.focused");
+      const rect = rowEl?.getBoundingClientRect();
+      const anchor = rect ? { x: rect.left + Math.min(180, rect.width / 2), y: rect.bottom } : { x: 160, y: 160 };
+      onRowContextMenu(anchor, focus);
+      return;
+    }
+    if (e.key === "Enter" && focus && selected.has(focus)) {
+      e.preventDefault();
+      onOpen(focus);
+      return;
+    }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") {
       onKey(e);
       return;
@@ -432,6 +471,71 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
     virtualizer.scrollToIndex(next);
   }
 
+  function buildHeaderMenuEntries(column: Column | null): ContextMenuEntry[] {
+    const entries: ContextMenuEntry[] = [];
+    const applySort = (key: SortKey, descending: boolean) => {
+      if (onSetSort) onSetSort({ key, descending });
+      else if (sort.key !== key || sort.descending !== descending) onSort(key);
+    };
+    if (column) {
+      entries.push(
+        {
+          kind: "action",
+          id: "sort-asc",
+          label: "Sort ascending",
+          icon: <IconSortAsc size={14} />,
+          checked: sort.key === column.id && !sort.descending,
+          onSelect: () => applySort(column.id, false),
+        },
+        {
+          kind: "action",
+          id: "sort-desc",
+          label: "Sort descending",
+          icon: <IconSortDesc size={14} />,
+          checked: sort.key === column.id && sort.descending,
+          onSelect: () => applySort(column.id, true),
+        },
+        { kind: "separator" },
+      );
+      if (!column.required) {
+        entries.push({
+          kind: "action",
+          id: "hide-col",
+          label: `Hide "${column.label === "#" ? "Queue #" : column.label}"`,
+          icon: <IconEyeOff size={14} />,
+          onSelect: () => changePrefs(toggleColumn(COLUMNS, prefs, column.id)),
+        });
+      }
+      if (prefs?.widths?.[column.id] !== undefined) {
+        entries.push({
+          kind: "action",
+          id: "reset-col-width",
+          label: `Reset "${column.label}" width`,
+          icon: <IconRefresh size={14} />,
+          onSelect: () => changePrefs(resizeColumn(COLUMNS, prefs, column.id, null)),
+        });
+      }
+      entries.push({ kind: "separator" });
+    }
+    entries.push({
+      kind: "action",
+      id: "choose-columns",
+      label: "Choose columns…",
+      icon: <IconColumns size={14} />,
+      onSelect: () => setChoosing(true),
+    });
+    if (prefs !== null) {
+      entries.push({
+        kind: "action",
+        id: "reset-all-columns",
+        label: "Reset columns to defaults",
+        icon: <IconRefresh size={14} />,
+        onSelect: () => changePrefs(null),
+      });
+    }
+    return entries;
+  }
+
   return (
     <div className={`table ${resizing ? "table-resizing" : ""}`} role="grid" aria-rowcount={rows.length} aria-multiselectable="true">
       <div className="table-head-wrap">
@@ -439,8 +543,12 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
           className="table-head-scroll"
           ref={headScroller}
           onContextMenu={(e) => {
+            if (e.shiftKey) return;
             e.preventDefault();
-            setChoosing(true);
+            e.stopPropagation();
+            const cell = (e.target as Element).closest<HTMLElement>("[data-col-id]");
+            const colId = cell?.dataset.colId;
+            setHeaderMenu({ anchor: { x: e.clientX, y: e.clientY }, column: colId ? (BY_ID.get(colId) ?? null) : null });
           }}
         >
           <div className="table-head" role="row" style={{ gridTemplateColumns: template, minWidth: minTableWidth }}>
@@ -448,6 +556,7 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
             {columns.map((c, i) => (
               <div
                 key={c.id}
+                data-col-id={c.id}
                 role="columnheader"
                 aria-sort={sort.key === c.id ? (sort.descending ? "descending" : "ascending") : "none"}
                 className={[
@@ -513,6 +622,19 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
         </button>
       </div>
       {choosing && <ColumnChooser columns={COLUMNS} prefs={prefs} onChange={changePrefs} onClose={() => setChoosing(false)} />}
+      {headerMenu && (
+        <ContextMenu
+          anchor={headerMenu.anchor}
+          ariaLabel={headerMenu.column ? `${headerMenu.column.label} column options` : "Column options"}
+          header={
+            headerMenu.column
+              ? { title: headerMenu.column.label === "#" ? "Queue position (#)" : headerMenu.column.label, subtitle: "Column options" }
+              : { title: "Table columns" }
+          }
+          entries={buildHeaderMenuEntries(headerMenu.column)}
+          onClose={() => setHeaderMenu(null)}
+        />
+      )}
       <div
         className="table-body"
         ref={scroller}
@@ -523,6 +645,14 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
         onKeyDown={move}
         onClick={(e) => {
           if (!(e.target as Element).closest(".tr")) onClear();
+        }}
+        onContextMenu={(e) => {
+          if (e.shiftKey) return;
+          if ((e.target as Element).closest(".tr")) return;
+          if (!onEmptyContextMenu) return;
+          e.preventDefault();
+          e.stopPropagation();
+          onEmptyContextMenu({ x: e.clientX, y: e.clientY }, () => setChoosing(true));
         }}
       >
         {rows.length === 0 ? (
@@ -544,6 +674,12 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
                   }}
                   onClick={(e) => click(e, v.index)}
                   onDoubleClick={() => onOpen(t.id)}
+                  onContextMenu={(e) => {
+                    if (e.shiftKey || !onRowContextMenu) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onRowContextMenu({ x: e.clientX, y: e.clientY }, t.id);
+                  }}
                 >
                   {checkboxes && (
                     <div role="gridcell" className="td td-check" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
