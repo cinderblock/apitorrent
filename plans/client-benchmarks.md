@@ -718,9 +718,24 @@ this version", never "can't".
   (`link_from_library`, `library_sources` in `crates/apitorrent-core/src/lib.rs`) and asks
   each candidate's actor for its have-bitfield, one round trip each. The loaded-10k
   fixture is 10,000 single 64 KiB files, so every torrent is a candidate and the n-th add
-  makes n−1 round trips (O(n²) overall). Proposed fix: rule out candidates from data held
-  in memory (piece hashes) before any round trip. Waiting on the user's yes (asked
-  2026-12-14).
+  makes n−1 round trips (O(n²) overall). **Fixed in a3db820, on master as 2ec2d90** (approved 2026-12-14, "yes,
+  go ahead with the add-speed fix"): `library::Prefilter` rules out, from metadata, any
+  candidate with the same piece length and alignment where none of the pieces the check
+  would read has the new torrent's v1 hash (exact for those: a complete file holds what
+  its hashes say); roots, fingerprints, name-only matches and other alignments are kept.
+  Test `crates/apitorrent-core/tests/add_many.rs`: the last 200 of 1,000 same-length adds
+  took 10–16 s before, and now match 1,000 distinct-length adds (0.24–0.33 s, debug).
+  Release, 6,000 paused adds: 150-add batches went from 1.6 s growing to 11.2 s by 1,500
+  before, to 0.04–0.3 s over all 6,000 after. **Still O(n), cheaply:** the filter walks
+  every torrent's metadata per add, about 200 ns each, cache-bound (perf: 53% of CPU in
+  `Prefilter::could_supply` at 6,000), so ~2 ms per add at 10k. Next if it matters: an
+  in-memory index of library files by (length, piece length, alignment, sampled hash),
+  kept with the torrents map. `next_queue_position` and `sync_file_handling` also scan
+  every torrent per add (1–2% each). The bench number comes from the final apitorrent
+  rerun (open question 6). The first full suite run with it hit a race in
+  `library_folder_files_are_reused_and_never_modified` (reuse is recorded on the 1 s
+  refresh, which can come after the torrent shows as seeding; 12 runs alone passed);
+  the test now waits for the record (db9eefb, on master as 5395ed7).
 - **apitorrent idles at 7.5% of a core and 3,829 wakeups/s with 10,000 torrents seeding
   (night 4 S5-10k);** Transmission 0.84% and 61/s, qBittorrent 0.82% and 422/s. Likely
   per-torrent timers; not yet investigated (speed-work list).
