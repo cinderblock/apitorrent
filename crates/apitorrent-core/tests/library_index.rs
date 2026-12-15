@@ -288,10 +288,19 @@ async fn library_folder_files_are_reused_and_never_modified() {
     wait_for(&core, &id1, TorrentState::Seeding).await;
     assert_eq!(core.store().get(&k(&id1)).unwrap().downloaded, 0);
     assert_eq!(std::fs::read(dl.join("film.mkv")).unwrap(), film);
-    let reuse = core.detail(&k(&id1)).await.unwrap().files[0]
-        .reused
-        .clone()
-        .expect("recorded");
+    // Recorded by the background refresh after the check, which may come just after the
+    // torrent shows as seeding.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let reuse = loop {
+        if let Some(r) = core.detail(&k(&id1)).await.unwrap().files[0].reused.clone() {
+            break r;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "reuse never recorded"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
     assert_eq!(reuse.source_name, "library folder file Film (2019).mkv");
 
     // Fingerprinted (here, or by the background task the walk woke), a v2 torrent finds
