@@ -1,0 +1,355 @@
+/* UX enhancements for DetailPane, TorrentWindow, ActiveFiltersBar, ConfirmRemove, and ShortcutsDialog. */
+
+/* Resizable DetailPane handle */
+.detail-resizable {
+  position: relative;
+}
+
+.detail-resize {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 9px;
+  cursor: ns-resize;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.detail-resize::after {
+  content: "";
+  width: 38px;
+  height: 3px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 120ms ease, width 120ms ease;
+}
+
+.detail-resize:hover::after,
+.detail-resize:focus-visible::after,
+.detail-resizing .detail-resize::after {
+  background: var(--accent);
+  width: 56px;
+}
+
+.detail-resizing {
+  user-select: none;
+}
+
+/* Tab counts */
+.tab-count {
+  margin-left: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 45%, transparent);
+}
+
+.tab.active .tab-count {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Inline copy buttons in General tab */
+.detail-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-size: 11.5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  vertical-align: middle;
+}
+
+.detail-copy-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+/* FilesTab filter + bulk controls + mini progress */
+.files-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.files-filter {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+  min-width: 8rem;
+  height: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 12px;
+}
+
+.files-bulk {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.files-bulk button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.file-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.file-progress-bar {
+  flex: 1 1 42px;
+  min-width: 32px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.file-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.file-progress-fill.done {
+  background: var(--ok);
+}
+
+.files tbody tr:hover {
+  background: var(--row-hover);
+}
+
+/* PeersTab inline action & summary */
+.peers-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.peer-ban-btn {
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-size: 11px;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.files tbody tr:hover .peer-ban-btn,
+.peer-ban-btn:focus-visible {
+  opacity: 1;
+  color: var(--err);
+  border-color: color-mix(in srgb, var(--err) 35%, transparent);
+  background: color-mix(in srgb, var(--err) 10%, transparent);
+}
+
+/* TorrentWindow quick action bar */
+.torrent-window-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.torrent-window-actions .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+/* Active filter chips bar above the torrent table */
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 60%, var(--surface));
+  font-size: 12px;
+}
+
+.active-filters-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 12px;
+  max-width: 18rem;
+}
+
+.filter-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-chip-key {
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.filter-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+
+.filter-chip-x:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text);
+}
+
+.active-filters-clear {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+/* ConfirmRemove preview list */
+.remove-summary {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+}
+
+.remove-summary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.remove-summary-list li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remove-summary-meta {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keyboard shortcuts dialog */
+.shortcuts-dialog {
+  width: min(30rem, calc(100vw - 24px));
+}
+
+.shortcuts-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  align-items: center;
+  margin: 10px 0 14px;
+}
+
+.shortcuts-grid dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shortcuts-grid dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+.shortcut-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+/* StatusBar shortcuts button */
+.statusbar-shortcuts {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.statusbar-shortcuts:hover {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+/* Table area wrapper when active filters bar is present */
+.table-area {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.table-area > .active-filters {
+  flex-shrink: 0;
+}
+
+.table-area > .table,
+.table-area > .cards {
+  flex: 1 1 0;
+  min-height: 0;
+}
