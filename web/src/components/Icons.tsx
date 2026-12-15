@@ -225,3 +225,170 @@ export function IconCheck(props: IconProps) {
     </Icon>
   );
 }
+
+export function IconChevronRight(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6.25 4.25 10 8l-3.75 3.75" />
+    </Icon>
+  );
+}
+
+export function IconCopy(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="5.5" y="5.5" width="7.75" height="7.75" rx="1.25" />
+      <path d="M10.5 5.5V4a1.25 1.25 0 0 0-1.25-1.25H4A1.25 1.25 0 0 0 2.75 4v5.25A1.25 1.25 0 0 0 4 10.5h1.5" />
+    </Icon>
+  );
+}
+
+export function IconFolder(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.35 1.5h4.65a1.25 1.25 0 0 1 1.25 1.25v5.5a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25z" />
+    </Icon>
+  );
+}
+
+export function IconExternal(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9.5 2.75h3.75V6.5M13.25 2.75 7.5 8.5" />
+      <path d="M12.25 9.25v2.5a1.5 1.5 0 0 1-1.5 1.5h-6.5a1.5 1.5 0 0 1-1.5-1.5v-6.5a1.5 1.5 0 0 1 1.5-1.5h2.5" />
+    </Icon>
+  );
+}
+
+export function IconTag(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.75 8.25V3.75a1 1 0 0 1 1-1h4.5l5 5a1.25 1.25 0 0 1 0 1.77l-3.73 3.73a1.25 1.25 0 0 1-1.77 0z" />
+      <circle cx="5.75" cy="5.75" r="0.85" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
+export function IconFilter(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 3.5h11l-4.25 5v4l-2.5-1.25V8.5z" />
+    </Icon>
+  );
+}
+
+export function IconFiles(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 2.5h5.25L12.5 5.75v7.75H4z" />
+      <path d="M9.25 2.5v3.25h3.25" />
+    </Icon>
+  );
+}
+
+export function IconPeers(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="5.75" cy="5.5" r="2" />
+      <path d="M2.25 12.75c.45-2 1.8-3 3.5-3s3.05 1 3.5 3" />
+      <circle cx="11" cy="6" r="1.65" />
+      <path d="M10.75 9.85c1.3.2 2.4 1.05 2.9 2.9" />
+    </Icon>
+  );
+}
+
+export function IconTracker(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
+      <path d="M5.25 5.25a3.9 3.9 0 0 0 0 5.5M10.75 5.25a3.9 3.9 0 0 1 0 5.5" />
+      <path d="M3.15 3.15a6.85 6.85 0 0 0 0 9.7M12.85 3.15a6.85 6.85 0 0 1 0 9.7" />
+    </Icon>
+  );
+}
+
+export function IconBan(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="m4.2 4.2 7.6 7.6" />
+    </Icon>
+  );
+}
+
+export function IconQueue(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.75 4.25h6.5M2.75 8h6.5M2.75 11.75h4.5M12 5.25v6.5M10 9.75 12 11.75 14 9.75" />
+    </Icon>
+  );
+}
+
+export function IconX(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m4.25 4.25 7.5 7.5M11.75 4.25l-7.5 7.5" />
+    </Icon>
+  );
+}
+
+export function IconKeyboard(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="2" y="3.75" width="12" height="8.5" rx="1.5" />
+      <path d="M4.5 6.5h1M7.5 6.5h1M10.5 6.5h1M5.25 9.5h5.5" />
+    </Icon>
+  );
+}
+
+export function IconColumns(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="2.25" y="3" width="11.5" height="10" rx="1.25" />
+      <path d="M6.25 3v10M10 3v10" />
+    </Icon>
+  );
+}
+
+export function IconSortAsc(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.5 12V4M2.5 6 4.5 4 6.5 6M9 5h4.5M9 8h3.5M9 11h2.5" />
+    </Icon>
+  );
+}
+
+export function IconSortDesc(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.5 4v8M2.5 10 4.5 12 6.5 10M9 5h4.5M9 8h3.5M9 11h2.5" />
+    </Icon>
+  );
+}
+
+export function IconEyeOff(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.25 2.25 13.75 13.75" />
+      <path d="M6.4 3.7A6.5 6.5 0 0 1 8 3.5c3.25 0 5.5 2.5 6.25 4.5a9.3 9.3 0 0 1-1.9 2.75" />
+      <path d="M9.6 12.3A6.5 6.5 0 0 1 8 12.5c-3.25 0-5.5-2.5-6.25-4.5a9.3 9.3 0 0 1 2.25-3.1" />
+    </Icon>
+  );
+}
+
+export function IconMagnet(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 3v5a4 4 0 0 0 8 0V3" />
+      <path d="M4 5.75h2.5V3H4zM9.5 5.75H12V3H9.5z" />
+    </Icon>
+  );
+}
+
+export function IconDownload(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 2.75v7.5M5 7.5 8 10.5l3-3M3 13h10" />
+    </Icon>
+  );
+}
