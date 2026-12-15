@@ -85,7 +85,7 @@ CPU-bound work (debug-build hashing) are the likely next flakes. To start: repro
 running several suites at once at idle priority, then decide whether those limits should
 scale or wait on progress instead of time.
 
-## Past about 1,000 torrents, complete ones show as downloading with no error
+## Past about 1,000 torrents, complete ones show as downloading with no error (in progress — t3/open-file-limit)
 
 Found 2026-12-14 by the client benchmarks work, on sentinel (Linux, a process soft limit
 of 1,024 open files, the systemd default; hard limit 524,288). The `scale` example added
