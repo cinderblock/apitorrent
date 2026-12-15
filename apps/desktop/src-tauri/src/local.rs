@@ -144,6 +144,14 @@ impl LocalNode {
             housekeeping.abort();
             format!("couldn't choose the peer port: {e}")
         })?;
+        // Torrents keep files open; systemd's default soft limit (1,024) runs out first.
+        match apitorrent_engine::filepool::raise_open_file_limit() {
+            Ok(Some((before, after))) if after > before => {
+                tracing::info!(before, after, "raised the open-file limit");
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!(error = %e, "could not raise the open-file limit"),
+        }
         let core = Core::start(CoreConfig {
             data_dir: data_dir.clone(),
             download_dir,

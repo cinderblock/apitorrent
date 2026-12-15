@@ -470,7 +470,8 @@ pub(crate) enum ActorMsg {
         link: peer::Link,
         addr: SocketAddr,
     },
-    Checked(Bitfield),
+    /// The check of the files on disk: the pieces that verified, or why it couldn't run.
+    Checked(Result<Bitfield, String>),
     PieceWritten {
         piece: u32,
         result: Result<Verdict, String>,
@@ -1167,7 +1168,13 @@ impl TorrentActor {
                 })
                 .collect()
         });
-        let file_storage = FileStorage::new(&paths, layout.clone(), &relative, Some(&placements));
+        let file_storage = FileStorage::new(
+            &paths,
+            layout.clone(),
+            &relative,
+            Some(&placements),
+            shared.open_files.clone(),
+        );
         file_storage.set_linked(&params.linked);
         if let Some(locations) = &params.file_locations {
             file_storage.set_locations(locations);
@@ -1318,7 +1325,8 @@ impl TorrentActor {
         let layout = self.layout.clone();
         let tx = self.tx.clone();
         tokio::task::spawn_blocking(move || {
-            let have = check_existing(storage.as_ref(), &hashes, &layout);
+            let have = check_existing(storage.as_ref(), &hashes, &layout)
+                .map_err(|e| format!("could not check the files: {e}"));
             let _ = tx.blocking_send(ActorMsg::Checked(have));
         });
     }
@@ -1352,6 +1360,14 @@ impl TorrentActor {
         self.sync_memory();
         self.publish_stats();
         self.check_files();
+    }
+
+    /// Forget a storage error, as resuming does. A check that failed runs again.
+    fn clear_error(&mut self) {
+        if self.error.take().is_some() && self.picker.is_none() {
+            self.check_files();
+            self.publish_stats();
+        }
     }
 
     /// Start a recheck that waited for moves or offered pieces, once none are left.
@@ -1956,7 +1972,7 @@ impl TorrentActor {
                 }
                 Command::Resume => {
                     // Resuming is also how the user retries after a disk error.
-                    self.error = None;
+                    self.clear_error();
                     for e in &mut self.entries {
                         e.paused = false;
                     }
@@ -1969,7 +1985,7 @@ impl TorrentActor {
                     self.publish_stats();
                 }
                 Command::ResumeEntry(key) => {
-                    self.error = None;
+                    self.clear_error();
                     if let Some(e) = self.entry_mut(key) {
                         e.paused = false;
                     }
@@ -2113,10 +2129,14 @@ impl TorrentActor {
                 link,
                 addr,
             } => self.accept(stream, handshake, link, addr),
-            ActorMsg::Checked(have) => {
+            ActorMsg::Checked(Ok(have)) => {
                 self.start(have);
                 self.publish_stats();
                 self.connect_more();
+            }
+            ActorMsg::Checked(Err(e)) => {
+                tracing::warn!(torrent = %self.info_hashes.id_string(), error = %e, "the check failed");
+                self.fail(e);
             }
             ActorMsg::PieceWritten {
                 piece,
@@ -3709,13 +3729,13 @@ impl TorrentActor {
         tokio::task::spawn_blocking(move || {
             let result = storage
                 .adopt(file, &from, mode)
-                .map_err(|e| e.to_string())
-                .map(|how| {
-                    (
+                .and_then(|how| {
+                    Ok((
                         how,
-                        verify_pieces(storage.as_ref(), &hashes, &layout, &pieces),
-                    )
-                });
+                        verify_pieces(storage.as_ref(), &hashes, &layout, &pieces)?,
+                    ))
+                })
+                .map_err(|e| e.to_string());
             let _ = tx.blocking_send(ActorMsg::FileAdopted {
                 file,
                 result,
@@ -4547,27 +4567,53 @@ fn validate_resume(storage: &dyn Storage, layout: &Layout, mut have: Bitfield) -
     have
 }
 
-/// Hash whatever is already on disk and return the pieces that verify.
+/// Read a whole piece. `Ok(false)` when its data isn't there: a file is missing or too
+/// short. Any other error (too many open files, a failing disk) is returned, so it isn't
+/// taken for missing data.
+fn read_piece(
+    storage: &dyn Storage,
+    layout: &Layout,
+    piece: u32,
+    buf: &mut Vec<u8>,
+) -> std::io::Result<bool> {
+    buf.resize(layout.piece_size(piece) as usize, 0);
+    match storage.read(layout.piece_offset(piece), buf) {
+        Ok(()) => Ok(true),
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::UnexpectedEof
+            ) =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// The pieces among `pieces` that read back and verify.
 fn verify_pieces(
     storage: &dyn Storage,
     hashes: &PieceHashes,
     layout: &Layout,
     pieces: &[u32],
-) -> Vec<u32> {
+) -> std::io::Result<Vec<u32>> {
     let mut buf = Vec::new();
-    pieces
-        .iter()
-        .copied()
-        .filter(|&p| {
-            buf.resize(layout.piece_size(p) as usize, 0);
-            storage.read(layout.piece_offset(p), &mut buf).is_ok()
-                && hashes.verify(p, &buf) == Verdict::Valid
-        })
-        .collect()
+    let mut valid = Vec::new();
+    for &p in pieces {
+        if read_piece(storage, layout, p, &mut buf)? && hashes.verify(p, &buf) == Verdict::Valid {
+            valid.push(p);
+        }
+    }
+    Ok(valid)
 }
 
-fn check_existing(storage: &dyn Storage, hashes: &PieceHashes, layout: &Layout) -> Bitfield {
+/// Hash whatever is already on disk and return the pieces that verify.
+fn check_existing(
+    storage: &dyn Storage,
+    hashes: &PieceHashes,
+    layout: &Layout,
+) -> std::io::Result<Bitfield> {
     let mut have = Bitfield::new(layout.piece_count());
     let sizes = storage.file_sizes();
     let placements = storage.placements();
@@ -4589,12 +4635,13 @@ fn check_existing(storage: &dyn Storage, hashes: &PieceHashes, layout: &Layout) 
         if !present {
             continue;
         }
-        buf.resize(size, 0);
-        if storage.read(offset, &mut buf).is_ok() && hashes.verify(piece, &buf) == Verdict::Valid {
+        if read_piece(storage, layout, piece, &mut buf)?
+            && hashes.verify(piece, &buf) == Verdict::Valid
+        {
             have.set(piece);
         }
     }
-    have
+    Ok(have)
 }
 
 #[cfg(test)]
@@ -4609,6 +4656,70 @@ mod tests {
             .build()
             .unwrap();
         Layout::from_info(&Torrent::from_bytes(&bytes).unwrap().info)
+    }
+
+    /// Storage whose every read fails with one error.
+    #[derive(Debug)]
+    struct Unreadable(std::io::ErrorKind);
+
+    impl Storage for Unreadable {
+        fn read(&self, _: u64, _: &mut [u8]) -> std::io::Result<()> {
+            Err(self.0.into())
+        }
+        fn write(&self, _: u64, _: &[u8]) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn file_sizes(&self) -> Vec<Option<u64>> {
+            vec![Some(1 << 20)]
+        }
+        fn placements(&self) -> Vec<Placement> {
+            vec![Placement::Save]
+        }
+        fn in_parts(&self, _: u32) -> bool {
+            false
+        }
+        fn set_placement(&self, _: usize, _: Placement, _: &[u32]) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn sync(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn create_empty_files(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn delete(&self, _: bool) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Found by the benchmarks: past the open-file limit, complete torrents checked as
+    /// having nothing and showed as downloading, with no error. A read that fails for a
+    /// reason other than missing data now fails the check.
+    #[test]
+    fn a_check_fails_on_errors_other_than_missing_data() {
+        let bytes = TorrentBuilder::new("t", Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&[], vec![0; 1 << 20]))
+            .build()
+            .unwrap();
+        let info = Torrent::from_bytes(&bytes).unwrap().info;
+        let layout = Layout::from_info(&info);
+        let hashes = PieceHashes::from_info(&info, HashMap::new());
+        let too_many = Unreadable(std::io::ErrorKind::Other);
+        assert!(check_existing(&too_many, &hashes, &layout).is_err());
+        assert!(verify_pieces(&too_many, &hashes, &layout, &[0]).is_err());
+        for missing in [
+            std::io::ErrorKind::NotFound,
+            std::io::ErrorKind::UnexpectedEof,
+        ] {
+            let have = check_existing(&Unreadable(missing), &hashes, &layout).unwrap();
+            assert_eq!(have.count_ones(), 0);
+            assert!(
+                verify_pieces(&Unreadable(missing), &hashes, &layout, &[0])
+                    .unwrap()
+                    .is_empty()
+            );
+        }
     }
 
     #[test]
