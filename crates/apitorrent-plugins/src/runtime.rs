@@ -23,7 +23,7 @@ use crate::ops::{self, PluginCtx, StartFn};
 /// Messages from the host to a running plugin.
 #[derive(Debug)]
 pub(crate) enum HostMsg {
-    Event(AppEvent),
+    Event(Box<AppEvent>),
     Schedule(String),
     Http(
         PluginHttpRequest,

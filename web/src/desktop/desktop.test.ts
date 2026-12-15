@@ -1,15 +1,28 @@
 import { beforeAll, describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
 
 import { api } from "../api/client";
 import { setTransport } from "../api/transport";
-import { desktop, type AppUpdateView, type SyncEvent } from "./bridge";
+import { desktop, type AppUpdateView, type DesktopState, type ProfileView, type SyncEvent } from "./bridge";
 import { parseLocators } from "../components/StorageRootsSection";
 import { toBatch } from "./links";
 import { currentNotices } from "./notices";
-import { suggestionNote } from "./ProfileEditor";
+import {
+  defaultProfileName,
+  initialSignInMethod,
+  looksLikeTlsError,
+  newLocal,
+  newRemote,
+  normalizeServerUrl,
+  primarySubmitState,
+  ProfileEditor,
+  suggestionNote,
+} from "./ProfileEditor";
+import { ProfilesPanel } from "./ProfilesPanel";
 import { apiPath, DesktopSocket, desktopTransport } from "./transport";
 import { splitList } from "./util";
 
@@ -188,5 +201,147 @@ describe("mapping suggestions", () => {
 
   test("locators are edited one per line", () => {
     expect(parseLocators(" \\\\nas\\a,b \r\n\n smb://nas/t \n")).toEqual(["\\\\nas\\a,b", "smb://nas/t"]);
+  });
+});
+
+describe("adding and editing a server", () => {
+  test("normalizeServerUrl adds https:// only when no scheme is typed", () => {
+    expect(normalizeServerUrl("")).toBe("");
+    expect(normalizeServerUrl("   ")).toBe("");
+    expect(normalizeServerUrl("seedbox.example.com")).toBe("https://seedbox.example.com");
+    expect(normalizeServerUrl("seedbox.example.com:8742/torrents")).toBe("https://seedbox.example.com:8742/torrents");
+    expect(normalizeServerUrl("https://seedbox.example.com")).toBe("https://seedbox.example.com");
+    expect(normalizeServerUrl("http://localhost:8742")).toBe("http://localhost:8742");
+    expect(normalizeServerUrl("ftp://example.com")).toBe("ftp://example.com");
+  });
+
+  test("defaultProfileName derives the hostname from a server URL", () => {
+    expect(defaultProfileName("https://seedbox.example.com:8742/torrents")).toBe("seedbox.example.com");
+    expect(defaultProfileName("seedbox.example.com")).toBe("seedbox.example.com");
+    expect(defaultProfileName("http://localhost:8742")).toBe("localhost");
+    expect(defaultProfileName("https://")).toBe("");
+    expect(defaultProfileName("")).toBe("");
+  });
+
+  test("looksLikeTlsError flags certificate trust failures only", () => {
+    expect(looksLikeTlsError("invalid peer certificate: UnknownIssuer")).toBe(true);
+    expect(looksLikeTlsError("self-signed certificate in certificate chain")).toBe(true);
+    expect(looksLikeTlsError("TLS handshake failed")).toBe(true);
+    expect(looksLikeTlsError("connection refused")).toBe(false);
+    expect(looksLikeTlsError("that registration token has expired")).toBe(false);
+  });
+
+  test("initialSignInMethod leads with browser approval unless editing an API-token profile", () => {
+    const remote = newRemote();
+    if (remote.mode !== "remote") throw new Error("expected remote");
+    expect(initialSignInMethod(remote)).toBe("browser");
+    expect(initialSignInMethod({ ...remote, id: "1", hasToken: true, device: { id: "d1", name: "PC" } })).toBe("browser");
+    expect(initialSignInMethod({ ...remote, id: "1", hasToken: true, device: null })).toBe("apiToken");
+    expect(initialSignInMethod(newLocal())).toBe("browser");
+  });
+
+  test("primarySubmitState matches the active route and whether connecting right away", () => {
+    const base = {
+      isNew: true,
+      autoConnect: true,
+      mode: "remote" as const,
+      signInMethod: "token" as const,
+      hasRegToken: true,
+      hasApiToken: false,
+      hasPairing: false,
+      busyLabel: null,
+    };
+    expect(primarySubmitState(base)).toEqual({ label: "Register & connect", primary: true });
+    expect(primarySubmitState({ ...base, autoConnect: false })).toEqual({ label: "Register & save", primary: true });
+    expect(primarySubmitState({ ...base, isNew: false })).toEqual({ label: "Register & save", primary: true });
+    expect(primarySubmitState({ ...base, isNew: false, hasRegToken: false })).toEqual({ label: "Save", primary: true });
+    expect(primarySubmitState({ ...base, signInMethod: "apiToken", hasApiToken: true })).toEqual({ label: "Save & connect", primary: true });
+    expect(primarySubmitState({ ...base, signInMethod: "apiToken", autoConnect: false })).toEqual({ label: "Save", primary: true });
+    expect(primarySubmitState({ ...base, signInMethod: "browser", hasPairing: true })).toEqual({ label: "Save & connect", primary: true });
+    expect(primarySubmitState({ ...base, mode: "local" })).toEqual({ label: "Save & start", primary: true });
+    expect(primarySubmitState({ ...base, busyLabel: "Connecting…" })).toEqual({ label: "Connecting…", primary: true });
+  });
+
+  test("new server form keeps certificate and mappings collapsed and leads with browser approval", () => {
+    const html = renderToStaticMarkup(
+      createElement(ProfileEditor, {
+        initial: newRemote(),
+        connected: false,
+        autoConnect: true,
+        onSaved: () => {},
+        onCancel: () => {},
+      }),
+    );
+    expect(html).toContain("Certificate: Standard HTTPS");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('role="radiogroup" aria-label="Sign-in method"');
+    expect(html).toContain('role="radio" aria-checked="true">Approve in browser</button>');
+    expect(html).toContain(">Registration token</button>");
+    expect(html).toContain(">API token</button>");
+    expect(html).toContain("Folder mappings (optional)");
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain("title=");
+    expect(html).not.toContain("Pair with the code");
+  });
+
+  test("editing a pinned-key API-token profile opens certificate settings and selects API token", () => {
+    const existing: ProfileView = {
+      id: "p1",
+      name: "Seedbox",
+      mode: "remote",
+      baseUrl: "https://seedbox.example.com",
+      trust: { kind: "pinned", spkiSha256: "a".repeat(64) },
+      mappings: [],
+      hasToken: true,
+      device: null,
+    };
+    const html = renderToStaticMarkup(
+      createElement(ProfileEditor, {
+        initial: existing,
+        connected: false,
+        autoConnect: false,
+        onSaved: () => {},
+        onCancel: () => {},
+      }),
+    );
+    expect(html).toContain("Certificate: Self-signed (key pinned)");
+    expect(html).toContain("Pinned key");
+    expect(html).toContain(">Pin key</button>");
+    expect(html).toContain('role="radio" aria-checked="true">API token</button>');
+  });
+
+  test("ProfilesPanel highlights Add a server when empty and uses non-overlapping labels", () => {
+    const empty: DesktopState = {
+      version: "0.3.0",
+      platform: "windows",
+      profiles: [],
+      activeId: null,
+      connection: null,
+      connectError: null,
+      notice: null,
+    };
+    const emptyHtml = renderToStaticMarkup(createElement(ProfilesPanel, { state: empty, onChanged: () => {} }));
+    expect(emptyHtml).toContain('class="primary">Add a server</button>');
+
+    const withProfile: DesktopState = {
+      ...empty,
+      profiles: [
+        {
+          id: "p1",
+          name: "Seedbox",
+          mode: "remote",
+          baseUrl: "https://seedbox.example.com",
+          trust: { kind: "pinned", spkiSha256: "a".repeat(64) },
+          mappings: [],
+          hasToken: false,
+          device: null,
+        },
+      ],
+    };
+    const listHtml = renderToStaticMarkup(createElement(ProfilesPanel, { state: withProfile, onChanged: () => {} }));
+    expect(listHtml).toContain("not signed in");
+    expect(listHtml).toContain("pinned key");
+    expect(listHtml).not.toContain("paired key");
+    expect(listHtml).not.toContain("no API token saved");
   });
 });

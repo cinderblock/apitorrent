@@ -109,3 +109,16 @@ Why it matters: the load was extreme, but CI runners are slow too, and wall-cloc
 CPU-bound work (debug-build hashing) are the likely next flakes. To start: reproduce by
 running several suites at once at idle priority, then decide whether those limits should
 scale or wait on progress instead of time.
+
+## Past about 1,000 torrents, complete ones show as downloading with no error
+
+Found 2026-12-14 by the client benchmarks work, on the build host (Linux, a process soft limit
+of 1,024 open files, the systemd default; hard limit 524,288). The `scale` example added
+1,500 single-file torrents whose data was complete on disk: 1,009 reached seeding and the
+other 491 stayed `downloading` for 10 minutes with `error` empty, no peers to download
+from, and nothing in the list saying why. At 10,000 torrents it was again 1,009. Reproduce:
+`ulimit -n 1024; cargo run --release -p apitorrent-core --example scale -- 1500 <empty
+dir>`. With Docker's default limit (over a million) all 10,000 seed, which is why the
+benchmarks didn't show it. Why it matters: a seedbox with more than about a thousand
+torrents under a systemd service at default limits shows complete torrents as incomplete
+and silently, and a restart may leave them trying to download data that is already there.

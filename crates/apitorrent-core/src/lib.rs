@@ -327,6 +327,9 @@ struct Inner {
     refreshed_writes: std::sync::atomic::AtomicU64,
     /// The same at the last full resume save (see `Core::save_resume`).
     saved_writes: std::sync::atomic::AtomicU64,
+    /// Torrents whose summaries changed outside the engine (a new minute of seeding time),
+    /// rebuilt by the next `Core::refresh`.
+    resummarize: Mutex<rustc_hash::FxHashSet<Key>>,
     /// The queue had limits at its last pass (see `Core::apply_queue`).
     queue_was_limited: std::sync::atomic::AtomicBool,
     pending: RwLock<HashMap<Key, Pending>>,
@@ -438,6 +441,7 @@ impl Core {
                 torrents: Torrents::new(),
                 refreshed_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
                 saved_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
+                resummarize: Mutex::default(),
                 queue_was_limited: std::sync::atomic::AtomicBool::new(false),
                 pending: RwLock::new(HashMap::new()),
                 swarms: Mutex::new(HashMap::new()),
@@ -4240,6 +4244,11 @@ impl Core {
         {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let mut seeding = self.inner.seeding.lock().expect("seeding lock poisoned");
+            let mut resummarize = self
+                .inner
+                .resummarize
+                .lock()
+                .expect("resummarize lock poisoned");
             // Every second over every torrent: no copies until a torrent has limits to check.
             for (key, e) in torrents.iter() {
                 if e.paused || e.queued || e.handle.state() != EngineState::Seeding {
@@ -4250,7 +4259,12 @@ impl Core {
                 } else {
                     seeding.entry(key.clone()).or_default()
                 };
+                let minute = s.seed_ms / 60_000;
                 s.seed_ms += u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+                // Summaries show whole minutes (see `summarize`).
+                if s.seed_ms / 60_000 != minute {
+                    resummarize.insert(key.clone());
+                }
                 if s.reached {
                     continue;
                 }
@@ -4371,13 +4385,15 @@ impl Core {
 
     /// Publish one torrent's summary, when only it changed.
     fn refresh_one(&self, key: &Key) {
+        let seed_ms = self.seed_state(key).seed_ms;
+        let library_bytes = self.inner.reuse.bytes_of(&key.id);
         let summary = self
             .inner
             .torrents
             .read()
             .expect("torrents lock poisoned")
             .get(key)
-            .map(|e| summarize(key, e));
+            .map(|e| summarize(key, e, seed_ms, library_bytes));
         if let Some(s) = summary {
             self.inner.store.apply(vec![s], Vec::new());
         }
@@ -4392,18 +4408,38 @@ impl Core {
         // Read before the lock: a write after this is caught by the next pass.
         let writes = self.inner.torrents.writes();
         let all = self.inner.refreshed_writes.swap(writes, Ordering::SeqCst) != writes;
+        // Changes the engine doesn't see: seeding time (shown in whole minutes) and bytes
+        // from the content library.
+        let marked = std::mem::take(
+            &mut *self
+                .inner
+                .resummarize
+                .lock()
+                .expect("resummarize lock poisoned"),
+        );
+        let reused = self.inner.reuse.take_changed();
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-        let mut summaries: Vec<TorrentSummary> = torrents
+        let picked: Vec<(&Key, &Entry)> = torrents
             .iter()
-            .filter(|(_, e)| {
+            .filter(|(k, e)| {
                 let mut seen = e.stats_seen.lock().expect("stats lock poisoned");
                 // Marked before summarizing, so a change after this shows next time.
                 let changed = seen.has_changed().unwrap_or(true);
                 seen.mark_unchanged();
                 all || changed
+                    || (!marked.is_empty() && marked.contains(*k))
+                    || (!reused.is_empty() && reused.contains(&k.id))
             })
-            .map(|(k, e)| summarize(k, e))
             .collect();
+        let seeding = self.inner.seeding.lock().expect("seeding lock poisoned");
+        let mut summaries: Vec<TorrentSummary> = picked
+            .into_iter()
+            .map(|(k, e)| {
+                let seed_ms = seeding.get(k).map_or(0, |s| s.seed_ms);
+                summarize(k, e, seed_ms, self.inner.reuse.bytes_of(&k.id))
+            })
+            .collect();
+        drop(seeding);
         drop(torrents);
         let pending = self.inner.pending.read().expect("pending lock poisoned");
         summaries.extend(pending.iter().map(|(k, p)| summarize_pending(k, p)));
@@ -4581,10 +4617,25 @@ fn entry_stats(stats: &apitorrent_engine::TorrentStats, key: &Key) -> EntryStats
             upload_rate: 0,
             peers: 0,
             seeds: 0,
+            tracker_seeds: None,
+            tracker_leechers: None,
         })
 }
 
-fn summarize(key: &Key, e: &Entry) -> TorrentSummary {
+/// Unique lowercase tracker hostnames in order of first appearance.
+fn tracker_hosts<'a>(urls: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut out = Vec::new();
+    for url in urls {
+        if let Some(host) = deluge_import::tracker_host(url)
+            && !out.contains(&host)
+        {
+            out.push(host);
+        }
+    }
+    out
+}
+
+fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentSummary {
     let stats = e.handle.stats();
     let mine = entry_stats(&stats, key);
     let info = &e.torrent.info;
@@ -4635,6 +4686,13 @@ fn summarize(key: &Key, e: &Entry) -> TorrentSummary {
         superseded_by: e.superseded_by.clone(),
         in_deluge: e.in_deluge.clone(),
         leftover_from: e.leftover_from.clone(),
+        trackers: tracker_hosts(e.trackers.iter().flatten().map(String::as_str)),
+        tracker_seeds: mine.tracker_seeds,
+        tracker_leechers: mine.tracker_leechers,
+        download_limit: e.limits.download_rate,
+        upload_limit: e.limits.upload_rate,
+        seeding_secs: (seed_ms / 60_000) * 60,
+        library_bytes,
     }
 }
 
@@ -4681,6 +4739,13 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         superseded_by: None,
         in_deluge: None,
         leftover_from: None,
+        trackers: tracker_hosts(p.magnet.trackers.iter().map(String::as_str)),
+        tracker_seeds: None,
+        tracker_leechers: None,
+        download_limit: 0,
+        upload_limit: 0,
+        seeding_secs: 0,
+        library_bytes: 0,
     }
 }
 

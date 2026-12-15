@@ -7,7 +7,9 @@ import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { RuleInfo } from "../api/generated/RuleInfo";
 import type { StoredCandidate } from "../api/generated/StoredCandidate";
 import { describeError } from "../auth/flow";
+import { isDesktop } from "../desktop/bridge";
 import { navigate } from "../router";
+import { useWindowTitle } from "../windowTitle";
 import { atLeast, useSpaceContext } from "../spaces/context";
 import { rulesApi } from "./api";
 import { ChannelsSection } from "./ChannelsSection";
@@ -19,6 +21,7 @@ import "./rules.css";
 type Editing = { id: string | null; rule: RuleInfo["rule"] } | null;
 
 export function RulesPage({ status }: { status: AuthStatus }) {
+  useWindowTitle("Rules");
   const [rules, setRules] = useState<RuleInfo[] | null>(null);
   const [candidates, setCandidates] = useState<StoredCandidate[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +73,7 @@ export function RulesPage({ status }: { status: AuthStatus }) {
   return (
     <div className="account rules-page">
       <header className="toolbar account-toolbar">
-        <h1 className="brand">apitorrent</h1>
+        {!isDesktop() && <h1 className="brand">apitorrent</h1>}
         <button type="button" className="link" onClick={() => navigate("/")}>
           ← Torrents
         </button>

@@ -11,9 +11,8 @@ the user's confirmation or rewrite.
 
 **apitorrent**: https://github.com/cinderblock/apitorrent (MIT)
 
-I'm building a BitTorrent client for my own headless seedbox: a daemon, a web UI
-(passkeys by default, passwords optional), a desktop app, and one REST API under all of
-them.
+I'm building a BitTorrent client for my own headless seedbox: a daemon, a web UI with
+passkey sign-in, a desktop app, and one REST API under all of them.
 
 **AI disclosure:** it's a month old. Claude wrote most of the code; I directed the
 design, specs, and review (almost every commit is co-authored in git). It's an early
@@ -26,8 +25,9 @@ preview: try it on Linux ISOs, not anything you care about.
   Sonarr, Radarr, Prowlarr, autobrr, and cross-seed)
 - Spaces: separate setups in one daemon, each with its own storage and members
 
-Release binaries, desktop installers, and a systemd install script are on the releases
-page; no Docker image yet.
+To try it: pull the Docker image `ghcr.io/cinderblock/apitorrent` (Compose example in the
+README), or get the systemd install script and desktop installers for Windows, macOS, and
+Linux from the releases page.
 
 ## 2. Long form (Rust users forum, r/seedboxes, r/homelab) — draft 3
 
@@ -44,8 +44,7 @@ Up front: it's a month old. Claude wrote most of the code; I directed the design
 and review (almost every commit is co-authored in git). Try it on Linux ISOs, not
 anything you care about.
 
-It runs as a daemon on the server, with a web UI (passkeys by default, passwords
-optional) and a desktop app that connects to it or runs the engine itself. The UI, the
+It runs as a daemon on the server, with a web UI (passkey sign-in) and a desktop app that connects to it or runs the engine itself. The UI, the
 desktop app, the CLI, and plugins all use the same REST API. I've enjoyed Deluge and
 other clients for years, and apitorrent borrows ideas from them along with some of its
 own.
@@ -66,9 +65,10 @@ Also: spaces (separate setups in one daemon, each with its own storage, limits, 
 members), and a Deluge import with a preview, which can bring torrents in paused, with
 their progress, labels, and limits, without a recheck.
 
-Desktop installers (Windows, macOS, and Linux), daemon binaries, and a systemd install
-script are on the [releases page](https://github.com/cinderblock/apitorrent/releases/latest).
-No Docker image yet; it's next.
+To try it, there's a Docker image at `ghcr.io/cinderblock/apitorrent` (amd64 and arm64;
+the README has a Compose example). Desktop installers (Windows, macOS, and Linux), daemon
+binaries, and a systemd install script are on the
+[releases page](https://github.com/cinderblock/apitorrent/releases/latest).
 
 Issues and feedback welcome, here or on GitHub.
 

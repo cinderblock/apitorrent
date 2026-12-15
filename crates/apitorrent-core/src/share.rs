@@ -79,6 +79,8 @@ pub(crate) struct ReuseBook {
     pending: Mutex<HashMap<String, Vec<PendingReuse>>>,
     /// Rows not yet in the database.
     unsaved: Mutex<Vec<ReuseRow>>,
+    /// Torrents whose totals changed since the last [`ReuseBook::take_changed`].
+    changed: Mutex<HashSet<String>>,
 }
 
 fn method_to_byte(m: ReuseMethod) -> u8 {
@@ -141,6 +143,10 @@ impl ReuseBook {
                 method,
                 bytes,
             });
+        self.changed
+            .lock()
+            .expect("reuse lock poisoned")
+            .insert(torrent.to_owned());
         self.unsaved
             .lock()
             .expect("reuse lock poisoned")
@@ -173,6 +179,20 @@ impl ReuseBook {
             .flat_map(BTreeMap::values)
             .map(|r| r.bytes)
             .sum()
+    }
+
+    /// Bytes supplied by the content library for one torrent.
+    pub(crate) fn bytes_of(&self, torrent: &str) -> u64 {
+        self.files
+            .read()
+            .expect("reuse lock poisoned")
+            .get(torrent)
+            .map_or(0, |m| m.values().map(|r| r.bytes).sum())
+    }
+
+    /// The torrents whose totals changed since the last call.
+    pub(crate) fn take_changed(&self) -> HashSet<String> {
+        std::mem::take(&mut *self.changed.lock().expect("reuse lock poisoned"))
     }
 
     /// The files of a torrent's add-time matches still waiting for its check.
