@@ -752,6 +752,10 @@ this version", never "can't".
   `idle-profile.sh`, `idle-switches.sh` (session scratchpad; perf stat/record via
   `sudo -n perf`). One shutdown of 10k took exactly 30.0 s, the next seven 5.9–8.6 s;
   not reproduced, possibly the port-mapping removal; watch for it in the rerun.
+  Branch 1a9b1ad; on master as **6434ba6**, which also rebuilds a summary when its
+  seeding time reaches a new minute or the library supplied more of it (master's
+  summaries carry both since 9e40b93, which this branch lacks). Measured on 6434ba6:
+  1.11% of a core and 16 switches/s over 150 s of steady idle at 10k.
 - **With a soft limit of 1,024 open files, complete torrents past ~1,009 show as
   Downloading with no error** (scale example, 10k). Logged in `ISSUES.md` (c7f37e7);
   recommended next fix.
@@ -881,7 +885,8 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    cell at one commit in its own pinned slot, and the report's tables use that build.
    **Answered 2026-12-14 ("your rec is fine"):** first fix apitorrent's idle cost at 10k
    (7.5% of a core, 3,829 wakeups/s; Findings), then the final apitorrent rerun starting
-   4 AM PST the night after that lands.
+   4 AM PST the night after that lands. Idle fix landed 2026-12-14 (6434ba6), so the
+   rerun starts 2026-12-15 4:00 AM PST at master 6434ba6 or later.
 7. SQLite durability (Findings, adding 1,000 torrents): `synchronous=FULL` with WAL makes
    each API change wait for a flush (~20 ms here). Recommendation: `synchronous=NORMAL`
    for the core database, SQLite's suggested setting with WAL: the database stays
