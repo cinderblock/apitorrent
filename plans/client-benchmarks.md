@@ -292,7 +292,19 @@ this version", never "can't".
 - **S9 bisect (2026-12-15):** S9 alone, back to back, unpinned (diagnostic only):
   `~/apitorrent-bench-s9-bisect.sh` at 877a337 (the branch with 6434ba6 reverted) into
   `~/apitorrent-bench-debug/s9-without-idle`, then at 1d07d28 into `s9-with-idle`; log
-  `~/apitorrent-bench-s9-bisect.log`. Started 10:17 AM PST (load 20).
+  `~/apitorrent-bench-s9-bisect.log`. Started 10:17 AM PST (load 20). Without the idle
+  fix: 35–41 s, so not the idle fix. Then each bisect point is the old commit's whole tree
+  with today's `bench/` (S9 at 2 rounds, taint retries off; `make-bisect.sh` in the
+  session scratchpad; branches `bisect/s9-*` in the clone and in the throwaway worktree
+  `%TEMP%/apitorrent-s9-bisect`): 09da82f (night 2) 19–21 s, 7b5fe1e (night 3) 19.0–19.3
+  s, **8acbd6c (SQLite NORMAL) 36–38 s**, 4e3d1aa 36–38, 52d87c4 36–38, d99c7ac 37–41,
+  1d07d28 38–40. **8acbd6c only exposes it:** with `FULL`, the harness's 100 adds took
+  2.7–4.0 s (each waits for a flush), so torrents started staggered; with `NORMAL` all 100
+  are added in 0.1 s, start together, and downloading goes stop-and-go. The engine
+  problem is 100 torrents starting at once. Suspects: the 256 MiB session memory budget
+  (a torrent that can't start a piece only retries at its next 1 s tick) or something
+  else tick-paced. Experiments queued 1:00 PM PST: `bisect/s9-h` (4 GiB budget) and
+  `bisect/s9-i` (250 ms tick), log `~/apitorrent-bench-s9-bisect5.log`.
 
 - The build host (read-only look, 2026-12-07 2:33 PM PST): Docker 29.1.3, cgroup v2 (systemd
   driver; `cpuset cpu io memory` available), kernel 7.0.0-44, user `cameron` in `docker`
