@@ -79,6 +79,8 @@ pub(crate) struct ReuseBook {
     pending: Mutex<HashMap<String, Vec<PendingReuse>>>,
     /// Rows not yet in the database.
     unsaved: Mutex<Vec<ReuseRow>>,
+    /// Torrents whose totals changed since the last [`ReuseBook::take_changed`].
+    changed: Mutex<HashSet<String>>,
 }
 
 fn method_to_byte(m: ReuseMethod) -> u8 {
@@ -141,6 +143,10 @@ impl ReuseBook {
                 method,
                 bytes,
             });
+        self.changed
+            .lock()
+            .expect("reuse lock poisoned")
+            .insert(torrent.to_owned());
         self.unsaved
             .lock()
             .expect("reuse lock poisoned")
@@ -184,14 +190,9 @@ impl ReuseBook {
             .map_or(0, |m| m.values().map(|r| r.bytes).sum())
     }
 
-    /// Bytes supplied by the content library, keyed by torrent id.
-    pub(crate) fn totals_by_torrent(&self) -> HashMap<String, u64> {
-        self.files
-            .read()
-            .expect("reuse lock poisoned")
-            .iter()
-            .map(|(id, m)| (id.clone(), m.values().map(|r| r.bytes).sum()))
-            .collect()
+    /// The torrents whose totals changed since the last call.
+    pub(crate) fn take_changed(&self) -> HashSet<String> {
+        std::mem::take(&mut *self.changed.lock().expect("reuse lock poisoned"))
     }
 
     /// The files of a torrent's add-time matches still waiting for its check.
@@ -503,8 +504,8 @@ impl Core {
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
         let mut out: HashMap<String, (Arc<Torrent>, Vec<u8>)> = HashMap::new();
         for (k, e) in torrents.iter() {
-            let stats = e.handle.stats();
-            if stats.finished || stats.state != EngineState::Downloading {
+            // The state alone first: copying every seeding torrent's stats adds up.
+            if e.handle.state() != EngineState::Downloading || e.handle.stats().finished {
                 continue;
             }
             let entry = out

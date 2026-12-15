@@ -201,6 +201,44 @@ struct Entry {
     moving: bool,
     /// Why its last move to another save path failed.
     move_error: Option<String>,
+    /// The engine's stats as `refresh` last saw them: it rebuilds a summary only when
+    /// they changed, or after a write to the torrents map. Follows `handle`.
+    stats_seen: Mutex<watch::Receiver<apitorrent_engine::TorrentStats>>,
+    /// The same, as `save_resume` last saw them: resume state (pieces, placements, totals)
+    /// changes only with them, or through a write to the torrents map.
+    saved_seen: Mutex<watch::Receiver<apitorrent_engine::TorrentStats>>,
+}
+
+/// The torrents map, counting write locks. An entry changes only under one, so a summary
+/// can only change through a write or through the engine's stats (see `Core::refresh`).
+struct Torrents {
+    map: RwLock<HashMap<Key, Entry>>,
+    writes: std::sync::atomic::AtomicU64,
+}
+
+impl Torrents {
+    fn new() -> Self {
+        Self {
+            map: RwLock::new(HashMap::new()),
+            writes: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    fn read(&self) -> std::sync::LockResult<std::sync::RwLockReadGuard<'_, HashMap<Key, Entry>>> {
+        self.map.read()
+    }
+
+    fn write(&self) -> std::sync::LockResult<std::sync::RwLockWriteGuard<'_, HashMap<Key, Entry>>> {
+        let guard = self.map.write();
+        self.writes
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        guard
+    }
+
+    /// How many write locks have been taken.
+    fn writes(&self) -> u64 {
+        self.writes.load(std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
 /// What a swarm restarted on moved files picks up from: no check needed.
@@ -284,7 +322,16 @@ struct Inner {
     config: CoreConfig,
     db: Arc<Mutex<Database>>,
     session: Session,
-    torrents: RwLock<HashMap<Key, Entry>>,
+    torrents: Torrents,
+    /// The torrents map's write count at the last full refresh (see `Core::refresh`).
+    refreshed_writes: std::sync::atomic::AtomicU64,
+    /// The same at the last full resume save (see `Core::save_resume`).
+    saved_writes: std::sync::atomic::AtomicU64,
+    /// Torrents whose summaries changed outside the engine (a new minute of seeding time),
+    /// rebuilt by the next `Core::refresh`.
+    resummarize: Mutex<rustc_hash::FxHashSet<Key>>,
+    /// The queue had limits at its last pass (see `Core::apply_queue`).
+    queue_was_limited: std::sync::atomic::AtomicBool,
     pending: RwLock<HashMap<Key, Pending>>,
     /// The engine torrents, by torrent id. Locked after `torrents` when both are needed.
     swarms: Mutex<HashMap<TorrentId, Swarm>>,
@@ -300,7 +347,9 @@ struct Inner {
     /// Set at shutdown, so a fingerprint in progress stops reading.
     stopping: Arc<std::sync::atomic::AtomicBool>,
     /// Seeding time and seed limits per torrent (see `seeding`), saved with resume state.
-    seeding: Mutex<HashMap<Key, seeding::SeedState>>,
+    /// Fx-hashed: `apply_seed_limits` looks up every seeding torrent every second, and
+    /// `SipHash` was most of an idle instance's CPU at 10,000 torrents.
+    seeding: Mutex<rustc_hash::FxHashMap<Key, seeding::SeedState>>,
     /// When seeding time was last counted.
     seed_clock: Mutex<std::time::Instant>,
     /// Storage roots; only their share locators change while running.
@@ -389,7 +438,11 @@ impl Core {
                 config,
                 db: Arc::new(Mutex::new(db)),
                 session,
-                torrents: RwLock::new(HashMap::new()),
+                torrents: Torrents::new(),
+                refreshed_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
+                saved_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
+                resummarize: Mutex::default(),
+                queue_was_limited: std::sync::atomic::AtomicBool::new(false),
                 pending: RwLock::new(HashMap::new()),
                 swarms: Mutex::new(HashMap::new()),
                 spaces: RwLock::new(spaces),
@@ -399,7 +452,7 @@ impl Core {
                 supersede_pending: Mutex::new(HashMap::new()),
                 fingerprints: RwLock::new(HashMap::new()),
                 stopping: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-                seeding: Mutex::new(HashMap::new()),
+                seeding: Mutex::default(),
                 seed_clock: Mutex::new(std::time::Instant::now()),
                 roots: RwLock::new(vec![root]),
                 automation,
@@ -535,6 +588,22 @@ impl Core {
     /// Let the queue decide which torrents run: pause the ones over the limits, resume
     /// the ones that now fit. Torrents paused by the user or in error don't take part.
     async fn apply_queue(&self) {
+        use std::sync::atomic::Ordering;
+        // With no limits, nothing waits, and the pass (every torrent's stats, every second)
+        // is only needed to let go of torrents queued while there were limits.
+        let limited = self.queue_limited();
+        let was_limited = self.inner.queue_was_limited.swap(limited, Ordering::SeqCst);
+        if !limited
+            && !self
+                .inner
+                .torrents
+                .read()
+                .expect("torrents lock poisoned")
+                .values()
+                .any(|e| e.queued)
+        {
+            return;
+        }
         let q = self.settings().queue;
         let space_queues: HashMap<SpaceId, apitorrent_types::QueueSettings> = self
             .inner
@@ -559,6 +628,10 @@ impl Core {
                 } else {
                     mine.download_rate < q.slow_download_rate
                 };
+                // Slowness counted while there were no limits is stale: start again.
+                if limited && !was_limited {
+                    e.slow_since = None;
+                }
                 if running && below {
                     e.slow_since.get_or_insert(now);
                 } else {
@@ -1310,7 +1383,7 @@ impl Core {
                 .read()
                 .expect("torrents lock poisoned")
                 .values()
-                .any(|e| e.handle.stats().state == EngineState::Checking);
+                .any(|e| e.handle.state() == EngineState::Checking);
             if checking {
                 continue;
             }
@@ -1336,7 +1409,7 @@ impl Core {
                 .keys()
                 .filter_map(|id| {
                     let e = torrents.get(id)?;
-                    (e.handle.stats().state != EngineState::Checking)
+                    (e.handle.state() != EngineState::Checking)
                         .then(|| (id.clone(), e.handle.clone(), e.torrent.clone()))
                 })
                 .collect()
@@ -2671,6 +2744,8 @@ impl Core {
                 key.clone(),
                 Entry {
                     torrent,
+                    stats_seen: Mutex::new(handle.watch()),
+                    saved_seen: Mutex::new(handle.watch()),
                     handle,
                     save_path,
                     trackers,
@@ -3826,6 +3901,8 @@ impl Core {
         for k in entries {
             if let Some(e) = torrents.get_mut(k) {
                 e.handle = handle.clone();
+                e.stats_seen = Mutex::new(handle.watch());
+                e.saved_seen = Mutex::new(handle.watch());
                 e.placed.iter_mut().for_each(|p| *p = false);
             }
         }
@@ -3844,6 +3921,12 @@ impl Core {
         let work: Vec<(Key, Key, TorrentHandle, Vec<usize>)> = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let swarms = self.inner.swarms.lock().expect("swarms lock poisoned");
+            // Every swarm has a primary entry, so as many entries as swarms means no
+            // secondaries (a removal in progress can blur that for a pass; the next one
+            // catches up). Checking each entry costs a lookup per torrent per second.
+            if torrents.len() == swarms.len() {
+                return;
+            }
             torrents
                 .iter()
                 .filter_map(|(k, e)| {
@@ -4161,14 +4244,27 @@ impl Core {
         {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let mut seeding = self.inner.seeding.lock().expect("seeding lock poisoned");
+            let mut resummarize = self
+                .inner
+                .resummarize
+                .lock()
+                .expect("resummarize lock poisoned");
+            // Every second over every torrent: no copies until a torrent has limits to check.
             for (key, e) in torrents.iter() {
-                let stats = e.handle.stats();
-                if e.paused || e.queued || stats.state != EngineState::Seeding {
+                if e.paused || e.queued || e.handle.state() != EngineState::Seeding {
                     continue;
                 }
-                let mine = entry_stats(&stats, key);
-                let s = seeding.entry(key.clone()).or_default();
+                let s = if let Some(s) = seeding.get_mut(key) {
+                    s
+                } else {
+                    seeding.entry(key.clone()).or_default()
+                };
+                let minute = s.seed_ms / 60_000;
                 s.seed_ms += u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+                // Summaries show whole minutes (see `summarize`).
+                if s.seed_ms / 60_000 != minute {
+                    resummarize.insert(key.clone());
+                }
                 if s.reached {
                     continue;
                 }
@@ -4176,6 +4272,8 @@ impl Core {
                 if !limits.active() {
                     continue;
                 }
+                let stats = e.handle.stats();
+                let mine = entry_stats(&stats, key);
                 let size: u64 = e
                     .torrent
                     .info
@@ -4302,20 +4400,47 @@ impl Core {
     }
 
     /// Rebuild every summary from the engine and publish the changes.
+    /// Only summaries that may have changed are rebuilt: all of them after a write to the
+    /// torrents map, otherwise those whose engine stats changed. With nothing happening, a
+    /// pass over 10,000 torrents builds nothing.
     fn refresh(&self) {
-        let seeding = self.inner.seeding.lock().expect("seeding lock poisoned");
-        let reuse = self.inner.reuse.totals_by_torrent();
+        use std::sync::atomic::Ordering;
+        // Read before the lock: a write after this is caught by the next pass.
+        let writes = self.inner.torrents.writes();
+        let all = self.inner.refreshed_writes.swap(writes, Ordering::SeqCst) != writes;
+        // Changes the engine doesn't see: seeding time (shown in whole minutes) and bytes
+        // from the content library.
+        let marked = std::mem::take(
+            &mut *self
+                .inner
+                .resummarize
+                .lock()
+                .expect("resummarize lock poisoned"),
+        );
+        let reused = self.inner.reuse.take_changed();
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-        let mut summaries: Vec<TorrentSummary> = torrents
+        let picked: Vec<(&Key, &Entry)> = torrents
             .iter()
-            .map(|(k, e)| {
-                let seed_ms = seeding.get(k).map_or(0, |s| s.seed_ms);
-                let lib = reuse.get(&k.id).copied().unwrap_or(0);
-                summarize(k, e, seed_ms, lib)
+            .filter(|(k, e)| {
+                let mut seen = e.stats_seen.lock().expect("stats lock poisoned");
+                // Marked before summarizing, so a change after this shows next time.
+                let changed = seen.has_changed().unwrap_or(true);
+                seen.mark_unchanged();
+                all || changed
+                    || (!marked.is_empty() && marked.contains(*k))
+                    || (!reused.is_empty() && reused.contains(&k.id))
             })
             .collect();
-        drop(torrents);
+        let seeding = self.inner.seeding.lock().expect("seeding lock poisoned");
+        let mut summaries: Vec<TorrentSummary> = picked
+            .into_iter()
+            .map(|(k, e)| {
+                let seed_ms = seeding.get(k).map_or(0, |s| s.seed_ms);
+                summarize(k, e, seed_ms, self.inner.reuse.bytes_of(&k.id))
+            })
+            .collect();
         drop(seeding);
+        drop(torrents);
         let pending = self.inner.pending.read().expect("pending lock poisoned");
         summaries.extend(pending.iter().map(|(k, p)| summarize_pending(k, p)));
         drop(pending);
@@ -4324,21 +4449,34 @@ impl Core {
 
     /// Save resume state. Only a swarm's primary has pieces and placements of its own; the
     /// others save their totals.
+    /// Only torrents whose resume state may have changed are saved: all of them after a
+    /// write to the torrents map or a failed save, otherwise those whose engine stats
+    /// changed. Saving all 10,000 every 30 s asked each one for its pieces and placements.
     async fn save_resume(&self) -> Result<(), CoreError> {
-        let primaries: std::collections::HashSet<Key> = self
-            .inner
-            .swarms
-            .lock()
-            .expect("swarms lock poisoned")
-            .iter()
-            .map(|(id, s)| Key::new(s.primary, id.clone()))
-            .collect();
+        use std::sync::atomic::Ordering;
+        let writes = self.inner.torrents.writes();
+        let all = self.inner.saved_writes.swap(writes, Ordering::SeqCst) != writes;
+        let result = self.save_resume_rows(all).await;
+        if result.is_err() {
+            // What it marked as seen wasn't saved: save everything next time.
+            self.inner.saved_writes.store(u64::MAX, Ordering::SeqCst);
+        }
+        result
+    }
+
+    async fn save_resume_rows(&self, all: bool) -> Result<(), CoreError> {
         let entries: Vec<(Key, TorrentHandle, u64, u64)> = self
             .inner
             .torrents
             .read()
             .expect("torrents lock poisoned")
             .iter()
+            .filter(|(_, e)| {
+                let mut seen = e.saved_seen.lock().expect("stats lock poisoned");
+                let changed = seen.has_changed().unwrap_or(true);
+                seen.mark_unchanged();
+                all || changed
+            })
             .map(|(k, e)| {
                 (
                     k.clone(),
@@ -4354,7 +4492,7 @@ impl Core {
             let mine = entry_stats(&stats, &key);
             // A torrent still checking has no pieces yet: saving none makes the next start
             // check again, where an empty bitfield would trust that nothing is there.
-            if !primaries.contains(&key) || stats.state == EngineState::Checking {
+            if !self.is_primary(&key) || stats.state == EngineState::Checking {
                 rows.push(ResumeRow {
                     key,
                     have: Vec::new(),

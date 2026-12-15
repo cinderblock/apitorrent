@@ -83,7 +83,7 @@ impl Core {
             .read()
             .expect("torrents lock poisoned")
             .values()
-            .any(|e| e.handle.stats().state == EngineState::Checking)
+            .any(|e| e.handle.state() == EngineState::Checking)
     }
 
     /// Start the library's background tasks: dedupe passes, folder walks and folder
@@ -163,30 +163,40 @@ impl Core {
     /// duplicates are merged soon after it completes rather than at the next hourly pass.
     /// Swarms already complete at start don't count. Called on every refresh tick.
     pub(crate) fn notice_finished(&self) {
-        let states: Vec<(String, EngineState)> = self
-            .inner
-            .swarms
-            .lock()
-            .expect("swarms lock poisoned")
-            .iter()
-            .map(|(id, s)| (id.clone(), s.handle.stats().state))
-            .collect();
-        let mut downloading = self
+        // Runs every second over every swarm, so only changes are copied.
+        let seen: HashSet<String> = self
             .lib()
             .downloading
             .lock()
-            .expect("library lock poisoned");
+            .expect("library lock poisoned")
+            .clone();
+        let (mut started, mut ended) = (Vec::new(), Vec::new());
         let mut finished = false;
-        let live: HashSet<&str> = states.iter().map(|(id, _)| id.as_str()).collect();
-        downloading.retain(|id| live.contains(id.as_str()));
-        for (id, state) in states {
-            match state {
-                EngineState::Downloading => {
-                    downloading.insert(id);
+        {
+            let swarms = self.inner.swarms.lock().expect("swarms lock poisoned");
+            let seen_any = !seen.is_empty();
+            for (id, s) in swarms.iter() {
+                match s.handle.state() {
+                    EngineState::Downloading if !seen.contains(id) => started.push(id.clone()),
+                    EngineState::Seeding if seen_any && seen.contains(id) => {
+                        ended.push(id.clone());
+                        finished = true;
+                    }
+                    _ => {}
                 }
-                EngineState::Seeding => finished |= downloading.remove(&id),
-                _ => {}
             }
+            ended.extend(seen.iter().filter(|id| !swarms.contains_key(*id)).cloned());
+        }
+        if !started.is_empty() || !ended.is_empty() {
+            let mut downloading = self
+                .lib()
+                .downloading
+                .lock()
+                .expect("library lock poisoned");
+            for id in &ended {
+                downloading.remove(id);
+            }
+            downloading.extend(started);
         }
         if finished && self.settings().library.dedupe == DedupeMode::On {
             self.lib().wake_dedupe.notify_one();
@@ -243,7 +253,7 @@ impl Core {
             .expect("swarms lock poisoned")
             .get(id)
             .map(|s| s.handle.clone())?;
-        (h.stats().state != EngineState::Checking).then_some(h)
+        (h.state() != EngineState::Checking).then_some(h)
     }
 
     /// One pass: find identical copies (fingerprinting same-size files as needed), report
@@ -535,7 +545,7 @@ impl Core {
             let mut swap_err = None;
             let swapped = handle.replace_file(file, &mut |at| {
                 let r = dedupe::link_over(&kp, at, ts, &mut || {
-                    if handle.stats().state == EngineState::Checking {
+                    if handle.state() == EngineState::Checking {
                         return Err(std::io::Error::other("the torrent started a check"));
                     }
                     for (h, f) in &keeper_handles {
