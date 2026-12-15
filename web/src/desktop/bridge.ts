@@ -211,7 +211,9 @@ export const desktop = {
   request: (method: string, path: string, body: string | null, contentType: string | null) =>
     call<ApiResponse>("api_request", { method, path, body, contentType }),
   /** The sync socket; a large snapshot comes in parts. */
-  syncOpen: (channel: Channel<SyncEvent>) => call<number>("sync_open", { channel, chunks: true }),
+  /** Open the sync socket of `space` (null: the user's default space). */
+  syncOpen: (channel: Channel<SyncEvent>, space: string | null) =>
+    call<number>("sync_open", { channel, space, chunks: true }),
   syncClose: (id: number) => call<void>("sync_close", { id }),
   takeLinks: () => call<IncomingLink[]>("take_pending_links"),
   checkMappings: (mappings?: PathMapping[]) => call<MappingStatus[]>("mappings_check", { mappings: mappings ?? null }),

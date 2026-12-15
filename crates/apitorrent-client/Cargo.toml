@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-types.workspace = true
 data-encoding.workspace = true
 futures-util.workspace = true
 hex.workspace = true

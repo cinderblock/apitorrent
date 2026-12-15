@@ -4013,6 +4013,11 @@ impl Core {
         self.inner.store.list(space)
     }
 
+    /// Per-space torrent counts and live transfer rates.
+    pub fn space_stats(&self) -> HashMap<SpaceId, apitorrent_types::spaces::SpaceStats> {
+        self.inner.store.space_stats()
+    }
+
     pub async fn detail(&self, key: &Key) -> Result<TorrentDetail, CoreError> {
         let pending = self
             .inner
