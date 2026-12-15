@@ -33,6 +33,19 @@ use crate::verify::{PieceHashes, Verdict};
 use crate::webseed::{self, WebSeedEvent, WebSeedTorrent};
 
 const TICK: Duration = Duration::from_secs(1);
+/// How often a torrent with nothing to do ticks (see [`TorrentActor::next_tick`]).
+const IDLE_TICK: Duration = Duration::from_secs(30);
+
+/// `at`, rounded up to the next whole second since the first call in this process.
+fn on_grid(at: Instant) -> Instant {
+    static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    let epoch = *EPOCH.get_or_init(Instant::now);
+    let Some(since) = at.checked_duration_since(epoch) else {
+        return at;
+    };
+    let secs = since.as_secs() + u64::from(since.subsec_nanos() > 0);
+    epoch + Duration::from_secs(secs)
+}
 /// At most this many PEX uTP hints are kept per torrent (each PEX message adds up to 50).
 const MAX_UTP_HINTS: usize = 2000;
 const CHOKE_EVERY: u32 = 10;
@@ -513,6 +526,11 @@ impl TorrentHandle {
 
     pub fn stats(&self) -> TorrentStats {
         self.stats.borrow().clone()
+    }
+
+    /// Just the state, without copying the stats: for passes over every torrent.
+    pub fn state(&self) -> TorrentState {
+        self.stats.borrow().state
     }
 
     /// The pieces the torrent's starting check found (or its validated resume data), once
@@ -1868,9 +1886,23 @@ impl TorrentActor {
     }
 
     async fn run(mut self) {
-        let mut tick = tokio::time::interval(TICK);
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // The first tick at once, as an interval's would be.
+        let tick = tokio::time::sleep(Duration::ZERO);
+        tokio::pin!(tick);
+        // A message came: tick within a `TICK`, as every torrent once did, so what it changed
+        // (a resume, say) is published as promptly as before.
+        let mut prompt = false;
         loop {
+            // What just happened may want a tick sooner (a peer, a resume, a new tracker).
+            let now = Instant::now();
+            let mut want = self.next_tick(now);
+            if std::mem::take(&mut prompt) {
+                want = want.min(now + TICK);
+            }
+            let want = tokio::time::Instant::from_std(want);
+            if tick.deadline() > want {
+                tick.as_mut().reset(want);
+            }
             tokio::select! {
                 msg = self.rx.recv() => {
                     let Some(msg) = msg else { break };
@@ -1889,10 +1921,15 @@ impl TorrentActor {
                         break;
                     }
                     self.handle(msg);
+                    prompt = true;
                 }
                 Some((key, event)) = self.peer_rx.recv() => self.handle_peer(key, event),
                 Some(event) = self.webseed_rx.recv() => self.on_webseed(event),
-                _ = tick.tick() => self.on_tick(),
+                () = &mut tick => {
+                    self.on_tick();
+                    let next = self.next_tick(Instant::now());
+                    tick.as_mut().reset(tokio::time::Instant::from_std(next));
+                }
             }
         }
         self.shared.memory.sub(self.memory_held);
@@ -4161,6 +4198,39 @@ impl TorrentActor {
     }
 
     // ----- periodic work -------------------------------------------------------------------
+
+    /// Nothing for a tick to do but announce: checked, seeding or paused, no peers, none
+    /// waiting to be dialled, no piece layers to fetch and no web seeds. Peers found by the
+    /// DHT, LSD or a tracker, and every command, arrive as messages, which end it.
+    fn idle(&self) -> bool {
+        self.picker
+            .as_ref()
+            .is_some_and(|p| p.is_finished() || !self.running())
+            && self.peers.is_empty()
+            && self.candidates.is_empty()
+            && self.layer_fetches.is_empty()
+            && self.webseeds.is_empty()
+            && self.prefilling.is_empty()
+    }
+
+    /// When to tick next: in a `TICK`, or for an idle torrent at its next announce, at most
+    /// an `IDLE_TICK` away and never sooner than a `TICK` (an announce another entry covers
+    /// stays due). Ten thousand idle torrents ticking every second kept a core busy for
+    /// nothing. Idle ticks land on a shared whole-second grid, so idle torrents wake
+    /// together rather than each on its own phase.
+    fn next_tick(&self, now: Instant) -> Instant {
+        if !self.idle() {
+            return now + TICK;
+        }
+        let at = self
+            .entries
+            .iter()
+            .filter(|e| !e.paused)
+            .filter_map(|e| e.announcer.next_due())
+            .fold(now + IDLE_TICK, Instant::min)
+            .max(now + TICK);
+        on_grid(at)
+    }
 
     fn on_tick(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);

@@ -484,8 +484,8 @@ impl Core {
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
         let mut out: HashMap<String, (Arc<Torrent>, Vec<u8>)> = HashMap::new();
         for (k, e) in torrents.iter() {
-            let stats = e.handle.stats();
-            if stats.finished || stats.state != EngineState::Downloading {
+            // The state alone first: copying every seeding torrent's stats adds up.
+            if e.handle.state() != EngineState::Downloading || e.handle.stats().finished {
                 continue;
             }
             let entry = out
