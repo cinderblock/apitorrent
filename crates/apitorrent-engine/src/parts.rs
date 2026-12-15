@@ -28,6 +28,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use crate::filepool::{FilePool, Key};
 use crate::storage::{long_path, open_or_create, read_exact_at, set_sparse, write_all_at};
 
 const MAGIC: &[u8; 8] = b"APTPARTS";
@@ -38,20 +39,40 @@ const ALIGN: u64 = 4096;
 
 #[derive(Debug)]
 struct State {
-    file: Option<Arc<File>>,
+    /// The file on disk is ours: it has this torrent's shape and its table is loaded.
+    ours: bool,
+    /// The file couldn't be opened when the store was (too many open files, say). It is
+    /// loaded on the first write rather than replaced, so its slots aren't lost.
+    unopened: bool,
+    /// Written since the last flush.
+    dirty: bool,
     /// Slot index + 1 for each piece, 0 for none.
     table: Vec<u32>,
     free: BTreeSet<u32>,
     slot_count: u32,
 }
 
+impl State {
+    fn adopt(&mut self, table: Vec<u32>) {
+        let used: BTreeSet<u32> = table.iter().filter(|&&s| s != 0).map(|s| s - 1).collect();
+        self.slot_count = used.last().map_or(0, |&s| s + 1);
+        self.free = (0..self.slot_count).filter(|s| !used.contains(s)).collect();
+        self.table = table;
+        self.ours = true;
+        self.unopened = false;
+    }
+}
+
 /// One torrent's part store. Safe to use from several disk threads at once: slot I/O runs
-/// without the lock, which only guards the table.
+/// without the lock, which only guards the table. The file is opened through the
+/// session's [`FilePool`].
 #[derive(Debug)]
 pub struct PartFile {
     path: PathBuf,
     piece_length: u64,
     piece_count: u32,
+    pool: Arc<FilePool>,
+    key: Key,
     state: Mutex<State>,
 }
 
@@ -59,37 +80,40 @@ impl PartFile {
     /// Open the part store at `path`, or prepare an empty one. The file is only created on
     /// the first write. A file with a different shape (another torrent's, or a damaged
     /// one) is treated as empty and replaced on the first write.
-    pub fn open(path: &Path, piece_length: u64, piece_count: u32) -> Self {
+    pub fn open(path: &Path, piece_length: u64, piece_count: u32, pool: Arc<FilePool>) -> Self {
         let path = long_path(path);
+        let key = (pool.next_id(), 0);
         let mut state = State {
-            file: None,
+            ours: false,
+            unopened: false,
+            dirty: false,
             table: vec![0; piece_count as usize],
             free: BTreeSet::new(),
             slot_count: 0,
         };
         match Self::load(&path, piece_length, piece_count) {
             Ok(Some((file, table))) => {
-                let used: BTreeSet<u32> =
-                    table.iter().filter(|&&s| s != 0).map(|s| s - 1).collect();
-                let slot_count = used.last().map_or(0, |&s| s + 1);
-                state.free = (0..slot_count).filter(|s| !used.contains(s)).collect();
-                state.slot_count = slot_count;
-                state.table = table;
-                state.file = Some(Arc::new(file));
+                state.adopt(table);
+                pool.insert(key, Arc::new(file));
             }
             Ok(None) => {}
             Err(e) => {
-                tracing::warn!(path = %path.display(), error = %e, "ignoring unreadable part store");
+                tracing::warn!(path = %path.display(), error = %e, "could not open the part store; trying again on the first write");
+                state.unopened = true;
             }
         }
         Self {
             path,
             piece_length,
             piece_count,
+            pool,
+            key,
             state: Mutex::new(state),
         }
     }
 
+    /// The store's file and table. `Ok(None)` when there is no file or it isn't ours (a
+    /// damaged one, or another torrent's); `Err` only when it couldn't be opened.
     fn load(
         path: &Path,
         piece_length: u64,
@@ -115,7 +139,9 @@ impl PartFile {
             return Ok(None);
         }
         let mut raw = vec![0u8; piece_count as usize * 4];
-        read_exact_at(&file, &mut raw, HEADER_LEN)?;
+        if read_exact_at(&file, &mut raw, HEADER_LEN).is_err() {
+            return Ok(None);
+        }
         let table = raw
             .as_chunks::<4>()
             .0
@@ -150,15 +176,14 @@ impl PartFile {
     pub fn read(&self, piece: u32, offset: u64, buf: &mut [u8]) -> io::Result<()> {
         let (file, slot) = {
             let state = self.state.lock().expect("parts lock poisoned");
-            let slot = state.table[piece as usize];
-            match (&state.file, slot) {
-                (Some(f), s) if s != 0 => (f.clone(), s - 1),
-                _ => {
+            match state.table[piece as usize] {
+                0 => {
                     return Err(io::Error::new(
                         io::ErrorKind::NotFound,
                         format!("piece {piece} is not in the part store"),
                     ));
                 }
+                s => (self.handle()?, s - 1),
             }
         };
         read_exact_at(&file, buf, self.slot_offset(slot) + offset)
@@ -170,6 +195,7 @@ impl PartFile {
         let (file, slot, new) = {
             let mut state = self.state.lock().expect("parts lock poisoned");
             let file = self.file(&mut state)?;
+            state.dirty = true;
             match state.table[piece as usize] {
                 0 => {
                     let slot = if let Some(s) = state.free.pop_first() {
@@ -212,7 +238,8 @@ impl PartFile {
         if slot == 0 {
             return Ok(());
         }
-        let file = state.file.clone().expect("a slot implies a file");
+        let file = self.handle()?;
+        state.dirty = true;
         write_all_at(
             &file,
             &0u32.to_le_bytes(),
@@ -229,9 +256,11 @@ impl PartFile {
             state.slot_count = last;
         }
         if state.slot_count == 0 {
-            state.file = None;
+            state.ours = false;
+            state.dirty = false;
             state.free.clear();
             drop(file);
+            self.pool.remove(self.key);
             std::fs::remove_file(&self.path).or_else(ignore_missing)?;
         } else {
             file.set_len(self.slot_offset(state.slot_count))?;
@@ -242,26 +271,66 @@ impl PartFile {
     /// Delete the store and everything in it.
     pub fn delete(&self) -> io::Result<()> {
         let mut state = self.state.lock().expect("parts lock poisoned");
-        state.file = None;
+        self.pool.remove(self.key);
+        state.ours = false;
+        state.unopened = false;
+        state.dirty = false;
         state.table.fill(0);
         state.free.clear();
         state.slot_count = 0;
         std::fs::remove_file(&self.path).or_else(ignore_missing)
     }
 
+    /// Flush what was written since the last flush.
     pub fn sync(&self) -> io::Result<()> {
-        let file = self.state.lock().expect("parts lock poisoned").file.clone();
-        match file {
-            Some(f) => f.sync_data(),
-            None => Ok(()),
+        let file = {
+            let mut state = self.state.lock().expect("parts lock poisoned");
+            if !state.ours || !std::mem::take(&mut state.dirty) {
+                return Ok(());
+            }
+            match self.handle() {
+                Ok(f) => f,
+                Err(e) => {
+                    state.dirty = true;
+                    return Err(e);
+                }
+            }
+        };
+        let result = file.sync_data();
+        if result.is_err() {
+            self.state.lock().expect("parts lock poisoned").dirty = true;
         }
+        result
     }
 
-    fn file(&self, state: &mut State) -> io::Result<Arc<File>> {
-        if let Some(f) = &state.file {
-            return Ok(f.clone());
+    /// The open file, opened again if the pool closed it. Only for a store that is ours.
+    fn handle(&self) -> io::Result<Arc<File>> {
+        if let Some(f) = self.pool.get(self.key) {
+            return Ok(f);
         }
-        // Replaces whatever is there: an unreadable store or another torrent's.
+        let f = Arc::new(OpenOptions::new().read(true).write(true).open(&self.path)?);
+        self.pool.insert(self.key, f.clone());
+        Ok(f)
+    }
+
+    /// The file for a write, created if there is none.
+    fn file(&self, state: &mut State) -> io::Result<Arc<File>> {
+        if state.ours {
+            return self.handle();
+        }
+        if state.unopened {
+            // It couldn't be opened before; load it now rather than replace it.
+            if let Some((file, table)) =
+                Self::load(&self.path, self.piece_length, self.piece_count)?
+            {
+                state.adopt(table);
+                let file = Arc::new(file);
+                self.pool.insert(self.key, file.clone());
+                return Ok(file);
+            }
+            state.unopened = false;
+        }
+        // Replaces whatever is there: a damaged store or another torrent's.
         let file = open_or_create(&self.path)?;
         file.set_len(0)?;
         set_sparse(&file);
@@ -273,11 +342,18 @@ impl PartFile {
         write_all_at(&file, &header, 0)?;
         file.set_len(self.slots_start())?;
         let file = Arc::new(file);
-        state.file = Some(file.clone());
+        self.pool.insert(self.key, file.clone());
+        state.ours = true;
         state.table.fill(0);
         state.free.clear();
         state.slot_count = 0;
         Ok(file)
+    }
+}
+
+impl Drop for PartFile {
+    fn drop(&mut self) {
+        self.pool.remove(self.key);
     }
 }
 
@@ -293,11 +369,15 @@ fn ignore_missing(e: io::Error) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    fn pool() -> Arc<FilePool> {
+        Arc::new(FilePool::new(16))
+    }
+
     #[test]
     fn write_read_reopen_remove() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.parts");
-        let p = PartFile::open(&path, 1024, 10);
+        let p = PartFile::open(&path, 1024, 10, pool());
         assert!(!path.exists(), "created lazily");
         p.write(7, 100, &[7; 50]).unwrap();
         p.write(2, 0, &[2; 1024]).unwrap();
@@ -306,7 +386,7 @@ mod tests {
         p.sync().unwrap();
         drop(p);
 
-        let p = PartFile::open(&path, 1024, 10);
+        let p = PartFile::open(&path, 1024, 10, pool());
         let mut buf = [0u8; 50];
         p.read(7, 100, &mut buf).unwrap();
         assert_eq!(buf, [7; 50]);
@@ -332,13 +412,13 @@ mod tests {
     fn a_store_of_another_shape_is_ignored() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.parts");
-        let p = PartFile::open(&path, 1024, 10);
+        let p = PartFile::open(&path, 1024, 10, pool());
         p.write(1, 0, &[1; 10]).unwrap();
         drop(p);
-        let p = PartFile::open(&path, 2048, 10);
+        let p = PartFile::open(&path, 2048, 10, pool());
         assert!(p.pieces().is_empty());
         std::fs::write(&path, b"garbage").unwrap();
-        let p = PartFile::open(&path, 1024, 10);
+        let p = PartFile::open(&path, 1024, 10, pool());
         assert!(p.pieces().is_empty());
         p.write(3, 0, &[3; 4]).unwrap();
         let mut buf = [0u8; 4];

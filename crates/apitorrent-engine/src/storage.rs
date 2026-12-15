@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
+use crate::filepool::FilePool;
 use crate::layout::{Layout, Segment};
 use crate::parts::PartFile;
 
@@ -173,7 +174,12 @@ struct Spot {
 struct FileSlot {
     /// Held for reading during every I/O on the file, and for writing while it moves.
     placement: RwLock<Spot>,
-    handle: Mutex<Option<Arc<File>>>,
+    /// Held while opening the file, so two threads don't both open it, and while a write
+    /// breaks a link, so no thread opens the old file meanwhile.
+    opening: Mutex<()>,
+    /// Written since its last flush. The pool may have closed the file since; flushing
+    /// opens it again, which flushes everything written to it through any handle.
+    dirty: AtomicBool,
     /// The file is a hard link to another torrent's copy (the content library). Writes
     /// that would change it break the link first, so the other torrent's file is never
     /// modified.
@@ -183,10 +189,13 @@ struct FileSlot {
     unshare: Mutex<()>,
 }
 
-/// Plain files under a download directory.
+/// Plain files under a download directory, opened through the session's [`FilePool`].
 #[derive(Debug)]
 pub struct FileStorage {
     layout: Layout,
+    pool: Arc<FilePool>,
+    /// This storage's files in `pool` are `(id, file index)`.
+    id: u64,
     save_root: PathBuf,
     held_root: PathBuf,
     held_paths: Vec<PathBuf>,
@@ -205,6 +214,7 @@ impl FileStorage {
         layout: Layout,
         relative: &[Vec<String>],
         placements: Option<&[Placement]>,
+        pool: Arc<FilePool>,
     ) -> Self {
         let join = |root: &Path, components: &[String]| {
             let mut p = root.to_path_buf();
@@ -222,14 +232,22 @@ impl FileStorage {
                         .unwrap_or_default(),
                     save: join(&paths.save, &relative[i]),
                 }),
-                handle: Mutex::new(None),
+                opening: Mutex::new(()),
+                dirty: AtomicBool::new(false),
                 linked: AtomicBool::new(false),
                 unshare: Mutex::new(()),
             })
             .collect();
-        let parts = PartFile::open(&paths.parts, layout.piece_length(), layout.piece_count());
+        let parts = PartFile::open(
+            &paths.parts,
+            layout.piece_length(),
+            layout.piece_count(),
+            pool.clone(),
+        );
         Self {
             layout,
+            id: pool.next_id(),
+            pool,
             save_root: long_path(&paths.save),
             held_root: long_path(&paths.held),
             held_paths,
@@ -287,14 +305,12 @@ impl FileStorage {
     /// there are skipped; if anything would change, the link is broken first by giving
     /// this torrent a private copy of the file.
     fn write_linked(&self, file: usize, path: &Path, src: &[u8], at: u64) -> io::Result<()> {
-        let _one_writer = self.files[file]
-            .unshare
-            .lock()
-            .expect("unshare lock poisoned");
+        let slot = &self.files[file];
+        let _one_writer = slot.unshare.lock().expect("unshare lock poisoned");
         let f = self.handle(file, path, true)?.expect("created");
-        if !self.files[file].linked.load(Ordering::Acquire) {
+        if !slot.linked.load(Ordering::Acquire) {
             // Another write unshared it while we waited.
-            return write_all_at(&f, src, at);
+            return self.write_at(file, &f, src, at);
         }
         let mut existing = vec![0u8; src.len()];
         let same = read_exact_at(&f, &mut existing, at).is_ok() && existing == src;
@@ -302,20 +318,33 @@ impl FileStorage {
             return Ok(());
         }
         drop(f);
-        // Unshare: clone (copy-on-write, where the filesystem can) or copy beside it, then
-        // rename the copy over the link. The other torrent keeps the original inode.
-        self.close(file);
-        let tmp = path.with_extension("apitorrent-unshare");
-        let _ = std::fs::remove_file(&tmp);
-        if reflink_copy::reflink(path, &tmp).is_err() {
-            std::fs::copy(path, &tmp)?;
+        {
+            let _opening = slot.opening.lock().expect("opening lock poisoned");
+            // Unshare: clone (copy-on-write, where the filesystem can) or copy beside it,
+            // then rename the copy over the link. The other torrent keeps the original
+            // inode.
+            self.close(file);
+            let tmp = path.with_extension("apitorrent-unshare");
+            let _ = std::fs::remove_file(&tmp);
+            if reflink_copy::reflink(path, &tmp).is_err() {
+                std::fs::copy(path, &tmp)?;
+            }
+            OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
+            std::fs::rename(&tmp, path)?;
+            slot.linked.store(false, Ordering::Release);
         }
-        OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
-        std::fs::rename(&tmp, path)?;
-        self.files[file].linked.store(false, Ordering::Release);
         tracing::info!(path = %path.display(), "a shared file differs here; it now has its own copy");
         let f = self.handle(file, path, true)?.expect("created");
-        write_all_at(&f, src, at)
+        self.write_at(file, &f, src, at)
+    }
+
+    /// Write to file `file` through `f`, and note it needs a flush.
+    fn write_at(&self, file: usize, f: &File, src: &[u8], at: u64) -> io::Result<()> {
+        let result = write_all_at(f, src, at);
+        // After the write, so a flush that clears it can't run between the two and miss
+        // the data.
+        self.files[file].dirty.store(true, Ordering::Release);
+        result
     }
 
     /// The path file `file` has in the save directory (or where it was relocated).
@@ -328,13 +357,19 @@ impl FileStorage {
             .clone()
     }
 
+    /// File `file`, at `path`, from the pool or opened now. `None` if it doesn't exist and
+    /// `create` is false.
     fn handle(&self, file: usize, path: &Path, create: bool) -> io::Result<Option<Arc<File>>> {
-        let mut slot = self.files[file]
-            .handle
+        let key = (self.id, file);
+        if let Some(f) = self.pool.get(key) {
+            return Ok(Some(f));
+        }
+        let _opening = self.files[file]
+            .opening
             .lock()
-            .expect("handle lock poisoned");
-        if let Some(h) = slot.as_ref() {
-            return Ok(Some(h.clone()));
+            .expect("opening lock poisoned");
+        if let Some(f) = self.pool.get(key) {
+            return Ok(Some(f));
         }
         let opened = if create {
             open_or_create(path)
@@ -344,7 +379,7 @@ impl FileStorage {
         match opened {
             Ok(f) => {
                 let f = Arc::new(f);
-                *slot = Some(f.clone());
+                self.pool.insert(key, f.clone());
                 Ok(Some(f))
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound && !create => Ok(None),
@@ -353,10 +388,54 @@ impl FileStorage {
     }
 
     fn close(&self, file: usize) {
-        *self.files[file]
-            .handle
-            .lock()
-            .expect("handle lock poisoned") = None;
+        self.pool.remove((self.id, file));
+    }
+
+    /// Flush the files among `files` written since their last flush, opening again any
+    /// the pool closed. Not the part store.
+    fn flush(&self, files: &[usize]) -> io::Result<()> {
+        // Files opened here stay open until their batch is flushed, so at most a batch's
+        // worth are open beyond the pool's capacity.
+        const BATCH: usize = 64;
+        let mut flushing = Vec::new();
+        let mut handles = Vec::with_capacity(BATCH);
+        let mut result = Ok(());
+        for &i in files {
+            let slot = &self.files[i];
+            if !slot.dirty.swap(false, Ordering::AcqRel) {
+                continue;
+            }
+            flushing.push(i);
+            let spot = slot.placement.read().expect("placement lock poisoned");
+            let Some(path) = self.path_at(i, &spot, spot.placement) else {
+                continue;
+            };
+            match self.handle(i, path, false) {
+                Ok(Some(f)) => handles.push(f),
+                Ok(None) => {}
+                Err(e) => {
+                    result = Err(e);
+                    break;
+                }
+            }
+            drop(spot);
+            if handles.len() == BATCH {
+                result = sync_together(&handles);
+                handles.clear();
+                if result.is_err() {
+                    break;
+                }
+            }
+        }
+        if result.is_ok() {
+            result = sync_together(&handles);
+        }
+        if result.is_err() {
+            for i in flushing {
+                self.files[i].dirty.store(true, Ordering::Release);
+            }
+        }
+        result
     }
 
     /// Close every open file, for example before moving the download.
@@ -452,7 +531,7 @@ impl Storage for FileStorage {
                 }
                 Some(path) => {
                     let f = self.handle(seg.file, path, true)?.expect("created");
-                    write_all_at(&f, src, seg.file_offset)?;
+                    self.write_at(seg.file, &f, src, seg.file_offset)?;
                 }
                 None => self.per_piece(
                     offset + seg.buf_offset as u64,
@@ -652,29 +731,21 @@ impl Storage for FileStorage {
     }
 
     fn sync(&self) -> io::Result<()> {
-        let handles = self
-            .files
-            .iter()
-            .filter_map(|f| f.handle.lock().expect("handle lock poisoned").clone())
-            .collect::<Vec<_>>();
-        sync_together(&handles)?;
+        let all: Vec<usize> = (0..self.files.len()).collect();
+        self.flush(&all)?;
         self.parts.sync()
     }
 
     fn sync_files(&self, files: &[usize]) -> io::Result<()> {
-        let mut parts = false;
-        let mut handles = Vec::with_capacity(files.len());
-        for &i in files {
-            let slot = &self.files[i];
-            parts |= slot
+        let parts = files.iter().any(|&i| {
+            self.files[i]
                 .placement
                 .read()
                 .expect("placement lock poisoned")
                 .placement
-                == Placement::Parts;
-            handles.extend(slot.handle.lock().expect("handle lock poisoned").clone());
-        }
-        sync_together(&handles)?;
+                == Placement::Parts
+        });
+        self.flush(files)?;
         if parts {
             self.parts.sync()?;
         }
@@ -798,6 +869,12 @@ impl Storage for FileStorage {
             first_error.get_or_insert(e);
         }
         first_error.map_or(Ok(()), Err)
+    }
+}
+
+impl Drop for FileStorage {
+    fn drop(&mut self) {
+        self.pool.remove_all(self.id);
     }
 }
 
@@ -1019,6 +1096,10 @@ mod tests {
     use super::*;
     use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 
+    fn pool() -> Arc<FilePool> {
+        Arc::new(FilePool::new(64))
+    }
+
     fn paths(save: &Path) -> StoragePaths {
         StoragePaths {
             save: save.to_path_buf(),
@@ -1039,7 +1120,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let layout = Layout::from_info(&t.info);
         let rel: Vec<Vec<String>> = t.info.files.iter().map(|f| f.path.clone()).collect();
-        let s = FileStorage::new(&paths(dir.path()), layout.clone(), &rel, None);
+        let s = FileStorage::new(&paths(dir.path()), layout.clone(), &rel, None, pool());
 
         // Write the whole piece space, pads included (their bytes are skipped).
         let mut space = vec![0u8; usize::try_from(layout.total_length()).unwrap()];
@@ -1080,6 +1161,50 @@ mod tests {
         assert_eq!(sizes[1], None, "the pad file is never created");
     }
 
+    /// More files than the pool keeps open, across two torrents: each I/O opens its file
+    /// again as needed, and a flush reaches files the pool has closed.
+    #[test]
+    fn files_past_the_pools_capacity_are_opened_again() {
+        let bytes = TorrentBuilder::new("t", Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&["a"], vec![1; 20_000]))
+            .file(FileSource::from_bytes(&["b"], vec![2; 20_000]))
+            .file(FileSource::from_bytes(&["c"], vec![3; 20_000]))
+            .build()
+            .unwrap();
+        let t = Torrent::from_bytes(&bytes).unwrap();
+        let layout = Layout::from_info(&t.info);
+        let rel: Vec<Vec<String>> = t.info.files.iter().map(|f| f.path.clone()).collect();
+        let pool = Arc::new(FilePool::new(2));
+        let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+        let stores: Vec<FileStorage> = dirs
+            .iter()
+            .map(|d| FileStorage::new(&paths(d.path()), layout.clone(), &rel, None, pool.clone()))
+            .collect();
+        let space: Vec<u8> = [1u8, 2, 3]
+            .iter()
+            .flat_map(|&b| std::iter::repeat_n(b, 20_000))
+            .collect();
+        for s in &stores {
+            s.write(0, &space).unwrap();
+            assert!(pool.open_count() <= 2);
+        }
+        for s in &stores {
+            assert!(
+                s.files.iter().all(|f| f.dirty.load(Ordering::Acquire)),
+                "every file waits for a flush, open or not"
+            );
+            s.sync().unwrap();
+            assert!(s.files.iter().all(|f| !f.dirty.load(Ordering::Acquire)));
+            let mut back = vec![0u8; space.len()];
+            s.read(0, &mut back).unwrap();
+            assert_eq!(back, space);
+            assert!(pool.open_count() <= 2);
+        }
+        drop(stores);
+        assert_eq!(pool.open_count(), 0, "a dropped storage closes its files");
+    }
+
     /// Found in the first real-world test: a save path written with `/` (as a web UI or
     /// config file sends it) failed every write on Windows.
     #[test]
@@ -1099,6 +1224,7 @@ mod tests {
             Layout::from_info(&t.info),
             &rel,
             None,
+            pool(),
         );
         s.write(0, &[7; 1000]).unwrap();
         s.sync().unwrap();
@@ -1179,7 +1305,7 @@ mod tests {
         std::fs::write(&original, vec![5u8; 40_000]).unwrap();
         std::fs::hard_link(&original, mine.join("x.bin")).unwrap();
         let rel: Vec<Vec<String>> = t.info.files.iter().map(|f| f.path.clone()).collect();
-        let s = FileStorage::new(&paths(mine), Layout::from_info(&t.info), &rel, None);
+        let s = FileStorage::new(&paths(mine), Layout::from_info(&t.info), &rel, None, pool());
         s.set_linked(&[0]);
 
         s.write(0, &[5; 16 * 1024]).unwrap();
@@ -1210,7 +1336,13 @@ mod tests {
         let t = Torrent::from_bytes(&bytes).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let rel: Vec<Vec<String>> = t.info.files.iter().map(|f| f.path.clone()).collect();
-        let s = FileStorage::new(&paths(dir.path()), Layout::from_info(&t.info), &rel, None);
+        let s = FileStorage::new(
+            &paths(dir.path()),
+            Layout::from_info(&t.info),
+            &rel,
+            None,
+            pool(),
+        );
         let path = dir.path().join("x.bin");
         std::fs::write(&path, vec![5u8; 40_000]).unwrap();
         let other = dir.path().join("keeper.bin");
@@ -1256,7 +1388,13 @@ mod tests {
             let mine = tempfile::tempdir().unwrap();
             // A sparse leftover with nothing verified in it.
             std::fs::write(mine.path().join("x.bin"), vec![0u8; 100]).unwrap();
-            let s = FileStorage::new(&paths(mine.path()), Layout::from_info(&t.info), &rel, None);
+            let s = FileStorage::new(
+                &paths(mine.path()),
+                Layout::from_info(&t.info),
+                &rel,
+                None,
+                pool(),
+            );
             let mode = AdoptMode {
                 hard_link,
                 allow_copy: true,
@@ -1282,6 +1420,7 @@ mod tests {
             Layout::from_info(&t.info),
             &rel,
             Some(&[Placement::Parts]),
+            pool(),
         );
         let mode = AdoptMode {
             hard_link: true,
@@ -1300,7 +1439,13 @@ mod tests {
         let t = Torrent::from_bytes(&bytes).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let rel: Vec<Vec<String>> = t.info.files.iter().map(|f| f.path.clone()).collect();
-        let s = FileStorage::new(&paths(dir.path()), Layout::from_info(&t.info), &rel, None);
+        let s = FileStorage::new(
+            &paths(dir.path()),
+            Layout::from_info(&t.info),
+            &rel,
+            None,
+            pool(),
+        );
         let mut buf = [0u8; 100];
         assert_eq!(
             s.read(0, &mut buf).unwrap_err().kind(),

@@ -325,6 +325,7 @@ dependencies = [
  "proptest",
  "rand 0.10.3",
  "reflink-copy",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha1 0.11.0",
