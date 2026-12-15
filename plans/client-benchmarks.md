@@ -737,8 +737,24 @@ this version", never "can't".
   refresh, which can come after the torrent shows as seeding; 12 runs alone passed);
   the test now waits for the record (db9eefb, on master as 5395ed7).
 - **apitorrent idles at 7.5% of a core and 3,829 wakeups/s with 10,000 torrents seeding
-  (night 4 S5-10k);** Transmission 0.84% and 61/s, qBittorrent 0.82% and 422/s. Likely
-  per-torrent timers; not yet investigated (speed-work list).
+  (night 4 S5-10k);** Transmission 0.84% and 61/s, qBittorrent 0.82% and 422/s. Fixed
+  2026-12-14 (branch commit below): with the `scale` example at 10,000 seeding torrents
+  (`ulimit -n 65536`), 150 s of steady idle now costs **0.95% of a core and 28 context
+  switches/s** (before: 2.43 s CPU per 20 s = 12% and ~3,400/s on the same rig). What did
+  it: each torrent actor ticks every 30 s when it has nothing to do (or at its next
+  announce), on a shared whole-second grid, instead of every second; the core's 1 s
+  refresh and the 30 s resume save only touch torrents whose engine stats changed (a
+  `watch` receiver per entry) or after a write to the torrent map; the seed-limit pass
+  reads just the state and uses an Fx-hashed map (SipHash was 70% of what was left);
+  `notice_finished`, the queue pass and the "anything checking?" scans skip work when
+  nothing changed. What's left: the 1 s passes over 10k entries (~6 ms/s) and a burst
+  when idle ticks line up (up to ~2k switches, 170 ms). Profiling scripts:
+  `idle-profile.sh`, `idle-switches.sh` (session scratchpad; perf stat/record via
+  `sudo -n perf`). One shutdown of 10k took exactly 30.0 s, the next seven 5.9–8.6 s;
+  not reproduced, possibly the port-mapping removal; watch for it in the rerun.
+- **With a soft limit of 1,024 open files, complete torrents past ~1,009 show as
+  Downloading with no error** (scale example, 10k). Logged in `ISSUES.md` (c7f37e7);
+  recommended next fix.
 
 ## Build host setup (approved by the user 2026-12-07)
 
@@ -863,6 +879,9 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
 6. The nights ran different apitorrent builds (the clone's commit per summary: night 1
    23d40f1, night 2 09da82f, night 3 7b5fe1e). Recommendation: once the speed fixes settle, rerun every apitorrent
    cell at one commit in its own pinned slot, and the report's tables use that build.
+   **Answered 2026-12-14 ("your rec is fine"):** first fix apitorrent's idle cost at 10k
+   (7.5% of a core, 3,829 wakeups/s; Findings), then the final apitorrent rerun starting
+   4 AM PST the night after that lands.
 7. SQLite durability (Findings, adding 1,000 torrents): `synchronous=FULL` with WAL makes
    each API change wait for a flush (~20 ms here). Recommendation: `synchronous=NORMAL`
    for the core database, SQLite's suggested setting with WAL: the database stays
