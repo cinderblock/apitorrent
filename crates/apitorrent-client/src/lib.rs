@@ -8,5 +8,8 @@
 pub mod remote;
 pub mod trust;
 
-pub use remote::{ClientError, MAX_RESPONSE, Probe, RawResponse, Remote, SyncSocket, Token, probe};
+pub use remote::{
+    ClientError, MAX_RESPONSE, Probe, RawResponse, Remote, SyncSocket, Token, is_api_path, probe,
+    sync_path,
+};
 pub use trust::{PinMismatch, SpkiHash, Trust, TrustError};

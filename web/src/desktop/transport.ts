@@ -2,6 +2,7 @@
 // the daemon over verified TLS (adding the API token) or to the core in-process.
 
 import type { SocketLike, Transport } from "../api/transport";
+import { slugOf } from "../spaces/prefix";
 import { Channel, desktop, type SyncEvent } from "./bridge";
 
 /** The path and query of a same-origin URL such as `/api/v1/torrents?x=1`. */
@@ -25,17 +26,17 @@ async function desktopFetch(url: string, init: RequestInit): Promise<Response> {
   return new Response(NULL_BODY.has(r.status) ? null : r.body, { status: r.status, headers: responseHeaders });
 }
 
-/** The sync socket, as events on a Tauri channel. */
+/** The sync socket of the space in `url` (`…/s/<slug>/api/v1/sync`), as events on a Tauri channel. */
 export class DesktopSocket implements SocketLike {
   onmessage: ((event: MessageEvent) => void) | null = null;
   onclose: ((event: CloseEvent) => void) | null = null;
   private id: number | null = null;
   private closed = false;
 
-  constructor() {
+  constructor(url: string) {
     const channel = new Channel<SyncEvent>();
     channel.onmessage = (e) => this.handle(e);
-    desktop.syncOpen(channel).then(
+    desktop.syncOpen(channel, slugOf(new URL(url, "http://app.invalid").pathname)).then(
       (id) => {
         this.id = id;
         // Closed before the app answered: close the app's side too.
@@ -69,5 +70,5 @@ export class DesktopSocket implements SocketLike {
 
 export const desktopTransport: Transport = {
   fetch: desktopFetch,
-  openSocket: () => new DesktopSocket(),
+  openSocket: (url) => new DesktopSocket(url),
 };

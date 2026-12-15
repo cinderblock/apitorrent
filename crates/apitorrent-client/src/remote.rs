@@ -103,6 +103,34 @@ fn is_loopback_host(url: &Url) -> bool {
     }
 }
 
+/// Whether `path` is an API path: `/api/…`, or `/api/…` in a space (`/s/<slug>/api/…`),
+/// with no `.` or `..` segments and no backslashes.
+pub fn is_api_path(path: &str) -> bool {
+    let Some(rel) = path.strip_prefix('/') else {
+        return false;
+    };
+    let (route, _) = rel.split_once(['?', '#']).unwrap_or((rel, ""));
+    let in_space = match route.strip_prefix("s/") {
+        Some(rest) => match rest.split_once('/') {
+            Some((slug, tail)) if apitorrent_types::spaces::valid_slug(slug) => tail,
+            _ => return false,
+        },
+        None => route,
+    };
+    in_space.starts_with("api/")
+        && !route.split('/').any(|s| s == ".." || s == ".")
+        && !rel.contains('\\')
+}
+
+/// The sync socket's path in `space` (`None`: the user's default space).
+pub fn sync_path(space: Option<&str>) -> Result<String, ClientError> {
+    match space {
+        None => Ok("/api/v1/sync".to_owned()),
+        Some(s) if apitorrent_types::spaces::valid_slug(s) => Ok(format!("/s/{s}/api/v1/sync")),
+        Some(s) => Err(ClientError::Url(format!("not a space: {s}"))),
+    }
+}
+
 /// Check and normalise a daemon's base URL: `https://`, or `http://` to a loopback address
 /// only (an SSH tunnel, say), since a token sent in plain HTTP across a network can be
 /// read by anyone on the path. The path, if any, is a prefix the API lives under.
@@ -218,17 +246,14 @@ impl Remote {
         &self.base
     }
 
-    /// The full URL for an API path such as `/api/v1/torrents?x=1`. Only `/api/` paths are
-    /// allowed, so the token is never sent anywhere else on the server.
+    /// The full URL for an API path such as `/api/v1/torrents?x=1`, or the same in a space
+    /// (`/s/tv/api/v1/torrents?x=1`). Only API paths are allowed (see [`is_api_path`]), so
+    /// the token is never sent anywhere else on the server.
     pub fn api_url(&self, path: &str) -> Result<Url, ClientError> {
-        let rel = path
-            .strip_prefix('/')
-            .filter(|p| p.starts_with("api/"))
-            .ok_or_else(|| ClientError::Url(format!("not an API path: {path}")))?;
-        let (route, _) = rel.split_once(['?', '#']).unwrap_or((rel, ""));
-        if route.split('/').any(|s| s == ".." || s == ".") || rel.contains('\\') {
+        if !is_api_path(path) {
             return Err(ClientError::Url(format!("not an API path: {path}")));
         }
+        let rel = &path[1..];
         let url = self
             .base
             .join(rel)
@@ -292,13 +317,18 @@ impl Remote {
 
     /// Open the sync WebSocket (`/api/v1/sync`).
     pub async fn sync(&self) -> Result<SyncSocket, ClientError> {
-        self.sync_with(false).await
+        self.sync_with(None, false).await
     }
 
-    /// Open the sync WebSocket; with `chunks`, a large snapshot comes in parts
-    /// (`SyncMessage::SnapshotPart`). An older daemon ignores the ask and sends it whole.
-    pub async fn sync_with(&self, chunks: bool) -> Result<SyncSocket, ClientError> {
-        let mut url = self.api_url("/api/v1/sync")?;
+    /// Open the sync WebSocket of `space` (`None`: the user's default space); with
+    /// `chunks`, a large snapshot comes in parts (`SyncMessage::SnapshotPart`). An older
+    /// daemon ignores the ask and sends it whole.
+    pub async fn sync_with(
+        &self,
+        space: Option<&str>,
+        chunks: bool,
+    ) -> Result<SyncSocket, ClientError> {
+        let mut url = self.api_url(&sync_path(space)?)?;
         if chunks {
             url.query_pairs_mut().append_pair("chunks", "1");
         }
@@ -450,6 +480,12 @@ mod tests {
                 .as_str(),
             "https://seedbox.example/apt/api/v1/torrents?deleteFiles=true"
         );
+        assert_eq!(
+            r.api_url("/s/tv-2/api/v1/import/deluge/jobs")
+                .unwrap()
+                .as_str(),
+            "https://seedbox.example/apt/s/tv-2/api/v1/import/deluge/jobs"
+        );
         for bad in [
             "api/v1/x",
             "/other",
@@ -457,6 +493,13 @@ mod tests {
             "/api/v1/./x",
             "//evil.example/api/v1",
             "/api\\v1",
+            "/s/tv/other",
+            "/s/tv",
+            "/s/TV/api/v1/x",
+            "/s/-tv/api/v1/x",
+            "/s//api/v1/x",
+            "/s/tv/api/../../secret",
+            "/s/../api/v1/x",
         ] {
             assert!(r.api_url(bad).is_err(), "{bad}");
         }
