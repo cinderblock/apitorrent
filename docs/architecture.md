@@ -812,7 +812,12 @@ between running torrents" below):
 2. **v1 torrents**: look for candidates by `(length, normalised name)`, then by length alone.
    Verify every piece that lies **wholly inside** the candidate file against the new
    torrent's piece hashes. If all of those pieces pass, the file matches. Pieces at a file
-   boundary that straddle a file we don't have are the only ones downloaded.
+   boundary that straddle a file we don't have are the only ones downloaded. Before any
+   of that, a candidate with the same piece length and alignment is compared by its own
+   v1 piece hashes, from memory: if none of the pieces that would be read has the new
+   torrent's hash, reading would find nothing, so it is skipped (`library::Prefilter`).
+   Without this, a library of same-length files made the n-th add ask n torrents for
+   their state.
 3. A boundary piece that overlaps a shared file is assembled in a **staging area**. Once it
    verifies, only the bytes that belong to files this torrent owns are written out. The
    shared file is never written to.

@@ -1003,29 +1003,21 @@ impl Core {
         if !lib.enabled {
             return Vec::new();
         }
-        // Matching only ever pairs files of the same length, so only torrents with a file of
-        // a wanted length can be sources. Asking all of them made adding the n-th torrent
-        // cost n actor round trips.
-        let lengths: std::collections::HashSet<u64> = torrent
-            .info
-            .files
-            .iter()
-            .enumerate()
-            .filter(|(i, f)| !f.is_pad() && f.length > 0 && priorities.get(*i) != Some(&0))
-            .map(|(_, f)| f.length)
-            .collect();
-        if lengths.is_empty() {
-            return Vec::new();
-        }
-        let sources = self
-            .library_sources(Some(&key.id), |t| {
-                t.info.files.iter().any(|f| lengths.contains(&f.length))
-            })
-            .await;
+        // Only torrents that could supply a wanted file, by their metadata, are asked for
+        // their state: asking every one made adding the n-th torrent cost n round trips.
+        let (sources, lengths) = {
+            let filter = library::Prefilter::new(torrent, priorities);
+            if filter.is_empty() {
+                return Vec::new();
+            }
+            let lengths = filter.lengths();
+            let sources = self
+                .library_sources(Some(&key.id), |t| filter.could_supply(t))
+                .await;
+            (sources, lengths)
+        };
         // Files in library folders are candidates too (see `folders`).
-        let folder_files = self
-            .folder_candidates(lengths.iter().copied().collect())
-            .await;
+        let folder_files = self.folder_candidates(lengths).await;
         if sources.is_empty() && folder_files.is_empty() {
             return Vec::new();
         }
@@ -1109,34 +1101,32 @@ impl Core {
         except: Option<&str>,
         keep: impl Fn(&Torrent) -> bool,
     ) -> Vec<library::Source> {
-        let primaries: std::collections::HashSet<Key> = self
-            .inner
-            .swarms
-            .lock()
-            .expect("swarms lock poisoned")
-            .iter()
-            .map(|(id, s)| Key::new(s.primary, id.clone()))
-            .collect();
-        let entries: Vec<LibrarySnapshot> = self
+        let mut entries: Vec<(SpaceId, LibrarySnapshot)> = self
             .inner
             .torrents
             .read()
             .expect("torrents lock poisoned")
             .iter()
-            .filter(|(k, e)| {
-                Some(k.id.as_str()) != except && primaries.contains(k) && keep(&e.torrent)
-            })
+            .filter(|(k, e)| Some(k.id.as_str()) != except && keep(&e.torrent))
             .map(|(k, e)| {
                 (
-                    k.id.clone(),
-                    e.torrent.clone(),
-                    Self::entry_paths(e),
-                    e.handle.clone(),
+                    k.space,
+                    (
+                        k.id.clone(),
+                        e.torrent.clone(),
+                        Self::entry_paths(e),
+                        e.handle.clone(),
+                    ),
                 )
             })
             .collect();
+        // Only primaries: the engine's own files.
+        {
+            let swarms = self.inner.swarms.lock().expect("swarms lock poisoned");
+            entries.retain(|(space, (id, ..))| swarms.get(id).is_some_and(|s| s.primary == *space));
+        }
         let mut sources = Vec::with_capacity(entries.len());
-        for (sid, t, file_paths, handle) in entries {
+        for (_, (sid, t, file_paths, handle)) in entries {
             let Some(have) = handle.have().await else {
                 continue;
             };
