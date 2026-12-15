@@ -119,14 +119,21 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    ~6:43 AM PST at 52d87c4:** `~/apitorrent-bench-night.sh night4 2026-12-14-sentinel-night4b
    night2 '^S4/ootb/.*/transmission$' 2026-12-14-sentinel-s4-transmission-ootb-b` (log
    `~/apitorrent-bench-night4b.log`). The abandoned dirs `2026-12-14-sentinel-night4` and
-   `2026-12-14-sentinel-s4-transmission-ootb` are not results. **At 12:15 PM PST: 44 of 74
-   runs, all ok, 0 taints**, pinning active. All six 10k loaded templates built
-   (qBittorrent 10,003 s to all seeding, Deluge 15.5, rqbit 22.5, apitorrent 195.3 (adds),
-   rTorrent 46.2, Transmission 6.3). The new quiet wait gave up after 120 s for rqbit
-   (0.19 cores) and rTorrent (0.87 cores), then stopped them gracefully, as designed. S5-10k
-   Deluge passes (8.5–8.9 s, 19 "asking again" re-asks so far); apitorrent 1.22–1.26 s.
-   Expect the main suite done ~2 PM and the Transmission rerun ~3:30 PM PST; end check
-   3:45 PM PST. Built with 8acbd6c (SQLite NORMAL), cfcabe6
+   `2026-12-14-sentinel-s4-transmission-ootb` are not results. **Done: main suite 74 of 74
+   runs ok, 0 cells failed, 0 taints (finished 1:40 PM PST); the Transmission ootb S4
+   rerun 6 of 6 ok (finished 2:02 PM PST); pinning reverted 2:02 PM PST** (both slices
+   `AllowedCPUs=` empty, checked 4:15 PM PST). Results:
+   `bench/results/2026-12-14-sentinel-night4b/summary.md` and
+   `bench/results/2026-12-14-sentinel-s4-transmission-ootb-b/summary.md` (on sentinel).
+   All six 10k loaded templates built (to all seeding: qBittorrent 10,004 s, Deluge 15.5,
+   rqbit 22.5, apitorrent 195 (all in the adds, Findings), rTorrent 46.2, Transmission 6.3).
+   The new quiet wait gave up after 120 s for rqbit (0.19 cores) and rTorrent (0.87 cores),
+   then stopped them gracefully, as designed. S5-10k all ready, median: apitorrent 1.30 s,
+   Transmission 2.09, qBittorrent 3.27, Deluge 8.91 (35 "asking again" re-asks over the
+   night, none failed), rTorrent 14.3, rqbit 25.0. Idle at 10k: apitorrent 7.5% CPU and
+   3,829 wakeups/s (Transmission 0.84% and 61/s; Findings). Transmission ootb S4: 170 s
+   (165–171), 403 Mbit/s, seeder status max 21.3 s, 2 status timeouts in 6 rounds.
+   Built with 8acbd6c (SQLite NORMAL), cfcabe6
    (S4 design), 4e3d1aa (read pool) and e373dc3 (send budget). The 2026-12-13 command was:
    `~/apitorrent-bench-night.sh night4 2026-12-13-sentinel-night4 night2 '^S4/'
    2026-12-13-sentinel-s4 night3 '^S5-0/.*/rtorrent$' 2026-12-13-sentinel-s5-0-rtorrent`
@@ -679,7 +686,9 @@ this version", never "can't".
     `s4-ootb-poll/`): 12/12 ok; Transmission 120.2–161.9 s (four rounds at 120–122) with one or two 30 s
     status timeouts per round; apitorrent 75.5–81.6 s, in line with its pinned 77.6, so the
     change doesn't move other clients. The cell reruns in full on 2026-12-14 in its own
-    dir, `2026-12-14-sentinel-s4-transmission-ootb-b`.
+    dir, `2026-12-14-sentinel-s4-transmission-ootb-b`. **Rerun (pinned, 2026-12-14
+    1:42–2:02 PM PST): 6 of 6 ok**, 170 s median (165–171), slowest status answer 21.3 s,
+    2 status timeouts over the 6 rounds. That cell is the one the report uses.
 - **Night 4 (2026-12-14) stuck building apitorrent's 10k loaded template (harness bug,
   fixed in de679b3).** The adds finished 6:03 AM PST; the API listed all 10,000 torrents
   seeding with progress 1 (checked by signing in as the bench user), but the harness sat
@@ -701,6 +710,20 @@ this version", never "can't".
   2026-12-13's refusal. Images now build with `--provenance=false --sbom=false`; two
   back-to-back `bench.sh build`s on sentinel gave identical IDs for all 11 images
   (apitorrent `sha256:d37474a8…`).
+- **apitorrent takes 195 s to add 10,000 torrents whose data is in place (night 4,
+  2026-12-14); Transmission 6.3, Deluge 15.5, rqbit 22.5.** All of it is in the add calls
+  (addApiS 195, 252 CPU-s), about 20 ms per add and growing with the count, against
+  1.5–2.5 ms for the others. Cause (read from the code, not yet profiled): each add looks
+  for library-reuse sources among existing torrents with the same file length
+  (`link_from_library`, `library_sources` in `crates/apitorrent-core/src/lib.rs`) and asks
+  each candidate's actor for its have-bitfield, one round trip each. The loaded-10k
+  fixture is 10,000 single 64 KiB files, so every torrent is a candidate and the n-th add
+  makes n−1 round trips (O(n²) overall). Proposed fix: rule out candidates from data held
+  in memory (piece hashes) before any round trip. Waiting on the user's yes (asked
+  2026-12-14).
+- **apitorrent idles at 7.5% of a core and 3,829 wakeups/s with 10,000 torrents seeding
+  (night 4 S5-10k);** Transmission 0.84% and 61/s, qBittorrent 0.82% and 422/s. Likely
+  per-torrent timers; not yet investigated (speed-work list).
 
 ## Sentinel setup (approved by the user 2026-12-07: "yes. no need to give eric a heads up")
 
