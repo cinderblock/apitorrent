@@ -149,6 +149,20 @@ fn page_window_label(path: &str) -> Option<String> {
     })
 }
 
+/// Update the calling window's OS title bar text.
+// Tauri hands commands their arguments by value.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn window_title<R: Runtime>(window: WebviewWindow<R>, title: &str) -> Result<(), String> {
+    let trimmed = title.trim();
+    let next = if trimmed.is_empty() {
+        "apitorrent"
+    } else {
+        trimmed
+    };
+    window.set_title(next).map_err(|e| e.to_string())
+}
+
 /// Open an app page (a torrent's details) in a window of its own, or bring its window
 /// forward. These windows don't depend on the main one: closing the main window (which only
 /// hides it) leaves them open. Async, as Windows deadlocks building a window in a sync command.
@@ -268,6 +282,7 @@ pub fn run() {
             commands::browser_sign_in,
             theme::theme_set,
             window_open,
+            window_title,
             app_update::app_update_check,
             app_update::app_update_install,
         ])

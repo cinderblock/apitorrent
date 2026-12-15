@@ -373,12 +373,7 @@ async fn op_at_next(state: Rc<RefCell<OpState>>) -> Result<Option<Next>, JsError
         id
     };
     let (msg, body) = match msg {
-        HostMsg::Event(event) => (
-            ToJs::Event {
-                event: Box::new(event),
-            },
-            None,
-        ),
+        HostMsg::Event(event) => (ToJs::Event { event }, None),
         HostMsg::Schedule(name) => (ToJs::Schedule { name }, None),
         HostMsg::Http(req, reply) => {
             let id = add(Reply::Http(reply));
@@ -639,7 +634,7 @@ fn op_at_events(state: &mut OpState) -> Result<(), JsErrorBox> {
         loop {
             match rx.recv().await {
                 Ok(e) => {
-                    if tx.send(HostMsg::Event(e)).is_err() {
+                    if tx.send(HostMsg::Event(Box::new(e))).is_err() {
                         return;
                     }
                 }

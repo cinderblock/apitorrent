@@ -1,0 +1,92 @@
+import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import type { StateFilter } from "../state/torrents";
+import { Sidebar } from "./Sidebar";
+
+const ZERO_COUNTS: Record<StateFilter, number> = {
+  all: 3,
+  active: 0,
+  downloading: 0,
+  seeding: 3,
+  paused: 0,
+  queued: 0,
+  checking: 0,
+  moving: 0,
+  metadata: 0,
+  error: 0,
+};
+
+const noop = () => {};
+
+describe("Sidebar", () => {
+  test("keeps all status categories visible even when counts drop to zero", () => {
+    const html = renderToStaticMarkup(
+      <Sidebar
+        open={false}
+        onClose={noop}
+        filter="all"
+        label={null}
+        tracker={null}
+        group={null}
+        counts={ZERO_COUNTS}
+        labels={[]}
+        trackers={[]}
+        groups={[]}
+        onFilter={noop}
+        onLabel={noop}
+        onTracker={noop}
+        onGroup={noop}
+        spaceAdmin={true}
+        sessionDown={[0, 1024]}
+        sessionUp={[512, 2048]}
+        connectionsHistory={[4, 6]}
+        totalDown={1024}
+        totalUp={2048}
+        connections={6}
+      />,
+    );
+    for (const name of ["All", "Active", "Downloading", "Seeding", "Paused", "Queued", "Checking", "Moving", "Fetching metadata", "Errors"]) {
+      expect(html).toContain(name);
+    }
+    expect(html).toContain("filter-empty");
+    expect(html).toContain("Rules");
+    expect(html).toContain("Plugins");
+    expect(html).toContain("Settings");
+    expect(html).toContain("Connections");
+  });
+
+  test("renders trackers and groups sections and hides Plugins nav for non-admins", () => {
+    const html = renderToStaticMarkup(
+      <Sidebar
+        open={false}
+        onClose={noop}
+        filter="all"
+        label={null}
+        tracker="tracker.example.org"
+        group={null}
+        counts={ZERO_COUNTS}
+        labels={[["linux", 2]]}
+        trackers={[["tracker.example.org", 3]]}
+        groups={[["isos", 1]]}
+        onFilter={noop}
+        onLabel={noop}
+        onTracker={noop}
+        onGroup={noop}
+        spaceAdmin={false}
+        sessionDown={[]}
+        sessionUp={[]}
+        connectionsHistory={[]}
+        totalDown={0}
+        totalUp={0}
+        connections={null}
+      />,
+    );
+    expect(html).toContain("Labels");
+    expect(html).toContain("Groups");
+    expect(html).toContain("Trackers");
+    expect(html).toContain("tracker.example.org");
+    expect(html).toContain("isos");
+    expect(html).not.toContain(">Plugins<");
+  });
+});

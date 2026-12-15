@@ -11,10 +11,10 @@ import { describe } from "./util";
 
 const EXPLAIN: Record<Exclude<AuthView, "app" | "loading">, string> = {
   unreachable: "apitorrent couldn't reach the server.",
-  login:
-    "The server didn't accept this connection's API token, or none is saved. Create a token on the server's Account page in a browser, then paste it into this connection's settings.",
-  secondFactor: "The server is waiting for a password; the desktop app signs in with an API token instead. Check this connection's token.",
-  setup: "The server has no accounts yet. Open the setup link it printed in a browser to create the first one, then create an API token for this app.",
+  login: "The server didn't accept this connection's sign-in, or none is saved. Open Connections to edit this server and sign in.",
+  secondFactor:
+    "The server is asking for a password, which the desktop app doesn't use. Open Connections, edit this server, and sign in as a device.",
+  setup: "The server has no accounts yet. Open Connections to register with its startup token, or open the setup link it printed in a browser first.",
 };
 
 export function DesktopProblem({ view, retry }: { view: AuthView; retry: () => void }) {

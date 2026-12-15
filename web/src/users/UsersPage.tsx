@@ -11,8 +11,10 @@ import type { Role } from "../api/generated/Role";
 import type { SpaceView } from "../api/generated/SpaceView";
 import { Cancelled, describeError, withReauth } from "../auth/flow";
 import { ReauthDialog } from "../auth/ReauthDialog";
+import { isDesktop } from "../desktop/bridge";
 import { formatDateTime, formatUtc } from "../format";
 import { navigate } from "../router";
+import { useWindowTitle } from "../windowTitle";
 import { spacesApi } from "../spaces/api";
 import { useSpaceContext } from "../spaces/context";
 import { invitationsApi, usersApi } from "./api";
@@ -21,6 +23,7 @@ import { InvitationList, InviteForm, NewLink, type Change } from "./Invitations"
 import "./users.css";
 
 export function UsersPage({ status, onStatus }: { status: AuthStatus; onStatus: (s: AuthStatus) => void }) {
+  useWindowTitle("Users");
   const ctx = useSpaceContext();
   const [users, setUsers] = useState<ManagedUser[] | null>(null);
   const [invitations, setInvitations] = useState<InvitationInfo[]>([]);
@@ -74,7 +77,7 @@ export function UsersPage({ status, onStatus }: { status: AuthStatus; onStatus: 
   return (
     <div className="account users-page">
       <header className="toolbar account-toolbar">
-        <h1 className="brand">apitorrent</h1>
+        {!isDesktop() && <h1 className="brand">apitorrent</h1>}
         <button type="button" className="link" onClick={() => navigate("/")}>
           ← Torrents
         </button>

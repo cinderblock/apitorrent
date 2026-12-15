@@ -5,7 +5,12 @@ export interface ColumnPrefs {
   order: string[];
   /** Ids turned off. */
   hidden: string[];
+  /** User-resized column widths in pixels, keyed by column id. */
+  widths?: Record<string, number>;
 }
+
+export const MIN_COLUMN_WIDTH = 44;
+export const MAX_COLUMN_WIDTH = 960;
 
 export interface ColumnInfo {
   id: string;
@@ -36,7 +41,17 @@ export function normalize(all: readonly ColumnInfo[], prefs: ColumnPrefs | null)
     order.splice(after + 1, 0, c.id);
     if (!c.defaultVisible && !c.required) hidden.add(c.id);
   });
-  return { order, hidden: order.filter((id) => hidden.has(id)) };
+  const widths: Record<string, number> = {};
+  if (prefs.widths) {
+    for (const [id, w] of Object.entries(prefs.widths)) {
+      if (byId.has(id) && typeof w === "number" && Number.isFinite(w) && w >= MIN_COLUMN_WIDTH) {
+        widths[id] = Math.round(Math.min(MAX_COLUMN_WIDTH, w));
+      }
+    }
+  }
+  const out: ColumnPrefs = { order, hidden: order.filter((id) => hidden.has(id)) };
+  if (Object.keys(widths).length > 0) out.widths = widths;
+  return out;
 }
 
 /** The ids to show, in order. */
@@ -50,7 +65,7 @@ export function toggleColumn(all: readonly ColumnInfo[], prefs: ColumnPrefs | nu
   const p = normalize(all, prefs);
   if (all.find((c) => c.id === id)?.required) return p;
   const hidden = p.hidden.includes(id) ? p.hidden.filter((x) => x !== id) : [...p.hidden, id];
-  return { order: p.order, hidden: p.order.filter((x) => hidden.includes(x)) };
+  return { ...p, hidden: p.order.filter((x) => hidden.includes(x)) };
 }
 
 /** Move a column past its visible neighbour: left (-1) or right (+1). */
@@ -64,7 +79,7 @@ export function moveColumn(all: readonly ColumnInfo[], prefs: ColumnPrefs | null
   const a = order.indexOf(id);
   const b = order.indexOf(neighbour);
   [order[a], order[b]] = [order[b]!, order[a]!];
-  return { order, hidden: p.hidden };
+  return { ...p, order };
 }
 
 /**
@@ -77,7 +92,22 @@ export function placeColumn(all: readonly ColumnInfo[], prefs: ColumnPrefs | nul
   const order = p.order.filter((x) => x !== id);
   const at = before === null ? order.length : order.indexOf(before);
   order.splice(at, 0, id);
-  return { order, hidden: order.filter((x) => p.hidden.includes(x)) };
+  return { ...p, order, hidden: order.filter((x) => p.hidden.includes(x)) };
+}
+
+/** Save a resized width (in px) for one column, or clear it when `width` is null. */
+export function resizeColumn(all: readonly ColumnInfo[], prefs: ColumnPrefs | null, id: string, width: number | null): ColumnPrefs {
+  const p = normalize(all, prefs);
+  if (!p.order.includes(id)) return p;
+  const widths = { ...p.widths };
+  if (width === null || !Number.isFinite(width)) {
+    delete widths[id];
+  } else {
+    widths[id] = Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, width)));
+  }
+  const out: ColumnPrefs = { order: p.order, hidden: p.hidden };
+  if (Object.keys(widths).length > 0) out.widths = widths;
+  return out;
 }
 
 const KEY = "apitorrent.columns.v2";
@@ -92,7 +122,17 @@ export function parsePrefs(raw: string | null): ColumnPrefs | null {
   try {
     const v = JSON.parse(raw) as Partial<ColumnPrefs> | null;
     const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((s) => typeof s === "string");
-    if (v && strings(v.order) && strings(v.hidden)) return { order: v.order, hidden: v.hidden };
+    if (v && strings(v.order) && strings(v.hidden)) {
+      const out: ColumnPrefs = { order: v.order, hidden: v.hidden };
+      if (v.widths && typeof v.widths === "object" && !Array.isArray(v.widths)) {
+        const widths: Record<string, number> = {};
+        for (const [k, val] of Object.entries(v.widths)) {
+          if (typeof val === "number" && Number.isFinite(val)) widths[k] = val;
+        }
+        if (Object.keys(widths).length > 0) out.widths = widths;
+      }
+      return out;
+    }
   } catch {
     // Unreadable: the defaults.
   }

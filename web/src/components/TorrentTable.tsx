@@ -1,11 +1,14 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio, stateClass, stateLabel } from "../format";
-import { loadColumnPrefs, placeColumn, saveColumnPrefs, visibleColumns, type ColumnInfo, type ColumnPrefs } from "../state/columns";
-import { etaSeconds, type Sort, type SortKey } from "../state/torrents";
+import { loadColumnPrefs, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, placeColumn, resizeColumn, saveColumnPrefs, visibleColumns, type ColumnInfo, type ColumnPrefs } from "../state/columns";
+import type { RateSeries } from "../state/history";
+import { etaSeconds, primaryTracker, remainingBytes, type Sort, type SortKey } from "../state/torrents";
 import { ColumnChooser } from "./ColumnChooser";
+import { formatSeedingTime } from "./SeedLimitsFields";
+import { BandwidthSparkline } from "./Sparkline";
 
 const ROW_HEIGHT = 30;
 
@@ -15,38 +18,56 @@ const COLUMN_DRAG = "application/x-apitorrent-column";
 export interface Column extends ColumnInfo {
   id: SortKey;
   label: string;
-  width: string;
+  /** Default pixel width (also the column's minimum width before scrolling horizontally). */
+  width: number;
+  /** Optional flex share when the table has spare horizontal space. */
+  flex?: number;
   align?: "end";
-  render: (t: TorrentSummary) => React.ReactNode;
+  render: (t: TorrentSummary, series?: RateSeries) => React.ReactNode;
 }
-
 
 function eta(t: TorrentSummary): string {
   const s = etaSeconds(t);
   return Number.isFinite(s) ? formatEta(s) : "";
 }
 
+function formatSwarm(connected: number, swarm: number | null | undefined): string {
+  if (swarm != null) return `${connected} (${swarm})`;
+  return connected > 0 ? `${connected}` : "";
+}
+
 export const COLUMNS: Column[] = [
-  // Queue order: lower numbers get the free slots first. It only matters for finished
-  // torrents when a seeding or total limit is set, so it's off until someone wants it.
-  { id: "queuePosition", label: "#", width: "2.5rem", align: "end", defaultVisible: false, render: (t) => `${t.queuePosition + 1}` },
+  // Queue order: lower numbers get the free slots first.
+  { id: "queuePosition", label: "#", width: 44, align: "end", defaultVisible: false, render: (t) => `${t.queuePosition + 1}` },
   {
     id: "name",
     label: "Name",
-    width: "minmax(8rem, 1fr)",
+    width: 220,
+    flex: 1,
     defaultVisible: true,
     required: true,
     render: (t) => (
-      <span className="cell-name">
+      <span className="cell-name" title={t.name}>
         {t.leftoverFrom && <span className="chip chip-leftover">Deluge leftover</span>} {t.name}
       </span>
     ),
   },
-  { id: "size", label: "Size", width: "5.5rem", align: "end", defaultVisible: true, render: (t) => formatBytes(t.size) },
+  { id: "size", label: "Size", width: 82, align: "end", defaultVisible: true, render: (t) => formatBytes(t.size) },
+  {
+    id: "remaining",
+    label: "Remaining",
+    width: 86,
+    align: "end",
+    defaultVisible: false,
+    render: (t) => {
+      const left = remainingBytes(t);
+      return left > 0 ? formatBytes(left) : "";
+    },
+  },
   {
     id: "progress",
     label: "Progress",
-    width: "7rem",
+    width: 100,
     defaultVisible: true,
     render: (t) => (
       <div className={`progress progress-${t.state}`} role="progressbar" aria-valuenow={Math.round(t.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
@@ -58,37 +79,177 @@ export const COLUMNS: Column[] = [
   {
     id: "state",
     label: "Status",
-    width: "6rem",
+    width: 90,
     defaultVisible: true,
-    render: (t) => <span className={stateClass(t)}>{stateLabel(t)}</span>,
+    render: (t) => (
+      <span className={stateClass(t)} title={t.error ?? undefined}>
+        {stateLabel(t)}
+      </span>
+    ),
   },
-  { id: "downloadRate", label: "Down", width: "5.25rem", align: "end", defaultVisible: true, render: (t) => formatRate(t.downloadRate) },
-  { id: "uploadRate", label: "Up", width: "5.25rem", align: "end", defaultVisible: true, render: (t) => formatRate(t.uploadRate) },
+  { id: "downloadRate", label: "Down", width: 82, align: "end", defaultVisible: true, render: (t) => formatRate(t.downloadRate) },
+  { id: "uploadRate", label: "Up", width: 82, align: "end", defaultVisible: true, render: (t) => formatRate(t.uploadRate) },
+  {
+    id: "activity",
+    label: "Activity",
+    width: 84,
+    defaultVisible: false,
+    render: (t, series) => (
+      <span
+        className="cell-spark"
+        title={`↓ ${formatRate(t.downloadRate) || "0 B/s"}  ↑ ${formatRate(t.uploadRate) || "0 B/s"}`}
+      >
+        <BandwidthSparkline down={series?.down ?? []} up={series?.up ?? []} width={72} height={18} />
+      </span>
+    ),
+  },
   {
     id: "peers",
     label: "Peers (seeds)",
-    width: "6.25rem",
+    width: 96,
     align: "end",
     defaultVisible: true,
     // Connected peers, with how many of them are seeds.
     render: (t) => (t.peers > 0 ? `${t.peers} (${t.seeds})` : ""),
   },
-  { id: "ratio", label: "Ratio", width: "3.5rem", align: "end", defaultVisible: true, render: (t) => formatRatio(t.uploaded, t.downloaded) },
-  { id: "eta", label: "ETA", width: "3.5rem", align: "end", defaultVisible: true, render: eta },
-  { id: "downloaded", label: "Downloaded", width: "6rem", align: "end", defaultVisible: false, render: (t) => formatBytes(t.downloaded) },
-  { id: "uploaded", label: "Uploaded", width: "6rem", align: "end", defaultVisible: false, render: (t) => formatBytes(t.uploaded) },
-  { id: "label", label: "Label", width: "7rem", defaultVisible: false, render: (t) => t.label ?? "" },
+  {
+    id: "seeds",
+    label: "Seeds",
+    width: 80,
+    align: "end",
+    defaultVisible: false,
+    render: (t) => formatSwarm(t.seeds, t.trackerSeeds),
+  },
+  {
+    id: "trackerSeeds",
+    label: "Swarm seeds",
+    width: 94,
+    align: "end",
+    defaultVisible: false,
+    render: (t) => (t.trackerSeeds != null ? `${t.trackerSeeds}` : ""),
+  },
+  {
+    id: "trackerLeechers",
+    label: "Swarm leechers",
+    width: 104,
+    align: "end",
+    defaultVisible: false,
+    render: (t) => (t.trackerLeechers != null ? `${t.trackerLeechers}` : ""),
+  },
+  { id: "ratio", label: "Ratio", width: 56, align: "end", defaultVisible: true, render: (t) => formatRatio(t.uploaded, t.downloaded) },
+  { id: "eta", label: "ETA", width: 58, align: "end", defaultVisible: true, render: eta },
+  {
+    id: "tracker",
+    label: "Tracker",
+    width: 120,
+    defaultVisible: true,
+    render: (t) => {
+      const host = primaryTracker(t);
+      if (!host) return "";
+      const extra = (t.trackers?.length ?? 0) - 1;
+      return (
+        <span className="cell-tracker" title={t.trackers?.join("\n")}>
+          {host}
+          {extra > 0 && <span className="muted"> +{extra}</span>}
+        </span>
+      );
+    },
+  },
+  { id: "downloaded", label: "Downloaded", width: 92, align: "end", defaultVisible: false, render: (t) => formatBytes(t.downloaded) },
+  { id: "uploaded", label: "Uploaded", width: 92, align: "end", defaultVisible: false, render: (t) => formatBytes(t.uploaded) },
+  {
+    id: "seedingSecs",
+    label: "Seeding time",
+    width: 96,
+    align: "end",
+    defaultVisible: false,
+    render: (t) => ((t.seedingSecs ?? 0) > 0 ? formatSeedingTime(t.seedingSecs) : ""),
+  },
+  {
+    id: "downloadLimit",
+    label: "Down limit",
+    width: 88,
+    align: "end",
+    defaultVisible: false,
+    render: (t) => formatRate(t.downloadLimit ?? 0),
+  },
+  {
+    id: "uploadLimit",
+    label: "Up limit",
+    width: 88,
+    align: "end",
+    defaultVisible: false,
+    render: (t) => formatRate(t.uploadLimit ?? 0),
+  },
+  {
+    id: "libraryBytes",
+    label: "Library saved",
+    width: 96,
+    align: "end",
+    defaultVisible: false,
+    render: (t) => ((t.libraryBytes ?? 0) > 0 ? formatBytes(t.libraryBytes) : ""),
+  },
+  { id: "label", label: "Label", width: 100, defaultVisible: false, render: (t) => t.label ?? "" },
+  { id: "group", label: "Group", width: 100, defaultVisible: false, render: (t) => t.group ?? "" },
   {
     id: "savePath",
     label: "Save path",
-    width: "minmax(6rem, 0.6fr)",
+    width: 160,
+    flex: 0.6,
     defaultVisible: false,
-    render: (t) => <span className="cell-path">{t.savePath}</span>,
+    render: (t) => (
+      <span className="cell-path" title={t.savePath}>
+        {t.savePath}
+      </span>
+    ),
+  },
+  {
+    id: "pieces",
+    label: "Pieces",
+    width: 88,
+    align: "end",
+    defaultVisible: false,
+    render: (t) => (t.piecesTotal > 0 ? `${t.piecesHave}/${t.piecesTotal}` : ""),
+  },
+  {
+    id: "private",
+    label: "Privacy",
+    width: 72,
+    defaultVisible: false,
+    render: (t) => (t.private ? "Private" : "Public"),
+  },
+  {
+    id: "infoHash",
+    label: "Info hash",
+    width: 140,
+    defaultVisible: false,
+    render: (t) => {
+      const hash = t.infoHashV1 ?? t.infoHashV2 ?? t.id;
+      return (
+        <span className="cell-path" title={hash}>
+          {hash}
+        </span>
+      );
+    },
+  },
+  {
+    id: "error",
+    label: "Error",
+    width: 180,
+    defaultVisible: false,
+    render: (t) =>
+      t.error ? (
+        <span className="error-text" title={t.error}>
+          {t.error}
+        </span>
+      ) : (
+        ""
+      ),
   },
   {
     id: "addedAt",
     label: "Added",
-    width: "8.75rem",
+    width: 132,
     defaultVisible: true,
     render: (t) => formatDateTime(t.addedAt),
   },
@@ -111,10 +272,14 @@ interface Props {
   checkboxes?: boolean;
   /** What to show when there are no rows. */
   empty: ReactNode;
+  /** Per-torrent bandwidth history, for the Activity sparkline column. */
+  history?: ReadonlyMap<string, RateSeries>;
 }
 
-/** The width of the checkbox column. */
-const CHECK_WIDTH = "1.25rem";
+/** The width of the checkbox column (px). */
+const CHECK_WIDTH_PX = 20;
+const COLUMN_GAP_PX = 8;
+const ROW_HORIZONTAL_PADDING_PX = 12 + 12 + 28;
 
 /** The header's box: checked when every row is selected, a dash when some are. */
 function AllBox({ rows, selected, onSelect }: { rows: TorrentSummary[]; selected: ReadonlySet<string>; onSelect: (ids: Set<string>) => void }) {
@@ -139,16 +304,41 @@ function AllBox({ rows, selected, onSelect }: { rows: TorrentSummary[]; selected
   );
 }
 
-export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, onOpen, onClear, onKey, checkboxes = false, empty }: Props) {
+export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, onOpen, onClear, onKey, checkboxes = false, empty, history }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
+  const headScroller = useRef<HTMLDivElement>(null);
   const [prefs, setPrefs] = useState<ColumnPrefs | null>(loadColumnPrefs);
   const [choosing, setChoosing] = useState(false);
   // A header being dragged to a new place, and where it would land (before that column, or
   // last for null).
   const [dragged, setDragged] = useState<string | null>(null);
   const [dropBefore, setDropBefore] = useState<string | null | undefined>(undefined);
+  // Live width while dragging a column's resize handle.
+  const [resizing, setResizing] = useState<{ id: string; width: number } | null>(null);
   const columns = useMemo(() => visibleColumns(COLUMNS, prefs).map((id) => BY_ID.get(id)!), [prefs]);
-  const template = [...(checkboxes ? [CHECK_WIDTH] : []), ...columns.map((c) => c.width)].join(" ");
+
+  const { template, minTableWidth } = useMemo(() => {
+    const tracks: string[] = [];
+    let total = ROW_HORIZONTAL_PADDING_PX;
+    if (checkboxes) {
+      tracks.push(`${CHECK_WIDTH_PX}px`);
+      total += CHECK_WIDTH_PX;
+    }
+    for (const c of columns) {
+      const custom = resizing?.id === c.id ? resizing.width : prefs?.widths?.[c.id];
+      const px = custom ?? c.width;
+      total += px;
+      if (custom !== undefined || !c.flex) {
+        tracks.push(`${px}px`);
+      } else {
+        tracks.push(`minmax(${px}px, ${c.flex}fr)`);
+      }
+    }
+    const trackCount = columns.length + (checkboxes ? 1 : 0);
+    if (trackCount > 1) total += (trackCount - 1) * COLUMN_GAP_PX;
+    return { template: tracks.join(" "), minTableWidth: total };
+  }, [checkboxes, columns, prefs?.widths, resizing]);
+
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
@@ -164,6 +354,32 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
   function endDrag() {
     setDragged(null);
     setDropBefore(undefined);
+  }
+
+  function startResize(e: ReactPointerEvent<HTMLSpanElement>, id: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    const cell = e.currentTarget.parentElement;
+    if (!cell) return;
+    const startX = e.clientX;
+    const startWidth = cell.getBoundingClientRect().width;
+    let latest = Math.round(startWidth);
+    setResizing({ id, width: latest });
+
+    const move = (ev: globalThis.PointerEvent) => {
+      latest = Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, startWidth + (ev.clientX - startX))));
+      setResizing({ id, width: latest });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      setResizing(null);
+      changePrefs(resizeColumn(COLUMNS, prefs, id, latest));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   }
 
   /** Where a drop over header `index` would land: before it, or before the next one. */
@@ -217,59 +433,77 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
   }
 
   return (
-    <div className="table" role="grid" aria-rowcount={rows.length} aria-multiselectable="true">
-      <div
-        className="table-head"
-        role="row"
-        style={{ gridTemplateColumns: template }}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          setChoosing(true);
-        }}
-      >
-        {checkboxes && <AllBox rows={rows} selected={selected} onSelect={(ids) => onSelect(ids, ids.size === 0 ? null : focus)} />}
-        {columns.map((c, i) => (
-          <button
-            key={c.id}
-            type="button"
-            role="columnheader"
-            className={[
-              "th",
-              c.align === "end" ? "end" : "",
-              dragged === c.id ? "th-dragged" : "",
-              dragged !== null && dropBefore === c.id ? "drop-before" : "",
-              dragged !== null && dropBefore === null && i === columns.length - 1 ? "drop-after" : "",
-            ].join(" ")}
-            aria-sort={sort.key === c.id ? (sort.descending ? "descending" : "ascending") : "none"}
-            onClick={() => onSort(c.id)}
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData(COLUMN_DRAG, c.id);
-              setDragged(c.id);
-            }}
-            onDragOver={(e) => {
-              if (dragged === null) return;
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "move";
-              setDropBefore(dropTarget(e, i));
-            }}
-            onDrop={(e) => {
-              if (dragged === null) return;
-              e.preventDefault();
-              e.stopPropagation();
-              changePrefs(placeColumn(COLUMNS, prefs, dragged, dropTarget(e, i)));
-              endDrag();
-            }}
-            onDragEnd={endDrag}
-          >
-            {c.label}
-            {sort.key === c.id && <span className="sort-arrow">{sort.descending ? "▾" : "▴"}</span>}
-          </button>
-        ))}
+    <div className={`table ${resizing ? "table-resizing" : ""}`} role="grid" aria-rowcount={rows.length} aria-multiselectable="true">
+      <div className="table-head-wrap">
+        <div
+          className="table-head-scroll"
+          ref={headScroller}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setChoosing(true);
+          }}
+        >
+          <div className="table-head" role="row" style={{ gridTemplateColumns: template, minWidth: minTableWidth }}>
+            {checkboxes && <AllBox rows={rows} selected={selected} onSelect={(ids) => onSelect(ids, ids.size === 0 ? null : focus)} />}
+            {columns.map((c, i) => (
+              <div
+                key={c.id}
+                role="columnheader"
+                aria-sort={sort.key === c.id ? (sort.descending ? "descending" : "ascending") : "none"}
+                className={[
+                  "th-cell",
+                  c.align === "end" ? "end" : "",
+                  dragged === c.id ? "th-dragged" : "",
+                  dragged !== null && dropBefore === c.id ? "drop-before" : "",
+                  dragged !== null && dropBefore === null && i === columns.length - 1 ? "drop-after" : "",
+                ].join(" ")}
+                draggable={!resizing}
+                onDragStart={(e) => {
+                  if (resizing) {
+                    e.preventDefault();
+                    return;
+                  }
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData(COLUMN_DRAG, c.id);
+                  setDragged(c.id);
+                }}
+                onDragOver={(e) => {
+                  if (dragged === null) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  setDropBefore(dropTarget(e, i));
+                }}
+                onDrop={(e) => {
+                  if (dragged === null) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  changePrefs(placeColumn(COLUMNS, prefs, dragged, dropTarget(e, i)));
+                  endDrag();
+                }}
+                onDragEnd={endDrag}
+              >
+                <button type="button" className={`th ${c.align === "end" ? "end" : ""}`} onClick={() => onSort(c.id)}>
+                  <span className="th-label">{c.label}</span>
+                  {sort.key === c.id && <span className="sort-arrow">{sort.descending ? "▾" : "▴"}</span>}
+                </button>
+                <span
+                  className="th-resize"
+                  aria-hidden="true"
+                  title="Drag to resize; double-click to reset width"
+                  onPointerDown={(e) => startResize(e, c.id)}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    changePrefs(resizeColumn(COLUMNS, prefs, c.id, null));
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
         <button
           type="button"
           className="th th-columns"
+          title="Choose columns"
           aria-label="Choose columns"
           aria-haspopup="dialog"
           aria-expanded={choosing}
@@ -283,6 +517,9 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
         className="table-body"
         ref={scroller}
         tabIndex={0}
+        onScroll={(e) => {
+          if (headScroller.current) headScroller.current.scrollLeft = e.currentTarget.scrollLeft;
+        }}
         onKeyDown={move}
         onClick={(e) => {
           if (!(e.target as Element).closest(".tr")) onClear();
@@ -291,7 +528,7 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
         {rows.length === 0 ? (
           <div className="empty">{empty}</div>
         ) : (
-          <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+          <div className="table-rows" style={{ height: virtualizer.getTotalSize(), minWidth: minTableWidth, position: "relative" }}>
             {virtualizer.getVirtualItems().map((v) => {
               const t = rows[v.index]!;
               const isSelected = selected.has(t.id);
@@ -315,7 +552,7 @@ export function TorrentTable({ rows, selected, sort, onSort, onSelect, focus, on
                   )}
                   {columns.map((c) => (
                     <div key={c.id} role="gridcell" className={`td ${c.align === "end" ? "end" : ""}`}>
-                      {c.render(t)}
+                      {c.render(t, c.id === "activity" ? history?.get(t.id) : undefined)}
                     </div>
                   ))}
                 </div>

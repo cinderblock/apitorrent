@@ -90,6 +90,10 @@ Later, not now: our own check-back service (#4) as a third backend.
   (07:35Z Nov 30; `rust:1-bookworm`, `embedded-ui,first-party-plugins`, sha256 `e3ee5e26…`,
   backups in `/var/lib/apitorrent/backup-2026-11-29-6017a9e/`, 672 restored, site 200 serving
   `reach-tip`).
+- [x] IPv6 peer port: another thread landed it as `b2c8414` (2026-12-07); pokol runs 0.3.0
+  and its peer port 34715 accepts TCP over both IPv4 and IPv6 (probed 2026-12-10). This
+  thread's duplicate attempt was dropped (kept as a `git stash` entry, "ipv6-peer-port:
+  superseded by b2c8414 on master").
 - [ ] Seen in a browser: the status bar's peer port should read "open" once a peer
   connects in, and the check button should answer
 
@@ -99,8 +103,8 @@ Later, not now: our own check-back service (#4) as a third backend.
   `https://portcheck.transmissionbt.com/<port>` (body `1`/`0`) and
   `https://ifconfig.co/port/<port>` (JSON `reachable`). Both connect back to the
   requester's IP. Built in later as a user-pressed button (the user asked), never automatic.
-- `apitorrentd --peer-listen` defaults to `0.0.0.0:0`: TCP and uTP listen on IPv4 only.
-  The DHT binds both families. Logged in ISSUES.md.
+- `apitorrentd --peer-listen` defaulted to `0.0.0.0:0` (IPv4 only) until `b2c8414`, which
+  made it `0.0.0.0:0,[::]:0`.
 - The engine has no guard against dialing itself (trackers may list us), so a TCP
   connection whose local IP equals its remote IP, or that comes from our known public IP,
   isn't counted as proof.
