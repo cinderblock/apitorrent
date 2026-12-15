@@ -5,6 +5,7 @@ import { formatRate } from "../format";
 import { pluginsApi } from "../plugins/api";
 import { navigate } from "../router";
 import type { StateFilter } from "../state/torrents";
+import type { Point } from "./contextMenuModel";
 import { IconPlugins, IconRules, IconSettings } from "./Icons";
 import { BandwidthSparkline, SingleSparkline } from "./Sparkline";
 
@@ -45,6 +46,8 @@ interface Props {
   onLabel: (l: string | null) => void;
   onTracker: (t: string | null) => void;
   onGroup: (g: string | null) => void;
+  /** Right-click on a label, group, or tracker in the sidebar. */
+  onCategoryContextMenu?: (anchor: Point, kind: "label" | "group" | "tracker", value: string) => void;
   /** Whether this user can manage plugins (server admin or space admin). */
   spaceAdmin: boolean;
   /** Live session sparkline series. */
@@ -71,6 +74,7 @@ export function Sidebar({
   onLabel,
   onTracker,
   onGroup,
+  onCategoryContextMenu,
   spaceAdmin,
   sessionDown,
   sessionUp,
@@ -152,7 +156,19 @@ export function Sidebar({
                 </li>
                 {labels.map(([l, n]) => (
                   <li key={l}>
-                    <button type="button" className={`filter ${label === l ? "active" : ""}`} aria-pressed={label === l} title={l} onClick={() => onLabel(l)}>
+                    <button
+                      type="button"
+                      className={`filter ${label === l ? "active" : ""}`}
+                      aria-pressed={label === l}
+                      title={l}
+                      onClick={() => onLabel(l)}
+                      onContextMenu={(e) => {
+                        if (e.shiftKey || !onCategoryContextMenu) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onCategoryContextMenu({ x: e.clientX, y: e.clientY }, "label", l);
+                      }}
+                    >
                       <span className="filter-name">{l}</span>
                       <span className="count">{n}</span>
                     </button>
@@ -172,7 +188,19 @@ export function Sidebar({
                 </li>
                 {groups.map(([g, n]) => (
                   <li key={g}>
-                    <button type="button" className={`filter ${group === g ? "active" : ""}`} aria-pressed={group === g} title={g} onClick={() => onGroup(g)}>
+                    <button
+                      type="button"
+                      className={`filter ${group === g ? "active" : ""}`}
+                      aria-pressed={group === g}
+                      title={g}
+                      onClick={() => onGroup(g)}
+                      onContextMenu={(e) => {
+                        if (e.shiftKey || !onCategoryContextMenu) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onCategoryContextMenu({ x: e.clientX, y: e.clientY }, "group", g);
+                      }}
+                    >
                       <span className="filter-name">{g}</span>
                       <span className="count">{n}</span>
                     </button>
@@ -198,6 +226,12 @@ export function Sidebar({
                       aria-pressed={tracker === host}
                       title={host}
                       onClick={() => onTracker(host)}
+                      onContextMenu={(e) => {
+                        if (e.shiftKey || !onCategoryContextMenu) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onCategoryContextMenu({ x: e.clientX, y: e.clientY }, "tracker", host);
+                      }}
                     >
                       <span className="filter-name">{host}</span>
                       <span className="count">{n}</span>
