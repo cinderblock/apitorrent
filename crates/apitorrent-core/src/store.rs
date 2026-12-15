@@ -5,13 +5,13 @@
 //! patch twice. Summaries are keyed by space and torrent id; a subscriber watching one
 //! space filters the patches (see [`Patch::for_space`]), so it may see revisions skip.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, RwLock};
 
 use tokio::sync::broadcast;
 
-use apitorrent_types::TorrentSummary;
-use apitorrent_types::spaces::SpaceId;
+use apitorrent_types::spaces::{SpaceId, SpaceStats};
+use apitorrent_types::{TorrentState, TorrentSummary};
 
 use crate::Key;
 
@@ -159,6 +159,31 @@ impl Store {
     pub fn revision(&self) -> u64 {
         self.inner.read().expect("store lock poisoned").revision
     }
+
+    /// Per-space torrent counts and live transfer rates, computed in one pass.
+    pub fn space_stats(&self) -> HashMap<SpaceId, SpaceStats> {
+        let inner = self.inner.read().expect("store lock poisoned");
+        let mut out: HashMap<SpaceId, SpaceStats> = HashMap::new();
+        for t in inner.torrents.values() {
+            let s = out.entry(t.space).or_default();
+            s.torrents = s.torrents.saturating_add(1);
+            match t.state {
+                TorrentState::Downloading | TorrentState::Metadata => {
+                    s.downloading = s.downloading.saturating_add(1);
+                }
+                TorrentState::Seeding => {
+                    s.seeding = s.seeding.saturating_add(1);
+                }
+                TorrentState::Error => {
+                    s.errors = s.errors.saturating_add(1);
+                }
+                _ => {}
+            }
+            s.download_rate = s.download_rate.saturating_add(t.download_rate);
+            s.upload_rate = s.upload_rate.saturating_add(t.upload_rate);
+        }
+        out
+    }
 }
 
 #[cfg(test)]
@@ -244,5 +269,56 @@ mod tests {
             [Key::new(2, "a")]
         );
         assert_eq!(store.get(&Key::new(1, "a")).unwrap().peers, 1);
+    }
+
+    #[test]
+    fn space_stats_aggregates_per_space() {
+        let store = Store::new();
+        store.apply(
+            vec![
+                TorrentSummary {
+                    space: 1,
+                    state: TorrentState::Downloading,
+                    download_rate: 1_000,
+                    upload_rate: 200,
+                    ..summary("a", 1)
+                },
+                TorrentSummary {
+                    space: 1,
+                    state: TorrentState::Error,
+                    ..summary("b", 0)
+                },
+                TorrentSummary {
+                    space: 2,
+                    state: TorrentState::Seeding,
+                    upload_rate: 5_000,
+                    ..summary("a", 3)
+                },
+            ],
+            vec![],
+        );
+        let stats = store.space_stats();
+        assert_eq!(
+            stats[&1],
+            SpaceStats {
+                torrents: 2,
+                downloading: 1,
+                seeding: 0,
+                errors: 1,
+                download_rate: 1_000,
+                upload_rate: 200,
+            }
+        );
+        assert_eq!(
+            stats[&2],
+            SpaceStats {
+                torrents: 1,
+                downloading: 0,
+                seeding: 1,
+                errors: 0,
+                download_rate: 0,
+                upload_rate: 5_000,
+            }
+        );
     }
 }

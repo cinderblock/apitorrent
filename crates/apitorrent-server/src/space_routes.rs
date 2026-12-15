@@ -21,8 +21,8 @@ use axum::{Json, Router};
 
 use apitorrent_auth::Principal;
 use apitorrent_types::spaces::{
-    CreateSpaceRequest, SetMemberRequest, Space, SpaceContext, SpaceMember, SpaceRole, SpaceView,
-    UpdateSpaceRequest,
+    CreateSpaceRequest, SetMemberRequest, Space, SpaceContext, SpaceMember, SpaceRole, SpaceStats,
+    SpaceView, UpdateSpaceRequest,
 };
 
 use crate::authn::RequestCtx;
@@ -50,8 +50,12 @@ fn auth_failure(e: apitorrent_auth::AuthError) -> Response {
     crate::auth_routes::Failure(e).into_response()
 }
 
-/// The spaces a caller may use, with their role in each.
-fn visible(s: &AppState, p: &Principal) -> Result<Vec<SpaceView>, Response> {
+/// The spaces a caller may use, with their role and live stats in each.
+fn visible(
+    s: &AppState,
+    p: &Principal,
+    stats: &std::collections::HashMap<apitorrent_types::spaces::SpaceId, SpaceStats>,
+) -> Result<Vec<SpaceView>, Response> {
     let mut out = Vec::new();
     for space in s.core.spaces() {
         // A token sees only its own space.
@@ -68,19 +72,21 @@ fn visible(s: &AppState, p: &Principal) -> Result<Vec<SpaceView>, Response> {
             role
         };
         if let Some(role) = role {
-            out.push(view(&space, role));
+            let st = stats.get(&space.id).copied().unwrap_or_default();
+            out.push(view(&space, role, st));
         }
     }
     Ok(out)
 }
 
-fn view(space: &Space, role: SpaceRole) -> SpaceView {
+fn view(space: &Space, role: SpaceRole, stats: SpaceStats) -> SpaceView {
     SpaceView {
         id: space.id,
         slug: space.slug.clone(),
         name: space.name.clone(),
         description: space.description.clone(),
         role,
+        stats,
     }
 }
 
@@ -99,7 +105,8 @@ async fn current(
         Ok(p) => p,
         Err(r) => return r,
     };
-    let spaces = match visible(&s, p) {
+    let stats = s.core.space_stats();
+    let spaces = match visible(&s, p, &stats) {
         Ok(v) => v,
         Err(r) => return r,
     };
@@ -111,8 +118,9 @@ async fn current(
     let Ok(space) = s.core.space(here.id()) else {
         return not_found();
     };
+    let current_stats = stats.get(&space.id).copied().unwrap_or_default();
     Json(SpaceContext {
-        current: view(&space, here.0.role),
+        current: view(&space, here.0.role, current_stats),
         spaces,
         server_admin: p.server_admin(),
     })
@@ -120,7 +128,8 @@ async fn current(
 }
 
 async fn list(State(s): State<AppState>, Extension(ctx): Extension<RequestCtx>) -> Response {
-    match principal(&ctx).and_then(|p| visible(&s, p)) {
+    let stats = s.core.space_stats();
+    match principal(&ctx).and_then(|p| visible(&s, p, &stats)) {
         Ok(v) => Json(v).into_response(),
         Err(r) => r,
     }

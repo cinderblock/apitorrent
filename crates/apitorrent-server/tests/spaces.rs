@@ -125,8 +125,27 @@ async fn requests_land_in_their_space() {
     let r = send(&app, Req::get("/s/tv/api/v1/space").cookie(&cookie)).await;
     let ctx: SpaceContext = r.typed();
     assert_eq!(ctx.current.slug, "tv");
+    assert_eq!(ctx.current.stats.torrents, 1);
     assert!(ctx.server_admin);
     assert_eq!(ctx.spaces.len(), 2);
+    assert_eq!(
+        ctx.spaces
+            .iter()
+            .find(|s| s.slug == "default")
+            .unwrap()
+            .stats
+            .torrents,
+        1
+    );
+    assert_eq!(
+        ctx.spaces
+            .iter()
+            .find(|s| s.slug == "tv")
+            .unwrap()
+            .stats
+            .torrents,
+        1
+    );
     let r = send(&app, Req::get("/s/nope/api/v1/torrents").cookie(&cookie)).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     assert_eq!(r.code(), "no_such_space");
