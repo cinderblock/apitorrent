@@ -346,18 +346,23 @@ pub enum SyncEvent {
     Close { code: u16, reason: String },
 }
 
-/// Open the sync socket through the active connection; events arrive on `channel`. With
-/// `chunks`, a large snapshot comes in parts (a page from before parts sends nothing).
+/// Open the sync socket of `space` (none: the user's default space) through the active
+/// connection; events arrive on `channel`. With `chunks`, a large snapshot comes in parts
+/// (a page from before parts sends nothing).
 #[tauri::command]
 pub async fn sync_open(
     state: State<'_, AppState>,
     channel: Channel<SyncEvent>,
+    space: Option<String>,
     chunks: Option<bool>,
 ) -> CmdResult<u32> {
     let backend = state.backend().await?;
     let id = state.next_sync_id();
     let task = tokio::spawn(async move {
-        let mut socket = match backend.sync(chunks.unwrap_or(false)).await {
+        let mut socket = match backend
+            .sync(space.as_deref(), chunks.unwrap_or(false))
+            .await
+        {
             Ok(s) => s,
             Err(e) => {
                 let _ = channel.send(SyncEvent::Close {

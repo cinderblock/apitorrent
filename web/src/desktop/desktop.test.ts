@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
 
-import { api } from "../api/client";
+import { api, requestIn } from "../api/client";
 import { setTransport } from "../api/transport";
 import { desktop, type AppUpdateView, type DesktopState, type ProfileView, type SyncEvent } from "./bridge";
 import { parseLocators } from "../components/StorageRootsSection";
@@ -25,6 +25,8 @@ import {
 import { ProfilesPanel } from "./ProfilesPanel";
 import { apiPath, DesktopSocket, desktopTransport } from "./transport";
 import { splitList } from "./util";
+
+const SYNC_URL = "ws://app.invalid/api/v1/sync?chunks=1";
 
 beforeAll(() => {
   // The Tauri mocks install themselves on `window`.
@@ -109,7 +111,7 @@ describe("the desktop transport", () => {
       }
       return null;
     });
-    const socket = new DesktopSocket();
+    const socket = new DesktopSocket(SYNC_URL);
     const messages: unknown[] = [];
     const closes: number[] = [];
     socket.onmessage = (e) => messages.push(e.data);
@@ -129,11 +131,23 @@ describe("the desktop transport", () => {
     expect(closes).toEqual([4401]);
     expect(calls.map((c) => c.cmd)).toEqual(["sync_open"]);
     expect(calls[0]!.args.chunks).toBe(true);
+    expect(calls[0]!.args.space).toBeNull();
+  });
+
+  test("a space's requests and sync socket stay in that space", async () => {
+    const calls = recordIpc(({ cmd }) =>
+      cmd === "sync_open" ? 3 : { status: 202, contentType: "application/json", body: '{"id":1}' },
+    );
+    setTransport(desktopTransport);
+    await requestIn("tv", "POST", "/import/deluge/jobs", {});
+    expect(calls[0]!.args).toMatchObject({ method: "POST", path: "/s/tv/api/v1/import/deluge/jobs" });
+    new DesktopSocket("ws://app.invalid/s/tv/api/v1/sync?chunks=1");
+    expect(calls[1]).toMatchObject({ cmd: "sync_open", args: { space: "tv" } });
   });
 
   test("closing from the page closes the app's side", async () => {
     const calls = recordIpc(({ cmd }) => (cmd === "sync_open" ? 9 : null));
-    const socket = new DesktopSocket();
+    const socket = new DesktopSocket(SYNC_URL);
     const closes: number[] = [];
     socket.onclose = (e) => closes.push(e.code);
     await Bun.sleep(0);
@@ -146,7 +160,7 @@ describe("the desktop transport", () => {
   test("closing before the app answered still closes the app's side", async () => {
     let release: (id: number) => void = () => {};
     const calls = recordIpc(({ cmd }) => (cmd === "sync_open" ? new Promise<number>((r) => (release = r)) : null));
-    const socket = new DesktopSocket();
+    const socket = new DesktopSocket(SYNC_URL);
     socket.close();
     release(11);
     await Bun.sleep(0);
