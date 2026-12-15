@@ -886,7 +886,15 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    **Answered 2026-12-14 ("your rec is fine"):** first fix apitorrent's idle cost at 10k
    (7.5% of a core, 3,829 wakeups/s; Findings), then the final apitorrent rerun starting
    4 AM PST the night after that lands. Idle fix landed 2026-12-14 (6434ba6), so the
-   rerun starts 2026-12-15 4:00 AM PST at master 6434ba6 or later.
+   rerun starts 2026-12-15 4:00 AM PST at master 6434ba6 or later. **Scheduled** on
+   sentinel 2026-12-14 7:40 PM PST (PID 4111475: `sleep` then
+   `~/apitorrent-bench-wait-start.sh`, deadline 10:00 AM PST, wait log
+   `~/apitorrent-bench-final-wait.log`, night log `~/apitorrent-bench-final.log`). The bench
+   clone is at 1d07d28, this branch with origin/master merged in, so the build's source is
+   exactly master 6434ba6 (`git diff origin/master -- crates/*/src web/src Cargo.lock` is
+   empty). `~/apitorrent-bench-night.sh` now takes `ONLY=<regex>` for the main suite. Runs
+   every apitorrent cell (29: night1 11, night2 9, night3 8, night4 1) into
+   `bench/results/2026-12-15-sentinel-apitorrent-night{1,2,3,4}`, with pinning as before.
 7. SQLite durability (Findings, adding 1,000 torrents): `synchronous=FULL` with WAL makes
    each API change wait for a flush (~20 ms here). Recommendation: `synchronous=NORMAL`
    for the core database, SQLite's suggested setting with WAL: the database stays
