@@ -64,6 +64,7 @@ proptest = "1"
 rand = "0.10"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "fs"] }
 tracing = "0.1"
+rustc-hash = "2"
 # Proxies: SOCKS4/4a and SOCKS5 client handshakes.
 tokio-socks = "0.5"
 # Transport: MSE crypto. crypto-bigint gives a constant-time, fixed-width modpow.
