@@ -98,7 +98,22 @@ impl SpaceRole {
     }
 }
 
-/// A space as one caller sees it: with their role there.
+/// Live counts and transfer rates for a space, shown in the space switcher.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct SpaceStats {
+    pub torrents: u32,
+    pub downloading: u32,
+    pub seeding: u32,
+    pub errors: u32,
+    #[ts(type = "number")]
+    pub download_rate: u64,
+    #[ts(type = "number")]
+    pub upload_rate: u64,
+}
+
+/// A space as one caller sees it: with their role and live stats there.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -109,6 +124,8 @@ pub struct SpaceView {
     pub name: String,
     pub description: String,
     pub role: SpaceRole,
+    #[serde(default)]
+    pub stats: SpaceStats,
 }
 
 /// `GET /api/v1/space`: the space this request is in, and every space the caller may use

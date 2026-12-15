@@ -8,6 +8,7 @@ import { spacesApi } from "./api";
 
 let current: SpaceContext | null = null;
 let loading: Promise<void> | null = null;
+let refreshing: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -29,6 +30,26 @@ export function loadSpaceContext(): Promise<void> {
       notify();
     });
   return loading;
+}
+
+/** Refresh the visible spaces (and their live stats) without touching the user's last-space record. */
+export function refreshSpaces(): Promise<void> {
+  if (current === null) return loadSpaceContext();
+  refreshing ??= spacesApi
+    .list()
+    .then((spaces) => {
+      if (current === null) return;
+      const updatedCurrent = spaces.find((s) => s.id === current!.current.id) ?? current.current;
+      current = { ...current, current: updatedCurrent, spaces };
+      notify();
+    })
+    .catch(() => {
+      // Keep the existing snapshot if the refresh fails.
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
 }
 
 function subscribe(l: () => void): () => void {

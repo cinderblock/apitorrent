@@ -178,6 +178,7 @@ name = "apitorrent-client"
 version = "0.3.0"
 dependencies = [
  "apitorrent-tls",
+ "apitorrent-types",
  "data-encoding",
  "futures-util",
  "hex",
