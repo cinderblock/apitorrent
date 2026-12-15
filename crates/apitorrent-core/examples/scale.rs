@@ -2,13 +2,15 @@
 //! 5 s" targets in `docs/architecture.md`, "Performance targets".
 //!
 //! ```sh
-//! cargo run --release -p apitorrent-core --example scale -- 10000 <empty scratch dir>
+//! cargo run --release -p apitorrent-core --example scale -- 10000 <empty scratch dir> [idle s]
 //! ```
 //!
 //! It makes N single-file torrents with their data on disk (so they load as seeding), adds
 //! them, restarts the core, and reports how long each step took, how big the UI's first
 //! sync snapshot is, and the process's memory. Peers stay off: no DHT, LSD or trackers, and
-//! the peer port is on loopback, so nothing reaches the network.
+//! the peer port is on loopback, so nothing reaches the network. With an idle time, it then
+//! sits that long with everything seeding before it stops, and prints its pid, so the idle
+//! cost can be measured from outside.
 
 use apitorrent_types::spaces::DEFAULT_SPACE;
 use std::path::PathBuf;
@@ -57,10 +59,18 @@ async fn wait_all_seeding(core: &Core, n: usize, limit: Duration) -> Duration {
         if seeding == n {
             return start.elapsed();
         }
-        assert!(
-            start.elapsed() < limit,
-            "only {seeding} of {n} seeding after {limit:?}"
-        );
+        // A torrent in error stays there, so stop at the first.
+        if start.elapsed() >= limit || list.iter().any(|t| t.state == TorrentState::Error) {
+            let mut states: std::collections::BTreeMap<String, usize> =
+                std::collections::BTreeMap::new();
+            for t in &list {
+                *states.entry(format!("{:?}", t.state)).or_default() += 1;
+            }
+            let error = list.iter().find_map(|t| t.error.clone());
+            panic!(
+                "only {seeding} of {n} seeding after {limit:?}: {states:?}; first error: {error:?}"
+            );
+        }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
@@ -70,6 +80,7 @@ async fn main() {
     let mut args = std::env::args().skip(1);
     let n: usize = args.next().map_or(10_000, |a| a.parse().expect("a count"));
     let root = PathBuf::from(args.next().expect("a scratch directory"));
+    let idle: Option<u64> = args.next().map(|a| a.parse().expect("idle seconds"));
     assert!(
         !root.exists() || std::fs::read_dir(&root).expect("readable").next().is_none(),
         "{} must be empty or missing",
@@ -148,6 +159,11 @@ async fn main() {
         list.len(),
         mib(snapshot.len())
     );
+    if let Some(secs) = idle {
+        // For profiling the idle cost from outside (`perf record -p`, `perf stat -p`).
+        println!("idle for {secs} s, pid {}", std::process::id());
+        tokio::time::sleep(Duration::from_secs(secs)).await;
+    }
     core.shutdown().await.expect("shutdown");
 }
 

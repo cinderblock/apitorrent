@@ -259,6 +259,17 @@ impl Announcer {
         Self { lanes, private }
     }
 
+    /// When the next announce falls due, if one is waiting (none in flight counts: its
+    /// result arrives as a message).
+    pub(crate) fn next_due(&self) -> Option<Instant> {
+        self.lanes
+            .iter()
+            .flat_map(|l| &l.tiers)
+            .filter(|t| !t.in_flight || t.stopping)
+            .map(|t| t.next)
+            .min()
+    }
+
     /// The announces that are due now. Each is marked in flight until its result comes back.
     #[cfg(test)]
     pub(crate) fn due(&mut self, now: Instant, totals: Totals) -> Vec<Job> {
