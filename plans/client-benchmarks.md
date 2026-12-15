@@ -148,9 +148,17 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    (clone 1d07d28): night1 102 runs, night2 55, night3 64, night4 8; 0 cells failed.
    Results `bench/results/2026-12-15-sentinel-apitorrent-night{1,2,3,4}/summary.md` (on
    sentinel); old-vs-new table via `~/apitorrent-bench-compare.py` (Findings). The
-   report's apitorrent columns come from these; S9 is under investigation (Findings).
+   S9 there was 39 s, a connect-rate bug since fixed (Findings), so this set is replaced.
+   **Second final rerun, scheduled 2026-12-15 3:59 PM PST** for 2026-12-16 4:00 AM PST
+   (deadline 10:00 AM): every apitorrent cell at master 4f6352d (clone 59478eb, source
+   equal to master), `~/apitorrent-bench-final2.sh` (PID 3832311), logs
+   `~/apitorrent-bench-final2-wait.log` and `~/apitorrent-bench-final2.log`, results
+   `bench/results/2026-12-16-sentinel-apitorrent-night{1,2,3,4}`. The report's apitorrent
+   columns come from these.
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
-   **Current:** S9 regression (Findings).
+   S9 regression found and fixed (Findings). Open: S5-10k idle still 2.07% / 507
+   wakeups/s in the bench (the scale example shows 1.1% / 16; the bench instance runs
+   more services); the qBittorrent reference peer saturating on uTP (report note).
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
 
 ## Design (draft 2, after Neon's critique)
@@ -303,8 +311,14 @@ this version", never "can't".
   are added in 0.1 s, start together, and downloading goes stop-and-go. The engine
   problem is 100 torrents starting at once. Suspects: the 256 MiB session memory budget
   (a torrent that can't start a piece only retries at its next 1 s tick) or something
-  else tick-paced. Experiments queued 1:00 PM PST: `bisect/s9-h` (4 GiB budget) and
-  `bisect/s9-i` (250 ms tick), log `~/apitorrent-bench-s9-bisect5.log`.
+  else tick-paced. Experiments on the current build: 4 GiB memory budget 37–39 s (not
+  it); 250 ms tick 17–18 s; **connect-rate bucket with a 1 s burst instead of 250 ms:
+  15–19 s.** Cause: torrents retry connecting once a tick, the 30/s connect bucket let
+  only 250 ms (~8 attempts) run ahead and dropped the rest, and torrents added together
+  tick together, so 200 connections went at ~8/s and downloading went stop-and-go once a
+  second. **Fixed** in b4d4242 (master **4f6352d**, CI green): `Bucket::with_burst`, the
+  connect bucket holds one `TICK`; byte buckets keep 250 ms; unit test
+  `asking_once_a_second_gets_the_whole_rate`. S9 with the fix: 16.2–17.2 s.
 
 - sentinel (read-only look, 2026-12-07 2:33 PM PST): Docker 29.1.3, cgroup v2 (systemd
   driver; `cpuset cpu io memory` available), kernel 7.0.0-44, user `cameron` in `docker`
