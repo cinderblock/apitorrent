@@ -1,0 +1,52 @@
+import { useMemo } from "react";
+
+import type { TorrentSummary } from "../api/generated/TorrentSummary";
+import { usePathAvailable } from "../desktop/PathActions";
+import { ContextMenu } from "./ContextMenu";
+import type { Point } from "./contextMenuModel";
+import { buildTorrentMenuEntries, buildTorrentMenuHeader, type TorrentMenuActions } from "./torrentMenuModel";
+import { useStorageRoots } from "./WebLink";
+import { webUrl } from "./webLinks";
+
+type WrapperActions = Omit<TorrentMenuActions, "canOpenLocal" | "webBrowseUrl">;
+
+interface Props {
+  anchor: Point;
+  torrents: TorrentSummary[];
+  actions: WrapperActions;
+  onClose: () => void;
+}
+
+/**
+ * Context menu for one or more torrents. Resolves desktop path availability and web
+ * storage-root links for single-torrent selections automatically.
+ */
+export function TorrentContextMenu({ anchor, torrents, actions, onClose }: Props) {
+  const single = torrents.length === 1 ? torrents[0]! : null;
+  const pathAvailable = usePathAvailable(single?.savePath ?? null);
+  const roots = useStorageRoots();
+  const webBrowseUrl = useMemo(
+    () => (single ? webUrl(roots, single.savePath, "", true) : null),
+    [roots, single],
+  );
+  const header = useMemo(() => buildTorrentMenuHeader(torrents), [torrents]);
+  const entries = useMemo(
+    () =>
+      buildTorrentMenuEntries(torrents, {
+        ...actions,
+        canOpenLocal: single !== null && pathAvailable === null,
+        webBrowseUrl,
+      }),
+    [torrents, actions, single, pathAvailable, webBrowseUrl],
+  );
+
+  return (
+    <ContextMenu
+      anchor={anchor}
+      ariaLabel={single ? `Actions for ${single.name}` : `Actions for ${torrents.length} torrents`}
+      header={header}
+      entries={entries}
+      onClose={onClose}
+    />
+  );
+}

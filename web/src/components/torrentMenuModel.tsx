@@ -1,0 +1,410 @@
+import type { TorrentSummary } from "../api/generated/TorrentSummary";
+import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
+import { primaryTracker } from "../state/torrents";
+import type { ContextMenuEntry, ContextMenuHeader } from "./contextMenuModel";
+import {
+  IconCopy,
+  IconEdit,
+  IconExternal,
+  IconFiles,
+  IconFilter,
+  IconFolder,
+  IconMagnet,
+  IconPause,
+  IconPeers,
+  IconPlay,
+  IconPlus,
+  IconQueue,
+  IconQueueBottom,
+  IconQueueDown,
+  IconQueueTop,
+  IconQueueUp,
+  IconRefresh,
+  IconTag,
+  IconTracker,
+  IconTrash,
+  IconX,
+} from "./Icons";
+
+export type DetailTab = "general" | "files" | "peers" | "trackers";
+
+/**
+ * Right-click selection rule:
+ * - If the right-clicked torrent is already selected, keep the multi-selection.
+ * - Otherwise select only the right-clicked torrent.
+ */
+export function resolveContextSelection(selected: ReadonlySet<string>, clickedId: string): { ids: Set<string>; focus: string } {
+  if (selected.has(clickedId)) {
+    return { ids: new Set(selected), focus: clickedId };
+  }
+  return { ids: new Set([clickedId]), focus: clickedId };
+}
+
+export function buildTorrentMenuHeader(torrents: readonly TorrentSummary[]): ContextMenuHeader {
+  if (torrents.length === 1) {
+    const t = torrents[0]!;
+    const parts: string[] = [stateLabel(t)];
+    if (t.progress < 1 && t.progress > 0) parts.push(formatPercent(t.progress));
+    if (t.size > 0) parts.push(formatBytes(t.size));
+    if (t.downloadRate > 0) parts.push(`↓ ${formatRate(t.downloadRate)}`);
+    if (t.uploadRate > 0) parts.push(`↑ ${formatRate(t.uploadRate)}`);
+    return { title: t.name, subtitle: parts.join(" · ") };
+  }
+  const totalSize = torrents.reduce((acc, t) => acc + t.size, 0);
+  const paused = torrents.filter((t) => t.state === "paused").length;
+  const running = torrents.length - paused;
+  const parts: string[] = [];
+  if (totalSize > 0) parts.push(`${formatBytes(totalSize)} total`);
+  if (running > 0) parts.push(`${running} active`);
+  if (paused > 0) parts.push(`${paused} paused`);
+  return {
+    title: `${torrents.length} torrents selected`,
+    subtitle: parts.join(" · ") || undefined,
+  };
+}
+
+export interface TorrentMenuActions {
+  mayWrite: boolean;
+  /** Available labels in the current space. */
+  labels: readonly string[];
+  /** Desktop path actions available for single torrent (null = available). */
+  canOpenLocal: boolean;
+  /** Optional web URL to browse the single torrent's save folder. */
+  webBrowseUrl: string | null;
+  onResume: (ids: string[]) => void;
+  onPause: (ids: string[]) => void;
+  onRecheck: (ids: string[]) => void;
+  onOpenWindow: (id: string) => void;
+  onInspectTab: (id: string, tab: DetailTab) => void;
+  onOpenLocal: (torrent: TorrentSummary) => void;
+  onRevealLocal: (torrent: TorrentSummary) => void;
+  onBrowseWeb: (url: string) => void;
+  onEdit: (ids: string[]) => void;
+  onSetLabel: (ids: string[], label: string | null) => void;
+  onNewLabel: (ids: string[]) => void;
+  onQueueMove: (ids: string[], to: "top" | "up" | "down" | "bottom") => void;
+  onCopyNames: (torrents: TorrentSummary[]) => void;
+  onCopyMagnet: (torrent: TorrentSummary) => void;
+  onCopyHashes: (torrents: TorrentSummary[]) => void;
+  onCopyPaths: (torrents: TorrentSummary[]) => void;
+  onCopyTracker: (tracker: string) => void;
+  onFilterLabel: (label: string) => void;
+  onFilterGroup: (group: string) => void;
+  onFilterTracker: (tracker: string) => void;
+  onRemove: (ids: string[]) => void;
+}
+
+export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: TorrentMenuActions): ContextMenuEntry[] {
+  if (torrents.length === 0) return [];
+  const ids = torrents.map((t) => t.id);
+  const single = torrents.length === 1 ? torrents[0]! : null;
+  const pausedIds = torrents.filter((t) => t.state === "paused").map((t) => t.id);
+  const runningIds = torrents.filter((t) => t.state !== "paused").map((t) => t.id);
+  const pausedInDeluge = torrents.filter((t) => t.state === "paused" && t.inDeluge).length;
+  const entries: ContextMenuEntry[] = [];
+
+  if (actions.mayWrite) {
+    if (pausedIds.length > 0) {
+      entries.push({
+        kind: "action",
+        id: "resume",
+        label: pausedIds.length === torrents.length ? "Resume" : `Resume (${pausedIds.length})`,
+        icon: <IconPlay size={14} />,
+        shortcut: runningIds.length === 0 ? "Space" : undefined,
+        hint: pausedInDeluge > 0 ? "Deluge first" : undefined,
+        title:
+          pausedInDeluge > 0
+            ? `Pauses ${pausedInDeluge === 1 ? "it" : pausedInDeluge} in Deluge before starting here`
+            : undefined,
+        onSelect: () => actions.onResume(pausedIds),
+      });
+    }
+    if (runningIds.length > 0) {
+      entries.push({
+        kind: "action",
+        id: "pause",
+        label: runningIds.length === torrents.length ? "Pause" : `Pause (${runningIds.length})`,
+        icon: <IconPause size={14} />,
+        shortcut: "Space",
+        onSelect: () => actions.onPause(runningIds),
+      });
+    }
+    entries.push({
+      kind: "action",
+      id: "recheck",
+      label: "Recheck files",
+      icon: <IconRefresh size={14} />,
+      onSelect: () => actions.onRecheck(ids),
+    });
+    entries.push({ kind: "separator" });
+  }
+
+  if (single) {
+    entries.push({
+      kind: "action",
+      id: "open-window",
+      label: "Open in window",
+      icon: <IconExternal size={14} />,
+      shortcut: "Enter",
+      onSelect: () => actions.onOpenWindow(single.id),
+    });
+    entries.push({
+      kind: "submenu",
+      id: "inspect",
+      label: "Inspect",
+      icon: <IconFiles size={14} />,
+      items: [
+        {
+          kind: "action",
+          id: "tab-general",
+          label: "General",
+          onSelect: () => actions.onInspectTab(single.id, "general"),
+        },
+        {
+          kind: "action",
+          id: "tab-files",
+          label: "Files",
+          icon: <IconFiles size={14} />,
+          onSelect: () => actions.onInspectTab(single.id, "files"),
+        },
+        {
+          kind: "action",
+          id: "tab-peers",
+          label: "Peers",
+          hint: single.peers > 0 ? String(single.peers) : undefined,
+          icon: <IconPeers size={14} />,
+          onSelect: () => actions.onInspectTab(single.id, "peers"),
+        },
+        {
+          kind: "action",
+          id: "tab-trackers",
+          label: "Trackers",
+          hint: single.trackers?.length ? String(single.trackers.length) : undefined,
+          icon: <IconTracker size={14} />,
+          onSelect: () => actions.onInspectTab(single.id, "trackers"),
+        },
+      ],
+    });
+
+    if (actions.canOpenLocal || actions.webBrowseUrl) {
+      entries.push({ kind: "separator" });
+      if (actions.canOpenLocal) {
+        entries.push({
+          kind: "action",
+          id: "local-open",
+          label: "Open",
+          icon: <IconExternal size={14} />,
+          onSelect: () => actions.onOpenLocal(single),
+        });
+        entries.push({
+          kind: "action",
+          id: "local-reveal",
+          label: "Show in folder",
+          icon: <IconFolder size={14} />,
+          onSelect: () => actions.onRevealLocal(single),
+        });
+      }
+      if (actions.webBrowseUrl) {
+        const url = actions.webBrowseUrl;
+        entries.push({
+          kind: "action",
+          id: "web-browse",
+          label: "Browse folder on web",
+          icon: <IconFolder size={14} />,
+          onSelect: () => actions.onBrowseWeb(url),
+        });
+      }
+    }
+    entries.push({ kind: "separator" });
+  }
+
+  if (actions.mayWrite) {
+    entries.push({
+      kind: "action",
+      id: "edit",
+      label: "Edit settings…",
+      icon: <IconEdit size={14} />,
+      shortcut: "E",
+      onSelect: () => actions.onEdit(ids),
+    });
+
+    // Label submenu: 1-click assignment to existing space labels, clear, or new.
+    const uniqueLabels = new Set(torrents.map((t) => t.label));
+    const sharedLabel = uniqueLabels.size === 1 ? torrents[0]!.label : undefined;
+    const anyLabeled = torrents.some((t) => t.label !== null);
+    const labelItems: ContextMenuEntry[] = actions.labels.map((l) => ({
+      kind: "action",
+      id: `label-${l}`,
+      label: l,
+      checked: sharedLabel === l,
+      onSelect: () => actions.onSetLabel(ids, sharedLabel === l ? null : l),
+    }));
+    if (labelItems.length > 0) labelItems.push({ kind: "separator" });
+    labelItems.push({
+      kind: "action",
+      id: "label-new",
+      label: "New label…",
+      icon: <IconPlus size={14} />,
+      onSelect: () => actions.onNewLabel(ids),
+    });
+    if (anyLabeled) {
+      labelItems.push({
+        kind: "action",
+        id: "label-clear",
+        label: "Clear label",
+        icon: <IconX size={14} />,
+        onSelect: () => actions.onSetLabel(ids, null),
+      });
+    }
+    entries.push({
+      kind: "submenu",
+      id: "label",
+      label: "Set label",
+      icon: <IconTag size={14} />,
+      items: labelItems,
+    });
+
+    entries.push({
+      kind: "submenu",
+      id: "queue",
+      label: "Queue",
+      icon: <IconQueue size={14} />,
+      items: [
+        {
+          kind: "action",
+          id: "queue-top",
+          label: "Move to top",
+          icon: <IconQueueTop size={14} />,
+          onSelect: () => actions.onQueueMove(ids, "top"),
+        },
+        {
+          kind: "action",
+          id: "queue-up",
+          label: "Move up",
+          icon: <IconQueueUp size={14} />,
+          onSelect: () => actions.onQueueMove(ids, "up"),
+        },
+        {
+          kind: "action",
+          id: "queue-down",
+          label: "Move down",
+          icon: <IconQueueDown size={14} />,
+          onSelect: () => actions.onQueueMove(ids, "down"),
+        },
+        {
+          kind: "action",
+          id: "queue-bottom",
+          label: "Move to bottom",
+          icon: <IconQueueBottom size={14} />,
+          onSelect: () => actions.onQueueMove(ids, "bottom"),
+        },
+      ],
+    });
+    entries.push({ kind: "separator" });
+  }
+
+  // Copy submenu (always available, even for read-only viewers).
+  const copyItems: ContextMenuEntry[] = [
+    {
+      kind: "action",
+      id: "copy-name",
+      label: single ? "Name" : `Names (${torrents.length})`,
+      onSelect: () => actions.onCopyNames(torrents),
+    },
+  ];
+  if (single) {
+    copyItems.push({
+      kind: "action",
+      id: "copy-magnet",
+      label: "Magnet link",
+      icon: <IconMagnet size={14} />,
+      onSelect: () => actions.onCopyMagnet(single),
+    });
+  }
+  copyItems.push(
+    {
+      kind: "action",
+      id: "copy-hash",
+      label: single ? "Info-hash" : `Info-hashes (${torrents.length})`,
+      onSelect: () => actions.onCopyHashes(torrents),
+    },
+    {
+      kind: "action",
+      id: "copy-path",
+      label: single ? "Save path" : `Save paths (${torrents.length})`,
+      onSelect: () => actions.onCopyPaths(torrents),
+    },
+  );
+  const tracker = single ? primaryTracker(single) : null;
+  if (tracker) {
+    copyItems.push({
+      kind: "action",
+      id: "copy-tracker",
+      label: `Tracker (${tracker})`,
+      onSelect: () => actions.onCopyTracker(tracker),
+    });
+  }
+  entries.push({
+    kind: "submenu",
+    id: "copy",
+    label: "Copy",
+    icon: <IconCopy size={14} />,
+    items: copyItems,
+  });
+
+  if (single) {
+    const filterItems: ContextMenuEntry[] = [];
+    if (single.label) {
+      const l = single.label;
+      filterItems.push({
+        kind: "action",
+        id: "filter-label",
+        label: `Label: ${l}`,
+        icon: <IconTag size={14} />,
+        onSelect: () => actions.onFilterLabel(l),
+      });
+    }
+    if (single.group) {
+      const g = single.group;
+      filterItems.push({
+        kind: "action",
+        id: "filter-group",
+        label: `Group: ${g}`,
+        onSelect: () => actions.onFilterGroup(g),
+      });
+    }
+    if (tracker) {
+      filterItems.push({
+        kind: "action",
+        id: "filter-tracker",
+        label: `Tracker: ${tracker}`,
+        icon: <IconTracker size={14} />,
+        onSelect: () => actions.onFilterTracker(tracker),
+      });
+    }
+    if (filterItems.length > 0) {
+      entries.push({
+        kind: "submenu",
+        id: "filter",
+        label: "Filter by",
+        icon: <IconFilter size={14} />,
+        items: filterItems,
+      });
+    }
+  }
+
+  if (actions.mayWrite) {
+    entries.push({ kind: "separator" });
+    entries.push({
+      kind: "action",
+      id: "remove",
+      label: single ? "Remove…" : `Remove ${torrents.length} torrents…`,
+      icon: <IconTrash size={14} />,
+      shortcut: "Del",
+      danger: true,
+      onSelect: () => actions.onRemove(ids),
+    });
+  }
+
+  return entries;
+}

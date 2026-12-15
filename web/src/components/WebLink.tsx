@@ -25,7 +25,7 @@ export function forgetRoots() {
   cached = null;
 }
 
-function useRoots(): StorageRoot[] {
+export function useStorageRoots(): StorageRoot[] {
   const [roots, setRoots] = useState<StorageRoot[]>([]);
   useEffect(() => {
     let live = true;
@@ -35,6 +35,14 @@ function useRoots(): StorageRoot[] {
     };
   }, []);
   return roots;
+}
+
+export function openWebUrl(url: string): void {
+  if (isDesktop()) {
+    window.location.assign(url);
+  } else {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
 }
 
 interface Props {
@@ -47,7 +55,7 @@ interface Props {
 }
 
 export function WebLink({ savePath, path = "", dir = false, children }: Props) {
-  const url = webUrl(useRoots(), savePath, path, dir);
+  const url = webUrl(useStorageRoots(), savePath, path, dir);
   if (!url) return null;
   // The desktop app opens web pages in the default browser when its window would navigate
   // away, so it needs a plain link; a browser gets a new tab.

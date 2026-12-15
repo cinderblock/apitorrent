@@ -20,9 +20,13 @@ function checkAvailable(savePath: string): Promise<string | null> {
 }
 
 /** `undefined` while checking, `null` when available, else why not. */
-function useAvailable(savePath: string): string | null | undefined {
+export function usePathAvailable(savePath: string | null): string | null | undefined {
   const [state, setState] = useState<string | null | undefined>(undefined);
   useEffect(() => {
+    if (!savePath || !isDesktop()) {
+      setState(undefined);
+      return;
+    }
     let live = true;
     void checkAvailable(savePath).then((r) => live && setState(r));
     return () => {
@@ -32,7 +36,7 @@ function useAvailable(savePath: string): string | null | undefined {
   return state;
 }
 
-function run(action: PathAction, savePath: string, file?: string) {
+export function runPathAction(action: PathAction, savePath: string, file?: string) {
   desktop.pathAction(action, savePath, file).catch((e: unknown) => {
     // The mapping may have changed since; check again next time.
     availability.delete(savePath);
@@ -49,15 +53,15 @@ interface Props {
 }
 
 export function PathActions({ savePath, file, explain = false }: Props) {
-  const available = useAvailable(savePath);
+  const available = usePathAvailable(savePath);
   if (!isDesktop() || available === undefined) return null;
   if (available !== null) return explain ? <span className="muted path-unavailable">{available}</span> : null;
   return (
     <span className="path-actions">
-      <button type="button" className="link" onClick={() => run("reveal", savePath, file)}>
+      <button type="button" className="link" onClick={() => runPathAction("reveal", savePath, file)}>
         Show in folder
       </button>
-      <button type="button" className="link" onClick={() => run("open", savePath, file)}>
+      <button type="button" className="link" onClick={() => runPathAction("open", savePath, file)}>
         Open
       </button>
     </span>

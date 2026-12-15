@@ -1,0 +1,195 @@
+import { describe, expect, test } from "bun:test";
+
+import type { TorrentSummary } from "../api/generated/TorrentSummary";
+import { cleanEntries } from "./contextMenuModel";
+import { buildTorrentMenuEntries, buildTorrentMenuHeader, resolveContextSelection, type TorrentMenuActions } from "./torrentMenuModel";
+
+function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: string }): TorrentSummary {
+  return {
+    space: 0,
+    infoHashV1: "a".repeat(40),
+    infoHashV2: null,
+    state: "seeding",
+    progress: 1,
+    size: 1024 * 1024 * 1024,
+    piecesHave: 100,
+    piecesTotal: 100,
+    downloaded: 1024 * 1024 * 1024,
+    uploaded: 2 * 1024 * 1024 * 1024,
+    downloadRate: 0,
+    uploadRate: 0,
+    peers: 3,
+    seeds: 1,
+    addedAt: 1700000000000,
+    label: null,
+    savePath: "/downloads",
+    private: false,
+    error: null,
+    queuePosition: 0,
+    group: null,
+    supersededBy: null,
+    inDeluge: null,
+    leftoverFrom: null,
+    trackers: [],
+    trackerSeeds: null,
+    trackerLeechers: null,
+    downloadLimit: 0,
+    uploadLimit: 0,
+    seedingSecs: 0,
+    libraryBytes: 0,
+    ...overrides,
+  };
+}
+
+const noop = () => {};
+
+function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuActions {
+  return {
+    mayWrite: true,
+    labels: ["linux", "tv"],
+    canOpenLocal: false,
+    webBrowseUrl: null,
+    onResume: noop,
+    onPause: noop,
+    onRecheck: noop,
+    onOpenWindow: noop,
+    onInspectTab: noop,
+    onOpenLocal: noop,
+    onRevealLocal: noop,
+    onBrowseWeb: noop,
+    onEdit: noop,
+    onSetLabel: noop,
+    onNewLabel: noop,
+    onQueueMove: noop,
+    onCopyNames: noop,
+    onCopyMagnet: noop,
+    onCopyHashes: noop,
+    onCopyPaths: noop,
+    onCopyTracker: noop,
+    onFilterLabel: noop,
+    onFilterGroup: noop,
+    onFilterTracker: noop,
+    onRemove: noop,
+    ...overrides,
+  };
+}
+
+describe("resolveContextSelection", () => {
+  test("preserves multi-selection when right-clicking a selected torrent", () => {
+    const res = resolveContextSelection(new Set(["a", "b"]), "b");
+    expect([...res.ids].sort()).toEqual(["a", "b"]);
+    expect(res.focus).toBe("b");
+  });
+
+  test("selects only the clicked torrent when it was not selected", () => {
+    const res = resolveContextSelection(new Set(["a", "b"]), "c");
+    expect([...res.ids]).toEqual(["c"]);
+    expect(res.focus).toBe("c");
+  });
+});
+
+describe("buildTorrentMenuHeader", () => {
+  test("summarizes a single downloading torrent with rate and progress", () => {
+    const t = makeTorrent({ id: "1", name: "Fedora.iso", state: "downloading", progress: 0.5, downloadRate: 1024 * 1024 });
+    const h = buildTorrentMenuHeader([t]);
+    expect(h.title).toBe("Fedora.iso");
+    expect(h.subtitle).toContain("Downloading");
+    expect(h.subtitle).toContain("50.0%");
+    expect(h.subtitle).toContain("1.00 GiB");
+    expect(h.subtitle).toContain("↓ 1.00 MiB/s");
+  });
+
+  test("summarizes multi-selection with total size and active/paused counts", () => {
+    const t1 = makeTorrent({ id: "1", name: "A", state: "seeding", size: 1024 * 1024 });
+    const t2 = makeTorrent({ id: "2", name: "B", state: "paused", size: 2 * 1024 * 1024 });
+    const h = buildTorrentMenuHeader([t1, t2]);
+    expect(h.title).toBe("2 torrents selected");
+    expect(h.subtitle).toContain("3.00 MiB total");
+    expect(h.subtitle).toContain("1 active");
+    expect(h.subtitle).toContain("1 paused");
+  });
+});
+
+describe("buildTorrentMenuEntries", () => {
+  test("builds full single-torrent menu with desktop/web actions, label checks, filter, and remove", () => {
+    const t = makeTorrent({
+      id: "1",
+      name: "Debian.iso",
+      state: "paused",
+      inDeluge: "/srv/deluge",
+      label: "linux",
+      group: "isos",
+      trackers: ["tracker.debian.org"],
+    });
+    const entries = cleanEntries(
+      buildTorrentMenuEntries(
+        [t],
+        makeActions({
+          canOpenLocal: true,
+          webBrowseUrl: "https://files.example/downloads/",
+        }),
+      ),
+    );
+    const ids = entries.map((e) => (e.kind === "separator" ? "---" : e.kind === "label" ? e.text : e.id));
+    expect(ids).toContain("resume");
+    expect(ids).not.toContain("pause");
+    expect(ids).toContain("recheck");
+    expect(ids).toContain("open-window");
+    expect(ids).toContain("inspect");
+    expect(ids).toContain("local-open");
+    expect(ids).toContain("local-reveal");
+    expect(ids).toContain("web-browse");
+    expect(ids).toContain("edit");
+    expect(ids).toContain("label");
+    expect(ids).toContain("queue");
+    expect(ids).toContain("copy");
+    expect(ids).toContain("filter");
+    expect(ids).toContain("remove");
+
+    const resume = entries.find((e) => e.kind === "action" && e.id === "resume");
+    expect(resume?.kind === "action" && resume.hint).toBe("Deluge first");
+
+    const labelSub = entries.find((e) => e.kind === "submenu" && e.id === "label");
+    expect(labelSub?.kind).toBe("submenu");
+    if (labelSub?.kind === "submenu") {
+      const linux = labelSub.items.find((i) => i.kind === "action" && i.id === "label-linux");
+      expect(linux?.kind === "action" && linux.checked).toBe(true);
+      expect(labelSub.items.some((i) => i.kind === "action" && i.id === "label-clear")).toBe(true);
+    }
+  });
+
+  test("restricts menu for read-only viewers while keeping Inspect, Copy, and Filter", () => {
+    const t = makeTorrent({ id: "1", name: "Debian.iso", label: "linux" });
+    const entries = cleanEntries(buildTorrentMenuEntries([t], makeActions({ mayWrite: false })));
+    const ids = entries.map((e) => (e.kind === "separator" ? "---" : e.kind === "label" ? e.text : e.id));
+    expect(ids).not.toContain("resume");
+    expect(ids).not.toContain("pause");
+    expect(ids).not.toContain("recheck");
+    expect(ids).not.toContain("edit");
+    expect(ids).not.toContain("label");
+    expect(ids).not.toContain("queue");
+    expect(ids).not.toContain("remove");
+    expect(ids).toContain("open-window");
+    expect(ids).toContain("inspect");
+    expect(ids).toContain("copy");
+    expect(ids).toContain("filter");
+  });
+
+  test("shows both Resume and Pause for mixed multi-selection and omits single-only items", () => {
+    const t1 = makeTorrent({ id: "1", name: "A", state: "seeding" });
+    const t2 = makeTorrent({ id: "2", name: "B", state: "paused" });
+    const entries = cleanEntries(buildTorrentMenuEntries([t1, t2], makeActions()));
+    const ids = entries.map((e) => (e.kind === "separator" ? "---" : e.kind === "label" ? e.text : e.id));
+    expect(ids).toContain("resume");
+    expect(ids).toContain("pause");
+    expect(ids).toContain("recheck");
+    expect(ids).toContain("edit");
+    expect(ids).toContain("label");
+    expect(ids).toContain("queue");
+    expect(ids).toContain("copy");
+    expect(ids).toContain("remove");
+    expect(ids).not.toContain("open-window");
+    expect(ids).not.toContain("inspect");
+    expect(ids).not.toContain("filter");
+  });
+});
