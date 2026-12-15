@@ -209,3 +209,19 @@ export function IconSearch(props: IconProps) {
     </Icon>
   );
 }
+
+export function IconChevronDown(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.25 6.25 8 10l3.75-3.75" />
+    </Icon>
+  );
+}
+
+export function IconCheck(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.25 8.5 6.5 11.75 12.75 4.75" />
+    </Icon>
+  );
+}
