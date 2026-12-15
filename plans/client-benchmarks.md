@@ -143,7 +143,14 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    (`bun src/cli.ts estimate`: night1 7.8 h (took 9.5 h), night2 8.4 h (took 12.3 h, 3.5 h
    of it retries of given-up cells), night3 8.9 h (took 14.3 h; rounds are a warmup plus 7),
    night4 now says 21.4 h because it counts 10,000 s of template for every client.)
+   **Final apitorrent rerun, 2026-12-15 (done):** started 4:05 AM PST (load was low),
+   finished 10:14 AM PST, pinning reverted. Every apitorrent cell at master 6434ba6
+   (clone 1d07d28): night1 102 runs, night2 55, night3 64, night4 8; 0 cells failed.
+   Results `bench/results/2026-12-15-sentinel-apitorrent-night{1,2,3,4}/summary.md` (on
+   sentinel); old-vs-new table via `~/apitorrent-bench-compare.py` (Findings). The
+   report's apitorrent columns come from these; S9 is under investigation (Findings).
 6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
+   **Current:** S9 regression (Findings).
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
 
 ## Design (draft 2, after Neon's critique)
@@ -263,6 +270,29 @@ this version", never "can't".
   is reported (see Findings, S4 rerun, Transmission ootb).
 
 ## Findings
+
+- **Final apitorrent rerun (2026-12-15, master 6434ba6) against each cell's latest earlier
+  result** (medians; `~/apitorrent-bench-compare.py` on sentinel):
+  - Faster: S1 uTP with qBittorrent peers 86.0 → 44.1 s, S1 ootb with qBittorrent peers
+    85.5 → 40.1 s, S1-mem512 85.5 → 40.1 s (the uTP fixes). S5-10k idle 7.53% → 2.07%
+    CPU and 3,829 → 507 wakeups/s (still above Transmission 0.84%/61 and qBittorrent
+    0.82%/422); all ready 1.30 → 1.18 s. S5-1k idle 0.84% → 0.29%, 388 → 128/s. The 10k
+    loaded template: 195 s → 12.0 s to all seeding (adds 12.0 s).
+  - **Slower: S9 (burst of 100 × 16 MiB) 19.6 → 39.0 s**, all five rounds 37–40 s (night 2:
+    18–21 s). Throughput samples go stop-and-go (about 0.5 s at line rate, 0.5 s at zero,
+    repeating) where night 2 ran at line rate once started. Bisecting (below).
+  - Within noise or small: S1 TCP with qBittorrent peers 38.4 → 43.1 s (IQR 40.1–43.1),
+    with Transmission peers 48.4 → 51.1; S7 uTP/qBittorrent 164 → 172; the rest within
+    a few percent.
+  - **Reference-peer taints:** apitorrent's uTP and ootb downloads from qBittorrent are
+    now fast enough that the qBittorrent reference peer's busiest thread reaches 87–100%
+    of a core (limit 75%), so S1 uTP, S1 ootb and S1-mem512 with qBittorrent peers are
+    tainted in all rounds (3 attempts each, none clean). Night 1 saw 36–39% there. The
+    report must say these three results are limited by the reference peer.
+- **S9 bisect (2026-12-15):** S9 alone, back to back, unpinned (diagnostic only):
+  `~/apitorrent-bench-s9-bisect.sh` at 877a337 (the branch with 6434ba6 reverted) into
+  `~/apitorrent-bench-debug/s9-without-idle`, then at 1d07d28 into `s9-with-idle`; log
+  `~/apitorrent-bench-s9-bisect.log`. Started 10:17 AM PST (load 20).
 
 - sentinel (read-only look, 2026-12-07 2:33 PM PST): Docker 29.1.3, cgroup v2 (systemd
   driver; `cpuset cpu io memory` available), kernel 7.0.0-44, user `cameron` in `docker`
