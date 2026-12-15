@@ -14,9 +14,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-/// How much a bucket may run ahead of its rate: a burst of this long at full rate passes
-/// without waiting. Short enough that limits look smooth, long enough to absorb one
-/// message batch.
+/// How much a byte-rate bucket may run ahead of its rate: a burst of this long at full
+/// rate passes without waiting. Short enough that limits look smooth, long enough to
+/// absorb one message batch.
 const BURST: Duration = Duration::from_millis(250);
 
 /// A rate limit, as a GCRA ("generic cell rate algorithm") bucket. `rate` is bytes per
@@ -24,14 +24,24 @@ const BURST: Duration = Duration::from_millis(250);
 #[derive(Debug)]
 pub struct Bucket {
     rate: AtomicU64,
+    /// How far ahead of its rate the bucket may run (see [`BURST`]).
+    burst: Duration,
     /// The theoretical arrival time: when the bucket would be empty if nothing more came.
     tat: Mutex<Option<Instant>>,
 }
 
 impl Bucket {
     pub fn new(rate: u64) -> Self {
+        Self::with_burst(rate, BURST)
+    }
+
+    /// A bucket that may run `burst` ahead of its rate. Something that only asks now and
+    /// then needs a burst as long as the gap between asks, or allowance it couldn't use
+    /// is lost and it gets less than the rate.
+    pub fn with_burst(rate: u64, burst: Duration) -> Self {
         Self {
             rate: AtomicU64::new(rate),
+            burst,
             tat: Mutex::new(None),
         }
     }
@@ -59,21 +69,24 @@ impl Bucket {
         let start = tat.map_or(now, |t| t.max(now));
         let next = start + cost(n, rate);
         *tat = Some(next);
-        next.saturating_duration_since(now + BURST)
+        next.saturating_duration_since(now + self.burst)
     }
 
     /// Take `n` units only if that needs no wait. For connection attempts, which are
     /// skipped rather than delayed.
     pub fn try_take(&self, n: u64) -> bool {
+        self.try_take_at(n, Instant::now())
+    }
+
+    fn try_take_at(&self, n: u64, now: Instant) -> bool {
         let rate = self.rate();
         if rate == 0 {
             return true;
         }
-        let now = Instant::now();
         let mut tat = self.tat.lock().expect("bucket lock poisoned");
         let start = tat.map_or(now, |t| t.max(now));
         let next = start + cost(n, rate);
-        if next > now + BURST {
+        if next > now + self.burst {
             return false;
         }
         *tat = Some(next);
@@ -311,6 +324,19 @@ mod tests {
         let b = Bucket::new(4); // four per second; the burst allows one
         assert!(b.try_take(1));
         assert!(!b.try_take(1));
+    }
+
+    #[test]
+    fn asking_once_a_second_gets_the_whole_rate() {
+        // Thirty a second, asked for once a second (as torrents do on their tick): a
+        // quarter-second burst let through only 8 of each 30.
+        let b = Bucket::with_burst(30, Duration::from_secs(1));
+        let t0 = Instant::now();
+        for s in 0..3 {
+            let now = t0 + Duration::from_secs(s);
+            let got = (0..100).take_while(|_| b.try_take_at(1, now)).count();
+            assert_eq!(got, 30, "second {s}");
+        }
     }
 
     #[test]

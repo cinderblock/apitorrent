@@ -32,7 +32,9 @@ use crate::storage::{AdoptMode, Adopted, FileStorage, Placement, Storage, Storag
 use crate::verify::{PieceHashes, Verdict};
 use crate::webseed::{self, WebSeedEvent, WebSeedTorrent};
 
-const TICK: Duration = Duration::from_secs(1);
+/// How often a torrent with something to do ticks: counts rates, chokes, announces and
+/// connects more peers.
+pub(crate) const TICK: Duration = Duration::from_secs(1);
 /// How often a torrent with nothing to do ticks (see [`TorrentActor::next_tick`]).
 const IDLE_TICK: Duration = Duration::from_secs(30);
 
