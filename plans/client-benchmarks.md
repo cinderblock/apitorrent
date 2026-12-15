@@ -813,8 +813,15 @@ this version", never "can't".
   summaries carry both since 9e40b93, which this branch lacks). Measured on 6434ba6:
   1.11% of a core and 16 switches/s over 150 s of steady idle at 10k.
 - **With a soft limit of 1,024 open files, complete torrents past ~1,009 show as
-  Downloading with no error** (scale example, 10k). Logged in `ISSUES.md` (c7f37e7);
-  recommended next fix.
+  Downloading with no error** (scale example, 10k). Logged in `ISSUES.md` (c7f37e7).
+  **Fixed on master in ad00fa7** (the user, 2026-12-15: "yes"): every torrent kept its
+  files open, and the check took the open error for missing data. Files and part stores
+  now open through a session-wide LRU pool (`max_open_files` 512, at most a quarter of
+  the soft limit); a check fails loudly on errors other than a missing or short file;
+  apitorrentd and the desktop app raise the soft limit to the hard one. With
+  `ulimit -n 1024` on the build host the scale example's 1,500 and 10,000 torrents all seed
+  (10k: all seeding 0.6 s after the adds). Not in tonight's rerun (the clone stays at
+  59478eb); merge master into this branch after it.
 
 ## Build host setup (approved by the user 2026-12-07)
 
