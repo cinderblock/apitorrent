@@ -398,7 +398,10 @@ impl Session {
             upload: Arc::new(Bucket::new(config.upload_rate)),
             connections: Counter::new(config.max_connections),
             half_open: Counter::new(config.max_half_open),
-            connect_rate: Bucket::new(config.connect_rate),
+            // Torrents try connecting once a tick, so the bucket holds a tick's worth.
+            // With a quarter second, torrents added together (ticking together) got a
+            // quarter of the rate: 100 torrents at once took twice as long to download.
+            connect_rate: Bucket::with_burst(config.connect_rate, crate::torrent::TICK),
             groups: Mutex::new(HashMap::new()),
             spaces: Mutex::new(HashMap::new()),
             public: Mutex::new(HashSet::new()),
