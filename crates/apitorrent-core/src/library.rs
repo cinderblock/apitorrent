@@ -226,9 +226,137 @@ pub fn find_matches(
     out
 }
 
-/// Check up to [`SAMPLES`] pieces of the new torrent that lie wholly inside its file `i`
-/// (at `offset`, `length` bytes), reading them from the candidate, spread evenly from the
-/// first such piece to the last.
+/// The pieces [`check_pieces`] reads for file `i` (at `offset`, `length` bytes): up to
+/// [`SAMPLES`] of those lying wholly inside the file, spread evenly from the first such
+/// piece to the last. Empty when the file holds no whole piece.
+fn sample_pieces(layout: &Layout, offset: u64, length: u64, i: usize) -> Vec<u32> {
+    let inside: Vec<u32> = layout
+        .file_pieces(i)
+        .filter(|&p| {
+            let start = layout.piece_offset(p);
+            start >= offset && start + u64::from(layout.piece_size(p)) <= offset + length
+        })
+        .collect();
+    if inside.len() <= SAMPLES {
+        inside
+    } else {
+        (0..SAMPLES)
+            .map(|k| inside[k * (inside.len() - 1) / (SAMPLES - 1)])
+            .collect()
+    }
+}
+
+/// Rules out, from the torrents' metadata alone, the torrents [`find_matches`] could take
+/// nothing from for a new torrent, so only the rest are asked for their state (a round
+/// trip each) and read. Without it, a library of same-length files made adding the n-th
+/// torrent cost n round trips.
+///
+/// A torrent is kept if any of its files could match a wanted file of the same length:
+///
+/// - by root: the new file has a `pieces root`, and the other file has the same one, or
+///   none (a fingerprint may give it one);
+/// - by name: the new file holds no whole piece, and the names agree;
+/// - by pieces: unless both torrents have v1 hashes, the same piece length and the file at
+///   the same alignment, and none of the pieces [`check_pieces`] would read has the hash of
+///   the other torrent's piece over the same bytes. A complete file holds what its own
+///   hashes say, so reading it would find no piece passing.
+#[derive(Debug)]
+pub struct Prefilter<'a> {
+    new: &'a Torrent,
+    layout: Layout,
+    /// The new torrent's wanted files, sorted by length: length, index, and the pieces to
+    /// compare. A sorted list, not a hash map: it is searched once per file of every
+    /// torrent here, so hashing the length was most of the cost.
+    wanted: Vec<(u64, usize, Vec<u32>)>,
+}
+
+impl<'a> Prefilter<'a> {
+    /// The files of `new` worth looking for: not padding, not empty, and wanted.
+    pub fn new(new: &'a Torrent, priorities: &[u8]) -> Self {
+        let layout = Layout::from_info(&new.info);
+        let mut wanted: Vec<(u64, usize, Vec<u32>)> = new
+            .info
+            .files
+            .iter()
+            .enumerate()
+            .filter(|(i, f)| !f.is_pad() && f.length > 0 && priorities.get(*i) != Some(&0))
+            .map(|(i, f)| (f.length, i, sample_pieces(&layout, f.offset, f.length, i)))
+            .collect();
+        wanted.sort_by_key(|w| w.0);
+        Self {
+            new,
+            layout,
+            wanted,
+        }
+    }
+
+    /// The lengths of the wanted files, each once.
+    pub fn lengths(&self) -> Vec<u64> {
+        let mut lengths: Vec<u64> = self.wanted.iter().map(|w| w.0).collect();
+        lengths.dedup();
+        lengths
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.wanted.is_empty()
+    }
+
+    /// Whether `other` could supply any wanted file.
+    pub fn could_supply(&self, other: &Torrent) -> bool {
+        other.info.files.iter().any(|g| {
+            if g.is_pad() {
+                return false;
+            }
+            let from = self.wanted.partition_point(|w| w.0 < g.length);
+            self.wanted[from..]
+                .iter()
+                .take_while(|w| w.0 == g.length)
+                .any(|(_, i, picks)| self.could_match(*i, picks, other, g))
+        })
+    }
+
+    fn could_match(
+        &self,
+        i: usize,
+        picks: &[u32],
+        other: &Torrent,
+        g: &apitorrent_metainfo::FileEntry,
+    ) -> bool {
+        let f = &self.new.info.files[i];
+        if f.pieces_root.is_some() && (g.pieces_root.is_none() || g.pieces_root == f.pieces_root) {
+            return true;
+        }
+        if picks.is_empty() {
+            return f.path.last() == g.path.last();
+        }
+        let (new, old) = (&self.new.info, &other.info);
+        let piece = new.piece_length;
+        if new.v1_pieces.is_empty()
+            || old.v1_pieces.is_empty()
+            || old.piece_length != piece
+            || f.offset % piece != g.offset % piece
+        {
+            return true;
+        }
+        let hash = |pieces: &[apitorrent_metainfo::Sha1Hash], at: u64| {
+            usize::try_from(at)
+                .ok()
+                .and_then(|at| pieces.get(at))
+                .copied()
+        };
+        picks.iter().any(|&p| {
+            // The other torrent's piece over the same bytes of the file.
+            let q = (g.offset + (self.layout.piece_offset(p) - f.offset)) / piece;
+            let (theirs, ours) = (hash(&old.v1_pieces, q), hash(&new.v1_pieces, u64::from(p)));
+            old.piece_size(q) != u64::from(self.layout.piece_size(p))
+                || theirs.is_none()
+                || theirs == ours
+        })
+    }
+}
+
+/// Check the pieces [`sample_pieces`] picks for the new torrent's file `i` (at `offset`,
+/// `length` bytes), reading them from the candidate.
 pub(crate) fn check_pieces(
     hashes: &PieceHashes,
     layout: &Layout,
@@ -237,23 +365,10 @@ pub(crate) fn check_pieces(
     i: usize,
     candidate: &Path,
 ) -> Fit {
-    let inside: Vec<u32> = layout
-        .file_pieces(i)
-        .filter(|&p| {
-            let start = layout.piece_offset(p);
-            start >= offset && start + u64::from(layout.piece_size(p)) <= offset + length
-        })
-        .collect();
-    if inside.is_empty() {
+    let picks = sample_pieces(layout, offset, length, i);
+    if picks.is_empty() {
         return Fit::Unknown;
     }
-    let picks: Vec<u32> = if inside.len() <= SAMPLES {
-        inside
-    } else {
-        (0..SAMPLES)
-            .map(|k| inside[k * (inside.len() - 1) / (SAMPLES - 1)])
-            .collect()
-    };
     let Ok(mut file) = std::fs::File::open(candidate) else {
         return Fit::Different;
     };
@@ -633,6 +748,135 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(src.paths[0].as_ref().unwrap(), &changed).unwrap();
         assert!(find_matches(&new, &targets, &[4], &[src], true).is_empty());
+    }
+
+    /// Whether the prefilter keeps `other` for `new`, with every file wanted.
+    fn kept(new: &Torrent, other: &Torrent) -> bool {
+        Prefilter::new(new, &vec![4; new.info.files.len()]).could_supply(other)
+    }
+
+    #[test]
+    fn the_prefilter_rules_out_only_what_cannot_match() {
+        let real = data(100_000, 1);
+        let other = data(100_000, 9);
+        let new = build("x.bin", Version::V1, &[("x.bin", &real)]);
+        // The same length, aligned alike, no piece alike: nothing to read.
+        assert!(!kept(
+            &new,
+            &build("y.bin", Version::V1, &[("y.bin", &other)])
+        ));
+        // The same bytes under another name.
+        assert!(kept(
+            &new,
+            &build("y.bin", Version::V1, &[("y.bin", &real)])
+        ));
+        // Another length.
+        assert!(!kept(
+            &new,
+            &build("x.bin", Version::V1, &[("x.bin", &real[..99_999])])
+        ));
+        // One piece alike is enough (a repack).
+        let mut repack = other.clone();
+        repack[..16 * 1024].copy_from_slice(&real[..16 * 1024]);
+        assert!(kept(
+            &new,
+            &build("x.bin", Version::V1, &[("x.bin", &repack)])
+        ));
+        // Another alignment: the hashes cover other bytes, so only reading can tell.
+        let pack = build(
+            "pack",
+            Version::V1,
+            &[("a.nfo", &data(1_000, 2)), ("y.bin", &other)],
+        );
+        assert!(kept(&new, &pack));
+        // Another piece length.
+        let b = TorrentBuilder::new("y.bin", Version::V1)
+            .piece_length(32 * 1024)
+            .file(FileSource::from_bytes(&["y.bin"], other.clone()));
+        assert!(kept(
+            &new,
+            &Torrent::from_bytes(&b.build().unwrap()).unwrap()
+        ));
+        // Skipped files aren't looked for.
+        let same = build("y.bin", Version::V1, &[("y.bin", &real)]);
+        assert!(!Prefilter::new(&new, &[0]).could_supply(&same));
+    }
+
+    #[test]
+    fn the_prefilter_keeps_roots_fingerprints_and_names() {
+        let bytes = data(50_000, 3);
+        let other = data(50_000, 4);
+        let v2 = build("a.bin", Version::V2, &[("a.bin", &bytes)]);
+        // The same root.
+        assert!(kept(
+            &v2,
+            &build("b.bin", Version::V2, &[("b.bin", &bytes)])
+        ));
+        // A v1 file may have a fingerprint giving it the root.
+        assert!(kept(
+            &v2,
+            &build("b.bin", Version::V1, &[("b.bin", &other)])
+        ));
+        // Hybrids: another root, and v1 hashes that rule it out.
+        // (Two files each: a hybrid of one file in a folder of its own name is ambiguous.)
+        let hybrid = build(
+            "a",
+            Version::Hybrid,
+            &[("a.bin", &bytes), ("a.txt", &data(1_234, 5))],
+        );
+        let pair = |big: &[u8]| {
+            build(
+                "b",
+                Version::Hybrid,
+                &[("b.bin", big), ("b.txt", &data(1_234, 6))],
+            )
+        };
+        assert!(!kept(&hybrid, &pair(&other)));
+        assert!(kept(&hybrid, &pair(&bytes)));
+        // A file holding no whole piece matches by name only. (The other files differ in
+        // length, so neither is compared with the other at another alignment.)
+        let small = data(5_000, 5);
+        let new = build(
+            "pack",
+            Version::V1,
+            &[
+                ("a.bin", &data(20_000, 6)),
+                ("x.nfo", &small),
+                ("c.bin", &data(21_000, 7)),
+            ],
+        );
+        let x = |name: &str| {
+            build(
+                "other",
+                Version::V1,
+                &[
+                    ("a.bin", &data(20_000, 8)),
+                    (name, &data(5_000, 9)),
+                    ("c.bin", &data(21_000, 10)),
+                ],
+            )
+        };
+        assert!(kept(&new, &x("x.nfo")));
+        assert!(!kept(&new, &x("y.nfo")));
+    }
+
+    /// Whatever `find_matches` takes, the prefilter kept: run the cases above both ways.
+    #[test]
+    fn the_prefilter_never_drops_a_match() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = data(100_000, 1);
+        let mut repack = data(100_000, 9);
+        repack[16 * 1024..32 * 1024].copy_from_slice(&real[16 * 1024..32 * 1024]);
+        let new = build("x.bin", Version::V1, &[("x.bin", &real)]);
+        let targets = vec![dir.path().join("new").join("x.bin")];
+        for (k, bytes) in [real.clone(), repack, data(100_000, 9)].iter().enumerate() {
+            let s = build("y.bin", Version::V1, &[("y.bin", bytes)]);
+            let src = source("s", &s, &dir.path().join(k.to_string()));
+            std::fs::write(src.paths[0].as_ref().unwrap(), bytes).unwrap();
+            let found = !find_matches(&new, &targets, &[4], &[src], true).is_empty();
+            assert!(!found || kept(&new, &s), "case {k}");
+            assert_eq!(found, kept(&new, &s), "case {k}: exact for aligned v1");
+        }
     }
 
     #[test]
