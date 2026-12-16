@@ -21,6 +21,7 @@ import {
   peerIpFromAddress,
   saveDetailHeight,
 } from "../state/detailHeight";
+import { matchesSearch, parseSearchQuery } from "../state/torrents";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
 import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder } from "./Icons";
@@ -847,10 +848,11 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
   const pathAvailable = usePathAvailable(summary.savePath);
   const roots = useStorageRoots();
 
-  const needle = fileFilter.trim().toLocaleLowerCase();
+  const needle = fileFilter.trim();
+  const fileQuery = useMemo(() => parseSearchQuery(fileFilter), [fileFilter]);
   const visibleFiles = useMemo(
-    () => (needle === "" ? detail.files : detail.files.filter((f) => f.path.toLocaleLowerCase().includes(needle))),
-    [detail.files, needle],
+    () => (fileQuery.include.length === 0 && fileQuery.exclude.length === 0 ? detail.files : detail.files.filter((f) => matchesSearch([f.path], fileQuery))),
+    [detail.files, fileQuery],
   );
 
   const setPolicy = (policy: UnwantedPolicy) => {
@@ -989,6 +991,7 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
               type="search"
               className="files-filter"
               placeholder={`Filter ${detail.files.length} files…`}
+              title="Filter by path. Prefix a term with - to exclude (e.g. -sample)."
               aria-label="Filter files"
               value={fileFilter}
               onChange={(e) => setFileFilter(e.target.value)}

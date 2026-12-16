@@ -69,6 +69,9 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
     onFilterLabel: noop,
     onFilterGroup: noop,
     onFilterTracker: noop,
+    onExcludeLabel: noop,
+    onExcludeGroup: noop,
+    onExcludeTracker: noop,
     onRemove: noop,
     ...overrides,
   };
@@ -155,6 +158,18 @@ describe("buildTorrentMenuEntries", () => {
       const linux = labelSub.items.find((i) => i.kind === "action" && i.id === "label-linux");
       expect(linux?.kind === "action" && linux.checked).toBe(true);
       expect(labelSub.items.some((i) => i.kind === "action" && i.id === "label-clear")).toBe(true);
+    }
+
+    const filterSub = entries.find((e) => e.kind === "submenu" && e.id === "filter");
+    expect(filterSub?.kind).toBe("submenu");
+    if (filterSub?.kind === "submenu") {
+      const subIds = filterSub.items.map((i) => (i.kind === "action" ? i.id : i.kind));
+      expect(subIds).toContain("filter-label");
+      expect(subIds).toContain("filter-group");
+      expect(subIds).toContain("filter-tracker");
+      expect(subIds).toContain("exclude-label");
+      expect(subIds).toContain("exclude-group");
+      expect(subIds).toContain("exclude-tracker");
     }
   });
 

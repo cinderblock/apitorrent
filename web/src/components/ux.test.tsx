@@ -60,6 +60,38 @@ describe("ActiveFiltersBar", () => {
     expect(html).toContain("iso");
     expect(html).toContain("Clear all");
   });
+
+  test("renders exclusion chips and treats exclusion-only views as active", () => {
+    const view: View = {
+      ...DEFAULT_VIEW,
+      excludeFilters: ["paused"],
+      excludeTrackers: ["alpha.org", "beta.org"],
+    };
+    expect(hasActiveFilters(view)).toBe(true);
+    const html = renderToStaticMarkup(
+      <ActiveFiltersBar
+        view={view}
+        shown={8}
+        total={12}
+        onClearFilter={noop}
+        onClearLabel={noop}
+        onClearGroup={noop}
+        onClearTracker={noop}
+        onClearSearch={noop}
+        onInvertFilter={noop}
+        onInvertTracker={noop}
+        onClearAll={noop}
+      />,
+    );
+    expect(html).toContain("Showing 8 of 12");
+    expect(html).toContain("filter-chip-excluded");
+    expect(html).toContain("Not status:");
+    expect(html).toContain("Paused");
+    expect(html).toContain("Not tracker:");
+    expect(html).toContain("alpha.org");
+    expect(html).toContain("beta.org");
+    expect(html).toContain("Clear all");
+  });
 });
 
 describe("ConfirmRemove", () => {
@@ -91,6 +123,7 @@ describe("ShortcutsDialog", () => {
     const ro = renderToStaticMarkup(<ShortcutsDialog mayWrite={false} onClose={noop} />);
     expect(ro).not.toContain("Pause or resume");
     expect(ro).toContain("Focus torrent search");
+    expect(ro).toContain("Alt+Click");
   });
 });
 

@@ -1,7 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { applySync, countByFilter, groups, initialSyncState, trackers, visibleTorrents } from "./torrents";
+import {
+  applySync,
+  clearAllViewFilters,
+  countByFilter,
+  groups,
+  initialSyncState,
+  parseSearchQuery,
+  setCategoryFilter,
+  setStatusFilter,
+  toggleExcludeCategory,
+  toggleExcludeStatus,
+  trackers,
+  visibleTorrents,
+  type View,
+} from "./torrents";
 
 function t(id: string, over: Partial<TorrentSummary> = {}): TorrentSummary {
   return {
@@ -184,4 +198,120 @@ test("filters by tracker and group, and sorts by tracker and remaining", () => {
   expect(
     visibleTorrents(map, { filter: "all", label: null, search: "", sort: { key: "remaining", descending: true } }).map((r) => r.id),
   ).toEqual(["a", "c", "b"]);
+});
+
+describe("filter exclusions and search negation", () => {
+  const baseView: View = {
+    filter: "all",
+    excludeFilters: [],
+    label: null,
+    excludeLabels: [],
+    group: null,
+    excludeGroups: [],
+    tracker: null,
+    excludeTrackers: [],
+    search: "",
+    sort: { key: "name", descending: false },
+  };
+
+  const map = new Map(
+    [
+      t("a", { name: "Ubuntu-26.04", state: "seeding", uploadRate: 1024, label: "linux", group: "isos", trackers: ["alpha.org", "backup.org"] }),
+      t("b", { name: "Ubuntu 24.04", state: "seeding", uploadRate: 0, label: "linux", group: "isos", trackers: ["beta.org"] }),
+      t("c", { name: "Raspberry Pi OS", state: "paused", label: "pi", group: "arm", trackers: ["gamma.org"] }),
+      t("d", { name: "Debian Netinst", state: "downloading", downloadRate: 2048, label: null, group: null, trackers: [] }),
+    ].map((x) => [x.id, x]),
+  );
+
+  test("excludes one or more trackers while keeping torrents on other trackers or with none", () => {
+    const withoutAlpha = visibleTorrents(map, toggleExcludeCategory(baseView, "tracker", "alpha.org"));
+    expect(withoutAlpha.map((r) => r.id)).toEqual(["d", "c", "b"]);
+
+    const withoutAlphaAndBeta = visibleTorrents(
+      map,
+      toggleExcludeCategory(toggleExcludeCategory(baseView, "tracker", "alpha.org"), "tracker", "beta.org"),
+    );
+    expect(withoutAlphaAndBeta.map((r) => r.id)).toEqual(["d", "c"]);
+
+    // Including tracker alpha.org while excluding backup.org hides multi-tracker torrent `a`.
+    const alphaNotBackup = toggleExcludeCategory(setCategoryFilter(baseView, "tracker", "alpha.org"), "tracker", "backup.org");
+    expect(visibleTorrents(map, alphaNotBackup)).toEqual([]);
+
+    // Clicking Any clears both positive and excluded trackers.
+    const cleared = setCategoryFilter(withoutAlphaAndBeta.length ? toggleExcludeCategory(baseView, "tracker", "alpha.org") : baseView, "tracker", null);
+    expect(cleared.tracker).toBeNull();
+    expect(cleared.excludeTrackers).toEqual([]);
+  });
+
+  test("excludes labels and groups while keeping unlabeled/ungrouped torrents", () => {
+    const notLinux = toggleExcludeCategory(baseView, "label", "linux");
+    expect(visibleTorrents(map, notLinux).map((r) => r.id)).toEqual(["d", "c"]);
+
+    const notIsos = toggleExcludeCategory(baseView, "group", "isos");
+    expect(visibleTorrents(map, notIsos).map((r) => r.id)).toEqual(["d", "c"]);
+
+    // Excluding a label replaces a positive label filter rather than creating a redundant pair.
+    const switched = toggleExcludeCategory(setCategoryFilter(baseView, "label", "pi"), "label", "linux");
+    expect(switched.label).toBeNull();
+    expect(switched.excludeLabels).toEqual(["linux"]);
+
+    // Toggling the same exclusion again removes it.
+    expect(toggleExcludeCategory(switched, "label", "linux").excludeLabels).toEqual([]);
+  });
+
+  test("excludes statuses and supports combining active with concrete states", () => {
+    const notPaused = toggleExcludeStatus(baseView, "paused");
+    expect(visibleTorrents(map, notPaused).map((r) => r.id)).toEqual(["d", "b", "a"]);
+
+    // Idle seeding torrents: Seeding AND NOT Active.
+    const idleSeeds = toggleExcludeStatus(setStatusFilter(baseView, "seeding"), "active");
+    expect(idleSeeds.filter).toBe("seeding");
+    expect(idleSeeds.excludeFilters).toEqual(["active"]);
+    expect(visibleTorrents(map, idleSeeds).map((r) => r.id)).toEqual(["b"]);
+
+    // Active torrents that aren't seeding: Active AND NOT Seeding.
+    const activeNonSeeds = setStatusFilter(toggleExcludeStatus(baseView, "seeding"), "active");
+    expect(activeNonSeeds.filter).toBe("active");
+    expect(activeNonSeeds.excludeFilters).toEqual(["seeding"]);
+    expect(visibleTorrents(map, activeNonSeeds).map((r) => r.id)).toEqual(["d"]);
+
+    // Excluding a disjoint concrete status clears the previous concrete status filter.
+    const switched = toggleExcludeStatus(setStatusFilter(baseView, "seeding"), "paused");
+    expect(switched.filter).toBe("all");
+    expect(switched.excludeFilters).toEqual(["paused"]);
+
+    // Clear all resets every exclusion and search.
+    const allCleared = clearAllViewFilters({
+      ...idleSeeds,
+      excludeLabels: ["pi"],
+      excludeGroups: ["arm"],
+      excludeTrackers: ["beta.org"],
+      search: "-foo",
+    });
+    expect(allCleared).toEqual(baseView);
+  });
+
+  test("search query parses negated terms, phrases, and preserves inner hyphens", () => {
+    expect(parseSearchQuery("ubuntu-26.04 -beta.org")).toEqual({
+      include: ["ubuntu-26.04"],
+      exclude: ["beta.org"],
+    });
+    expect(parseSearchQuery('-"raspberry pi" linux -')).toEqual({
+      include: ["linux"],
+      exclude: ["raspberry pi"],
+    });
+    expect(parseSearchQuery('"-literal"')).toEqual({
+      include: ["-literal"],
+      exclude: [],
+    });
+
+    // Exclude a tracker via search box.
+    expect(visibleTorrents(map, { ...baseView, search: "-alpha.org" }).map((r) => r.id)).toEqual(["d", "c", "b"]);
+    // Combine positive and negative search terms.
+    expect(visibleTorrents(map, { ...baseView, search: "ubuntu -24.04" }).map((r) => r.id)).toEqual(["a"]);
+    // Exclude a group via search box.
+    expect(visibleTorrents(map, { ...baseView, search: "-isos" }).map((r) => r.id)).toEqual(["d", "c"]);
+    // Lone `-` while typing does not hide everything.
+    expect(visibleTorrents(map, { ...baseView, search: "-" }).map((r) => r.id)).toEqual(["d", "c", "b", "a"]);
+  });
 });
