@@ -151,6 +151,11 @@ impl PartFile {
         Ok(Some((file, table)))
     }
 
+    /// Where the store's file is.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     fn slots_start(&self) -> u64 {
         (HEADER_LEN + u64::from(self.piece_count) * 4).next_multiple_of(ALIGN)
     }

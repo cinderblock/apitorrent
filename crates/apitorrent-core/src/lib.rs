@@ -65,6 +65,11 @@ pub use crate::store::{Patch, Snapshot, Store};
 const REFRESH: Duration = Duration::from_secs(1);
 /// How often resume state is saved.
 const SAVE_EVERY: Duration = Duration::from_secs(30);
+/// How long a shutdown waits for torrents to finish the piece writes under way and save
+/// the pieces they had started. A torrent still busy after it is left as it is, and the
+/// pieces it hadn't saved download again. With the rest of a shutdown, this keeps it well
+/// inside the 90 s systemd allows before killing a service.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 /// How often the fingerprinter looks for files to fingerprint.
 const FINGERPRINT_EVERY: Duration = Duration::from_secs(5 * 60);
 /// How often superseded torrents are checked for retirement.
@@ -4457,11 +4462,16 @@ impl Core {
     /// Only torrents whose resume state may have changed are saved: all of them after a
     /// write to the torrents map or a failed save, otherwise those whose engine stats
     /// changed. Saving all 10,000 every 30 s asked each one for its pieces and placements.
-    async fn save_resume(&self) -> Result<(), CoreError> {
+    /// Save resume state. `finals` holds the pieces of torrents that have stopped, by
+    /// torrent id; the others are asked, after they flush.
+    async fn save_resume(
+        &self,
+        finals: Option<&HashMap<TorrentId, Bitfield>>,
+    ) -> Result<(), CoreError> {
         use std::sync::atomic::Ordering;
         let writes = self.inner.torrents.writes();
         let all = self.inner.saved_writes.swap(writes, Ordering::SeqCst) != writes;
-        let result = self.save_resume_rows(all).await;
+        let result = self.save_resume_rows(all, finals).await;
         if result.is_err() {
             // What it marked as seen wasn't saved: save everything next time.
             self.inner.saved_writes.store(u64::MAX, Ordering::SeqCst);
@@ -4469,7 +4479,11 @@ impl Core {
         result
     }
 
-    async fn save_resume_rows(&self, all: bool) -> Result<(), CoreError> {
+    async fn save_resume_rows(
+        &self,
+        all: bool,
+        finals: Option<&HashMap<TorrentId, Bitfield>>,
+    ) -> Result<(), CoreError> {
         let entries: Vec<(Key, TorrentHandle, u64, u64)> = self
             .inner
             .torrents
@@ -4508,7 +4522,13 @@ impl Core {
                 });
                 continue;
             }
-            if let Some(have) = handle.have().await {
+            // Only pieces flushed to disk: after a power cut, resume data must not claim
+            // a piece whose bytes never got there.
+            let have = match finals {
+                Some(f) => f.get(&key.id).cloned(),
+                None => handle.have_flushed().await,
+            };
+            if let Some(have) = have {
                 let h = handle.clone();
                 let placements = tokio::task::spawn_blocking(move || h.placements())
                     .await
@@ -4561,7 +4581,7 @@ impl Core {
                     self.refresh();
                 }
                 _ = save.tick() => {
-                    if let Err(e) = self.save_resume().await {
+                    if let Err(e) = self.save_resume(None).await {
                         tracing::error!(error = %e, "saving resume state failed");
                     }
                 }
@@ -4571,7 +4591,10 @@ impl Core {
         }
     }
 
-    /// Save resume state and stop every torrent.
+    /// Stop every torrent and save resume state. Torrents stop together: each drops its
+    /// peers at once, finishes the piece writes under way, saves the pieces it had
+    /// started, and flushes, within [`SHUTDOWN_GRACE`]. Resume state is saved from what
+    /// they had once stopped.
     pub async fn shutdown(&self) -> Result<(), CoreError> {
         self.inner
             .stopping
@@ -4586,19 +4609,37 @@ impl Core {
         {
             p.fetch = None;
         }
-        self.save_resume().await?;
-        self.flush_reuse().await;
-        let handles: Vec<TorrentHandle> = self
+        let swarms: Vec<(TorrentId, TorrentHandle)> = self
             .inner
             .swarms
             .lock()
             .expect("swarms lock poisoned")
-            .values()
-            .map(|s| s.handle.clone())
+            .iter()
+            .map(|(id, s)| (id.clone(), s.handle.clone()))
             .collect();
-        for h in handles {
-            h.shutdown().await;
+        let count = swarms.len();
+        let mut stopping = tokio::task::JoinSet::new();
+        for (id, h) in swarms {
+            stopping.spawn(async move { (id, h.shutdown().await) });
         }
+        let deadline = tokio::time::Instant::now() + SHUTDOWN_GRACE;
+        let mut finals = HashMap::with_capacity(count);
+        let mut stopped = 0usize;
+        while let Ok(Some(done)) = tokio::time::timeout_at(deadline, stopping.join_next()).await {
+            stopped += 1;
+            if let Ok((id, Some(have))) = done {
+                finals.insert(id, have);
+            }
+        }
+        if stopped < count {
+            tracing::warn!(
+                still_busy = count - stopped,
+                "torrents didn't stop in time; the pieces they hadn't saved download again"
+            );
+            stopping.abort_all();
+        }
+        self.save_resume(Some(&finals)).await?;
+        self.flush_reuse().await;
         self.inner.session.stop_port_mapping().await;
         tracing::info!("core stopped");
         Ok(())
