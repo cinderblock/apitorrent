@@ -16,6 +16,7 @@ import { shouldAllowNativeContextMenu, type ContextMenuEntry, type Point } from 
 import { DetailPane, type DetailTab } from "./components/DetailPane";
 import { EmptyStart, loadingCount, loadingText } from "./components/EmptyStart";
 import {
+  IconBan,
   IconCheck,
   IconColumns,
   IconEdit,
@@ -60,11 +61,18 @@ import { openTorrentWindow, useDetailsMode } from "./state/details";
 import { createHistory, recordConnections, recordRates } from "./state/history";
 import { useSelectionStyle } from "./state/selectionStyle";
 import {
+  clearAllViewFilters,
   countByFilter,
   groups as groupCounts,
   labels as labelCounts,
+  matchesFilter,
+  setCategoryFilter,
+  setStatusFilter,
+  toggleExcludeCategory,
+  toggleExcludeStatus,
   trackers as trackerCounts,
   visibleTorrents,
+  type ExcludeStateFilter,
   type SortKey,
   type View,
 } from "./state/torrents";
@@ -113,9 +121,13 @@ export function App({ status: auth }: { status: AuthStatus }) {
 
   const [view, setView] = useState<View>({
     filter: "all",
+    excludeFilters: [],
     label: null,
+    excludeLabels: [],
     tracker: null,
+    excludeTrackers: [],
     group: null,
+    excludeGroups: [],
     search: "",
     sort: { key: "addedAt", descending: true },
   });
@@ -134,6 +146,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
     | { kind: "torrents"; anchor: Point; ids: string[] }
     | { kind: "empty"; anchor: Point; openColumns: () => void }
     | { kind: "category"; anchor: Point; category: "label" | "group" | "tracker"; value: string }
+    | { kind: "status"; anchor: Point; status: ExcludeStateFilter; label: string }
     | null
   >(null);
   // A bulk action that failed on some torrents: which, and why.
@@ -284,7 +297,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   );
 
   const clearAllFilters = useCallback(() => {
-    setView((v) => ({ ...v, filter: "all", label: null, group: null, tracker: null, search: "" }));
+    setView((v) => clearAllViewFilters(v));
   }, []);
 
   function selectOnly(ids: string[]) {
@@ -418,9 +431,12 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onCopyTracker: (tracker: string) => {
         void copyText(tracker, "tracker");
       },
-      onFilterLabel: (l: string) => setView((v) => ({ ...v, label: l })),
-      onFilterGroup: (g: string) => setView((v) => ({ ...v, group: g })),
-      onFilterTracker: (t: string) => setView((v) => ({ ...v, tracker: t })),
+      onFilterLabel: (l: string) => setView((v) => setCategoryFilter(v, "label", l)),
+      onFilterGroup: (g: string) => setView((v) => setCategoryFilter(v, "group", g)),
+      onFilterTracker: (t: string) => setView((v) => setCategoryFilter(v, "tracker", t)),
+      onExcludeLabel: (l: string) => setView((v) => toggleExcludeCategory(v, "label", l)),
+      onExcludeGroup: (g: string) => setView((v) => toggleExcludeCategory(v, "group", g)),
+      onExcludeTracker: (t: string) => setView((v) => toggleExcludeCategory(v, "tracker", t)),
       onRemove: (ids: string[]) => setRemoving(ids),
     }),
     [mayWrite, labelNames, runOnEach, narrow, detailsMode, applyLabel, queueMoveIds],
@@ -489,20 +505,39 @@ export function App({ status: auth }: { status: AuthStatus }) {
     const matchingIds = matching.map((t) => t.id);
     const pausedIds = matching.filter((t) => t.state === "paused").map((t) => t.id);
     const runningIds = matching.filter((t) => t.state !== "paused").map((t) => t.id);
+    const isIncluded =
+      category === "label" ? view.label === value : category === "group" ? view.group === value : view.tracker === value;
+    const isExcluded =
+      category === "label"
+        ? (view.excludeLabels?.includes(value) ?? false)
+        : category === "group"
+          ? (view.excludeGroups?.includes(value) ?? false)
+          : (view.excludeTrackers?.includes(value) ?? false);
     const entries: ContextMenuEntry[] = [
       {
         kind: "action",
         id: "cat-filter",
         label: `Filter by "${value}"`,
         icon: <IconFilter size={14} />,
+        checked: isIncluded,
         onSelect: () => {
-          setView((v) => ({
-            ...v,
-            ...(category === "label" ? { label: value } : category === "group" ? { group: value } : { tracker: value }),
-          }));
+          setView((v) => setCategoryFilter(v, category, isIncluded ? null : value));
           setFiltersOpen(false);
         },
       },
+      {
+        kind: "action",
+        id: "cat-exclude",
+        label: isExcluded ? `Stop excluding "${value}"` : `Exclude "${value}"`,
+        icon: <IconBan size={14} />,
+        checked: isExcluded,
+        shortcut: "Alt+Click",
+        onSelect: () => {
+          setView((v) => toggleExcludeCategory(v, category, value));
+          setFiltersOpen(false);
+        },
+      },
+      { kind: "separator" },
       {
         kind: "action",
         id: "cat-select",
@@ -530,6 +565,74 @@ export function App({ status: auth }: { status: AuthStatus }) {
         entries.push({
           kind: "action",
           id: "cat-pause",
+          label: `Pause all (${runningIds.length})`,
+          icon: <IconPause size={14} />,
+          onSelect: () => runOnEach("pause", runningIds, api.pause),
+        });
+      }
+    }
+    return entries;
+  }
+
+  function buildStatusMenuEntries(status: ExcludeStateFilter, label: string): ContextMenuEntry[] {
+    const matching = [...state.torrents.values()].filter((t) => matchesFilter(t, status));
+    const matchingIds = matching.map((t) => t.id);
+    const pausedIds = matching.filter((t) => t.state === "paused").map((t) => t.id);
+    const runningIds = matching.filter((t) => t.state !== "paused").map((t) => t.id);
+    const isIncluded = view.filter === status;
+    const isExcluded = view.excludeFilters?.includes(status) ?? false;
+    const entries: ContextMenuEntry[] = [
+      {
+        kind: "action",
+        id: "status-filter",
+        label: `Filter by "${label}"`,
+        icon: <IconFilter size={14} />,
+        checked: isIncluded,
+        onSelect: () => {
+          setView((v) => setStatusFilter(v, isIncluded ? "all" : status));
+          setFiltersOpen(false);
+        },
+      },
+      {
+        kind: "action",
+        id: "status-exclude",
+        label: isExcluded ? `Stop excluding "${label}"` : `Exclude "${label}"`,
+        icon: <IconBan size={14} />,
+        checked: isExcluded,
+        shortcut: "Alt+Click",
+        onSelect: () => {
+          setView((v) => toggleExcludeStatus(v, status));
+          setFiltersOpen(false);
+        },
+      },
+      { kind: "separator" },
+      {
+        kind: "action",
+        id: "status-select",
+        label: `Select all (${matching.length})`,
+        icon: <IconCheck size={14} />,
+        disabled: matching.length === 0,
+        onSelect: () => {
+          setSelected(new Set(matchingIds));
+          setFocus(matchingIds[0] ?? null);
+        },
+      },
+    ];
+    if (mayWrite && matching.length > 0) {
+      entries.push({ kind: "separator" });
+      if (pausedIds.length > 0) {
+        entries.push({
+          kind: "action",
+          id: "status-resume",
+          label: `Resume all (${pausedIds.length})`,
+          icon: <IconPlay size={14} />,
+          onSelect: () => runOnEach("resume", pausedIds, api.resume),
+        });
+      }
+      if (runningIds.length > 0) {
+        entries.push({
+          kind: "action",
+          id: "status-pause",
           label: `Pause all (${runningIds.length})`,
           icon: <IconPause size={14} />,
           onSelect: () => runOnEach("pause", runningIds, api.pause),
@@ -685,6 +788,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
             type="search"
             className="search"
             placeholder="Search torrents, labels, trackers… (/)"
+            title="Filter by name, label, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
             aria-label="Search torrents"
             value={view.search}
             onChange={(e) => setView({ ...view, search: e.target.value })}
@@ -722,29 +826,38 @@ export function App({ status: auth }: { status: AuthStatus }) {
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}
         filter={view.filter}
+        excludeFilters={view.excludeFilters}
         label={view.label}
+        excludeLabels={view.excludeLabels}
         tracker={view.tracker ?? null}
+        excludeTrackers={view.excludeTrackers}
         group={view.group ?? null}
+        excludeGroups={view.excludeGroups}
         counts={counts}
         labels={labels}
         trackers={trackers}
         groups={groups}
         onFilter={(filter) => {
-          setView({ ...view, filter });
+          setView((v) => setStatusFilter(v, filter));
           setFiltersOpen(false);
         }}
+        onToggleExcludeFilter={(f) => setView((v) => toggleExcludeStatus(v, f))}
         onLabel={(label) => {
-          setView({ ...view, label });
+          setView((v) => setCategoryFilter(v, "label", label));
           setFiltersOpen(false);
         }}
+        onToggleExcludeLabel={(l) => setView((v) => toggleExcludeCategory(v, "label", l))}
         onTracker={(tracker) => {
-          setView({ ...view, tracker });
+          setView((v) => setCategoryFilter(v, "tracker", tracker));
           setFiltersOpen(false);
         }}
+        onToggleExcludeTracker={(t) => setView((v) => toggleExcludeCategory(v, "tracker", t))}
         onGroup={(group) => {
-          setView({ ...view, group });
+          setView((v) => setCategoryFilter(v, "group", group));
           setFiltersOpen(false);
         }}
+        onToggleExcludeGroup={(g) => setView((v) => toggleExcludeCategory(v, "group", g))}
+        onStatusContextMenu={(anchor, status, label) => setMenu({ kind: "status", anchor, status, label })}
         onCategoryContextMenu={(anchor, category, value) => setMenu({ kind: "category", anchor, category, value })}
         spaceAdmin={spaceAdmin}
         sessionDown={historyRef.current.sessionDown}
@@ -765,6 +878,14 @@ export function App({ status: auth }: { status: AuthStatus }) {
             onClearGroup={() => setView((v) => ({ ...v, group: null }))}
             onClearTracker={() => setView((v) => ({ ...v, tracker: null }))}
             onClearSearch={() => setView((v) => ({ ...v, search: "" }))}
+            onRemoveExcludeFilter={(f) => setView((v) => toggleExcludeStatus(v, f))}
+            onRemoveExcludeLabel={(l) => setView((v) => toggleExcludeCategory(v, "label", l))}
+            onRemoveExcludeGroup={(g) => setView((v) => toggleExcludeCategory(v, "group", g))}
+            onRemoveExcludeTracker={(t) => setView((v) => toggleExcludeCategory(v, "tracker", t))}
+            onInvertFilter={(f, excluded) => setView((v) => (excluded ? setStatusFilter(v, f) : toggleExcludeStatus(v, f)))}
+            onInvertLabel={(l, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "label", l) : toggleExcludeCategory(v, "label", l)))}
+            onInvertGroup={(g, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "group", g) : toggleExcludeCategory(v, "group", g)))}
+            onInvertTracker={(t, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "tracker", t) : toggleExcludeCategory(v, "tracker", t)))}
             onClearAll={clearAllFilters}
           />
           {narrow ? (
@@ -877,6 +998,18 @@ export function App({ status: auth }: { status: AuthStatus }) {
             subtitle: menu.category === "label" ? "Label" : menu.category === "group" ? "Group" : "Tracker",
           }}
           entries={buildCategoryMenuEntries(menu.category, menu.value)}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {menu?.kind === "status" && (
+        <ContextMenu
+          anchor={menu.anchor}
+          ariaLabel={`Actions for status ${menu.label}`}
+          header={{
+            title: menu.label,
+            subtitle: "Status",
+          }}
+          entries={buildStatusMenuEntries(menu.status, menu.label)}
           onClose={() => setMenu(null)}
         />
       )}

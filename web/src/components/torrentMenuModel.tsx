@@ -3,6 +3,7 @@ import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
 import { primaryTracker } from "../state/torrents";
 import type { ContextMenuEntry, ContextMenuHeader } from "./contextMenuModel";
 import {
+  IconBan,
   IconCopy,
   IconEdit,
   IconExternal,
@@ -91,6 +92,9 @@ export interface TorrentMenuActions {
   onFilterLabel: (label: string) => void;
   onFilterGroup: (group: string) => void;
   onFilterTracker: (tracker: string) => void;
+  onExcludeLabel: (label: string) => void;
+  onExcludeGroup: (group: string) => void;
+  onExcludeTracker: (tracker: string) => void;
   onRemove: (ids: string[]) => void;
 }
 
@@ -353,42 +357,70 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
   });
 
   if (single) {
-    const filterItems: ContextMenuEntry[] = [];
+    const includeItems: ContextMenuEntry[] = [];
+    const excludeItems: ContextMenuEntry[] = [];
     if (single.label) {
       const l = single.label;
-      filterItems.push({
+      includeItems.push({
         kind: "action",
         id: "filter-label",
         label: `Label: ${l}`,
         icon: <IconTag size={14} />,
         onSelect: () => actions.onFilterLabel(l),
       });
+      excludeItems.push({
+        kind: "action",
+        id: "exclude-label",
+        label: `Label: ${l}`,
+        icon: <IconBan size={14} />,
+        onSelect: () => actions.onExcludeLabel(l),
+      });
     }
     if (single.group) {
       const g = single.group;
-      filterItems.push({
+      includeItems.push({
         kind: "action",
         id: "filter-group",
         label: `Group: ${g}`,
         onSelect: () => actions.onFilterGroup(g),
       });
+      excludeItems.push({
+        kind: "action",
+        id: "exclude-group",
+        label: `Group: ${g}`,
+        icon: <IconBan size={14} />,
+        onSelect: () => actions.onExcludeGroup(g),
+      });
     }
     if (tracker) {
-      filterItems.push({
+      includeItems.push({
         kind: "action",
         id: "filter-tracker",
         label: `Tracker: ${tracker}`,
         icon: <IconTracker size={14} />,
         onSelect: () => actions.onFilterTracker(tracker),
       });
+      excludeItems.push({
+        kind: "action",
+        id: "exclude-tracker",
+        label: `Tracker: ${tracker}`,
+        icon: <IconBan size={14} />,
+        onSelect: () => actions.onExcludeTracker(tracker),
+      });
     }
-    if (filterItems.length > 0) {
+    if (includeItems.length > 0) {
       entries.push({
         kind: "submenu",
         id: "filter",
-        label: "Filter by",
+        label: "Filter",
         icon: <IconFilter size={14} />,
-        items: filterItems,
+        items: [
+          { kind: "label", id: "filter-include-lbl", text: "Show only" },
+          ...includeItems,
+          { kind: "separator" },
+          { kind: "label", id: "filter-exclude-lbl", text: "Exclude" },
+          ...excludeItems,
+        ],
       });
     }
   }

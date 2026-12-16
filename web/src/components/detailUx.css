@@ -213,6 +213,35 @@
   max-width: 18rem;
 }
 
+.filter-chip-excluded {
+  border-color: color-mix(in srgb, var(--err) 35%, var(--border));
+  background: color-mix(in srgb, var(--err) 12%, var(--surface));
+}
+
+.filter-chip-excluded .filter-chip-key {
+  color: var(--err);
+  font-weight: 600;
+}
+
+.filter-chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.filter-chip-toggle:hover {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .filter-chip-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -240,6 +269,48 @@
 .filter-chip-x:hover {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
   color: var(--text);
+}
+
+.filter-chip-excluded .filter-chip-x:hover {
+  background: color-mix(in srgb, var(--err) 22%, transparent);
+  color: var(--err);
+}
+
+/* Excluded sidebar filters (Alt+click or right-click → Exclude) */
+.filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.filter-exclude-icon {
+  flex-shrink: 0;
+  color: var(--err);
+}
+
+.filter.excluded {
+  background: color-mix(in srgb, var(--err) 12%, transparent);
+  color: var(--err);
+  font-weight: 600;
+}
+
+.filter.excluded:hover {
+  background: color-mix(in srgb, var(--err) 18%, transparent);
+}
+
+.filter.excluded .filter-name {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.filter.excluded .count {
+  color: color-mix(in srgb, var(--err) 80%, var(--muted));
+}
+
+.filter-empty.excluded {
+  opacity: 1;
 }
 
 .active-filters-clear {

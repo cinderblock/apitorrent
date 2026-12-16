@@ -86,6 +86,9 @@ export type StateFilter =
   | "error"
   | "active";
 
+export type ExcludeStateFilter = Exclude<StateFilter, "all">;
+export type CategoryFilterKind = "label" | "group" | "tracker";
+
 export function matchesFilter(t: TorrentSummary, filter: StateFilter): boolean {
   switch (filter) {
     case "all":
@@ -226,28 +229,178 @@ function compare(a: TorrentSummary, b: TorrentSummary, key: SortKey): number {
 
 export interface View {
   filter: StateFilter;
+  excludeFilters?: readonly ExcludeStateFilter[];
   label: string | null;
+  excludeLabels?: readonly string[];
   tracker?: string | null;
+  excludeTrackers?: readonly string[];
   group?: string | null;
+  excludeGroups?: readonly string[];
   search: string;
   sort: Sort;
 }
 
+export interface SearchQuery {
+  include: string[];
+  exclude: string[];
+}
+
+/**
+ * Split a search box string into positive and negated (`-term` / `-"phrase"`) terms.
+ * Hyphens inside words (like `ubuntu-24.04`) stay literal; a lone `-` is ignored.
+ */
+export function parseSearchQuery(raw: string): SearchQuery {
+  const include: string[] = [];
+  const exclude: string[] = [];
+  const s = raw.trim();
+  let i = 0;
+  while (i < s.length) {
+    while (i < s.length && /\s/.test(s[i]!)) i++;
+    if (i >= s.length) break;
+
+    let negated = false;
+    if (s[i] === "-") {
+      negated = true;
+      i++;
+      if (i >= s.length || /\s/.test(s[i]!)) continue;
+    }
+
+    let term = "";
+    if (s[i] === '"') {
+      i++;
+      const start = i;
+      while (i < s.length && s[i] !== '"') i++;
+      term = s.slice(start, i);
+      if (i < s.length && s[i] === '"') i++;
+    } else {
+      const start = i;
+      while (i < s.length && !/\s/.test(s[i]!)) i++;
+      term = s.slice(start, i);
+    }
+
+    const lowered = term.toLocaleLowerCase();
+    if (lowered.length === 0) continue;
+    (negated ? exclude : include).push(lowered);
+  }
+  return { include, exclude };
+}
+
+/** Whether `haystacks` satisfies every included term and none of the excluded terms. */
+export function matchesSearch(haystacks: readonly (string | null | undefined)[], query: SearchQuery): boolean {
+  if (query.include.length === 0 && query.exclude.length === 0) return true;
+  const lowered: string[] = [];
+  for (const h of haystacks) {
+    if (h) lowered.push(h.toLocaleLowerCase());
+  }
+  for (const term of query.include) {
+    if (!lowered.some((h) => h.includes(term))) return false;
+  }
+  for (const term of query.exclude) {
+    if (lowered.some((h) => h.includes(term))) return false;
+  }
+  return true;
+}
+
+/** Set the positive status filter, clearing incompatible status exclusions. */
+export function setStatusFilter(view: View, filter: StateFilter): View {
+  if (filter === "all") {
+    return { ...view, filter: "all", excludeFilters: [] };
+  }
+  const prev = view.excludeFilters ?? [];
+  // Concrete states are mutually exclusive, whereas `active` can combine with any state
+  // (e.g. "Seeding" + not "Active" for idle seeds, or "Active" + not "Seeding").
+  const excludeFilters = prev.filter((f) => f !== filter && (filter === "active" || f === "active"));
+  return { ...view, filter, excludeFilters };
+}
+
+/** Toggle excluding a status in the sidebar/menu. */
+export function toggleExcludeStatus(view: View, status: ExcludeStateFilter): View {
+  const prev = view.excludeFilters ?? [];
+  if (prev.includes(status)) {
+    return { ...view, excludeFilters: prev.filter((f) => f !== status) };
+  }
+  const dropInclude =
+    view.filter === status || (view.filter !== "all" && view.filter !== "active" && status !== "active");
+  return {
+    ...view,
+    filter: dropInclude ? "all" : view.filter,
+    excludeFilters: [...prev, status],
+  };
+}
+
+/** Set a positive label, group, or tracker filter (or `null` to clear that section). */
+export function setCategoryFilter(view: View, kind: CategoryFilterKind, value: string | null): View {
+  if (kind === "label") {
+    return { ...view, label: value, excludeLabels: [] };
+  }
+  if (kind === "group") {
+    return { ...view, group: value, excludeGroups: [] };
+  }
+  if (value === null) {
+    return { ...view, tracker: null, excludeTrackers: [] };
+  }
+  // A torrent can have multiple trackers, so keep exclusions on *other* trackers.
+  const excludeTrackers = (view.excludeTrackers ?? []).filter((t) => t !== value);
+  return { ...view, tracker: value, excludeTrackers };
+}
+
+/** Toggle excluding a label, group, or tracker. */
+export function toggleExcludeCategory(view: View, kind: CategoryFilterKind, value: string): View {
+  if (kind === "label") {
+    const prev = view.excludeLabels ?? [];
+    if (prev.includes(value)) return { ...view, excludeLabels: prev.filter((v) => v !== value) };
+    return { ...view, label: null, excludeLabels: [...prev, value] };
+  }
+  if (kind === "group") {
+    const prev = view.excludeGroups ?? [];
+    if (prev.includes(value)) return { ...view, excludeGroups: prev.filter((v) => v !== value) };
+    return { ...view, group: null, excludeGroups: [...prev, value] };
+  }
+  const prev = view.excludeTrackers ?? [];
+  if (prev.includes(value)) return { ...view, excludeTrackers: prev.filter((v) => v !== value) };
+  return {
+    ...view,
+    tracker: view.tracker === value ? null : view.tracker,
+    excludeTrackers: [...prev, value],
+  };
+}
+
+/** Clear all filters, exclusions, and search text while preserving sort. */
+export function clearAllViewFilters(view: View): View {
+  return {
+    ...view,
+    filter: "all",
+    excludeFilters: [],
+    label: null,
+    excludeLabels: [],
+    group: null,
+    excludeGroups: [],
+    tracker: null,
+    excludeTrackers: [],
+    search: "",
+  };
+}
+
 /** The rows to show, in order. Ties fall back to name, then id, so the order is stable. */
 export function visibleTorrents(torrents: TorrentMap, view: View): TorrentSummary[] {
-  const needle = view.search.trim().toLocaleLowerCase();
+  const query = parseSearchQuery(view.search);
   const tracker = view.tracker ?? null;
   const group = view.group ?? null;
+  const excludeFilters = view.excludeFilters ?? [];
+  const excludeLabels = view.excludeLabels ?? [];
+  const excludeGroups = view.excludeGroups ?? [];
+  const excludeTrackers = view.excludeTrackers ?? [];
   const rows = [...torrents.values()].filter(
     (t) =>
       matchesFilter(t, view.filter) &&
+      (excludeFilters.length === 0 || !excludeFilters.some((f) => matchesFilter(t, f))) &&
       (view.label === null || t.label === view.label) &&
+      (excludeLabels.length === 0 || t.label === null || !excludeLabels.includes(t.label)) &&
       (tracker === null || (t.trackers?.includes(tracker) ?? false)) &&
+      (excludeTrackers.length === 0 || !excludeTrackers.some((ex) => t.trackers?.includes(ex) ?? false)) &&
       (group === null || t.group === group) &&
-      (needle === "" ||
-        t.name.toLocaleLowerCase().includes(needle) ||
-        (t.label?.toLocaleLowerCase().includes(needle) ?? false) ||
-        (t.trackers?.some((h) => h.toLocaleLowerCase().includes(needle)) ?? false)),
+      (excludeGroups.length === 0 || t.group === null || !excludeGroups.includes(t.group)) &&
+      matchesSearch([t.name, t.label, t.group, ...(t.trackers ?? [])], query),
   );
   const dir = view.sort.descending ? -1 : 1;
   rows.sort(

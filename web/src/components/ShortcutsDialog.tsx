@@ -14,12 +14,13 @@ interface ShortcutRow {
 }
 
 const SHORTCUTS: ShortcutRow[] = [
-  { keys: ["/", "Ctrl+F"], description: "Focus torrent search" },
+  { keys: ["/", "Ctrl+F"], description: "Focus torrent search (prefix with - to exclude)" },
+  { keys: ["Alt+Click"], description: "Exclude a sidebar filter (status, label, group, or tracker)" },
   { keys: ["↑", "↓"], description: "Move selection (hold Shift to extend)" },
   { keys: ["Home", "End"], description: "Jump to first or last torrent" },
   { keys: ["Ctrl+A"], description: "Select all visible torrents" },
   { keys: ["Enter"], description: "Open focused torrent in a window" },
-  { keys: ["Right-click", "Shift+F10"], description: "Open torrent actions menu" },
+  { keys: ["Right-click", "Shift+F10"], description: "Open torrent or sidebar filter menu" },
   { keys: ["Space"], description: "Pause or resume selected torrents", writeOnly: true },
   { keys: ["E"], description: "Edit selected torrents", writeOnly: true },
   { keys: ["Del"], description: "Remove selected torrents…", writeOnly: true },
