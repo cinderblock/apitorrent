@@ -1,27 +1,43 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { api } from "../api/client";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
+import type { PeerInfo } from "../api/generated/PeerInfo";
 import type { TorrentDetail } from "../api/generated/TorrentDetail";
 import type { TorrentLimits } from "../api/generated/TorrentLimits";
 import type { TorrentFile } from "../api/generated/TorrentFile";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
+import type { TrackerInfo } from "../api/generated/TrackerInfo";
 import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { describeError } from "../auth/flow";
-import { PathActions } from "../desktop/PathActions";
+import { PathActions, runPathAction, usePathAvailable } from "../desktop/PathActions";
 import { describeReuse } from "../library";
 import { formatBytes, formatDateTime, formatPercent, formatRate, formatRatio, formatUtc, fromKiB, STATE_LABEL, toKiB } from "../format";
+import {
+  clampDetailHeight,
+  DEFAULT_DETAIL_HEIGHT,
+  loadDetailHeight,
+  peerIpFromAddress,
+  saveDetailHeight,
+} from "../state/detailHeight";
+import { matchesSearch, parseSearchQuery } from "../state/torrents";
+import { ContextMenu } from "./ContextMenu";
+import type { ContextMenuEntry, Point } from "./contextMenuModel";
+import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder } from "./Icons";
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
 import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, splitMovedPath, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
 import { Tip } from "./Tip";
-import { WebLink } from "./WebLink";
+import { copyText, showToast } from "./Toast";
+import { openWebUrl, useStorageRoots, WebLink } from "./WebLink";
+import { webUrl } from "./webLinks";
 import { badUrls, duplicateUrls, fromDrafts, moveTier, newTier, sameTiers, toDrafts, type TierDraft } from "./trackerTiers";
+import "./detailUx.css";
 
-type Tab = "general" | "files" | "peers" | "trackers";
+export type DetailTab = "general" | "files" | "peers" | "trackers";
 
-const TAB_NAMES: Record<Tab, string> = { general: "General", files: "Files", peers: "Peers", trackers: "Trackers" };
+const TAB_NAMES: Record<DetailTab, string> = { general: "General", files: "Files", peers: "Peers", trackers: "Trackers" };
 
 const PRIORITIES: Array<[number, string]> = [
   [0, "Skip"],
@@ -120,8 +136,8 @@ function When({ ms }: { ms: number }) {
   );
 }
 
-function copy(text: string) {
-  void navigator.clipboard?.writeText(text);
+function copy(text: string, what = "to clipboard") {
+  void copyText(text, what);
 }
 
 /** What the location column says about a file that isn't simply in the save directory. */
@@ -487,12 +503,78 @@ function MoveCompletedEditor({ id, detail, refetch, readOnly }: { id: string; de
   );
 }
 
-function PeersTab({ detail }: { detail: TorrentDetail }) {
+function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOnly: boolean; refetch: () => void }) {
+  const [peerMenu, setPeerMenu] = useState<{ anchor: Point; peer: PeerInfo } | null>(null);
+  const [banning, setBanning] = useState<string | null>(null);
+
   if (detail.peers.length === 0) {
     return <p className="muted">No peers connected.</p>;
   }
+
+  const totalDown = detail.peers.reduce((acc, p) => acc + p.downloadRate, 0);
+  const totalUp = detail.peers.reduce((acc, p) => acc + p.uploadRate, 0);
+  const seedCount = detail.peers.filter((p) => p.progress >= 1).length;
+
+  async function banPeer(peer: PeerInfo) {
+    const ip = peerIpFromAddress(peer.address);
+    setBanning(peer.address);
+    try {
+      await api.ban(ip);
+      showToast(`Banned ${ip}`, "ok");
+      refetch();
+    } catch (e) {
+      showToast(`Couldn't ban ${ip}: ${describeError(e)}`, "err");
+    } finally {
+      setBanning(null);
+    }
+  }
+
+  function peerMenuEntries(peer: PeerInfo): ContextMenuEntry[] {
+    const ip = peerIpFromAddress(peer.address);
+    const entries: ContextMenuEntry[] = [
+      {
+        kind: "action",
+        id: "copy-address",
+        label: "Copy address",
+        icon: <IconCopy size={14} />,
+        onSelect: () => copy(peer.address, "peer address"),
+      },
+    ];
+    if (ip !== peer.address) {
+      entries.push({
+        kind: "action",
+        id: "copy-ip",
+        label: `Copy IP (${ip})`,
+        icon: <IconCopy size={14} />,
+        onSelect: () => copy(ip, "peer IP"),
+      });
+    }
+    if (!readOnly) {
+      entries.push(
+        { kind: "separator" },
+        {
+          kind: "action",
+          id: "ban-peer",
+          label: `Ban ${ip}`,
+          icon: <IconBan size={14} />,
+          danger: true,
+          onSelect: () => void banPeer(peer),
+        },
+      );
+    }
+    return entries;
+  }
+
   return (
     <>
+      <div className="peers-summary">
+        <span>
+          {detail.peers.length} connected ({seedCount} {seedCount === 1 ? "seed" : "seeds"})
+        </span>
+        {totalDown > 0 && <span>↓ {formatRate(totalDown)}</span>}
+        {totalUp > 0 && <span>↑ {formatRate(totalUp)}</span>}
+        <span className="muted">Right-click a peer for actions</span>
+      </div>
       <table className="files">
         <thead>
           <tr>
@@ -506,9 +588,28 @@ function PeersTab({ detail }: { detail: TorrentDetail }) {
         </thead>
         <tbody>
           {detail.peers.map((p) => (
-            <tr key={p.address}>
+            <tr
+              key={p.address}
+              onContextMenu={(e) => {
+                if (e.shiftKey) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setPeerMenu({ anchor: { x: e.clientX, y: e.clientY }, peer: p });
+              }}
+            >
               <td className="cell-path">
                 <code>{p.address}</code>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    className="peer-ban-btn"
+                    disabled={banning === p.address}
+                    title={`Ban ${peerIpFromAddress(p.address)}`}
+                    onClick={() => void banPeer(p)}
+                  >
+                    Ban
+                  </button>
+                )}
               </td>
               <td>{p.client || <span className="muted">unknown</span>}</td>
               <td>{formatPercent(p.progress)}</td>
@@ -525,6 +626,18 @@ function PeersTab({ detail }: { detail: TorrentDetail }) {
         Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole
         pieces only), U over uTP, E encrypted.
       </p>
+      {peerMenu && (
+        <ContextMenu
+          anchor={peerMenu.anchor}
+          ariaLabel={`Actions for peer ${peerMenu.peer.address}`}
+          header={{
+            title: peerMenu.peer.address,
+            subtitle: [peerMenu.peer.client || "Unknown client", formatPercent(peerMenu.peer.progress)].join(" · "),
+          }}
+          entries={peerMenuEntries(peerMenu.peer)}
+          onClose={() => setPeerMenu(null)}
+        />
+      )}
     </>
   );
 }
@@ -622,6 +735,7 @@ function TrackersEditor({ id, tiers, onDone }: { id: string; tiers: string[][]; 
 
 function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentDetail; id: string; mayEdit: boolean; refetch: () => void }) {
   const [editing, setEditing] = useState(false);
+  const [trackerMenu, setTrackerMenu] = useState<{ anchor: Point; tracker: TrackerInfo } | null>(null);
   if (editing) {
     return (
       <TrackersEditor
@@ -651,38 +765,75 @@ function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentDetail; 
   }
   return (
     <>
-    {edit}
-    <table className="files">
-      <thead>
-        <tr>
-          <th>Tier</th>
-          <th>Tracker</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {detail.trackerStatus.map((t) => (
-          <tr key={`${t.tier}-${t.url}`}>
-            <td>{t.tier + 1}</td>
-            <td className="cell-path">
-              <code>{t.url}</code>
-            </td>
-            <td>
-              {t.error ? (
-                <span className="error-text">{t.error}</span>
-              ) : t.peers != null ? (
-                <span className="ok-text">
-                  {t.peers} peers{t.seeders != null && `, ${t.seeders} seeds, ${t.leechers ?? 0} leechers`}
-                </span>
-              ) : (
-                <span className="muted">Not announced yet</span>
-              )}
-              {t.warning && <div className="muted">{t.warning}</div>}
-            </td>
+      {edit}
+      <table className="files">
+        <thead>
+          <tr>
+            <th>Tier</th>
+            <th>Tracker</th>
+            <th>Status</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {detail.trackerStatus.map((t) => (
+            <tr
+              key={`${t.tier}-${t.url}`}
+              onContextMenu={(e) => {
+                if (e.shiftKey) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setTrackerMenu({ anchor: { x: e.clientX, y: e.clientY }, tracker: t });
+              }}
+            >
+              <td>{t.tier + 1}</td>
+              <td className="cell-path">
+                <code>{t.url}</code>
+              </td>
+              <td>
+                {t.error ? (
+                  <span className="error-text">{t.error}</span>
+                ) : t.peers != null ? (
+                  <span className="ok-text">
+                    {t.peers} peers{t.seeders != null && `, ${t.seeders} seeds, ${t.leechers ?? 0} leechers`}
+                  </span>
+                ) : (
+                  <span className="muted">Not announced yet</span>
+                )}
+                {t.warning && <div className="muted">{t.warning}</div>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {trackerMenu && (
+        <ContextMenu
+          anchor={trackerMenu.anchor}
+          ariaLabel="Tracker actions"
+          header={{ title: trackerMenu.tracker.url, subtitle: `Tier ${trackerMenu.tracker.tier + 1}` }}
+          entries={[
+            {
+              kind: "action",
+              id: "copy-tracker-url",
+              label: "Copy tracker URL",
+              icon: <IconCopy size={14} />,
+              onSelect: () => copy(trackerMenu.tracker.url, "tracker URL"),
+            },
+            ...(mayEdit
+              ? [
+                  { kind: "separator" as const },
+                  {
+                    kind: "action" as const,
+                    id: "edit-trackers",
+                    label: "Edit trackers…",
+                    icon: <IconEdit size={14} />,
+                    onSelect: () => setEditing(true),
+                  },
+                ]
+              : []),
+          ]}
+          onClose={() => setTrackerMenu(null)}
+        />
+      )}
     </>
   );
 }
@@ -692,6 +843,18 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
   const heldBytes = held.reduce((n, f) => n + f.length, 0);
   const anyNotInFolder = detail.files.some((f) => f.placement !== "save");
   const [error, setError] = useState<string | null>(null);
+  const [fileFilter, setFileFilter] = useState("");
+  const [fileMenu, setFileMenu] = useState<{ anchor: Point; file: TorrentFile } | null>(null);
+  const pathAvailable = usePathAvailable(summary.savePath);
+  const roots = useStorageRoots();
+
+  const needle = fileFilter.trim();
+  const fileQuery = useMemo(() => parseSearchQuery(fileFilter), [fileFilter]);
+  const visibleFiles = useMemo(
+    () => (fileQuery.include.length === 0 && fileQuery.exclude.length === 0 ? detail.files : detail.files.filter((f) => matchesSearch([f.path], fileQuery))),
+    [detail.files, fileQuery],
+  );
+
   const setPolicy = (policy: UnwantedPolicy) => {
     void api.setUnwantedPolicy(summary.id, policy).then(refetch);
   };
@@ -705,6 +868,100 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
       setError(describeError(e));
     }
   };
+  const setBulkPriority = async (targets: readonly TorrentFile[], priority: number, label: string) => {
+    if (targets.length === 0) return;
+    setError(null);
+    try {
+      await api.setFilePriorities(
+        summary.id,
+        targets.map((f) => ({ index: f.index, priority })),
+      );
+      refetch();
+      showToast(`Set ${targets.length} ${targets.length === 1 ? "file" : "files"} to ${label}`, "ok");
+    } catch (e) {
+      setError(describeError(e));
+    }
+  };
+
+  function fileMenuEntries(f: TorrentFile): ContextMenuEntry[] {
+    const entries: ContextMenuEntry[] = [];
+    const currentPrio = nearestPriority(f.priority);
+    if (!readOnly) {
+      entries.push({
+        kind: "submenu",
+        id: "priority",
+        label: "Priority",
+        items: PRIORITIES.map(([p, name]) => ({
+          kind: "action",
+          id: `prio-${p}`,
+          label: name,
+          checked: currentPrio === p,
+          onSelect: () => {
+            void api.setFilePriorities(summary.id, [{ index: f.index, priority: p }]).then(refetch);
+          },
+        })),
+      });
+      if (f.priority > 0 && (f.progress < 1 || f.sequential)) {
+        entries.push({
+          kind: "action",
+          id: "sequential",
+          label: "Download in order",
+          checked: f.sequential,
+          onSelect: () => void setSequential(f, !f.sequential),
+        });
+      }
+      entries.push({ kind: "separator" });
+    }
+    const moved = f.movedTo !== null ? splitMovedPath(f.movedTo) : null;
+    const localDir = moved ? moved.dir : summary.savePath;
+    const localFile = moved ? moved.name : f.path;
+    const canLocal = (moved !== null || f.placement === "save") && pathAvailable === null;
+    if (canLocal) {
+      entries.push(
+        {
+          kind: "action",
+          id: "file-open",
+          label: "Open",
+          icon: <IconExternal size={14} />,
+          onSelect: () => runPathAction("open", localDir, localFile),
+        },
+        {
+          kind: "action",
+          id: "file-reveal",
+          label: "Show in folder",
+          icon: <IconFolder size={14} />,
+          onSelect: () => runPathAction("reveal", localDir, localFile),
+        },
+      );
+    }
+    const downloadUrl =
+      moved !== null
+        ? webUrl(roots, moved.dir, moved.name, false)
+        : f.placement === "save" && f.progress >= 1
+          ? webUrl(roots, summary.savePath, f.path, false)
+          : null;
+    if (downloadUrl) {
+      entries.push({
+        kind: "action",
+        id: "file-download",
+        label: "Download",
+        icon: <IconDownload size={14} />,
+        onSelect: () => openWebUrl(downloadUrl),
+      });
+    }
+    entries.push(
+      { kind: "separator" },
+      {
+        kind: "action",
+        id: "copy-file-path",
+        label: "Copy file path",
+        icon: <IconCopy size={14} />,
+        onSelect: () => copy(f.movedTo ?? f.path, "file path"),
+      },
+    );
+    return entries;
+  }
+
   return (
     <>
       <div className="files-bar">
@@ -727,6 +984,46 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
           </button>
         )}
       </div>
+      {(detail.files.length > 5 || (!readOnly && detail.files.length > 1)) && (
+        <div className="files-controls">
+          {detail.files.length > 5 && (
+            <input
+              type="search"
+              className="files-filter"
+              placeholder={`Filter ${detail.files.length} files…`}
+              title="Filter by path. Prefix a term with - to exclude (e.g. -sample)."
+              aria-label="Filter files"
+              value={fileFilter}
+              onChange={(e) => setFileFilter(e.target.value)}
+            />
+          )}
+          {!readOnly && detail.files.length > 1 && (
+            <span className="files-bulk">
+              <button
+                type="button"
+                disabled={visibleFiles.length === 0}
+                onClick={() => void setBulkPriority(visibleFiles, 4, "Normal")}
+              >
+                {needle ? `Select matching (${visibleFiles.length})` : "All normal"}
+              </button>
+              <button
+                type="button"
+                disabled={visibleFiles.length === 0}
+                onClick={() => void setBulkPriority(visibleFiles, 7, "High")}
+              >
+                {needle ? "High priority" : "All high"}
+              </button>
+              <button
+                type="button"
+                disabled={visibleFiles.length === 0}
+                onClick={() => void setBulkPriority(visibleFiles, 0, "Skip")}
+              >
+                {needle ? `Skip matching (${visibleFiles.length})` : "Skip all"}
+              </button>
+            </span>
+          )}
+        </div>
+      )}
       {anyNotInFolder && (
         <p className="hint muted">
           Deselected files are never in the save folder. <strong>Held</strong> files are kept by apitorrent and come back instantly when selected again.{" "}
@@ -753,8 +1050,16 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
           </tr>
         </thead>
         <tbody>
-          {detail.files.map((f) => (
-            <tr key={f.index}>
+          {visibleFiles.map((f) => (
+            <tr
+              key={f.index}
+              onContextMenu={(e) => {
+                if (e.shiftKey) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setFileMenu({ anchor: { x: e.clientX, y: e.clientY }, file: f });
+              }}
+            >
               <td className="cell-path">
                 {f.path}
                 {f.placement === "save" && f.movedTo === null && <PathActions savePath={summary.savePath} file={f.path} />}
@@ -779,7 +1084,14 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
                 )}
               </td>
               <td className="end">{formatBytes(f.length)}</td>
-              <td>{formatPercent(f.progress)}</td>
+              <td>
+                <div className="file-progress">
+                  <span className="file-progress-bar" aria-hidden="true">
+                    <span className={`file-progress-fill ${f.progress >= 1 ? "done" : ""}`} style={{ width: `${Math.min(100, f.progress * 100)}%`, display: "block" }} />
+                  </span>
+                  <span>{formatPercent(f.progress)}</span>
+                </div>
+              </td>
               <td>{location(f)}</td>
               <td>
                 {readOnly ? (
@@ -802,6 +1114,19 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
           ))}
         </tbody>
       </table>
+      {visibleFiles.length === 0 && needle && <p className="muted">No files match &ldquo;{fileFilter}&rdquo;.</p>}
+      {fileMenu && (
+        <ContextMenu
+          anchor={fileMenu.anchor}
+          ariaLabel={`Actions for ${fileMenu.file.path}`}
+          header={{
+            title: fileMenu.file.path.split("/").pop() || fileMenu.file.path,
+            subtitle: `${formatBytes(fileMenu.file.length)} · ${formatPercent(fileMenu.file.progress)}`,
+          }}
+          entries={fileMenuEntries(fileMenu.file)}
+          onClose={() => setFileMenu(null)}
+        />
+      )}
     </>
   );
 }
@@ -814,21 +1139,95 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
 export function DetailPane({
   summary,
   sheet = false,
+  resizable = false,
+  tabRequest = null,
   onClose,
   onPopOut,
   readOnly = false,
 }: {
   summary: TorrentSummary;
   sheet?: boolean;
+  /** Drag the top border to resize the bottom detail pane (persisted per device). */
+  resizable?: boolean;
+  /** Jump to a specific tab (e.g. from the torrent context menu). */
+  tabRequest?: { tab: DetailTab; seq: number } | null;
   onClose?: () => void;
   onPopOut?: () => void;
   readOnly?: boolean;
 }) {
-  const [tab, setTab] = useState<Tab>("general");
+  const [tab, setTab] = useState<DetailTab>(() => tabRequest?.tab ?? "general");
+  const [height, setHeight] = useState<number>(loadDetailHeight);
+  const [resizing, setResizing] = useState(false);
   const { detail, error, refetch } = useDetail(summary.id, summary);
 
+  useEffect(() => {
+    if (tabRequest) setTab(tabRequest.tab);
+  }, [tabRequest]);
+
+  function startResize(e: ReactPointerEvent<HTMLDivElement>) {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startHeight = height;
+    let latest = startHeight;
+    setResizing(true);
+
+    const move = (ev: globalThis.PointerEvent) => {
+      latest = clampDetailHeight(startHeight + (startY - ev.clientY), window.innerHeight);
+      setHeight(latest);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      setResizing(false);
+      saveDetailHeight(latest);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  const tabCounts: Partial<Record<DetailTab, number>> = {
+    files: detail?.files.length,
+    peers: detail ? detail.peers.length : summary.peers,
+    trackers: detail ? detail.trackerStatus.length : summary.trackers?.length,
+  };
+
   return (
-    <section className={`detail ${sheet ? "detail-sheet" : ""}`} aria-label={`Details of ${summary.name}`}>
+    <section
+      className={`detail ${sheet ? "detail-sheet" : ""} ${resizable ? "detail-resizable" : ""} ${resizing ? "detail-resizing" : ""}`}
+      style={resizable ? { height } : undefined}
+      aria-label={`Details of ${summary.name}`}
+    >
+      {resizable && (
+        <div
+          className="detail-resize"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize details panel"
+          aria-valuenow={height}
+          tabIndex={0}
+          title="Drag to resize; double-click to reset height"
+          onPointerDown={startResize}
+          onDoubleClick={() => {
+            setHeight(DEFAULT_DETAIL_HEIGHT);
+            saveDetailHeight(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowUp") {
+              e.preventDefault();
+              const next = clampDetailHeight(height + 24, window.innerHeight);
+              setHeight(next);
+              saveDetailHeight(next);
+            } else if (e.key === "ArrowDown") {
+              e.preventDefault();
+              const next = clampDetailHeight(height - 24, window.innerHeight);
+              setHeight(next);
+              saveDetailHeight(next);
+            }
+          }}
+        />
+      )}
       {sheet && onClose && (
         <div className="sheet-head">
           <button type="button" onClick={onClose}>
@@ -838,11 +1237,15 @@ export function DetailPane({
         </div>
       )}
       <div className="tabs" role="tablist">
-        {(["general", "files", "peers", "trackers"] as const).map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "active" : ""}`} onClick={() => setTab(t)}>
-            {TAB_NAMES[t]}
-          </button>
-        ))}
+        {(["general", "files", "peers", "trackers"] as const).map((t) => {
+          const count = tabCounts[t];
+          return (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "active" : ""}`} onClick={() => setTab(t)}>
+              {TAB_NAMES[t]}
+              {count !== undefined && count > 0 && <span className="tab-count">{count}</span>}
+            </button>
+          );
+        })}
         {!sheet && (onPopOut || onClose) && (
           <span className="tabs-actions">
             {onPopOut && (
@@ -882,6 +1285,9 @@ export function DetailPane({
               value={
                 <>
                   <code>{summary.savePath}</code>
+                  <button type="button" className="detail-copy-btn" onClick={() => copy(summary.savePath, "save path")}>
+                    <IconCopy size={12} /> Copy
+                  </button>
                   <WebLink savePath={summary.savePath} dir>
                     Browse
                   </WebLink>
@@ -948,8 +1354,32 @@ export function DetailPane({
                 }
               />
             )}
-            {summary.infoHashV1 && <Row label="Info-hash v1" value={<code>{summary.infoHashV1}</code>} />}
-            {summary.infoHashV2 && <Row label="Info-hash v2" value={<code>{summary.infoHashV2}</code>} />}
+            {summary.infoHashV1 && (
+              <Row
+                label="Info-hash v1"
+                value={
+                  <>
+                    <code>{summary.infoHashV1}</code>
+                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV1!, "info-hash v1")}>
+                      <IconCopy size={12} /> Copy
+                    </button>
+                  </>
+                }
+              />
+            )}
+            {summary.infoHashV2 && (
+              <Row
+                label="Info-hash v2"
+                value={
+                  <>
+                    <code>{summary.infoHashV2}</code>
+                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV2!, "info-hash v2")}>
+                      <IconCopy size={12} /> Copy
+                    </button>
+                  </>
+                }
+              />
+            )}
             {summary.private && <Row label="Private" value="Yes: trackers only" />}
             {detail?.comment && <Row label="Comment" value={detail.comment} />}
             {detail?.createdBy && <Row label="Created by" value={detail.createdBy} />}
@@ -958,7 +1388,7 @@ export function DetailPane({
               <Row
                 label="Magnet"
                 value={
-                  <button type="button" className="link" onClick={() => copy(detail.magnet)}>
+                  <button type="button" className="link" onClick={() => copy(detail.magnet, "magnet link")}>
                     Copy magnet link
                   </button>
                 }
@@ -970,7 +1400,7 @@ export function DetailPane({
           <p className="muted">The file list arrives with the metadata, which is being fetched from peers{summary.peers > 0 ? ` (${summary.peers} connected)` : ""}.</p>
         )}
         {tab === "files" && detail && summary.state !== "metadata" && <FilesTab summary={summary} detail={detail} refetch={refetch} readOnly={readOnly} />}
-        {tab === "peers" && detail && <PeersTab detail={detail} />}
+        {tab === "peers" && detail && <PeersTab detail={detail} readOnly={readOnly} refetch={refetch} />}
         {tab === "trackers" && detail && (
           <TrackersTab key={summary.id} detail={detail} id={summary.id} mayEdit={!readOnly && summary.state !== "metadata"} refetch={refetch} />
         )}

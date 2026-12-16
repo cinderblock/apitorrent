@@ -1,0 +1,100 @@
+/* The status bar's disk segments and their hover (StorageStatus). */
+
+.tip-button.storage-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.storage-seg:hover .storage-name,
+.storage-seg:focus-visible .storage-name {
+  color: var(--text);
+}
+
+.storage-name {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+/* How full the disk is, as a small bar. */
+.storage-meter {
+  position: relative;
+  width: 28px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 25%, transparent);
+}
+
+.storage-meter > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+}
+
+.storage-warn {
+  color: var(--warn);
+}
+
+.storage-warn .storage-meter > span {
+  background: var(--warn);
+}
+
+.storage-err {
+  color: var(--err);
+}
+
+.storage-err .storage-meter > span {
+  background: var(--err);
+}
+
+.tip-bubble.storage-tip {
+  max-width: min(420px, calc(100vw - 16px));
+}
+
+.storage-detail {
+  display: grid;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-mount {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.storage-rows {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 14px;
+}
+
+.storage-row {
+  display: contents;
+}
+
+.storage-row > span:first-child {
+  color: var(--muted);
+}
+
+.storage-locations {
+  display: grid;
+  gap: 2px;
+}
+
+.storage-path {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.storage-hint {
+  font-size: 12px;
+}

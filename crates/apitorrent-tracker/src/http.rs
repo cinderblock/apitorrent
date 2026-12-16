@@ -133,7 +133,9 @@ pub(crate) fn check_scrape_hashes(hashes: &[Sha1Hash]) -> Result<(), TrackerErro
 /// `failure reason` into [`TrackerError::Failure`].
 fn decode_body(body: &[u8]) -> Result<Value<'_>, TrackerError> {
     // Trackers in the wild don't always sort their keys; duplicates are still rejected.
-    let value = apitorrent_bencode::decode_with(body, &DecodeOptions::lenient())
+    // Some also send bytes after the dictionary; like libtorrent, read the dictionary and
+    // ignore what follows it (the client logs it: see `trailing_bytes`).
+    let (value, _) = apitorrent_bencode::decode_prefix(body, &DecodeOptions::lenient())
         .map_err(|e| TrackerError::malformed(format!("not bencode: {e}")))?;
     let Some(dict) = value.as_dict() else {
         return Err(TrackerError::malformed(format!(
@@ -148,6 +150,12 @@ fn decode_body(body: &[u8]) -> Result<Value<'_>, TrackerError> {
         return Err(TrackerError::Failure(reason));
     }
     Ok(value)
+}
+
+/// The bytes a response body carries after its bencoded value, if it parses and has any.
+pub(crate) fn trailing_bytes(body: &[u8]) -> Option<&[u8]> {
+    let (_, used) = apitorrent_bencode::decode_prefix(body, &DecodeOptions::lenient()).ok()?;
+    Some(&body[used..]).filter(|rest| !rest.is_empty())
 }
 
 fn lossy(b: &[u8]) -> String {
@@ -471,6 +479,22 @@ mod tests {
         body.extend_from_slice(&[1; 18 * 3]);
         body.push(b'e');
         assert_eq!(parse_announce(&body).unwrap().peers.len(), MAX_PEERS);
+    }
+
+    #[test]
+    fn ignores_bytes_after_the_dictionary() {
+        let r = parse_announce(b"d8:intervali1800e5:peers0:e\n<!-- 0.002s -->").unwrap();
+        assert_eq!(r.interval, Duration::from_secs(1800));
+        match parse_announce(b"d14:failure reason2:noe\n") {
+            Err(TrackerError::Failure(m)) => assert_eq!(m, "no"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(
+            trailing_bytes(b"d8:intervali1ee\n<!-- x -->"),
+            Some(&b"\n<!-- x -->"[..])
+        );
+        assert_eq!(trailing_bytes(b"d8:intervali1ee"), None);
+        assert_eq!(trailing_bytes(b"<html>"), None);
     }
 
     #[test]

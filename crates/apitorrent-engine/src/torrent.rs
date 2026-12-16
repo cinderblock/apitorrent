@@ -24,6 +24,7 @@ use crate::hashreq::LayerShape;
 use crate::layout::{BLOCK_LEN, Layout};
 use crate::limits::{Slot, Throttle, TorrentLimits};
 use crate::metadata::{Carried, TrackerSession};
+use crate::partial::{self, Started};
 use crate::peer::{self, PeerCmd, PeerEvent};
 use crate::picker::{PeerKey, Picker, Received};
 use crate::reputation::Reputation;
@@ -459,7 +460,12 @@ pub(crate) enum Command {
     Recheck,
     Pause,
     Resume,
-    Shutdown(oneshot::Sender<Bitfield>),
+    /// Stop: finish the writes under way, save the pieces started, flush, and answer with
+    /// the pieces had (`None` while checking, or if the flush failed).
+    Shutdown(oneshot::Sender<Option<Bitfield>>),
+    /// The pieces had, once everything written so far is flushed: what resume data may
+    /// record. No answer if the flush fails.
+    HaveFlushed(oneshot::Sender<Bitfield>),
 }
 
 pub(crate) enum ActorMsg {
@@ -470,7 +476,10 @@ pub(crate) enum ActorMsg {
         link: peer::Link,
         addr: SocketAddr,
     },
-    Checked(Bitfield),
+    /// The check of the files on disk: the pieces that verified, or why it couldn't run.
+    Checked(Result<Bitfield, String>),
+    /// The pieces started before the last stop, read back.
+    StartedLoaded(Vec<Started>),
     PieceWritten {
         piece: u32,
         result: Result<Verdict, String>,
@@ -819,11 +828,26 @@ impl TorrentHandle {
         rx.await.unwrap_or_default()
     }
 
-    /// Stop the torrent, returning the pieces it had (for resume data).
+    /// Stop the torrent: it drops its peers at once, finishes the piece writes under
+    /// way, saves the pieces it had started (the next start picks them up), and flushes.
+    /// Returns the pieces it had, for resume data; `None` while it was checking, or if
+    /// the flush failed.
     pub async fn shutdown(&self) -> Option<Bitfield> {
         let (tx, rx) = oneshot::channel();
         self.tx
             .send(ActorMsg::Command(Command::Shutdown(tx)))
+            .await
+            .ok()?;
+        rx.await.ok().flatten()
+    }
+
+    /// The pieces had, after flushing everything written so far, so that resume data
+    /// never records a piece a power cut could still lose. `None` while checking, or if
+    /// the flush fails.
+    pub async fn have_flushed(&self) -> Option<Bitfield> {
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(ActorMsg::Command(Command::HaveFlushed(tx)))
             .await
             .ok()?;
         rx.await.ok()
@@ -1066,6 +1090,12 @@ pub(crate) struct TorrentActor {
     moving: HashSet<usize>,
     /// Bytes this torrent has counted against the session's memory budget.
     memory_held: u64,
+    /// Pieces verified and being written.
+    writing: usize,
+    /// Set by a shutdown, which finishes once the writes under way are done.
+    stopping: Option<oneshot::Sender<Option<Bitfield>>>,
+    /// Where the pieces started at a stop are kept (see [`crate::partial`]).
+    started_path: std::path::PathBuf,
     /// Who sent each block of each piece in progress.
     block_from: HashMap<u32, Vec<Option<IpAddr>>>,
     reputation: Reputation,
@@ -1167,7 +1197,13 @@ impl TorrentActor {
                 })
                 .collect()
         });
-        let file_storage = FileStorage::new(&paths, layout.clone(), &relative, Some(&placements));
+        let file_storage = FileStorage::new(
+            &paths,
+            layout.clone(),
+            &relative,
+            Some(&placements),
+            shared.open_files.clone(),
+        );
         file_storage.set_linked(&params.linked);
         if let Some(locations) = &params.file_locations {
             file_storage.set_locations(locations);
@@ -1249,6 +1285,9 @@ impl TorrentActor {
             unwanted: params.unwanted,
             moving: HashSet::new(),
             memory_held: 0,
+            writing: 0,
+            stopping: None,
+            started_path: partial::path_for(&paths.parts),
             block_from: HashMap::new(),
             reputation: Reputation::default(),
             layer_fetches: HashMap::new(),
@@ -1294,6 +1333,7 @@ impl TorrentActor {
             Some(have) => {
                 let have = validate_resume(actor.storage.as_ref(), &actor.layout, have);
                 actor.start(have);
+                actor.load_started();
                 actor.publish_stats();
             }
             None => actor.check_files(),
@@ -1318,7 +1358,8 @@ impl TorrentActor {
         let layout = self.layout.clone();
         let tx = self.tx.clone();
         tokio::task::spawn_blocking(move || {
-            let have = check_existing(storage.as_ref(), &hashes, &layout);
+            let have = check_existing(storage.as_ref(), &hashes, &layout)
+                .map_err(|e| format!("could not check the files: {e}"));
             let _ = tx.blocking_send(ActorMsg::Checked(have));
         });
     }
@@ -1352,6 +1393,116 @@ impl TorrentActor {
         self.sync_memory();
         self.publish_stats();
         self.check_files();
+    }
+
+    /// The last of a stop, once no writes are under way: save the pieces started, flush,
+    /// and answer with the pieces had.
+    async fn finish_stop(&mut self) {
+        let reply = self.stopping.take().expect("stopping");
+        let started: Vec<Started> = self
+            .picker
+            .as_ref()
+            .map(Picker::received_blocks)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(piece, blocks)| {
+                let data = self.buffers.remove(&piece)?;
+                Some(Started {
+                    piece,
+                    blocks,
+                    data,
+                })
+            })
+            .collect();
+        let storage = self.storage.clone();
+        let layout = self.layout.clone();
+        let path = self.started_path.clone();
+        let flushed = tokio::task::spawn_blocking(move || {
+            if !started.is_empty()
+                && let Err(e) = partial::save(&path, &layout, &started)
+            {
+                tracing::warn!(error = %e, "could not save the pieces started; they download again");
+            }
+            storage.sync()
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))
+        .and_then(|r| r);
+        let have = match flushed {
+            Ok(()) => self.picker.as_ref().map(|p| p.have().clone()),
+            Err(e) => {
+                tracing::warn!(error = %e, "could not flush at the stop");
+                None
+            }
+        };
+        // Gone from the session before the reply, so the torrent can be added again (on
+        // other files) as soon as shutdown returns.
+        self.shared.unregister(&self.info_hashes);
+        let _ = reply.send(have);
+    }
+
+    /// Read back the pieces started before the last stop, if any were saved.
+    fn load_started(&self) {
+        let path = self.started_path.clone();
+        let layout = self.layout.clone();
+        let tx = self.tx.clone();
+        tokio::task::spawn_blocking(move || {
+            let pieces = match partial::load(&path, &layout) {
+                Ok(p) => p,
+                Err(e) => {
+                    tracing::warn!(path = %path.display(), error = %e, "could not read the pieces started; they download again");
+                    return;
+                }
+            };
+            if pieces.is_empty() {
+                return;
+            }
+            // Read once: if the torrent stops again, what is then in progress is saved.
+            if let Err(e) = partial::remove(&path) {
+                tracing::warn!(path = %path.display(), error = %e, "could not remove the pieces started");
+            }
+            let _ = tx.blocking_send(ActorMsg::StartedLoaded(pieces));
+        });
+    }
+
+    fn on_started_loaded(&mut self, pieces: Vec<Started>) {
+        let mut complete = Vec::new();
+        let mut restored = 0usize;
+        for p in pieces {
+            if self.busy_elsewhere(p.piece) {
+                continue;
+            }
+            let Some(picker) = self.picker.as_mut() else {
+                return; // Rechecking since: they download again.
+            };
+            if !picker.is_wanted(p.piece) || picker.in_progress(p.piece) {
+                continue;
+            }
+            restored += 1;
+            if picker.prefill(p.piece, &p.blocks) {
+                complete.push((p.piece, p.data));
+            } else {
+                self.buffers.insert(p.piece, p.data);
+            }
+        }
+        tracing::debug!(
+            torrent = %self.info_hashes.id_string(),
+            pieces = restored,
+            "picked up the pieces started before the stop"
+        );
+        for (piece, data) in complete {
+            self.verify_and_write(piece, data, false);
+        }
+        self.sync_memory();
+        self.fill_all();
+    }
+
+    /// Forget a storage error, as resuming does. A check that failed runs again.
+    fn clear_error(&mut self) {
+        if self.error.take().is_some() && self.picker.is_none() {
+            self.check_files();
+            self.publish_stats();
+        }
     }
 
     /// Start a recheck that waited for moves or offered pieces, once none are left.
@@ -1910,26 +2061,38 @@ impl TorrentActor {
             tokio::select! {
                 msg = self.rx.recv() => {
                     let Some(msg) = msg else { break };
-                    if let ActorMsg::Command(Command::Shutdown(reply)) = msg {
-                        self.send_stopped();
-                        self.shutdown_peers();
-                        let _ = self.storage.sync();
-                        let have = self.picker.as_ref().map_or_else(
-                            || Bitfield::new(self.layout.piece_count()),
-                            |p| p.have().clone(),
-                        );
-                        // Gone from the session before the reply, so the torrent can be
-                        // added again (on other files) as soon as shutdown returns.
-                        self.shared.unregister(&self.info_hashes);
-                        let _ = reply.send(have);
+                    match msg {
+                        ActorMsg::Command(Command::Shutdown(reply)) => {
+                            if self.stopping.is_none() {
+                                self.send_stopped();
+                                self.shutdown_peers();
+                                self.stopping = Some(reply);
+                            }
+                        }
+                        // Stopping: only the writes already under way still matter.
+                        ActorMsg::PieceWritten { .. } | ActorMsg::OfferWritten { .. }
+                            if self.stopping.is_some() =>
+                        {
+                            self.handle(msg);
+                        }
+                        _ if self.stopping.is_some() => {}
+                        msg => {
+                            self.handle(msg);
+                            prompt = true;
+                        }
+                    }
+                    if self.stopping.is_some() && self.writing == 0 && self.offered.is_empty() {
+                        self.finish_stop().await;
                         break;
                     }
-                    self.handle(msg);
-                    prompt = true;
                 }
-                Some((key, event)) = self.peer_rx.recv() => self.handle_peer(key, event),
-                Some(event) = self.webseed_rx.recv() => self.on_webseed(event),
-                () = &mut tick => {
+                Some((key, event)) = self.peer_rx.recv(), if self.stopping.is_none() => {
+                    self.handle_peer(key, event);
+                }
+                Some(event) = self.webseed_rx.recv(), if self.stopping.is_none() => {
+                    self.on_webseed(event);
+                }
+                () = &mut tick, if self.stopping.is_none() => {
                     self.on_tick();
                     let next = self.next_tick(Instant::now());
                     tick.as_mut().reset(tokio::time::Instant::from_std(next));
@@ -1956,7 +2119,7 @@ impl TorrentActor {
                 }
                 Command::Resume => {
                     // Resuming is also how the user retries after a disk error.
-                    self.error = None;
+                    self.clear_error();
                     for e in &mut self.entries {
                         e.paused = false;
                     }
@@ -1969,7 +2132,7 @@ impl TorrentActor {
                     self.publish_stats();
                 }
                 Command::ResumeEntry(key) => {
-                    self.error = None;
+                    self.clear_error();
                     if let Some(e) = self.entry_mut(key) {
                         e.paused = false;
                     }
@@ -2010,6 +2173,22 @@ impl TorrentActor {
                     // bitfield someone could save as "none of it is there".
                     if let Some(p) = &self.picker {
                         let _ = reply.send(p.have().clone());
+                    }
+                }
+                Command::HaveFlushed(reply) => {
+                    if let Some(p) = &self.picker {
+                        // Every piece had is written; flushing after taking the bitfield
+                        // covers them all.
+                        let have = p.have().clone();
+                        let storage = self.storage.clone();
+                        tokio::task::spawn_blocking(move || match storage.sync() {
+                            Ok(()) => {
+                                let _ = reply.send(have);
+                            }
+                            Err(e) => {
+                                tracing::warn!(error = %e, "could not flush the written pieces");
+                            }
+                        });
                     }
                 }
                 Command::Recheck => self.recheck(),
@@ -2113,16 +2292,25 @@ impl TorrentActor {
                 link,
                 addr,
             } => self.accept(stream, handshake, link, addr),
-            ActorMsg::Checked(have) => {
+            ActorMsg::Checked(Ok(have)) => {
                 self.start(have);
+                self.load_started();
                 self.publish_stats();
                 self.connect_more();
+            }
+            ActorMsg::Checked(Err(e)) => {
+                tracing::warn!(torrent = %self.info_hashes.id_string(), error = %e, "the check failed");
+                self.fail(e);
             }
             ActorMsg::PieceWritten {
                 piece,
                 result,
                 digests,
-            } => self.on_piece_written(piece, result, digests.as_deref()),
+            } => {
+                self.writing -= 1;
+                self.on_piece_written(piece, result, digests.as_deref());
+            }
+            ActorMsg::StartedLoaded(pieces) => self.on_started_loaded(pieces),
             ActorMsg::BlocksRead {
                 peer,
                 blocks,
@@ -2431,7 +2619,7 @@ impl TorrentActor {
     }
 
     fn connect_more(&mut self) {
-        if !self.running() || self.picker.is_none() {
+        if !self.running() || self.picker.is_none() || self.stopping.is_some() {
             return;
         }
         let now = Instant::now();
@@ -3412,7 +3600,8 @@ impl TorrentActor {
         self.fill_requests(key);
     }
 
-    fn verify_and_write(&self, piece: u32, data: Vec<u8>, want_digests: bool) {
+    fn verify_and_write(&mut self, piece: u32, data: Vec<u8>, want_digests: bool) {
+        self.writing += 1;
         let hashes = self.hashes.clone();
         let storage = self.storage.clone();
         let offset = self.layout.piece_offset(piece);
@@ -3709,13 +3898,13 @@ impl TorrentActor {
         tokio::task::spawn_blocking(move || {
             let result = storage
                 .adopt(file, &from, mode)
-                .map_err(|e| e.to_string())
-                .map(|how| {
-                    (
+                .and_then(|how| {
+                    Ok((
                         how,
-                        verify_pieces(storage.as_ref(), &hashes, &layout, &pieces),
-                    )
-                });
+                        verify_pieces(storage.as_ref(), &hashes, &layout, &pieces)?,
+                    ))
+                })
+                .map_err(|e| e.to_string());
             let _ = tx.blocking_send(ActorMsg::FileAdopted {
                 file,
                 result,
@@ -4547,27 +4736,53 @@ fn validate_resume(storage: &dyn Storage, layout: &Layout, mut have: Bitfield) -
     have
 }
 
-/// Hash whatever is already on disk and return the pieces that verify.
+/// Read a whole piece. `Ok(false)` when its data isn't there: a file is missing or too
+/// short. Any other error (too many open files, a failing disk) is returned, so it isn't
+/// taken for missing data.
+fn read_piece(
+    storage: &dyn Storage,
+    layout: &Layout,
+    piece: u32,
+    buf: &mut Vec<u8>,
+) -> std::io::Result<bool> {
+    buf.resize(layout.piece_size(piece) as usize, 0);
+    match storage.read(layout.piece_offset(piece), buf) {
+        Ok(()) => Ok(true),
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::UnexpectedEof
+            ) =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// The pieces among `pieces` that read back and verify.
 fn verify_pieces(
     storage: &dyn Storage,
     hashes: &PieceHashes,
     layout: &Layout,
     pieces: &[u32],
-) -> Vec<u32> {
+) -> std::io::Result<Vec<u32>> {
     let mut buf = Vec::new();
-    pieces
-        .iter()
-        .copied()
-        .filter(|&p| {
-            buf.resize(layout.piece_size(p) as usize, 0);
-            storage.read(layout.piece_offset(p), &mut buf).is_ok()
-                && hashes.verify(p, &buf) == Verdict::Valid
-        })
-        .collect()
+    let mut valid = Vec::new();
+    for &p in pieces {
+        if read_piece(storage, layout, p, &mut buf)? && hashes.verify(p, &buf) == Verdict::Valid {
+            valid.push(p);
+        }
+    }
+    Ok(valid)
 }
 
-fn check_existing(storage: &dyn Storage, hashes: &PieceHashes, layout: &Layout) -> Bitfield {
+/// Hash whatever is already on disk and return the pieces that verify.
+fn check_existing(
+    storage: &dyn Storage,
+    hashes: &PieceHashes,
+    layout: &Layout,
+) -> std::io::Result<Bitfield> {
     let mut have = Bitfield::new(layout.piece_count());
     let sizes = storage.file_sizes();
     let placements = storage.placements();
@@ -4589,12 +4804,13 @@ fn check_existing(storage: &dyn Storage, hashes: &PieceHashes, layout: &Layout) 
         if !present {
             continue;
         }
-        buf.resize(size, 0);
-        if storage.read(offset, &mut buf).is_ok() && hashes.verify(piece, &buf) == Verdict::Valid {
+        if read_piece(storage, layout, piece, &mut buf)?
+            && hashes.verify(piece, &buf) == Verdict::Valid
+        {
             have.set(piece);
         }
     }
-    have
+    Ok(have)
 }
 
 #[cfg(test)]
@@ -4609,6 +4825,70 @@ mod tests {
             .build()
             .unwrap();
         Layout::from_info(&Torrent::from_bytes(&bytes).unwrap().info)
+    }
+
+    /// Storage whose every read fails with one error.
+    #[derive(Debug)]
+    struct Unreadable(std::io::ErrorKind);
+
+    impl Storage for Unreadable {
+        fn read(&self, _: u64, _: &mut [u8]) -> std::io::Result<()> {
+            Err(self.0.into())
+        }
+        fn write(&self, _: u64, _: &[u8]) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn file_sizes(&self) -> Vec<Option<u64>> {
+            vec![Some(1 << 20)]
+        }
+        fn placements(&self) -> Vec<Placement> {
+            vec![Placement::Save]
+        }
+        fn in_parts(&self, _: u32) -> bool {
+            false
+        }
+        fn set_placement(&self, _: usize, _: Placement, _: &[u32]) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn sync(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn create_empty_files(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn delete(&self, _: bool) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Found by the benchmarks: past the open-file limit, complete torrents checked as
+    /// having nothing and showed as downloading, with no error. A read that fails for a
+    /// reason other than missing data now fails the check.
+    #[test]
+    fn a_check_fails_on_errors_other_than_missing_data() {
+        let bytes = TorrentBuilder::new("t", Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&[], vec![0; 1 << 20]))
+            .build()
+            .unwrap();
+        let info = Torrent::from_bytes(&bytes).unwrap().info;
+        let layout = Layout::from_info(&info);
+        let hashes = PieceHashes::from_info(&info, HashMap::new());
+        let too_many = Unreadable(std::io::ErrorKind::Other);
+        assert!(check_existing(&too_many, &hashes, &layout).is_err());
+        assert!(verify_pieces(&too_many, &hashes, &layout, &[0]).is_err());
+        for missing in [
+            std::io::ErrorKind::NotFound,
+            std::io::ErrorKind::UnexpectedEof,
+        ] {
+            let have = check_existing(&Unreadable(missing), &hashes, &layout).unwrap();
+            assert_eq!(have.count_ones(), 0);
+            assert!(
+                verify_pieces(&Unreadable(missing), &hashes, &layout, &[0])
+                    .unwrap()
+                    .is_empty()
+            );
+        }
     }
 
     #[test]

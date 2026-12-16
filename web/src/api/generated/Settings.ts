@@ -25,7 +25,13 @@ maxHalfOpen: number,
 /**
  * New outgoing connection attempts per second.
  */
-connectRate: number, queue: QueueSettings, groups: Array<GroupSettings>, 
+connectRate: number, 
+/**
+ * Torrent data files kept open at once, across all torrents; past it, the one used
+ * longest ago closes. 0 is no limit of its own. Either way the server keeps to a
+ * quarter of the open files its system allows.
+ */
+maxOpenFiles: number, queue: QueueSettings, groups: Array<GroupSettings>, 
 /**
  * How file names are made safe for new torrents. Existing torrents keep theirs.
  */

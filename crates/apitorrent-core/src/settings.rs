@@ -15,6 +15,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         upload_rate: session.upload_rate,
         max_connections: clamp_u32(session.max_connections),
         max_half_open: clamp_u32(session.max_half_open),
+        max_open_files: clamp_u32(session.max_open_files),
         connect_rate: u32::try_from(session.connect_rate).unwrap_or(u32::MAX),
         queue: QueueSettings::default(),
         groups: Vec::new(),
