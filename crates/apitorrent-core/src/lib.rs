@@ -544,6 +544,7 @@ impl Core {
             s.max_half_open as usize,
             u64::from(s.connect_rate),
         );
+        session.set_max_open_files(s.max_open_files as usize);
         for (name, _) in session.groups() {
             if !s.groups.iter().any(|g| g.name == name) {
                 session.remove_group(&name);

@@ -24,6 +24,7 @@ const BASE: Settings = {
   maxConnections: 200,
   maxHalfOpen: 0,
   connectRate: 0,
+  maxOpenFiles: 512,
   queue: { maxActiveDownloads: 3, maxActiveSeeds: 0, maxActive: 0, ignoreSlow: false, slowDownloadRate: 0, slowUploadRate: 0, slowAfterSecs: 60 },
   groups: [],
   naming: "portable",

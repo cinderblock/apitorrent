@@ -420,6 +420,10 @@ pub struct SetSeedLimitsRequest {
     pub limits: Option<SeedLimits>,
 }
 
+fn default_max_open_files() -> u32 {
+    512
+}
+
 /// Instance-wide settings. Rates are bytes per second; 0 means unlimited throughout.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -435,6 +439,11 @@ pub struct Settings {
     pub max_half_open: u32,
     /// New outgoing connection attempts per second.
     pub connect_rate: u32,
+    /// Torrent data files kept open at once, across all torrents; past it, the one used
+    /// longest ago closes. 0 is no limit of its own. Either way the server keeps to a
+    /// quarter of the open files its system allows.
+    #[serde(default = "default_max_open_files")]
+    pub max_open_files: u32,
     pub queue: QueueSettings,
     pub groups: Vec<GroupSettings>,
     /// How file names are made safe for new torrents. Existing torrents keep theirs.

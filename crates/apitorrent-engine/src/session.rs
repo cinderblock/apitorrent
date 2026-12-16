@@ -50,8 +50,9 @@ pub struct SessionConfig {
     /// Outgoing connection attempts in progress at once. 0 is unlimited.
     pub max_half_open: usize,
     /// Most torrent data files open at once, across all torrents; opening one more closes
-    /// the one used longest ago. At most a quarter of the process's open-file limit is
-    /// used, leaving the rest for connections and the database.
+    /// the one used longest ago. 0 is no limit of its own. Either way at most a quarter
+    /// of the process's open-file limit is used, leaving the rest for connections and the
+    /// database.
     pub max_open_files: usize,
     /// New outgoing connection attempts per second. 0 is unlimited.
     pub connect_rate: u64,
@@ -109,14 +110,15 @@ impl Default for SessionConfig {
     }
 }
 
-/// How many data files to keep open: `wanted`, or a quarter of the process's open-file
-/// limit if that is less.
+/// How many data files to keep open: `wanted` (0: no limit of its own), or a quarter of
+/// the process's open-file limit if that is less.
 fn open_file_budget(wanted: usize) -> usize {
+    let wanted = if wanted == 0 { usize::MAX } else { wanted };
     let Some(limit) = crate::filepool::open_file_limit() else {
         return wanted;
     };
     let share = usize::try_from(limit / 4).unwrap_or(usize::MAX).max(16);
-    if share < wanted {
+    if share < wanted && wanted != usize::MAX {
         tracing::info!(
             limit,
             open_files = share,
@@ -667,6 +669,14 @@ impl Session {
         self.shared.connections.set_limit(max_connections);
         self.shared.half_open.set_limit(max_half_open);
         self.shared.connect_rate.set_rate(connect_rate);
+    }
+
+    /// Change [`SessionConfig::max_open_files`]. Past the new limit, the files used
+    /// longest ago close at once.
+    pub fn set_max_open_files(&self, max_open_files: usize) {
+        self.shared
+            .open_files
+            .set_capacity(open_file_budget(max_open_files));
     }
 
     /// Use a proxy, or stop using one (`None`). New connections follow the change at once;
