@@ -15,6 +15,7 @@ pub mod layout;
 pub mod limits;
 pub mod lsd;
 pub mod metadata;
+pub mod partial;
 pub mod parts;
 mod peer;
 pub mod picker;

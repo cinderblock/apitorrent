@@ -868,6 +868,9 @@ impl Storage for FileStorage {
         if let Err(e) = self.parts.delete() {
             first_error.get_or_insert(e);
         }
+        if let Err(e) = crate::partial::remove(&crate::partial::path_for(self.parts.path())) {
+            first_error.get_or_insert(e);
+        }
         first_error.map_or(Ok(()), Err)
     }
 }

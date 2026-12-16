@@ -1847,3 +1847,82 @@ async fn recheck_finds_damaged_and_repaired_pieces() {
     })
     .await;
 }
+
+/// Blocks of a piece still downloading are only in memory. A stop saves them, and the next
+/// start picks them up: only the rest of the piece is downloaded again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_keeps_the_blocks_of_a_piece_in_progress() {
+    // One 1 MiB piece, from a seeder sending 256 KiB/s: a stop after a second lands
+    // mid-piece.
+    let bytes = data(1 << 20, 9);
+    let torrent = Arc::new(
+        Torrent::from_bytes(
+            &TorrentBuilder::new("one.bin", Version::V1)
+                .piece_length(1 << 20)
+                .file(FileSource::from_bytes(&[], bytes.clone()))
+                .build()
+                .unwrap(),
+        )
+        .unwrap(),
+    );
+    let seed_dir = tempfile::tempdir().unwrap();
+    std::fs::write(seed_dir.path().join("one.bin"), &bytes).unwrap();
+    let seeder = Session::start(SessionConfig {
+        upload_rate: 256 * 1024,
+        ..local_config()
+    })
+    .await
+    .unwrap();
+    let seed = seeder
+        .add_torrent(AddTorrent::new(
+            torrent.clone(),
+            seed_dir.path().to_path_buf(),
+        ))
+        .unwrap();
+    seed.wait_finished().await;
+
+    let leech_dir = tempfile::tempdir().unwrap();
+    let add = || AddTorrent {
+        have: Some(Bitfield::new(1)),
+        peers: vec![seeder.listen_addr()],
+        ..AddTorrent::new(torrent.clone(), leech_dir.path().to_path_buf())
+    };
+    let first = Session::start(local_config()).await.unwrap();
+    let leech = first.add_torrent(add()).unwrap();
+    wait_for("some blocks", || leech.stats().downloaded >= 128 * 1024).await;
+    let have = leech.shutdown().await.expect("stopped with its pieces");
+    assert_eq!(have.count_ones(), 0, "the piece isn't done");
+    drop(first);
+
+    let id = torrent.info.info_hashes().id_string();
+    let saved = apitorrent_engine::partial::path_for(
+        &leech_dir
+            .path()
+            .join(".apitorrent")
+            .join(format!("{id}.parts")),
+    );
+    let layout = apitorrent_engine::layout::Layout::from_info(&torrent.info);
+    let started = apitorrent_engine::partial::load(&saved, &layout).unwrap();
+    assert_eq!(started.len(), 1);
+    let kept = started[0].blocks.len() as u64 * 16 * 1024;
+    assert!(kept >= 128 * 1024, "kept {kept} bytes");
+
+    let second = Session::start(local_config()).await.unwrap();
+    let leech = second.add_torrent(add()).unwrap();
+    let stats = tokio::time::timeout(Duration::from_secs(30), leech.wait_finished())
+        .await
+        .expect("download timed out");
+    assert_eq!(stats.pieces_have, 1);
+    assert!(
+        stats.downloaded <= (1 << 20) - kept,
+        "downloaded {} after keeping {kept}",
+        stats.downloaded
+    );
+    assert_eq!(
+        std::fs::read(leech_dir.path().join("one.bin")).unwrap(),
+        bytes
+    );
+    assert!(!saved.exists(), "read once, then removed");
+    leech.shutdown().await;
+    seed.shutdown().await;
+}

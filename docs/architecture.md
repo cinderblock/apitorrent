@@ -242,8 +242,14 @@ Resume state is a versioned, serialisable struct that the core stores.
   audit log (see "Authentication"). Each has its own
   migrations, so work on one never collides with another's schema versions.
 - Resume state (piece bitfields, file mtimes and sizes for quick validation, stats) is
-  saved incrementally. A bitfield is flushed after each verified piece batch, at most every
-  few seconds, so a power failure loses seconds of progress, not hours.
+  saved every 30 seconds. Each torrent flushes its written files first, and only the
+  pieces had then are saved, so after a power failure resume state never claims a piece
+  whose bytes didn't reach the disk; at most about 30 seconds of progress downloads
+  again.
+- A shutdown stops every torrent at once: each drops its peers, finishes the piece writes
+  under way, saves the blocks of pieces it had started (beside the part store; the next
+  start picks them up and downloads only the rest), and flushes. Resume state is then
+  saved from what they had. A torrent still busy after 20 seconds is left as it is.
 - The torrent info-dict is stored once and keyed by info-hash. A v2 hash or a hybrid hash
   pair both count as identity.
 - Schema migrations are embedded and forward-only, and a backup is taken before each
