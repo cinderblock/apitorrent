@@ -33,6 +33,7 @@ import { copyText, showToast } from "./Toast";
 import { openWebUrl, useStorageRoots, WebLink } from "./WebLink";
 import { webUrl } from "./webLinks";
 import { badUrls, duplicateUrls, fromDrafts, moveTier, newTier, sameTiers, toDrafts, type TierDraft } from "./trackerTiers";
+import { parseTrackerUrl, summarizeTrackers, trackerState } from "./trackerView";
 import "./detailUx.css";
 
 /** Explains trailing data after a tracker's reply, for the tracker's operator. */
@@ -743,7 +744,7 @@ function TrackersEditor({ id, tiers, onDone }: { id: string; tiers: string[][]; 
   );
 }
 
-function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentDetail; id: string; mayEdit: boolean; refetch: () => void }) {
+export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentDetail; id: string; mayEdit: boolean; refetch: () => void }) {
   const [editing, setEditing] = useState(false);
   const [trackerMenu, setTrackerMenu] = useState<{ anchor: Point; tracker: TrackerInfo } | null>(null);
   if (editing) {
@@ -758,84 +759,182 @@ function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentDetail; 
       />
     );
   }
-  const edit = mayEdit && (
-    <p>
-      <button type="button" onClick={() => setEditing(true)}>
-        Edit trackers
-      </button>
-    </p>
+
+  const editButton = mayEdit && (
+    <button type="button" className="trackers-edit-btn" onClick={() => setEditing(true)}>
+      <IconEdit size={13} /> Edit trackers
+    </button>
   );
+
   if (detail.trackerStatus.length === 0) {
     return (
-      <>
-        <p className="muted">No trackers. Peers come from other sources.</p>
-        {edit}
-      </>
+      <div className="trackers-empty">
+        <p className="muted">
+          {detail.summary.private
+            ? "No trackers configured."
+            : "No trackers. Peers come from the DHT, peer exchange, and the local network."}
+        </p>
+        {editButton}
+      </div>
     );
   }
+
+  const stats = summarizeTrackers(detail.trackerStatus);
+  const menuParsed = trackerMenu ? parseTrackerUrl(trackerMenu.tracker.url) : null;
+
   return (
     <>
-      {edit}
-      <table className="files">
-        <thead>
-          <tr>
-            <th>Tier</th>
-            <th>Tracker</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {detail.trackerStatus.map((t) => (
-            <tr
-              key={`${t.tier}-${t.url}`}
-              onContextMenu={(e) => {
-                if (e.shiftKey) return;
-                e.preventDefault();
-                e.stopPropagation();
-                setTrackerMenu({ anchor: { x: e.clientX, y: e.clientY }, tracker: t });
-              }}
-            >
-              <td>{t.tier + 1}</td>
-              <td className="cell-path">
-                <code>{t.url}</code>
-              </td>
-              <td>
-                {t.error ? (
-                  <span className="error-text">{t.error}</span>
-                ) : t.peers != null ? (
-                  <span className="ok-text">
-                    {t.peers} peers{t.seeders != null && `, ${t.seeders} seeds, ${t.leechers ?? 0} leechers`}
-                  </span>
-                ) : (
-                  <span className="muted">Not announced yet</span>
-                )}
-                {t.warning && <div className="muted">{t.warning}</div>}
-                {t.notes.map((n) => (
-                  <div key={n.kind} className="muted">
-                    Ignored {n.bytes} extra {n.bytes === 1 ? "byte" : "bytes"} after its reply.{" "}
-                    <a href={TRACKER_TRAILING_DATA_URL} target="_blank" rel="noreferrer noopener">
-                      Details
-                    </a>
-                  </div>
-                ))}
-              </td>
+      <div className="trackers-bar">
+        <div className="trackers-summary">
+          <span>
+            {stats.total} {stats.total === 1 ? "tracker" : "trackers"}
+            {stats.tiers > 1 && ` · ${stats.tiers} tiers`}
+          </span>
+          {stats.working > 0 && <span className="trackers-stat-ok">{stats.working} working</span>}
+          {stats.errors > 0 && (
+            <span className="trackers-stat-err">
+              {stats.errors} {stats.errors === 1 ? "error" : "errors"}
+            </span>
+          )}
+          {detail.summary.private && (
+            <span className="chip" title="Private torrent: announces only to its trackers">
+              Private
+            </span>
+          )}
+        </div>
+        <div className="trackers-actions">{editButton}</div>
+      </div>
+
+      <div className="trackers-table-wrap">
+        <table className="trackers-table">
+          <colgroup>
+            <col className="col-tier" />
+            <col className="col-tracker" />
+            <col className="col-status" />
+            <col className="col-swarm" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th className="tracker-cell-tier">Tier</th>
+              <th>Tracker</th>
+              <th>Status</th>
+              <th className="end">Swarm</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {detail.trackerStatus.map((t) => {
+              const parsed = parseTrackerUrl(t.url);
+              const state = trackerState(t);
+              return (
+                <tr
+                  key={`${t.tier}-${t.url}`}
+                  className={`tracker-row tracker-row-${state}`}
+                  onContextMenu={(e) => {
+                    if (e.shiftKey) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setTrackerMenu({ anchor: { x: e.clientX, y: e.clientY }, tracker: t });
+                  }}
+                >
+                  <td className="tracker-cell-tier">
+                    <span className="tier-pill">{t.tier + 1}</span>
+                  </td>
+                  <td className="tracker-cell-url">
+                    <div className="tracker-head">
+                      <span className="tracker-host" title={parsed.authority}>
+                        {parsed.host}
+                      </span>
+                      {parsed.port && <span className="tracker-port">:{parsed.port}</span>}
+                      {parsed.scheme && <span className="tracker-scheme">{parsed.scheme}</span>}
+                      <button
+                        type="button"
+                        className="tracker-copy-btn"
+                        title="Copy announce URL"
+                        aria-label={`Copy announce URL for ${parsed.host}`}
+                        onClick={() => copy(t.url, "tracker URL")}
+                      >
+                        <IconCopy size={12} /> Copy
+                      </button>
+                    </div>
+                    <div className="tracker-raw-url" title={t.url}>
+                      <code>{t.url}</code>
+                    </div>
+                  </td>
+                  <td className="tracker-cell-status">
+                    <div className="tracker-status-line">
+                      <span className={`tracker-badge tracker-badge-${state}`}>
+                        <span className="tracker-dot" aria-hidden="true" />
+                        {state === "working" ? "Working" : state === "error" ? "Error" : "Pending"}
+                      </span>
+                      {t.error ? (
+                        <span className="tracker-error-msg">{t.error}</span>
+                      ) : state === "pending" ? (
+                        <span className="muted">Not announced yet</span>
+                      ) : null}
+                    </div>
+                    {t.warning && <div className="tracker-warning-msg">{t.warning}</div>}
+                    {(t.notes ?? []).map((n) => (
+                      <div key={n.kind} className="muted">
+                        Ignored {n.bytes} extra {n.bytes === 1 ? "byte" : "bytes"} after its reply.{" "}
+                        <a href={TRACKER_TRAILING_DATA_URL} target="_blank" rel="noreferrer noopener">
+                          Details
+                        </a>
+                      </div>
+                    ))}
+                  </td>
+                  <td className="tracker-cell-swarm end">
+                    {t.seeders != null ? (
+                      <div className="tracker-swarm">
+                        <div>
+                          <strong>{t.seeders}</strong> {t.seeders === 1 ? "seed" : "seeds"}
+                          <span className="tracker-swarm-sep muted"> · </span>
+                          <strong>{t.leechers ?? 0}</strong> {t.leechers === 1 ? "leecher" : "leechers"}
+                        </div>
+                        {t.peers != null && (
+                          <div className="tracker-swarm-peers muted">
+                            {t.peers} {t.peers === 1 ? "peer" : "peers"} returned
+                          </div>
+                        )}
+                      </div>
+                    ) : t.peers != null ? (
+                      <div className="tracker-swarm">
+                        <strong>{t.peers}</strong> {t.peers === 1 ? "peer" : "peers"}
+                      </div>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
       {trackerMenu && (
         <ContextMenu
           anchor={trackerMenu.anchor}
           ariaLabel="Tracker actions"
-          header={{ title: trackerMenu.tracker.url, subtitle: `Tier ${trackerMenu.tracker.tier + 1}` }}
+          header={{ title: menuParsed?.authority || trackerMenu.tracker.url, subtitle: `Tier ${trackerMenu.tracker.tier + 1}` }}
           entries={[
             {
               kind: "action",
               id: "copy-tracker-url",
-              label: "Copy tracker URL",
+              label: "Copy announce URL",
               icon: <IconCopy size={14} />,
               onSelect: () => copy(trackerMenu.tracker.url, "tracker URL"),
             },
+            ...(menuParsed && menuParsed.host && menuParsed.host !== trackerMenu.tracker.url
+              ? [
+                  {
+                    kind: "action" as const,
+                    id: "copy-tracker-host",
+                    label: `Copy host (${menuParsed.host})`,
+                    icon: <IconCopy size={14} />,
+                    onSelect: () => copy(menuParsed.host, "tracker host"),
+                  },
+                ]
+              : []),
             ...(mayEdit
               ? [
                   { kind: "separator" as const },

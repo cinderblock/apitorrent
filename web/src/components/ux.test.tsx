@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { TorrentDetail } from "../api/generated/TorrentDetail";
 import type { View } from "../state/torrents";
 import { ActiveFiltersBar, hasActiveFilters } from "./ActiveFiltersBar";
 import { ConfirmRemove } from "./ConfirmRemove";
+import { TrackersTab } from "./DetailPane";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { clearToasts, dismissToast, showToast, ToastHost } from "./Toast";
 
@@ -137,5 +139,119 @@ describe("ToastHost", () => {
     expect(html).toContain("toast-ok");
     dismissToast(id);
     expect(renderToStaticMarkup(<ToastHost />)).toBe("");
+  });
+});
+
+function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate = false): TorrentDetail {
+  return {
+    summary: {
+      id: "abc",
+      space: 1,
+      name: "Test.iso",
+      state: "downloading",
+      size: 1024,
+      progress: 0.5,
+      downloadRate: 0,
+      uploadRate: 0,
+      downloadLimit: 0,
+      uploadLimit: 0,
+      downloaded: 512,
+      uploaded: 0,
+      seedingSecs: 0,
+      libraryBytes: 0,
+      peers: 1,
+      seeds: 1,
+      savePath: "/data",
+      label: null,
+      group: null,
+      queuePosition: 0,
+      addedAt: 0,
+      error: null,
+      infoHashV1: "a".repeat(40),
+      infoHashV2: null,
+      piecesTotal: 10,
+      piecesHave: 5,
+      private: isPrivate,
+      trackers: trackerStatus.map((t) => t.url),
+      trackerSeeds: null,
+      trackerLeechers: null,
+      inDeluge: null,
+      leftoverFrom: null,
+      supersededBy: null,
+    },
+    files: [],
+    trackers: trackerStatus.length ? [trackerStatus.map((t) => t.url)] : [],
+    comment: null,
+    createdBy: null,
+    creationDate: null,
+    pieceLength: 16384,
+    magnet: "magnet:?xt=urn:btih:" + "a".repeat(40),
+    unwantedPolicy: "hold",
+    limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: null },
+    naming: "portable",
+    peers: [],
+    trackerStatus,
+    seedLimits: null,
+    effectiveSeedLimits: { ratio: 0, seedMinutes: 0, action: "pause" },
+    seedingSecs: 0,
+    seedLimitReached: false,
+    libraryBytes: 0,
+    fileOrder: null,
+    effectiveFileOrder: { by: "off" },
+    moveCompleted: null,
+    effectiveMoveCompleted: { enabled: false, to: "", when: "wholeTorrent", rules: [] },
+    firstLast: false,
+    superSeed: false,
+  };
+}
+
+describe("TrackersTab", () => {
+  test("renders structured tracker table with host, scheme, status badges, and swarm counts", () => {
+    const detail = sampleDetail(
+      [
+        {
+          url: "http://tracker.example.org/announce/passkey123",
+          tier: 0,
+          peers: null,
+          seeders: null,
+          leechers: null,
+          error: "tracker reported failure: torrent not on whitelist",
+          warning: null,
+        },
+        {
+          url: "udp://backup.example.org:6969/announce",
+          tier: 1,
+          peers: 14,
+          seeders: 12,
+          leechers: 3,
+          error: null,
+          warning: "slow announce",
+        },
+      ],
+      true,
+    );
+    const html = renderToStaticMarkup(<TrackersTab detail={detail} id="abc" mayEdit={true} refetch={noop} />);
+    expect(html).toContain("trackers-table");
+    expect(html).not.toContain('class="files"');
+    expect(html).toContain("2 trackers");
+    expect(html).toContain("2 tiers");
+    expect(html).toContain("1 working");
+    expect(html).toContain("1 error");
+    expect(html).toContain("Private");
+    expect(html).toContain("tracker.example.org");
+    expect(html).toContain("backup.example.org");
+    expect(html).toContain(":6969");
+    expect(html).toContain("tracker reported failure: torrent not on whitelist");
+    expect(html).toContain("12");
+    expect(html).toContain("seeds");
+    expect(html).toContain("slow announce");
+    expect(html).toContain("Edit trackers");
+  });
+
+  test("renders clean empty state when no trackers exist", () => {
+    const html = renderToStaticMarkup(<TrackersTab detail={sampleDetail([])} id="abc" mayEdit={false} refetch={noop} />);
+    expect(html).toContain("trackers-empty");
+    expect(html).toContain("No trackers.");
+    expect(html).not.toContain("Edit trackers");
   });
 });
