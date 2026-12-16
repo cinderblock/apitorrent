@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
@@ -67,6 +68,8 @@ struct Inner {
     connections: Mutex<ConnectionCache>,
     /// Where tracker connections go: straight to the tracker, or through this proxy.
     proxy: RwLock<Option<Arc<Proxy>>>,
+    /// Trackers already warned about sending bytes after their response.
+    trailing_warned: Mutex<HashSet<String>>,
 }
 
 enum Scheme {
@@ -227,6 +230,7 @@ impl TrackerClient {
                 config,
                 connections: Mutex::new(ConnectionCache::default()),
                 proxy: RwLock::new(None),
+                trailing_warned: Mutex::new(HashSet::new()),
             }),
         })
     }
@@ -272,6 +276,7 @@ impl TrackerClient {
         let result = match scheme {
             Scheme::Http => {
                 let (status, body) = self.http_get(&http::announce_url(url, req)).await?;
+                self.note_trailing(&parsed, &body);
                 interpret(status, &body, http::parse_announce)
             }
             Scheme::Udp => {
@@ -291,6 +296,33 @@ impl TrackerClient {
         result
     }
 
+    /// Log the bytes a tracker sent after its response, which the parser ignores: a warning
+    /// the first time for each tracker, then at debug level.
+    fn note_trailing(&self, url: &Url, body: &[u8]) {
+        const SHOWN: usize = 64;
+        let Some(rest) = http::trailing_bytes(body) else {
+            return;
+        };
+        let tracker = url.host_str().unwrap_or("");
+        let shown = rest[..rest.len().min(SHOWN)].escape_ascii().to_string();
+        let first = self
+            .inner
+            .trailing_warned
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(tracker.to_owned());
+        if first {
+            tracing::warn!(
+                tracker,
+                len = rest.len(),
+                bytes = %shown,
+                "tracker sent data after its response; ignoring it"
+            );
+        } else {
+            tracing::debug!(tracker, len = rest.len(), bytes = %shown, "tracker trailing data");
+        }
+    }
+
     /// Scrape swarm statistics for up to [`crate::MAX_SCRAPE_HASHES`] torrents.
     pub async fn scrape(
         &self,
@@ -302,6 +334,7 @@ impl TrackerClient {
         match scheme {
             Scheme::Http => {
                 let (status, body) = self.http_get(&http::scrape_url(url, hashes)?).await?;
+                self.note_trailing(&parsed, &body);
                 interpret(status, &body, |b| http::parse_scrape(b, hashes))
             }
             Scheme::Udp => {
