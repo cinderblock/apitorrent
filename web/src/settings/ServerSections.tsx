@@ -549,6 +549,18 @@ export function FilesSection({ draft, update, serverAdmin }: DraftProps) {
       >
         <MoveRows idPrefix="s-move" value={draft.moveCompleted} onChange={(moveCompleted) => update({ moveCompleted })} />
       </SettingCard>
+      <SettingCard
+        title="Open files"
+        description="How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database."
+      >
+        <SettingRow
+          label="Files open at once"
+          description="Empty uses the system cap. Mainly for very large torrent lists or a low system limit."
+          htmlFor="s-open-files"
+        >
+          <AmountInput id="s-open-files" value={draft.maxOpenFiles} placeholder="System cap" onChange={(maxOpenFiles) => update({ maxOpenFiles })} />
+        </SettingRow>
+      </SettingCard>
       {serverAdmin && (
         <SettingCard
           title="Storage roots"

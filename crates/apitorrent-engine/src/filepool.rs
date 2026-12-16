@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Names one file in the pool: its storage's id and the file's index there.
@@ -17,7 +17,7 @@ pub(crate) type Key = (u64, usize);
 /// Open files shared by every torrent in a session, closed least recently used first.
 #[derive(Debug)]
 pub struct FilePool {
-    capacity: usize,
+    capacity: AtomicUsize,
     next_id: AtomicU64,
     inner: Mutex<Inner>,
 }
@@ -53,7 +53,7 @@ impl FilePool {
     /// A pool keeping at most `capacity` files open (at least one).
     pub fn new(capacity: usize) -> Self {
         Self {
-            capacity: capacity.max(1),
+            capacity: AtomicUsize::new(capacity.max(1)),
             next_id: AtomicU64::new(0),
             inner: Mutex::new(Inner::default()),
         }
@@ -61,7 +61,27 @@ impl FilePool {
 
     /// Most files kept open at once.
     pub fn capacity(&self) -> usize {
-        self.capacity
+        self.capacity.load(Ordering::Relaxed)
+    }
+
+    /// Keep at most `capacity` files open (at least one), closing the least recently used
+    /// at once if more are.
+    pub fn set_capacity(&self, capacity: usize) {
+        let capacity = capacity.max(1);
+        self.capacity.store(capacity, Ordering::Relaxed);
+        let closed = Self::trim(&mut self.lock(), capacity);
+        drop(closed);
+    }
+
+    /// Close the least recently used files past `capacity`, returning them to drop
+    /// outside the lock.
+    fn trim(inner: &mut Inner, capacity: usize) -> Vec<Arc<File>> {
+        let mut closed = Vec::new();
+        while inner.open.len() > capacity {
+            let (_, oldest) = inner.by_use.pop_first().expect("open files are in by_use");
+            closed.extend(inner.open.remove(&oldest).map(|(f, _)| f));
+        }
+        closed
     }
 
     /// Files open now.
@@ -94,10 +114,7 @@ impl FilePool {
             let now = inner.clock;
             inner.open.insert(key, (file, now));
             inner.by_use.insert(now, key);
-            while inner.open.len() > self.capacity {
-                let (_, oldest) = inner.by_use.pop_first().expect("open files are in by_use");
-                closed.extend(inner.open.remove(&oldest).map(|(f, _)| f));
-            }
+            closed.extend(Self::trim(&mut inner, self.capacity()));
         }
         // Closing can take a while; not under the lock.
         drop(closed);
