@@ -8,6 +8,7 @@
 //! whether to close the other copy and start here, retry, or cancel.
 
 /// Must match `identifier` in `tauri.conf.json` (checked by a unit test below).
+#[cfg(any(windows, test))]
 pub(crate) const APP_IDENTIFIER: &str = "io.github.cinderblock.apitorrent";
 
 /// Outcome of the pre-Tauri single-instance check.
@@ -20,6 +21,7 @@ pub(crate) enum StartupAction {
 }
 
 /// Why an existing instance couldn't be foregrounded cleanly.
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Conflict {
     /// The existing instance's event window wasn't found on this desktop (running on another
@@ -31,6 +33,7 @@ pub(crate) enum Conflict {
 }
 
 /// User choice from the mini prompt window.
+#[cfg(windows)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PromptChoice {
     Replace,
@@ -39,6 +42,7 @@ pub(crate) enum PromptChoice {
 }
 
 /// Text shown in the native prompt window.
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PromptCopy {
     pub title: String,
@@ -50,6 +54,7 @@ pub(crate) struct PromptCopy {
     pub retry_note: String,
 }
 
+#[cfg(any(windows, test))]
 impl Conflict {
     pub(crate) fn pids(&self) -> Vec<u32> {
         match self {
@@ -59,6 +64,7 @@ impl Conflict {
     }
 }
 
+#[cfg(any(windows, test))]
 pub(crate) fn format_pids(pids: &[u32]) -> Option<String> {
     match pids {
         [] => None,
@@ -74,6 +80,7 @@ pub(crate) fn format_pids(pids: &[u32]) -> Option<String> {
     }
 }
 
+#[cfg(any(windows, test))]
 pub(crate) fn prompt_copy(conflict: &Conflict) -> PromptCopy {
     let body = match conflict {
         Conflict::Unreachable { pids } => match format_pids(pids) {
