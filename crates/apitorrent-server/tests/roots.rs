@@ -199,3 +199,29 @@ async fn admins_check_web_locators() {
 
     core.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn storage_lists_the_spaces_filesystems() {
+    use apitorrent_types::storage::StorageVolume;
+
+    let root = tempfile::tempdir().unwrap();
+    let core = core(root.path()).await;
+    let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
+    let app = app(&core, AuthMode::Enabled(f.auth.clone()));
+
+    let resp = send(&app, Req::get("/api/v1/storage")).await;
+    assert_eq!(resp.status, StatusCode::UNAUTHORIZED);
+
+    let resp = send(&app, Req::get("/api/v1/storage").bearer(&f.admin_token())).await;
+    assert_eq!(resp.status, StatusCode::OK);
+    let volumes: Vec<StorageVolume> = resp.typed();
+    // The download directory, on the temporary directory's disk.
+    assert_eq!(volumes.len(), 1, "{volumes:?}");
+    let v = &volumes[0];
+    assert_eq!(v.error, None);
+    assert!(v.total > 0 && v.available <= v.total, "{v:?}");
+    let downloads = std::path::absolute(root.path().join("downloads")).unwrap();
+    assert_eq!(v.locations, vec![downloads.display().to_string()]);
+    assert_eq!(v.torrents, 0);
+    core.shutdown().await.unwrap();
+}

@@ -11,10 +11,29 @@ const MARGIN = 8;
  * An ⓘ that explains the thing beside it. It opens on hover (after a moment), on keyboard
  * focus, and on a tap or click, which pins it open until a tap elsewhere or Escape. The
  * bubble is positioned against the window, so it isn't clipped by a dialog or a scroller.
+ *
+ * `trigger` replaces the ⓘ with the thing itself (a status bar segment, say). With
+ * `onPress`, a click runs it instead of pinning the tip; a tap still pins it, since touch
+ * has no hover.
  */
-export function Tip({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+export function Tip({
+  label,
+  className,
+  trigger,
+  buttonClassName,
+  onPress,
+  children,
+}: {
+  label: string;
+  className?: string;
+  trigger?: ReactNode;
+  buttonClassName?: string;
+  onPress?: () => void;
+  children: ReactNode;
+}) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
+  const pointer = useRef<string>("");
   const bubble = useRef<HTMLSpanElement>(null);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -98,10 +117,13 @@ export function Tip({ label, className, children }: { label: string; className?:
       <button
         ref={button}
         type="button"
-        className="tip-button"
+        className={buttonClassName ? `tip-button ${buttonClassName}` : "tip-button"}
         aria-label={label}
         aria-expanded={open}
         aria-describedby={open ? id : undefined}
+        onPointerDown={(e) => {
+          pointer.current = e.pointerType;
+        }}
         onPointerEnter={(e) => e.pointerType === "mouse" && hoverSoon(true)}
         onPointerLeave={(e) => e.pointerType === "mouse" && hoverSoon(false)}
         onFocus={(e) => setFocused(e.target.matches(":focus-visible"))}
@@ -109,11 +131,18 @@ export function Tip({ label, className, children }: { label: string; className?:
         onClick={(e) => {
           // Often inside a label: don't let the click go on to focus its input.
           e.preventDefault();
+          const touch = pointer.current === "touch" || pointer.current === "pen";
+          pointer.current = "";
+          if (onPress) {
+            onPress();
+            if (touch) setPinned(true);
+            return;
+          }
           setPinned(!pinned);
           if (pinned) setHovered(false);
         }}
       >
-        ⓘ
+        {trigger ?? "ⓘ"}
       </button>
       {open && (
         <span

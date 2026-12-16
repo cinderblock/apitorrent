@@ -747,6 +747,25 @@ impl Picker {
         self.partial.contains_key(&piece)
     }
 
+    /// The pieces in progress that have blocks in, each with those blocks' indices.
+    pub fn received_blocks(&self) -> Vec<(u32, Vec<u32>)> {
+        let mut out: Vec<(u32, Vec<u32>)> = self
+            .partial
+            .iter()
+            .filter(|(_, part)| part.received > 0)
+            .map(|(&piece, part)| {
+                let blocks = (0u32..)
+                    .zip(&part.blocks)
+                    .filter(|(_, b)| matches!(b, Block::Received))
+                    .map(|(i, _)| i)
+                    .collect();
+                (piece, blocks)
+            })
+            .collect();
+        out.sort_unstable_by_key(|(piece, _)| *piece);
+        out
+    }
+
     /// Start a wanted piece with some of its blocks already in hand (read from a file the
     /// content library supplied, say): only the rest is requested. Being in progress, it
     /// is finished before new pieces are started. Returns whether every block is in, so

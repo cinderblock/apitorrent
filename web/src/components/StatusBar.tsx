@@ -4,8 +4,10 @@ import { api } from "../api/client";
 import type { PortCheckService } from "../api/generated/PortCheckService";
 import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
+import { IconKeyboard } from "./Icons";
 import { checkSummary, checkerHost, PORT_CHECKERS, reachSections, reachSummary } from "./reachability";
 import { ReachabilityTip } from "./ReachabilityTip";
+import { StorageStatus } from "./StorageStatus";
 import { Tip } from "./Tip";
 import { MenuButton } from "./ToolbarMore";
 
@@ -16,12 +18,16 @@ import { MenuButton } from "./ToolbarMore";
 export function StatusBar({
   rates,
   selectedCount = 0,
+  selectedSize = 0,
   onClearSelection,
+  onOpenShortcuts,
   onStats,
 }: {
   rates?: ReactNode;
   selectedCount?: number;
+  selectedSize?: number;
   onClearSelection?: () => void;
+  onOpenShortcuts?: () => void;
   onStats?: (stats: SessionStats) => void;
 }) {
   const [stats, setStats] = useState<SessionStats | null>(null);
@@ -70,7 +76,9 @@ export function StatusBar({
   const ratesHere = rates && <span className="statusbar-rates">{rates}</span>;
   const selectionHere = selectedCount > 0 && (
     <span className="statusbar-selection" aria-live="polite">
-      <span>{selectedCount} selected</span>
+      <span>
+        {selectedCount} selected{selectedSize > 0 ? ` · ${formatBytes(selectedSize)}` : ""}
+      </span>
       {onClearSelection && (
         <button type="button" className="link" onClick={onClearSelection}>
           Clear
@@ -78,11 +86,25 @@ export function StatusBar({
       )}
     </span>
   );
+  const shortcutsBtn = onOpenShortcuts && (
+    <button
+      type="button"
+      className="statusbar-shortcuts wide-only"
+      aria-label="Keyboard shortcuts"
+      aria-keyshortcuts="?"
+      onClick={onOpenShortcuts}
+    >
+      <IconKeyboard size={14} />
+      <span>Shortcuts</span>
+    </button>
+  );
   if (!stats) {
     return (
       <footer className="statusbar">
         {ratesHere}
         {selectionHere}
+        <StorageStatus key="storage" />
+        {shortcutsBtn}
       </footer>
     );
   }
@@ -99,6 +121,7 @@ export function StatusBar({
       <span>{stats.dhtNodes === null ? "DHT off" : `DHT ${stats.dhtNodes} nodes`}</span>
       {stats.banned > 0 && <span>{stats.banned} banned</span>}
       {stats.libraryBytes > 0 && <span>Library saved {formatBytes(stats.libraryBytes)}</span>}
+      <StorageStatus key="storage" />
       <span>
         Peer port {stats.peerPort}
         {reach && <span className={`reach reach-${reach.tone}`}> {reach.text}</span>}
@@ -123,6 +146,7 @@ export function StatusBar({
         />
       )}
       {checkNote && <span className="statusbar-check-note">{checkNote}</span>}
+      {shortcutsBtn}
     </footer>
   );
 }

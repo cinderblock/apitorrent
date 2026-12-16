@@ -15,6 +15,7 @@ use apitorrent_tracker::TrackerClient;
 use apitorrent_wire::PeerId;
 
 use crate::ban::{BanInfo, BanPolicy, BanReason, Blocklist, IpFilter};
+use crate::filepool::FilePool;
 use crate::limits::{Bucket, Counter, Group, GroupLimits};
 use crate::peer;
 use crate::reachability::{Reachability, ReachabilityReport};
@@ -48,6 +49,11 @@ pub struct SessionConfig {
     pub max_connections: usize,
     /// Outgoing connection attempts in progress at once. 0 is unlimited.
     pub max_half_open: usize,
+    /// Most torrent data files open at once, across all torrents; opening one more closes
+    /// the one used longest ago. 0 is no limit of its own. Either way at most a quarter
+    /// of the process's open-file limit is used, leaving the rest for connections and the
+    /// database.
+    pub max_open_files: usize,
     /// New outgoing connection attempts per second. 0 is unlimited.
     pub connect_rate: u64,
     /// How often to send peer exchange messages. BEP 11 asks for at most once a minute.
@@ -90,6 +96,7 @@ impl Default for SessionConfig {
             upload_rate: 0,
             max_connections: 500,
             max_half_open: 64,
+            max_open_files: 512,
             connect_rate: 30,
             pex_interval: std::time::Duration::from_secs(60),
             lsd: None,
@@ -101,6 +108,24 @@ impl Default for SessionConfig {
             port_mapping: None,
         }
     }
+}
+
+/// How many data files to keep open: `wanted` (0: no limit of its own), or a quarter of
+/// the process's open-file limit if that is less.
+fn open_file_budget(wanted: usize) -> usize {
+    let wanted = if wanted == 0 { usize::MAX } else { wanted };
+    let Some(limit) = crate::filepool::open_file_limit() else {
+        return wanted;
+    };
+    let share = usize::try_from(limit / 4).unwrap_or(usize::MAX).max(16);
+    if share < wanted && wanted != usize::MAX {
+        tracing::info!(
+            limit,
+            open_files = share,
+            "the open-file limit is low; keeping fewer data files open"
+        );
+    }
+    wanted.min(share)
 }
 
 /// Every IPv4 and every IPv6 address, on `port`: the usual peer listen addresses.
@@ -175,6 +200,8 @@ pub(crate) struct Shared {
     pub(crate) memory: MemoryBudget,
     /// The threads that read the blocks peers ask for.
     pub(crate) disk: crate::disk::DiskPool,
+    /// Every torrent's open data files.
+    pub(crate) open_files: Arc<FilePool>,
     pub(crate) filter: IpFilter,
     /// For web seeds: verified TLS, no proxies from the environment, and the configured
     /// proxy when peers go through one. Replaced when that changes.
@@ -392,6 +419,7 @@ impl Session {
             proxy: std::sync::Mutex::new(None),
         });
         let memory = MemoryBudget::new(config.memory_limit);
+        let open_files = Arc::new(FilePool::new(open_file_budget(config.max_open_files)));
         let filter = IpFilter::new(config.ban_policy);
         let shared = Arc::new(Shared {
             download: Arc::new(Bucket::new(config.download_rate)),
@@ -408,6 +436,7 @@ impl Session {
             config,
             memory,
             disk: crate::disk::DiskPool::new()?,
+            open_files,
             filter,
             http: std::sync::RwLock::new(http),
             proxy: Mutex::new(None),
@@ -640,6 +669,14 @@ impl Session {
         self.shared.connections.set_limit(max_connections);
         self.shared.half_open.set_limit(max_half_open);
         self.shared.connect_rate.set_rate(connect_rate);
+    }
+
+    /// Change [`SessionConfig::max_open_files`]. Past the new limit, the files used
+    /// longest ago close at once.
+    pub fn set_max_open_files(&self, max_open_files: usize) {
+        self.shared
+            .open_files
+            .set_capacity(open_file_budget(max_open_files));
     }
 
     /// Use a proxy, or stop using one (`None`). New connections follow the change at once;

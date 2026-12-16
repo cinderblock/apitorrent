@@ -89,4 +89,42 @@ describe("Sidebar", () => {
     expect(html).toContain("isos");
     expect(html).not.toContain(">Plugins<");
   });
+
+  test("marks excluded status and categories distinctly and deactivates All/Any", () => {
+    const html = renderToStaticMarkup(
+      <Sidebar
+        open={false}
+        onClose={noop}
+        filter="all"
+        excludeFilters={["paused"]}
+        label={null}
+        excludeLabels={["linux"]}
+        tracker={null}
+        excludeTrackers={["tracker.example.org"]}
+        group={null}
+        excludeGroups={["isos"]}
+        counts={ZERO_COUNTS}
+        labels={[["linux", 2]]}
+        trackers={[["tracker.example.org", 3]]}
+        groups={[["isos", 1]]}
+        onFilter={noop}
+        onLabel={noop}
+        onTracker={noop}
+        onGroup={noop}
+        spaceAdmin={false}
+        sessionDown={[]}
+        sessionUp={[]}
+        connectionsHistory={[]}
+        totalDown={0}
+        totalUp={0}
+        connections={null}
+      />,
+    );
+    expect(html).toContain("excluded");
+    expect(html).toContain('aria-label="Excluded: Paused"');
+    expect(html).toContain('aria-label="Excluded: linux"');
+    expect(html).toContain('aria-label="Excluded: isos"');
+    expect(html).toContain('aria-label="Excluded: tracker.example.org"');
+    expect(html).not.toContain('class="filter active"');
+  });
 });
