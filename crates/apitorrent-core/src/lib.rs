@@ -26,6 +26,7 @@ pub mod seeding;
 pub mod settings;
 mod share;
 pub mod spaces;
+pub mod storage;
 pub mod store;
 pub mod takeover;
 

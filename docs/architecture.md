@@ -1411,6 +1411,14 @@ works as before, and the UI hides the switcher.
   space has its own.
 - **Deleting a space** is refused while it has torrents, rules, channels or subscriptions;
   `default` stays.
+- **Its disks**: `GET /api/v1/storage` lists the filesystems holding the space's storage
+  folders and its torrents' save paths (`apitorrent_core::storage`), each with its size,
+  free and available bytes, and the space's torrents' size, bytes on disk and bytes still
+  to download there; the web UI's status bar shows one segment per filesystem. Each folder
+  is looked up on its own (`fs4::statvfs`) rather than by listing the machine's mounts, so
+  mapped drives and shares count and an unused hung NFS mount is never touched. Folders
+  group by device id on Unix (the mount point is the topmost folder on the same device;
+  Linux adds device and type from `/proc/self/mountinfo`), by drive or share on Windows.
 - **Network identity is shared** (decided 2026-11-09): one peer port, one DHT node, one
   peer id.
 
