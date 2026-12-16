@@ -1,0 +1,73 @@
+import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import type { StorageVolume } from "../api/generated/StorageVolume";
+import { VolumeDetail } from "./StorageStatus";
+import { nextMode, segmentText, volumeLabels, volumeProblem, volumeTone } from "./storage";
+
+const GiB = 1024 ** 3;
+
+function vol(extra: Partial<StorageVolume> = {}): StorageVolume {
+  return {
+    mountPoint: "/mnt/media",
+    device: "/dev/sdb1",
+    fileSystem: "ext4",
+    total: 1000 * GiB,
+    free: 400 * GiB,
+    available: 350 * GiB,
+    locations: ["/mnt/media/torrents"],
+    torrents: 3,
+    torrentsSize: 500 * GiB,
+    torrentsHave: 450 * GiB,
+    torrentsLeft: 50 * GiB,
+    error: null,
+    ...extra,
+  };
+}
+
+describe("storage segments", () => {
+  test("each mode says one thing", () => {
+    const v = vol();
+    expect(segmentText(v, "free")).toBe("350 GiB free");
+    expect(segmentText(v, "used")).toBe("60% used");
+    expect(segmentText(v, "freeOfTotal")).toBe("350 GiB free of 1000 GiB");
+    expect(segmentText(v, "torrents")).toBe("torrents 500 GiB");
+    expect(segmentText(vol({ error: "offline" }), "free")).toBe("unavailable");
+  });
+
+  test("modes cycle", () => {
+    expect(nextMode("free")).toBe("used");
+    expect(nextMode("torrents")).toBe("free");
+  });
+
+  test("labels are short unless two would clash", () => {
+    expect(volumeLabels([vol({ mountPoint: "/" }), vol({ mountPoint: "D:\\" }), vol()])).toEqual(["/", "D:", "media"]);
+    expect(volumeLabels([vol({ mountPoint: "/mnt/a/media" }), vol({ mountPoint: "/mnt/b/media/" })])).toEqual([
+      "/mnt/a/media",
+      "/mnt/b/media",
+    ]);
+  });
+
+  test("tone: unreadable or not enough room is an error, nearly full a warning", () => {
+    expect(volumeTone(vol())).toBe("ok");
+    expect(volumeTone(vol({ error: "offline" }))).toBe("err");
+    expect(volumeTone(vol({ torrentsLeft: 400 * GiB }))).toBe("err");
+    expect(volumeProblem(vol({ torrentsLeft: 400 * GiB }))).toContain("only 350 GiB is available");
+    expect(volumeTone(vol({ available: 20 * GiB, torrentsLeft: 0 }))).toBe("warn");
+  });
+});
+
+describe("VolumeDetail", () => {
+  test("shows every number and the folders", () => {
+    const html = renderToStaticMarkup(<VolumeDetail volume={vol()} nextName="percent used" />);
+    for (const s of ["/mnt/media", "/dev/sdb1 · ext4", "1000 GiB", "600 GiB (60%)", "400 GiB (40%)", "350 GiB", "450 GiB", "50.0 GiB", "/mnt/media/torrents", "Click to show percent used."]) {
+      expect(html).toContain(s);
+    }
+  });
+
+  test("a disk that can't be read says why, without numbers", () => {
+    const html = renderToStaticMarkup(<VolumeDetail volume={vol({ error: "No such device", device: null, fileSystem: null })} nextName="x" />);
+    expect(html).toContain("Can&#x27;t read this disk: No such device");
+    expect(html).not.toContain("Size");
+  });
+});

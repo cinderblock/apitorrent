@@ -18,6 +18,7 @@ pub mod library;
 pub mod plugins;
 pub mod share;
 pub mod spaces;
+pub mod storage;
 pub mod tls;
 pub mod update;
 pub mod users;

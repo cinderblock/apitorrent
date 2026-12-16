@@ -42,6 +42,7 @@ import type { ReplacePasskeyReport } from "./generated/ReplacePasskeyReport";
 import type { ReplacePasskeyRequest } from "./generated/ReplacePasskeyRequest";
 import type { TrackerPasskey } from "./generated/TrackerPasskey";
 import type { Settings } from "./generated/Settings";
+import type { StorageVolume } from "./generated/StorageVolume";
 import type { StorageRoot } from "./generated/StorageRoot";
 import type { TorrentLimits } from "./generated/TorrentLimits";
 import type { PasskeyInfo } from "./generated/PasskeyInfo";
@@ -137,6 +138,8 @@ export const api = {
   checkPort: (service: PortCheckService) => request<PortCheckResponse>("POST", "/port-check", { service }),
   /** The instance's storage roots and where other computers reach them. */
   roots: () => request<StorageRoot[]>("GET", "/roots"),
+  /** The disks holding this space's folders and torrents, with their free space. */
+  storage: () => request<StorageVolume[]>("GET", "/storage"),
   /** Replace a root's share locators (server admins); answers with the normalised root. */
   setRootLocators: (id: string, locators: string[]) => request<StorageRoot>("PUT", `/roots/${enc(id)}/locators`, { locators }),
   /** Have the daemon fetch a web locator's marker file (server admins). Advisory. */

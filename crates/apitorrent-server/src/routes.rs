@@ -233,6 +233,15 @@ pub(crate) async fn stats(State(s): State<AppState>) -> Json<SessionStats> {
     Json(s.core.session_stats())
 }
 
+/// The filesystems holding this space's storage folders and torrents, with their free
+/// space, for the status bar. Any member: the paths are already in the torrents' save paths.
+pub(crate) async fn storage(
+    State(s): State<AppState>,
+    here: Here,
+) -> ApiResult<Json<Vec<apitorrent_types::storage::StorageVolume>>> {
+    Ok(Json(s.core.storage_volumes(here.id()).await?))
+}
+
 /// Ask a public service to connect back to the peer port. The daemon makes the request,
 /// so the service tests the daemon's address; it names only the port.
 pub(crate) async fn check_port(

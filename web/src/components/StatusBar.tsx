@@ -7,6 +7,7 @@ import { formatBytes } from "../format";
 import { IconKeyboard } from "./Icons";
 import { checkSummary, checkerHost, PORT_CHECKERS, reachSections, reachSummary } from "./reachability";
 import { ReachabilityTip } from "./ReachabilityTip";
+import { StorageStatus } from "./StorageStatus";
 import { Tip } from "./Tip";
 import { MenuButton } from "./ToolbarMore";
 
@@ -89,8 +90,8 @@ export function StatusBar({
     <button
       type="button"
       className="statusbar-shortcuts wide-only"
-      title="Keyboard shortcuts (?)"
       aria-label="Keyboard shortcuts"
+      aria-keyshortcuts="?"
       onClick={onOpenShortcuts}
     >
       <IconKeyboard size={14} />
@@ -102,6 +103,7 @@ export function StatusBar({
       <footer className="statusbar">
         {ratesHere}
         {selectionHere}
+        <StorageStatus key="storage" />
         {shortcutsBtn}
       </footer>
     );
@@ -119,6 +121,7 @@ export function StatusBar({
       <span>{stats.dhtNodes === null ? "DHT off" : `DHT ${stats.dhtNodes} nodes`}</span>
       {stats.banned > 0 && <span>{stats.banned} banned</span>}
       {stats.libraryBytes > 0 && <span>Library saved {formatBytes(stats.libraryBytes)}</span>}
+      <StorageStatus key="storage" />
       <span>
         Peer port {stats.peerPort}
         {reach && <span className={`reach reach-${reach.tone}`}> {reach.text}</span>}
