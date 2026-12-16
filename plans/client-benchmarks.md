@@ -66,7 +66,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
 3. [x] Show the user the design; get a yes before building.
 4. [x] Build `bench/` harness (images, router, tracker, runner, collectors, analysis).
    Typechecks and unit tests pass locally; nothing has run under Docker yet.
-5. [ ] ← current Stage the build host setup commands (done, approved); smoke run there
+5. [x] Stage the build host setup commands (done, approved); smoke run there
    (passes 1–3 done, results in `bench/results/2026-12-07-smoke-3/`; smoke-5
    reran the libtorrent 1.2 and recheck cells after their fixes and both pass, results in
    `bench/results/2026-12-07-smoke-5/`); the uTP fix (master fc693b7, merged in
@@ -149,15 +149,18 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    Results `bench/results/2026-12-15-apitorrent-night{1,2,3,4}/summary.md` (on
    the build host); old-vs-new table via `~/apitorrent-bench-compare.py` (Findings). The
    S9 there was 39 s, a connect-rate bug since fixed (Findings), so this set is replaced.
-   **Second final rerun, scheduled 2026-12-15 3:59 PM PST** for 2026-12-16 4:00 AM PST
-   (deadline 10:00 AM): every apitorrent cell at master 4f6352d (clone 59478eb, source
-   equal to master), `~/apitorrent-bench-final2.sh` (PID 3832311), logs
+   **Second final rerun, 2026-12-16 (done):** started 4:05 AM PST (load 0.42), pinning
+   applied and reverted (both slices `AllowedCPUs=` empty at 10:22 AM PST), finished
+   10:22 AM PST. Every apitorrent cell at master 4f6352d (clone 59478eb, source equal to
+   master): night1 102 runs, night2 66, night3 64, night4 8; **0 cells failed**. Logs
    `~/apitorrent-bench-final2-wait.log` and `~/apitorrent-bench-final2.log`, results
-   `bench/results/2026-12-16-apitorrent-night{1,2,3,4}`. The report's apitorrent
-   columns come from these.
-6. [ ] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
-   S9 regression found and fixed (Findings). Open: S5-10k idle still 2.07% / 507
-   wakeups/s in the bench (the scale example shows 1.1% / 16; the bench instance runs
+   `bench/results/2026-12-16-apitorrent-night{1,2,3,4}/summary.md` (on
+   the build host). The report's apitorrent columns come from these (comparison in Findings).
+   Not in it: ad00fa7 (open-file limit), 5625ca6 and d802577 (shutdown, partial pieces,
+   open-files setting); merge master into this branch next.
+6. [ ] ← current Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
+   S9 regression found and fixed (Findings). Open: S5-10k idle still 2.25% / 506
+   wakeups/s in the bench (2026-12-16) (the scale example shows 1.1% / 16; the bench instance runs
    more services); the qBittorrent reference peer saturating on uTP (report note).
 7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
 
@@ -279,6 +282,21 @@ this version", never "can't".
 
 ## Findings
 
+- **Second final rerun (2026-12-16, master 4f6352d) against the first (2026-12-15)**
+  (medians; `cd ~/apitorrent-bench/bench/results && python3 ~/apitorrent-bench-compare.py
+  2026-12-16 2026-12-15` on the build host; the script now takes the new and old date prefixes):
+  - **S9 fixed: 39.0 → 17.1 s** (CPU 10.5 → 9.92 s/GiB), better than night 2's 19.6 s.
+  - S1 TCP with qBittorrent peers 43.1 → 39.1 s, with Transmission peers 51.1 → 49.1 s;
+    S6 cold API 3.59 → 3.19 s (1 core 3.41 → 3.10); S4 ootb 76.5 → 78.9 s.
+  - Everything else within ~2%: S1 uTP/ootb/mem512 with qBittorrent 43–41 s, S1-ceiling
+    2.79 s, S2 44 s, S3 20.1 s, S4 equalized 72.5–73.0 s, S7 171–271 s, S8 38.1 s, S10
+    21.1 s. S5-0 all ready 0.164 s, idle 0.08% / 57/s; S5-1k 0.296 s, 0.28% / 128/s;
+    **S5-10k 1.18 → 1.30 s, idle 2.07% → 2.25% / 506/s** (unchanged; still open, step 6).
+    10k loaded template: adds 14.5 s, all seeding 14.6 s (12.0 s on 2026-12-15).
+  - Tainted every round (the qBittorrent reference peer above 75% of a core, 86–94%):
+    S1 uTP, S1 ootb, S1-mem512 with qBittorrent peers, and now also **S9** (it was
+    tainted on 2026-12-15 too). Each ran 18 attempts, none clean. The report must say
+    these four are limited by the reference peer.
 - **Final apitorrent rerun (2026-12-15, master 6434ba6) against each cell's latest earlier
   result** (medians; `~/apitorrent-bench-compare.py` on the build host):
   - Faster: S1 uTP with qBittorrent peers 86.0 → 44.1 s, S1 ootb with qBittorrent peers
