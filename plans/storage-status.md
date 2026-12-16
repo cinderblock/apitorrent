@@ -34,9 +34,11 @@ shows every number: torrents' size, % free and used, total size, and so on.
 - [x] Types + core (`storage.rs`) + route
 - [x] Web: status bar segment, Tip with a custom trigger
 - [x] Tests and checks (Windows locally, Linux on the build host)
-- [ ] Commit, push, CI, desktop rebuild
+- [x] Commit, push (`a241735`), CI green (with the desktop dead-code fix `6cf90f6`), deployed through the identity pipeline
 
 ## Findings
 
 - `sysinfo` statvfs's every mount (and skips NFS/CIFS unless a feature is on, since a hard
   mount can hang); on Windows it lists only local volumes, so mapped drives are missing.
+- Public CI on macOS and Linux was already red from `b07cc2e` (Windows-only prompt code was dead
+  code elsewhere); fixed in `6cf90f6`.
