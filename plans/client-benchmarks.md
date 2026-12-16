@@ -822,6 +822,13 @@ this version", never "can't".
   `ulimit -n 1024` on the build host the scale example's 1,500 and 10,000 torrents all seed
   (10k: all seeding 0.6 s after the adds). Not in tonight's rerun (the clone stays at
   59478eb); merge master into this branch after it.
+- **Shutdown and crash safety** (the user, 2026-12-15: "do them all"), on master in
+  5625ca6 and d802577: a stop finishes the piece writes under way, saves the blocks of
+  started pieces beside the part store (the next start downloads only the rest), and
+  flushes, all torrents at once within 20 s, then saves resume state from the final
+  pieces; periodic resume saves record only flushed pieces (power cut safe);
+  `maxOpenFiles` is a setting (Settings > Files, copy reviewed by Neon). 10k torrents
+  shut down in 341 ms (was 476 ms). Also not in tonight's rerun.
 
 ## Build host setup (approved by the user 2026-12-07)
 
