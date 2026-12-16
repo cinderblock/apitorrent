@@ -16,6 +16,7 @@ mod notify;
 mod pairing;
 mod profiles;
 mod shares;
+mod single_instance;
 mod state;
 mod theme;
 
@@ -34,8 +35,8 @@ pub(crate) const MAIN_WINDOW: &str = "main";
 /// Show, unminimise and focus the main window.
 pub(crate) fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
-        let _ = w.unminimize();
         let _ = w.show();
+        let _ = w.unminimize();
         let _ = w.set_focus();
     }
 }
@@ -234,6 +235,10 @@ fn tray<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
 }
 
 pub fn run() {
+    if single_instance::preflight() == single_instance::StartupAction::Exit {
+        return;
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
