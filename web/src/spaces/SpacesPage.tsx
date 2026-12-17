@@ -22,7 +22,16 @@ import { invitationsApi, usersApi } from "../users/api";
 import { InvitationList, InviteForm, NewLink, type Change } from "../users/Invitations";
 import { spacesApi } from "./api";
 import { loadSpaceContext, useSpaceContext } from "./context";
-import { emptyForm, formOf, settingsOf, slugFrom, type SpaceForm } from "./form";
+import {
+  emptyForm,
+  formOf,
+  matchRulesFormOf,
+  matchRulesOf,
+  settingsOf,
+  slugFrom,
+  type MatchRulesForm,
+  type SpaceForm,
+} from "./form";
 import { spaceHome } from "./prefix";
 import "./spaces.css";
 
@@ -42,6 +51,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
   const [spaces, setSpaces] = useState<SpaceView[] | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [members, setMembers] = useState<string | null>(null);
+  const [routingSlug, setRoutingSlug] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -203,6 +213,46 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
             <span>Folders by label: label = folder, one per line (a relative folder is inside the default one)</span>
             <textarea rows={2} value={editing.form.folderRules} onChange={set("folderRules")} />
           </label>
+          <fieldset className="settings-section">
+            <legend>Auto-routing when adding torrents</legend>
+            <p className="muted">
+              Torrents matching any of these rules suggest this space by default in the Add Torrent dialog. Separate entries with commas or new lines.
+            </p>
+            <label className="field">
+              <span>Trackers (hostnames, domains, or announce URLs — passkeys are stripped)</span>
+              <input
+                value={editing.form.matchTrackers}
+                onChange={set("matchTrackers")}
+                placeholder="tracker.example.org, movies.example"
+              />
+            </label>
+            <div className="field-row">
+              <label className="field grow">
+                <span>Keywords (in torrent name or file paths)</span>
+                <input
+                  value={editing.form.matchKeywords}
+                  onChange={set("matchKeywords")}
+                  placeholder="1080p, 2160p, S01"
+                />
+              </label>
+              <label className="field grow">
+                <span>File types (extensions)</span>
+                <input
+                  value={editing.form.matchFileTypes}
+                  onChange={set("matchFileTypes")}
+                  placeholder="mkv, mp4, flac, iso"
+                />
+              </label>
+            </div>
+            <label className="field">
+              <span>Default label (optional, auto-filled when this space matches)</span>
+              <input
+                value={editing.form.matchDefaultLabel}
+                onChange={set("matchDefaultLabel")}
+                placeholder="none"
+              />
+            </label>
+          </fieldset>
           <div className="field-row">
             <label className="field grow">
               <span>Download limit (KiB/s)</span>
@@ -249,6 +299,19 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
               <strong>{s.name}</strong> <code className="muted">{s.slug}</code>
               {ctx?.current.slug === s.slug && <span className="badge">this page</span>}
               {s.description && <p className="muted">{s.description}</p>}
+              {(s.matchRules.trackers.length > 0 ||
+                s.matchRules.keywords.length > 0 ||
+                s.matchRules.fileTypes.length > 0) && (
+                <p className="muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
+                  Auto-routes:{" "}
+                  {[
+                    ...s.matchRules.trackers.map((t) => `tracker ${t}`),
+                    ...s.matchRules.keywords.map((k) => `"${k}"`),
+                    ...s.matchRules.fileTypes.map((f) => `.${f}`),
+                  ].join(" · ")}
+                  {s.matchRules.defaultLabel ? ` → label "${s.matchRules.defaultLabel}"` : ""}
+                </p>
+              )}
             </div>
             <div className="actions">
               <a className="button-like" href={spaceHome(s.slug)}>
@@ -262,6 +325,14 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
               <button
                 type="button"
                 disabled={busy}
+                aria-expanded={routingSlug === s.slug}
+                onClick={() => setRoutingSlug(routingSlug === s.slug ? null : s.slug)}
+              >
+                Auto-routing
+              </button>
+              <button
+                type="button"
+                disabled={busy}
                 aria-expanded={members === s.slug}
                 onClick={() => setMembers(members === s.slug ? null : s.slug)}
               >
@@ -272,6 +343,17 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
               )}
             </div>
           </div>
+          {routingSlug === s.slug && (
+            <MatchRulesPanel
+              space={s}
+              busy={busy}
+              onSave={async (rules) => {
+                const ok = await act(() => spacesApi.setMatchRules(s.slug, rules));
+                if (ok) setRoutingSlug(null);
+              }}
+              onCancel={() => setRoutingSlug(null)}
+            />
+          )}
           {members === s.slug && (
             <>
               <Members slug={s.slug} serverAdmin={serverAdmin} onError={setError} />
@@ -296,6 +378,81 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
         />
       )}
     </div>
+  );
+}
+
+/** Inline editor for a space's auto-routing match rules (server admins and space admins). */
+function MatchRulesPanel({
+  space,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  space: SpaceView;
+  busy: boolean;
+  onSave: (rules: SpaceView["matchRules"]) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [form, setForm] = useState<MatchRulesForm>(() => matchRulesFormOf(space.matchRules));
+  useEffect(() => {
+    setForm(matchRulesFormOf(space.matchRules));
+  }, [space.matchRules]);
+
+  return (
+    <form
+      className="space-members"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSave(matchRulesOf(form));
+      }}
+    >
+      <strong>Auto-routing rules</strong>
+      <p className="muted">
+        When adding a torrent, matching any of these rules selects <strong>{space.name}</strong> by default. Separate entries with commas or new lines.
+      </p>
+      <label className="field">
+        <span>Trackers (hostnames, domains, or announce URLs — passkeys are stripped)</span>
+        <input
+          value={form.trackers}
+          onChange={(e) => setForm({ ...form, trackers: e.target.value })}
+          placeholder="tracker.example.org, movies.example"
+        />
+      </label>
+      <div className="field-row">
+        <label className="field grow">
+          <span>Keywords (in torrent name or file paths)</span>
+          <input
+            value={form.keywords}
+            onChange={(e) => setForm({ ...form, keywords: e.target.value })}
+            placeholder="1080p, 2160p, S01"
+          />
+        </label>
+        <label className="field grow">
+          <span>File types (extensions)</span>
+          <input
+            value={form.fileTypes}
+            onChange={(e) => setForm({ ...form, fileTypes: e.target.value })}
+            placeholder="mkv, mp4, flac, iso"
+          />
+        </label>
+      </div>
+      <label className="field">
+        <span>Default label (optional, auto-filled when this space matches)</span>
+        <input
+          value={form.defaultLabel}
+          onChange={(e) => setForm({ ...form, defaultLabel: e.target.value })}
+          placeholder="none"
+        />
+      </label>
+      <div className="actions">
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="primary" disabled={busy}>
+          Save rules
+        </button>
+      </div>
+    </form>
   );
 }
 

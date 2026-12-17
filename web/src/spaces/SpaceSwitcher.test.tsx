@@ -29,6 +29,10 @@ function makeSpace(overrides: Partial<SpaceView> & Pick<SpaceView, "id" | "slug"
     description: "",
     role: "user",
     stats: ZERO,
+    downloadDir: `/srv/torrents/${overrides.slug}`,
+    storageRoots: [],
+    folderRules: [],
+    matchRules: { trackers: [], keywords: [], fileTypes: [], defaultLabel: null },
     ...overrides,
   };
 }
