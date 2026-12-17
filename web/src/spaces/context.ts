@@ -59,7 +59,7 @@ function subscribe(l: () => void): () => void {
 }
 
 export function useSpaceContext(): SpaceContext | null {
-  return useSyncExternalStore(subscribe, () => current);
+  return useSyncExternalStore(subscribe, () => current, () => current);
 }
 
 const RANK: Record<SpaceRole, number> = { viewer: 0, user: 1, admin: 2 };

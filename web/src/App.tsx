@@ -120,6 +120,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const spaceAdmin = serverAdmin || space?.current.role === "admin";
   // Viewers read only: no add, pause, remove or queue controls, and no editors in the details.
   const mayWrite = space ? atLeast(space.current.role, "user") : auth.authDisabled || auth.user?.role !== "viewer";
+  // Adding can target any space the caller may write to, even from a read-only space.
+  const mayAdd = mayWrite || Boolean(space?.spaces.some((s) => atLeast(s.role, "user")));
 
   const [view, setView] = useState<View>({
     filter: "all",
@@ -703,11 +705,13 @@ export function App({ status: auth }: { status: AuthStatus }) {
           </span>
         )}
         <SpaceSwitcher />
+        {mayAdd && (
+          <button type="button" className="icon-btn primary" title="Add torrent" aria-label="Add torrent" onClick={() => setAdding([])}>
+            <IconPlus />
+          </button>
+        )}
         {mayWrite && (
           <>
-            <button type="button" className="icon-btn primary" title="Add torrent" aria-label="Add torrent" onClick={() => setAdding([])}>
-              <IconPlus />
-            </button>
             <div className="button-group wide-only" role="group" aria-label="Torrent actions">
               <button
                 type="button"
@@ -1020,6 +1024,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
           key={addingMagnet + adding.map((f) => f.name).join()}
           initialFiles={adding}
           initialMagnet={addingMagnet}
+          labels={labels.map(([l]) => l)}
+          folders={folders}
           onClose={() => {
             setAdding(null);
             setAddingMagnet("");
