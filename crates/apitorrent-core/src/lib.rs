@@ -55,8 +55,9 @@ use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkReport, TorrentSettings};
 use apitorrent_types::spaces::{DEFAULT_SPACE, Space, SpaceId};
 use apitorrent_types::{
-    AddSource, AddTorrentRequest, FilePlacement, FilePriority, QueueMove, Settings, TorrentDetail,
-    TorrentFile, TorrentId, TorrentLimits, TorrentState, TorrentSummary, UnwantedPolicy,
+    AddSource, AddTorrentRequest, FilePlacement, FilePriority, PreviewFile, QueueMove, Settings,
+    TorrentDetail, TorrentFile, TorrentId, TorrentLimits, TorrentPreview, TorrentState,
+    TorrentSummary, UnwantedPolicy,
 };
 
 use crate::db::{Database, ResumeRow, TorrentRow};
@@ -275,6 +276,8 @@ struct PendingSnapshot {
     label: Option<String>,
     added_at: i64,
     queue_position: u32,
+    limits: TorrentLimits,
+    files: crate::files::FileOptions,
 }
 
 /// A magnet link waiting for its metadata.
@@ -291,6 +294,8 @@ struct Pending {
     unwanted: UnwantedPolicy,
     queue_position: u32,
     naming: u8,
+    limits: TorrentLimits,
+    files: crate::files::FileOptions,
     /// Progress of the fetch, and a way to cancel it; `None` while paused.
     fetch: Option<(watch::Receiver<FetchStatus>, oneshot::Sender<()>)>,
 }
@@ -1874,12 +1879,10 @@ impl Core {
                 .add(
                     space,
                     AddTorrentRequest {
-                        source: AddSource::Magnet { uri: m.uri.clone() },
                         save_path: Some(m.row.save_path.clone()),
                         paused: m.row.paused,
                         label: m.row.label.clone(),
-                        file_priorities: None,
-                        unwanted_policy: UnwantedPolicy::Hold,
+                        ..AddTorrentRequest::new(AddSource::Magnet { uri: m.uri.clone() })
                     },
                 )
                 .await;
@@ -2253,7 +2256,9 @@ impl Core {
                 held.push(r);
             }
             if row.torrent.is_empty() {
-                self.restore_pending(row, imported.get(&key).map(|r| r.imported_at));
+                let imported_at = imported.get(&key).map(|r| r.imported_at);
+                let files = file_options.remove(&key).unwrap_or_default();
+                self.restore_pending(row, imported_at, files);
                 continue;
             }
             let torrent = match Torrent::from_bytes(&row.torrent) {
@@ -2359,7 +2364,12 @@ impl Core {
     }
 
     /// Bring back a magnet link that was still waiting for metadata.
-    fn restore_pending(&self, row: TorrentRow, imported_at: Option<i64>) {
+    fn restore_pending(
+        &self,
+        row: TorrentRow,
+        imported_at: Option<i64>,
+        files: crate::files::FileOptions,
+    ) {
         let key = Key::new(row.space, row.id.clone());
         let Some(uri) = row.magnet else {
             tracing::error!(torrent = %key, "stored torrent has neither metadata nor a magnet link");
@@ -2395,6 +2405,13 @@ impl Core {
                     unwanted: policy_from_byte(row.unwanted_policy),
                     queue_position: row.queue_position,
                     naming: row.naming,
+                    limits: TorrentLimits {
+                        download_rate: row.download_rate,
+                        upload_rate: row.upload_rate,
+                        max_connections: row.max_connections,
+                        upload_slots: row.upload_slots,
+                    },
+                    files,
                     fetch: None,
                 },
             );
@@ -2478,7 +2495,7 @@ impl Core {
 
         // The latest pending state (the user may have paused or relabelled it meanwhile),
         // then the torrent takes its place.
-        let Some(snapshot) = self
+        let Some(mut snapshot) = self
             .inner
             .pending
             .read()
@@ -2491,10 +2508,19 @@ impl Core {
                 label: p.label.clone(),
                 added_at: p.added_at,
                 queue_position: p.queue_position,
+                limits: p.limits,
+                files: p.files.clone(),
             })
         else {
             return Ok(()); // removed meanwhile
         };
+        if snapshot.files.expand_sequential_all(&torrent, &prios) {
+            let json = serde_json::to_string(&snapshot.files).expect("file options serialize");
+            let k = key.clone();
+            let _ = self
+                .db(move |db| db.set_file_options(&k, Some(&json)))
+                .await;
+        }
         self.spawn_entry(Spawn {
             key: key.clone(),
             peers: fetched.peers,
@@ -2512,12 +2538,12 @@ impl Core {
             added_at: snapshot.added_at,
             totals: (0, 0),
             queue_position: snapshot.queue_position,
-            limits: TorrentLimits::default(),
+            limits: snapshot.limits,
             queued: !snapshot.paused && self.queue_limited(),
             naming,
             linked,
             file_paths: None,
-            files: crate::files::FileOptions::default(),
+            files: snapshot.files,
         })
         .await?;
         let last = self
@@ -2579,6 +2605,171 @@ impl Core {
                 .contains_key(key)
     }
 
+    /// Validate the optional per-torrent add settings before anything is written.
+    fn validate_add_options(
+        &self,
+        space: SpaceId,
+        req: &AddTorrentRequest,
+        file_count: Option<usize>,
+    ) -> Result<(), CoreError> {
+        if let Some(l) = req.seed_limits
+            && (!l.ratio.is_finite() || l.ratio < 0.0)
+        {
+            return Err(CoreError::InvalidRequest(
+                "the ratio must be a number, 0 or more".into(),
+            ));
+        }
+        if let Some(m) = &req.move_completed {
+            crate::files::validate_move(m).map_err(CoreError::InvalidRequest)?;
+            for to in std::iter::once(&m.to).chain(m.rules.iter().map(|r| &r.to)) {
+                if !to.trim().is_empty() {
+                    self.check_save_path(space, Path::new(to.trim()))?;
+                }
+            }
+        }
+        if let (Some(count), Some(apitorrent_types::files::FileOrder::Manual { files })) =
+            (file_count, &req.file_order)
+            && let Some(bad) = files.iter().find(|&&f| f as usize >= count)
+        {
+            return Err(CoreError::InvalidRequest(format!("no file {bad}")));
+        }
+        Ok(())
+    }
+
+    /// Persist a new torrent's initial seed limits if provided.
+    async fn init_seed_limits(
+        &self,
+        key: &Key,
+        seed_limits: Option<apitorrent_types::SeedLimits>,
+    ) -> Result<(), CoreError> {
+        let Some(limits) = seed_limits else {
+            return Ok(());
+        };
+        let state = {
+            let mut map = self.inner.seeding.lock().expect("seeding lock poisoned");
+            let s = map.entry(key.clone()).or_default();
+            s.limits = Some(limits);
+            s.reached = false;
+            *s
+        };
+        let k = key.clone();
+        self.db(move |db| db.save_seed_states(&[(k, state)]))
+            .await?;
+        Ok(())
+    }
+
+    /// Inspect a `.torrent` file or magnet link without adding it: returns parsed metadata,
+    /// which visible spaces already hold it, and the best matching writable space by
+    /// `SpaceMatchRules`.
+    pub async fn inspect(
+        &self,
+        source: &AddSource,
+        visible_spaces: &[SpaceId],
+        writable_spaces: &[SpaceId],
+    ) -> Result<TorrentPreview, CoreError> {
+        let writable: Vec<Space> = self
+            .spaces()
+            .into_iter()
+            .filter(|s| writable_spaces.contains(&s.id))
+            .collect();
+        let present_in = |id: &str| -> Vec<SpaceId> {
+            visible_spaces
+                .iter()
+                .copied()
+                .filter(|&space| self.taken(&Key::new(space, id.to_owned())))
+                .collect()
+        };
+        let preview_from_torrent =
+            |torrent: &Torrent, extra_trackers: &[String]| -> TorrentPreview {
+                let id = torrent.info.info_hashes().id_string();
+                let mut files = Vec::new();
+                let mut match_files = Vec::new();
+                let mut total_size = 0u64;
+                for (i, f) in torrent.info.files.iter().enumerate() {
+                    if f.is_pad() {
+                        continue;
+                    }
+                    let path = f.display_path();
+                    total_size = total_size.saturating_add(f.length);
+                    match_files.push((path.clone(), f.length));
+                    files.push(PreviewFile {
+                        index: u32::try_from(i).expect("fits"),
+                        path,
+                        length: f.length,
+                    });
+                }
+                let trackers = tracker_hosts(
+                    torrent
+                        .trackers
+                        .iter()
+                        .flatten()
+                        .chain(extra_trackers.iter())
+                        .map(String::as_str),
+                );
+                let suggested_space = crate::spaces::suggest_space(
+                    &writable,
+                    &torrent.info.name,
+                    &trackers,
+                    &match_files,
+                );
+                TorrentPreview {
+                    already_in_spaces: present_in(&id),
+                    id,
+                    name: torrent.info.name.clone(),
+                    total_size: Some(total_size),
+                    file_count: u32::try_from(torrent.info.files.len()).expect("fits"),
+                    files,
+                    trackers,
+                    private: torrent.info.private,
+                    comment: torrent.comment.clone(),
+                    has_metadata: true,
+                    suggested_space,
+                }
+            };
+
+        match source {
+            AddSource::TorrentFile { data } => {
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(data.trim())
+                    .map_err(|e| CoreError::InvalidRequest(format!("bad base64: {e}")))?;
+                let torrent = Torrent::from_bytes(&bytes)
+                    .map_err(|e| CoreError::InvalidTorrent(e.to_string()))?;
+                Ok(preview_from_torrent(&torrent, &[]))
+            }
+            AddSource::Magnet { uri } => {
+                let magnet =
+                    Magnet::parse(uri).map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+                let id = magnet.info_hashes.id_string();
+                let known = {
+                    let id = id.clone();
+                    self.db(move |db| db.torrent_file(&id)).await?
+                };
+                if let Some(bytes) = known
+                    && let Ok(torrent) = Torrent::from_bytes(&bytes)
+                {
+                    return Ok(preview_from_torrent(&torrent, &magnet.trackers));
+                }
+                let name = magnet.display_name.clone().unwrap_or_else(|| id.clone());
+                let trackers = tracker_hosts(magnet.trackers.iter().map(String::as_str));
+                let suggested_space =
+                    crate::spaces::suggest_space(&writable, &name, &trackers, &[]);
+                Ok(TorrentPreview {
+                    already_in_spaces: present_in(&id),
+                    id,
+                    name,
+                    total_size: None,
+                    file_count: 0,
+                    files: Vec::new(),
+                    trackers,
+                    private: false,
+                    comment: None,
+                    has_metadata: false,
+                    suggested_space,
+                })
+            }
+        }
+    }
+
     /// Add a magnet link: store it, and fetch its metadata in the background. When another
     /// space already has the torrent, its metadata is used at once instead.
     async fn add_magnet(
@@ -2620,6 +2811,7 @@ impl Core {
                 )
                 .await;
         }
+        self.validate_add_options(space, &req, None)?;
         let save_path =
             self.resolve_save_path(space, req.save_path.as_deref(), req.label.as_deref())?;
         let held_path = {
@@ -2634,6 +2826,16 @@ impl Core {
         };
         let name = magnet.display_name.clone().unwrap_or_else(|| id.clone());
         let naming = self.choose_naming(&save_path).await;
+        let limits = req.limits.unwrap_or_default();
+        let file_options = crate::files::FileOptions {
+            order: req.file_order,
+            sequential: Vec::new(),
+            move_completed: req.move_completed,
+            moved: Vec::new(),
+            first_last: req.first_last,
+            super_seed: req.super_seed,
+            sequential_all: req.sequential,
+        };
         let row = TorrentRow {
             space,
             id: id.clone(),
@@ -2653,10 +2855,10 @@ impl Core {
             held_path: Some(held_path.to_string_lossy().into_owned()),
             unwanted_policy: policy_to_byte(req.unwanted_policy),
             queue_position: self.next_queue_position(space),
-            download_rate: 0,
-            upload_rate: 0,
-            max_connections: None,
-            upload_slots: None,
+            download_rate: limits.download_rate,
+            upload_rate: limits.upload_rate,
+            max_connections: limits.max_connections,
+            upload_slots: limits.upload_slots,
             magnet: Some(uri.to_owned()),
             naming,
             linked: None,
@@ -2665,6 +2867,13 @@ impl Core {
         };
         let (added_at, queue_position) = (row.added_at, row.queue_position);
         self.db(move |db| db.insert_torrent(&row)).await?;
+        if file_options != crate::files::FileOptions::default() {
+            let json = serde_json::to_string(&file_options).expect("file options serialize");
+            let k = key.clone();
+            self.db(move |db| db.set_file_options(&k, Some(&json)))
+                .await?;
+        }
+        self.init_seed_limits(&key, req.seed_limits).await?;
         self.inner
             .pending
             .write()
@@ -2683,9 +2892,14 @@ impl Core {
                     unwanted: req.unwanted_policy,
                     queue_position,
                     naming,
+                    limits,
+                    files: file_options,
                     fetch: None,
                 },
             );
+        if req.queue_top {
+            self.queue_move(&key, QueueMove::Top).await?;
+        }
         if !req.paused {
             self.start_fetch(&key);
         }
@@ -2901,6 +3115,7 @@ impl Core {
             return Err(CoreError::Duplicate);
         }
         let files = torrent.info.files.len();
+        self.validate_add_options(space, &req, Some(files))?;
         let prios = match req.file_priorities {
             Some(p) if p.len() == files => p,
             Some(p) => {
@@ -2924,6 +3139,17 @@ impl Core {
                 .await
                 .expect("held path probe panicked")
         };
+        let limits = req.limits.unwrap_or_default();
+        let mut file_options = crate::files::FileOptions {
+            order: req.file_order,
+            sequential: Vec::new(),
+            move_completed: req.move_completed,
+            moved: Vec::new(),
+            first_last: req.first_last,
+            super_seed: req.super_seed,
+            sequential_all: req.sequential,
+        };
+        file_options.expand_sequential_all(&torrent, &prios);
         let row = TorrentRow {
             space,
             id: id.clone(),
@@ -2943,10 +3169,10 @@ impl Core {
             held_path: Some(held_path.to_string_lossy().into_owned()),
             unwanted_policy: policy_to_byte(req.unwanted_policy),
             queue_position: self.next_queue_position(space),
-            download_rate: 0,
-            upload_rate: 0,
-            max_connections: None,
-            upload_slots: None,
+            download_rate: limits.download_rate,
+            upload_rate: limits.upload_rate,
+            max_connections: limits.max_connections,
+            upload_slots: limits.upload_slots,
             magnet: None,
             naming: self.choose_naming(&save_path).await,
             linked: None,
@@ -2957,6 +3183,13 @@ impl Core {
         let naming = row.naming;
         let added_at = row.added_at;
         self.db(move |db| db.insert_torrent(&row)).await?;
+        if file_options != crate::files::FileOptions::default() {
+            let json = serde_json::to_string(&file_options).expect("file options serialize");
+            let k = key.clone();
+            self.db(move |db| db.set_file_options(&k, Some(&json)))
+                .await?;
+        }
+        self.init_seed_limits(&key, req.seed_limits).await?;
         // A torrent another space has joins its swarm, and takes its files from there.
         let linked = if self.swarm_exists(&id) {
             Vec::new()
@@ -2981,12 +3214,12 @@ impl Core {
                 added_at,
                 totals: (0, 0),
                 queue_position,
-                limits: TorrentLimits::default(),
+                limits,
                 queued: !req.paused && self.queue_limited(),
                 naming,
                 linked,
                 file_paths: None,
-                files: crate::files::FileOptions::default(),
+                files: file_options,
                 tracker_session: None,
             })
             .await;
@@ -2994,6 +3227,9 @@ impl Core {
             let k = key.clone();
             self.db(move |db| db.remove_torrent(&k)).await?;
             return Err(e);
+        }
+        if req.queue_top {
+            self.queue_move(&key, QueueMove::Top).await?;
         }
         // Before the check ends, so bookend pieces are held back from peers from the start.
         let reused = self.inner.reuse.pending_files(&key.id);
@@ -3005,7 +3241,7 @@ impl Core {
         tracing::info!(torrent = %key, "torrent added");
         // Only the new torrent changed. A full queue pass and refresh walk every torrent,
         // which made adding the n-th torrent cost O(n); both run every second anyway.
-        if self.queue_limited() {
+        if self.queue_limited() && !req.queue_top {
             self.apply_queue().await;
         }
         self.refresh_one(&key);
@@ -4083,10 +4319,33 @@ impl Core {
                     p.magnet.trackers.clone(),
                     p.unwanted,
                     p.naming,
+                    p.limits,
+                    p.files.clone(),
                 )
             });
-        if let Some((uri, trackers, unwanted_policy, naming)) = pending {
+        if let Some((uri, trackers, unwanted_policy, naming, limits, file_options)) = pending {
             let summary = self.inner.store.get(key).ok_or(CoreError::NotFound)?;
+            let settings = self.settings();
+            let seed_state = self
+                .inner
+                .seeding
+                .lock()
+                .expect("seeding lock poisoned")
+                .get(key)
+                .copied()
+                .unwrap_or_default();
+            let effective_seed_limits =
+                crate::seeding::effective(&settings, summary.group.as_deref(), seed_state.limits);
+            let effective_file_order = crate::files::effective_order(
+                &settings,
+                summary.group.as_deref(),
+                file_options.order.as_ref(),
+            );
+            let effective_move_completed = crate::files::effective_move(
+                &settings,
+                summary.group.as_deref(),
+                file_options.move_completed.as_ref(),
+            );
             return Ok(TorrentDetail {
                 summary,
                 files: Vec::new(),
@@ -4097,21 +4356,21 @@ impl Core {
                 piece_length: 0,
                 magnet: uri,
                 unwanted_policy,
-                limits: TorrentLimits::default(),
+                limits,
                 naming: policy_of(naming),
                 peers: Vec::new(),
                 tracker_status: Vec::new(),
-                seed_limits: None,
-                effective_seed_limits: self.settings().seed_limits,
+                seed_limits: seed_state.limits,
+                effective_seed_limits,
                 seeding_secs: 0,
                 seed_limit_reached: false,
                 library_bytes: 0,
-                file_order: None,
-                effective_file_order: self.settings().file_order,
-                move_completed: None,
-                effective_move_completed: self.settings().move_completed,
-                first_last: false,
-                super_seed: false,
+                file_order: file_options.order,
+                effective_file_order,
+                move_completed: file_options.move_completed,
+                effective_move_completed,
+                first_last: file_options.first_last,
+                super_seed: file_options.super_seed,
             });
         }
         let (torrent, handle, prios, unwanted_policy, limits, naming, trackers) = {

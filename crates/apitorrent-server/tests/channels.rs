@@ -101,14 +101,11 @@ fn torrent(name: &str, label: &str) -> AddTorrentRequest {
         .build()
         .unwrap();
     AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: B64.encode(t),
-        },
-        save_path: None,
         paused: true,
         label: Some(label.into()),
-        file_priorities: None,
-        unwanted_policy: apitorrent_types::UnwantedPolicy::default(),
+        ..AddTorrentRequest::new(AddSource::TorrentFile {
+            data: B64.encode(t),
+        })
     }
 }
 
