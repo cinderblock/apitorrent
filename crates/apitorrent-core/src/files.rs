@@ -189,9 +189,36 @@ pub struct FileOptions {
     pub first_last: bool,
     /// Super-seeding (BEP 16).
     pub super_seed: bool,
+    /// Pending sequential-all request for a magnet whose files aren't known yet; expanded
+    /// into `sequential` once metadata arrives.
+    pub sequential_all: bool,
 }
 
 impl FileOptions {
+    /// Expand a pending `sequential_all` flag into per-file sequential entries for every
+    /// wanted non-pad file. Returns whether anything changed.
+    pub fn expand_sequential_all(
+        &mut self,
+        torrent: &apitorrent_metainfo::Torrent,
+        priorities: &[u8],
+    ) -> bool {
+        if !self.sequential_all {
+            return false;
+        }
+        self.sequential_all = false;
+        for (i, f) in torrent.info.files.iter().enumerate() {
+            if f.is_pad() || priorities.get(i).copied().unwrap_or(4) == 0 {
+                continue;
+            }
+            let idx = u32::try_from(i).expect("fits");
+            if self.sequential.iter().all(|&(g, _)| g != idx) {
+                self.sequential.push((idx, 0));
+            }
+        }
+        self.sequential.sort_unstable();
+        true
+    }
+
     pub fn is_sequential(&self, file: usize) -> bool {
         self.sequential.iter().any(|&(f, _)| f as usize == file)
     }

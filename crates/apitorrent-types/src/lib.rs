@@ -943,9 +943,10 @@ pub enum AddSource {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+#[allow(clippy::struct_excessive_bools, reason = "independent add-time flags")]
 pub struct AddTorrentRequest {
     pub source: AddSource,
     /// Defaults to the server's download directory.
@@ -960,6 +961,61 @@ pub struct AddTorrentRequest {
     pub file_priorities: Option<Vec<u8>>,
     #[serde(default)]
     pub unwanted_policy: UnwantedPolicy,
+    /// Per-torrent rate and peer limits (`None`: no limit of its own).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub limits: Option<TorrentLimits>,
+    /// Per-torrent seed limits (`None`: follow group or instance default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub seed_limits: Option<SeedLimits>,
+    /// Per-torrent file download order (`None`: follow group or instance default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub file_order: Option<files::FileOrder>,
+    /// Download wanted files sequentially (front to back).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(type = "boolean", optional)]
+    pub sequential: bool,
+    /// Fetch each wanted file's first and last piece first, for previewing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(type = "boolean", optional)]
+    pub first_last: bool,
+    /// Super-seeding (BEP 16).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(type = "boolean", optional)]
+    pub super_seed: bool,
+    /// Per-torrent move-when-complete override (`None`: follow group or instance default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub move_completed: Option<files::MoveCompleted>,
+    /// Place at the top of the space's queue instead of the bottom.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(type = "boolean", optional)]
+    pub queue_top: bool,
+}
+
+impl AddTorrentRequest {
+    /// A request with only `source` set and every option at its default.
+    #[must_use]
+    pub fn new(source: AddSource) -> Self {
+        Self {
+            source,
+            save_path: None,
+            paused: false,
+            label: None,
+            file_priorities: None,
+            unwanted_policy: UnwantedPolicy::default(),
+            limits: None,
+            seed_limits: None,
+            file_order: None,
+            sequential: false,
+            first_last: false,
+            super_seed: false,
+            move_completed: None,
+            queue_top: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -967,6 +1023,57 @@ pub struct AddTorrentRequest {
 #[ts(export)]
 pub struct AddTorrentResponse {
     pub id: TorrentId,
+}
+
+/// `POST /api/v1/torrents/inspect`: inspect a `.torrent` file or magnet link before adding it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct InspectTorrentRequest {
+    pub source: AddSource,
+}
+
+/// One non-pad file inside an inspected `.torrent`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PreviewFile {
+    /// Its index in `filePriorities` (matches [`TorrentFile::index`]).
+    pub index: u32,
+    /// Path inside the save directory, joined with `/`.
+    pub path: String,
+    #[ts(type = "number")]
+    pub length: u64,
+}
+
+/// What the daemon learned from inspecting a `.torrent` file or magnet link before adding.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TorrentPreview {
+    /// The info-hash id (`v2` if present, else `v1`).
+    pub id: TorrentId,
+    pub name: String,
+    /// Total size of non-pad files in bytes, when known.
+    #[ts(type = "number | null")]
+    pub total_size: Option<u64>,
+    /// Length of the torrent's full file list (including pad files), i.e. the exact length
+    /// required for `AddTorrentRequest::filePriorities`. `0` when metadata isn't known yet.
+    pub file_count: u32,
+    /// Non-pad files inside the torrent (empty for a magnet without stored metadata).
+    pub files: Vec<PreviewFile>,
+    /// Unique lowercase tracker hostnames in tier order.
+    pub trackers: Vec<String>,
+    pub private: bool,
+    pub comment: Option<String>,
+    /// Whether this preview has full metainfo (a `.torrent` file, or a magnet whose metainfo
+    /// is already stored on the server).
+    pub has_metadata: bool,
+    /// Visible spaces that already hold this torrent.
+    #[ts(type = "Array<number>")]
+    pub already_in_spaces: Vec<spaces::SpaceId>,
+    /// Best matching writable space based on `SpaceMatchRules`, if any.
+    pub suggested_space: Option<spaces::SpaceSuggestion>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

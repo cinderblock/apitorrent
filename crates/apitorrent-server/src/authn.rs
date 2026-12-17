@@ -70,12 +70,14 @@ const PUBLIC: &[&str] = &[
 /// role in it doesn't matter. A space's admin may manage its members from a page in another
 /// space where they only read.
 fn space_independent(path: &str) -> bool {
-    ["/spaces", "/invitations", "/users"].iter().any(|p| {
-        path == *p
-            || path
-                .strip_prefix(p)
-                .is_some_and(|rest| rest.starts_with('/'))
-    })
+    ["/spaces", "/invitations", "/users", "/torrents/inspect"]
+        .iter()
+        .any(|p| {
+            path == *p
+                || path
+                    .strip_prefix(p)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
 }
 
 /// Endpoints a session waiting for its second factor may use.

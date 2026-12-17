@@ -9,7 +9,7 @@ use apitorrent_engine::{AddTorrent, Session, SessionConfig};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 use apitorrent_types::files::{FileOrder, MoveCompleted, MoveRule, MoveWhen, SequentialFile};
 use apitorrent_types::spaces::DEFAULT_SPACE;
-use apitorrent_types::{AddSource, AddTorrentRequest, TorrentDetail, TorrentState, UnwantedPolicy};
+use apitorrent_types::{AddSource, AddTorrentRequest, TorrentDetail, TorrentState};
 use base64::Engine as _;
 
 fn config(root: &Path) -> CoreConfig {
@@ -34,16 +34,9 @@ fn data(len: usize, seed: u8) -> Vec<u8> {
 }
 
 fn add(bytes: &[u8]) -> AddTorrentRequest {
-    AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
-        save_path: None,
-        paused: false,
-        label: None,
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
-    }
+    AddTorrentRequest::new(AddSource::TorrentFile {
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
 }
 
 async fn wait_state(core: &Core, id: &str, state: TorrentState) {

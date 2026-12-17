@@ -14,7 +14,7 @@ use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
 use apitorrent_plugin_api::{BoxFuture, PackQuery, TrackerAdapters, UnregisteredQuery};
-use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState, UnwantedPolicy};
+use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState};
 use base64::Engine as _;
 
 fn config(root: &std::path::Path) -> CoreConfig {
@@ -65,14 +65,10 @@ async fn failing_tracker(reason: &'static str) -> String {
 
 fn add_bytes(bytes: &[u8]) -> AddTorrentRequest {
     AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
-        save_path: None,
-        paused: false,
         label: Some("tv".into()),
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
+        ..AddTorrentRequest::new(AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
     }
 }
 

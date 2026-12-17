@@ -46,6 +46,8 @@ pub struct SpaceSettings {
     pub download_dir: Option<String>,
     /// Folders by label: a torrent added with the label and no folder goes there.
     pub folder_rules: Vec<FolderRule>,
+    /// Criteria that suggest this space by default when adding a torrent.
+    pub match_rules: SpaceMatchRules,
     #[ts(type = "number")]
     pub download_rate: u64,
     #[ts(type = "number")]
@@ -56,6 +58,66 @@ pub struct SpaceSettings {
     pub max_active: u32,
     pub max_active_downloads: u32,
     pub max_active_seeds: u32,
+}
+
+/// Criteria that associate incoming torrents with a space by default when adding.
+/// Any non-empty list matches when any of its entries matches the torrent.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct SpaceMatchRules {
+    /// Tracker hostnames or domains (`tracker.example.org`, or `example.org` for it and
+    /// its subdomains).
+    pub trackers: Vec<String>,
+    /// Keywords or phrases matched against the torrent's name or file paths (ignoring case).
+    pub keywords: Vec<String>,
+    /// File extensions (`mkv`, `flac`, `iso` — leading dot optional, ignoring case) matched
+    /// against files in the torrent.
+    pub file_types: Vec<String>,
+    /// Optional label suggested when this space is auto-matched.
+    pub default_label: Option<String>,
+}
+
+/// Which criterion matched a space's auto-match rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum SpaceMatchKind {
+    Tracker,
+    Keyword,
+    FileType,
+}
+
+/// One matched rule that contributed to a space suggestion.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SpaceMatchReason {
+    pub kind: SpaceMatchKind,
+    /// The configured rule that matched (e.g. `tracker.example.org`, `1080p`, `mkv`).
+    pub rule: String,
+}
+
+/// A space matched by its auto-match rules for an incoming torrent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SpaceSuggestion {
+    #[ts(type = "number")]
+    pub space_id: SpaceId,
+    pub slug: String,
+    pub name: String,
+    pub score: u32,
+    pub reasons: Vec<SpaceMatchReason>,
+    pub default_label: Option<String>,
+}
+
+/// `PUT /api/v1/spaces/{slug}/match-rules`: replace a space's auto-match rules.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateSpaceMatchRulesRequest {
+    pub match_rules: SpaceMatchRules,
 }
 
 /// Torrents with `label` go to `folder` (absolute, or relative to the space's download
@@ -113,7 +175,8 @@ pub struct SpaceStats {
     pub upload_rate: u64,
 }
 
-/// A space as one caller sees it: with their role and live stats there.
+/// A space as one caller sees it: with their role, storage summary, auto-match rules,
+/// and live stats there.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -126,6 +189,18 @@ pub struct SpaceView {
     pub role: SpaceRole,
     #[serde(default)]
     pub stats: SpaceStats,
+    /// The space's resolved default download folder.
+    #[serde(default)]
+    pub download_dir: String,
+    /// Absolute folders this space may save into (empty: anywhere).
+    #[serde(default)]
+    pub storage_roots: Vec<String>,
+    /// Label -> folder rules for this space.
+    #[serde(default)]
+    pub folder_rules: Vec<FolderRule>,
+    /// Criteria that suggest this space by default when adding a torrent.
+    #[serde(default)]
+    pub match_rules: SpaceMatchRules,
 }
 
 /// `GET /api/v1/space`: the space this request is in, and every space the caller may use

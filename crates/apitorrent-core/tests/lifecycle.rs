@@ -8,7 +8,6 @@ use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
 use apitorrent_types::{
     AddSource, AddTorrentRequest, FilePlacement, FilePriority, QueueMove, TorrentState,
-    UnwantedPolicy,
 };
 use base64::Engine as _;
 
@@ -59,14 +58,10 @@ async fn add_restart_remove() {
 
     let core = Core::start(cfg.clone()).await.unwrap();
     let req = AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(&torrent),
-        },
-        save_path: None,
-        paused: false,
         label: Some("test".into()),
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
+        ..AddTorrentRequest::new(AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(&torrent),
+        })
     };
     let id = core.add(DEFAULT_SPACE, req.clone()).await.unwrap();
     assert!(matches!(
@@ -161,14 +156,7 @@ async fn add_restart_remove() {
 async fn bad_input_is_rejected() {
     let root = tempfile::tempdir().unwrap();
     let core = Core::start(config(root.path())).await.unwrap();
-    let bad = |source| AddTorrentRequest {
-        source,
-        save_path: None,
-        paused: false,
-        label: None,
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
-    };
+    let bad = AddTorrentRequest::new;
     let e = core
         .add(
             DEFAULT_SPACE,
@@ -200,14 +188,10 @@ fn small_torrent(name: &str, fill: u8) -> Vec<u8> {
 
 fn add_req(bytes: &[u8], label: Option<&str>) -> AddTorrentRequest {
     AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
-        save_path: None,
-        paused: false,
         label: label.map(str::to_owned),
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
+        ..AddTorrentRequest::new(AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
     }
 }
 
@@ -407,12 +391,8 @@ async fn magnet_link_end_to_end() {
         .add(
             DEFAULT_SPACE,
             AddTorrentRequest {
-                source: AddSource::Magnet { uri },
-                save_path: None,
-                paused: false,
                 label: Some("iso".into()),
-                file_priorities: None,
-                unwanted_policy: UnwantedPolicy::Hold,
+                ..AddTorrentRequest::new(AddSource::Magnet { uri })
             },
         )
         .await
@@ -474,14 +454,7 @@ async fn pending_magnet_can_be_paused_and_removed() {
     let id = core
         .add(
             DEFAULT_SPACE,
-            AddTorrentRequest {
-                source: AddSource::Magnet { uri: uri.into() },
-                save_path: None,
-                paused: false,
-                label: None,
-                file_priorities: None,
-                unwanted_policy: UnwantedPolicy::Hold,
-            },
+            AddTorrentRequest::new(AddSource::Magnet { uri: uri.into() }),
         )
         .await
         .unwrap();
@@ -544,16 +517,9 @@ async fn native_naming_follows_the_filesystem() {
     let id = core
         .add(
             DEFAULT_SPACE,
-            AddTorrentRequest {
-                source: AddSource::TorrentFile {
-                    data: base64::engine::general_purpose::STANDARD.encode(&bytes),
-                },
-                save_path: None,
-                paused: false,
-                label: None,
-                file_priorities: None,
-                unwanted_policy: UnwantedPolicy::Hold,
-            },
+            AddTorrentRequest::new(AddSource::TorrentFile {
+                data: base64::engine::general_purpose::STANDARD.encode(&bytes),
+            }),
         )
         .await
         .unwrap();
@@ -628,16 +594,9 @@ async fn tracker_with_peer(peer: std::net::SocketAddr) -> String {
 }
 
 fn add_bytes(bytes: &[u8]) -> AddTorrentRequest {
-    AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
-        save_path: None,
-        paused: false,
-        label: None,
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
-    }
+    AddTorrentRequest::new(AddSource::TorrentFile {
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
 }
 
 /// The pack case: single episodes are seeding, a season pack with the same files arrives,
