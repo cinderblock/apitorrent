@@ -545,12 +545,11 @@ impl Core {
             }
         };
         let req = AddTorrentRequest {
-            source,
             save_path,
             paused: spec.paused,
             label: spec.label.clone().filter(|l| !l.trim().is_empty()),
             file_priorities: priorities,
-            unwanted_policy: apitorrent_types::UnwantedPolicy::default(),
+            ..AddTorrentRequest::new(source)
         };
         match self.add(space, req).await {
             Ok(id) => Ok(Taken {

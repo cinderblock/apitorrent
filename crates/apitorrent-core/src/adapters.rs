@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use apitorrent_engine::TorrentHandle;
 use apitorrent_plugin_api::{PackFile, PackQuery, TrackerAdapters, UnregisteredQuery};
-use apitorrent_types::{AddTorrentRequest, UnwantedPolicy};
+use apitorrent_types::AddTorrentRequest;
 
 use crate::{Core, CoreError, Key, library};
 
@@ -188,12 +188,9 @@ async fn fetch_pack(core: &Core, adapters: &dyn TrackerAdapters, c: &Candidate, 
         return;
     };
     let req = AddTorrentRequest {
-        source,
         save_path: Some(detail.summary.save_path.clone()),
-        paused: false,
         label: detail.summary.label.clone(),
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::default(),
+        ..AddTorrentRequest::new(source)
     };
     match core.add(c.id.space, req).await {
         Ok(pack) => tracing::info!(

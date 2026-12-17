@@ -22,7 +22,7 @@ use axum::{Json, Router};
 use apitorrent_auth::Principal;
 use apitorrent_types::spaces::{
     CreateSpaceRequest, SetMemberRequest, Space, SpaceContext, SpaceMember, SpaceRole, SpaceStats,
-    SpaceView, UpdateSpaceRequest,
+    SpaceView, UpdateSpaceMatchRulesRequest, UpdateSpaceRequest,
 };
 
 use crate::authn::RequestCtx;
@@ -35,6 +35,7 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/space", get(current))
         .route("/spaces", get(list).post(create))
         .route("/spaces/{slug}", get(one).put(update).delete(delete_space))
+        .route("/spaces/{slug}/match-rules", put(set_match_rules))
         .route("/spaces/{slug}/members", get(members))
         .route(
             "/spaces/{slug}/members/{user}",
@@ -51,7 +52,7 @@ fn auth_failure(e: apitorrent_auth::AuthError) -> Response {
 }
 
 /// The spaces a caller may use, with their role and live stats in each.
-fn visible(
+pub(crate) fn visible(
     s: &AppState,
     p: &Principal,
     stats: &std::collections::HashMap<apitorrent_types::spaces::SpaceId, SpaceStats>,
@@ -73,13 +74,13 @@ fn visible(
         };
         if let Some(role) = role {
             let st = stats.get(&space.id).copied().unwrap_or_default();
-            out.push(view(&space, role, st));
+            out.push(view(&s.core, &space, role, st));
         }
     }
     Ok(out)
 }
 
-fn view(space: &Space, role: SpaceRole, stats: SpaceStats) -> SpaceView {
+fn view(core: &apitorrent_core::Core, space: &Space, role: SpaceRole, stats: SpaceStats) -> SpaceView {
     SpaceView {
         id: space.id,
         slug: space.slug.clone(),
@@ -87,6 +88,10 @@ fn view(space: &Space, role: SpaceRole, stats: SpaceStats) -> SpaceView {
         description: space.description.clone(),
         role,
         stats,
+        download_dir: core.download_dir(space.id).to_string_lossy().into_owned(),
+        storage_roots: space.settings.storage_roots.clone(),
+        folder_rules: space.settings.folder_rules.clone(),
+        match_rules: space.settings.match_rules.clone(),
     }
 }
 
@@ -120,7 +125,7 @@ async fn current(
     };
     let current_stats = stats.get(&space.id).copied().unwrap_or_default();
     Json(SpaceContext {
-        current: view(&space, here.0.role, current_stats),
+        current: view(&s.core, &space, here.0.role, current_stats),
         spaces,
         server_admin: p.server_admin(),
     })
@@ -206,6 +211,26 @@ async fn update(
     };
     match s.core.update_space(space.id, req).await {
         Ok(space) => Json(space).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+async fn set_match_rules(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    Path(slug): Path<String>,
+    Json(req): Json<UpdateSpaceMatchRulesRequest>,
+) -> Response {
+    let space = match member_space(&s, &ctx, &slug) {
+        Ok(space) => space,
+        Err(r) => return r,
+    };
+    match s
+        .core
+        .update_space_match_rules(space.id, req.match_rules)
+        .await
+    {
+        Ok(space) => Json(space.settings.match_rules).into_response(),
         Err(e) => Failure::from(e).into_response(),
     }
 }

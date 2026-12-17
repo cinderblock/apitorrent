@@ -9,7 +9,7 @@ use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::{AddTorrent, Session, SessionConfig};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 use apitorrent_types::spaces::DEFAULT_SPACE;
-use apitorrent_types::{AddSource, AddTorrentRequest, ReuseMethod, TorrentState, UnwantedPolicy};
+use apitorrent_types::{AddSource, AddTorrentRequest, ReuseMethod, TorrentState};
 use base64::Engine as _;
 
 const K: usize = 1024;
@@ -30,16 +30,9 @@ fn k(id: &str) -> Key {
 }
 
 fn add_bytes(bytes: &[u8]) -> AddTorrentRequest {
-    AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
-        save_path: None,
-        paused: false,
-        label: None,
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
-    }
+    AddTorrentRequest::new(AddSource::TorrentFile {
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
 }
 
 fn bytes(len: usize, seed: usize) -> Vec<u8> {

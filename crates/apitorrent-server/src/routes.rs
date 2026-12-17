@@ -10,9 +10,9 @@ use apitorrent_core::CoreError;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
 use apitorrent_types::{
     API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest,
-    ImportDelugeRequest, ImportReport, QueueMoveRequest, ReleaseHeldRequest, ServerInfo,
-    SessionStats, SetFilePrioritiesRequest, SetLabelRequest, SetTrackersRequest,
-    SetUnwantedPolicyRequest, Settings, TorrentDetail, TorrentLimits,
+    ImportDelugeRequest, ImportReport, InspectTorrentRequest, QueueMoveRequest,
+    ReleaseHeldRequest, ServerInfo, SessionStats, SetFilePrioritiesRequest, SetLabelRequest,
+    SetTrackersRequest, SetUnwantedPolicyRequest, Settings, TorrentDetail, TorrentLimits,
 };
 
 use crate::AppState;
@@ -76,6 +76,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "bulk-edit",
         // `POST /torrents/{id}/recheck`.
         "recheck",
+        // `POST /torrents/inspect` and `PUT /spaces/{slug}/match-rules`.
+        "torrent-inspect",
     ]
     .map(str::to_owned)
     .into();
@@ -157,6 +159,36 @@ pub(crate) async fn add(
 ) -> ApiResult<(StatusCode, Json<AddTorrentResponse>)> {
     let id = s.core.add(here.id(), req).await?;
     Ok((StatusCode::CREATED, Json(AddTorrentResponse { id })))
+}
+
+/// `POST /torrents/inspect`: parse a `.torrent` file or magnet link without adding it,
+/// reporting its files, trackers, existing space presence, and auto-matched space.
+pub(crate) async fn inspect(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    Json(req): Json<InspectTorrentRequest>,
+) -> Response {
+    let Some(p) = ctx.principal.as_ref() else {
+        return error(StatusCode::UNAUTHORIZED, "unauthenticated", "sign in first").into_response();
+    };
+    let spaces = match crate::space_routes::visible(&s, p, &std::collections::HashMap::new()) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let visible_ids: Vec<_> = spaces.iter().map(|sp| sp.id).collect();
+    let writable_ids: Vec<_> = spaces
+        .iter()
+        .filter(|sp| sp.role >= SpaceRole::User)
+        .map(|sp| sp.id)
+        .collect();
+    match s
+        .core
+        .inspect(&req.source, &visible_ids, &writable_ids)
+        .await
+    {
+        Ok(preview) => Json(preview).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
 }
 
 pub(crate) async fn detail(
