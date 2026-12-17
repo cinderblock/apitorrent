@@ -88,6 +88,7 @@ const DESCENDING_FIRST: ReadonlySet<SortKey> = new Set([
   "progress",
   "downloadRate",
   "uploadRate",
+  "speed",
   "activity",
   "peers",
   "seeds",

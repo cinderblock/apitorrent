@@ -110,7 +110,8 @@ export function resizeColumn(all: readonly ColumnInfo[], prefs: ColumnPrefs | nu
   return out;
 }
 
-const KEY = "apitorrent.columns.v2";
+const KEY = "apitorrent.columns.v3";
+const V2_KEY = "apitorrent.columns.v2";
 const V1_KEY = "apitorrent.columns.v1";
 
 /** Columns shown by default in v1 and hidden by default since; v1 prefs hide them once. */
@@ -144,15 +145,30 @@ export function migrateV1(prefs: ColumnPrefs): ColumnPrefs {
   return { order: prefs.order, hidden: [...new Set([...prefs.hidden, ...HIDDEN_SINCE_V2.filter((id) => prefs.order.includes(id))])] };
 }
 
+/**
+ * v2 prefs, brought up to v3, where the status column shows the progress too: the progress
+ * column hides if both were shown, and the status column goes back to its default width,
+ * since one set for the status alone is too narrow.
+ */
+export function migrateV2(prefs: ColumnPrefs): ColumnPrefs {
+  if (!prefs.order.includes("state") || prefs.hidden.includes("state")) return prefs;
+  const out: ColumnPrefs = { order: prefs.order, hidden: prefs.order.includes("progress") ? [...new Set([...prefs.hidden, "progress"])] : prefs.hidden };
+  const { state: _, ...widths } = prefs.widths ?? {};
+  if (Object.keys(widths).length > 0) out.widths = widths;
+  return out;
+}
+
 /** Saved prefs, or null. Storage can be missing or blocked (private windows). */
 export function loadColumnPrefs(): ColumnPrefs | null {
   try {
     const current = parsePrefs(localStorage.getItem(KEY));
     if (current) return current;
     const v1 = parsePrefs(localStorage.getItem(V1_KEY));
-    if (!v1) return null;
-    const migrated = migrateV1(v1);
+    const v2 = parsePrefs(localStorage.getItem(V2_KEY)) ?? (v1 && migrateV1(v1));
+    if (!v2) return null;
+    const migrated = migrateV2(v2);
     localStorage.setItem(KEY, JSON.stringify(migrated));
+    localStorage.removeItem(V2_KEY);
     localStorage.removeItem(V1_KEY);
     return migrated;
   } catch {
@@ -167,6 +183,7 @@ export function saveColumnPrefs(prefs: ColumnPrefs | null): void {
     if (prefs) localStorage.setItem(KEY, JSON.stringify(prefs));
     else {
       localStorage.removeItem(KEY);
+      localStorage.removeItem(V2_KEY);
       localStorage.removeItem(V1_KEY);
     }
   } catch {

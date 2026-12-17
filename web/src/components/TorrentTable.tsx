@@ -2,7 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio, stateClass, stateLabel } from "../format";
+import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio } from "../format";
 import { loadColumnPrefs, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, placeColumn, resizeColumn, saveColumnPrefs, toggleColumn, visibleColumns, type ColumnInfo, type ColumnPrefs } from "../state/columns";
 import type { RateSeries } from "../state/history";
 import { etaSeconds, primaryTracker, remainingBytes, type Sort, type SortKey } from "../state/torrents";
@@ -12,6 +12,7 @@ import type { ContextMenuEntry, Point } from "./contextMenuModel";
 import { IconColumns, IconEyeOff, IconRefresh, IconSortAsc, IconSortDesc } from "./Icons";
 import { formatSeedingTime } from "./SeedLimitsFields";
 import { BandwidthSparkline } from "./Sparkline";
+import { StatusCell } from "./StatusCell";
 
 const ROW_HEIGHT = 30;
 
@@ -67,11 +68,13 @@ export const COLUMNS: Column[] = [
       return left > 0 ? formatBytes(left) : "";
     },
   },
+  { id: "state", label: "Status", width: 136, defaultVisible: true, render: (t) => <StatusCell torrent={t} /> },
+  // The bar alone, for sorting by progress whatever the status.
   {
     id: "progress",
     label: "Progress",
     width: 100,
-    defaultVisible: true,
+    defaultVisible: false,
     render: (t) => (
       <div className={`progress progress-${t.state}`} role="progressbar" aria-valuenow={Math.round(t.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
         <div className="progress-fill" style={{ width: `${t.progress * 100}%` }} />
@@ -79,19 +82,34 @@ export const COLUMNS: Column[] = [
       </div>
     ),
   },
+  { id: "downloadRate", label: "Down", width: 82, align: "end", defaultVisible: true, render: (t) => formatRate(t.downloadRate) },
+  { id: "uploadRate", label: "Up", width: 82, align: "end", defaultVisible: true, render: (t) => formatRate(t.uploadRate) },
+  // Down and Up in one column, to show in place of those two.
   {
-    id: "state",
-    label: "Status",
-    width: 90,
-    defaultVisible: true,
+    id: "speed",
+    label: "Speed",
+    width: 176,
+    align: "end",
+    defaultVisible: false,
     render: (t) => (
-      <span className={stateClass(t)} title={t.error ?? undefined}>
-        {stateLabel(t)}
+      <span className="cell-speed">
+        <span>
+          {t.downloadRate > 0 && (
+            <>
+              <span className="spark-down-text">↓</span> {formatRate(t.downloadRate)}
+            </>
+          )}
+        </span>
+        <span>
+          {t.uploadRate > 0 && (
+            <>
+              <span className="spark-up-text">↑</span> {formatRate(t.uploadRate)}
+            </>
+          )}
+        </span>
       </span>
     ),
   },
-  { id: "downloadRate", label: "Down", width: 82, align: "end", defaultVisible: true, render: (t) => formatRate(t.downloadRate) },
-  { id: "uploadRate", label: "Up", width: 82, align: "end", defaultVisible: true, render: (t) => formatRate(t.uploadRate) },
   {
     id: "activity",
     label: "Activity",
