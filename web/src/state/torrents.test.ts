@@ -56,6 +56,20 @@ function t(id: string, over: Partial<TorrentSummary> = {}): TorrentSummary {
   };
 }
 
+test("the status sort orders each status by progress, and speed adds both directions", () => {
+  const map = new Map(
+    [
+      t("seed", { state: "seeding", progress: 1, uploadRate: 50 }),
+      t("most", { progress: 0.9, downloadRate: 30, uploadRate: 30 }),
+      t("least", { progress: 0.1, downloadRate: 40 }),
+    ].map((x) => [x.id, x]),
+  );
+  const ids = (key: View["sort"]["key"], descending: boolean) =>
+    visibleTorrents(map, { filter: "all", label: null, search: "", sort: { key, descending } }).map((r) => r.id);
+  expect(ids("state", false)).toEqual(["least", "most", "seed"]);
+  expect(ids("speed", true)).toEqual(["most", "seed", "least"]);
+});
+
 describe("applySync", () => {
   test("snapshot then consecutive patches", () => {
     let r = applySync(initialSyncState, { type: "snapshot", revision: 5, torrents: [t("a")] });

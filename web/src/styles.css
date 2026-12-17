@@ -518,6 +518,20 @@ code {
   height: 18px;
 }
 
+/* Down and Up, each in its own half so they line up from row to row. */
+.cell-speed {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  text-align: right;
+}
+
+.cell-speed > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .cell-tracker {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -849,12 +863,20 @@ code {
   background: var(--ok);
 }
 
-.progress-paused .progress-fill {
+.progress-paused .progress-fill,
+.progress-queued .progress-fill,
+.progress-checking .progress-fill,
+.progress-moving .progress-fill {
   background: var(--muted);
 }
 
 .progress-error .progress-fill {
   background: var(--err);
+}
+
+/* Imported from Deluge, which still has it (see format.ts `stateLabel`). */
+.progress-deluge .progress-fill {
+  background: var(--warn);
 }
 
 .progress-text {
@@ -863,6 +885,62 @@ code {
   display: grid;
   place-items: center;
   font-size: 11px;
+}
+
+/* The status and the percentage over one bar (components/StatusCell.tsx). */
+.status-cell {
+  height: 20px;
+}
+
+/* Most rows on a seedbox: quieter, so the active ones stand out. */
+.status-cell.progress-seeding .progress-fill {
+  opacity: 0.22;
+}
+
+/* These stand out even at 0%, when there is no fill to colour. */
+.status-cell.progress-error {
+  background: color-mix(in srgb, var(--err) 16%, var(--surface-2));
+}
+
+.status-cell.progress-deluge {
+  background: color-mix(in srgb, var(--warn) 16%, var(--surface-2));
+}
+
+.status-cell-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.status-cell .tip {
+  display: flex;
+  min-width: 0;
+}
+
+.status-cell-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tip-button.status-cell-label {
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.progress-error .status-cell-label,
+.progress-deluge .status-cell-label {
+  font-weight: 600;
 }
 
 .state-downloading {
@@ -1108,6 +1186,9 @@ code {
 
 .tip-bubble {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
   z-index: 1000;
   max-width: min(340px, calc(100vw - 16px));
   padding: 8px 10px;

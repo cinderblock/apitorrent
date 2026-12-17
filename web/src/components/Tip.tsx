@@ -10,7 +10,8 @@ const MARGIN = 8;
 /**
  * An ⓘ that explains the thing beside it. It opens on hover (after a moment), on keyboard
  * focus, and on a tap or click, which pins it open until a tap elsewhere or Escape. The
- * bubble is positioned against the window, so it isn't clipped by a dialog or a scroller.
+ * bubble is a popover in the top layer, positioned against the window, so a dialog, a
+ * scroller or a transformed table row can't clip or shift it.
  *
  * `trigger` replaces the ⓘ with the thing itself (a status bar segment, say). With
  * `onPress`, a click runs it instead of pinning the tip; a tap still pins it, since touch
@@ -59,6 +60,7 @@ export function Tip({
       setPlace(null);
       return;
     }
+    bubble.current?.showPopover();
     const update = () => {
       const b = button.current?.getBoundingClientRect();
       const t = bubble.current?.getBoundingClientRect();
@@ -149,6 +151,7 @@ export function Tip({
           ref={bubble}
           id={id}
           role="tooltip"
+          popover="manual"
           className={className ? `tip-bubble ${className}` : "tip-bubble"}
           style={place ? { left: place.left, top: place.top } : { visibility: "hidden" }}
           onPointerEnter={(e) => e.pointerType === "mouse" && hoverSoon(true)}

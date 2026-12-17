@@ -109,6 +109,7 @@ export type SortKey =
   | "state"
   | "downloadRate"
   | "uploadRate"
+  | "speed"
   | "activity"
   | "peers"
   | "seeds"
@@ -197,9 +198,10 @@ function compare(a: TorrentSummary, b: TorrentSummary, key: SortKey): number {
     case "eta":
       return byNumber(etaSeconds(a), etaSeconds(b));
     case "state":
-      return collator.compare(a.state, b.state);
+      return collator.compare(a.state, b.state) || byNumber(a.progress, b.progress);
     case "ratio":
       return byNumber(ratio(a), ratio(b));
+    case "speed":
     case "activity":
       return byNumber(a.downloadRate + a.uploadRate, b.downloadRate + b.uploadRate);
     case "peers":
