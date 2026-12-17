@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
-use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState, UnwantedPolicy};
+use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState};
 use base64::Engine as _;
 
 const FILE_SIZE: usize = 64 * 1024;
@@ -113,16 +113,9 @@ async fn main() {
     for bytes in &torrents {
         core.add(
             DEFAULT_SPACE,
-            AddTorrentRequest {
-                source: AddSource::TorrentFile {
-                    data: base64::engine::general_purpose::STANDARD.encode(bytes),
-                },
-                save_path: None,
-                paused: false,
-                label: None,
-                file_priorities: None,
-                unwanted_policy: UnwantedPolicy::Hold,
-            },
+            AddTorrentRequest::new(AddSource::TorrentFile {
+                data: base64::engine::general_purpose::STANDARD.encode(bytes),
+            }),
         )
         .await
         .expect("add");

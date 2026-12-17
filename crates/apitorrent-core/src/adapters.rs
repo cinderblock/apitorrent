@@ -27,9 +27,7 @@ use apitorrent_engine::TorrentHandle;
 use apitorrent_metainfo::Torrent;
 use apitorrent_plugin_api::{PackFile, PackQuery, TrackerAdapters, UnregisteredQuery, UpdateFetch};
 use apitorrent_types::library::UpdatedVersions;
-use apitorrent_types::{
-    AddSource, AddTorrentRequest, TorrentDetail, TorrentId, TorrentState, UnwantedPolicy,
-};
+use apitorrent_types::{AddSource, AddTorrentRequest, TorrentDetail, TorrentId, TorrentState};
 use base64::Engine as _;
 
 use crate::{Core, CoreError, Key, library};
@@ -369,12 +367,9 @@ async fn update(
 /// A request to add `source` next to a torrent: same folder, same label.
 fn beside(detail: &TorrentDetail, source: AddSource) -> AddTorrentRequest {
     AddTorrentRequest {
-        source,
         save_path: Some(detail.summary.save_path.clone()),
-        paused: false,
         label: detail.summary.label.clone(),
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::default(),
+        ..AddTorrentRequest::new(source)
     }
 }
 
