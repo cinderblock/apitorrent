@@ -219,6 +219,7 @@ export function ImportDeluge({ onClose, job: openOn = null }: { onClose: () => v
               storageRoots: roots,
               downloadDir: download !== null && within(download, roots) ? download : null,
               folderRules: [],
+              matchRules: { trackers: [], keywords: [], fileTypes: [], defaultLabel: null },
               downloadRate: 0,
               uploadRate: 0,
               maxConnections: 0,
