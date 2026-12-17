@@ -3,6 +3,7 @@
 // HttpOnly and SameSite=Strict, so the browser attaches it and scripts never see it.
 
 import type { AddPasskeyFinishRequest } from "./generated/AddPasskeyFinishRequest";
+import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
 import type { Ban } from "./generated/Ban";
 import type { BulkEdit } from "./generated/BulkEdit";
@@ -52,6 +53,7 @@ import type { SetupPasswordRequest } from "./generated/SetupPasswordRequest";
 import type { SetupStartRequest } from "./generated/SetupStartRequest";
 import type { TakeOverReport } from "./generated/TakeOverReport";
 import type { TorrentDetail } from "./generated/TorrentDetail";
+import type { TorrentPreview } from "./generated/TorrentPreview";
 import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
 import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { UpdateStatus } from "./generated/UpdateStatus";
@@ -123,7 +125,11 @@ const enc = encodeURIComponent;
 export const api = {
   info: () => request<ServerInfo>("GET", "/info"),
   detail: (id: string) => request<TorrentDetail>("GET", `/torrents/${enc(id)}`),
-  add: (req: AddTorrentRequest) => request<AddTorrentResponse>("POST", "/torrents", req),
+  /** Add a torrent into the page's space, or into space `slug`. */
+  add: (req: AddTorrentRequest, slug: string | null = null) =>
+    requestIn<AddTorrentResponse>(slug, "POST", "/torrents", req),
+  /** Inspect a `.torrent` file or magnet link before adding it. */
+  inspect: (source: AddSource) => request<TorrentPreview>("POST", "/torrents/inspect", { source }),
   pause: (id: string) => request<void>("POST", `/torrents/${enc(id)}/pause`),
   resume: (id: string) => request<void>("POST", `/torrents/${enc(id)}/resume`),
   /** Verify its pieces on disk again; it shows as checking meanwhile. */

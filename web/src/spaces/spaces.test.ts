@@ -32,6 +32,12 @@ describe("the space form", () => {
       storageRoots: ["/srv/tv", "/mnt/b"],
       downloadDir: "/srv/tv/new",
       folderRules: [{ label: "shows", folder: "shows" }],
+      matchRules: {
+        trackers: ["tv.example.org"],
+        keywords: ["S01", "1080p"],
+        fileTypes: ["mkv", "mp4"],
+        defaultLabel: "tv",
+      },
       downloadRate: 2048,
       uploadRate: 0,
       maxConnections: 100,
