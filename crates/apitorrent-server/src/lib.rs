@@ -23,6 +23,7 @@ mod auth_routes;
 mod authn;
 mod automation_routes;
 mod embed;
+mod folder_routes;
 mod guard;
 mod library_routes;
 mod plugin_credentials;
@@ -358,6 +359,7 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .merge(automation_routes::router())
         .merge(update_routes::router())
         .merge(space_routes::router())
+        .merge(folder_routes::router())
         .merge(user_routes::router())
         .fallback(routes::not_found)
         .layer(axum::middleware::from_fn_with_state(

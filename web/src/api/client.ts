@@ -36,6 +36,7 @@ import type { DelugeInstall } from "./generated/DelugeInstall";
 import type { DelugePreview } from "./generated/DelugePreview";
 import type { DelugePreviewRequest } from "./generated/DelugePreviewRequest";
 import type { ImportDelugeRequest } from "./generated/ImportDelugeRequest";
+import type { FolderListing } from "./generated/FolderListing";
 import type { ImportReport } from "./generated/ImportReport";
 import type { Job } from "./generated/Job";
 import type { QueueMove } from "./generated/QueueMove";
@@ -146,6 +147,8 @@ export const api = {
   roots: () => request<StorageRoot[]>("GET", "/roots"),
   /** The disks holding this space's folders and torrents, with their free space. */
   storage: () => request<StorageVolume[]>("GET", "/storage"),
+  /** The folders inside `path` on the server, or where to start without one (server admins). */
+  folders: (path?: string) => request<FolderListing>("GET", path ? `/folders?path=${enc(path)}` : "/folders"),
   /** Replace a root's share locators (server admins); answers with the normalised root. */
   setRootLocators: (id: string, locators: string[]) => request<StorageRoot>("PUT", `/roots/${enc(id)}/locators`, { locators }),
   /** Have the daemon fetch a web locator's marker file (server admins). Advisory. */
