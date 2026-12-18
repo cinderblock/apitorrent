@@ -566,8 +566,8 @@ fn finds_the_one_that_runs() {
     );
     let install =
         |user: &str| Install::locate(&path(&format!("home/{user}/.config/qBittorrent"))).unwrap();
-    assert!(matches!(install("b").running(&places), Running::Yes(_)));
-    assert!(matches!(install("a").running(&places), Running::No));
+    assert!(matches!(install("b").is_running(&places), Running::Yes(_)));
+    assert!(matches!(install("a").is_running(&places), Running::No));
 }
 
 /// A lock that is held says it runs, even where its process can't be seen; on Unix, one that
@@ -581,11 +581,11 @@ fn its_lock_file_says_whether_it_runs() {
     let places = Places::default();
     let lock = home.dir().join("lockfile");
     std::fs::write(&lock, "").unwrap();
-    assert!(matches!(install.running(&places), Running::No));
+    assert!(matches!(install.is_running(&places), Running::No));
     {
         let f = std::fs::File::open(&lock).unwrap();
         flock(&f, FlockOperation::NonBlockingLockExclusive).unwrap();
-        assert!(matches!(install.running(&places), Running::Maybe));
+        assert!(matches!(install.is_running(&places), Running::Maybe));
         assert!(
             discover::discover(&Places {
                 candidates: vec![home.dir()],

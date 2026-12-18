@@ -34,7 +34,7 @@ use apitorrent_import::{ClientSettings, ClientState, Found};
 use apitorrent_types::{ClientKind, ClientLogin, ClientReach, ImportOrigin};
 
 mod deluge;
-mod qbittorrent;
+mod remote;
 
 /// How long a client gets to stop the torrents it was asked to pause.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -100,7 +100,7 @@ pub async fn probe(origin: &ImportOrigin) -> ClientReach {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => deluge::probe(dir).await,
-        ClientKind::Qbittorrent => qbittorrent::probe(dir).await,
+        ClientKind::Qbittorrent => remote::probe::<qbt::Install>(dir).await,
     }
 }
 
@@ -120,7 +120,7 @@ pub async fn pause(
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => deluge::pause(dir, ids).await,
-        ClientKind::Qbittorrent => qbittorrent::pause(dir, ids, login).await,
+        ClientKind::Qbittorrent => remote::pause::<qbt::Install>(dir, ids, login).await,
     }
 }
 
@@ -139,6 +139,6 @@ pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Vec<String
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => deluge::recheck(dir, ids).await,
-        ClientKind::Qbittorrent => qbittorrent::recheck(dir, ids).await,
+        ClientKind::Qbittorrent => remote::recheck::<qbt::Install>(dir, ids).await,
     }
 }

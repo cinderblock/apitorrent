@@ -8,6 +8,7 @@ pub mod ini;
 pub mod libtorrent;
 pub mod pin;
 pub mod qbittorrent;
+pub mod remote;
 pub mod system;
 
 use std::collections::HashMap;

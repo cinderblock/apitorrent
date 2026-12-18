@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 
-use super::*;
+use apitorrent_import::qbittorrent::Install;
+
+use super::super::*;
 
 const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -216,12 +218,12 @@ impl Machine {
 
     async fn pause(&self, ids: &[&str], login: Option<&ClientLogin>) -> Result<TakeOver, String> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
-        pause_on(&self.places, &self.dir(), &ids, login).await
+        pause_on::<Install>(&self.places, &self.dir(), &ids, login).await
     }
 
     async fn recheck(&self, ids: &[&str]) -> Result<Vec<String>, String> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
-        recheck_on(&self.places, &self.dir(), &ids).await
+        recheck_on::<Install>(&self.places, &self.dir(), &ids).await
     }
 }
 
@@ -312,11 +314,10 @@ async fn one_that_keeps_running_is_seen() {
     fake.stubborn = true;
     let m = Machine::with_web_ui(serve(shared(fake)).await, "");
     let install = Install::locate(&m.dir()).unwrap();
-    let web = Web::connect(Some(&install), None, None).await.unwrap();
+    let web = Install::connect(Some(&install), None, None).await.unwrap();
     let ids = [A.to_owned(), B.to_owned()];
     web.stop(&ids).await.unwrap();
-    let running = web
-        .wait_until_stopped(&ids, Duration::from_millis(1))
+    let running = wait_until_stopped(&web, &ids, Duration::from_millis(1))
         .await
         .unwrap();
     let running: Vec<_> = running.iter().map(|t| t.id.as_str()).collect();
@@ -347,7 +348,7 @@ async fn one_that_is_not_running_is_taken_over() {
     assert_eq!(m.recheck(&[A]).await, Ok(Vec::new()));
     let gone = m.root.path().join("gone");
     assert_eq!(
-        recheck_on(&m.places, &gone, &[A.to_owned()]).await,
+        recheck_on::<Install>(&m.places, &gone, &[A.to_owned()]).await,
         Ok(vec![A.to_owned()])
     );
 }
@@ -390,7 +391,7 @@ async fn a_recheck_stops_what_was_resumed_there() {
 
 #[tokio::test]
 async fn it_says_up_front_whether_it_can_be_asked() {
-    let reach = async |m: &Machine| probe_on(&m.places, &m.dir()).await;
+    let reach = async |m: &Machine| probe_on::<Install>(&m.places, &m.dir()).await;
     assert_eq!(
         reach(&Machine::new("", false)).await,
         ClientReach::NotRunning
