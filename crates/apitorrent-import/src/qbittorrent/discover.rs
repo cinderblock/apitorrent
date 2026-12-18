@@ -15,14 +15,16 @@
 //!
 //! A running qBittorrent keeps `lockfile` in its config directory locked.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use apitorrent_types::ClientKind;
+use apitorrent_types::{ClientKind, ClientLogin};
 
+use super::web::Web;
 use super::{Category, FOLLOW, ShareLimits, Unfinished, database};
 use crate::Found;
 use crate::ini::Ini;
+use crate::remote::{AskError, Installation};
 use crate::system::{self, Client, Invocation, Places, Running, Uses};
 
 const NAME: &str = "qBittorrent";
@@ -198,8 +200,7 @@ impl Install {
     }
 
     /// Whether qBittorrent runs with it.
-    #[must_use]
-    pub fn running(&self, places: &Places) -> Running {
+    pub(super) fn is_running(&self, places: &Places) -> Running {
         let by_process = system::running(places, &Qbittorrent, &self.root);
         if matches!(by_process, Running::Yes(_)) {
             return by_process;
@@ -214,10 +215,42 @@ impl Install {
     }
 }
 
-/// Whether qBittorrent runs with `dir`, when there is no telling what is in it.
-#[must_use]
-pub fn running(places: &Places, dir: &Path) -> Running {
-    system::running(places, &Qbittorrent, dir)
+impl Installation for Install {
+    type Remote = Web;
+
+    const KIND: ClientKind = ClientKind::Qbittorrent;
+    const REMOTE: &'static str = "Web UI";
+
+    fn places() -> Places {
+        places()
+    }
+
+    fn locate(dir: &Path) -> Option<Self> {
+        Self::locate(dir)
+    }
+
+    fn running(places: &Places, install: Option<&Self>, dir: &Path) -> Running {
+        match install {
+            Some(i) => i.is_running(places),
+            None => system::running(places, &Qbittorrent, dir),
+        }
+    }
+
+    fn has_torrents(&self) -> bool {
+        self.data.is_some()
+    }
+
+    fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, String> {
+        super::saved_states(self, ids).map_err(|e| e.to_string())
+    }
+
+    async fn connect(
+        install: Option<&Self>,
+        run: Option<&Invocation>,
+        login: Option<&ClientLogin>,
+    ) -> Result<Web, AskError> {
+        Web::connect(install, run, login).await
+    }
 }
 
 /// Where the data directory is for a config directory.

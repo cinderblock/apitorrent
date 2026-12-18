@@ -14,7 +14,6 @@
 
 use std::fmt;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use apitorrent_types::ClientLogin;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, HeaderMap, HeaderValue, SET_COOKIE};
@@ -26,12 +25,9 @@ use url::Url;
 use super::Install;
 use crate::ini::Ini;
 use crate::pin::PinnedCert;
+use crate::remote::{self, AskError, Listed, Remote};
 use crate::system::Invocation;
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// One answer: a list of thousands of torrents takes it a while.
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
-const POLL: Duration = Duration::from_millis(500);
 /// Ids in one request.
 const AT_ONCE: usize = 200;
 
@@ -83,68 +79,32 @@ pub fn listens(ini: &Ini, run: Option<&Invocation>) -> Option<Listens> {
         .or_else(|| text("Port"))
         .and_then(|p| p.trim().parse().ok())
         .unwrap_or(8080);
-    let address = text("Address").unwrap_or_default();
-    let address = address.trim().trim_matches(['[', ']']);
     Some(Listens {
         https: flag("HTTPS/Enabled") == Some(true),
-        host: match address {
-            "" | "*" | "0.0.0.0" => "127.0.0.1".to_owned(),
-            "::" => "[::1]".to_owned(),
-            a if a.contains(':') => format!("[{a}]"),
-            a => a.to_owned(),
-        },
+        host: remote::host_for(&text("Address").unwrap_or_default()),
         port,
         certificate: text("HTTPS/CertificatePath").map(PathBuf::from),
         api_key: text("APIKey"),
     })
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum WebError {
-    #[error("its Web UI is off")]
-    Off,
-    #[error("nothing answers at {0}")]
-    NoAnswer(String),
-    #[error("it asks for its Web UI login")]
-    NeedsLogin,
-    #[error("it refused that login")]
-    Refused,
-    #[error("it has banned this address for a while, after too many refused logins")]
-    Banned,
-    #[error("{0}")]
-    Other(String),
-}
-
-impl WebError {
-    /// Whether the user's login is what is missing or wrong.
-    #[must_use]
-    pub fn about_login(&self) -> bool {
-        matches!(self, Self::NeedsLogin | Self::Refused)
-    }
-}
-
 /// One torrent as qBittorrent lists it.
-#[derive(Debug, Clone, Deserialize)]
-pub struct Listed {
+#[derive(Debug, Deserialize)]
+struct Info {
     #[serde(rename = "hash")]
-    pub id: String,
+    id: String,
     #[serde(default)]
-    pub name: String,
+    name: String,
     /// `stoppedUP`, `downloading`, …
     #[serde(default)]
-    pub state: String,
+    state: String,
 }
 
-impl Listed {
-    /// Whether it moves no data: stopped (`paused…` before 5.0), or failed, which
-    /// qBittorrent doesn't start again by itself.
-    #[must_use]
-    pub fn is_stopped(&self) -> bool {
-        ["stopped", "paused"]
-            .iter()
-            .any(|s| self.state.starts_with(s))
-            || matches!(self.state.as_str(), "error" | "missingFiles")
-    }
+/// Whether a torrent in this state moves no data: stopped (`paused…` before 5.0), or
+/// failed, which qBittorrent doesn't start again by itself.
+fn is_stopped(state: &str) -> bool {
+    ["stopped", "paused"].iter().any(|s| state.starts_with(s))
+        || matches!(state, "error" | "missingFiles")
 }
 
 #[derive(Debug, Deserialize)]
@@ -194,40 +154,38 @@ impl Web {
         install: Option<&Install>,
         run: Option<&Invocation>,
         login: Option<&ClientLogin>,
-    ) -> Result<Self, WebError> {
-        let given = login
-            .and_then(|l| l.url.as_deref())
-            .map(str::trim)
-            .filter(|u| !u.is_empty());
-        let (base, pin, key) = if let Some(u) = given {
+    ) -> Result<Self, AskError> {
+        let (base, pin, key) = if let Some(u) = remote::given_address(login) {
             // Its key is for the one its settings describe, not for whatever is there.
-            (parse_base(u)?, None, None)
+            (remote::parse_base(u)?, None, None)
         } else {
             let install =
-                install.ok_or_else(|| WebError::Other("its settings weren't found".to_owned()))?;
+                install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
             let ini = install
                 .settings()
-                .map_err(|e| WebError::Other(format!("its settings can't be read: {e}")))?;
-            let l = listens(&ini, run).ok_or(WebError::Off)?;
+                .map_err(|e| AskError::Other(format!("its settings can't be read: {e}")))?;
+            let l = listens(&ini, run).ok_or(AskError::Off)?;
             let scheme = if l.https { "https" } else { "http" };
-            let base = parse_base(&format!("{scheme}://{}:{}", l.host, l.port))?;
+            let base = remote::parse_base(&format!("{scheme}://{}:{}", l.host, l.port))?;
             let pin = match (l.https, &l.certificate) {
                 (true, Some(path)) => Some(
-                    PinnedCert::from_pem_file(path).map_err(|e| WebError::Other(e.to_string()))?,
+                    PinnedCert::from_pem_file(path).map_err(|e| AskError::Other(e.to_string()))?,
                 ),
                 _ => None,
             };
             (base, pin, l.api_key)
         };
         let mut web = Self {
-            http: client(pin.as_ref())?,
+            http: remote::http_client(pin.as_ref())?
+                .build()
+                .map_err(|e| remote::setup(&e))?,
             base,
             headers: HeaderMap::new(),
             session: false,
         };
         if let Some(key) = key {
             let mut v = HeaderValue::from_str(&format!("Bearer {key}"))
-                .map_err(|_| WebError::Other("its API key can't be used".to_owned()))?;
+                .map_err(|_| AskError::Other("its API key can't be used".to_owned()))?;
             v.set_sensitive(true);
             web.headers.insert(AUTHORIZATION, v);
             if web.let_in().await? {
@@ -235,19 +193,19 @@ impl Web {
             }
             web.headers.clear();
         }
-        if let Some(l) = login.filter(|l| !l.username.is_empty() || !l.password.is_empty()) {
+        if let Some(l) = remote::credentials(login) {
             web.log_in(l).await?;
             return Ok(web);
         }
         if web.let_in().await? {
             Ok(web)
         } else {
-            Err(WebError::NeedsLogin)
+            Err(AskError::NeedsLogin)
         }
     }
 
     /// Whether it answers us as we are, and is a qBittorrent.
-    async fn let_in(&self) -> Result<bool, WebError> {
+    async fn let_in(&self) -> Result<bool, AskError> {
         let (status, body, _) = self.send(Method::GET, "app/version", &[]).await?;
         match status {
             StatusCode::OK if is_version(&body) => Ok(true),
@@ -257,7 +215,7 @@ impl Web {
         }
     }
 
-    async fn log_in(&mut self, l: &ClientLogin) -> Result<(), WebError> {
+    async fn log_in(&mut self, l: &ClientLogin) -> Result<(), AskError> {
         let form = [
             ("username", l.username.as_str()),
             ("password", l.password.as_str()),
@@ -266,8 +224,8 @@ impl Web {
         match status {
             // Older versions say no with a 200 too.
             s if s.is_success() && !body.starts_with(b"Fails") => {}
-            StatusCode::FORBIDDEN => return Err(WebError::Banned),
-            s if s.is_success() || s == StatusCode::UNAUTHORIZED => return Err(WebError::Refused),
+            StatusCode::FORBIDDEN => return Err(AskError::Banned),
+            s if s.is_success() || s == StatusCode::UNAUTHORIZED => return Err(AskError::Refused),
             s => return Err(self.unexpected(&format!("it answered {s}"))),
         }
         let cookies: Vec<&str> = headers
@@ -291,121 +249,13 @@ impl Web {
         }
     }
 
-    /// Where it is, for messages.
-    #[must_use]
-    pub fn address(&self) -> &str {
-        self.base.as_str().trim_end_matches('/')
-    }
-
-    /// These torrents, as it lists them; ones it doesn't have are left out.
-    pub async fn torrents(&self, ids: &[String]) -> Result<Vec<Listed>, WebError> {
-        let mut out = Vec::new();
-        for some in ids.chunks(AT_ONCE) {
-            let hashes = some.join("|");
-            let body = self
-                .ask(Method::GET, "torrents/info", &[("hashes", &hashes)])
-                .await?;
-            let listed: Vec<Listed> = self.parse(&body)?;
-            out.extend(
-                listed
-                    .into_iter()
-                    .map(|t| Listed {
-                        id: t.id.to_ascii_lowercase(),
-                        ..t
-                    })
-                    .filter(|t| some.contains(&t.id)),
-            );
-        }
-        Ok(out)
-    }
-
-    /// Stop these torrents.
-    pub async fn stop(&self, ids: &[String]) -> Result<(), WebError> {
-        for some in ids.chunks(AT_ONCE) {
-            let hashes = some.join("|");
-            let form = [("hashes", hashes.as_str())];
-            let (status, _, _) = self.send(Method::POST, "torrents/stop", &form).await?;
-            if status == StatusCode::NOT_FOUND {
-                // Before 5.0.
-                self.ask(Method::POST, "torrents/pause", &form).await?;
-            } else if !status.is_success() {
-                return Err(self.unexpected(&format!("it answered {status}")));
-            }
-        }
-        Ok(())
-    }
-
-    /// Wait until these have stopped, by its own account. Returns those that haven't in
-    /// time.
-    pub async fn wait_until_stopped(
-        &self,
-        ids: &[String],
-        limit: Duration,
-    ) -> Result<Vec<Listed>, WebError> {
-        let until = Instant::now() + limit;
-        loop {
-            let mut running = self.torrents(ids).await?;
-            running.retain(|t| !t.is_stopped());
-            if running.is_empty() || Instant::now() >= until {
-                return Ok(running);
-            }
-            tokio::time::sleep(POLL).await;
-        }
-    }
-
-    /// Wait until no tracker of these is being told anything: first `settle`, for the
-    /// announces to start, then up to `limit` in all. Returns how many still are.
-    pub async fn wait_until_announced(
-        &self,
-        ids: &[String],
-        settle: Duration,
-        limit: Duration,
-    ) -> Result<usize, WebError> {
-        let until = Instant::now() + limit;
-        tokio::time::sleep(settle).await;
-        let mut left: Vec<&String> = ids.iter().collect();
-        loop {
-            let mut still = Vec::new();
-            for (i, id) in left.iter().enumerate() {
-                if Instant::now() >= until {
-                    return Ok(still.len() + left.len() - i);
-                }
-                let (status, body, _) = self
-                    .send(Method::GET, "torrents/trackers", &[("hash", id)])
-                    .await?;
-                // Removed meanwhile.
-                if status == StatusCode::NOT_FOUND {
-                    continue;
-                }
-                let trackers: Vec<Tracker> = self.parse(&body)?;
-                if trackers.iter().any(Tracker::announcing) {
-                    still.push(*id);
-                }
-            }
-            if still.is_empty() {
-                return Ok(0);
-            }
-            left = still;
-            tokio::time::sleep(POLL).await;
-        }
-    }
-
-    /// End the session the login started.
-    pub async fn close(self) {
-        if self.session
-            && let Err(e) = self.send(Method::POST, "auth/logout", &[]).await
-        {
-            tracing::debug!(error = %e, "couldn't end the session in qBittorrent");
-        }
-    }
-
-    fn parse<'a, T: Deserialize<'a>>(&self, body: &'a [u8]) -> Result<T, WebError> {
+    fn parse<'a, T: Deserialize<'a>>(&self, body: &'a [u8]) -> Result<T, AskError> {
         serde_json::from_slice(body)
             .map_err(|e| self.unexpected(&format!("its answer can't be read: {e}")))
     }
 
-    fn unexpected(&self, what: &str) -> WebError {
-        WebError::Other(format!("at {}, {what}", self.address()))
+    fn unexpected(&self, what: &str) -> AskError {
+        AskError::Other(format!("at {}, {what}", self.address()))
     }
 
     /// A request that must succeed.
@@ -414,7 +264,7 @@ impl Web {
         method: Method,
         path: &str,
         form: &[(&str, &str)],
-    ) -> Result<Vec<u8>, WebError> {
+    ) -> Result<Vec<u8>, AskError> {
         let (status, body, _) = self.send(method, path, form).await?;
         if status.is_success() {
             Ok(body)
@@ -428,11 +278,11 @@ impl Web {
         method: Method,
         path: &str,
         form: &[(&str, &str)],
-    ) -> Result<(StatusCode, Vec<u8>, HeaderMap), WebError> {
+    ) -> Result<(StatusCode, Vec<u8>, HeaderMap), AskError> {
         let mut url = self
             .base
             .join(&format!("api/v2/{path}"))
-            .map_err(|e| WebError::Other(e.to_string()))?;
+            .map_err(|e| AskError::Other(e.to_string()))?;
         let fields = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(form)
             .finish();
@@ -448,18 +298,7 @@ impl Web {
                 .body(fields)
         };
         request = request.headers(self.headers.clone());
-        let failed = |e: reqwest::Error| {
-            if e.is_connect() && refused(&e) {
-                WebError::NoAnswer(self.address().to_owned())
-            } else {
-                // The address it names can carry ids, which are no use to the reader.
-                WebError::Other(format!(
-                    "at {}: {}",
-                    self.address(),
-                    chain(&e.without_url())
-                ))
-            }
-        };
+        let failed = |e| remote::request_failed(&self.address(), e);
         let response = request.send().await.map_err(failed)?;
         let (status, headers) = (response.status(), response.headers().clone());
         let body = response.bytes().await.map_err(failed)?;
@@ -467,76 +306,81 @@ impl Web {
     }
 }
 
+impl Remote for Web {
+    fn address(&self) -> String {
+        self.base.as_str().trim_end_matches('/').to_owned()
+    }
+
+    async fn torrents(&self, ids: &[String]) -> Result<Vec<Listed>, AskError> {
+        let mut out = Vec::new();
+        for some in ids.chunks(AT_ONCE) {
+            let hashes = some.join("|");
+            let body = self
+                .ask(Method::GET, "torrents/info", &[("hashes", &hashes)])
+                .await?;
+            let listed: Vec<Info> = self.parse(&body)?;
+            out.extend(
+                listed
+                    .into_iter()
+                    .map(|t| Listed {
+                        id: t.id.to_ascii_lowercase(),
+                        stopped: is_stopped(&t.state),
+                        name: t.name,
+                        state: t.state,
+                    })
+                    .filter(|t| some.contains(&t.id)),
+            );
+        }
+        Ok(out)
+    }
+
+    async fn stop(&self, ids: &[String]) -> Result<(), AskError> {
+        for some in ids.chunks(AT_ONCE) {
+            let hashes = some.join("|");
+            let form = [("hashes", hashes.as_str())];
+            let (status, _, _) = self.send(Method::POST, "torrents/stop", &form).await?;
+            if status == StatusCode::NOT_FOUND {
+                // Before 5.0.
+                self.ask(Method::POST, "torrents/pause", &form).await?;
+            } else if !status.is_success() {
+                return Err(self.unexpected(&format!("it answered {status}")));
+            }
+        }
+        Ok(())
+    }
+
+    async fn announcing(&self, ids: &[String], until: Instant) -> Result<Vec<String>, AskError> {
+        let mut still = Vec::new();
+        for id in ids {
+            if Instant::now() >= until {
+                still.push(id.clone());
+                continue;
+            }
+            let (status, body, _) = self
+                .send(Method::GET, "torrents/trackers", &[("hash", id)])
+                .await?;
+            // Removed meanwhile.
+            if status == StatusCode::NOT_FOUND {
+                continue;
+            }
+            let trackers: Vec<Tracker> = self.parse(&body)?;
+            if trackers.iter().any(Tracker::announcing) {
+                still.push(id.clone());
+            }
+        }
+        Ok(still)
+    }
+
+    async fn close(self) {
+        if self.session
+            && let Err(e) = self.send(Method::POST, "auth/logout", &[]).await
+        {
+            tracing::debug!(error = %e, "couldn't end the session in qBittorrent");
+        }
+    }
+}
+
 /// `v5.1.2`, `v4.6.7`.
 fn is_version(body: &[u8]) -> bool {
     matches!(body, [b'v', d, ..] if d.is_ascii_digit())
-}
-
-fn parse_base(address: &str) -> Result<Url, WebError> {
-    let wrong = |why: &str| WebError::Other(format!("{address} isn't a Web UI address: {why}"));
-    let with_scheme = if address.contains("://") {
-        address.to_owned()
-    } else {
-        format!("http://{address}")
-    };
-    let mut url = Url::parse(&with_scheme).map_err(|e| wrong(&e.to_string()))?;
-    if !matches!(url.scheme(), "http" | "https") || url.host().is_none() {
-        return Err(wrong("it needs http:// or https:// and a host"));
-    }
-    if !url.username().is_empty() || url.password().is_some() {
-        return Err(WebError::Other(
-            "give the username and password in their own fields, not in the address".to_owned(),
-        ));
-    }
-    url.set_query(None);
-    url.set_fragment(None);
-    if !url.path().ends_with('/') {
-        let path = format!("{}/", url.path());
-        url.set_path(&path);
-    }
-    Ok(url)
-}
-
-fn client(pin: Option<&PinnedCert>) -> Result<reqwest::Client, WebError> {
-    use rustls_platform_verifier::BuilderVerifierExt as _;
-    let other = |e: &dyn fmt::Display| WebError::Other(format!("setting up the connection: {e}"));
-    let tls = match pin {
-        Some(pin) => crate::pin::client_config(pin),
-        None => rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .map_err(|e| other(&e))?
-        .with_platform_verifier()
-        .map_err(|e| other(&e))?
-        .with_no_client_auth(),
-    };
-    reqwest::Client::builder()
-        .tls_backend_preconfigured(tls)
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(ANSWER_TIMEOUT)
-        .build()
-        .map_err(|e| other(&e))
-}
-
-/// Whether nothing listens there, as opposed to something that doesn't answer.
-fn refused(e: &(dyn std::error::Error + 'static)) -> bool {
-    std::iter::successors(Some(e), |e| e.source()).any(|e| {
-        e.downcast_ref::<std::io::Error>()
-            .is_some_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused)
-    })
-}
-
-/// An error with what caused it.
-fn chain(e: &dyn std::error::Error) -> String {
-    use std::fmt::Write as _;
-    let mut out = e.to_string();
-    let mut source = e.source();
-    while let Some(s) = source {
-        let _ = write!(out, ": {s}");
-        source = s.source();
-    }
-    out
 }
