@@ -217,6 +217,7 @@ describe("TrackersTab", () => {
           leechers: null,
           error: "tracker reported failure: torrent not on whitelist",
           warning: null,
+          notes: [],
         },
         {
           url: "udp://backup.example.org:6969/announce",
@@ -226,6 +227,7 @@ describe("TrackersTab", () => {
           leechers: 3,
           error: null,
           warning: "slow announce",
+          notes: [],
         },
       ],
       true,
