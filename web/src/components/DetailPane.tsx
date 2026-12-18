@@ -1274,7 +1274,8 @@ export function DetailPane({
       </div>
       <div className="tab-body" role="tabpanel">
         {error && <p className="error-text">{error}</p>}
-        {summary.inDeluge && <InDelugeBanner key={summary.id} summary={summary} readOnly={readOnly} />}
+        {/* Keys are prefixed: siblings here sharing a key (the Trackers tab's) get duplicated on every re-render. */}
+        {summary.inDeluge && <InDelugeBanner key={`deluge-${summary.id}`} summary={summary} readOnly={readOnly} />}
         {tab === "general" && (
           <dl className="facts">
             <Row label="Name" value={summary.name} />
@@ -1413,7 +1414,7 @@ export function DetailPane({
         {tab === "files" && detail && summary.state !== "metadata" && <FilesTab summary={summary} detail={detail} refetch={refetch} readOnly={readOnly} />}
         {tab === "peers" && detail && <PeersTab detail={detail} readOnly={readOnly} refetch={refetch} />}
         {tab === "trackers" && detail && (
-          <TrackersTab key={summary.id} detail={detail} id={summary.id} mayEdit={!readOnly && summary.state !== "metadata"} refetch={refetch} />
+          <TrackersTab key={`trackers-${summary.id}`} detail={detail} id={summary.id} mayEdit={!readOnly && summary.state !== "metadata"} refetch={refetch} />
         )}
       </div>
     </section>
