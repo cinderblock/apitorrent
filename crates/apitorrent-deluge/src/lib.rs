@@ -28,172 +28,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use apitorrent_bencode::Value as Bencode;
-
-/// One torrent from Deluge, with everything apitorrent can use.
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Deluge's own per-torrent switches"
-)]
-#[derive(Debug, Clone, PartialEq)]
-pub struct DelugeTorrent {
-    /// The v1 info-hash in hex, as Deluge names it.
-    pub id: String,
-    /// The `.torrent` file's bytes.
-    pub torrent: Vec<u8>,
-    pub save_path: Option<String>,
-    pub paused: bool,
-    pub label: Option<String>,
-    /// Deluge's queue position (0 first); `None` for torrents outside the queue.
-    pub queue: Option<u32>,
-    /// libtorrent priorities, 0 to 7 (0 skips), one per file.
-    pub file_priorities: Option<Vec<u8>>,
-    /// One byte per piece: non-zero when libtorrent had it.
-    pub pieces: Option<Vec<u8>>,
-    /// Files renamed in Deluge: file index to its path relative to the save path, with `/`
-    /// separators.
-    pub renamed: HashMap<usize, String>,
-    /// Seconds since the Unix epoch: libtorrent's `added_time`, or, without resume data,
-    /// when the `.torrent` file was last modified.
-    pub added_at: Option<i64>,
-    /// A `.torrent` file left in `state/` that Deluge doesn't list: neither
-    /// `torrents.state` nor `torrents.fastresume` has it, so Deluge never runs it.
-    pub leftover: bool,
-    pub total_downloaded: u64,
-    pub total_uploaded: u64,
-    /// Bytes per second; `None` for no limit.
-    pub max_download_rate: Option<u64>,
-    pub max_upload_rate: Option<u64>,
-    pub max_connections: Option<u32>,
-    /// Trackers as Deluge has them (which may differ from the `.torrent`), as tiers.
-    pub trackers: Option<Vec<Vec<String>>>,
-    /// The magnet link, for torrents that were still fetching metadata.
-    pub magnet: Option<String>,
-    /// `stop_at_ratio`, `stop_ratio` and `remove_at_ratio`: stop seeding at this ratio,
-    /// removing the torrent if the flag is set. `None` when it doesn't stop at a ratio.
-    pub stop_at_ratio: Option<(f64, bool)>,
-    /// libtorrent's `seeding_time`, in seconds.
-    pub seeding_secs: u64,
-    /// `move_completed_path`, when `move_completed` is on: where Deluge moves the files once
-    /// the torrent completes.
-    pub move_completed: Option<String>,
-    /// `sequential_download`: pieces in order, for watching while it downloads.
-    pub sequential: bool,
-    /// `max_upload_slots`: peers uploaded to at once; `None` for Deluge's global setting.
-    pub max_upload_slots: Option<u32>,
-    /// `prioritize_first_last_pieces`.
-    pub first_last: bool,
-    /// `super_seeding`.
-    pub super_seed: bool,
-    /// Deluge options set on this torrent that apitorrent has no equivalent for, in plain
-    /// words (`super-seeding`).
-    pub not_carried: Vec<String>,
-}
-
-/// Deluge's settings that matter to apitorrent.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct DelugeSettings {
-    pub download_location: Option<String>,
-    /// Bytes per second; `None` for no limit.
-    pub max_download_rate: Option<u64>,
-    pub max_upload_rate: Option<u64>,
-    pub max_connections: Option<u32>,
-    pub max_active_downloading: Option<u32>,
-    pub max_active_seeding: Option<u32>,
-    pub max_active_limit: Option<u32>,
-    /// `dont_count_slow_torrents`. Deluge leaves the thresholds at libtorrent's defaults,
-    /// which are ours too.
-    pub dont_count_slow: bool,
-    /// `stop_seed_at_ratio`, `stop_seed_ratio` and `remove_seed_at_ratio`.
-    pub stop_at_ratio: Option<(f64, bool)>,
-    /// `enc_in_policy`, `enc_out_policy` and `enc_level`.
-    pub encryption: DelugeEncryption,
-    /// `dht`, `lsd`, `upnp` and `natpmp`, in that order.
-    pub discovery: [bool; 4],
-    /// `proxy`, when Deluge uses a proxy apitorrent can (not I2P).
-    pub proxy: Option<DelugeProxy>,
-}
-
-/// Deluge's proxy: libtorrent's proxy settings, as Deluge's `core.conf` keeps them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Deluge's own on/off settings"
-)]
-pub struct DelugeProxy {
-    pub kind: DelugeProxyKind,
-    pub hostname: String,
-    pub port: u16,
-    /// Empty unless the proxy type authenticates (SOCKS5 or HTTP with a password, or the
-    /// SOCKS4 user id).
-    pub username: String,
-    pub password: String,
-    pub proxy_hostnames: bool,
-    pub proxy_peer_connections: bool,
-    pub proxy_tracker_connections: bool,
-    pub force_proxy: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DelugeProxyKind {
-    Socks4,
-    Socks5,
-    Http,
-}
-
-impl DelugeSettings {
-    /// Deluge 2's defaults, for telling which settings were changed in Deluge.
-    #[must_use]
-    pub fn deluge_defaults() -> Self {
-        Self {
-            download_location: None,
-            max_download_rate: None,
-            max_upload_rate: None,
-            max_connections: Some(200),
-            max_active_downloading: Some(3),
-            max_active_seeding: Some(5),
-            max_active_limit: Some(8),
-            dont_count_slow: false,
-            stop_at_ratio: None,
-            encryption: DelugeEncryption::default(),
-            discovery: [true; 4],
-            proxy: None,
-        }
-    }
-}
-
-/// Deluge's encryption settings, numbered as Deluge numbers them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DelugeEncryption {
-    /// Incoming connections: 0 forced, 1 enabled, 2 disabled.
-    pub in_policy: u8,
-    /// Outgoing connections, numbered the same.
-    pub out_policy: u8,
-    /// 0 the handshake only, 1 the whole stream, 2 either.
-    pub level: u8,
-}
-
-impl Default for DelugeEncryption {
-    /// Deluge's: enabled both ways, either level.
-    fn default() -> Self {
-        Self {
-            in_policy: 1,
-            out_policy: 1,
-            level: 2,
-        }
-    }
-}
-
-/// What was found, and what couldn't be read.
-#[derive(Debug, Default)]
-pub struct DelugeState {
-    pub torrents: Vec<DelugeTorrent>,
-    pub settings: DelugeSettings,
-    /// Label plugin options (per label), and Deluge settings, that apitorrent has no
-    /// equivalent for, in plain words. The labels themselves carry over.
-    pub label_options: Vec<String>,
-    /// Problems that didn't stop the import, in plain words.
-    pub warnings: Vec<String>,
-}
+use apitorrent_import::{
+    ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings, ClientState, ClientTorrent,
+};
+use apitorrent_types::{ClientKind, SeedLimitAction, SeedLimits};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DelugeError {
@@ -206,13 +44,32 @@ pub enum DelugeError {
     },
 }
 
+/// Deluge 2's defaults, for telling which settings were changed in Deluge.
+#[must_use]
+pub fn default_settings() -> ClientSettings {
+    ClientSettings {
+        download_location: None,
+        max_download_rate: None,
+        max_upload_rate: None,
+        max_connections: Some(200),
+        max_active_downloading: Some(3),
+        max_active_seeding: Some(5),
+        max_active_limit: Some(8),
+        dont_count_slow: false,
+        seed_limits: None,
+        encryption: ClientEncryption::default(),
+        discovery: [true; 4],
+        proxy: None,
+    }
+}
+
 /// Read a Deluge config directory.
-pub fn load(config_dir: &Path) -> Result<DelugeState, DelugeError> {
+pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
     let state_dir = config_dir.join("state");
     if !state_dir.is_dir() {
         return Err(DelugeError::NotDeluge(config_dir.to_path_buf()));
     }
-    let mut out = DelugeState::default();
+    let mut out = ClientState::new(ClientKind::Deluge);
 
     let mut resume: HashMap<String, Vec<u8>> = HashMap::new();
     match std::fs::read(state_dir.join("torrents.fastresume")) {
@@ -299,7 +156,7 @@ pub fn load(config_dir: &Path) -> Result<DelugeState, DelugeError> {
                 continue;
             }
         };
-        let mut t = DelugeTorrent {
+        let mut t = ClientTorrent {
             id: id.clone(),
             torrent,
             save_path: None,
@@ -322,7 +179,7 @@ pub fn load(config_dir: &Path) -> Result<DelugeState, DelugeError> {
             max_connections: None,
             trackers: None,
             magnet: None,
-            stop_at_ratio: None,
+            seed_limits: None,
             seeding_secs: 0,
             move_completed: None,
             sequential: false,
@@ -369,7 +226,7 @@ fn parse_fastresume(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
     Ok(out)
 }
 
-fn apply_resume(t: &mut DelugeTorrent, data: &[u8]) -> Result<(), String> {
+fn apply_resume(t: &mut ClientTorrent, data: &[u8]) -> Result<(), String> {
     let v = apitorrent_bencode::decode_with(data, &apitorrent_bencode::DecodeOptions::lenient())
         .map_err(|e| e.to_string())?;
     let d = v.as_dict().ok_or("not a dictionary")?;
@@ -411,7 +268,7 @@ fn apply_resume(t: &mut DelugeTorrent, data: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn apply_deluge_state(t: &mut DelugeTorrent, d: &pickle::Value) {
+fn apply_deluge_state(t: &mut ClientTorrent, d: &pickle::Value) {
     use pickle::Value;
     if let Some(p) = d.get("save_path").and_then(Value::as_str) {
         t.save_path = Some(p.to_owned());
@@ -477,7 +334,7 @@ fn apply_deluge_state(t: &mut DelugeTorrent, d: &pickle::Value) {
     if d.get("stop_at_ratio").and_then(Value::as_bool) == Some(true) {
         let ratio = d.get("stop_ratio").and_then(Value::as_f64).unwrap_or(2.0);
         let remove = d.get("remove_at_ratio").and_then(Value::as_bool) == Some(true);
-        t.stop_at_ratio = Some((ratio, remove));
+        t.seed_limits = Some(stop_at_ratio(ratio, remove));
     }
     if let Some(m) = d
         .get("magnet")
@@ -557,6 +414,19 @@ fn label_notes(o: &serde_json::Value) -> Vec<String> {
     out
 }
 
+/// Deluge's "stop seeding at ratio", with its "remove".
+fn stop_at_ratio(ratio: f64, remove: bool) -> SeedLimits {
+    SeedLimits {
+        ratio,
+        seed_minutes: 0,
+        action: if remove {
+            SeedLimitAction::Remove
+        } else {
+            SeedLimitAction::Pause
+        },
+    }
+}
+
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn kib_to_bytes(kib: f64) -> u64 {
     (kib * 1024.0).round() as u64
@@ -577,7 +447,7 @@ pub fn read_config(path: &Path) -> std::io::Result<serde_json::Value> {
 /// Deluge's proxy, when it has one apitorrent can use, and notes on what of it can't come
 /// over. libtorrent's types: 0 none, 1 SOCKS4, 2 SOCKS5, 3 SOCKS5 with a password, 4 HTTP,
 /// 5 HTTP with a password, 6 I2P.
-fn proxy_from(core: &serde_json::Value) -> (Option<DelugeProxy>, Vec<String>) {
+fn proxy_from(core: &serde_json::Value) -> (Option<ClientProxy>, Vec<String>) {
     let Some(p) = core.get("proxy").filter(|p| p.is_object()) else {
         return (None, Vec::new());
     };
@@ -598,11 +468,11 @@ fn proxy_from(core: &serde_json::Value) -> (Option<DelugeProxy>, Vec<String>) {
     }
     let (kind, auth) = match p.get("type").and_then(serde_json::Value::as_i64) {
         None | Some(0) => return (None, notes),
-        Some(1) => (DelugeProxyKind::Socks4, false),
-        Some(2) => (DelugeProxyKind::Socks5, false),
-        Some(3) => (DelugeProxyKind::Socks5, true),
-        Some(4) => (DelugeProxyKind::Http, false),
-        Some(5) => (DelugeProxyKind::Http, true),
+        Some(1) => (ClientProxyKind::Socks4, false),
+        Some(2) => (ClientProxyKind::Socks5, false),
+        Some(3) => (ClientProxyKind::Socks5, true),
+        Some(4) => (ClientProxyKind::Http, false),
+        Some(5) => (ClientProxyKind::Http, true),
         Some(6) => {
             notes.push("the I2P proxy".to_owned());
             return (None, notes);
@@ -622,12 +492,12 @@ fn proxy_from(core: &serde_json::Value) -> (Option<DelugeProxy>, Vec<String>) {
         notes.push("the proxy (no host or port set)".to_owned());
         return (None, notes);
     };
-    let proxy = DelugeProxy {
+    let proxy = ClientProxy {
         kind,
         hostname,
         port,
         // libtorrent sends the username as the SOCKS4 user id.
-        username: if auth || kind == DelugeProxyKind::Socks4 {
+        username: if auth || kind == ClientProxyKind::Socks4 {
             text("username")
         } else {
             String::new()
@@ -645,7 +515,7 @@ fn proxy_from(core: &serde_json::Value) -> (Option<DelugeProxy>, Vec<String>) {
     (Some(proxy), notes)
 }
 
-fn settings_from(core: &serde_json::Value) -> DelugeSettings {
+fn settings_from(core: &serde_json::Value) -> ClientSettings {
     let rate = |key: &str| {
         core.get(key)
             .and_then(serde_json::Value::as_f64)
@@ -658,7 +528,7 @@ fn settings_from(core: &serde_json::Value) -> DelugeSettings {
             .filter(|&n| n > 0)
             .and_then(|n| u32::try_from(n).ok())
     };
-    DelugeSettings {
+    ClientSettings {
         download_location: core
             .get("download_location")
             .and_then(serde_json::Value::as_str)
@@ -673,12 +543,12 @@ fn settings_from(core: &serde_json::Value) -> DelugeSettings {
             .get("dont_count_slow_torrents")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false),
-        stop_at_ratio: (core
+        seed_limits: (core
             .get("stop_seed_at_ratio")
             .and_then(serde_json::Value::as_bool)
             == Some(true))
         .then(|| {
-            (
+            stop_at_ratio(
                 core.get("stop_seed_ratio")
                     .and_then(serde_json::Value::as_f64)
                     .unwrap_or(2.0),
@@ -693,7 +563,7 @@ fn settings_from(core: &serde_json::Value) -> DelugeSettings {
                 .unwrap_or(true)
         }),
         encryption: {
-            let d = DelugeEncryption::default();
+            let d = ClientEncryption::default();
             let n = |key: &str, or: u8| {
                 core.get(key)
                     .and_then(serde_json::Value::as_u64)
@@ -701,7 +571,7 @@ fn settings_from(core: &serde_json::Value) -> DelugeSettings {
                     .filter(|&n| n <= 2)
                     .unwrap_or(or)
             };
-            DelugeEncryption {
+            ClientEncryption {
                 in_policy: n("enc_in_policy", d.in_policy),
                 out_policy: n("enc_out_policy", d.out_policy),
                 level: n("enc_level", d.level),

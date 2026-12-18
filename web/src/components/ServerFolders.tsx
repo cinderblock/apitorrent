@@ -1,5 +1,5 @@
 // A simple browser for folders on the server, for fields that name one: a space's storage
-// roots and default folder, a Deluge installation. The server lists folder names only (and
+// roots and default folder, another client's installation. The server lists folder names only (and
 // only to server admins), so this works the same in a browser, on a phone and in the
 // desktop app, wherever the server runs.
 

@@ -18,25 +18,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// A Deluge installation found on this machine.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Found {
-    /// The config directory, canonical when it could be resolved.
-    pub config_dir: PathBuf,
-    /// A short name for it: the systemd unit (`deluged`), else the user whose home it is
-    /// in, else the directory's name.
-    pub name: String,
-    /// A `deluged` process is running with this config directory.
-    pub running: bool,
-    /// The systemd units that start it.
-    pub units: Vec<String>,
-    /// The daemon's RPC port, from `core.conf`.
-    pub daemon_port: Option<u16>,
-    /// Its torrents (`state/*.torrent`), when the directory could be read.
-    pub torrents: Option<u32>,
-    /// Why it couldn't be read, if it couldn't.
-    pub problem: Option<String>,
-}
+use apitorrent_import::Found;
+use apitorrent_types::ClientKind;
 
 /// Where to look: the real machine, or a fake one in tests.
 #[derive(Debug, Clone)]
@@ -239,7 +222,7 @@ fn inspect(dir: &Path) -> Option<Found> {
     let mut f = blank(None);
     match crate::read_config(&core) {
         Ok(c) => {
-            f.daemon_port = c
+            f.control_port = c
                 .get("daemon_port")
                 .and_then(serde_json::Value::as_u64)
                 .and_then(|p| u16::try_from(p).ok());
@@ -267,11 +250,12 @@ fn inspect(dir: &Path) -> Option<Found> {
 
 fn blank(dir: &Path, problem: Option<String>) -> Found {
     Found {
+        client: ClientKind::Deluge,
         config_dir: std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()),
         name: String::new(),
         running: false,
         units: Vec::new(),
-        daemon_port: None,
+        control_port: None,
         torrents: None,
         problem,
     }
@@ -588,7 +572,7 @@ mod tests {
         let found = discover(&places(r));
         let summary: Vec<(String, bool, Option<u32>, Option<u16>)> = found
             .iter()
-            .map(|f| (f.name.clone(), f.running, f.torrents, f.daemon_port))
+            .map(|f| (f.name.clone(), f.running, f.torrents, f.control_port))
             .collect();
         assert_eq!(
             summary,

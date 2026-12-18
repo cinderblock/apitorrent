@@ -26,6 +26,7 @@ apitorrent-types = { path = "crates/apitorrent-types" }
 apitorrent-core = { path = "crates/apitorrent-core" }
 apitorrent-server = { path = "crates/apitorrent-server" }
 apitorrent-deluge = { path = "crates/apitorrent-deluge" }
+apitorrent-import = { path = "crates/apitorrent-import" }
 apitorrent-mse = { path = "crates/apitorrent-mse" }
 apitorrent-utp = { path = "crates/apitorrent-utp" }
 apitorrent-auth = { path = "crates/apitorrent-auth" }

@@ -976,9 +976,10 @@ async fn deluge_import() {
 
     let core = Core::start(cfg.clone()).await.unwrap();
     let preview = core
-        .preview_deluge(
+        .preview_import(
             DEFAULT_SPACE,
-            apitorrent_types::DelugePreviewRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportPreviewRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: vec![apitorrent_types::PathMapping {
                     from: deluge_save.into(),
@@ -997,14 +998,15 @@ async fn deluge_import() {
     assert_eq!(preview.labels, ["music"]);
     // A filter that leaves it out imports nothing.
     let none = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: Vec::new(),
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: false,
-                filter: apitorrent_types::DelugeImportFilter {
+                filter: apitorrent_types::ImportFilter {
                     exclude_labels: vec!["Music".into()],
                     ..Default::default()
                 },
@@ -1015,17 +1017,18 @@ async fn deluge_import() {
     assert!(none.imported.is_empty(), "{none:?}");
     assert_eq!(none.not_selected, 1);
     let report = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: vec![apitorrent_types::PathMapping {
                     from: deluge_save.into(),
                     to: real_save.to_string_lossy().into_owned(),
                 }],
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: false,
-                filter: apitorrent_types::DelugeImportFilter::default(),
+                filter: apitorrent_types::ImportFilter::default(),
             },
         )
         .await
@@ -1046,14 +1049,15 @@ async fn deluge_import() {
 
     // Importing again skips it.
     let again = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: Vec::new(),
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: false,
-                filter: apitorrent_types::DelugeImportFilter::default(),
+                filter: apitorrent_types::ImportFilter::default(),
             },
         )
         .await
@@ -1137,14 +1141,15 @@ async fn deluge_take_over() {
 
     let core = Core::start(cfg).await.unwrap();
     let report = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: Vec::new(),
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: false,
-                filter: apitorrent_types::DelugeImportFilter::default(),
+                filter: apitorrent_types::ImportFilter::default(),
             },
         )
         .await
@@ -1169,7 +1174,7 @@ async fn deluge_take_over() {
     );
     let summary = core.store().get(&k(&id)).unwrap();
     assert_eq!(summary.state, TorrentState::Paused);
-    assert!(summary.in_deluge.is_some(), "shown as still Deluge's");
+    assert!(summary.waiting_in.is_some(), "shown as still Deluge's");
 
     // Deluge stops; now it's ours.
     daemon.abort();
@@ -1177,7 +1182,7 @@ async fn deluge_take_over() {
     let r = core.take_over(DEFAULT_SPACE, &[]).await.unwrap();
     assert_eq!(r.taken_over, 1, "{r:?}");
     wait_for(&core, &id, TorrentState::Seeding).await;
-    assert_eq!(core.store().get(&k(&id)).unwrap().in_deluge, None);
+    assert_eq!(core.store().get(&k(&id)).unwrap().waiting_in, None);
     assert!(
         core.imports_not_taken_over(DEFAULT_SPACE)
             .await
@@ -1249,9 +1254,10 @@ async fn deluge_leftover_import() {
 
     let core = Core::start(cfg.clone()).await.unwrap();
     let preview = core
-        .preview_deluge(
+        .preview_import(
             DEFAULT_SPACE,
-            apitorrent_types::DelugePreviewRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportPreviewRequest {
                 config_dir: dir.clone(),
                 path_map: Vec::new(),
                 new_space: false,
@@ -1262,14 +1268,15 @@ async fn deluge_leftover_import() {
     assert!(preview.torrents[0].leftover, "{preview:?}");
     assert_eq!(preview.torrents[0].added_at, Some(1_778_744_594_000));
     let report = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: dir.clone(),
                 path_map: Vec::new(),
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: false,
-                filter: apitorrent_types::DelugeImportFilter::default(),
+                filter: apitorrent_types::ImportFilter::default(),
             },
         )
         .await
@@ -1278,8 +1285,11 @@ async fn deluge_leftover_import() {
     wait_for(&core, &id, TorrentState::Paused).await;
     let check = |s: apitorrent_types::TorrentSummary| {
         assert_eq!(s.added_at, 1_778_744_594_000);
-        assert_eq!(s.leftover_from.as_deref(), Some(dir.as_str()));
-        assert_eq!(s.in_deluge, None, "Deluge never had it");
+        assert_eq!(
+            s.leftover_in.as_ref().map(|o| o.config_dir.as_str()),
+            Some(dir.as_str())
+        );
+        assert_eq!(s.waiting_in, None, "Deluge never had it");
     };
     check(core.store().get(&k(&id)).unwrap());
     assert!(

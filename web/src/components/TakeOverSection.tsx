@@ -1,7 +1,6 @@
-// Settings → Deluge → Still with Deluge: imported torrents the Deluge they came from may still be
-// running. Taking them over pauses them in Deluge (through its daemon, with the config
-// directory's own password and certificate) and then runs them here. Resuming one torrent
-// does the same for it.
+// Settings → Import → Still in another client: imported torrents that the client they came from may
+// still be running. Taking them over pauses them there (through the client's own remote
+// control) and then runs them here. Resuming one torrent does the same for it.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -10,6 +9,7 @@ import type { ImportSource } from "../api/generated/ImportSource";
 import { trackJob, useJob } from "../jobs";
 import { Empty, SettingCard } from "../settings/controls";
 import { useSpaceContext } from "../spaces/context";
+import { clientName } from "./clients";
 import type { JobRef } from "./importDialog";
 import { JobProgress } from "./JobProgress";
 
@@ -18,7 +18,7 @@ function message(e: unknown): string {
 }
 
 /** This space's admins. */
-export function DelugeTakeOverSection() {
+export function TakeOverSection() {
   const [waiting, setWaiting] = useState<ImportSource[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export function DelugeTakeOverSection() {
   const report = outcome?.kind === "takeOver" ? outcome.report : null;
   const running = tracked !== undefined && outcome === null;
   const load = useCallback(() => {
-    request<ImportSource[]>("GET", "/import/deluge/waiting").then(setWaiting, (e: unknown) => setError(message(e)));
+    request<ImportSource[]>("GET", "/import/waiting").then(setWaiting, (e: unknown) => setError(message(e)));
   }, []);
   useEffect(load, [load]);
   // What's still waiting changes once the take-over ends.
@@ -55,15 +55,15 @@ export function DelugeTakeOverSection() {
   const total = waiting?.reduce((n, w) => n + w.torrents, 0) ?? 0;
   return (
     <SettingCard
-      title="Still with Deluge"
-      description="Imported torrents stay paused here until Deluge's copy is stopped, so only one client runs each. Taking them over pauses them in Deluge (if its daemon is running) and starts them here. Resuming a single torrent does the same for it."
+      title="Still in another client"
+      description="Imported torrents stay paused here until the other client's copy is stopped, so only one client runs each. Taking them over pauses them there (if that client is running) and starts them here. Resuming a single torrent does the same for it."
     >
-      {waiting?.length === 0 && !report && <Empty>No imported torrent is waiting on Deluge.</Empty>}
+      {waiting?.length === 0 && !report && <Empty>No imported torrent is waiting on another client.</Empty>}
       {waiting && waiting.length > 0 && (
         <ul className="outcomes">
           {waiting.map((w) => (
-            <li key={w.configDir}>
-              <code>{w.configDir}</code>: {w.torrents} torrent{w.torrents === 1 ? "" : "s"}
+            <li key={`${w.client}:${w.configDir}`}>
+              {clientName(w.client)}, <code>{w.configDir}</code>: {w.torrents} torrent{w.torrents === 1 ? "" : "s"}
             </li>
           ))}
         </ul>

@@ -8,8 +8,8 @@
 use apitorrent_metainfo::Torrent;
 use serde_json::Value;
 
+use crate::client_import::tracker_host;
 use crate::db::{Database, TorrentRow};
-use crate::deluge_import::tracker_host;
 use crate::{Key, SETTINGS_KEY};
 
 /// Which torrents the stored rules covered.

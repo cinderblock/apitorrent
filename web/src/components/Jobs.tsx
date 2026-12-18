@@ -1,27 +1,27 @@
 // Background jobs on screen: a tray in the corner of every page that keeps each running or
-// just-finished job in view (so the work never blocks the UI), and the Deluge import dialog,
+// just-finished job in view (so the work never blocks the UI), and the import dialog,
 // which any page can open.
 
 import { useEffect } from "react";
 
 import { discoverJobs, dismissJob, running, useJobs, type TrackedJob } from "../jobs";
 import { useSpaceContext } from "../spaces/context";
-import { ImportDeluge } from "./ImportDeluge";
-import { closeDelugeImport, showDelugeImport, useDelugeImportDialog } from "./importDialog";
+import { ImportWizard } from "./ImportWizard";
+import { closeImport, showImport, useImportDialog } from "./importDialog";
 import { JobProgress, jobSummary, jobTitle } from "./JobProgress";
 
 /** The tray and the import dialog: rendered once, beside whichever page is showing. */
 export function BackgroundWork() {
-  const dialog = useDelugeImportDialog();
+  const dialog = useImportDialog();
   return (
     <>
       <JobsTray />
       {dialog && (
-        <ImportDeluge
+        <ImportWizard
           key={dialog.job ? `${dialog.job.slug ?? ""}:${dialog.job.id}` : "new"}
           job={dialog.job}
           newSpace={dialog.newSpace}
-          onClose={closeDelugeImport}
+          onClose={closeImport}
         />
       )}
     </>
@@ -62,7 +62,7 @@ function TrayItem({ tracked }: { tracked: TrackedJob }) {
         )}
       </div>
       {running(tracked) ? <JobProgress job={job} /> : <p className={failed ? "error-text" : "ok-text"}>{jobSummary(job)}</p>}
-      <button type="button" className="link" onClick={() => showDelugeImport({ slug, id: job.id })}>
+      <button type="button" className="link" onClick={() => showImport({ slug, id: job.id })}>
         {running(tracked) ? "Show details" : "See what happened"}
       </button>
     </div>

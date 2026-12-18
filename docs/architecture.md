@@ -1281,29 +1281,29 @@ options. Imported torrents get a fast validation (sizes and mtimes) instead of a
 recheck. That is the onboarding path for existing Deluge users.
 
 - **Into a space.** An import goes into one space: the request's for the web UI's
-  "Import from Deluge…" (`POST /s/<slug>/api/v1/import/deluge`, that space's admins; the
+  import wizard (`POST /s/<slug>/api/v1/import/{client}`, that space's admins; the
   wizard creates a new space first through `POST /api/v1/spaces` when asked), or
-  `--space <slug>` for `apitorrentd import deluge --config <dir>`, which creates the
+  `--space <slug>` for `apitorrentd import <client> --config <dir>`, which creates the
   space if it's missing (with Deluge's download folder as its default). Two Deluge
   instances become two spaces. Save paths outside the space's storage roots are skipped
   and listed.
-- **Filters.** `DelugeImportFilter` (labels to take or leave out, tracker hosts with
-  their subdomains, save-path prefixes, complete or not, paused in Deluge or not, name
-  words, info-hashes) chooses the torrents before planning; `deluge_import::select` is
+- **Filters.** `ImportFilter` (labels to take or leave out, tracker hosts with
+  their subdomains, save-path prefixes, complete or not, paused there or not, name
+  words, info-hashes) chooses the torrents before planning; `client_import::select` is
   the one implementation, used by the CLI flags, the API and the wizard (which sends the
-  ticked info-hashes). `POST …/import/deluge/preview` lists the installation's torrents
+  ticked info-hashes). `POST …/import/{client}/preview` lists the installation's torrents
   as the target space would see them (already there, outside its storage roots,
   unreadable), with the labels and tracker hosts to filter by and a slug suggested from
   the config directory's name.
-- **One owner at a time** (`apitorrent_core::takeover`). The `imported` table records each
-  imported torrent's source config directory, Deluge's id for it (`source_id`, when a v2
+- **One owner at a time** (`apitorrent_core::clients`). The `imported` table records each
+  imported torrent's client and its config directory, that client's id for it (`source_id`, when a v2
   or hybrid torrent's id differs), and `taken_over_at`, NULL while Deluge may still run
   it. Nothing with `taken_over_at` NULL runs here: the import pauses in Deluge the
-  torrents it would start (`deluge_import::take_over_running`) or, if Deluge is running
+  torrents it would start (`client_import::take_over_running`) or, if Deluge is running
   but won't stop them, imports everything paused with a warning; `Core::resume` of a
   waiting torrent pauses it in Deluge first and refuses (`other_owner`, 409) if it can't;
-  `POST …/import/deluge/take-over` does a whole space, one daemon call per source
-  (`GET …/import/deluge/waiting` lists them). Pausing goes through
+  `POST …/import/take-over` does a whole space, one call per source
+  (`GET …/import/waiting` lists them). Pausing goes through
   `apitorrent_deluge::rpc` (port, pinned `ssl/daemon.cert`, `localclient` password from
   the config dir, read each time) and waits up to 30 s for Deluge to report the
   torrents stopped (`Paused`, or `Error`). A refused connection, or a config directory
@@ -1313,7 +1313,7 @@ recheck. That is the onboarding path for existing Deluge users.
   daemon's `--port` and `--ui-interface` override `core.conf` when connecting. The
   offline CLI import does the same before writing its rows.
 - **Asked again on every start.** After the take-over, `Core::resume` (and a move's
-  restart) first runs `takeover::recheck_in_deluge`: one status query, and torrents
+  restart) first runs `clients::recheck`: one status query, and torrents
   Deluge runs again are paused there as above; failure refuses the start (`other_owner`).
   `restore` holds such torrents stopped and `recheck_restored` asks each source once,
   retrying every 10 s for 2 minutes (a daemon starting with the machine); one that never
@@ -1321,8 +1321,8 @@ recheck. That is the onboarding path for existing Deluge users.
   `imported.released_at` ends the asking: set when Deluge answers without the torrent,
   its config directory is gone, or the import was a leftover.
 - **In the background.** An import of thousands of torrents takes seconds, so the web UI
-  never waits on a request for it: `POST …/import/deluge/jobs` and
-  `POST …/import/deluge/take-over/jobs` start a job (`apitorrent_core::jobs`) and answer
+  never waits on a request for it: `POST …/import/{client}/jobs` and
+  `POST …/import/take-over/jobs` start a job (`apitorrent_core::jobs`) and answer
   `202` with it at once; `GET …/jobs/{id}` (and `GET …/jobs`, the space's) report its
   phase, steps done of the total and the torrent it's on, then its outcome (the same
   report the waiting endpoints return, or a failure). One import and one take-over per
@@ -1336,7 +1336,7 @@ recheck. That is the onboarding path for existing Deluge users.
   "What comes over" and the CLI report's "Private" line list the private torrents'
   tracker hosts, to check that each lists apitorrent before starting them here.
 - **With the daemon stopped.** The command writes the rows into `apitorrent.db`; they
-  start on the daemon's next start. One planner (`apitorrent_core::deluge_import`) serves
+  start on the daemon's next start. One planner (`apitorrent_core::client_import`) serves
   both ways in.
 - **`--dry-run`** opens the database read-only (or not at all) and prints a plain-text
   report made to be pasted into a chat: counts, every save path and the storage root it
@@ -1345,8 +1345,8 @@ recheck. That is the onboarding path for existing Deluge users.
   equivalent here: move-completed, upload slots, sequential download, super-seeding,
   first/last piece priority, per-label limits). Logs go to stderr, so the report copies
   cleanly.
-- **Options** (`DelugeImportOptions` on the request; the CLI's `--no-…` flags). Each
-  per-torrent option is on by default and can be left out in `deluge_import::plan`:
+- **Options** (`ImportOptions` on the request; the CLI's `--no-…` flags). Each
+  per-torrent option is on by default and can be left out in `client_import::plan`:
   labels (with `labelRenames`, rename or drop one), queue order (else by date added),
   added dates, totals and seeding time, skipped files (else downloaded), Deluge's tracker
   lists (else the `.torrent`'s), per-torrent limits (with upload slots) and stop-at-ratio,

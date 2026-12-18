@@ -72,8 +72,8 @@ function app() {
         queuePosition: 0,
         group: null,
         supersededBy: null,
-        inDeluge: null,
-        leftoverFrom: null,
+        waitingIn: null,
+        leftoverIn: null,
       };
       host.torrents.push(summary);
       details[a.id] = {

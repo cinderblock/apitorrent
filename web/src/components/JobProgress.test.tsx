@@ -7,7 +7,8 @@ import { JobProgress, jobSummary } from "./JobProgress";
 function job(progress: Partial<Job["progress"]>, outcome: Job["outcome"] = null): Job {
   return {
     id: 1,
-    kind: "delugeImport",
+    kind: "import",
+    client: "deluge",
     space: 1,
     startedAt: 0,
     finishedAt: null,
@@ -40,7 +41,7 @@ describe("a job's progress", () => {
 describe("how a job ended", () => {
   test("an import", () => {
     const report = { imported: ["a", "b"], notSelected: 0, skipped: [{ name: "c", reason: "r" }], warnings: [] };
-    expect(jobSummary(job({}, { kind: "delugeImport", report }))).toBe("Imported 2 torrents, skipped 1.");
+    expect(jobSummary(job({}, { kind: "import", report }))).toBe("Imported 2 torrents, skipped 1.");
   });
 
   test("a failure says why", () => {

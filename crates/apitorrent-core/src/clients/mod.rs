@@ -1,0 +1,123 @@
+//! The clients torrents can be imported from, behind one interface: read what a client has
+//! ([`load`]), find its installations ([`discover`]), and take its torrents over
+//! ([`pause`], [`recheck`]). Everything else in the core works on an [`ImportOrigin`] and
+//! the neutral types of `apitorrent-import`, whichever client they came from.
+//!
+//! # One owner at a time
+//!
+//! An imported torrent's files are the other client's files. While that client is running
+//! and has the torrent active, apitorrent leaves its copy stopped; it runs it only after
+//! [`pause`] has paused the other copy and seen it stop, or found that the client isn't
+//! running. The rule is kept in three places: the import (a torrent it would start is taken
+//! over first, or imported paused), resuming an imported torrent here, and the bulk "take
+//! over" action.
+//!
+//! After the take-over, every start here asks again ([`recheck`]): someone may have resumed
+//! the torrent there since. One the client still runs is paused there first, the same way.
+//! The asking stops for good once the client no longer has the torrent, or its config
+//! directory is gone.
+//!
+//! "Stopped" is the client's own answer, polled after the pause: asking is not enough. Then
+//! its trackers get [`ANNOUNCE_WAIT`] to hear its `stopped`, so a tracker sees one client
+//! quit before another starts. The other client's totals stay out of announces: the engine
+//! reports only bytes moved since its own `started`.
+//!
+//! "Not running" needs two things: nothing answers, *and* no process of that client uses
+//! that config directory. A client that runs but can't be reached is an error, never a
+//! take-over.
+
+use std::path::Path;
+use std::time::Duration;
+
+use apitorrent_import::{ClientSettings, ClientState, Found};
+use apitorrent_types::{ClientKind, ImportOrigin};
+
+mod deluge;
+
+/// How long a client gets to stop the torrents it was asked to pause.
+const STOP_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long the client's trackers get to answer its `stopped` before apitorrent starts
+/// anyway: the engine's own wait between a `stopped` and the next `started`
+/// (`announce::STOP_WAIT`).
+const ANNOUNCE_WAIT: Duration = Duration::from_secs(20);
+
+/// How taking over went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TakeOver {
+    /// The client paused them (or no longer had them) and they have stopped.
+    Paused,
+    /// The client isn't running with that config directory (or the directory is gone):
+    /// nothing else runs them.
+    NotRunning,
+}
+
+/// Read everything the client has. Writes nothing.
+///
+/// # Errors
+///
+/// A message for the user: the directory isn't that client's, or can't be read.
+pub fn load(origin: &ImportOrigin) -> Result<ClientState, String> {
+    let dir = Path::new(&origin.config_dir);
+    match origin.client {
+        ClientKind::Deluge => apitorrent_deluge::load(dir).map_err(|e| e.to_string()),
+    }
+}
+
+/// The client's settings as a new installation has them, for telling which were changed.
+#[must_use]
+pub fn default_settings(client: ClientKind) -> ClientSettings {
+    match client {
+        ClientKind::Deluge => apitorrent_deluge::default_settings(),
+    }
+}
+
+/// Every client's installations on this machine, running ones first.
+#[must_use]
+pub fn discover() -> Vec<Found> {
+    let mut found: Vec<Found> =
+        ClientKind::ALL
+            .iter()
+            .flat_map(|client| match client {
+                ClientKind::Deluge => apitorrent_deluge::discover::discover(
+                    &apitorrent_deluge::discover::Places::system(),
+                ),
+            })
+            .collect();
+    // Stable: each client's own order stands, in `ClientKind::ALL`'s order.
+    found.sort_by_key(|f| !f.running);
+    found
+}
+
+/// Pause `ids` (the client's own ids) in the client that owns `origin`, and wait until they
+/// have stopped.
+///
+/// # Errors
+///
+/// A message for the user: the client is running but couldn't be reached properly (wrong
+/// certificate, login refused, a timeout) or didn't stop them in time. The caller must then
+/// leave its copies stopped.
+pub async fn pause(origin: &ImportOrigin, ids: &[String]) -> Result<TakeOver, String> {
+    let dir = Path::new(&origin.config_dir);
+    match origin.client {
+        ClientKind::Deluge => deluge::pause(dir, ids).await,
+    }
+}
+
+/// Before a torrent taken over earlier starts here again: make sure the client that owns
+/// `origin` isn't running any of `ids` (its own ids), pausing those it is, as [`pause`]
+/// does. Torrents it already has stopped cost one question.
+///
+/// Returns the ids the client has let go of for good: those it no longer has, or all of
+/// them when its config directory is gone. A client that isn't running releases nothing: it
+/// may start again.
+///
+/// # Errors
+///
+/// As [`pause`]: the caller must then leave its copies stopped.
+pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Vec<String>, String> {
+    let dir = Path::new(&origin.config_dir);
+    match origin.client {
+        ClientKind::Deluge => deluge::recheck(dir, ids).await,
+    }
+}

@@ -1,4 +1,4 @@
-//! The Deluge import routes' access rules. What they do is tested in
+//! The import routes' access rules. What they do is tested in
 //! `apitorrent-core/tests/lifecycle.rs` and the `apitorrent-deluge` crate.
 
 mod common;
@@ -12,9 +12,9 @@ use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId, SpaceRole};
 
 use common::{AuthFixture, PASSWORD, Req, app, core, send};
 
-/// The Deluge installations on the server: a space's admins see them, its users don't.
+/// The other clients' installations on the server: a space's admins see them, its users don't.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn only_a_spaces_admins_find_deluge() {
+async fn only_a_spaces_admins_find_clients() {
     let root = tempfile::tempdir().unwrap();
     let core = core(root.path()).await;
     let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
@@ -56,7 +56,7 @@ async fn only_a_spaces_admins_find_deluge() {
 
     let r = send(
         &app,
-        Req::get("/api/v1/import/deluge/found").bearer(&admin_default),
+        Req::get("/api/v1/import/found").bearer(&admin_default),
     )
     .await;
     assert_eq!(r.status, StatusCode::OK);
@@ -80,7 +80,7 @@ async fn only_a_spaces_admins_find_deluge() {
     let bob = f.auth.authenticate_session(&s.secret).unwrap().unwrap();
     let r = send(
         &app,
-        Req::get("/s/tv/api/v1/import/deluge/found").bearer(&token(&bob, tv)),
+        Req::get("/s/tv/api/v1/import/found").bearer(&token(&bob, tv)),
     )
     .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
@@ -139,7 +139,8 @@ async fn imports_run_as_jobs_a_spaces_admins_follow() {
     )
     .await;
     assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.json());
-    assert_eq!(r.json()["kind"], "delugeImport");
+    assert_eq!(r.json()["kind"], "import");
+    assert_eq!(r.json()["client"], "deluge");
     let id = r.json()["id"].as_u64().unwrap();
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
     let job = loop {
@@ -169,13 +170,23 @@ async fn imports_run_as_jobs_a_spaces_admins_follow() {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     let r = send(
         &app,
-        Req::post("/s/tv/api/v1/import/deluge/take-over/jobs")
+        Req::post("/s/tv/api/v1/import/take-over/jobs")
             .bearer(&admin_tv)
             .json(&json!({})),
     )
     .await;
     assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.json());
     assert_eq!(r.json()["kind"], "takeOver");
+
+    // A client it doesn't know.
+    let r = send(
+        &app,
+        Req::post("/api/v1/import/napster/jobs")
+            .bearer(&admin_default)
+            .json(&json!({ "configDir": "x" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
 
     // A user of the space can't start or follow one.
     let link = f
@@ -201,7 +212,7 @@ async fn imports_run_as_jobs_a_spaces_admins_follow() {
         Req::post("/s/tv/api/v1/import/deluge/jobs")
             .bearer(&bob_tv)
             .json(&json!({ "configDir": "x" })),
-        Req::post("/s/tv/api/v1/import/deluge/take-over/jobs")
+        Req::post("/s/tv/api/v1/import/take-over/jobs")
             .bearer(&bob_tv)
             .json(&json!({})),
     ] {

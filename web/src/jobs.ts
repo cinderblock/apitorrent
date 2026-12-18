@@ -1,4 +1,4 @@
-// Background jobs the server runs for this browser tab (a Deluge import, a take-over): the
+// Background jobs the server runs for this browser tab (an import, a take-over): the
 // tab follows each one it started, or found running, until it ends and is dismissed. Any
 // page shows them (see JobsTray), so starting one never ties up the UI.
 

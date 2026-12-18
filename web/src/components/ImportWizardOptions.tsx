@@ -1,8 +1,8 @@
-import type { DelugeImportOptions } from "../api/generated/DelugeImportOptions";
-import type { DelugePreview } from "../api/generated/DelugePreview";
-import type { DelugePreviewTorrent } from "../api/generated/DelugePreviewTorrent";
+import type { ImportOptions } from "../api/generated/ImportOptions";
+import type { ImportPreview } from "../api/generated/ImportPreview";
+import type { ImportPreviewTorrent } from "../api/generated/ImportPreviewTorrent";
 import { formatBytes } from "../format";
-import { carried, labelAfter, renameLabel, settingRows } from "./delugeImport";
+import { carried, labelAfter, renameLabel, settingRows } from "./clientImport";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** The verb for `n` things: `one` for a single one. */
@@ -43,11 +43,12 @@ function Row({
 }
 
 /**
- * Everything an import brings over from Deluge, for the ticked torrents: each option with
+ * Everything an import brings over from another client, for the ticked torrents: each option with
  * what it amounts to, a box to leave it out, and, for labels, a way to rename them on the
  * way in.
  */
-export function ImportDelugeOptions({
+export function ImportWizardOptions({
+  client,
   preview,
   ticked,
   options: o,
@@ -56,17 +57,19 @@ export function ImportDelugeOptions({
   paused,
   setPaused,
 }: {
-  preview: DelugePreview;
-  ticked: DelugePreviewTorrent[];
-  options: DelugeImportOptions;
-  setOptions: (o: DelugeImportOptions) => void;
+  /** The client's name. */
+  client: string;
+  preview: ImportPreview;
+  ticked: ImportPreviewTorrent[];
+  options: ImportOptions;
+  setOptions: (o: ImportOptions) => void;
   /** Into the default space, whose settings are the instance's. */
   defaultSpace: boolean;
   paused: boolean;
   setPaused: (on: boolean) => void;
 }) {
-  const c = carried(ticked, preview.settings.stopAtRatio);
-  const set = <K extends keyof DelugeImportOptions>(k: K) => (v: DelugeImportOptions[K]) => setOptions({ ...o, [k]: v });
+  const c = carried(ticked, preview.settings.seedLimits);
+  const set = <K extends keyof ImportOptions>(k: K) => (v: ImportOptions[K]) => setOptions({ ...o, [k]: v });
   const none = "None of the ticked torrents have any.";
   const settings = settingRows(preview.settings, defaultSpace);
   const anySetting = Object.values(o.settings).some(Boolean);
@@ -80,8 +83,8 @@ export function ImportDelugeOptions({
         fixed
         detail={
           <>
-            {formatBytes(c.size)} stay where Deluge left them, with what Deluge had of them: nothing is downloaded again.
-            {c.withRenamedFiles > 0 && ` ${plural(c.renamedFiles, "file")} renamed in Deluge (in ${plural(c.withRenamedFiles, "torrent")}) ${verb(c.renamedFiles, "keeps its name", "keep their names")}.`}
+            {formatBytes(c.size)} stay where {client} left them, with what it had of them: nothing is downloaded again.
+            {c.withRenamedFiles > 0 && ` ${plural(c.renamedFiles, "file")} renamed in ${client} (in ${plural(c.withRenamedFiles, "torrent")}) ${verb(c.renamedFiles, "keeps its name", "keep their names")}.`}
           </>
         }
       />
@@ -102,7 +105,7 @@ export function ImportDelugeOptions({
           <table className="carry-labels">
             <thead>
               <tr>
-                <th>In Deluge</th>
+                <th>In {client}</th>
                 <th>Here</th>
               </tr>
             </thead>
@@ -118,7 +121,7 @@ export function ImportDelugeOptions({
                       </td>
                       <td>
                         <input
-                          aria-label={`Label for Deluge's ${label}`}
+                          aria-label={`Label for ${client}'s ${label}`}
                           value={after ?? ""}
                           placeholder="no label"
                           onChange={(e) => setOptions(renameLabel(o, label, e.target.value))}
@@ -136,7 +139,7 @@ export function ImportDelugeOptions({
         title="Queue order"
         on={o.queueOrder}
         set={set("queueOrder")}
-        detail={o.queueOrder ? "Queued in Deluge's order, after what the space already has." : "Queued in the order they were added to Deluge."}
+        detail={o.queueOrder ? `Queued in ${client}'s order, after what the space already has.` : `Queued in the order they were added to ${client}.`}
       />
 
       <Row
@@ -144,9 +147,9 @@ export function ImportDelugeOptions({
         on={o.addedDates}
         set={set("addedDates")}
         detail={
-          (o.addedDates ? "Each keeps the date it was added to Deluge." : "Each is dated now.") +
+          (o.addedDates ? `Each keeps the date it was added to ${client}.` : "Each is dated now.") +
           (c.leftovers > 0
-            ? ` ${plural(c.leftovers, "leftover .torrent file")} Deluge doesn't list ${verb(c.leftovers, "comes", "come")} over paused${o.addedDates ? ", dated when the file was written" : ""}.`
+            ? ` ${plural(c.leftovers, "leftover .torrent file")} ${client} doesn't list ${verb(c.leftovers, "comes", "come")} over paused${o.addedDates ? ", dated when the file was written" : ""}.`
             : "")
         }
       />
@@ -172,21 +175,21 @@ export function ImportDelugeOptions({
           c.withSkippedFiles === 0
             ? none
             : o.skippedFiles
-              ? `${plural(c.skippedFiles, "file")} Deluge doesn't download (in ${plural(c.withSkippedFiles, "torrent")}) ${verb(c.skippedFiles, "stays", "stay")} skipped.`
-              : `${plural(c.skippedFiles, "file")} Deluge skips ${verb(c.skippedFiles, "is", "are")} downloaded here.`
+              ? `${plural(c.skippedFiles, "file")} ${client} doesn't download (in ${plural(c.withSkippedFiles, "torrent")}) ${verb(c.skippedFiles, "stays", "stay")} skipped.`
+              : `${plural(c.skippedFiles, "file")} ${client} skips ${verb(c.skippedFiles, "is", "are")} downloaded here.`
         }
       />
 
       <Row
-        title="Deluge's tracker lists"
+        title={`${client}'s tracker lists`}
         on={o.trackers}
         set={set("trackers")}
         detail={
           c.editedTrackers === 0
-            ? "None of the ticked torrents' trackers were changed in Deluge."
+            ? `None of the ticked torrents' trackers were changed in ${client}.`
             : o.trackers
-              ? `${plural(c.editedTrackers, "torrent")} ${verb(c.editedTrackers, "announces", "announce")} to the trackers as edited in Deluge (a new passkey, say).`
-              : `${plural(c.editedTrackers, "torrent")} ${verb(c.editedTrackers, "goes", "go")} back to the trackers in the .torrent file, undoing what was edited in Deluge.`
+              ? `${plural(c.editedTrackers, "torrent")} ${verb(c.editedTrackers, "announces", "announce")} to the trackers as edited in ${client} (a new passkey, say).`
+              : `${plural(c.editedTrackers, "torrent")} ${verb(c.editedTrackers, "goes", "go")} back to the trackers in the .torrent file, undoing what was edited in ${client}.`
         }
       />
 
@@ -204,15 +207,15 @@ export function ImportDelugeOptions({
       />
 
       <Row
-        title="Stop seeding at a ratio"
+        title="Seed limits"
         on={o.seedLimits}
         set={set("seedLimits")}
         detail={
-          c.ownRatio === 0
-            ? "None of the ticked torrents have a ratio of their own (Deluge's global one is below)."
+          c.ownSeedLimits === 0
+            ? `None of the ticked torrents have seed limits of their own (${client}'s global ones are below).`
             : o.seedLimits
-              ? `${plural(c.ownRatio, "torrent")} ${verb(c.ownRatio, "keeps a stop-at-ratio of its", "keep a stop-at-ratio of their")} own.`
-              : `${plural(c.ownRatio, "torrent")} ${verb(c.ownRatio, "loses its", "lose their")} own stop-at-ratio.`
+              ? `${plural(c.ownSeedLimits, "torrent")} ${verb(c.ownSeedLimits, "keeps its", "keep their")} own.`
+              : `${plural(c.ownSeedLimits, "torrent")} ${verb(c.ownSeedLimits, "loses its", "lose their")} own.`
         }
       />
 
@@ -224,7 +227,7 @@ export function ImportDelugeOptions({
           c.moveCompleted === 0
             ? none
             : o.moveCompleted
-              ? `${plural(c.moveCompleted, "torrent")} ${verb(c.moveCompleted, "moves its", "move their")} files where Deluge would once complete, and ${verb(c.moveCompleted, "seeds", "seed")} from there.`
+              ? `${plural(c.moveCompleted, "torrent")} ${verb(c.moveCompleted, "moves its", "move their")} files where ${client} would once complete, and ${verb(c.moveCompleted, "seeds", "seed")} from there.`
               : `${plural(c.moveCompleted, "torrent")} ${verb(c.moveCompleted, "keeps its", "keep their")} files where they download.`
         }
       />
@@ -273,7 +276,7 @@ export function ImportDelugeOptions({
         detail={
           c.privateHosts.length === 0
             ? "None of the ticked torrents are private. Public trackers see apitorrent."
-            : "apitorrent. These trackers saw Deluge before, and many allow only approved clients: check that yours allow apitorrent before starting the torrents here."
+            : `apitorrent. These trackers saw ${client} before, and many allow only approved clients: check that yours allow apitorrent before starting the torrents here.`
         }
       >
         {c.privateHosts.length > 0 && (
@@ -293,22 +296,22 @@ export function ImportDelugeOptions({
         set={(on) => setPaused(!on)}
         detail={
           paused
-            ? `All come over paused and keep running in Deluge. Resuming one here pauses it in Deluge first.`
+            ? `All come over paused and keep running in ${client}. Resuming one here pauses it there first.`
             : c.running === 0
-              ? "None of the ticked torrents run in Deluge: they come over paused."
-              : `${plural(c.running, "torrent")} running in Deluge ${verb(c.running, "is", "are")} paused there, then started here. The rest come over paused.`
+              ? `None of the ticked torrents run in ${client}: they come over paused.`
+              : `${plural(c.running, "torrent")} running in ${client} ${verb(c.running, "is", "are")} paused there, then started here. The rest come over paused.`
         }
       />
 
       <div className="carry-row">
         <div className="carry-head">
-          <strong>Deluge&apos;s own settings</strong>
+          <strong>{client}&apos;s own settings</strong>
         </div>
         <div className="carry-detail muted">
           {anySetting
             ? defaultSpace
               ? "The ticked ones replace this instance's settings."
-              : `The ticked ones replace the space's settings${o.settings.stopAtRatio ? "; the ratio goes on each imported torrent, since spaces have no ratio setting" : ""}.`
+              : `The ticked ones replace the space's settings${o.settings.seedLimits ? "; the seed limits go on each imported torrent, since spaces have none of their own" : ""}.`
             : "None taken: the space keeps its own."}
         </div>
         <ul className="carry-settings">
@@ -317,7 +320,7 @@ export function ImportDelugeOptions({
               <label className="check">
                 <input type="checkbox" checked={o.settings[r.key]} onChange={(e) => setOptions({ ...o, settings: { ...o.settings, [r.key]: e.target.checked } })} />
                 {r.label}: <span className="muted">{r.value}</span>
-                {r.changed && <span className="carry-changed">changed in Deluge</span>}
+                {r.changed && <span className="carry-changed">changed in {client}</span>}
               </label>
               {r.note && <div className="carry-detail muted">{r.note}</div>}
             </li>

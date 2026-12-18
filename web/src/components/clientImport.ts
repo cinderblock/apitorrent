@@ -1,12 +1,12 @@
 // The import wizard's filters and choices, apart from the dialog so they can be tested.
-// The matching follows the server's `deluge_import::matches`: a filter field that is set
+// The matching follows the server's `client_import::matches`: a filter field that is set
 // must match, and a list matches when any entry does.
 
-import type { DelugeImportOptions } from "../api/generated/DelugeImportOptions";
-import type { DelugePreviewTorrent } from "../api/generated/DelugePreviewTorrent";
-import type { DelugeSettingsView } from "../api/generated/DelugeSettingsView";
+import type { ImportOptions } from "../api/generated/ImportOptions";
+import type { ImportPreviewTorrent } from "../api/generated/ImportPreviewTorrent";
+import type { ImportSettingsView } from "../api/generated/ImportSettingsView";
 import type { ProxySettings } from "../api/generated/ProxySettings";
-import type { StopAtRatio } from "../api/generated/StopAtRatio";
+import type { SeedLimits } from "../api/generated/SeedLimits";
 import { formatRate } from "../format";
 
 export interface WizardFilter {
@@ -15,12 +15,13 @@ export interface WizardFilter {
   /** One tracker host, or "" for any. `example.org` also matches its subdomains. */
   tracker: string;
   state: "any" | "complete" | "incomplete";
-  deluge: "any" | "paused" | "running";
+  /** Whether it runs in the client it comes from. */
+  there: "any" | "paused" | "running";
   /** Words that must all appear in the name, ignoring case. */
   name: string;
 }
 
-export const NO_FILTER: WizardFilter = { labels: [], tracker: "", state: "any", deluge: "any", name: "" };
+export const NO_FILTER: WizardFilter = { labels: [], tracker: "", state: "any", there: "any", name: "" };
 
 /** `host` is `wanted` or one of its subdomains. */
 export function hostMatches(host: string, wanted: string): boolean {
@@ -29,18 +30,18 @@ export function hostMatches(host: string, wanted: string): boolean {
   return h === w || h.endsWith(`.${w}`);
 }
 
-export function complete(t: DelugePreviewTorrent): boolean {
+export function complete(t: ImportPreviewTorrent): boolean {
   return t.progress !== null && t.progress >= 1;
 }
 
-export function matches(t: DelugePreviewTorrent, f: WizardFilter): boolean {
+export function matches(t: ImportPreviewTorrent, f: WizardFilter): boolean {
   if (f.labels.length > 0) {
     const label = (t.label ?? "").toLowerCase();
     if (!f.labels.some((l) => l.toLowerCase() === label)) return false;
   }
   if (f.tracker && !t.trackers.some((h) => hostMatches(h, f.tracker))) return false;
   if (f.state !== "any" && complete(t) !== (f.state === "complete")) return false;
-  if (f.deluge !== "any" && t.paused !== (f.deluge === "paused")) return false;
+  if (f.there !== "any" && t.paused !== (f.there === "paused")) return false;
   const words = f.name.toLowerCase().split(/\s+/).filter((w) => w !== "");
   if (words.length > 0) {
     const name = t.name.toLowerCase();
@@ -50,7 +51,7 @@ export function matches(t: DelugePreviewTorrent, f: WizardFilter): boolean {
 }
 
 /** Whether the torrent can be ticked: not already in the space, and no problem. */
-export function importable(t: DelugePreviewTorrent): boolean {
+export function importable(t: ImportPreviewTorrent): boolean {
   return !t.present && t.problem === null;
 }
 
@@ -79,9 +80,8 @@ export function validSlug(slug: string): boolean {
 
 // What comes over: the import's options, and what the ticked torrents have of each.
 
-
-/** The server's default: everything per torrent, none of Deluge's own settings. */
-export const DEFAULT_OPTIONS: DelugeImportOptions = {
+/** The server's default: everything per torrent, none of the client's own settings. */
+export const DEFAULT_OPTIONS: ImportOptions = {
   labels: true,
   labelRenames: [],
   queueOrder: true,
@@ -95,16 +95,17 @@ export const DEFAULT_OPTIONS: DelugeImportOptions = {
   sequential: true,
   firstLast: true,
   superSeed: true,
-  settings: { downloadRate: false, uploadRate: false, maxConnections: false, queueSlots: false, ignoreSlow: false, stopAtRatio: false, encryption: false, discovery: false, proxy: false },
+  settings: { downloadRate: false, uploadRate: false, maxConnections: false, queueSlots: false, ignoreSlow: false, seedLimits: false, encryption: false, discovery: false, proxy: false },
 };
 
-const sameRatio = (a: StopAtRatio | null, b: StopAtRatio | null) => (a === null || b === null ? a === b : a.ratio === b.ratio && a.remove === b.remove);
+const sameLimits = (a: SeedLimits | null, b: SeedLimits | null) =>
+  a === null || b === null ? a === b : a.ratio === b.ratio && a.seedMinutes === b.seedMinutes && a.action === b.action;
 
 /** What the ticked torrents carry, option by option. */
 export interface Carried {
   torrents: number;
   size: number;
-  /** Deluge label (`""`: none) → how many. Sorted by label. */
+  /** Label there (`""`: none) → how many. Sorted by label. */
   labels: [string, number][];
   downloaded: number;
   uploaded: number;
@@ -116,27 +117,27 @@ export interface Carried {
   withRenamedFiles: number;
   editedTrackers: number;
   withLimits: number;
-  /** Their own stop-at-ratio, different from Deluge's global one. */
-  ownRatio: number;
-  /** Moved somewhere by Deluge when they complete. */
+  /** Seed limits of their own, different from the client's global ones. */
+  ownSeedLimits: number;
+  /** Moved somewhere when they complete. */
   moveCompleted: number;
-  /** Downloaded in order in Deluge. */
+  /** Downloaded in order there. */
   sequential: number;
-  /** First and last pieces first in Deluge. */
+  /** First and last pieces first there. */
   firstLast: number;
-  /** Super-seeding in Deluge. */
+  /** Super-seeding there. */
   superSeed: number;
   /** Private trackers' hosts → how many torrents. */
   privateHosts: [string, number][];
-  /** A Deluge option that doesn't carry over → how many torrents have it. */
+  /** An option that doesn't carry over → how many torrents have it. */
   notCarried: [string, number][];
-  /** Torrents running in Deluge. */
+  /** Torrents running there. */
   running: number;
-  /** `.torrent` files Deluge left but doesn't list. */
+  /** `.torrent` files the client left but doesn't list. */
   leftovers: number;
 }
 
-export function carried(torrents: DelugePreviewTorrent[], global: StopAtRatio | null): Carried {
+export function carried(torrents: ImportPreviewTorrent[], global: SeedLimits | null): Carried {
   const count = <K>(m: Map<K, number>, k: K) => m.set(k, (m.get(k) ?? 0) + 1);
   const labels = new Map<string, number>();
   const hosts = new Map<string, number>();
@@ -154,7 +155,7 @@ export function carried(torrents: DelugePreviewTorrent[], global: StopAtRatio | 
     withRenamedFiles: 0,
     editedTrackers: 0,
     withLimits: 0,
-    ownRatio: 0,
+    ownSeedLimits: 0,
     moveCompleted: 0,
     sequential: 0,
     firstLast: 0,
@@ -176,7 +177,7 @@ export function carried(torrents: DelugePreviewTorrent[], global: StopAtRatio | 
     c.renamedFiles += t.renamedFiles;
     if (t.editedTrackers) c.editedTrackers++;
     if (t.limits.downloadRate > 0 || t.limits.uploadRate > 0 || t.limits.maxConnections !== null || t.limits.uploadSlots !== null) c.withLimits++;
-    if (!sameRatio(t.stopAtRatio, global)) c.ownRatio++;
+    if (!sameLimits(t.seedLimits, global)) c.ownSeedLimits++;
     if (t.moveCompleted) c.moveCompleted++;
     if (t.sequential) c.sequential++;
     if (t.firstLast) c.firstLast++;
@@ -193,8 +194,8 @@ export function carried(torrents: DelugePreviewTorrent[], global: StopAtRatio | 
   return c;
 }
 
-/** What a Deluge label becomes here: itself, a new name, or none (null). */
-export function labelAfter(o: DelugeImportOptions, label: string): string | null {
+/** What a label becomes here: itself, a new name, or none (null). */
+export function labelAfter(o: ImportOptions, label: string): string | null {
   if (label === "" || !o.labels) return null;
   const r = o.labelRenames.find((x) => x.from.toLowerCase() === label.toLowerCase());
   if (!r) return label;
@@ -203,16 +204,16 @@ export function labelAfter(o: DelugeImportOptions, label: string): string | null
 }
 
 /** Options with `label` renamed to `to` (null or empty: dropped; `label` itself: unchanged). */
-export function renameLabel(o: DelugeImportOptions, label: string, to: string | null): DelugeImportOptions {
+export function renameLabel(o: ImportOptions, label: string, to: string | null): ImportOptions {
   const rest = o.labelRenames.filter((x) => x.from.toLowerCase() !== label.toLowerCase());
   return { ...o, labelRenames: to === label ? rest : [...rest, { from: label, to }] };
 }
 
-/** One of Deluge's settings, as the options name it. */
-export type SettingKey = keyof DelugeImportOptions["settings"];
+/** One of the client's settings, as the options name it. */
+export type SettingKey = keyof ImportOptions["settings"];
 
-/** Each of Deluge's settings in words, for the tick boxes. */
-const ENCRYPTION: Record<DelugeSettingsView["encryption"], string> = {
+/** Encryption in words, for the tick boxes. */
+const ENCRYPTION: Record<ImportSettingsView["encryption"], string> = {
   disabled: "off",
   enabled: "on when the peer can",
   preferPlaintext: "the handshake only, when the peer allows",
@@ -223,16 +224,16 @@ export type SettingRow = {
   key: SettingKey;
   label: string;
   value: string;
-  /** Changed in Deluge from Deluge's default. */
+  /** Changed there from the client's default. */
   changed: boolean;
   note?: string;
 };
 
 /**
- * Deluge's settings an import can take, as rows: the instance-wide ones (slow torrents,
+ * The client's settings an import can take, as rows: the instance-wide ones (slow torrents,
  * encryption) only for the default space.
  */
-export function settingRows(s: DelugeSettingsView, defaultSpace: boolean): SettingRow[] {
+export function settingRows(s: ImportSettingsView, defaultSpace: boolean): SettingRow[] {
   const rate = (b: number | null) => (b === null || b === 0 ? "no limit" : `${formatRate(b)}`);
   const n = (v: number | null) => (v === null ? "no limit" : String(v));
   const row = (key: SettingKey, label: string, value: string, note?: string): SettingRow => ({
@@ -249,7 +250,7 @@ export function settingRows(s: DelugeSettingsView, defaultSpace: boolean): Setti
     row("queueSlots", "Active torrents", `${n(s.maxActiveDownloading)} downloading, ${n(s.maxActiveSeeding)} seeding, ${n(s.maxActive)} in all`),
   ];
   if (defaultSpace) rows.push(row("ignoreSlow", "Slow torrents", s.dontCountSlow ? "don't count against the limits" : "count"));
-  rows.push(row("stopAtRatio", "Stop seeding at ratio", s.stopAtRatio === null ? "off" : `${s.stopAtRatio.ratio}, then ${s.stopAtRatio.remove ? "remove" : "pause"}`));
+  rows.push(row("seedLimits", "Stop seeding at", describeSeedLimits(s.seedLimits)));
   if (defaultSpace) {
     rows.push(row("encryption", "Encryption", ENCRYPTION[s.encryption], s.encryptionNote ?? undefined));
     const d = s.discovery;
@@ -268,9 +269,17 @@ export function settingRows(s: DelugeSettingsView, defaultSpace: boolean): Setti
   return rows;
 }
 
+const THEN: Record<SeedLimits["action"], string> = { pause: "pause", remove: "remove", removeWithData: "remove with its files" };
+
+/** Seed limits in words: "ratio 2, then pause". */
+export function describeSeedLimits(l: SeedLimits | null): string {
+  const at = l === null ? [] : [l.ratio > 0 && `ratio ${l.ratio}`, l.seedMinutes > 0 && `${l.seedMinutes} minutes of seeding`].filter((w): w is string => !!w);
+  return l === null || at.length === 0 ? "off" : `${at.join(" or ")}, then ${THEN[l.action]}`;
+}
+
 const PROXY_NAMES: Record<ProxySettings["type"], string> = { none: "none", socks4: "SOCKS4", socks5: "SOCKS5", http: "HTTP" };
 
-/** Deluge's proxy in words: "SOCKS5 proxy.example:1080 as me (with a password); peers and trackers through it, forced". */
+/** A proxy in words: "SOCKS5 proxy.example:1080 as me (with a password); peers and trackers through it, forced". */
 export function describeProxy(p: ProxySettings | null): string {
   if (p === null || p.type === "none") return "none";
   let out = `${PROXY_NAMES[p.type]} ${p.host}:${p.port}`;

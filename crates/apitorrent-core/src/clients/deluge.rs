@@ -1,16 +1,4 @@
-//! Taking an imported torrent over from the client it came from: one owner at a time.
-//!
-//! An imported torrent's files are the other client's files. While Deluge is running and
-//! has the torrent active, apitorrent leaves its copy stopped; it runs it only after
-//! [`pause_in_deluge`] has paused Deluge's copy and seen it stop, or found no daemon
-//! answering for that config directory. The rule is kept in three places: the import
-//! (a torrent it would start is taken over first, or imported paused), resuming an
-//! imported torrent here, and the bulk "take over" action.
-//!
-//! After the take-over, every start here asks again ([`recheck_in_deluge`]): someone may
-//! have resumed the torrent in Deluge since. A torrent Deluge still runs is paused there
-//! first, the same way. The asking stops for good once Deluge no longer has the torrent,
-//! or its config directory is gone.
+//! Deluge: asking its daemon to pause what apitorrent takes over (see [`super`]).
 //!
 //! The daemon is reached through `apitorrent_deluge::rpc`: port, certificate (pinned) and
 //! `localclient` password all come from the config directory, read each time and never
@@ -19,9 +7,7 @@
 //!
 //! "Stopped" is Deluge's own answer, polled after the pause: every torrent must report
 //! `Paused` (or `Error`, which Deluge won't restart by itself). Asking is not enough.
-//! Then the trackers must have answered Deluge's `stopped` (or 20 s passed), so the tracker
-//! sees one client quit before another starts. Deluge's totals stay out of announces: the
-//! engine reports only bytes moved since its own `started`.
+//! Then the trackers must have answered Deluge's `stopped` (see [`super::ANNOUNCE_WAIT`]).
 //! "Not running" needs two things: nothing answers, *and* no `deluged` process uses that
 //! config directory. A daemon that runs but can't be reached is an error, never a
 //! take-over.
@@ -29,28 +15,12 @@
 use std::path::Path;
 use std::time::Duration;
 
+use super::{ANNOUNCE_WAIT, STOP_TIMEOUT, TakeOver};
 use apitorrent_deluge::discover::{self, Places};
 use apitorrent_deluge::rpc::{AuthFileError, CertError, ConnectOptions, DelugeClient, RpcError};
 
-/// How long Deluge gets to stop the torrents it was asked to pause.
-const STOP_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// How long Deluge's trackers get to answer its `stopped` before apitorrent starts anyway:
-/// the engine's own wait between a `stopped` and the next `started` (`announce::STOP_WAIT`).
-const ANNOUNCE_WAIT: Duration = Duration::from_secs(20);
-
 /// How long a torrent that never showed an announce in flight is watched for one.
 const ANNOUNCE_SETTLE: Duration = Duration::from_secs(2);
-
-/// How taking over went.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TakeOver {
-    /// Deluge paused them (or no longer had them) and they have stopped.
-    Paused,
-    /// No daemon answers for that config directory (not running, or the directory and its
-    /// files are gone): nothing else runs them.
-    NotRunning,
-}
 
 /// Pause `ids` (Deluge's ids) in the Deluge daemon that owns `config_dir`, and wait until
 /// they have stopped.
@@ -60,15 +30,11 @@ pub enum TakeOver {
 /// A message for the user: Deluge is running but couldn't be reached properly (wrong
 /// certificate, password refused, a timeout) or didn't stop them in time. The caller must
 /// then leave its copies stopped.
-pub async fn pause_in_deluge(config_dir: &Path, ids: &[String]) -> Result<TakeOver, String> {
-    pause_in_deluge_on(&Places::system(), config_dir, ids).await
+pub async fn pause(config_dir: &Path, ids: &[String]) -> Result<TakeOver, String> {
+    pause_on(&Places::system(), config_dir, ids).await
 }
 
-async fn pause_in_deluge_on(
-    places: &Places,
-    config_dir: &Path,
-    ids: &[String],
-) -> Result<TakeOver, String> {
+async fn pause_on(places: &Places, config_dir: &Path, ids: &[String]) -> Result<TakeOver, String> {
     if ids.is_empty() {
         return Ok(TakeOver::Paused);
     }
@@ -85,7 +51,7 @@ async fn pause_in_deluge_on(
 
 /// Before a torrent taken over earlier starts here again: make sure the Deluge that owns
 /// `config_dir` isn't running any of `ids` (Deluge's ids), pausing those it is, as
-/// [`pause_in_deluge`] does. Torrents Deluge already has stopped cost one question.
+/// [`pause`] does. Torrents Deluge already has stopped cost one question.
 ///
 /// Returns the ids Deluge has let go of for good: those it no longer has, or all of them
 /// when its config directory is gone. A daemon that isn't running releases nothing: it may
@@ -93,12 +59,12 @@ async fn pause_in_deluge_on(
 ///
 /// # Errors
 ///
-/// As [`pause_in_deluge`]: the caller must then leave its copies stopped.
-pub async fn recheck_in_deluge(config_dir: &Path, ids: &[String]) -> Result<Vec<String>, String> {
-    recheck_in_deluge_on(&Places::system(), config_dir, ids).await
+/// As [`pause`]: the caller must then leave its copies stopped.
+pub async fn recheck(config_dir: &Path, ids: &[String]) -> Result<Vec<String>, String> {
+    recheck_on(&Places::system(), config_dir, ids).await
 }
 
-async fn recheck_in_deluge_on(
+async fn recheck_on(
     places: &Places,
     config_dir: &Path,
     ids: &[String],
@@ -252,10 +218,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let gone = dir.path().join("deluge");
         assert_eq!(
-            pause_in_deluge(&gone, &["aa".repeat(20)]).await,
+            pause(&gone, &["aa".repeat(20)]).await,
             Ok(TakeOver::NotRunning)
         );
-        assert_eq!(pause_in_deluge(&gone, &[]).await, Ok(TakeOver::Paused));
+        assert_eq!(pause(&gone, &[]).await, Ok(TakeOver::Paused));
     }
 
     /// A config dir whose daemon port nothing listens on.
@@ -307,7 +273,7 @@ mod tests {
         let dir = closed_port_dir();
         let machine = tempfile::tempdir().unwrap();
         assert_eq!(
-            pause_in_deluge_on(&places(machine.path(), &[]), dir.path(), &["aa".repeat(20)]).await,
+            pause_on(&places(machine.path(), &[]), dir.path(), &["aa".repeat(20)]).await,
             Ok(TakeOver::NotRunning)
         );
     }
@@ -331,7 +297,7 @@ mod tests {
             "--port".to_owned(),
             other.to_string(),
         ];
-        let got = pause_in_deluge_on(
+        let got = pause_on(
             &places(machine.path(), &[daemon]),
             dir.path(),
             &["aa".repeat(20)],
@@ -348,20 +314,11 @@ mod tests {
         let none = places(machine.path(), &[]);
         let ids = ["aa".repeat(20)];
         let gone = machine.path().join("deluge");
-        assert_eq!(
-            recheck_in_deluge_on(&none, &gone, &ids).await,
-            Ok(ids.to_vec())
-        );
+        assert_eq!(recheck_on(&none, &gone, &ids).await, Ok(ids.to_vec()));
         // Not running, but it may start again: keep asking.
         let dir = closed_port_dir();
-        assert_eq!(
-            recheck_in_deluge_on(&none, dir.path(), &ids).await,
-            Ok(Vec::new())
-        );
-        assert_eq!(
-            recheck_in_deluge_on(&none, dir.path(), &[]).await,
-            Ok(Vec::new())
-        );
+        assert_eq!(recheck_on(&none, dir.path(), &ids).await, Ok(Vec::new()));
+        assert_eq!(recheck_on(&none, dir.path(), &[]).await, Ok(Vec::new()));
     }
 
     #[tokio::test]
@@ -373,7 +330,7 @@ mod tests {
             "-c".to_owned(),
             dir.path().display().to_string(),
         ];
-        let got = recheck_in_deluge_on(
+        let got = recheck_on(
             &places(machine.path(), &[daemon]),
             dir.path(),
             &["aa".repeat(20)],

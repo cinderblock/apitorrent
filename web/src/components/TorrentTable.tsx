@@ -8,6 +8,7 @@ import { loadColumnPrefs, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, placeColumn, resiz
 import type { RateSeries } from "../state/history";
 import { draggedRows, QUEUE_DRAG, queuePlacement, type DropAt } from "../state/queueDrag";
 import { etaSeconds, primaryTracker, remainingBytes, type Sort, type SortKey } from "../state/torrents";
+import { clientName } from "./clients";
 import { ColumnChooser } from "./ColumnChooser";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
@@ -56,7 +57,7 @@ export const COLUMNS: Column[] = [
     required: true,
     render: (t) => (
       <span className="cell-name" title={t.name}>
-        {t.leftoverFrom && <span className="chip chip-leftover">Deluge leftover</span>} {t.name}
+        {t.leftoverIn && <span className="chip chip-leftover">{clientName(t.leftoverIn.client)} leftover</span>} {t.name}
       </span>
     ),
   },

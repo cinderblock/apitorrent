@@ -7,6 +7,7 @@ import type { PeerInfo } from "../api/generated/PeerInfo";
 import type { TorrentDetail } from "../api/generated/TorrentDetail";
 import type { TorrentLimits } from "../api/generated/TorrentLimits";
 import type { TorrentFile } from "../api/generated/TorrentFile";
+import type { ImportOrigin } from "../api/generated/ImportOrigin";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import type { TrackerInfo } from "../api/generated/TrackerInfo";
 import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
@@ -22,6 +23,7 @@ import {
   saveDetailHeight,
 } from "../state/detailHeight";
 import { matchesSearch, parseSearchQuery } from "../state/torrents";
+import { clientName } from "./clients";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
 import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder } from "./Icons";
@@ -97,17 +99,18 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /**
- * Above every tab while Deluge still has the torrent: it was imported, but stays paused here
- * so the two clients don't both run it. Starting it here pauses it in Deluge first.
+ * Above every tab while the client a torrent came from still has it: it was imported, but stays
+ * paused here so the two clients don't both run it. Starting it here pauses it there first.
  */
-function InDelugeBanner({ summary, readOnly }: { summary: TorrentSummary; readOnly: boolean }) {
+function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary; origin: ImportOrigin; readOnly: boolean }) {
+  const client = clientName(origin.client);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function moveOver() {
     setBusy(true);
     setError(null);
     try {
-      // Resuming an imported torrent pauses it in Deluge first, and refuses if it can't.
+      // Resuming an imported torrent pauses it there first, and refuses if it can't.
       await api.resume(summary.id);
     } catch (e) {
       setError(describeError(e));
@@ -116,14 +119,14 @@ function InDelugeBanner({ summary, readOnly }: { summary: TorrentSummary; readOn
     }
   }
   return (
-    <div className="banner-deluge" role="status">
+    <div className="banner-elsewhere" role="status">
       <p>
-        <strong>Still in Deluge.</strong> Imported from <code>{summary.inDeluge}</code>; Deluge keeps running it, so it stays paused here.
-        Starting it here pauses it in Deluge first.
+        <strong>Still in {client}.</strong> Imported from <code>{origin.configDir}</code>; {client} keeps running it, so it stays paused here.
+        Starting it here pauses it in {client} first.
       </p>
       {!readOnly && (
         <button type="button" disabled={busy} onClick={() => void moveOver()}>
-          {busy ? "Pausing in Deluge…" : "Pause in Deluge, start here"}
+          {busy ? `Pausing in ${client}…` : `Pause in ${client}, start here`}
         </button>
       )}
       {error && <p className="error-text">{error}</p>}
@@ -1374,7 +1377,7 @@ export function DetailPane({
       <div className="tab-body" role="tabpanel">
         {error && <p className="error-text">{error}</p>}
         {/* Keys are prefixed: siblings here sharing a key (the Trackers tab's) get duplicated on every re-render. */}
-        {summary.inDeluge && <InDelugeBanner key={`deluge-${summary.id}`} summary={summary} readOnly={readOnly} />}
+        {summary.waitingIn && <WaitingBanner key={`waiting-${summary.id}`} summary={summary} origin={summary.waitingIn} readOnly={readOnly} />}
         {tab === "general" && (
           <dl className="facts">
             <Row label="Name" value={summary.name} />
@@ -1382,7 +1385,7 @@ export function DetailPane({
               label="Status"
               value={
                 summary.error ? <span className="error-text">Error: {summary.error}</span>
-                : summary.inDeluge ? `${STATE_LABEL[summary.state]} here, in Deluge`
+                : summary.waitingIn ? `${STATE_LABEL[summary.state]} here, in ${clientName(summary.waitingIn.client)}`
                 : STATE_LABEL[summary.state]
               }
             />
@@ -1450,17 +1453,17 @@ export function DetailPane({
               value={
                 <>
                   <When ms={summary.addedAt} />
-                  {summary.leftoverFrom && <span className="muted"> (when Deluge saved its .torrent file)</span>}
+                  {summary.leftoverIn && <span className="muted"> (when {clientName(summary.leftoverIn.client)} saved its .torrent file)</span>}
                 </>
               }
             />
-            {summary.leftoverFrom && (
+            {summary.leftoverIn && (
               <Row
                 label="Imported from"
                 value={
                   <>
-                    <span className="chip chip-leftover">Deluge leftover</span> A .torrent file left in <code>{summary.leftoverFrom}</code>. Deluge didn&apos;t
-                    list it and never ran it.
+                    <span className="chip chip-leftover">{clientName(summary.leftoverIn.client)} leftover</span> A .torrent file left in{" "}
+                    <code>{summary.leftoverIn.configDir}</code>. {clientName(summary.leftoverIn.client)} didn&apos;t list it and never ran it.
                   </>
                 }
               />

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ApiRequestError, api } from "../api/client";
-import type { DelugeImportOptions } from "../api/generated/DelugeImportOptions";
-import type { DelugeInstall } from "../api/generated/DelugeInstall";
-import type { DelugePreview } from "../api/generated/DelugePreview";
+import type { ImportOptions } from "../api/generated/ImportOptions";
+import type { ClientInstall } from "../api/generated/ClientInstall";
+import type { ClientKind } from "../api/generated/ClientKind";
+import type { ImportPreview } from "../api/generated/ImportPreview";
 import type { PathMapping } from "../api/generated/PathMapping";
 import type { TakeOverReport } from "../api/generated/TakeOverReport";
 import { formatBytes, formatPercent } from "../format";
@@ -12,12 +13,13 @@ import { spacesApi } from "../spaces/api";
 import { loadSpaceContext, useSpaceContext } from "../spaces/context";
 import { spaceHome } from "../spaces/prefix";
 import { trackJob, useJob } from "../jobs";
+import { CLIENTS, clientInfo, clientName } from "./clients";
 import type { JobRef, NewSpaceSeed } from "./importDialog";
-import { ImportDelugeOptions } from "./ImportDelugeOptions";
+import { ImportWizardOptions } from "./ImportWizardOptions";
 import { JobProgress } from "./JobProgress";
 import { ServerFolderField, ServerFolderList } from "./ServerFolders";
 import { Tip } from "./Tip";
-import { DEFAULT_OPTIONS, NO_FILTER, importable, matches, rootsFor, validSlug, within, type WizardFilter } from "./delugeImport";
+import { DEFAULT_OPTIONS, NO_FILTER, importable, matches, rootsFor, validSlug, within, type WizardFilter } from "./clientImport";
 
 /** The space to import into: one that exists (by slug), or a new one. */
 type Target = { kind: "existing"; slug: string } | { kind: "new" };
@@ -29,13 +31,13 @@ function message(err: unknown): string {
 }
 
 /**
- * Bring in a Deluge installation's torrents, from a directory on the server: choose the
+ * Bring in another client's torrents, from its directory on the server: choose the client, its
  * installation and the space, look at what it holds, tick what to take, import. The import
  * and the move-over run on the server as background jobs: this shows their progress, and
  * closing it leaves them running (the jobs tray keeps them in view). With `job`, it opens on
  * that job. With `newSpace` (from the space editor), it starts with that new space chosen.
  */
-export function ImportDeluge({
+export function ImportWizard({
   onClose,
   job: openOn = null,
   newSpace: seed = null,
@@ -46,12 +48,13 @@ export function ImportDeluge({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const ctx = useSpaceContext();
+  const [client, setClient] = useState<ClientKind>(CLIENTS[0]!.kind);
   const [configDir, setConfigDir] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   // Which path box's explanation is showing.
   const [target, setTarget] = useState<Target | null>(seed ? { kind: "new" } : null);
-  const [preview, setPreview] = useState<DelugePreview | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [filter, setFilter] = useState<WizardFilter>(NO_FILTER);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [newSlug, setNewSlug] = useState(seed?.slug ?? "");
@@ -59,7 +62,7 @@ export function ImportDeluge({
   const [newRoots, setNewRoots] = useState(seed?.settings.storageRoots.join("\n") ?? "");
   // A space made by an earlier attempt that then failed to import: not made again.
   const [created, setCreated] = useState<string | null>(null);
-  const [options, setOptions] = useState<DelugeImportOptions>(DEFAULT_OPTIONS);
+  const [options, setOptions] = useState<ImportOptions>(DEFAULT_OPTIONS);
   const [paused, setPaused] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,18 +70,20 @@ export function ImportDeluge({
   const [jobRef, setJobRef] = useState<JobRef | null>(openOn);
   // The move-over job started from here.
   const [moveRef, setMoveRef] = useState<JobRef | null>(null);
-  // The Deluge installations the server found; `null` until it answers (or if it can't).
-  const [found, setFound] = useState<DelugeInstall[] | null>(null);
+  // The installations the server found; `null` until it answers (or if it can't).
+  const [found, setFound] = useState<ClientInstall[] | null>(null);
 
   const opened = useJob(jobRef?.slug ?? null, jobRef?.id ?? null);
-  const importJob = opened?.job.kind === "delugeImport" ? opened : undefined;
+  const importJob = opened?.job.kind === "import" ? opened : undefined;
   const moveJob = useJob(moveRef?.slug ?? null, moveRef?.id ?? null) ?? (opened?.job.kind === "takeOver" ? opened : undefined);
   const importOutcome = importJob?.job.outcome ?? null;
-  const report = importOutcome?.kind === "delugeImport" ? importOutcome.report : null;
+  const report = importOutcome?.kind === "import" ? importOutcome.report : null;
   const moveOutcome = moveJob?.job.outcome ?? null;
   const takeOver = moveOutcome?.kind === "takeOver" ? moveOutcome.report : null;
   // Whether the import added its torrents paused (so there is something to move over).
   const addedPaused = importJob?.paused ?? paused;
+  // The client the import job reads, else the one chosen here.
+  const name = clientName(importJob?.job.client ?? client);
   // The space the job works in.
   const jobSlug = (importJob ?? moveJob)?.slug ?? null;
 
@@ -86,10 +91,10 @@ export function ImportDeluge({
     dialog.current?.showModal();
   }, []);
 
-  function findDeluge() {
-    api.findDeluge().then(setFound, () => setFound(null));
+  function findInstalls() {
+    api.findClients().then(setFound, () => setFound(null));
   }
-  useEffect(findDeluge, []);
+  useEffect(findInstalls, []);
 
   // Spaces this user may import into: the ones they administer.
   const spaces = useMemo(() => ctx?.spaces.filter((s) => s.role === "admin") ?? [], [ctx]);
@@ -99,7 +104,8 @@ export function ImportDeluge({
   const chosenSlug = chosen.kind === "existing" ? (ctx && chosen.slug !== ctx.current.slug ? chosen.slug : null) : null;
 
   /** Pick a found installation: its folder, and its own space (made if needed). */
-  function choose(f: DelugeInstall) {
+  function choose(f: ClientInstall) {
+    setClient(f.client);
     setConfigDir(f.configDir);
     setError(null);
     // Opened for a new space: it stays the target, named after the installation if unnamed.
@@ -119,6 +125,14 @@ export function ImportDeluge({
     }
   }
 
+  /** Another client: the folder typed for the last one isn't this one's. */
+  function pickClient(kind: ClientKind) {
+    if (kind === client) return;
+    setClient(kind);
+    setConfigDir("");
+    setError(null);
+  }
+
   /** Back to the start, for the next installation. */
   function again() {
     setJobRef(null);
@@ -132,7 +146,7 @@ export function ImportDeluge({
     setCreated(null);
     setTicked(new Set());
     setError(null);
-    findDeluge();
+    findInstalls();
   }
 
   async function moveOver() {
@@ -156,7 +170,7 @@ export function ImportDeluge({
     setBusy(true);
     setError(null);
     try {
-      const p = await api.previewDeluge({ configDir: configDir.trim(), pathMap: pathMap(), newSpace: chosen.kind === "new" }, chosenSlug);
+      const p = await api.previewImport(client, { configDir: configDir.trim(), pathMap: pathMap(), newSpace: chosen.kind === "new" }, chosenSlug);
       setPreview(p);
       setFilter(NO_FILTER);
       setOptions(DEFAULT_OPTIONS);
@@ -229,7 +243,7 @@ export function ImportDeluge({
           const space = await spacesApi.create({
             slug: newSlug,
             name: newName.trim(),
-            description: seed?.description || `Imported from Deluge (${configDir.trim()})`,
+            description: seed?.description || `Imported from ${name} (${configDir.trim()})`,
             settings: {
               folderRules: [],
               matchRules: { trackers: [], keywords: [], fileTypes: [], defaultLabel: null },
@@ -253,7 +267,7 @@ export function ImportDeluge({
       const filter = { labels: [], excludeLabels: [], trackers: [], savePaths: [], complete: null, paused: null, name: null, ids: [...ticked] };
       // Name the space even when it's the page's, so the job stays tied to it if the page moves on.
       const where = slug ?? ctx?.current.slug ?? null;
-      const job = await api.startImportDeluge({ configDir: configDir.trim(), pathMap: pathMap(), paused, filter, options }, where);
+      const job = await api.startImport(client, { configDir: configDir.trim(), pathMap: pathMap(), paused, filter, options }, where);
       trackJob(where, job, { paused });
       setJobRef({ slug: where, id: job.id });
     } catch (err) {
@@ -271,11 +285,11 @@ export function ImportDeluge({
 
   return (
     <dialog ref={dialog} className="dialog wide" onClose={onClose} aria-labelledby="import-title">
-      <h2 id="import-title">Import from Deluge</h2>
+      <h2 id="import-title">{importJob || preview ? `Import from ${name}` : "Import from another client"}</h2>
       {(importJob && !report) || (moveJob && !importJob) ? (
         // Running, failed, or a move-over opened from the jobs tray.
         <JobView
-          title={importJob ? "Importing" : "Moving torrents over from Deluge"}
+          title={importJob ? "Importing" : "Moving torrents over"}
           running={importJob ? importOutcome === null : moving}
           failed={importJob ? importFailed : moveFailed}
           progress={importJob ? <JobProgress job={importJob.job} /> : moveJob ? <JobProgress job={moveJob.job} /> : null}
@@ -307,8 +321,8 @@ export function ImportDeluge({
           )}
           {addedPaused && report.imported.length > 0 && !moveJob && (
             <p className="hint">
-              They are paused here and still running in Deluge. Move them over now: apitorrent pauses each one in Deluge, waits until Deluge has stopped it,
-              then starts it here. Or do it later, from Settings → Deluge, or by resuming one torrent at a time.
+              They are paused here, and {name} still has them. Move them over now: apitorrent pauses each one in {name}, waits until it has stopped, then
+              starts it here. Or do it later, from Settings → Import, or by resuming one torrent at a time.
             </p>
           )}
           {moveJob && moveOutcome === null && <JobProgress job={moveJob.job} />}
@@ -318,7 +332,7 @@ export function ImportDeluge({
           <div className="actions">
             {addedPaused && report.imported.length > 0 && (!moveJob || moveFailed) && (
               <button type="button" className="actions-start" disabled={busy} onClick={() => void moveOver()}>
-                {busy ? "Starting…" : `Move ${report.imported.length} over from Deluge now`}
+                {busy ? "Starting…" : `Move ${report.imported.length} over from ${name} now`}
               </button>
             )}
             {found !== null && found.length > 1 && (
@@ -345,18 +359,18 @@ export function ImportDeluge({
       ) : !preview ? (
         <form onSubmit={look}>
           <p className="hint muted">
-            Torrents keep their files where Deluge left them, with their progress, labels, queue order and totals. Nothing is downloaded again. Deluge can keep
-            running: a torrent starts here only once it is paused in Deluge (the import does that for the ones it starts, through Deluge&apos;s daemon), so only one
-            client runs it at a time. Each Deluge installation can go into a space of its own.
+            Torrents keep their files where the other client left them, with their progress, labels, queue order and totals. Nothing is downloaded again. That client
+            can keep running: a torrent starts here only once it is paused there (the import does that for the ones it starts), so only one client runs it at a time.
+            Each installation can go into a space of its own.
           </p>
           {found !== null && found.length > 0 && (
-            <fieldset className="found-deluge">
+            <fieldset className="found-clients">
               <legend>Found on this server</legend>
               {found.map((f) => {
-                const picked = configDir.trim() === f.configDir;
+                const picked = client === f.client && configDir.trim() === f.configDir;
                 return (
                   <button
-                    key={f.configDir}
+                    key={`${f.client}:${f.configDir}`}
                     type="button"
                     className={picked ? "found-item picked" : "found-item"}
                     aria-pressed={picked}
@@ -365,9 +379,10 @@ export function ImportDeluge({
                   >
                     <strong>{f.name}</strong>
                     <span className="muted">
+                      {clientName(f.client)} ·{" "}
                       {f.torrents === null ? "" : `${f.torrents} torrent${f.torrents === 1 ? "" : "s"} · `}
                       {f.running ? "running" : "not running"}
-                      {f.daemonPort !== null && ` on port ${f.daemonPort}`}
+                      {f.controlPort !== null && `, control port ${f.controlPort}`}
                       {f.importedHere > 0 && ` · ${f.importedHere} imported into this space`}
                       {f.importedElsewhere > 0 && ` · ${f.importedElsewhere} imported into other spaces`}
                     </span>
@@ -378,28 +393,40 @@ export function ImportDeluge({
               })}
             </fieldset>
           )}
+          {CLIENTS.length > 1 && (
+            <div className="field">
+              <span id="import-client">Client</span>
+              <div className="segmented" role="radiogroup" aria-labelledby="import-client">
+                {CLIENTS.map((c) => (
+                  <button key={c.kind} type="button" role="radio" aria-checked={client === c.kind} onClick={() => pickClient(c.kind)}>
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <label className="field">
-            <span>Deluge config directory, on the machine running apitorrent</span>
+            <span>{name}&apos;s config directory, on the machine running apitorrent</span>
             {canCreate ? (
               <ServerFolderField
                 value={configDir}
                 required
-                placeholder="~/.config/deluge or %APPDATA%\deluge"
-                pickerTitle="Deluge config directory"
+                placeholder={clientInfo(client).usualPlace}
+                pickerTitle={`${name}'s config directory`}
                 onChange={setConfigDir}
               />
             ) : (
-              <input value={configDir} required placeholder="~/.config/deluge or %APPDATA%\deluge" onChange={(e) => setConfigDir(e.target.value)} />
+              <input value={configDir} required placeholder={clientInfo(client).usualPlace} onChange={(e) => setConfigDir(e.target.value)} />
             )}
           </label>
           <div className="field-row">
             <label className="field grow">
               <span>
-                Deluge saved under (optional){" "}
-                <Tip label='What is "Deluge saved under"?'>
-                  Only needed when apitorrent finds Deluge&apos;s files at a different path than Deluge saved them to: Deluge ran on another machine or
-                  in a container, or the disk is mounted somewhere else now. Enter the start of the path as Deluge knew it, such as <code>/srv/torrents</code>.
-                  When apitorrent runs on the same machine as Deluge, leave both boxes empty.
+                {name} saved under (optional){" "}
+                <Tip label={`What is "${name} saved under"?`}>
+                  Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk
+                  is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <code>/srv/torrents</code>. When apitorrent runs on the same
+                  machine as {name}, leave both boxes empty.
                 </Tip>
               </span>
               <input value={from} placeholder="/srv/torrents" onChange={(e) => setFrom(e.target.value)} />
@@ -490,8 +517,8 @@ export function ImportDeluge({
               </select>
             </label>
             <label className="field grow">
-              <span>In Deluge</span>
-              <select value={filter.deluge} onChange={(e) => setFilter({ ...filter, deluge: e.target.value as WizardFilter["deluge"] })}>
+              <span>In {name}</span>
+              <select value={filter.there} onChange={(e) => setFilter({ ...filter, there: e.target.value as WizardFilter["there"] })}>
                 <option value="any">Any</option>
                 <option value="running">Running</option>
                 <option value="paused">Paused</option>
@@ -545,10 +572,10 @@ export function ImportDeluge({
                         </div>
                         {t.leftover && (
                           <div className="import-why">
-                            <span className="chip chip-leftover">Not in Deluge&apos;s list</span>{" "}
+                            <span className="chip chip-leftover">Not in {name}&apos;s list</span>{" "}
                             <Tip label="What is a leftover .torrent file?">
-                              Only its .torrent file is in Deluge&apos;s state folder: Deluge doesn&apos;t list it and never ran it. It comes over paused, dated
-                              when that file was written, and marked as a Deluge leftover.
+                              Only its .torrent file is in {name}&apos;s folder: {name} doesn&apos;t list it and never ran it. It comes over paused, dated when that file
+                              was written, and marked as a leftover.
                             </Tip>
                           </div>
                         )}
@@ -586,7 +613,8 @@ export function ImportDeluge({
               </label>
             </fieldset>
           )}
-          <ImportDelugeOptions
+          <ImportWizardOptions
+            client={name}
             preview={preview}
             ticked={tickedTorrents}
             options={options}
@@ -650,7 +678,7 @@ function TakeOverResult({ report }: { report: TakeOverReport }) {
   return (
     <>
       <p className={report.skipped.length > 0 ? "error-text" : "ok-text"}>
-        Moved over {report.takenOver} torrent{report.takenOver === 1 ? "" : "s"}: paused in Deluge, running here.
+        Moved over {report.takenOver} torrent{report.takenOver === 1 ? "" : "s"}: paused where they came from, running here.
         {report.skipped.length > 0 && ` ${report.skipped.length} stayed paused:`}
       </p>
       {report.skipped.length > 0 && (

@@ -1,4 +1,4 @@
-//! Background jobs: work too long for a request to wait on (a Deluge import, a take-over).
+//! Background jobs: work too long for a request to wait on (an import, a take-over).
 //! A job runs on its own task; requests read its progress and, once it ends, its outcome.
 //! Jobs live in memory only: a restart forgets them (the work they finished stays done).
 
@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use apitorrent_types::spaces::SpaceId;
-use apitorrent_types::{Job, JobKind, JobOutcome, JobProgress};
+use apitorrent_types::{ClientKind, Job, JobKind, JobOutcome, JobProgress};
 
 /// Finished jobs kept for reading back, oldest dropped first.
 const KEEP_FINISHED: usize = 32;
@@ -24,7 +24,12 @@ struct State {
 
 impl Jobs {
     /// A new running job of `kind` in `space`, unless one of that kind already runs there.
-    pub(crate) fn start(self: &Arc<Self>, kind: JobKind, space: SpaceId) -> Option<Progress> {
+    pub(crate) fn start(
+        self: &Arc<Self>,
+        kind: JobKind,
+        client: Option<ClientKind>,
+        space: SpaceId,
+    ) -> Option<Progress> {
         let mut s = self.inner.lock().expect("jobs lock poisoned");
         if s.jobs
             .values()
@@ -39,6 +44,7 @@ impl Jobs {
             Job {
                 id,
                 kind,
+                client,
                 space,
                 started_at: now_ms(),
                 finished_at: None,
@@ -196,10 +202,18 @@ mod tests {
     #[test]
     fn one_running_job_of_a_kind_per_space() {
         let jobs = Arc::new(Jobs::default());
-        let p = jobs.start(JobKind::DelugeImport, 1).unwrap();
-        assert!(jobs.start(JobKind::DelugeImport, 1).is_none());
-        assert!(jobs.start(JobKind::DelugeImport, 2).is_some());
-        assert!(jobs.start(JobKind::TakeOver, 1).is_some());
+        let p = jobs
+            .start(JobKind::Import, Some(ClientKind::Deluge), 1)
+            .unwrap();
+        assert!(
+            jobs.start(JobKind::Import, Some(ClientKind::Deluge), 1)
+                .is_none()
+        );
+        assert!(
+            jobs.start(JobKind::Import, Some(ClientKind::Deluge), 2)
+                .is_some()
+        );
+        assert!(jobs.start(JobKind::TakeOver, None, 1).is_some());
         p.phase("Adding", 4);
         p.step(Some("b"));
         let j = jobs.get(1).unwrap();
@@ -211,13 +225,16 @@ mod tests {
         let j = jobs.get(1).unwrap();
         assert_eq!(j.progress.done, 4);
         assert!(j.finished_at.is_some());
-        assert!(jobs.start(JobKind::DelugeImport, 1).is_some());
+        assert!(
+            jobs.start(JobKind::Import, Some(ClientKind::Deluge), 1)
+                .is_some()
+        );
     }
 
     #[test]
     fn a_dropped_job_fails() {
         let jobs = Arc::new(Jobs::default());
-        drop(jobs.start(JobKind::TakeOver, 1).unwrap());
+        drop(jobs.start(JobKind::TakeOver, None, 1).unwrap());
         assert!(matches!(
             jobs.get(1).unwrap().outcome,
             Some(JobOutcome::Failed { .. })
@@ -228,7 +245,7 @@ mod tests {
     fn old_finished_jobs_are_dropped() {
         let jobs = Arc::new(Jobs::default());
         for _ in 0..KEEP_FINISHED + 5 {
-            jobs.start(JobKind::TakeOver, 1)
+            jobs.start(JobKind::TakeOver, None, 1)
                 .unwrap()
                 .finish(JobOutcome::Failed {
                     message: String::new(),

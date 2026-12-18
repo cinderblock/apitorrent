@@ -37,9 +37,9 @@ test("KiB conversions round-trip", () => {
   expect(fromKiB(-3)).toBe(0);
 });
 
-test("a torrent Deluge still has reads In Deluge, whatever its state here", () => {
-  expect(stateLabel({ state: "paused", inDeluge: "/var/lib/deluged" })).toBe("In Deluge");
-  expect(stateClass({ state: "paused", inDeluge: "/var/lib/deluged" })).toBe("state state-deluge");
-  expect(stateLabel({ state: "paused", inDeluge: null })).toBe("Paused");
-  expect(stateClass({ state: "seeding", inDeluge: null })).toBe("state state-seeding");
+test("a torrent the client it came from still has says so, whatever its state here", () => {
+  expect(stateLabel({ state: "paused", waitingIn: { client: "deluge", configDir: "/var/lib/deluged" } })).toBe("In Deluge");
+  expect(stateClass({ state: "paused", waitingIn: { client: "deluge", configDir: "/var/lib/deluged" } })).toBe("state state-elsewhere");
+  expect(stateLabel({ state: "paused", waitingIn: null })).toBe("Paused");
+  expect(stateClass({ state: "seeding", waitingIn: null })).toBe("state state-seeding");
 });

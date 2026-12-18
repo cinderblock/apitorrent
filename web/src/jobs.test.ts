@@ -7,7 +7,8 @@ import { currentJobs as read, discoverJobs, dismissJob, resetJobs, running, trac
 function job(id: number, done: number, outcome: Job["outcome"] = null): Job {
   return {
     id,
-    kind: "delugeImport",
+    kind: "import",
+    client: "deluge",
     space: 1,
     startedAt: 0,
     finishedAt: outcome ? 1 : null,

@@ -274,16 +274,13 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/torrents/{id}/label", put(routes::set_label))
         .route("/torrents/{id}/trackers", put(routes::set_trackers))
         .route("/torrents/{id}/queue", post(routes::queue_move))
-        .route("/import/deluge", post(routes::import_deluge))
-        .route("/import/deluge/preview", post(routes::preview_deluge))
-        .route("/import/deluge/found", get(routes::find_deluge))
-        .route("/import/deluge/waiting", get(routes::deluge_waiting))
-        .route("/import/deluge/take-over", post(routes::take_over))
-        .route("/import/deluge/jobs", post(routes::start_import_deluge))
-        .route(
-            "/import/deluge/take-over/jobs",
-            post(routes::start_take_over),
-        )
+        .route("/import/found", get(routes::find_clients))
+        .route("/import/waiting", get(routes::imports_waiting))
+        .route("/import/take-over", post(routes::take_over))
+        .route("/import/take-over/jobs", post(routes::start_take_over))
+        .route("/import/{client}", post(routes::import_client))
+        .route("/import/{client}/preview", post(routes::preview_import))
+        .route("/import/{client}/jobs", post(routes::start_import))
         .route("/jobs", get(routes::jobs))
         .route("/jobs/{id}", get(routes::job))
         .route("/tracker-passkeys", get(routes::tracker_passkeys))

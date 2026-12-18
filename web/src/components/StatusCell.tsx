@@ -15,7 +15,7 @@ function showsPercent(t: Pick<TorrentSummary, "state" | "progress">): boolean {
 export function StatusCell({ torrent: t }: { torrent: TorrentSummary }) {
   const label = stateLabel(t);
   return (
-    <div className={`progress progress-${t.inDeluge ? "deluge" : t.state} status-cell`}>
+    <div className={`progress progress-${t.waitingIn ? "elsewhere" : t.state} status-cell`}>
       <div className="progress-fill" style={{ width: `${t.progress * 100}%` }} />
       <div className="status-cell-text">
         {t.error ? (

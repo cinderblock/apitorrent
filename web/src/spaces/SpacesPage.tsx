@@ -15,7 +15,8 @@ import type { SpaceRole } from "../api/generated/SpaceRole";
 import type { SpaceView } from "../api/generated/SpaceView";
 import { Cancelled, describeError, withReauth } from "../auth/flow";
 import { ReauthDialog } from "../auth/ReauthDialog";
-import { showDelugeImport } from "../components/importDialog";
+import { CLIENTS, clientNames } from "../components/clients";
+import { showImport } from "../components/importDialog";
 import { folderName, ServerFolderField, ServerFolderList } from "../components/ServerFolders";
 import { isDesktop } from "../desktop/bridge";
 import { navigate } from "../router";
@@ -66,7 +67,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       setError(describeError(e));
     }
   }, []);
-  // A space made elsewhere (the Deluge import) reloads the space context: show it here too.
+  // A space made elsewhere (the import) reloads the space context: show it here too.
   const contextSpaces = ctx?.spaces.length;
   useEffect(() => void load(), [load, contextSpaces]);
 
@@ -151,7 +152,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       return { ...ed, form };
     });
 
-  /** Hand the new space to the Deluge import, with what the form has so far. */
+  /** Hand the new space to the import, with what the form has so far. */
   function importIntoNew() {
     if (!editing) return;
     const f = editing.form;
@@ -159,7 +160,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
     // Only folder rules can fail to read; the import then starts without them.
     const settings = typeof parsed === "string" ? settingsOf({ ...f, folderRules: "" }) : parsed;
     if (typeof settings === "string") return;
-    showDelugeImport(null, { name: f.name.trim(), slug: f.slug, description: f.description.trim(), settings });
+    showImport(null, { name: f.name.trim(), slug: f.slug, description: f.description.trim(), settings });
     setEditing(null);
   }
 
@@ -203,25 +204,26 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
               <div>
                 <strong>Moving in from another torrent client?</strong>
                 <p className="muted">
-                  The Deluge import can set this space up for you: it finds the Deluge installations on this server, and brings the torrents you pick into
-                  the new space with their progress, labels and queue order. Its storage roots come from where Deluge saved them, and nothing downloads again.
-                  What you have filled in here carries over. Settings → Deluge has the same import, and later moves over the torrents Deluge is still running.
+                  The import can set this space up for you: it finds {clientNames(CLIENTS.map((c) => c.kind))} on this server, and brings the torrents you pick
+                  into the new space with their progress, labels and queue order. Its storage roots come from where that client saved them, and nothing downloads
+                  again. What you have filled in here carries over. Settings → Import has the same import, and later moves over the torrents that client is
+                  still running.
                 </p>
               </div>
               <div className="actions">
                 <a
                   className="button-like"
-                  href={withPrefix(location.pathname, "/settings/deluge")}
+                  href={withPrefix(location.pathname, "/settings/import")}
                   onClick={(e) => {
                     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                     e.preventDefault();
-                    navigate("/settings/deluge");
+                    navigate("/settings/import");
                   }}
                 >
-                  Settings → Deluge
+                  Settings → Import
                 </a>
                 <button type="button" onClick={importIntoNew}>
-                  Import from Deluge…
+                  Import from another client…
                 </button>
               </div>
             </div>
