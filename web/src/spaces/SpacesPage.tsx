@@ -15,6 +15,8 @@ import type { SpaceRole } from "../api/generated/SpaceRole";
 import type { SpaceView } from "../api/generated/SpaceView";
 import { Cancelled, describeError, withReauth } from "../auth/flow";
 import { ReauthDialog } from "../auth/ReauthDialog";
+import { showDelugeImport } from "../components/importDialog";
+import { folderName, ServerFolderField, ServerFolderList } from "../components/ServerFolders";
 import { isDesktop } from "../desktop/bridge";
 import { navigate } from "../router";
 import { useWindowTitle } from "../windowTitle";
@@ -32,7 +34,7 @@ import {
   type MatchRulesForm,
   type SpaceForm,
 } from "./form";
-import { spaceHome } from "./prefix";
+import { spaceHome, withPrefix } from "./prefix";
 import "./spaces.css";
 
 const ROLES: { value: SpaceRole; text: string }[] = [
@@ -64,7 +66,9 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       setError(describeError(e));
     }
   }, []);
-  useEffect(() => void load(), [load]);
+  // A space made elsewhere (the Deluge import) reloads the space context: show it here too.
+  const contextSpaces = ctx?.spaces.length;
+  useEffect(() => void load(), [load, contextSpaces]);
 
   const act = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -137,14 +141,27 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
     );
   }
 
-  const set = (k: keyof SpaceForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (k: keyof SpaceForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setField(k, e.target.value);
+  const setField = (k: keyof SpaceForm, value: string) =>
     setEditing((ed) => {
       if (!ed) return ed;
-      const form = { ...ed.form, [k]: e.target.value };
+      const form = { ...ed.form, [k]: value };
       // A new space's slug follows its name until it is typed itself.
-      if (ed.slug === null && k === "name" && ed.form.slug === slugFrom(ed.form.name)) form.slug = slugFrom(e.target.value);
+      if (ed.slug === null && k === "name" && ed.form.slug === slugFrom(ed.form.name)) form.slug = slugFrom(value);
       return { ...ed, form };
     });
+
+  /** Hand the new space to the Deluge import, with what the form has so far. */
+  function importIntoNew() {
+    if (!editing) return;
+    const f = editing.form;
+    const parsed = settingsOf(f);
+    // Only folder rules can fail to read; the import then starts without them.
+    const settings = typeof parsed === "string" ? settingsOf({ ...f, folderRules: "" }) : parsed;
+    if (typeof settings === "string") return;
+    showDelugeImport(null, { name: f.name.trim(), slug: f.slug, description: f.description.trim(), settings });
+    setEditing(null);
+  }
 
   return (
     <div className="account spaces-page">
@@ -181,6 +198,34 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       {editing && (
         <form className="account-section space-editor" onSubmit={(e) => void save(e)}>
           <h3>{editing.slug === null ? "New space" : `Space ${editing.slug}`}</h3>
+          {editing.slug === null && (
+            <div className="space-import">
+              <div>
+                <strong>Moving in from another torrent client?</strong>
+                <p className="muted">
+                  The Deluge import can set this space up for you: it finds the Deluge installations on this server, and brings the torrents you pick into
+                  the new space with their progress, labels and queue order. Its storage roots come from where Deluge saved them, and nothing downloads again.
+                  What you have filled in here carries over. Settings → Deluge has the same import, and later moves over the torrents Deluge is still running.
+                </p>
+              </div>
+              <div className="actions">
+                <a
+                  className="button-like"
+                  href={withPrefix(location.pathname, "/settings/deluge")}
+                  onClick={(e) => {
+                    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    e.preventDefault();
+                    navigate("/settings/deluge");
+                  }}
+                >
+                  Settings → Deluge
+                </a>
+                <button type="button" onClick={importIntoNew}>
+                  Import from Deluge…
+                </button>
+              </div>
+            </div>
+          )}
           <div className="field-row">
             <label className="field grow">
               <span>Name</span>
@@ -203,15 +248,22 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
           </label>
           <label className="field">
             <span>Storage roots: folders it may save into, one per line (none: anywhere)</span>
-            <textarea rows={2} value={editing.form.roots} onChange={set("roots")} />
+            <ServerFolderList value={editing.form.roots} onChange={(v) => setField("roots", v)} pickerTitle="A storage root for the space" />
           </label>
           <label className="field">
             <span>Default folder (empty: its first storage root)</span>
-            <input value={editing.form.downloadDir} onChange={set("downloadDir")} />
+            <ServerFolderField value={editing.form.downloadDir} onChange={(v) => setField("downloadDir", v)} pickerTitle="The space's default folder" />
           </label>
           <label className="field">
             <span>Folders by label: label = folder, one per line (a relative folder is inside the default one)</span>
-            <textarea rows={2} value={editing.form.folderRules} onChange={set("folderRules")} />
+            <ServerFolderList
+              value={editing.form.folderRules}
+              onChange={(v) => setField("folderRules", v)}
+              pickerTitle="A folder for a label"
+              addText="Add a label's folder…"
+              toLine={(p) => `${folderName(p)} = ${p}`}
+              folderOf={(l) => l.slice(l.indexOf("=") + 1)}
+            />
           </label>
           <fieldset className="settings-section">
             <legend>Auto-routing when adding torrents</legend>
