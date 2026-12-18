@@ -6,6 +6,7 @@ import { SyncClient } from "../api/sync";
 import { describeError } from "../auth/flow";
 import { atLeast, useSpaceContext } from "../spaces/context";
 import { useWindowTitle } from "../windowTitle";
+import { clientName } from "./clients";
 import { ConfirmRemove } from "./ConfirmRemove";
 import { shouldAllowNativeContextMenu } from "./contextMenuModel";
 import { DetailPane } from "./DetailPane";
@@ -61,8 +62,8 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
                     <button
                       type="button"
                       className="icon-btn"
-                      title={summary.inDeluge ? "Resume (pauses it in Deluge first)" : "Resume"}
-                      aria-label={summary.inDeluge ? "Resume (pauses it in Deluge first)" : "Resume"}
+                      title={summary.waitingIn ? `Resume (pauses it in ${clientName(summary.waitingIn.client)} first)` : "Resume"}
+                      aria-label={summary.waitingIn ? `Resume (pauses it in ${clientName(summary.waitingIn.client)} first)` : "Resume"}
                       onClick={() => runAction("resume", () => api.resume(summary.id))}
                     >
                       <IconPlay size={15} />

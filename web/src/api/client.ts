@@ -2,6 +2,7 @@
 // the daemon, and in production the daemon serves this UI itself. The session cookie is
 // HttpOnly and SameSite=Strict, so the browser attaches it and scripts never see it.
 
+import type { ClientKind } from "./generated/ClientKind";
 import type { AddPasskeyFinishRequest } from "./generated/AddPasskeyFinishRequest";
 import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
@@ -32,10 +33,10 @@ import type { FileOrder } from "./generated/FileOrder";
 import type { FilePriority } from "./generated/FilePriority";
 import type { MoveCompleted } from "./generated/MoveCompleted";
 import type { SequentialFile } from "./generated/SequentialFile";
-import type { DelugeInstall } from "./generated/DelugeInstall";
-import type { DelugePreview } from "./generated/DelugePreview";
-import type { DelugePreviewRequest } from "./generated/DelugePreviewRequest";
-import type { ImportDelugeRequest } from "./generated/ImportDelugeRequest";
+import type { ClientInstall } from "./generated/ClientInstall";
+import type { ImportPreview } from "./generated/ImportPreview";
+import type { ImportPreviewRequest } from "./generated/ImportPreviewRequest";
+import type { ImportRequest } from "./generated/ImportRequest";
 import type { FolderListing } from "./generated/FolderListing";
 import type { ImportReport } from "./generated/ImportReport";
 import type { Job } from "./generated/Job";
@@ -158,21 +159,22 @@ export const api = {
   ban: (ip: string) => request<void>("POST", "/bans", { ip }),
   unban: (ip: string) => request<void>("DELETE", `/bans/${enc(ip)}`),
   /** Import into the page's space, or the space `slug`, waiting until it's done. */
-  importDeluge: (req: ImportDelugeRequest, slug: string | null = null) => requestIn<ImportReport>(slug, "POST", "/import/deluge", req),
+  importClient: (client: ClientKind, req: ImportRequest, slug: string | null = null) => requestIn<ImportReport>(slug, "POST", `/import/${client}`, req),
   /** Start importing in the background (see `jobs.ts`): answers at once with the job. */
-  startImportDeluge: (req: ImportDelugeRequest, slug: string | null = null) => requestIn<Job>(slug, "POST", "/import/deluge/jobs", req),
+  startImport: (client: ClientKind, req: ImportRequest, slug: string | null = null) => requestIn<Job>(slug, "POST", `/import/${client}/jobs`, req),
   /** The space's tracker passkeys, masked (the space's admins). */
   trackerPasskeys: () => request<TrackerPasskey[]>("GET", "/tracker-passkeys"),
   /** Change one passkey on every torrent in the space that uses it. */
   replaceTrackerPasskey: (req: ReplacePasskeyRequest) => request<ReplacePasskeyReport>("POST", "/tracker-passkeys/replace", req),
-  /** The Deluge installations on the server (the space's admins). */
-  findDeluge: () => request<DelugeInstall[]>("GET", "/import/deluge/found"),
-  /** Pause the space's imported torrents still waiting in Deluge, and run them here. */
-  takeOver: (slug: string | null = null) => requestIn<TakeOverReport>(slug, "POST", "/import/deluge/take-over", { ids: [] }),
+  /** The other clients' installations on the server (the space's admins). */
+  findClients: () => request<ClientInstall[]>("GET", "/import/found"),
+  /** Pause the space's imported torrents still waiting in the client they came from, and run them here. */
+  takeOver: (slug: string | null = null) => requestIn<TakeOverReport>(slug, "POST", "/import/take-over", { ids: [] }),
   /** The same, in the background: answers at once with the job. */
-  startTakeOver: (slug: string | null = null) => requestIn<Job>(slug, "POST", "/import/deluge/take-over/jobs", { ids: [] }),
-  /** What a Deluge installation holds, as the space `slug` (or the page's) would import it. */
-  previewDeluge: (req: DelugePreviewRequest, slug: string | null = null) => requestIn<DelugePreview>(slug, "POST", "/import/deluge/preview", req),
+  startTakeOver: (slug: string | null = null) => requestIn<Job>(slug, "POST", "/import/take-over/jobs", { ids: [] }),
+  /** What another client holds, as the space `slug` (or the page's) would import it. */
+  previewImport: (client: ClientKind, req: ImportPreviewRequest, slug: string | null = null) =>
+    requestIn<ImportPreview>(slug, "POST", `/import/${client}/preview`, req),
   saveSettings: (s: Settings) => request<void>("PUT", "/settings", s),
   setLimits: (id: string, limits: TorrentLimits) => request<void>("PUT", `/torrents/${enc(id)}/limits`, limits),
   setLabel: (id: string, label: string | null) => request<void>("PUT", `/torrents/${enc(id)}/label`, { label }),

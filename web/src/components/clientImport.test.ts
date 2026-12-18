@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import type { DelugePreviewTorrent } from "../api/generated/DelugePreviewTorrent";
-import type { DelugeSettingsView } from "../api/generated/DelugeSettingsView";
-import { DEFAULT_OPTIONS, NO_FILTER, carried, describeProxy, hostMatches, importable, labelAfter, matches, renameLabel, rootsFor, settingRows, validSlug, within } from "./delugeImport";
+import type { ImportPreviewTorrent } from "../api/generated/ImportPreviewTorrent";
+import type { ImportSettingsView } from "../api/generated/ImportSettingsView";
+import { DEFAULT_OPTIONS, NO_FILTER, carried, describeProxy, describeSeedLimits, hostMatches, importable, labelAfter, matches, renameLabel, rootsFor, settingRows, validSlug, within } from "./clientImport";
 
-const t = (over: Partial<DelugePreviewTorrent>): DelugePreviewTorrent => ({
+const t = (over: Partial<ImportPreviewTorrent>): ImportPreviewTorrent => ({
   id: "a".repeat(40),
   name: "Some Linux ISO",
   label: "linux",
@@ -18,7 +18,7 @@ const t = (over: Partial<DelugePreviewTorrent>): DelugePreviewTorrent => ({
   problem: null,
   private: false,
   limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: null },
-  stopAtRatio: null,
+  seedLimits: null,
   skippedFiles: 0,
   renamedFiles: 0,
   downloaded: 0,
@@ -35,7 +35,7 @@ const t = (over: Partial<DelugePreviewTorrent>): DelugePreviewTorrent => ({
   ...over,
 });
 
-describe("Deluge import wizard", () => {
+describe("import wizard", () => {
   test("hosts match exactly or as a subdomain", () => {
     expect(hostMatches("tracker.example.org", "example.org")).toBe(true);
     expect(hostMatches("tracker.example.org", "Tracker.Example.org")).toBe(true);
@@ -51,7 +51,7 @@ describe("Deluge import wizard", () => {
     expect(matches(t({}), { ...NO_FILTER, tracker: "other.org" })).toBe(false);
     expect(matches(t({ progress: 0.5 }), { ...NO_FILTER, state: "complete" })).toBe(false);
     expect(matches(t({ progress: null }), { ...NO_FILTER, state: "incomplete" })).toBe(true);
-    expect(matches(t({ paused: true }), { ...NO_FILTER, deluge: "running" })).toBe(false);
+    expect(matches(t({ paused: true }), { ...NO_FILTER, there: "running" })).toBe(false);
     expect(matches(t({}), { ...NO_FILTER, name: "iso  linux" })).toBe(true);
     expect(matches(t({}), { ...NO_FILTER, name: "iso bsd" })).toBe(false);
   });
@@ -84,9 +84,9 @@ describe("Deluge import wizard", () => {
       [
         t({ label: "tv", private: true, trackers: ["a.org", "b.org"], uploaded: 5, skippedFiles: 2, notCarried: ["kept out of Deluge's queue"], moveCompleted: "/done", sequential: true, superSeed: true }),
         t({ label: null, private: true, trackers: ["a.org"], limits: { downloadRate: 0, uploadRate: 9, maxConnections: null, uploadSlots: null }, paused: true }),
-        t({ label: "tv", stopAtRatio: { ratio: 2, remove: false }, editedTrackers: true, notCarried: ["kept out of Deluge's queue"], leftover: true, firstLast: true, limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: 2 } }),
+        t({ label: "tv", seedLimits: { ratio: 2, seedMinutes: 0, action: "pause" }, editedTrackers: true, notCarried: ["kept out of Deluge's queue"], leftover: true, firstLast: true, limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: 2 } }),
       ],
-      { ratio: 2, remove: false },
+      { ratio: 2, seedMinutes: 0, action: "pause" },
     );
     expect(c.labels).toEqual([
       ["", 1],
@@ -98,8 +98,8 @@ describe("Deluge import wizard", () => {
     ]);
     expect(c.notCarried).toEqual([["kept out of Deluge's queue", 2]]);
     expect([c.withTotals, c.withSkippedFiles, c.skippedFiles, c.withLimits, c.editedTrackers, c.running]).toEqual([1, 1, 2, 2, 1, 2]);
-    // Two have no ratio while the global is 2: their own differs.
-    expect(c.ownRatio).toBe(2);
+    // Two have no limit while the global ratio is 2: their own differs.
+    expect(c.ownSeedLimits).toBe(2);
     expect(c.leftovers).toBe(1);
     expect([c.moveCompleted, c.sequential, c.firstLast, c.superSeed]).toEqual([1, 1, 1, 1]);
   });
@@ -117,7 +117,7 @@ describe("Deluge import wizard", () => {
   });
 
   test("settings rows: slow torrents, encryption, discovery and the proxy only for the default space", () => {
-    const s: DelugeSettingsView = {
+    const s: ImportSettingsView = {
       downloadRate: null,
       uploadRate: 1024,
       maxConnections: 200,
@@ -125,14 +125,14 @@ describe("Deluge import wizard", () => {
       maxActiveSeeding: null,
       maxActive: 8,
       dontCountSlow: true,
-      stopAtRatio: null,
+      seedLimits: null,
       proxy: null,
       encryption: "required",
       encryptionNote: "incoming enabled and outgoing forced",
       discovery: { dht: true, lsd: false, upnp: true, natpmp: true },
       changed: { ...DEFAULT_OPTIONS.settings, uploadRate: true, encryption: true },
     };
-    expect(settingRows(s, false).map((r) => r.key)).toEqual(["downloadRate", "uploadRate", "maxConnections", "queueSlots", "stopAtRatio"]);
+    expect(settingRows(s, false).map((r) => r.key)).toEqual(["downloadRate", "uploadRate", "maxConnections", "queueSlots", "seedLimits"]);
     const rows = settingRows(s, true);
     expect(rows.map((r) => r.key)).toContain("ignoreSlow");
     expect(rows.filter((r) => r.changed).map((r) => r.key)).toEqual(["uploadRate", "encryption"]);
@@ -142,7 +142,13 @@ describe("Deluge import wizard", () => {
     expect(rows.find((r) => r.key === "queueSlots")?.value).toBe("3 downloading, no limit seeding, 8 in all");
   });
 
-  test("Deluge's proxy in words, never with its password", () => {
+  test("seed limits in words", () => {
+    expect(describeSeedLimits(null)).toBe("off");
+    expect(describeSeedLimits({ ratio: 2, seedMinutes: 0, action: "pause" })).toBe("ratio 2, then pause");
+    expect(describeSeedLimits({ ratio: 1.5, seedMinutes: 60, action: "remove" })).toBe("ratio 1.5 or 60 minutes of seeding, then remove");
+  });
+
+  test("a proxy in words, never with its password", () => {
     const p = {
       type: "socks5" as const,
       host: "proxy.example",

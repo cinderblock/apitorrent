@@ -100,7 +100,7 @@ fn normalize_tracker_rule(raw: &str) -> Option<String> {
         return None;
     }
     let host = if s.contains("://") {
-        crate::deluge_import::tracker_host(s)?
+        crate::client_import::tracker_host(s)?
     } else {
         let stripped = s.trim_start_matches("*.").trim_start_matches('.');
         let before_slash = stripped.split('/').next().unwrap_or(stripped);
@@ -452,7 +452,7 @@ impl Core {
     pub fn download_dir(&self, space: SpaceId) -> PathBuf {
         let instance = &self.inner.config.download_dir;
         match self.space(space) {
-            Ok(s) => crate::deluge_import::default_folder(s.id, &s.slug, &s.settings, instance),
+            Ok(s) => crate::client_import::default_folder(s.id, &s.slug, &s.settings, instance),
             Err(_) => instance.clone(),
         }
     }
@@ -668,8 +668,16 @@ mod tests {
         .unwrap();
         assert_eq!(hit.slug, "music");
         assert_eq!(hit.default_label.as_deref(), Some("lossless"));
-        assert!(hit.reasons.iter().any(|r| r.kind == SpaceMatchKind::Tracker));
-        assert!(hit.reasons.iter().any(|r| r.kind == SpaceMatchKind::FileType));
+        assert!(
+            hit.reasons
+                .iter()
+                .any(|r| r.kind == SpaceMatchKind::Tracker)
+        );
+        assert!(
+            hit.reasons
+                .iter()
+                .any(|r| r.kind == SpaceMatchKind::FileType)
+        );
 
         // Large .mkv + tiny .nfo favors movies over docs thanks to byte-share bonus.
         let hit = suggest_space(

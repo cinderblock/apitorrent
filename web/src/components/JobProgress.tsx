@@ -1,9 +1,11 @@
 // A background job's progress and outcome, as text and a bar.
 
 import type { Job } from "../api/generated/Job";
+import { clientName } from "./clients";
 
 export function jobTitle(job: Job): string {
-  return job.kind === "delugeImport" ? "Import from Deluge" : "Moving torrents over from Deluge";
+  if (job.kind === "takeOver") return "Moving torrents over";
+  return job.client ? `Import from ${clientName(job.client)}` : "Import";
 }
 
 /** One line on how a finished job went. */
@@ -11,7 +13,7 @@ export function jobSummary(job: Job): string {
   const o = job.outcome;
   if (o === null) return "";
   switch (o.kind) {
-    case "delugeImport": {
+    case "import": {
       const r = o.report;
       const n = r.imported.length;
       return `Imported ${n} torrent${n === 1 ? "" : "s"}${r.skipped.length > 0 ? `, skipped ${r.skipped.length}` : ""}.`;

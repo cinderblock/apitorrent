@@ -23,8 +23,10 @@ behind one seam with a backend per client.
    Deluge's reader and RPC and fills the same types. The core asks one place (`clients`) to
    load, discover, pause and recheck, by `ClientKind`.
 2. **Order**: qBittorrent, Transmission, rTorrent/ruTorrent, µTorrent/BitTorrent.
-3. **Routes** become `/import/{client}/...`; `/import/deluge/...` is the same paths with
-   `client = deluge`. CLI: `apitorrentd import <client>`.
+3. **Routes**: `/import/{client}`, `/import/{client}/preview` and `/import/{client}/jobs`,
+   so Deluge's stay where they were. What covers every client has no client in its path:
+   `/import/found`, `/import/waiting`, `/import/take-over` (these moved from
+   `/import/deluge/...`, with no alias). CLI: `apitorrentd import <client>`.
 4. **One wizard**, with a choice of client. No new page.
 5. **The `imported` table records the client** (new migration; existing rows are Deluge's).
 6. **One owner at a time** holds for every client. "Not running" needs both no answer from
@@ -39,8 +41,8 @@ behind one seam with a backend per client.
 
 ## Steps
 
-1. [ ] ← Seam: neutral types, `clients` dispatch, migration, routes, CLI, web names.
-2. [ ] qBittorrent: reader (files and SQLite), settings, discovery, Web API take-over.
+1. [x] Seam: neutral types, `clients` dispatch, migration, routes, CLI, web names.
+2. [ ] ← qBittorrent: reader (files and SQLite), settings, discovery, Web API take-over.
 3. [ ] Transmission: reader, settings, discovery, RPC take-over.
 4. [ ] rTorrent: reader, discovery, SCGI take-over.
 5. [ ] µTorrent/BitTorrent: reader, take-over only once it is closed.
@@ -116,6 +118,7 @@ behind one seam with a backend per client.
 ## Progress
 
 - [x] 2026-12-18: formats read, plan written.
+- [x] 2026-12-18: the seam, with every Rust, web and plugin check passing.
 
 ## Open questions
 

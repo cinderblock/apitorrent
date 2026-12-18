@@ -8,10 +8,10 @@ const render = (mayWrite: boolean, mayImport: boolean, narrow = false) =>
   renderToStaticMarkup(<EmptyStart mayWrite={mayWrite} mayImport={mayImport} narrow={narrow} onAdd={noop} onImport={noop} />);
 
 describe("an empty torrent list", () => {
-  test("a space admin is offered Add and the Deluge import", () => {
+  test("a space admin is offered Add and the import", () => {
     const html = render(true, true);
     expect(html).toContain("Add a torrent…");
-    expect(html).toContain("Import from Deluge…");
+    expect(html).toContain("Import from another client…");
     expect(html).toContain("Drop a .torrent file");
   });
 

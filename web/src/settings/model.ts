@@ -1,6 +1,7 @@
 // The Settings page's model: its sections, which of them have unsaved changes, what's wrong
 // with a draft before it is saved, the nav filter, and rate units. No React here.
 
+import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
 import { moveProblems, trimMove } from "../components/fileSettings";
 
@@ -15,7 +16,7 @@ export type SectionId =
   | "https"
   | "updates"
   | "passkeys"
-  | "deluge"
+  | "import"
   | "appearance";
 
 export type SectionGroup = "server" | "space" | "device";
@@ -24,7 +25,7 @@ export type SectionGroup = "server" | "space" | "device";
 export type Access = {
   /** Changes the instance's settings; sees the server-only sections. */
   serverAdmin: boolean;
-  /** Administers this space: its passkeys and the Deluge import. */
+  /** Administers this space: its passkeys and imports from other clients. */
   spaceAdmin: boolean;
 };
 
@@ -135,11 +136,11 @@ export const SECTIONS: readonly Section[] = [
     visible: (a) => a.spaceAdmin,
   },
   {
-    id: "deluge",
-    title: "Deluge",
+    id: "import",
+    title: "Import",
     group: "space",
-    summary: "Import torrents from Deluge, and take them over",
-    keywords: "deluge import migrate take over",
+    summary: "Bring in torrents from another client, and take them over",
+    keywords: `import migrate take over client ${CLIENTS.map((c) => c.name).join(" ")}`.toLowerCase(),
     fields: [],
     visible: (a) => a.spaceAdmin,
   },

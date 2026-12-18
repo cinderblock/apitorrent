@@ -1,9 +1,9 @@
-//! Planning a Deluge import into a space, and the plain-text report of it.
+//! Planning an import from another client into a space, and the plain-text report of it.
 //!
-//! [`plan`] turns what [`apitorrent_deluge::load`] read into the rows apitorrent stores,
+//! [`plan`] turns what [`crate::clients::load`] read into the rows apitorrent stores,
 //! without touching the filesystem beyond reading it. Two callers carry a plan out: the
-//! running daemon (`Core::import_deluge`, which starts each torrent at once), and
-//! `apitorrentd import deluge`, which writes the rows for the daemon to start on its next
+//! running daemon (`Core::import_client`, which starts each torrent at once), and
+//! `apitorrentd import <client>`, which writes the rows for the daemon to start on its next
 //! start (see [`write`]). [`report`] describes a plan in plain text meant to be pasted into
 //! a chat: counts, save paths and the storage roots they fall in, labels, limits, and what
 //! can't be carried over.
@@ -15,13 +15,13 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use apitorrent_deluge::{DelugeSettings, DelugeState};
 use apitorrent_engine::bitfield::Bitfield;
+use apitorrent_import::{ClientEncryption, ClientSettings, ClientState};
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::spaces::{SpaceId, SpaceSettings};
 use apitorrent_types::{
-    DelugeImportFilter, DelugeImportOptions, DelugeSettingsPick, ImportSkip, SeedLimitAction,
-    SeedLimits, Settings, TorrentLimits,
+    ClientKind, ImportFilter, ImportOptions, ImportOrigin, ImportSettingsPick, ImportSkip,
+    SeedLimitAction, SeedLimits, Settings, TorrentLimits,
 };
 
 use crate::db::{Database, TorrentRow};
@@ -43,11 +43,11 @@ pub struct Target<'a> {
     pub map: &'a [(String, String)],
     /// Add everything paused.
     pub paused: bool,
-    /// Give every torrent Deluge's stop-at-ratio as limits of its own (a space other than
+    /// Give every torrent the client's seed limits as its own (a space other than
     /// `default`, whose seed limits have no space-wide level).
-    pub ratio_per_torrent: bool,
+    pub limits_per_torrent: bool,
     /// What of each torrent comes over.
-    pub options: &'a DelugeImportOptions,
+    pub options: &'a ImportOptions,
     /// The queue position of the first imported torrent.
     pub first_position: u32,
 }
@@ -56,9 +56,9 @@ pub struct Target<'a> {
 #[derive(Debug, Clone)]
 pub struct PlannedTorrent {
     pub name: String,
-    /// Deluge's id for it (its v1 info-hash, lowercase hex), which a hybrid or v2
-    /// torrent's apitorrent id isn't.
-    pub deluge_id: String,
+    /// The client's id for it (for most, its v1 info-hash in lowercase hex), which a hybrid
+    /// or v2 torrent's apitorrent id isn't.
+    pub client_id: String,
     pub torrent: Arc<Torrent>,
     pub row: TorrentRow,
     pub have: Option<Bitfield>,
@@ -66,21 +66,21 @@ pub struct PlannedTorrent {
     pub limits: TorrentLimits,
     pub seed: SeedState,
     pub label: Option<String>,
-    /// Deluge options that don't carry over.
+    /// Options set there that don't carry over.
     pub not_carried: Vec<String>,
-    /// Only a `.torrent` file left in Deluge's state directory (see
-    /// [`apitorrent_deluge::DelugeTorrent::leftover`]): imported paused, with nothing to
+    /// Only a `.torrent` file left in the client's folder (see
+    /// [`apitorrent_import::ClientTorrent::leftover`]): imported paused, with nothing to
     /// take over.
     pub leftover: bool,
     /// File order, sequential files and moving completed files.
     pub files: crate::files::FileOptions,
 }
 
-/// A magnet link Deluge never got the metadata for.
+/// A magnet link the client never got the metadata for.
 #[derive(Debug, Clone)]
 pub struct PlannedMagnet {
     pub name: String,
-    pub deluge_id: String,
+    pub client_id: String,
     pub uri: String,
     pub row: TorrentRow,
 }
@@ -94,22 +94,9 @@ pub struct Plan {
     pub skipped: Vec<ImportSkip>,
 }
 
-/// Deluge's "stop seeding at ratio" (with "remove") as seed limits.
-pub fn seed_limits(stop: Option<(f64, bool)>) -> SeedLimits {
-    stop.map_or_else(SeedLimits::default, |(ratio, remove)| SeedLimits {
-        ratio,
-        seed_minutes: 0,
-        action: if remove {
-            SeedLimitAction::Remove
-        } else {
-            SeedLimitAction::Pause
-        },
-    })
-}
-
-/// The picked ones of Deluge's settings applied to the instance's (for the `default`
+/// The picked ones of the client's settings applied to the instance's (for the `default`
 /// space).
-pub fn apply_instance_settings(s: &mut Settings, d: &DelugeSettings, pick: DelugeSettingsPick) {
+pub fn apply_instance_settings(s: &mut Settings, d: &ClientSettings, pick: ImportSettingsPick) {
     if pick.download_rate {
         s.download_rate = d.max_download_rate.unwrap_or(0);
     }
@@ -129,11 +116,11 @@ pub fn apply_instance_settings(s: &mut Settings, d: &DelugeSettings, pick: Delug
     if pick.ignore_slow {
         s.queue.ignore_slow = d.dont_count_slow;
     }
-    if pick.stop_at_ratio {
-        s.seed_limits = seed_limits(d.stop_at_ratio);
+    if pick.seed_limits {
+        s.seed_limits = d.seed_limits.unwrap_or_default();
     }
     if pick.encryption {
-        s.encryption = encryption(d.encryption).0;
+        s.encryption = encryption_policy(d.encryption);
     }
     if pick.discovery {
         s.discovery = discovery(d);
@@ -144,25 +131,25 @@ pub fn apply_instance_settings(s: &mut Settings, d: &DelugeSettings, pick: Delug
             // whole import; it is left out instead, and the rest comes over.
             Some(p) => match crate::settings::validate_proxy(&p) {
                 Ok(()) => s.proxy = p,
-                Err(e) => tracing::warn!(error = %e, "Deluge's proxy doesn't come over"),
+                Err(e) => tracing::warn!(error = %e, "the client's proxy doesn't come over"),
             },
-            // No proxy in Deluge: none here either. The rest of the proxy settings (and a
+            // No proxy there: none here either. The rest of the proxy settings (and a
             // stored password) are kept, for turning it back on.
             None => s.proxy.kind = apitorrent_types::ProxyType::None,
         }
     }
 }
 
-/// Deluge's proxy as apitorrent's proxy settings, password and all. An empty password is
+/// The client's proxy as apitorrent's proxy settings, password and all. An empty password is
 /// `Some("")`, which removes a stored one when the settings are saved.
-fn proxy_settings(p: &apitorrent_deluge::DelugeProxy) -> apitorrent_types::ProxySettings {
-    use apitorrent_deluge::DelugeProxyKind;
+fn proxy_settings(p: &apitorrent_import::ClientProxy) -> apitorrent_types::ProxySettings {
+    use apitorrent_import::ClientProxyKind;
     use apitorrent_types::ProxyType;
     apitorrent_types::ProxySettings {
         kind: match p.kind {
-            DelugeProxyKind::Socks4 => ProxyType::Socks4,
-            DelugeProxyKind::Socks5 => ProxyType::Socks5,
-            DelugeProxyKind::Http => ProxyType::Http,
+            ClientProxyKind::Socks4 => ProxyType::Socks4,
+            ClientProxyKind::Socks5 => ProxyType::Socks5,
+            ClientProxyKind::Http => ProxyType::Http,
         },
         host: p.hostname.clone(),
         port: p.port,
@@ -176,17 +163,17 @@ fn proxy_settings(p: &apitorrent_deluge::DelugeProxy) -> apitorrent_types::Proxy
     }
 }
 
-/// Deluge's proxy in words, for the dry run: `SOCKS5 proxy.example:1080 as me (with a
+/// The client's proxy in words, for the dry run: `SOCKS5 proxy.example:1080 as me (with a
 /// password); names, peers and trackers through it; forced`.
-fn describe_proxy(p: Option<&apitorrent_deluge::DelugeProxy>) -> String {
-    use apitorrent_deluge::DelugeProxyKind;
+fn describe_proxy(p: Option<&apitorrent_import::ClientProxy>) -> String {
+    use apitorrent_import::ClientProxyKind;
     let Some(p) = p else {
         return "none".to_owned();
     };
     let kind = match p.kind {
-        DelugeProxyKind::Socks4 => "SOCKS4",
-        DelugeProxyKind::Socks5 => "SOCKS5",
-        DelugeProxyKind::Http => "HTTP",
+        ClientProxyKind::Socks4 => "SOCKS4",
+        ClientProxyKind::Socks5 => "SOCKS5",
+        ClientProxyKind::Http => "HTTP",
     };
     let mut out = format!("{kind} {}:{}", p.hostname, p.port);
     if !p.username.is_empty() {
@@ -221,7 +208,7 @@ fn join_and(items: &[&str]) -> String {
     }
 }
 
-fn discovery(d: &DelugeSettings) -> apitorrent_types::DiscoverySettings {
+fn discovery(d: &ClientSettings) -> apitorrent_types::DiscoverySettings {
     let [dht, lsd, upnp, natpmp] = d.discovery;
     apitorrent_types::DiscoverySettings {
         dht,
@@ -231,21 +218,16 @@ fn discovery(d: &DelugeSettings) -> apitorrent_types::DiscoverySettings {
     }
 }
 
-/// Deluge's encryption settings as the nearest of apitorrent's policies, with a note when
-/// the mapping isn't one to one. Deluge sets incoming and outgoing apart; apitorrent has one
-/// policy for both, so the stricter of the two wins.
-pub fn encryption(
-    e: apitorrent_deluge::DelugeEncryption,
-) -> (apitorrent_types::EncryptionPolicy, Option<String>) {
+/// [`ClientEncryption`]'s policies.
+const FORCED: u8 = 0;
+const DISABLED: u8 = 2;
+
+/// The client's encryption settings as the nearest of apitorrent's policies. A client may
+/// set incoming and outgoing apart; apitorrent has one policy for both, so the stricter of
+/// the two wins.
+pub fn encryption_policy(e: ClientEncryption) -> apitorrent_types::EncryptionPolicy {
     use apitorrent_types::EncryptionPolicy as P;
-    const FORCED: u8 = 0;
-    const DISABLED: u8 = 2;
-    let name = |p: u8| match p {
-        FORCED => "forced",
-        DISABLED => "disabled",
-        _ => "enabled",
-    };
-    let policy = if e.in_policy == FORCED || e.out_policy == FORCED {
+    if e.in_policy == FORCED || e.out_policy == FORCED {
         P::Required
     } else if e.in_policy == DISABLED && e.out_policy == DISABLED {
         P::Disabled
@@ -253,21 +235,29 @@ pub fn encryption(
         P::PreferPlaintext
     } else {
         P::Enabled
+    }
+}
+
+/// How [`encryption_policy`] maps it, when that isn't one to one.
+fn encryption_note(client: ClientKind, e: ClientEncryption) -> Option<String> {
+    let name = |p: u8| match p {
+        FORCED => "forced",
+        DISABLED => "disabled",
+        _ => "enabled",
     };
-    let note = (e.in_policy != e.out_policy).then(|| {
+    (e.in_policy != e.out_policy).then(|| {
         format!(
-            "Deluge has incoming {} and outgoing {}; apitorrent has one setting for both",
+            "{client} has incoming {} and outgoing {}; apitorrent has one setting for both",
             name(e.in_policy),
             name(e.out_policy)
         )
-    });
-    (policy, note)
+    })
 }
 
-/// The picked ones of Deluge's settings applied to another space's: its rates,
-/// connections and slots. (Its stop-at-ratio goes on each torrent: see
-/// [`Target::ratio_per_torrent`].)
-pub fn apply_space_settings(s: &mut SpaceSettings, d: &DelugeSettings, pick: DelugeSettingsPick) {
+/// The picked ones of the client's settings applied to another space's: its rates,
+/// connections and slots. (Its seed limits go on each torrent: see
+/// [`Target::limits_per_torrent`].)
+pub fn apply_space_settings(s: &mut SpaceSettings, d: &ClientSettings, pick: ImportSettingsPick) {
     if pick.download_rate {
         s.download_rate = d.max_download_rate.unwrap_or(0);
     }
@@ -284,17 +274,16 @@ pub fn apply_space_settings(s: &mut SpaceSettings, d: &DelugeSettings, pick: Del
     }
 }
 
-/// Deluge's settings, for showing before an import.
 /// The names of the settings `pick` holds; the instance-wide ones only for the default
 /// space.
-fn setting_names(pick: DelugeSettingsPick, default_space: bool) -> Vec<&'static str> {
+fn setting_names(pick: ImportSettingsPick, default_space: bool) -> Vec<&'static str> {
     [
         (pick.download_rate, "download rate"),
         (pick.upload_rate, "upload rate"),
         (pick.max_connections, "connections"),
         (pick.queue_slots, "active slots"),
         (pick.ignore_slow && default_space, "slow torrents"),
-        (pick.stop_at_ratio, "stop at ratio"),
+        (pick.seed_limits, "seed limits"),
         (pick.encryption && default_space, "encryption"),
         (
             pick.discovery && default_space,
@@ -317,9 +306,13 @@ fn encryption_name(e: apitorrent_types::EncryptionPolicy) -> &'static str {
     }
 }
 
+/// The client's settings, for showing before an import.
 #[must_use]
-pub fn settings_view(d: &DelugeSettings) -> apitorrent_types::DelugeSettingsView {
-    apitorrent_types::DelugeSettingsView {
+pub fn settings_view(
+    client: ClientKind,
+    d: &ClientSettings,
+) -> apitorrent_types::ImportSettingsView {
+    apitorrent_types::ImportSettingsView {
         download_rate: d.max_download_rate,
         upload_rate: d.max_upload_rate,
         max_connections: d.max_connections,
@@ -327,11 +320,11 @@ pub fn settings_view(d: &DelugeSettings) -> apitorrent_types::DelugeSettingsView
         max_active_seeding: d.max_active_seeding,
         max_active: d.max_active_limit,
         dont_count_slow: d.dont_count_slow,
-        stop_at_ratio: stop_at_ratio(d.stop_at_ratio),
-        encryption: encryption(d.encryption).0,
-        encryption_note: encryption(d.encryption).1,
+        seed_limits: d.seed_limits,
+        encryption: encryption_policy(d.encryption),
+        encryption_note: encryption_note(client, d.encryption),
         discovery: discovery(d),
-        changed: changed(d),
+        changed: changed(client, d),
         proxy: d.proxy.as_ref().map(|p| {
             let mut s = proxy_settings(p);
             s.password_set = !p.password.is_empty();
@@ -341,10 +334,10 @@ pub fn settings_view(d: &DelugeSettings) -> apitorrent_types::DelugeSettingsView
     }
 }
 
-/// Which of Deluge's settings differ from Deluge's defaults.
-pub fn changed(d: &DelugeSettings) -> DelugeSettingsPick {
-    let z = DelugeSettings::deluge_defaults();
-    DelugeSettingsPick {
+/// Which of the client's settings differ from its defaults.
+pub fn changed(client: ClientKind, d: &ClientSettings) -> ImportSettingsPick {
+    let z = crate::clients::default_settings(client);
+    ImportSettingsPick {
         download_rate: d.max_download_rate != z.max_download_rate,
         upload_rate: d.max_upload_rate != z.max_upload_rate,
         max_connections: d.max_connections != z.max_connections,
@@ -358,23 +351,19 @@ pub fn changed(d: &DelugeSettings) -> DelugeSettingsPick {
             z.max_active_limit,
         ),
         ignore_slow: d.dont_count_slow != z.dont_count_slow,
-        stop_at_ratio: d.stop_at_ratio != z.stop_at_ratio,
+        seed_limits: d.seed_limits != z.seed_limits,
         encryption: d.encryption != z.encryption,
         discovery: d.discovery != z.discovery,
         proxy: d.proxy != z.proxy,
     }
 }
 
-fn stop_at_ratio(s: Option<(f64, bool)>) -> Option<apitorrent_types::StopAtRatio> {
-    s.map(|(ratio, remove)| apitorrent_types::StopAtRatio { ratio, remove })
-}
-
-/// Deluge's "move completed", sequential download, first and last pieces first, and
+/// Moving completed downloads, sequential download, first and last pieces first, and
 /// super-seeding, as apitorrent's file options: the whole torrent moves once complete;
-/// files download in the torrent's order, each front to back. A destination outside the space's storage roots doesn't come over, and says
-/// so in `not_carried`.
+/// files download in the torrent's order, each front to back. A destination outside the
+/// space's storage roots doesn't come over, and says so in `not_carried`.
 fn file_options(
-    d: &apitorrent_deluge::DelugeTorrent,
+    d: &apitorrent_import::ClientTorrent,
     torrent: &Torrent,
     t: &Target<'_>,
     not_carried: &mut Vec<String>,
@@ -437,13 +426,13 @@ fn now_ms() -> i64 {
     crate::now_ms()
 }
 
-/// What one Deluge torrent is, for previewing and filtering an import.
+/// What one of the client's torrents is, for previewing and filtering an import.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
-    /// The info-hash id apitorrent will give it (Deluge's own id when it can't be read).
+    /// The info-hash id apitorrent will give it (the client's own id when it can't be read).
     pub id: String,
-    /// Deluge's id: the v1 info-hash in hex.
-    pub deluge_id: String,
+    /// The client's id for it.
+    pub client_id: String,
     pub name: String,
     pub label: Option<String>,
     /// Its trackers' hosts, lowercase, without duplicates.
@@ -453,9 +442,9 @@ pub struct Summary {
     pub size: u64,
     /// Done, 0 to 1, from the resume data.
     pub progress: Option<f64>,
-    /// Not running in Deluge (paused there, or a leftover).
+    /// Not running there (paused, or a leftover).
     pub paused: bool,
-    /// A `.torrent` file left in Deluge's state directory that Deluge doesn't list.
+    /// A `.torrent` file left in the client's folder that it doesn't list.
     pub leftover: bool,
     /// Why it can't be read.
     pub error: Option<String>,
@@ -463,17 +452,17 @@ pub struct Summary {
     pub details: Details,
 }
 
-/// A Deluge torrent's options, as the import's choices see them.
+/// A torrent's options there, as the import's choices see them.
 #[allow(
     clippy::struct_excessive_bools,
-    reason = "Deluge's own per-torrent switches"
+    reason = "the client's own per-torrent switches"
 )]
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Details {
     pub private: bool,
     pub limits: TorrentLimits,
-    pub stop_at_ratio: Option<(f64, bool)>,
-    /// Files Deluge doesn't download.
+    pub seed_limits: Option<SeedLimits>,
+    /// Files not downloaded there.
     pub skipped_files: u32,
     pub renamed_files: u32,
     pub downloaded: u64,
@@ -482,9 +471,9 @@ pub struct Details {
     pub queue: Option<u32>,
     /// Milliseconds since the epoch.
     pub added_at: Option<i64>,
-    /// Deluge's tracker list differs from the `.torrent` file's.
+    /// Its tracker list there differs from the `.torrent` file's.
     pub edited_trackers: bool,
-    /// Where Deluge moves it when it completes, after the path mapping.
+    /// Where the client moves it when it completes, after the path mapping.
     pub move_completed: Option<String>,
     pub sequential: bool,
     pub first_last: bool,
@@ -526,9 +515,9 @@ fn hosts<'a>(urls: impl IntoIterator<Item = &'a String>) -> Vec<String> {
     out
 }
 
-/// Each of Deluge's torrents, described (in Deluge's order).
+/// Each of the client's torrents, described (in its order).
 pub fn summarize(
-    state: &DelugeState,
+    state: &ClientState,
     map: &[(String, String)],
     download_dir: &Path,
 ) -> Vec<Summary> {
@@ -544,7 +533,7 @@ pub fn summarize(
             );
             let mut out = Summary {
                 id: d.id.to_ascii_lowercase(),
-                deluge_id: d.id.to_ascii_lowercase(),
+                client_id: d.id.to_ascii_lowercase(),
                 name: d.id.clone(),
                 label: d.label.clone(),
                 hosts: d
@@ -566,7 +555,7 @@ pub fn summarize(
                         max_connections: d.max_connections,
                         upload_slots: d.max_upload_slots,
                     },
-                    stop_at_ratio: d.stop_at_ratio,
+                    seed_limits: d.seed_limits,
                     skipped_files: 0,
                     renamed_files: u32::try_from(d.renamed.len()).unwrap_or(u32::MAX),
                     downloaded: d.total_downloaded,
@@ -638,7 +627,7 @@ fn host_matches(host: &str, entry: &str) -> bool {
 }
 
 /// Whether a torrent passes a filter.
-pub fn matches(s: &Summary, f: &DelugeImportFilter) -> bool {
+pub fn matches(s: &Summary, f: &ImportFilter) -> bool {
     let label = s.label.as_deref().unwrap_or("");
     let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
     if !f.labels.is_empty() && !f.labels.iter().any(|l| same(l, label)) {
@@ -680,7 +669,7 @@ pub fn matches(s: &Summary, f: &DelugeImportFilter) -> bool {
     }
     if !f.ids.is_empty() {
         let wanted = |id: &str| f.ids.iter().any(|w| w.trim().eq_ignore_ascii_case(id));
-        if !wanted(&s.id) && !wanted(&s.deluge_id) {
+        if !wanted(&s.id) && !wanted(&s.client_id) {
             return false;
         }
     }
@@ -689,8 +678,8 @@ pub fn matches(s: &Summary, f: &DelugeImportFilter) -> bool {
 
 /// Keep only the torrents the filter takes; returns how many were left out.
 pub fn select(
-    state: &mut DelugeState,
-    filter: &DelugeImportFilter,
+    state: &mut ClientState,
+    filter: &ImportFilter,
     map: &[(String, String)],
     download_dir: &Path,
 ) -> u32 {
@@ -710,9 +699,9 @@ pub fn select(
     u32::try_from(before - state.torrents.len()).unwrap_or(u32::MAX)
 }
 
-/// A space slug from a Deluge config directory's name (`deluge-tv` → `deluge-tv`,
-/// `.config/deluge` → `deluge`).
-pub fn suggested_slug(config_dir: &Path) -> String {
+/// A space slug from a client's config directory's name (`deluge-tv` → `deluge-tv`,
+/// `.config/deluge` → `deluge`), or the client's own name when that gives none.
+pub fn suggested_slug(client: ClientKind, config_dir: &Path) -> String {
     let name = config_dir
         .file_name()
         .map(|n| n.to_string_lossy().to_lowercase())
@@ -728,24 +717,24 @@ pub fn suggested_slug(config_dir: &Path) -> String {
     let slug: String = slug.trim_matches('-').chars().take(40).collect();
     let slug = slug.trim_end_matches('-').to_owned();
     if slug.is_empty() {
-        "deluge".to_owned()
+        client.slug().to_owned()
     } else {
         slug
     }
 }
 
-/// Plan importing what Deluge has into `t`'s space.
-pub fn plan(state: &DelugeState, t: &Target<'_>) -> Plan {
+/// Plan importing what the client has into `t`'s space.
+pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
     let o = t.options;
     let mut out = Plan::default();
     let mut position = t.first_position;
     let mut seen: HashSet<String> = HashSet::new();
-    // Deluge's queue order (the order `load` gives), or the order they were added in.
-    let mut order: Vec<&apitorrent_deluge::DelugeTorrent> = state.torrents.iter().collect();
+    // The client's queue order (the order `load` gives), or the order they were added in.
+    let mut order: Vec<&apitorrent_import::ClientTorrent> = state.torrents.iter().collect();
     if !o.queue_order {
         order.sort_by_key(|d| (d.added_at.is_none(), d.added_at.unwrap_or(0), d.id.clone()));
     }
-    let added_at = |d: &apitorrent_deluge::DelugeTorrent| match d.added_at {
+    let added_at = |d: &apitorrent_import::ClientTorrent| match d.added_at {
         Some(s) if o.added_dates => s.saturating_mul(1000),
         _ => now_ms(),
     };
@@ -760,7 +749,7 @@ pub fn plan(state: &DelugeState, t: &Target<'_>) -> Plan {
         let torrent = match Torrent::from_bytes(&bytes) {
             Ok(parsed) => Arc::new(parsed),
             Err(e) => {
-                // A magnet that never got its metadata in Deluge: add it as a magnet.
+                // A magnet that never got its metadata there: add it as a magnet.
                 let Some(uri) = &d.magnet else {
                     out.skipped.push(ImportSkip {
                         name: d.id.clone(),
@@ -833,7 +822,7 @@ pub fn plan(state: &DelugeState, t: &Target<'_>) -> Plan {
                 position += 1;
                 out.magnets.push(PlannedMagnet {
                     name,
-                    deluge_id: d.id.to_ascii_lowercase(),
+                    client_id: d.id.to_ascii_lowercase(),
                     uri: uri.clone(),
                     row,
                 });
@@ -908,7 +897,7 @@ pub fn plan(state: &DelugeState, t: &Target<'_>) -> Plan {
             save_path: save_path.to_string_lossy().into_owned(),
             label: label.clone(),
             added_at: added_at(d),
-            // A leftover never ran in Deluge; it waits here to be looked at.
+            // A leftover never ran there; it waits here to be looked at.
             paused: t.paused || d.paused || d.leftover,
             have: have.as_ref().map(|h| h.as_bytes().to_vec()),
             file_priorities: Some(prios),
@@ -931,18 +920,18 @@ pub fn plan(state: &DelugeState, t: &Target<'_>) -> Plan {
             trackers: None,
         };
         position += 1;
-        // Deluge copies its global "stop at ratio" into every torrent, so only a torrent
-        // that differs from the global setting gets limits of its own (or every one, the
-        // global setting's, where the global setting has nowhere to go).
-        let global = state.settings.stop_at_ratio;
-        let own = if o.seed_limits && d.stop_at_ratio != global {
-            Some(seed_limits(d.stop_at_ratio))
+        // A torrent's limits include the global ones it follows, so only one that differs
+        // from the global setting gets limits of its own (or every one, the global
+        // setting's, where the global setting has nowhere to go).
+        let global = state.settings.seed_limits;
+        let own = if o.seed_limits && d.seed_limits != global {
+            Some(d.seed_limits.unwrap_or_default())
         } else {
-            t.ratio_per_torrent.then(|| seed_limits(global))
+            t.limits_per_torrent.then(|| global.unwrap_or_default())
         };
         out.torrents.push(PlannedTorrent {
             name,
-            deluge_id: d.id.to_ascii_lowercase(),
+            client_id: d.id.to_ascii_lowercase(),
             torrent,
             row,
             have,
@@ -963,19 +952,19 @@ pub fn plan(state: &DelugeState, t: &Target<'_>) -> Plan {
 }
 
 /// Store a plan's torrents for the daemon to start on its next start, each recorded as
-/// imported from `source` (Deluge's config directory). Those that start running were taken
+/// imported from `origin`. Those that start running were taken
 /// over at `taken_over_at` (see [`take_over_running`]); paused ones wait to be. Returns how
 /// many were written; one that fails is skipped with its reason.
 pub fn write(
     db: &mut Database,
     plan: &Plan,
-    source: &str,
+    origin: &ImportOrigin,
     taken_over_at: Option<i64>,
 ) -> (usize, Vec<ImportSkip>) {
     let mut written = 0;
     let mut failed = Vec::new();
-    let imported = |db: &Database, row: &TorrentRow, deluge_id: &str, leftover: bool| {
-        let r = imported_row(row, deluge_id, source, taken_over_at, leftover);
+    let imported = |db: &Database, row: &TorrentRow, client_id: &str, leftover: bool| {
+        let r = imported_row(row, client_id, origin, taken_over_at, leftover);
         if let Err(e) = db.set_imported(&r) {
             tracing::warn!(torrent = %row.name, error = %e, "could not record it as imported");
         }
@@ -993,7 +982,7 @@ pub fn write(
                 if let Err(e) = db.save_seed_states(&[(key, t.seed)]) {
                     tracing::warn!(torrent = %t.name, error = %e, "could not store seeding time");
                 }
-                imported(db, &t.row, &t.deluge_id, t.leftover);
+                imported(db, &t.row, &t.client_id, t.leftover);
                 written += 1;
             }
             Err(e) => failed.push(ImportSkip {
@@ -1005,7 +994,7 @@ pub fn write(
     for m in &plan.magnets {
         match db.insert_torrent(&m.row) {
             Ok(()) => {
-                imported(db, &m.row, &m.deluge_id, false);
+                imported(db, &m.row, &m.client_id, false);
                 written += 1;
             }
             Err(e) => failed.push(ImportSkip {
@@ -1018,19 +1007,19 @@ pub fn write(
 }
 
 /// The record of one imported torrent: taken over at `taken_over_at` if it starts running,
-/// waiting to be if it is added paused. A `leftover` (a `.torrent` file Deluge doesn't
+/// waiting to be if it is added paused. A `leftover` (a `.torrent` file the client doesn't
 /// list) has nothing to take over, so it counts as taken over at once.
 pub fn imported_row(
     row: &TorrentRow,
-    deluge_id: &str,
-    source: &str,
+    client_id: &str,
+    origin: &ImportOrigin,
     taken_over_at: Option<i64>,
     leftover: bool,
 ) -> crate::db::ImportedRow {
     let now = now_ms();
     crate::db::ImportedRow {
         key: Key::new(row.space, row.id.clone()),
-        source: source.to_owned(),
+        origin: origin.clone(),
         imported_at: now,
         taken_over_at: if leftover {
             Some(now)
@@ -1039,31 +1028,31 @@ pub fn imported_row(
         } else {
             taken_over_at
         },
-        source_id: (deluge_id != row.id).then(|| deluge_id.to_owned()),
+        source_id: (client_id != row.id).then(|| client_id.to_owned()),
         leftover,
-        // Deluge doesn't list a leftover: there is nothing to ask it about later.
+        // The client doesn't list a leftover: there is nothing to ask it about later.
         released_at: leftover.then_some(now),
     }
 }
 
-/// Deluge's ids of the plan's torrents that would start running here.
+/// The client's ids of the plan's torrents that would start running here.
 #[must_use]
 pub fn running_ids(plan: &Plan) -> Vec<String> {
     plan.torrents
         .iter()
         .filter(|t| !t.row.paused)
-        .map(|t| t.deluge_id.clone())
+        .map(|t| t.client_id.clone())
         .chain(
             plan.magnets
                 .iter()
                 .filter(|m| !m.row.paused)
-                .map(|m| m.deluge_id.clone()),
+                .map(|m| m.client_id.clone()),
         )
         .collect()
 }
 
 /// The tracker hosts of the plan's private torrents, sorted: the trackers that may only
-/// accept clients on a list, and knew these torrents as Deluge's.
+/// accept clients on a list, and knew these torrents as the other client's.
 #[must_use]
 pub fn private_tracker_hosts(plan: &Plan) -> Vec<String> {
     hosts(
@@ -1074,19 +1063,19 @@ pub fn private_tracker_hosts(plan: &Plan) -> Vec<String> {
     )
 }
 
-/// Before an import starts any torrent here, pause Deluge's copies (see `takeover`).
-/// Returns when they were taken over (`None` when nothing starts). If Deluge runs but can't
-/// be made to stop them, everything is imported paused instead, with a warning.
+/// Before an import starts any torrent here, pause the client's copies (see `clients`).
+/// Returns when they were taken over (`None` when nothing starts). If it runs but can't be
+/// made to stop them, everything is imported paused instead, with a warning.
 pub async fn take_over_running(
     plan: &mut Plan,
-    config_dir: &Path,
+    origin: &ImportOrigin,
     warnings: &mut Vec<String>,
 ) -> Option<i64> {
     let running = running_ids(plan);
     if running.is_empty() {
         return None;
     }
-    match crate::takeover::pause_in_deluge(config_dir, &running).await {
+    match crate::clients::pause(origin, &running).await {
         Ok(_) => Some(now_ms()),
         Err(e) => {
             for t in &mut plan.torrents {
@@ -1097,7 +1086,8 @@ pub async fn take_over_running(
             }
             warnings.push(format!(
                 "{e}. Everything was imported paused; resuming a torrent here tries again to \
-                 pause it in Deluge first."
+                 pause it in {} first.",
+                origin.client
             ));
             None
         }
@@ -1112,7 +1102,7 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
         Err(_) => tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .expect("a runtime for the Deluge daemon call")
+            .expect("a runtime for the call to the other client")
             .block_on(f),
     }
 }
@@ -1134,25 +1124,37 @@ fn count(n: Option<u32>) -> String {
     n.map_or_else(|| "no limit".to_owned(), |n| n.to_string())
 }
 
-fn ratio(stop: Option<(f64, bool)>) -> String {
-    match stop {
-        None => "off".to_owned(),
-        Some((r, true)) => format!("{r} (then remove)"),
-        Some((r, false)) => format!("{r} (then pause)"),
+/// Seed limits in words: `ratio 2 (then pause)`.
+fn limits_in_words(l: Option<SeedLimits>) -> String {
+    let Some(l) = l.filter(SeedLimits::active) else {
+        return "off".to_owned();
+    };
+    let mut parts = Vec::new();
+    if l.ratio > 0.0 {
+        parts.push(format!("ratio {}", l.ratio));
     }
+    if l.seed_minutes > 0 {
+        parts.push(format!("{} minutes seeded", l.seed_minutes));
+    }
+    let then = match l.action {
+        SeedLimitAction::Pause => "pause",
+        SeedLimitAction::Remove => "remove",
+        SeedLimitAction::RemoveWithData => "remove with its files",
+    };
+    format!("{} (then {then})", parts.join(" or "))
 }
 
 /// What the report needs to know besides the plan.
 #[derive(Debug, Clone)]
 pub struct ReportContext<'a> {
-    pub deluge_dir: &'a Path,
+    pub config_dir: &'a Path,
     pub slug: &'a str,
     /// The space doesn't exist yet: the import creates it.
     pub creates_space: bool,
     pub roots: &'a [String],
     pub download_dir: &'a Path,
-    /// What of each torrent, and of Deluge's settings, the import takes.
-    pub options: &'a DelugeImportOptions,
+    /// What of each torrent, and of the client's settings, the import takes.
+    pub options: &'a ImportOptions,
     pub dry_run: bool,
     /// After a real import: how many rows were written.
     pub written: Option<usize>,
@@ -1163,20 +1165,26 @@ pub struct ReportContext<'a> {
 
 /// A plain-text report of a plan, to paste into a chat.
 #[allow(clippy::too_many_lines)]
-pub fn report(state: &DelugeState, plan: &Plan, c: &ReportContext<'_>) -> String {
+pub fn report(state: &ClientState, plan: &Plan, c: &ReportContext<'_>) -> String {
+    let client = state.client;
     let mut out = String::new();
     let line = "=".repeat(60);
     let _ = writeln!(out, "{line}");
     if c.dry_run {
         let _ = writeln!(
             out,
-            "apitorrent Deluge import: DRY RUN (nothing was changed)"
+            "apitorrent {client} import: DRY RUN (nothing was changed)"
         );
     } else {
-        let _ = writeln!(out, "apitorrent Deluge import");
+        let _ = writeln!(out, "apitorrent {client} import");
     }
     let _ = writeln!(out, "{line}");
-    let _ = writeln!(out, "Deluge config:  {}", c.deluge_dir.display());
+    let _ = writeln!(
+        out,
+        "{:<16}{}",
+        format!("{client} config:"),
+        c.config_dir.display()
+    );
     let _ = writeln!(
         out,
         "Into space:     {}{}",
@@ -1229,10 +1237,15 @@ pub fn report(state: &DelugeState, plan: &Plan, c: &ReportContext<'_>) -> String
         "
 COUNTS"
     );
-    let _ = writeln!(out, "  torrents in Deluge:       {}", state.torrents.len());
     let _ = writeln!(
         out,
-        "  {verb:<26}{} ({with_resume} with progress from Deluge, {} to check)",
+        "  {:<26}{}",
+        format!("torrents in {client}:"),
+        state.torrents.len()
+    );
+    let _ = writeln!(
+        out,
+        "  {verb:<26}{} ({with_resume} with progress from {client}, {} to check)",
         plan.torrents.len(),
         plan.torrents.len() - with_resume,
     );
@@ -1291,7 +1304,7 @@ COUNTS"
     }
 
     let d = &state.settings;
-    let _ = writeln!(out, "\nGLOBAL LIMITS (Deluge)");
+    let _ = writeln!(out, "\nGLOBAL LIMITS ({client})");
     let _ = writeln!(
         out,
         "  download {}, upload {}, connections {}",
@@ -1311,13 +1324,14 @@ COUNTS"
             "count"
         }
     );
-    let _ = writeln!(out, "  stop seeding at ratio: {}", ratio(d.stop_at_ratio));
-    let (enc, enc_note) = encryption(d.encryption);
+    let _ = writeln!(out, "  stop seeding at: {}", limits_in_words(d.seed_limits));
     let _ = writeln!(
         out,
         "  encryption: {}{}",
-        encryption_name(enc),
-        enc_note.map(|n| format!(" ({n})")).unwrap_or_default()
+        encryption_name(encryption_policy(d.encryption)),
+        encryption_note(client, d.encryption)
+            .map(|n| format!(" ({n})"))
+            .unwrap_or_default()
     );
     let on_off = |on: bool| if on { "on" } else { "off" };
     let [dht, lsd, upnp, natpmp] = d.discovery;
@@ -1329,12 +1343,12 @@ COUNTS"
         on_off(upnp),
         on_off(natpmp)
     );
-    let changed = changed(d);
+    let changed = changed(client, d);
     let changed_names: Vec<&str> = setting_names(changed, true);
     if !changed_names.is_empty() {
         let _ = writeln!(
             out,
-            "  changed from Deluge's defaults: {}",
+            "  changed from {client}'s defaults: {}",
             changed_names.join(", ")
         );
     }
@@ -1346,9 +1360,9 @@ COUNTS"
         "not taken (pass --settings, or --setting NAME, to take them)".to_owned()
     } else if default_space {
         format!("{} become the instance's settings", taken.join(", "))
-    } else if pick.stop_at_ratio {
+    } else if pick.seed_limits {
         format!(
-            "{} become space {}'s; the stop-at-ratio becomes each torrent's own seed limits",
+            "{} become space {}'s; the seed limits become each torrent's own",
             taken.join(", "),
             c.slug
         )
@@ -1380,9 +1394,9 @@ COUNTS"
         out,
         "  queue order:       {}",
         if o.queue_order {
-            "Deluge's"
+            format!("{client}'s")
         } else {
-            "by date added"
+            "by date added".to_owned()
         }
     );
     let _ = writeln!(out, "  added dates:       {}", keep(o.added_dates));
@@ -1400,13 +1414,13 @@ COUNTS"
         out,
         "  trackers:          {}",
         if o.trackers {
-            "Deluge's lists"
+            format!("{client}'s lists")
         } else {
-            "each .torrent's own"
+            "each .torrent's own".to_owned()
         }
     );
     let _ = writeln!(out, "  speed limits:      {}", keep(o.torrent_limits));
-    let _ = writeln!(out, "  stop at ratio:     {}", keep(o.seed_limits));
+    let _ = writeln!(out, "  seed limits:       {}", keep(o.seed_limits));
     let _ = writeln!(out, "  move completed:    {}", keep(o.move_completed));
     let _ = writeln!(out, "  sequential:        {}", keep(o.sequential));
     let _ = writeln!(out, "  first/last pieces: {}", keep(o.first_last));
@@ -1417,7 +1431,8 @@ COUNTS"
         .iter()
         .filter(|t| {
             t.limits != TorrentLimits::default()
-                || (t.seed.limits.is_some() && t.seed.limits != Some(seed_limits(d.stop_at_ratio)))
+                || (t.seed.limits.is_some()
+                    && t.seed.limits != Some(d.seed_limits.unwrap_or_default()))
         })
         .collect();
     let _ = writeln!(out, "\nPER-TORRENT LIMITS ({})", limited.len());
@@ -1438,7 +1453,7 @@ COUNTS"
         if let Some(l) = t.seed.limits
             && l.active()
         {
-            parts.push(format!("stop at ratio {}", l.ratio));
+            parts.push(format!("stop at {}", limits_in_words(Some(l))));
         }
         let _ = writeln!(out, "  {}: {}", t.name, parts.join(", "));
     }
@@ -1482,7 +1497,7 @@ COUNTS"
     } else if c.written.is_some() {
         let _ = writeln!(
             out,
-            "Start (or restart) apitorrentd to start them; progress from Deluge is checked \
+            "Start (or restart) apitorrentd to start them; progress from {client} is checked \
              against the files, not rehashed."
         );
     }
@@ -1510,10 +1525,11 @@ pub fn default_folder(
         .map_or_else(|| instance.join(slug), PathBuf::from)
 }
 
-/// What `apitorrentd import deluge` asks for.
+/// What `apitorrentd import <client>` asks for.
 #[derive(Debug, Clone)]
 pub struct OfflineImport {
-    /// Deluge's config directory.
+    pub client: ClientKind,
+    /// The client's config directory.
     pub config_dir: PathBuf,
     /// The space to import into, created if missing.
     pub space: String,
@@ -1522,10 +1538,10 @@ pub struct OfflineImport {
     /// Save path prefixes to rewrite.
     pub map: Vec<(String, String)>,
     pub paused: bool,
-    /// What of each torrent, and of Deluge's settings, comes over.
-    pub options: DelugeImportOptions,
+    /// What of each torrent, and of the client's settings, comes over.
+    pub options: ImportOptions,
     /// Which torrents to take.
-    pub filter: DelugeImportFilter,
+    pub filter: ImportFilter,
 }
 
 /// Import into the instance in `data_dir` without a running daemon: rows the daemon starts
@@ -1542,7 +1558,11 @@ pub fn run_offline(
             req.space
         ));
     }
-    let state = apitorrent_deluge::load(&req.config_dir).map_err(|e| e.to_string())?;
+    let origin = ImportOrigin {
+        client: req.client,
+        config_dir: req.config_dir.to_string_lossy().into_owned(),
+    };
+    let state = crate::clients::load(&origin)?;
     let db_path = data_dir.join("apitorrent.db");
     let mut db = if req.dry_run {
         Database::open_read_only(&db_path).map_err(|e| format!("{}: {e}", db_path.display()))?
@@ -1564,7 +1584,7 @@ pub fn run_offline(
     };
     let existing = spaces.iter().find(|s| s.slug == req.space).cloned();
     let creates_space = existing.is_none() && req.space != DEFAULT_SLUG;
-    // A new space keeps Deluge's default folder as its own.
+    // A new space keeps the client's default folder as its own.
     let mut settings = existing.as_ref().map_or_else(
         || SpaceSettings {
             download_dir: state
@@ -1634,7 +1654,7 @@ pub fn run_offline(
         present: &present,
         map: &req.map,
         paused: req.paused,
-        ratio_per_torrent: space_id != DEFAULT_SPACE && req.options.settings.stop_at_ratio,
+        limits_per_torrent: space_id != DEFAULT_SPACE && req.options.settings.seed_limits,
         options: &req.options,
         first_position,
     };
@@ -1642,15 +1662,16 @@ pub fn run_offline(
     let not_selected = select(&mut state, &req.filter, &req.map, &download_dir);
     let mut plan = plan(&state, &target);
     let (written, failed) = if let (Some(db), false) = (&mut db, req.dry_run) {
-        let taken_over_at = block_on(take_over_running(&mut plan, &req.config_dir, &mut warnings));
-        let (n, failed) = write(db, &plan, &req.config_dir.to_string_lossy(), taken_over_at);
+        let taken_over_at = block_on(take_over_running(&mut plan, &origin, &mut warnings));
+        let (n, failed) = write(db, &plan, &origin, taken_over_at);
         (Some(n), failed)
     } else {
         let n = running_ids(&plan).len();
         if n > 0 {
             warnings.push(format!(
                 "{n} torrent(s) would start running: the import first pauses them in \
-                 Deluge, if its daemon is running"
+                 {}, if it is running",
+                req.client
             ));
         }
         (None, Vec::new())
@@ -1660,7 +1681,7 @@ pub fn run_offline(
         &state,
         &plan,
         &ReportContext {
-            deluge_dir: &req.config_dir,
+            config_dir: &req.config_dir,
             slug: &req.space,
             creates_space,
             roots: &settings.storage_roots,
@@ -1681,7 +1702,7 @@ mod tests {
     fn summary() -> Summary {
         Summary {
             id: "aa".into(),
-            deluge_id: "aa".into(),
+            client_id: "aa".into(),
             name: "Some.Show.S01E02.1080p".into(),
             label: Some("TV".into()),
             hosts: vec!["tracker.example.org".into(), "udp.other.net".into()],
@@ -1695,8 +1716,8 @@ mod tests {
         }
     }
 
-    fn f() -> DelugeImportFilter {
-        DelugeImportFilter::default()
+    fn f() -> ImportFilter {
+        ImportFilter::default()
     }
 
     #[test]
@@ -1705,56 +1726,56 @@ mod tests {
         assert!(matches(&s, &f()));
         assert!(matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 labels: vec!["tv".into()],
                 ..f()
             }
         ));
         assert!(!matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 labels: vec![String::new()],
                 ..f()
             }
         ));
         assert!(!matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 exclude_labels: vec!["Tv".into()],
                 ..f()
             }
         ));
         assert!(matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 trackers: vec!["example.org".into()],
                 ..f()
             }
         ));
         assert!(!matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 trackers: vec!["ample.org".into()],
                 ..f()
             }
         ));
         assert!(matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 save_paths: vec!["/srv/torrents".into()],
                 ..f()
             }
         ));
         assert!(!matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 save_paths: vec!["/srv/tor".into()],
                 ..f()
             }
         ));
         assert!(matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 complete: Some(true),
                 paused: Some(false),
                 ..f()
@@ -1762,42 +1783,42 @@ mod tests {
         ));
         assert!(!matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 complete: Some(false),
                 ..f()
             }
         ));
         assert!(!matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 paused: Some(true),
                 ..f()
             }
         ));
         assert!(matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 name: Some("show s01e02".into()),
                 ..f()
             }
         ));
         assert!(!matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 name: Some("show s02".into()),
                 ..f()
             }
         ));
         assert!(matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 ids: vec!["AA".into()],
                 ..f()
             }
         ));
         assert!(!matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 ids: vec!["bb".into()],
                 ..f()
             }
@@ -1805,7 +1826,7 @@ mod tests {
         // Kinds combine with "and".
         assert!(!matches(
             &s,
-            &DelugeImportFilter {
+            &ImportFilter {
                 labels: vec!["tv".into()],
                 complete: Some(false),
                 ..f()
@@ -1817,7 +1838,7 @@ mod tests {
         };
         assert!(!matches(
             &unknown,
-            &DelugeImportFilter {
+            &ImportFilter {
                 complete: Some(true),
                 ..f()
             }
@@ -1833,16 +1854,29 @@ mod tests {
         assert_eq!(tracker_host("udp://t.net:1337").as_deref(), Some("t.net"));
         assert_eq!(tracker_host("not a url"), None);
         assert_eq!(
-            suggested_slug(Path::new("/home/u/.config/deluge")),
+            suggested_slug(ClientKind::Deluge, Path::new("/home/u/.config/deluge")),
             "deluge"
         );
-        assert_eq!(suggested_slug(Path::new("/srv/Deluge TV_2")), "deluge-tv-2");
-        assert_eq!(suggested_slug(Path::new("/srv/...")), "deluge");
+        assert_eq!(
+            suggested_slug(ClientKind::Deluge, Path::new("/srv/Deluge TV_2")),
+            "deluge-tv-2"
+        );
+        assert_eq!(
+            suggested_slug(ClientKind::Deluge, Path::new("/srv/...")),
+            "deluge"
+        );
+    }
+
+    fn stop_at(ratio: f64) -> SeedLimits {
+        SeedLimits {
+            ratio,
+            ..SeedLimits::default()
+        }
     }
 
     /// A Deluge state with two private torrents: `b` added first but queued second, `a`
     /// labelled "tv" with limits, totals, an edited tracker and a skipped file.
-    fn two_torrents() -> DelugeState {
+    fn two_torrents() -> ClientState {
         use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
         let make = |name: &str, host: &str| {
             let bytes = TorrentBuilder::new(name, Version::V1)
@@ -1860,7 +1894,7 @@ mod tests {
                 .get_v1()
                 .unwrap()
                 .to_hex();
-            apitorrent_deluge::DelugeTorrent {
+            apitorrent_import::ClientTorrent {
                 id,
                 torrent: bytes,
                 save_path: Some("/srv/t".into()),
@@ -1879,7 +1913,7 @@ mod tests {
                 max_connections: None,
                 trackers: None,
                 magnet: None,
-                stop_at_ratio: None,
+                seed_limits: None,
                 seeding_secs: 0,
                 move_completed: None,
                 sequential: false,
@@ -1898,18 +1932,18 @@ mod tests {
         a.total_uploaded = 20;
         a.seeding_secs = 30;
         a.max_upload_rate = Some(1024);
-        a.stop_at_ratio = Some((3.0, false));
+        a.seed_limits = Some(stop_at(3.0));
         a.trackers = Some(vec![vec!["https://new.example.org/announce".into()]]);
         let mut b = make("b", "b.example.org");
         b.queue = Some(1);
         b.added_at = Some(1_000);
-        DelugeState {
+        ClientState {
             torrents: vec![a, b],
-            ..DelugeState::default()
+            ..ClientState::new(ClientKind::Deluge)
         }
     }
 
-    fn plan_with(state: &DelugeState, options: &DelugeImportOptions) -> Plan {
+    fn plan_with(state: &ClientState, options: &ImportOptions) -> Plan {
         let present = HashSet::new();
         plan(
             state,
@@ -1921,7 +1955,7 @@ mod tests {
                 present: &present,
                 map: &[],
                 paused: false,
-                ratio_per_torrent: false,
+                limits_per_torrent: false,
                 options,
                 first_position: 0,
             },
@@ -1938,11 +1972,15 @@ mod tests {
         assert!(summaries[1].leftover && summaries[1].paused);
         assert!(!summaries[0].leftover);
 
-        let p = plan_with(&state, &DelugeImportOptions::default());
+        let p = plan_with(&state, &ImportOptions::default());
         let b = p.torrents.iter().find(|t| t.name == "b").unwrap();
         assert!(b.leftover && b.row.paused);
         assert_eq!(b.row.added_at, 1_000_000);
-        let r = imported_row(&b.row, &b.deluge_id, "/deluge", None, true);
+        let origin = ImportOrigin {
+            client: ClientKind::Deluge,
+            config_dir: "/deluge".into(),
+        };
+        let r = imported_row(&b.row, &b.client_id, &origin, None, true);
         assert!(r.leftover);
         assert!(
             r.taken_over_at.is_some(),
@@ -1951,14 +1989,14 @@ mod tests {
 
         let a = p.torrents.iter().find(|t| t.name == "a").unwrap();
         assert!(!a.leftover && !a.row.paused);
-        let r = imported_row(&a.row, &a.deluge_id, "/deluge", None, false);
+        let r = imported_row(&a.row, &a.client_id, &origin, None, false);
         assert!(!r.leftover && r.taken_over_at.is_none());
     }
 
     #[test]
     fn everything_comes_over_by_default() {
         let state = two_torrents();
-        let p = plan_with(&state, &DelugeImportOptions::default());
+        let p = plan_with(&state, &ImportOptions::default());
         let a = &p.torrents[0];
         assert_eq!(a.name, "a", "Deluge's queue order");
         assert_eq!(a.row.queue_position, 0);
@@ -1981,7 +2019,7 @@ mod tests {
         assert!(s[0].details.edited_trackers);
         assert!(!s[1].details.edited_trackers);
         assert_eq!(s[0].details.skipped_files, 1);
-        assert_eq!(s[0].details.stop_at_ratio, Some((3.0, false)));
+        assert_eq!(s[0].details.seed_limits, Some(stop_at(3.0)));
     }
 
     /// Upload slots, first and last pieces first, and super-seeding come over, each unless
@@ -1992,18 +2030,18 @@ mod tests {
         state.torrents[0].max_upload_slots = Some(3);
         state.torrents[0].first_last = true;
         state.torrents[0].super_seed = true;
-        let p = plan_with(&state, &DelugeImportOptions::default());
+        let p = plan_with(&state, &ImportOptions::default());
         let a = p.torrents.iter().find(|t| t.name == "a").unwrap();
         assert_eq!(a.limits.upload_slots, Some(3));
         assert!(a.files.first_last && a.files.super_seed);
         let b = p.torrents.iter().find(|t| t.name == "b").unwrap();
         assert!(!b.files.first_last && !b.files.super_seed);
 
-        let off = DelugeImportOptions {
+        let off = ImportOptions {
             first_last: false,
             super_seed: false,
             torrent_limits: false,
-            ..DelugeImportOptions::default()
+            ..ImportOptions::default()
         };
         let p = plan_with(&state, &off);
         let a = p.torrents.iter().find(|t| t.name == "a").unwrap();
@@ -2024,7 +2062,7 @@ mod tests {
         let mut state = two_torrents();
         state.torrents[0].move_completed = Some(DONE.into());
         state.torrents[0].sequential = true;
-        let p = plan_with(&state, &DelugeImportOptions::default());
+        let p = plan_with(&state, &ImportOptions::default());
         let a = p.torrents.iter().find(|t| t.name == "a").unwrap();
         let m = a.files.move_completed.as_ref().expect("carried");
         assert!(m.enabled && m.rules.is_empty());
@@ -2034,10 +2072,10 @@ mod tests {
         let b = p.torrents.iter().find(|t| t.name == "b").unwrap();
         assert_eq!(b.files, crate::files::FileOptions::default());
 
-        let off = DelugeImportOptions {
+        let off = ImportOptions {
             move_completed: false,
             sequential: false,
-            ..DelugeImportOptions::default()
+            ..ImportOptions::default()
         };
         let p = plan_with(&state, &off);
         let a = p.torrents.iter().find(|t| t.name == "a").unwrap();
@@ -2055,8 +2093,8 @@ mod tests {
                 present: &present,
                 map: &[],
                 paused: false,
-                ratio_per_torrent: false,
-                options: &DelugeImportOptions::default(),
+                limits_per_torrent: false,
+                options: &ImportOptions::default(),
                 first_position: 0,
             },
         );
@@ -2074,7 +2112,7 @@ mod tests {
     #[test]
     fn options_leave_things_out() {
         let state = two_torrents();
-        let o = DelugeImportOptions {
+        let o = ImportOptions {
             labels: true,
             label_renames: vec![apitorrent_types::LabelRename {
                 from: "tv".into(),
@@ -2091,7 +2129,7 @@ mod tests {
             sequential: false,
             first_last: false,
             super_seed: false,
-            settings: DelugeSettingsPick::default(),
+            settings: ImportSettingsPick::default(),
         };
         let p = plan_with(&state, &o);
         assert_eq!(p.torrents[0].name, "b", "in the order they were added");
@@ -2107,14 +2145,14 @@ mod tests {
         assert_eq!(a.seed.limits, None);
         assert_eq!(a.torrent.trackers, [["https://a.example.org/announce"]]);
 
-        let none = DelugeImportOptions { labels: false, ..o };
+        let none = ImportOptions { labels: false, ..o };
         let p = plan_with(&state, &none);
         assert_eq!(p.torrents[1].label, None);
     }
 
     #[test]
     fn labels_dropped_or_renamed() {
-        let o = DelugeImportOptions {
+        let o = ImportOptions {
             label_renames: vec![
                 apitorrent_types::LabelRename {
                     from: "Junk".into(),
@@ -2125,7 +2163,7 @@ mod tests {
                     to: Some("  ".into()),
                 },
             ],
-            ..DelugeImportOptions::default()
+            ..ImportOptions::default()
         };
         assert_eq!(o.label_for(Some("junk")), None);
         assert_eq!(o.label_for(Some("old")), None);
@@ -2135,27 +2173,27 @@ mod tests {
 
     #[test]
     fn settings_taken_one_by_one() {
-        let d = DelugeSettings {
+        let d = ClientSettings {
             max_download_rate: Some(100),
             max_upload_rate: Some(200),
             max_connections: Some(50),
             max_active_downloading: Some(3),
-            ..DelugeSettings::default()
+            ..ClientSettings::default()
         };
         let mut s = SpaceSettings::default();
         apply_space_settings(
             &mut s,
             &d,
-            DelugeSettingsPick {
+            ImportSettingsPick {
                 upload_rate: true,
-                ..DelugeSettingsPick::default()
+                ..ImportSettingsPick::default()
             },
         );
         assert_eq!(
             (s.download_rate, s.upload_rate, s.max_connections),
             (0, 200, 0)
         );
-        apply_space_settings(&mut s, &d, DelugeSettingsPick::all());
+        apply_space_settings(&mut s, &d, ImportSettingsPick::all());
         assert_eq!(
             (s.download_rate, s.max_connections, s.max_active_downloads),
             (100, 50, 3)
@@ -2164,13 +2202,14 @@ mod tests {
 
     #[test]
     fn deluge_encryption_maps_to_the_nearest_policy() {
-        use apitorrent_deluge::DelugeEncryption as E;
+        use apitorrent_import::ClientEncryption as E;
         use apitorrent_types::EncryptionPolicy as P;
         let e = |in_policy, out_policy, level| E {
             in_policy,
             out_policy,
             level,
         };
+        let encryption = |e| (encryption_policy(e), encryption_note(ClientKind::Deluge, e));
         assert_eq!(encryption(E::default()), (P::Enabled, None));
         assert_eq!(encryption(e(0, 0, 1)).0, P::Required);
         assert_eq!(encryption(e(2, 2, 2)), (P::Disabled, None));
@@ -2182,19 +2221,19 @@ mod tests {
 
     #[test]
     fn changed_settings_are_the_ones_off_deluges_defaults() {
-        let mut d = DelugeSettings::deluge_defaults();
-        assert!(!changed(&d).any());
+        let mut d = apitorrent_deluge::default_settings();
+        assert!(!changed(ClientKind::Deluge, &d).any());
         d.max_connections = Some(500);
         d.encryption.in_policy = 0;
         d.discovery[2] = false;
-        let c = changed(&d);
+        let c = changed(ClientKind::Deluge, &d);
         assert!(c.max_connections && c.encryption && c.discovery);
-        assert!(!c.download_rate && !c.queue_slots && !c.stop_at_ratio);
+        assert!(!c.download_rate && !c.queue_slots && !c.seed_limits);
     }
 
-    fn deluge_proxy() -> apitorrent_deluge::DelugeProxy {
-        apitorrent_deluge::DelugeProxy {
-            kind: apitorrent_deluge::DelugeProxyKind::Socks5,
+    fn deluge_proxy() -> apitorrent_import::ClientProxy {
+        apitorrent_import::ClientProxy {
+            kind: apitorrent_import::ClientProxyKind::Socks5,
             hostname: "proxy.example".into(),
             port: 1080,
             username: "me".into(),
@@ -2209,16 +2248,16 @@ mod tests {
     #[test]
     fn the_proxy_comes_over_only_when_ticked() {
         use apitorrent_types::ProxyType;
-        let d = DelugeSettings {
+        let d = ClientSettings {
             proxy: Some(deluge_proxy()),
-            ..DelugeSettings::default()
+            ..ClientSettings::default()
         };
         let mut s = crate::settings::defaults(&apitorrent_engine::SessionConfig::default());
-        apply_instance_settings(&mut s, &d, DelugeSettingsPick::default());
+        apply_instance_settings(&mut s, &d, ImportSettingsPick::default());
         assert_eq!(s.proxy.kind, ProxyType::None);
-        let pick = DelugeSettingsPick {
+        let pick = ImportSettingsPick {
             proxy: true,
-            ..DelugeSettingsPick::default()
+            ..ImportSettingsPick::default()
         };
         apply_instance_settings(&mut s, &d, pick);
         assert_eq!(s.proxy.kind, ProxyType::Socks5);
@@ -2234,21 +2273,21 @@ mod tests {
         assert!(s.proxy.proxy_peers && !s.proxy.proxy_trackers && !s.proxy.force);
 
         // The view never holds the password.
-        let view = settings_view(&d).proxy.unwrap();
+        let view = settings_view(ClientKind::Deluge, &d).proxy.unwrap();
         assert_eq!(view.password, None);
         assert!(view.password_set);
 
         // Deluge without a proxy turns it off here, keeping the rest for later.
-        apply_instance_settings(&mut s, &DelugeSettings::default(), pick);
+        apply_instance_settings(&mut s, &ClientSettings::default(), pick);
         assert_eq!(s.proxy.kind, ProxyType::None);
         assert_eq!(s.proxy.host, "proxy.example");
 
         // One the settings would refuse is left out, not a failed import.
         let mut bad = deluge_proxy();
         bad.username = "x".repeat(300);
-        let d = DelugeSettings {
+        let d = ClientSettings {
             proxy: Some(bad),
-            ..DelugeSettings::default()
+            ..ClientSettings::default()
         };
         apply_instance_settings(&mut s, &d, pick);
         assert_eq!(s.proxy.kind, ProxyType::None);
@@ -2261,8 +2300,8 @@ mod tests {
             describe_proxy(Some(&deluge_proxy())),
             "SOCKS5 proxy.example:1080 as me (with a password); names and peers through it"
         );
-        let forced = apitorrent_deluge::DelugeProxy {
-            kind: apitorrent_deluge::DelugeProxyKind::Http,
+        let forced = apitorrent_import::ClientProxy {
+            kind: apitorrent_import::ClientProxyKind::Http,
             username: String::new(),
             password: String::new(),
             proxy_hostnames: false,

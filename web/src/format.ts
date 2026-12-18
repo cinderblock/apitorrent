@@ -2,6 +2,7 @@
 // every platform agree on for disk sizes.
 
 import type { TorrentSummary } from "./api/generated/TorrentSummary";
+import { clientName } from "./components/clients";
 
 /** A torrent's state, as the list, the cards and the details all show it. */
 export const STATE_LABEL: Record<TorrentSummary["state"], string> = {
@@ -16,16 +17,16 @@ export const STATE_LABEL: Record<TorrentSummary["state"], string> = {
 };
 
 /**
- * A torrent's status as the list shows it. One imported from Deluge that Deluge still has
- * reads "In Deluge", not "Paused": starting it here pauses it there first.
+ * A torrent's status as the list shows it. One imported from a client that still has it reads
+ * "In Deluge", say, not "Paused": starting it here pauses it there first.
  */
-export function stateLabel(t: Pick<TorrentSummary, "state" | "inDeluge">): string {
-  return t.inDeluge ? "In Deluge" : STATE_LABEL[t.state];
+export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn">): string {
+  return t.waitingIn ? `In ${clientName(t.waitingIn.client)}` : STATE_LABEL[t.state];
 }
 
 /** The CSS class for `stateLabel`'s text. */
-export function stateClass(t: Pick<TorrentSummary, "state" | "inDeluge">): string {
-  return t.inDeluge ? "state state-deluge" : `state state-${t.state}`;
+export function stateClass(t: Pick<TorrentSummary, "state" | "waitingIn">): string {
+  return t.waitingIn ? "state state-elsewhere" : `state state-${t.state}`;
 }
 
 const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];

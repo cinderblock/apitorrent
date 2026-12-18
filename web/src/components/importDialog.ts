@@ -1,5 +1,5 @@
-// Whether the Deluge import dialog is open, and on which job: any page can open it (the
-// empty torrent list, Settings → Deluge, a new space on the Spaces page, the jobs tray), and
+// Whether the import dialog is open, and on which job: any page can open it (the
+// empty torrent list, Settings → Import, a new space on the Spaces page, the jobs tray), and
 // one place renders it.
 
 import { useSyncExternalStore } from "react";
@@ -14,7 +14,7 @@ export interface JobRef {
 
 /**
  * A new space to import into, as far as the space editor had it: the wizard starts with
- * "a new space" chosen and these filled in, and fills the rest from what Deluge holds.
+ * "a new space" chosen and these filled in, and fills the rest from what the other client holds.
  */
 export interface NewSpaceSeed {
   name: string;
@@ -33,17 +33,17 @@ function emit() {
   for (const l of listeners) l();
 }
 
-export function showDelugeImport(job: JobRef | null = null, newSpace: NewSpaceSeed | null = null): void {
+export function showImport(job: JobRef | null = null, newSpace: NewSpaceSeed | null = null): void {
   state = { job, newSpace };
   emit();
 }
 
-export function closeDelugeImport(): void {
+export function closeImport(): void {
   state = null;
   emit();
 }
 
-export function useDelugeImportDialog(): DialogState {
+export function useImportDialog(): DialogState {
   return useSyncExternalStore(
     (l) => {
       listeners.add(l);

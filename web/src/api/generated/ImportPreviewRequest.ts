@@ -2,10 +2,10 @@
 import type { PathMapping } from "./PathMapping";
 
 /**
- * `POST /api/v1/import/deluge/preview`: what a Deluge installation holds, for choosing
- * what to import.
+ * `POST /api/v1/import/{client}/preview`: what the client holds, for choosing what to
+ * import.
  */
-export type DelugePreviewRequest = { configDir: string, pathMap: Array<PathMapping>, 
+export type ImportPreviewRequest = { configDir: string, pathMap: Array<PathMapping>, 
 /**
  * Preview for a space that doesn't exist yet: nothing is "already here" and every
  * path fits.

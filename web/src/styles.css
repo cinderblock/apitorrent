@@ -874,8 +874,8 @@ code {
   background: var(--err);
 }
 
-/* Imported from Deluge, which still has it (see format.ts `stateLabel`). */
-.progress-deluge .progress-fill {
+/* Imported from another client, which still has it (see format.ts `stateLabel`). */
+.progress-elsewhere .progress-fill {
   background: var(--warn);
 }
 
@@ -902,7 +902,7 @@ code {
   background: color-mix(in srgb, var(--err) 16%, var(--surface-2));
 }
 
-.status-cell.progress-deluge {
+.status-cell.progress-elsewhere {
   background: color-mix(in srgb, var(--warn) 16%, var(--surface-2));
 }
 
@@ -939,7 +939,7 @@ code {
 }
 
 .progress-error .status-cell-label,
-.progress-deluge .status-cell-label {
+.progress-elsewhere .status-cell-label {
   font-weight: 600;
 }
 
@@ -963,8 +963,8 @@ code {
   font-weight: 600;
 }
 
-/* Imported from Deluge, which still has it (see format.ts `stateLabel`). */
-.state-deluge {
+/* Imported from another client, which still has it (see format.ts `stateLabel`). */
+.state-elsewhere {
   padding: 0 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--warn) 22%, transparent);
@@ -973,8 +973,8 @@ code {
   white-space: nowrap;
 }
 
-/* Detail pane: the torrent is still Deluge's. */
-.banner-deluge {
+/* Detail pane: the torrent is still the client's it came from. */
+.banner-elsewhere {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -986,7 +986,7 @@ code {
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
-.banner-deluge p {
+.banner-elsewhere p {
   margin: 0;
   flex: 1 1 18rem;
 }
@@ -2473,9 +2473,9 @@ button.link.danger-text {
   margin: 0;
 }
 
-/* The Deluge import's torrent list: scrolls inside the dialog. */
-/* Import wizard: the Deluge installations found on the server, one button each. */
-.found-deluge {
+/* The import's torrent list: scrolls inside the dialog. */
+/* Import wizard: the installations found on the server, one button each. */
+.found-clients {
   display: grid;
   gap: 6px;
   margin: 0 0 12px;

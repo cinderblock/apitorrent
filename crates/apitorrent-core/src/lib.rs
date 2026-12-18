@@ -6,9 +6,10 @@
 
 pub mod adapters;
 pub mod automation;
+pub mod client_import;
+pub mod clients;
 pub mod db;
 pub mod dedupe;
-pub mod deluge_import;
 pub mod files;
 pub mod fingerprint;
 pub mod folders;
@@ -29,7 +30,6 @@ mod share;
 pub mod spaces;
 pub mod storage;
 pub mod store;
-pub mod takeover;
 
 pub use jobs::Progress;
 
@@ -56,9 +56,9 @@ use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkReport, TorrentSettings};
 use apitorrent_types::spaces::{DEFAULT_SPACE, Space, SpaceId};
 use apitorrent_types::{
-    AddSource, AddTorrentRequest, FilePlacement, FilePriority, PreviewFile, QueueMove,
-    QueuePlaceRequest, Settings, TorrentDetail, TorrentFile, TorrentId, TorrentLimits,
-    TorrentPreview, TorrentState, TorrentSummary, UnwantedPolicy,
+    AddSource, AddTorrentRequest, ClientKind, FilePlacement, FilePriority, ImportOrigin,
+    PreviewFile, QueueMove, QueuePlaceRequest, Settings, TorrentDetail, TorrentFile, TorrentId,
+    TorrentLimits, TorrentPreview, TorrentState, TorrentSummary, UnwantedPolicy,
 };
 
 use crate::db::{Database, ResumeRow, TorrentRow};
@@ -77,7 +77,7 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 const FINGERPRINT_EVERY: Duration = Duration::from_secs(5 * 60);
 /// How often superseded torrents are checked for retirement.
 const RETIRE_EVERY: Duration = Duration::from_secs(60);
-/// After a restart, how often and how long a Deluge that doesn't answer yet (it may be
+/// After a restart, how often and how long a client that doesn't answer yet (it may be
 /// starting too) is asked again before its taken-over torrents are left stopped.
 const RESTORE_RECHECK_WAIT: Duration = Duration::from_secs(10);
 const RESTORE_RECHECK_TRIES: u32 = 12;
@@ -193,10 +193,10 @@ struct Entry {
     group: Option<String>,
     naming: u8,
     superseded_by: Option<TorrentId>,
-    /// Imported from Deluge and not taken over yet: the Deluge config directory.
-    in_deluge: Option<String>,
-    /// Imported from a `.torrent` file Deluge left but didn't list: its config directory.
-    leftover_from: Option<String>,
+    /// Imported from another client and not taken over yet: where from.
+    waiting_in: Option<ImportOrigin>,
+    /// Imported from a `.torrent` file another client left but didn't list: where from.
+    leftover_in: Option<ImportOrigin>,
     /// Per-file paths overriding the naming policy.
     file_paths: Option<Vec<Vec<String>>>,
     /// File order, sequential files, moving completed files, and the files moved (see
@@ -374,7 +374,7 @@ struct Inner {
     library: library_index::LibraryState,
     /// Where the content library supplied files' bytes from (see `share`).
     reuse: share::ReuseBook,
-    /// Long work running in the background, such as a Deluge import (see `jobs`).
+    /// Long work running in the background, such as an import (see `jobs`).
     jobs: Arc<jobs::Jobs>,
     /// Completed files being moved right now (see `files`), by torrent id and file.
     moving_files: Mutex<std::collections::HashSet<(TorrentId, usize)>>,
@@ -399,6 +399,14 @@ impl std::fmt::Debug for Core {
             .field("data_dir", &self.inner.config.data_dir)
             .finish_non_exhaustive()
     }
+}
+
+/// Read what another client has, off the async runtime.
+async fn load_client(origin: ImportOrigin) -> Result<apitorrent_import::ClientState, CoreError> {
+    tokio::task::spawn_blocking(move || clients::load(&origin))
+        .await
+        .expect("client reader panicked")
+        .map_err(CoreError::InvalidRequest)
 }
 
 impl Core {
@@ -1517,30 +1525,30 @@ impl Core {
         pending.retain(|id, _| torrents.contains_key(id));
     }
 
-    /// Remember that a torrent came from another client (whose config directory is
-    /// `source`), so dedupe leaves its files to an admin. Logged, not fatal, on failure.
+    /// Remember that a torrent came from another client, so dedupe leaves its files to an admin. Logged, not fatal, on failure.
     async fn record_imported(&self, row: db::ImportedRow) {
         let (key, waiting) = (
             row.key.clone(),
-            row.taken_over_at.is_none().then(|| row.source.clone()),
+            row.taken_over_at.is_none().then(|| row.origin.clone()),
         );
         if let Err(e) = self.db(move |db| db.set_imported(&row)).await {
             tracing::warn!(error = %e, "could not record an imported torrent");
             return;
         }
-        self.set_in_deluge(&key, waiting);
+        self.set_waiting_in(&key, waiting);
     }
 
-    /// Mark an imported torrent as taken over (Deluge has stopped it) at `at`.
+    /// Mark an imported torrent as taken over (the other client has stopped it) at `at`.
     async fn mark_taken_over(&self, key: &Key, at: i64) -> Result<(), CoreError> {
         let k = key.clone();
         self.db(move |db| db.set_taken_over(&k, at)).await?;
-        self.set_in_deluge(key, None);
+        self.set_waiting_in(key, None);
         Ok(())
     }
 
-    /// Show, or stop showing, a torrent as still Deluge's (`TorrentSummary::in_deluge`).
-    fn set_in_deluge(&self, key: &Key, config_dir: Option<String>) {
+    /// Show, or stop showing, a torrent as still another client's
+    /// (`TorrentSummary::waiting_in`).
+    fn set_waiting_in(&self, key: &Key, origin: Option<ImportOrigin>) {
         if let Some(e) = self
             .inner
             .torrents
@@ -1548,14 +1556,14 @@ impl Core {
             .expect("torrents lock poisoned")
             .get_mut(key)
         {
-            e.in_deluge = config_dir;
+            e.waiting_in = origin;
         }
         self.refresh_one(key);
     }
 
-    /// Show a torrent as imported from a `.torrent` file Deluge left but didn't list
-    /// (`TorrentSummary::leftover_from`).
-    fn set_leftover_from(&self, key: &Key, config_dir: String) {
+    /// Show a torrent as imported from a `.torrent` file another client left but didn't
+    /// list (`TorrentSummary::leftover_in`).
+    fn set_leftover_in(&self, key: &Key, origin: ImportOrigin) {
         if let Some(e) = self
             .inner
             .torrents
@@ -1563,26 +1571,27 @@ impl Core {
             .expect("torrents lock poisoned")
             .get_mut(key)
         {
-            e.leftover_from = Some(config_dir);
+            e.leftover_in = Some(origin);
         }
         self.refresh_one(key);
     }
 
-    /// What a Deluge installation holds, for choosing what to import into `space`: each
+    /// What another client holds, for choosing what to import into `space`: each
     /// torrent with its label, trackers, path and progress, whether the space has it
     /// already, and why it couldn't be imported. Reads only.
-    pub async fn preview_deluge(
+    pub async fn preview_import(
         &self,
         space: SpaceId,
-        req: apitorrent_types::DelugePreviewRequest,
-    ) -> Result<apitorrent_types::DelugePreview, CoreError> {
-        use apitorrent_types::{DelugePreview, DelugePreviewTorrent};
+        client: ClientKind,
+        req: apitorrent_types::ImportPreviewRequest,
+    ) -> Result<apitorrent_types::ImportPreview, CoreError> {
+        use apitorrent_types::{ImportPreview, ImportPreviewTorrent};
         let target_space = self.space(space)?;
-        let dir = PathBuf::from(&req.config_dir);
-        let state = tokio::task::spawn_blocking(move || apitorrent_deluge::load(&dir))
-            .await
-            .expect("Deluge reader panicked")
-            .map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+        let origin = ImportOrigin {
+            client,
+            config_dir: req.config_dir.clone(),
+        };
+        let state = load_client(origin).await?;
         let map: Vec<(String, String)> = req
             .path_map
             .iter()
@@ -1606,7 +1615,7 @@ impl Core {
         } else {
             &target_space.settings.storage_roots
         };
-        let summaries = deluge_import::summarize(&state, &map, &download_dir);
+        let summaries = client_import::summarize(&state, &map, &download_dir);
         let mut labels: Vec<String> = summaries.iter().filter_map(|s| s.label.clone()).collect();
         labels.sort();
         labels.dedup();
@@ -1628,7 +1637,7 @@ impl Core {
                     })
                 });
                 let d = s.details;
-                DelugePreviewTorrent {
+                ImportPreviewTorrent {
                     present: present.contains(&s.id),
                     id: s.id,
                     name: s.name,
@@ -1642,9 +1651,7 @@ impl Core {
                     problem,
                     private: d.private,
                     limits: d.limits,
-                    stop_at_ratio: d
-                        .stop_at_ratio
-                        .map(|(ratio, remove)| apitorrent_types::StopAtRatio { ratio, remove }),
+                    seed_limits: d.seed_limits,
                     skipped_files: d.skipped_files,
                     renamed_files: d.renamed_files,
                     downloaded: d.downloaded,
@@ -1661,7 +1668,7 @@ impl Core {
                 }
             })
             .collect();
-        Ok(DelugePreview {
+        Ok(ImportPreview {
             torrents,
             labels,
             trackers,
@@ -1670,46 +1677,49 @@ impl Core {
                 .download_location
                 .as_deref()
                 .map(|p| import::remap(p, &map)),
-            suggested_slug: deluge_import::suggested_slug(Path::new(&req.config_dir)),
-            settings: deluge_import::settings_view(&state.settings),
+            suggested_slug: client_import::suggested_slug(client, Path::new(&req.config_dir)),
+            settings: client_import::settings_view(client, &state.settings),
             label_options: state.label_options,
             warnings: state.warnings,
         })
     }
 
-    /// Bring in a Deluge installation's torrents into a space: files where Deluge left them,
+    /// Bring another client's torrents into a space: files where that client left them,
     /// progress from its resume data (validated against the files on disk, so nothing is
     /// rehashed), labels, queue order, per-torrent limits and all-time totals. Torrents the
-    /// space already has are left alone, so importing twice is safe. See `deluge_import`.
-    /// Waits until it's done; [`Core::start_import_deluge`] runs it in the background.
-    pub async fn import_deluge(
+    /// space already has are left alone, so importing twice is safe. See `client_import`.
+    /// Waits until it's done; [`Core::start_import`] runs it in the background.
+    pub async fn import_client(
         &self,
         space: SpaceId,
-        req: apitorrent_types::ImportDelugeRequest,
+        client: ClientKind,
+        req: apitorrent_types::ImportRequest,
     ) -> Result<apitorrent_types::ImportReport, CoreError> {
-        self.import_deluge_with(space, req, &Progress::none()).await
+        self.import_client_with(space, client, req, &Progress::none())
+            .await
     }
 
-    /// Start [`Core::import_deluge`] as a background job, and return it at once. Refused
+    /// Start [`Core::import_client`] as a background job, and return it at once. Refused
     /// while another import into the space runs.
-    pub fn start_import_deluge(
+    pub fn start_import(
         &self,
         space: SpaceId,
-        req: apitorrent_types::ImportDelugeRequest,
+        client: ClientKind,
+        req: apitorrent_types::ImportRequest,
     ) -> Result<apitorrent_types::Job, CoreError> {
         self.space(space)?;
         let progress = self
             .inner
             .jobs
-            .start(apitorrent_types::JobKind::DelugeImport, space)
+            .start(apitorrent_types::JobKind::Import, Some(client), space)
             .ok_or_else(|| {
                 CoreError::Busy("an import into this space is already running".into())
             })?;
         let job = self.inner.jobs.get(progress.id()).expect("just started");
         let core = self.clone();
         tokio::spawn(async move {
-            let outcome = match core.import_deluge_with(space, req, &progress).await {
-                Ok(report) => apitorrent_types::JobOutcome::DelugeImport { report },
+            let outcome = match core.import_client_with(space, client, req, &progress).await {
+                Ok(report) => apitorrent_types::JobOutcome::Import { report },
                 Err(e) => apitorrent_types::JobOutcome::Failed {
                     message: e.to_string(),
                 },
@@ -1730,7 +1740,7 @@ impl Core {
         let progress = self
             .inner
             .jobs
-            .start(apitorrent_types::JobKind::TakeOver, space)
+            .start(apitorrent_types::JobKind::TakeOver, None, space)
             .ok_or_else(|| {
                 CoreError::Busy("a take-over in this space is already running".into())
             })?;
@@ -1762,10 +1772,11 @@ impl Core {
         self.inner.jobs.in_space(space)
     }
 
-    async fn import_deluge_with(
+    async fn import_client_with(
         &self,
         space: SpaceId,
-        req: apitorrent_types::ImportDelugeRequest,
+        client: ClientKind,
+        req: apitorrent_types::ImportRequest,
         progress: &Progress,
     ) -> Result<apitorrent_types::ImportReport, CoreError> {
         use apitorrent_types::{ImportReport, ImportSkip};
@@ -1773,21 +1784,21 @@ impl Core {
         /// isn't held long at a time.
         const BATCH: usize = 64;
         let target_space = self.space(space)?;
-        progress.phase("Reading Deluge's state", 0);
-        let dir = PathBuf::from(&req.config_dir);
-        let mut state = tokio::task::spawn_blocking(move || apitorrent_deluge::load(&dir))
-            .await
-            .expect("Deluge reader panicked")
-            .map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+        progress.phase(&format!("Reading {client}'s state"), 0);
+        let origin = ImportOrigin {
+            client,
+            config_dir: req.config_dir.clone(),
+        };
+        let mut state = load_client(origin.clone()).await?;
         let pick = req.options.settings;
         if pick.any() {
             if space == DEFAULT_SPACE {
                 let mut s = self.settings();
-                deluge_import::apply_instance_settings(&mut s, &state.settings, pick);
+                client_import::apply_instance_settings(&mut s, &state.settings, pick);
                 self.set_settings(s).await?;
             } else {
                 let mut s = target_space.settings.clone();
-                deluge_import::apply_space_settings(&mut s, &state.settings, pick);
+                client_import::apply_space_settings(&mut s, &state.settings, pick);
                 self.update_space(
                     space,
                     apitorrent_types::spaces::UpdateSpaceRequest {
@@ -1822,12 +1833,12 @@ impl Core {
             let slug = target_space.slug.clone();
             let roots = target_space.settings.storage_roots.clone();
             let (filter, paused, options) = (req.filter.clone(), req.paused, req.options.clone());
-            let ratio_per_torrent = space != DEFAULT_SPACE && pick.stop_at_ratio;
+            let limits_per_torrent = space != DEFAULT_SPACE && pick.seed_limits;
             tokio::task::spawn_blocking(move || {
-                let not_selected = deluge_import::select(&mut state, &filter, &map, &download_dir);
-                let plan = deluge_import::plan(
+                let not_selected = client_import::select(&mut state, &filter, &map, &download_dir);
+                let plan = client_import::plan(
                     &state,
-                    &deluge_import::Target {
+                    &client_import::Target {
                         space,
                         slug: &slug,
                         roots: &roots,
@@ -1835,7 +1846,7 @@ impl Core {
                         present: &present,
                         map: &map,
                         paused,
-                        ratio_per_torrent,
+                        limits_per_torrent,
                         options: &options,
                         first_position,
                     },
@@ -1846,13 +1857,12 @@ impl Core {
             .expect("import planner panicked")
         };
         let mut warnings = state.warnings.clone();
-        // Nothing starts here while Deluge still runs it.
-        if !deluge_import::running_ids(&plan).is_empty() {
-            progress.phase("Pausing them in Deluge", 0);
+        // Nothing starts here while the other client still runs it.
+        if !client_import::running_ids(&plan).is_empty() {
+            progress.phase(&format!("Pausing them in {client}"), 0);
         }
         let taken_over_at =
-            deluge_import::take_over_running(&mut plan, Path::new(&req.config_dir), &mut warnings)
-                .await;
+            client_import::take_over_running(&mut plan, &origin, &mut warnings).await;
         let mut report = ImportReport {
             warnings,
             skipped: plan.skipped.clone(),
@@ -1884,10 +1894,10 @@ impl Core {
                 Ok(id) => {
                     let mut row = m.row.clone();
                     row.id = id;
-                    self.record_imported(deluge_import::imported_row(
+                    self.record_imported(client_import::imported_row(
                         &row,
-                        &m.deluge_id,
-                        &req.config_dir,
+                        &m.client_id,
+                        &origin,
                         taken_over_at,
                         false,
                     ))
@@ -1924,7 +1934,7 @@ impl Core {
         };
         let mut torrents = plan.torrents.into_iter().peekable();
         while torrents.peek().is_some() {
-            let mut batch: Vec<deluge_import::PlannedTorrent> =
+            let mut batch: Vec<client_import::PlannedTorrent> =
                 torrents.by_ref().take(BATCH).collect();
             for t in &mut batch {
                 let held = held_dirs[Path::new(&t.row.save_path)].join(&t.row.id);
@@ -1938,10 +1948,10 @@ impl Core {
                     (
                         t.row.clone(),
                         t.seed,
-                        deluge_import::imported_row(
+                        client_import::imported_row(
                             &t.row,
-                            &t.deluge_id,
-                            &req.config_dir,
+                            &t.client_id,
+                            &origin,
                             taken_over_at,
                             t.leftover,
                         ),
@@ -1995,13 +2005,13 @@ impl Core {
                             .lock()
                             .expect("seeding lock poisoned")
                             .insert(key.clone(), t.seed);
-                        // Still Deluge's until taken over (as `record_imported` shows it);
+                        // Still the other client's until taken over (as `record_imported` shows it);
                         // a leftover never was.
                         let waiting = (!t.leftover && (paused || taken_over_at.is_none()))
-                            .then(|| req.config_dir.clone());
-                        self.set_in_deluge(&key, waiting);
+                            .then(|| origin.clone());
+                        self.set_waiting_in(&key, waiting);
                         if t.leftover {
-                            self.set_leftover_from(&key, req.config_dir.clone());
+                            self.set_leftover_in(&key, origin.clone());
                         }
                         report.imported.push(t.name);
                     }
@@ -2022,7 +2032,8 @@ impl Core {
             space = %target_space.slug,
             imported = report.imported.len(),
             skipped = report.skipped.len(),
-            "Deluge import finished"
+            %client,
+            "import finished"
         );
         progress.phase("Starting them", total);
         self.apply_queue().await;
@@ -2237,8 +2248,8 @@ impl Core {
         // entry that saved resume data last time (only primaries do), else the oldest.
         rows.sort_by_key(|r| (r.have.is_none(), r.added_at, r.space));
         let imported = self.db(|db| db.imported()).await?;
-        // Taken over from Deluge, and maybe resumed there since: these wait stopped until
-        // Deluge has been asked (`recheck_restored`).
+        // Taken over from another client, and maybe resumed there since: these wait stopped
+        // until that client has been asked (`recheck_restored`).
         let mut recheck: HashMap<Key, db::ImportedRow> = imported
             .iter()
             .filter(|r| r.taken_over_at.is_some() && r.released_at.is_none())
@@ -2343,10 +2354,10 @@ impl Core {
             for r in imported {
                 if let Some(e) = torrents.get_mut(&r.key) {
                     if r.leftover {
-                        e.leftover_from = Some(r.source.clone());
+                        e.leftover_in = Some(r.origin.clone());
                     }
                     if r.taken_over_at.is_none() {
-                        e.in_deluge = Some(r.source);
+                        e.waiting_in = Some(r.origin);
                     }
                 }
             }
@@ -3013,8 +3024,8 @@ impl Core {
                     group,
                     naming,
                     superseded_by: None,
-                    in_deluge: None,
-                    leftover_from: None,
+                    waiting_in: None,
+                    leftover_in: None,
                     file_paths: custom_paths,
                     files: file_options,
                     move_errors: HashMap::new(),
@@ -3254,7 +3265,7 @@ impl Core {
     }
 
     /// Before an imported torrent runs here, make sure the client it came from has stopped
-    /// it (see `takeover`): the first time to take it over, and on every start after that
+    /// it (see `clients`): the first time to take it over, and on every start after that
     /// in case it was resumed there since. Torrents that weren't imported, or whose client
     /// has let go of them, pass straight through.
     async fn ensure_taken_over(&self, key: &Key) -> Result<(), CoreError> {
@@ -3267,12 +3278,12 @@ impl Core {
         }
         let ids = [row.source_id().to_owned()];
         if row.taken_over_at.is_none() {
-            takeover::pause_in_deluge(Path::new(&row.source), &ids)
+            clients::pause(&row.origin, &ids)
                 .await
                 .map_err(CoreError::OtherOwner)?;
             return self.mark_taken_over(key, now_ms()).await;
         }
-        let released = takeover::recheck_in_deluge(Path::new(&row.source), &ids)
+        let released = clients::recheck(&row.origin, &ids)
             .await
             .map_err(CoreError::OtherOwner)?;
         if !released.is_empty() {
@@ -3289,25 +3300,26 @@ impl Core {
         Ok(())
     }
 
-    /// After a restart, the torrents taken over from Deluge that [`Self::restore`] held
-    /// stopped: ask each Deluge once (per config directory), then start the ones it isn't
-    /// running, pausing those it is first. A daemon that is starting up too gets a while
-    /// to answer. One that never does leaves its torrents stopped and shown as Deluge's
-    /// again, to take over by hand (Settings → Still with Deluge).
+    /// After a restart, the torrents taken over from other clients that [`Self::restore`]
+    /// held stopped: ask each client once (per config directory), then start the ones it
+    /// isn't running, pausing those it is first. A client that is starting up too gets a
+    /// while to answer. One that never does leaves its torrents stopped and shown as its
+    /// own again, to take over by hand.
     async fn recheck_restored(&self, held: Vec<db::ImportedRow>) {
-        let mut groups: std::collections::BTreeMap<String, Vec<db::ImportedRow>> =
+        let mut groups: std::collections::BTreeMap<ImportOrigin, Vec<db::ImportedRow>> =
             std::collections::BTreeMap::new();
         for r in held {
-            groups.entry(r.source.clone()).or_default().push(r);
+            groups.entry(r.origin.clone()).or_default().push(r);
         }
-        for (source, rows) in groups {
+        for (origin, rows) in groups {
+            let client = origin.client;
             let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
             let mut tries = 0;
             let outcome = loop {
-                match takeover::recheck_in_deluge(Path::new(&source), &ids).await {
+                match clients::recheck(&origin, &ids).await {
                     Err(e) if tries < RESTORE_RECHECK_TRIES => {
                         tries += 1;
-                        tracing::info!(dir = %source, error = %e, "Deluge didn't answer yet; asking again shortly");
+                        tracing::info!(%client, dir = %origin.config_dir, error = %e, "it didn't answer yet; asking again shortly");
                         tokio::time::sleep(RESTORE_RECHECK_WAIT).await;
                     }
                     other => break other,
@@ -3319,24 +3331,26 @@ impl Core {
                         if released.iter().any(|id| id == r.source_id())
                             && let Err(e) = self.mark_released(&r.key).await
                         {
-                            tracing::warn!(torrent = %r.key, error = %e, "could not record that Deluge let go");
+                            tracing::warn!(torrent = %r.key, error = %e, "could not record that the other client let go");
                         }
-                        // Paused or removed while Deluge was asked: leave it so.
+                        // Paused or removed while the client was asked: leave it so.
                         let k = r.key.clone();
                         if !matches!(self.db(move |db| db.paused(&k)).await, Ok(Some(false))) {
                             continue;
                         }
                         if let Err(e) = self.apply_paused(&r.key, false).await {
-                            tracing::warn!(torrent = %r.key, error = %e, "could not start the torrent after checking Deluge");
+                            tracing::warn!(torrent = %r.key, error = %e, "could not start the torrent after checking the other client");
                         }
                     }
                 }
                 Err(e) => {
                     tracing::warn!(
-                        dir = %source,
+                        %client,
+                        dir = %origin.config_dir,
                         torrents = rows.len(),
                         error = %e,
-                        "couldn't make sure Deluge isn't running torrents taken over from it;                          leaving them stopped, to take over again"
+                        "couldn't make sure it isn't running torrents taken over from it; \
+                         leaving them stopped, to take over again"
                     );
                     for r in rows {
                         let k = r.key.clone();
@@ -3347,9 +3361,9 @@ impl Core {
                             })
                             .await;
                         match reverted {
-                            Ok(()) => self.set_in_deluge(&r.key, Some(source.clone())),
+                            Ok(()) => self.set_waiting_in(&r.key, Some(origin.clone())),
                             Err(e) => {
-                                tracing::warn!(torrent = %r.key, error = %e, "could not record it as Deluge's again");
+                                tracing::warn!(torrent = %r.key, error = %e, "could not record it as the other client's again");
                             }
                         }
                     }
@@ -3358,16 +3372,15 @@ impl Core {
         }
     }
 
-    /// The Deluge installations on this machine (see `apitorrent_deluge::discover`), with
-    /// how many of each one's torrents are already imported here and elsewhere.
-    pub async fn find_deluge(
+    /// The other clients' installations on this machine (see `clients::discover`), with how
+    /// many of each one's torrents are already imported here and elsewhere.
+    pub async fn find_clients(
         &self,
         space: SpaceId,
-    ) -> Result<Vec<apitorrent_types::DelugeInstall>, CoreError> {
-        use apitorrent_deluge::discover;
-        let found = tokio::task::spawn_blocking(|| discover::discover(&discover::Places::system()))
+    ) -> Result<Vec<apitorrent_types::ClientInstall>, CoreError> {
+        let found = tokio::task::spawn_blocking(clients::discover)
             .await
-            .expect("Deluge discovery panicked");
+            .expect("client discovery panicked");
         let rows = self.db(|db| db.imported()).await?;
         // Imports record the directory as it was typed: compare canonical forms.
         let canonical = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p));
@@ -3375,27 +3388,30 @@ impl Core {
             std::collections::HashMap::new();
         for r in &rows {
             sources
-                .entry(r.source.clone())
-                .or_insert_with(|| canonical(&r.source));
+                .entry(r.origin.config_dir.clone())
+                .or_insert_with(|| canonical(&r.origin.config_dir));
         }
         Ok(found
             .into_iter()
             .map(|f| {
                 let (mut here, mut elsewhere) = (0u32, 0u32);
-                for r in rows.iter().filter(|r| sources[&r.source] == f.config_dir) {
+                for r in rows.iter().filter(|r| {
+                    r.origin.client == f.client && sources[&r.origin.config_dir] == f.config_dir
+                }) {
                     if r.key.space == space {
                         here += 1;
                     } else {
                         elsewhere += 1;
                     }
                 }
-                apitorrent_types::DelugeInstall {
+                apitorrent_types::ClientInstall {
+                    client: f.client,
                     config_dir: f.config_dir.display().to_string(),
-                    suggested_slug: deluge_import::suggested_slug(Path::new(&f.name)),
+                    suggested_slug: client_import::suggested_slug(f.client, Path::new(&f.name)),
                     name: f.name,
                     running: f.running,
                     units: f.units,
-                    daemon_port: f.daemon_port,
+                    control_port: f.control_port,
                     torrents: f.torrents,
                     problem: f.problem,
                     imported_here: here,
@@ -3412,18 +3428,19 @@ impl Core {
         space: SpaceId,
     ) -> Result<Vec<apitorrent_types::ImportSource>, CoreError> {
         let rows = self.db(|db| db.imported()).await?;
-        let mut by_source: std::collections::BTreeMap<String, u32> =
+        let mut by_origin: std::collections::BTreeMap<ImportOrigin, u32> =
             std::collections::BTreeMap::new();
         for r in rows
             .iter()
             .filter(|r| r.key.space == space && r.taken_over_at.is_none())
         {
-            *by_source.entry(r.source.clone()).or_default() += 1;
+            *by_origin.entry(r.origin.clone()).or_default() += 1;
         }
-        Ok(by_source
+        Ok(by_origin
             .into_iter()
-            .map(|(config_dir, torrents)| apitorrent_types::ImportSource {
-                config_dir,
+            .map(|(origin, torrents)| apitorrent_types::ImportSource {
+                client: origin.client,
+                config_dir: origin.config_dir,
                 torrents,
             })
             .collect())
@@ -3447,14 +3464,14 @@ impl Core {
         progress: &Progress,
     ) -> Result<apitorrent_types::TakeOverReport, CoreError> {
         let rows = self.db(|db| db.imported()).await?;
-        let mut groups: std::collections::BTreeMap<String, Vec<db::ImportedRow>> =
+        let mut groups: std::collections::BTreeMap<ImportOrigin, Vec<db::ImportedRow>> =
             std::collections::BTreeMap::new();
         for r in rows.into_iter().filter(|r| {
             r.key.space == space
                 && r.taken_over_at.is_none()
                 && (ids.is_empty() || ids.contains(&r.key.id))
         }) {
-            groups.entry(r.source.clone()).or_default().push(r);
+            groups.entry(r.origin.clone()).or_default().push(r);
         }
         let name = |key: &Key| {
             self.inner
@@ -3466,10 +3483,10 @@ impl Core {
         };
         let mut report = apitorrent_types::TakeOverReport::default();
         let total = u32::try_from(groups.values().map(Vec::len).sum::<usize>()).unwrap_or(u32::MAX);
-        for (source, rows) in groups {
-            progress.phase("Pausing them in Deluge", total);
-            let deluge_ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
-            if let Err(e) = takeover::pause_in_deluge(Path::new(&source), &deluge_ids).await {
+        for (origin, rows) in groups {
+            progress.phase(&format!("Pausing them in {}", origin.client), total);
+            let client_ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
+            if let Err(e) = clients::pause(&origin, &client_ids).await {
                 report
                     .skipped
                     .extend(rows.iter().map(|r| apitorrent_types::ImportSkip {
@@ -4961,7 +4978,7 @@ fn entry_stats(stats: &apitorrent_engine::TorrentStats, key: &Key) -> EntryStats
 fn tracker_hosts<'a>(urls: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut out = Vec::new();
     for url in urls {
-        if let Some(host) = deluge_import::tracker_host(url)
+        if let Some(host) = client_import::tracker_host(url)
             && !out.contains(&host)
         {
             out.push(host);
@@ -5019,8 +5036,8 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         queue_position: e.queue_position,
         group: e.group.clone(),
         superseded_by: e.superseded_by.clone(),
-        in_deluge: e.in_deluge.clone(),
-        leftover_from: e.leftover_from.clone(),
+        waiting_in: e.waiting_in.clone(),
+        leftover_in: e.leftover_in.clone(),
         trackers: tracker_hosts(e.trackers.iter().flatten().map(String::as_str)),
         tracker_seeds: mine.tracker_seeds,
         tracker_leechers: mine.tracker_leechers,
@@ -5072,8 +5089,8 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         queue_position: p.queue_position,
         group: None,
         superseded_by: None,
-        in_deluge: None,
-        leftover_from: None,
+        waiting_in: None,
+        leftover_in: None,
         trackers: tracker_hosts(p.magnet.trackers.iter().map(String::as_str)),
         tracker_seeds: None,
         tracker_leechers: None,

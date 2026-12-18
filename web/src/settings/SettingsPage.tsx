@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import { ApiRequestError, api } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { Settings } from "../api/generated/Settings";
-import { showDelugeImport, type JobRef } from "../components/importDialog";
+import { showImport, type JobRef } from "../components/importDialog";
 import { TlsSection } from "../components/TlsSection";
 import { TrackerPasskeysSection } from "../components/TrackerPasskeysSection";
 import { UpdatesSection } from "../components/Updates";
@@ -22,7 +22,7 @@ import { useSpaceContext } from "../spaces/context";
 import { withPrefix } from "../spaces/prefix";
 import { useNarrow } from "../useNarrow";
 import { dirtySections, draftProblems, filterSections, forSaving, listTitles, sectionById, visibleSections, type Section, type SectionGroup, type SectionId } from "./model";
-import { AppearanceSection, BansSection, DelugeSection } from "./OtherSections";
+import { AppearanceSection, BansSection, ImportSection } from "./OtherSections";
 import { FilesSection, GroupsSection, LibrarySection, NetworkSection, SeedingSection, TransfersSection, type DraftProps } from "./ServerSections";
 import "./settings.css";
 
@@ -48,12 +48,12 @@ function onAppLink(e: MouseEvent, go: () => void) {
 }
 
 /**
- * Open the Deluge import wizard. With a job (from the jobs tray): on that job, over the page
- * already showing. Without (from the empty torrent list): at its start, over Settings → Deluge.
+ * Open the import wizard. With a job (from the jobs tray): on that job, over the page
+ * already showing. Without (from the empty torrent list): at its start, over Settings → Import.
  */
-export function openDelugeImport(job?: JobRef): void {
-  if (!job) navigate(settingsPath("deluge"));
-  showDelugeImport(job ?? null);
+export function openImport(job?: JobRef): void {
+  if (!job) navigate(settingsPath("import"));
+  showImport(job ?? null);
 }
 
 export function SettingsPage({ status }: { status: AuthStatus }) {
@@ -281,7 +281,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
               loadError={loadError}
               update={update}
               serverAdmin={serverAdmin}
-              onImport={() => showDelugeImport()}
+              onImport={() => showImport()}
             />
           </main>
         )}
@@ -421,8 +421,8 @@ function SectionBody({
       return <UpdatesSection />;
     case "passkeys":
       return <TrackerPasskeysSection />;
-    case "deluge":
-      return <DelugeSection onImport={onImport} />;
+    case "import":
+      return <ImportSection onImport={onImport} />;
     case "appearance":
       return <AppearanceSection />;
     default:

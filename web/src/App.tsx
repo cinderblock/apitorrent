@@ -8,6 +8,7 @@ import type { SessionStats } from "./api/generated/SessionStats";
 import type { TorrentSummary } from "./api/generated/TorrentSummary";
 import { SyncClient } from "./api/sync";
 import { describeError } from "./auth/flow";
+import { clientNames } from "./components/clients";
 import { ActiveFiltersBar, hasActiveFilters } from "./components/ActiveFiltersBar";
 import { AddTorrent } from "./components/AddTorrent";
 import { BulkEdit, BulkResult } from "./components/BulkEdit";
@@ -54,7 +55,7 @@ import { useIncomingLinks } from "./desktop/links";
 import { runPathAction } from "./desktop/PathActions";
 import { formatRate } from "./format";
 import { navigate } from "./router";
-import { openDelugeImport } from "./settings/SettingsPage";
+import { openImport } from "./settings/SettingsPage";
 import { SpaceSwitcher } from "./spaces/SpaceSwitcher";
 import { atLeast, useSpaceContext } from "./spaces/context";
 import { eachOf } from "./state/bulkEdit";
@@ -205,7 +206,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
     ) : status === "connecting" || state.revision === null ? (
       <>Loading…</>
     ) : (
-      <EmptyStart mayWrite={mayWrite} mayImport={spaceAdmin} narrow={narrow} onAdd={() => setAdding([])} onImport={openDelugeImport} />
+      <EmptyStart mayWrite={mayWrite} mayImport={spaceAdmin} narrow={narrow} onAdd={() => setAdding([])} onImport={openImport} />
     );
   const counts = useMemo(() => countByFilter(state.torrents), [state.torrents]);
   const labels = useMemo(() => labelCounts(state.torrents), [state.torrents]);
@@ -329,16 +330,17 @@ export function App({ status: auth }: { status: AuthStatus }) {
     }));
   }
 
-  // Resuming a torrent Deluge still has pauses it there first: say so in the tooltip.
-  const selectionInDeluge = selection.filter((id) => state.torrents.get(id)?.inDeluge).length;
+  // Resuming a torrent another client still has pauses it there first: say so in the tooltip.
+  const selectionWaiting = selection.flatMap((id) => state.torrents.get(id)?.waitingIn?.client ?? []);
+  const waitingIt = selectionWaiting.length === 1 ? "it" : selectionWaiting.length;
   const selectionRunning = selection.some((id) => state.torrents.get(id)?.state !== "paused");
   const selectionPaused = selection.some((id) => state.torrents.get(id)?.state === "paused");
   const resumeTooltip =
-    selectionInDeluge > 0
-      ? `Resume (pauses ${selectionInDeluge === 1 ? "it" : selectionInDeluge} in Deluge first)`
+    selectionWaiting.length > 0
+      ? `Resume (pauses ${waitingIt} in ${clientNames(selectionWaiting)} first)`
       : "Resume";
   const pauseResumeLabel =
-    selectionInDeluge > 0 && !selectionRunning ? `Resume, pausing ${selectionInDeluge === 1 ? "it" : selectionInDeluge} in Deluge` : "Pause / Resume";
+    selectionWaiting.length > 0 && !selectionRunning ? `Resume, pausing ${waitingIt} in ${clientNames(selectionWaiting)}` : "Pause / Resume";
   const loadingShort = state.loading ? loadingCount(state.loading) : null;
   const connLabel =
     status === "live" ? (loadingShort ? `Loading ${loadingShort}` : "Live") : status === "connecting" ? "Connecting…" : "Reconnecting…";

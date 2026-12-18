@@ -5,7 +5,7 @@ import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { StatusCell } from "./StatusCell";
 
 function text(over: Partial<TorrentSummary>): string {
-  const torrent = { state: "downloading", progress: 0, error: null, inDeluge: null, ...over } as TorrentSummary;
+  const torrent = { state: "downloading", progress: 0, error: null, waitingIn: null, ...over } as TorrentSummary;
   return renderToStaticMarkup(<StatusCell torrent={torrent} />).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
 }
 
@@ -22,7 +22,7 @@ describe("StatusCell", () => {
   });
 
   test("an error's message is on its label", () => {
-    const torrent = { state: "error", progress: 0.5, error: "disk full", inDeluge: null } as TorrentSummary;
+    const torrent = { state: "error", progress: 0.5, error: "disk full", waitingIn: null } as TorrentSummary;
     expect(renderToStaticMarkup(<StatusCell torrent={torrent} />)).toContain('aria-label="Error: disk full"');
   });
 });

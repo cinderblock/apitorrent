@@ -1,0 +1,31 @@
+// The clients torrents can be imported from, as the UI names them. What differs between them
+// on the server is in `apitorrent_core::clients`.
+
+import type { ClientKind } from "../api/generated/ClientKind";
+
+export interface ClientInfo {
+  kind: ClientKind;
+  name: string;
+  /** Where it usually keeps its config directory. */
+  usualPlace: string;
+}
+
+/** In the order to offer them. */
+export const CLIENTS: readonly ClientInfo[] = [{ kind: "deluge", name: "Deluge", usualPlace: "~/.config/deluge or %APPDATA%\\deluge" }];
+
+export function clientInfo(kind: ClientKind): ClientInfo {
+  const c = CLIENTS.find((c) => c.kind === kind);
+  if (!c) throw new Error(`unknown client ${kind}`);
+  return c;
+}
+
+export function clientName(kind: ClientKind): string {
+  return clientInfo(kind).name;
+}
+
+/** "Deluge", "Deluge and Transmission", "Deluge, Transmission, and rTorrent": each client once, for torrents from several. */
+export function clientNames(kinds: Iterable<ClientKind>): string {
+  const names = [...new Set(kinds)].map(clientName);
+  if (names.length <= 2) return names.join(" and ");
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+}

@@ -5,4 +5,4 @@ import type { TakeOverReport } from "./TakeOverReport";
 /**
  * How a job ended.
  */
-export type JobOutcome = { "kind": "delugeImport", report: ImportReport, } | { "kind": "takeOver", report: TakeOverReport, } | { "kind": "failed", message: string, };
+export type JobOutcome = { "kind": "import", report: ImportReport, } | { "kind": "takeOver", report: TakeOverReport, } | { "kind": "failed", message: string, };

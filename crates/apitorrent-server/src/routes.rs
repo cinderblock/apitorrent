@@ -9,8 +9,8 @@ use serde::Deserialize;
 use apitorrent_core::CoreError;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
 use apitorrent_types::{
-    API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest,
-    ImportDelugeRequest, ImportReport, InspectTorrentRequest, QueueMoveRequest, QueuePlaceRequest,
+    API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest, ClientKind,
+    ImportReport, ImportRequest, InspectTorrentRequest, QueueMoveRequest, QueuePlaceRequest,
     ReleaseHeldRequest, ServerInfo, SessionStats, SetFilePrioritiesRequest, SetLabelRequest,
     SetTrackersRequest, SetUnwantedPolicyRequest, Settings, TorrentDetail, TorrentLimits,
 };
@@ -435,16 +435,17 @@ pub(crate) async fn queue_place(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Import into the request's space: its admins only.
-pub(crate) async fn import_deluge(
+/// Import another client's torrents into the request's space: its admins only.
+pub(crate) async fn import_client(
     State(s): State<AppState>,
     here: Here,
-    Json(req): Json<ImportDelugeRequest>,
+    Path(client): Path<ClientKind>,
+    Json(req): Json<ImportRequest>,
 ) -> Response {
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
     }
-    match s.core.import_deluge(here.id(), req).await {
+    match s.core.import_client(here.id(), client, req).await {
         Ok(r) => Json::<ImportReport>(r).into_response(),
         Err(e) => Failure(e).into_response(),
     }
@@ -452,15 +453,16 @@ pub(crate) async fn import_deluge(
 
 /// Start importing into the request's space in the background (its admins only). Answers
 /// at once with the job; `GET /jobs/{id}` follows it.
-pub(crate) async fn start_import_deluge(
+pub(crate) async fn start_import(
     State(s): State<AppState>,
     here: Here,
-    Json(req): Json<ImportDelugeRequest>,
+    Path(client): Path<ClientKind>,
+    Json(req): Json<ImportRequest>,
 ) -> Response {
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
     }
-    match s.core.start_import_deluge(here.id(), req) {
+    match s.core.start_import(here.id(), client, req) {
         Ok(job) => (StatusCode::ACCEPTED, Json(job)).into_response(),
         Err(e) => Failure(e).into_response(),
     }
@@ -501,35 +503,36 @@ pub(crate) async fn job(State(s): State<AppState>, here: Here, Path(id): Path<u6
     }
 }
 
-/// What a Deluge installation holds, for choosing what to import (this space's admins).
-pub(crate) async fn preview_deluge(
+/// What another client holds, for choosing what to import (this space's admins).
+pub(crate) async fn preview_import(
     State(s): State<AppState>,
     here: Here,
-    Json(req): Json<apitorrent_types::DelugePreviewRequest>,
+    Path(client): Path<ClientKind>,
+    Json(req): Json<apitorrent_types::ImportPreviewRequest>,
 ) -> Response {
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
     }
-    match s.core.preview_deluge(here.id(), req).await {
+    match s.core.preview_import(here.id(), client, req).await {
         Ok(p) => Json(p).into_response(),
         Err(e) => Failure(e).into_response(),
     }
 }
 
-/// The Deluge installations on the server, for the import wizard (this space's admins,
+/// The other clients' installations on the server, for the import wizard (this space's admins,
 /// who can import from any of them).
-pub(crate) async fn find_deluge(State(s): State<AppState>, here: Here) -> Response {
+pub(crate) async fn find_clients(State(s): State<AppState>, here: Here) -> Response {
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
     }
-    match s.core.find_deluge(here.id()).await {
+    match s.core.find_clients(here.id()).await {
         Ok(f) => Json(f).into_response(),
         Err(e) => Failure(e).into_response(),
     }
 }
 
 /// Imported torrents the client they came from may still run (the space's admins).
-pub(crate) async fn deluge_waiting(State(s): State<AppState>, here: Here) -> Response {
+pub(crate) async fn imports_waiting(State(s): State<AppState>, here: Here) -> Response {
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
     }
@@ -539,7 +542,7 @@ pub(crate) async fn deluge_waiting(State(s): State<AppState>, here: Here) -> Res
     }
 }
 
-/// Pause imported torrents in Deluge and run them here (the space's admins).
+/// Pause imported torrents in the client they came from and run them here (the space's admins).
 pub(crate) async fn take_over(
     State(s): State<AppState>,
     here: Here,

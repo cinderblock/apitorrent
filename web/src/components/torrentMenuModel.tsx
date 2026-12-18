@@ -1,6 +1,7 @@
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
 import { primaryTracker } from "../state/torrents";
+import { clientNames } from "./clients";
 import type { ContextMenuEntry, ContextMenuHeader } from "./contextMenuModel";
 import {
   IconBan,
@@ -104,7 +105,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
   const single = torrents.length === 1 ? torrents[0]! : null;
   const pausedIds = torrents.filter((t) => t.state === "paused").map((t) => t.id);
   const runningIds = torrents.filter((t) => t.state !== "paused").map((t) => t.id);
-  const pausedInDeluge = torrents.filter((t) => t.state === "paused" && t.inDeluge).length;
+  const waiting = torrents.flatMap((t) => (t.state === "paused" && t.waitingIn ? [t.waitingIn.client] : []));
   const entries: ContextMenuEntry[] = [];
 
   if (actions.mayWrite) {
@@ -115,10 +116,10 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         label: pausedIds.length === torrents.length ? "Resume" : `Resume (${pausedIds.length})`,
         icon: <IconPlay size={14} />,
         shortcut: runningIds.length === 0 ? "Space" : undefined,
-        hint: pausedInDeluge > 0 ? "Deluge first" : undefined,
+        hint: waiting.length > 0 ? `${clientNames(waiting)} first` : undefined,
         title:
-          pausedInDeluge > 0
-            ? `Pauses ${pausedInDeluge === 1 ? "it" : pausedInDeluge} in Deluge before starting here`
+          waiting.length > 0
+            ? `Pauses ${waiting.length === 1 ? "it" : waiting.length} in ${clientNames(waiting)} before starting here`
             : undefined,
         onSelect: () => actions.onResume(pausedIds),
       });

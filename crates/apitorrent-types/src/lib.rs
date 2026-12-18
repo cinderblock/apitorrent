@@ -95,15 +95,14 @@ pub struct TorrentSummary {
     pub group: Option<String>,
     /// Another torrent holds all of this one's files (a pack that replaced it).
     pub superseded_by: Option<TorrentId>,
-    /// Imported from Deluge, which may still run it: the Deluge config directory it came
-    /// from. Starting it here pauses it in Deluge first. Daemons from before this don't
-    /// send it.
+    /// Imported from another client, which may still run it. Starting it here pauses it in
+    /// that client first. Daemons from before this don't send it.
     #[serde(default)]
-    pub in_deluge: Option<String>,
-    /// Imported from a `.torrent` file left in this Deluge config directory's state
-    /// folder, which Deluge itself didn't list (so it never ran there).
+    pub waiting_in: Option<ImportOrigin>,
+    /// Imported from a `.torrent` file left in another client's folder, which that client
+    /// itself didn't list (so it never ran there).
     #[serde(default)]
-    pub leftover_from: Option<String>,
+    pub leftover_in: Option<ImportOrigin>,
     /// Unique lowercase tracker hostnames, in tier order (the first is the primary tracker).
     /// Daemons from before this don't send it.
     #[serde(default)]
@@ -1215,74 +1214,123 @@ impl RootMarker {
     }
 }
 
-/// Import a Deluge installation's torrents.
+/// A client whose torrents apitorrent can import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ClientKind {
+    Deluge,
+}
+
+impl ClientKind {
+    /// Every one, in the order to offer them.
+    pub const ALL: &[Self] = &[Self::Deluge];
+
+    /// Its name, as it writes it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Deluge => "Deluge",
+        }
+    }
+
+    /// Its name in URLs, on the command line and in the database.
+    #[must_use]
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Deluge => "deluge",
+        }
+    }
+
+    #[must_use]
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|c| c.slug() == slug)
+    }
+}
+
+impl std::fmt::Display for ClientKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// Where an imported torrent came from.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ImportOrigin {
+    pub client: ClientKind,
+    /// That client's config directory, on the machine running apitorrent.
+    pub config_dir: String,
+}
+
+/// `POST /api/v1/import/{client}`: import another client's torrents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct ImportDelugeRequest {
-    /// Deluge's config directory on the machine running apitorrent (the one holding
-    /// `state/`), such as `~/.config/deluge`.
+pub struct ImportRequest {
+    /// The client's config directory on the machine running apitorrent, such as
+    /// `~/.config/deluge`.
     pub config_dir: String,
     /// Rewrite save paths that start with `from` to start with `to` instead, for when
-    /// Deluge ran elsewhere or saw the downloads under another path.
+    /// the client ran elsewhere or saw the downloads under another path.
     #[serde(default)]
     pub path_map: Vec<PathMapping>,
-    /// Add everything paused, whatever its state in Deluge.
+    /// Add everything paused, whatever its state in the client.
     #[serde(default)]
     pub paused: bool,
     /// Which torrents to import; the default takes them all.
     #[serde(default)]
-    pub filter: DelugeImportFilter,
-    /// What of each torrent, and of Deluge's settings, comes over; the default takes
-    /// everything per torrent and none of Deluge's settings.
+    pub filter: ImportFilter,
+    /// What of each torrent, and of the client's settings, comes over; the default takes
+    /// everything per torrent and none of the client's settings.
     #[serde(default)]
-    pub options: DelugeImportOptions,
+    pub options: ImportOptions,
 }
 
-/// What a Deluge import carries over besides each torrent's files and progress (which
-/// always come). The default carries everything per torrent and none of Deluge's own
-/// settings.
+/// What an import carries over besides each torrent's files and progress (which always
+/// come). The default carries everything per torrent and none of the client's own settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "one switch per option")]
-pub struct DelugeImportOptions {
-    /// Keep Deluge's labels (then `labelRenames` changes some).
+pub struct ImportOptions {
+    /// Keep the labels (then `labelRenames` changes some).
     pub labels: bool,
-    /// Labels to change on the way in: `from` (a Deluge label, compared without regard to
+    /// Labels to change on the way in: `from` (a label there, compared without regard to
     /// case) becomes `to`, or no label when `to` is null or empty.
     pub label_renames: Vec<LabelRename>,
-    /// Keep Deluge's queue order; otherwise they queue in the order they were added.
+    /// Keep the client's queue order; otherwise they queue in the order they were added.
     pub queue_order: bool,
-    /// Keep when each torrent was added to Deluge; otherwise now.
+    /// Keep when each torrent was added there; otherwise now.
     pub added_dates: bool,
     /// Keep all-time downloaded and uploaded totals and seeding time (ratios and seed
     /// limits count from them); otherwise they start at zero.
     pub totals: bool,
-    /// Files Deluge skips stay skipped; otherwise every file is downloaded.
+    /// Files skipped there stay skipped; otherwise every file is downloaded.
     pub skipped_files: bool,
-    /// Use Deluge's tracker lists (edited there, say for a new passkey); otherwise each
+    /// Use the client's tracker lists (edited there, say for a new passkey); otherwise each
     /// `.torrent` file's own.
     pub trackers: bool,
     /// Keep each torrent's own speed and connection limits.
     pub torrent_limits: bool,
-    /// Keep each torrent's own stop-at-ratio.
+    /// Keep each torrent's own seed limits.
     pub seed_limits: bool,
-    /// Keep Deluge's "move completed": the torrent's files move to that folder once it
+    /// Keep "move when complete": the torrent's files move to that folder once it
     /// completes.
     pub move_completed: bool,
-    /// Keep Deluge's sequential download: files in the torrent's order, each front to back.
+    /// Keep sequential download: files in the torrent's order, each front to back.
     pub sequential: bool,
-    /// Keep Deluge's "prioritize first and last pieces".
+    /// Keep "first and last pieces first".
     pub first_last: bool,
-    /// Keep Deluge's super-seeding.
+    /// Keep super-seeding.
     pub super_seed: bool,
-    /// Which of Deluge's own settings to take (into the space's settings, or the
+    /// Which of the client's own settings to take (into the space's settings, or the
     /// instance's for the default space).
-    pub settings: DelugeSettingsPick,
+    pub settings: ImportSettingsPick,
 }
 
-impl Default for DelugeImportOptions {
+impl Default for ImportOptions {
     fn default() -> Self {
         Self {
             labels: true,
@@ -1298,13 +1346,13 @@ impl Default for DelugeImportOptions {
             sequential: true,
             first_last: true,
             super_seed: true,
-            settings: DelugeSettingsPick::default(),
+            settings: ImportSettingsPick::default(),
         }
     }
 }
 
-impl DelugeImportOptions {
-    /// The label a torrent labelled `label` in Deluge gets here.
+impl ImportOptions {
+    /// The label a torrent labelled `label` in the client gets here.
     #[must_use]
     pub fn label_for(&self, label: Option<&str>) -> Option<String> {
         let label = label.filter(|l| !l.is_empty())?;
@@ -1327,7 +1375,7 @@ impl DelugeImportOptions {
     }
 }
 
-/// A Deluge label renamed (or dropped, with no `to`) on import.
+/// A label renamed (or dropped, with no `to`) on import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -1336,12 +1384,12 @@ pub struct LabelRename {
     pub to: Option<String>,
 }
 
-/// Which of Deluge's settings an import takes.
+/// Which of the client's settings an import takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "one switch per setting")]
-pub struct DelugeSettingsPick {
+pub struct ImportSettingsPick {
     pub download_rate: bool,
     pub upload_rate: bool,
     pub max_connections: bool,
@@ -1350,9 +1398,9 @@ pub struct DelugeSettingsPick {
     /// Don't count slow torrents against the slots (the default space only; spaces have
     /// no such setting).
     pub ignore_slow: bool,
-    /// Stop seeding at a ratio: the instance's seed limits for the default space; each
+    /// When to stop seeding: the instance's seed limits for the default space; each
     /// torrent's own for another space.
-    pub stop_at_ratio: bool,
+    pub seed_limits: bool,
     /// Encryption for peer connections (the default space only: it is the instance's).
     pub encryption: bool,
     /// DHT, local peer discovery, UPnP and NAT-PMP (the default space only).
@@ -1361,7 +1409,7 @@ pub struct DelugeSettingsPick {
     pub proxy: bool,
 }
 
-impl DelugeSettingsPick {
+impl ImportSettingsPick {
     /// Every setting.
     #[must_use]
     pub const fn all() -> Self {
@@ -1371,7 +1419,7 @@ impl DelugeSettingsPick {
             max_connections: true,
             queue_slots: true,
             ignore_slow: true,
-            stop_at_ratio: true,
+            seed_limits: true,
             encryption: true,
             discovery: true,
             proxy: true,
@@ -1384,11 +1432,11 @@ impl DelugeSettingsPick {
     }
 }
 
-/// Deluge's own settings that an import can take, as Deluge has them.
+/// The client's own settings that an import can take, as it has them.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct DelugeSettingsView {
+pub struct ImportSettingsView {
     /// Bytes per second; null for no limit.
     #[ts(type = "number | null")]
     pub download_rate: Option<u64>,
@@ -1399,39 +1447,30 @@ pub struct DelugeSettingsView {
     pub max_active_seeding: Option<u32>,
     pub max_active: Option<u32>,
     pub dont_count_slow: bool,
-    pub stop_at_ratio: Option<StopAtRatio>,
-    /// Deluge's encryption settings, as the nearest of apitorrent's.
+    /// When it stops seeding; null when it doesn't.
+    pub seed_limits: Option<SeedLimits>,
+    /// Its encryption settings, as the nearest of apitorrent's.
     pub encryption: EncryptionPolicy,
-    /// How Deluge's encryption maps, when it isn't one to one (incoming and outgoing set
+    /// How its encryption maps, when it isn't one to one (incoming and outgoing set
     /// differently, say).
     pub encryption_note: Option<String>,
-    /// DHT, local peer discovery, UPnP and NAT-PMP, as Deluge has them.
+    /// DHT, local peer discovery, UPnP and NAT-PMP, as it has them.
     pub discovery: DiscoverySettings,
-    /// The settings changed in Deluge from Deluge's defaults.
-    pub changed: DelugeSettingsPick,
-    /// Deluge's proxy, as it would be here (without its password: `passwordSet` says
-    /// whether it has one). `null` when Deluge uses no proxy, or one that can't come over
+    /// The settings changed from the client's defaults.
+    pub changed: ImportSettingsPick,
+    /// Its proxy, as it would be here (without its password: `passwordSet` says
+    /// whether it has one). `null` when it uses no proxy, or one that can't come over
     /// (that is listed with what can't).
     pub proxy: Option<ProxySettings>,
 }
 
-/// Deluge's "stop seeding at ratio".
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct StopAtRatio {
-    pub ratio: f64,
-    /// Remove the torrent then, rather than pause it.
-    pub remove: bool,
-}
-
-/// Which of a Deluge installation's torrents to import. Each list that isn't empty must
+/// Which of the client's torrents to import. Each list that isn't empty must
 /// match (a torrent matches a list when it matches any entry); empty lists and `None`
 /// don't filter.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
-pub struct DelugeImportFilter {
+pub struct ImportFilter {
     /// Labels to take; `""` is "no label". Compared without regard to case.
     pub labels: Vec<String>,
     /// Labels to leave out.
@@ -1442,15 +1481,15 @@ pub struct DelugeImportFilter {
     pub save_paths: Vec<String>,
     /// Only complete torrents (`true`) or only incomplete ones (`false`).
     pub complete: Option<bool>,
-    /// Only torrents paused in Deluge (`true`) or only running ones (`false`).
+    /// Only torrents paused there (`true`) or only running ones (`false`).
     pub paused: Option<bool>,
     /// Words that must all appear in the name, ignoring case.
     pub name: Option<String>,
-    /// Exactly these torrents, by info-hash (hex, as Deluge and apitorrent show them).
+    /// Exactly these torrents, by info-hash (hex, as the client and apitorrent show them).
     pub ids: Vec<String>,
 }
 
-impl DelugeImportFilter {
+impl ImportFilter {
     /// Whether it takes everything.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -1458,12 +1497,12 @@ impl DelugeImportFilter {
     }
 }
 
-/// `POST /api/v1/import/deluge/preview`: what a Deluge installation holds, for choosing
-/// what to import.
+/// `POST /api/v1/import/{client}/preview`: what the client holds, for choosing what to
+/// import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct DelugePreviewRequest {
+pub struct ImportPreviewRequest {
     pub config_dir: String,
     #[serde(default)]
     pub path_map: Vec<PathMapping>,
@@ -1476,28 +1515,28 @@ pub struct DelugePreviewRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct DelugePreview {
-    pub torrents: Vec<DelugePreviewTorrent>,
+pub struct ImportPreview {
+    pub torrents: Vec<ImportPreviewTorrent>,
     /// Every label in use, then every tracker host, sorted: the filter's choices.
     pub labels: Vec<String>,
     pub trackers: Vec<String>,
-    /// Deluge's default download folder (after `pathMap`).
+    /// The client's default download folder (after `pathMap`).
     pub download_location: Option<String>,
     /// A space slug made from the config directory's name, for a new space.
     pub suggested_slug: String,
     pub warnings: Vec<String>,
-    /// Deluge's own settings, which the import can take.
-    pub settings: DelugeSettingsView,
-    /// Label plugin options that don't carry over, in plain words.
+    /// The client's own settings, which the import can take.
+    pub settings: ImportSettingsView,
+    /// Label and client-wide options that don't carry over, in plain words.
     pub label_options: Vec<String>,
 }
 
-/// One torrent in a Deluge installation.
+/// One torrent in the client.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "facts about one torrent")]
-pub struct DelugePreviewTorrent {
+pub struct ImportPreviewTorrent {
     /// The info-hash id, as apitorrent will know it.
     pub id: String,
     pub name: String,
@@ -1508,12 +1547,12 @@ pub struct DelugePreviewTorrent {
     pub save_path: String,
     #[ts(type = "number")]
     pub size: u64,
-    /// Done, 0 to 1, from Deluge's resume data (`None`: Deluge never saved any).
+    /// Done, 0 to 1, from the client's resume data (`None`: it has none).
     pub progress: Option<f64>,
-    /// Not running in Deluge: paused there, or a leftover.
+    /// Not running there: paused, or a leftover.
     pub paused: bool,
-    /// A `.torrent` file left in Deluge's state folder that Deluge doesn't list, so it
-    /// never runs there. Imported paused; `added_at` is when the file was written.
+    /// A `.torrent` file left in the client's folder that it doesn't list, so it never runs
+    /// there. Imported paused; `added_at` is when the file was written.
     #[serde(default)]
     pub leftover: bool,
     /// The space already has it; importing leaves it alone.
@@ -1524,11 +1563,11 @@ pub struct DelugePreviewTorrent {
     pub private: bool,
     /// Its own speed and connection limits (zero / null: none).
     pub limits: TorrentLimits,
-    /// Its own stop-at-ratio (Deluge copies the global one into every torrent).
-    pub stop_at_ratio: Option<StopAtRatio>,
-    /// Files Deluge doesn't download.
+    /// When it stops seeding there, by its own limits or the client's; null when it doesn't.
+    pub seed_limits: Option<SeedLimits>,
+    /// Files not downloaded there.
     pub skipped_files: u32,
-    /// Files renamed in Deluge.
+    /// Files renamed there.
     pub renamed_files: u32,
     /// All-time totals, in bytes.
     #[ts(type = "number")]
@@ -1537,26 +1576,26 @@ pub struct DelugePreviewTorrent {
     pub uploaded: u64,
     #[ts(type = "number")]
     pub seeding_secs: u64,
-    /// Deluge's queue position (0 first); null outside its queue.
+    /// Its queue position there (0 first); null outside the queue.
     pub queue: Option<u32>,
-    /// When it was added to Deluge, in milliseconds since the epoch.
+    /// When it was added there, in milliseconds since the epoch.
     #[ts(type = "number | null")]
     pub added_at: Option<i64>,
-    /// Deluge's tracker list differs from the `.torrent` file's.
+    /// Its tracker list there differs from the `.torrent` file's.
     pub edited_trackers: bool,
-    /// Where Deluge moves it when it completes (after `pathMap`); null when it doesn't.
+    /// Where the client moves it when it completes (after `pathMap`); null when it doesn't.
     #[serde(default)]
     pub move_completed: Option<String>,
-    /// Downloaded in order in Deluge.
+    /// Downloaded in order there.
     #[serde(default)]
     pub sequential: bool,
-    /// First and last pieces first in Deluge.
+    /// First and last pieces first there.
     #[serde(default)]
     pub first_last: bool,
-    /// Super-seeding in Deluge.
+    /// Super-seeding there.
     #[serde(default)]
     pub super_seed: bool,
-    /// Options set in Deluge that don't carry over, in plain words.
+    /// Options set there that don't carry over, in plain words.
     pub not_carried: Vec<String>,
 }
 
@@ -1732,31 +1771,34 @@ pub struct ReplacePasskeyReport {
     pub skipped: Vec<ImportSkip>,
 }
 
-/// `GET /api/v1/import/deluge/waiting`: imported torrents the client they came from may
-/// still run, from one of its config directories.
+/// `GET /api/v1/import/waiting`: imported torrents the client they came from may still run,
+/// from one of its config directories.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ImportSource {
+    pub client: ClientKind,
     pub config_dir: String,
     pub torrents: u32,
 }
 
-/// `GET /api/v1/import/deluge/found`: a Deluge installation on the server, found by its
-/// running daemon, its systemd unit, or where Deluge usually keeps its config.
+/// `GET /api/v1/import/found`: a client's installation on the server, found by its running
+/// process, its systemd unit, or where the client usually keeps its config.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct DelugeInstall {
+pub struct ClientInstall {
+    pub client: ClientKind,
     pub config_dir: String,
     /// Its systemd unit, else its user, else its folder.
     pub name: String,
     /// A slug for a space of its own.
     pub suggested_slug: String,
-    /// A daemon is running with it.
+    /// The client is running with it.
     pub running: bool,
     pub units: Vec<String>,
-    pub daemon_port: Option<u16>,
+    /// The port its remote control listens on.
+    pub control_port: Option<u16>,
     /// `None` when it couldn't be read.
     pub torrents: Option<u32>,
     /// Why it can't be imported from, if it can't.
@@ -1767,8 +1809,8 @@ pub struct DelugeInstall {
     pub imported_elsewhere: u32,
 }
 
-/// `POST /api/v1/import/deluge/take-over`: pause these imported torrents in Deluge and run
-/// them here. No ids: every one still waiting in the space.
+/// `POST /api/v1/import/take-over`: pause these imported torrents in the clients they came
+/// from and run them here. No ids: every one still waiting in the space.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -1781,14 +1823,13 @@ pub struct TakeOverRequest {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TakeOverReport {
-    /// Torrents now running here, paused in Deluge.
+    /// Torrents now running here, stopped in the client they came from.
     pub taken_over: u32,
-    /// Torrents left as they were, and why (Deluge couldn't be reached, say).
+    /// Torrents left as they were, and why (the client couldn't be reached, say).
     pub skipped: Vec<ImportSkip>,
 }
 
-/// Work the server does in the background, so no request waits on it: a Deluge import, a
-/// take-over. Started by a `POST …/jobs` that answers at once; `GET /api/v1/jobs/{id}`
+/// Work the server does in the background, so no request waits on it: an import, a take-over. Started by a `POST …/jobs` that answers at once; `GET /api/v1/jobs/{id}`
 /// reports its progress, then its outcome.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1797,6 +1838,8 @@ pub struct Job {
     #[ts(type = "number")]
     pub id: u64,
     pub kind: JobKind,
+    /// The client it imports from; null for other work.
+    pub client: Option<ClientKind>,
     /// The space it works in.
     #[ts(type = "number")]
     pub space: spaces::SpaceId,
@@ -1814,7 +1857,7 @@ pub struct Job {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum JobKind {
-    DelugeImport,
+    Import,
     TakeOver,
 }
 
@@ -1838,7 +1881,7 @@ pub struct JobProgress {
 #[serde(rename_all = "camelCase", tag = "kind")]
 #[ts(export)]
 pub enum JobOutcome {
-    DelugeImport {
+    Import {
         report: ImportReport,
     },
     TakeOver {

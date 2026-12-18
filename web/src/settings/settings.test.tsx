@@ -142,8 +142,8 @@ describe("settings page model", () => {
     expect(ids("ports dht")).toEqual(["network"]);
     expect(ids("RATIO")).toEqual(["seeding", "groups"]);
     expect(ids("dark")).toEqual(["appearance"]);
-    expect(ids("deluge")).toEqual(["deluge"]);
-    expect(ids("deluge import")).toEqual(["deluge"]);
+    expect(ids("deluge")).toEqual(["import"]);
+    expect(ids("deluge import")).toEqual(["import"]);
     expect(ids("socks5")).toEqual(["network"]);
     expect(ids("nothing like this")).toEqual([]);
   });

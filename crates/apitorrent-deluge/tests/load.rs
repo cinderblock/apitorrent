@@ -133,7 +133,13 @@ fn reads_a_deluge_directory() {
         (Some(3), Some(5), Some(8))
     );
     assert!(s.dont_count_slow);
-    assert_eq!(s.stop_at_ratio, Some((1.5, false)));
+    assert_eq!(
+        s.seed_limits,
+        Some(apitorrent_types::SeedLimits {
+            ratio: 1.5,
+            ..Default::default()
+        })
+    );
 }
 
 /// A `.torrent` file Deluge doesn't list (no resume data, not in `torrents.state`) still
@@ -192,7 +198,7 @@ fn not_a_deluge_directory() {
 /// Deluge's `proxy` section, for each of libtorrent's proxy types.
 #[test]
 fn reads_the_proxy() {
-    use apitorrent_deluge::{DelugeProxy, DelugeProxyKind};
+    use apitorrent_import::{ClientProxy, ClientProxyKind};
     let dir = fake_deluge();
     let load = |proxy: &str| {
         std::fs::write(
@@ -211,7 +217,7 @@ fn reads_the_proxy() {
         )
     };
     let want = |kind, username: &str, password: &str| {
-        Some(DelugeProxy {
+        Some(ClientProxy {
             kind,
             hostname: "proxy.example".into(),
             port: 1080,
@@ -228,16 +234,16 @@ fn reads_the_proxy() {
     let (p, notes) = load(r#"{"type": 0, "hostname": "", "port": 8080}"#);
     assert_eq!((p, notes.len()), (None, 0));
     // The credentials come over only for the types that use them (SOCKS4: the user id).
-    assert_eq!(load(&full(1)).0, want(DelugeProxyKind::Socks4, "me", ""));
-    assert_eq!(load(&full(2)).0, want(DelugeProxyKind::Socks5, "", ""));
+    assert_eq!(load(&full(1)).0, want(ClientProxyKind::Socks4, "me", ""));
+    assert_eq!(load(&full(2)).0, want(ClientProxyKind::Socks5, "", ""));
     assert_eq!(
         load(&full(3)).0,
-        want(DelugeProxyKind::Socks5, "me", "secret")
+        want(ClientProxyKind::Socks5, "me", "secret")
     );
-    assert_eq!(load(&full(4)).0, want(DelugeProxyKind::Http, "", ""));
+    assert_eq!(load(&full(4)).0, want(ClientProxyKind::Http, "", ""));
     assert_eq!(
         load(&full(5)).0,
-        want(DelugeProxyKind::Http, "me", "secret")
+        want(ClientProxyKind::Http, "me", "secret")
     );
     // I2P, and a proxy without a host, can't come over, and say so.
     let (p, notes) = load(&full(6));

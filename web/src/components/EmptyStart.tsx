@@ -1,3 +1,5 @@
+import { CLIENTS, clientNames } from "./clients";
+
 /** The torrent list of a space with no torrents yet: the ways to add some. */
 export function EmptyStart({ mayWrite, mayImport, narrow, onAdd, onImport }: { mayWrite: boolean; mayImport: boolean; narrow: boolean; onAdd: () => void; onImport: () => void }) {
   if (!mayWrite) return <>No torrents in this space yet.</>;
@@ -13,11 +15,11 @@ export function EmptyStart({ mayWrite, mayImport, narrow, onAdd, onImport }: { m
         </button>
         {mayImport && (
           <button type="button" onClick={onImport}>
-            Import from Deluge…
+            Import from another client…
           </button>
         )}
       </div>
-      {mayImport && <p className="muted">Moving from Deluge? The import keeps each torrent's files, progress and labels, and finds Deluge on this server for you.</p>}
+      {mayImport && <p className="muted">Already have torrents in {clientNames(CLIENTS.map((c) => c.kind))}? The import keeps each torrent's files, progress and labels, and finds the client on this server for you.</p>}
     </div>
   );
 }

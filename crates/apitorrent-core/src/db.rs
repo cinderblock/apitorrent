@@ -5,6 +5,7 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use apitorrent_types::spaces::{Space, SpaceId, SpaceSettings};
+use apitorrent_types::{ClientKind, ImportOrigin};
 
 use crate::Key;
 
@@ -216,7 +217,7 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (torrent, file)
     );
     ",
-    // 14: torrents imported from another client (see `deluge_import`). `source` is the
+    // 14: torrents imported from another client (see `client_import`). `source` is the
     // client's config directory; `taken_over_at` is NULL while the other client still
     // runs the torrent, and set once apitorrent has taken it over.
     "
@@ -253,14 +254,19 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE imported ADD COLUMN released_at INTEGER;
     ",
+    // 20: which client an imported torrent came from (`ClientKind::slug`). Until now only
+    // Deluge's could be imported.
+    "
+    ALTER TABLE imported ADD COLUMN client TEXT NOT NULL DEFAULT 'deluge';
+    ",
 ];
 
 /// A torrent imported from another client.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportedRow {
     pub key: Key,
-    /// The other client's config directory.
-    pub source: String,
+    /// The other client and its config directory.
+    pub origin: ImportOrigin,
     pub imported_at: i64,
     /// When apitorrent took it over; `None` while the other client still runs it.
     pub taken_over_at: Option<i64>,
@@ -282,10 +288,25 @@ impl ImportedRow {
     }
 }
 
+/// A stored [`ClientKind`]. One this build doesn't know (written by a newer one) is an
+/// error: treating its torrents as another client's could run them twice.
+fn client_kind(column: usize, slug: &str) -> rusqlite::Result<ClientKind> {
+    ClientKind::from_slug(slug).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(
+            column,
+            rusqlite::types::Type::Text,
+            format!("imported from {slug:?}, a client this version doesn't know").into(),
+        )
+    })
+}
+
 fn imported_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ImportedRow> {
     Ok(ImportedRow {
         key: Key::new(r.get(0)?, r.get::<_, String>(1)?),
-        source: r.get(2)?,
+        origin: ImportOrigin {
+            client: client_kind(8, &r.get::<_, String>(8)?)?,
+            config_dir: r.get(2)?,
+        },
         imported_at: r.get(3)?,
         taken_over_at: r.get(4)?,
         source_id: r.get(5)?,
@@ -822,21 +843,22 @@ impl Database {
         self.conn.execute(
             "INSERT INTO imported
                  (space_id, torrent, source, imported_at, taken_over_at, source_id, leftover,
-                  released_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                  released_at, client)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(space_id, torrent) DO UPDATE SET source = excluded.source,
                  imported_at = excluded.imported_at, taken_over_at = excluded.taken_over_at,
                  source_id = excluded.source_id, leftover = excluded.leftover,
-                 released_at = excluded.released_at",
+                 released_at = excluded.released_at, client = excluded.client",
             params![
                 row.key.space,
                 row.key.id,
-                row.source,
+                row.origin.config_dir,
                 row.imported_at,
                 row.taken_over_at,
                 row.source_id,
                 row.leftover,
-                row.released_at
+                row.released_at,
+                row.origin.client.slug()
             ],
         )?;
         Ok(())
@@ -875,7 +897,7 @@ impl Database {
     pub fn imported(&self) -> rusqlite::Result<Vec<ImportedRow>> {
         let mut stmt = self.conn.prepare(
             "SELECT space_id, torrent, source, imported_at, taken_over_at, source_id, leftover,
-                 released_at
+                 released_at, client
              FROM imported",
         )?;
         stmt.query_map([], imported_row)?.collect()
@@ -886,7 +908,7 @@ impl Database {
         self.conn
             .query_row(
                 "SELECT space_id, torrent, source, imported_at, taken_over_at, source_id,
-                     leftover, released_at
+                     leftover, released_at, client
                  FROM imported WHERE space_id = ?1 AND torrent = ?2",
                 params![key.space, key.id],
                 imported_row,
@@ -1228,7 +1250,10 @@ mod tests {
         let a = Key::new(1, "a");
         db.set_imported(&ImportedRow {
             key: a.clone(),
-            source: "/home/u/.config/deluge".into(),
+            origin: ImportOrigin {
+                client: ClientKind::Deluge,
+                config_dir: "/home/u/.config/deluge".into(),
+            },
             imported_at: 5,
             taken_over_at: None,
             source_id: None,
@@ -1246,6 +1271,40 @@ mod tests {
         assert_eq!(db.imported_one(&a).unwrap().unwrap().taken_over_at, None);
         db.remove_torrent(&a).unwrap();
         assert!(db.imported().unwrap().is_empty());
+    }
+
+    /// Imports from before the client was recorded (migration 20) were all Deluge's. A client
+    /// this build doesn't know is an error, not a guess.
+    #[test]
+    fn older_imports_are_deluges() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            for sql in &MIGRATIONS[..19] {
+                conn.execute_batch(sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 19).unwrap();
+            conn.execute(
+                "INSERT INTO imported (space_id, torrent, source, imported_at)
+                 VALUES (1, 'a', '/srv/deluge', 5)",
+                [],
+            )
+            .unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        let rows = db.imported().unwrap();
+        assert_eq!(
+            rows[0].origin,
+            ImportOrigin {
+                client: ClientKind::Deluge,
+                config_dir: "/srv/deluge".into(),
+            }
+        );
+        db.conn
+            .execute("UPDATE imported SET client = 'another'", [])
+            .unwrap();
+        assert!(db.imported().is_err());
     }
 
     #[test]

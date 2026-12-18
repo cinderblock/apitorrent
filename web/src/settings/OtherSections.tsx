@@ -1,11 +1,11 @@
 // Settings sections that act at once instead of through the Save bar: banned peers, the
-// Deluge import, and this device's appearance.
+// imports from other clients, and this device's appearance.
 
 import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type { Ban } from "../api/generated/Ban";
-import { DelugeTakeOverSection } from "../components/DelugeTakeOverSection";
+import { TakeOverSection } from "../components/TakeOverSection";
 import { formatDateTime } from "../format";
 import { setDetailsMode, useDetailsMode, type DetailsMode } from "../state/details";
 import { setSelectionStyle, useSelectionStyle, type SelectionStyle } from "../state/selectionStyle";
@@ -85,20 +85,20 @@ export function BansSection({ mayChange }: { mayChange: boolean }) {
   );
 }
 
-export function DelugeSection({ onImport }: { onImport: () => void }) {
+export function ImportSection({ onImport }: { onImport: () => void }) {
   return (
     <>
       <SettingCard
-        title="Import from Deluge"
-        description="A wizard that finds the Deluge installations on this server, lists their torrents with filters, and imports the ones you pick into a space, or a new one. Deluge can keep running: each torrent runs in only one client at a time."
+        title="Import from another client"
+        description="A wizard that finds other clients on this server, lists their torrents with filters, and imports the ones you pick into a space, or a new one. The other client can keep running: each torrent runs in only one client at a time."
       >
         <div>
           <button type="button" className="primary" onClick={onImport}>
-            Import from Deluge…
+            Import from another client…
           </button>
         </div>
       </SettingCard>
-      <DelugeTakeOverSection />
+      <TakeOverSection />
     </>
   );
 }

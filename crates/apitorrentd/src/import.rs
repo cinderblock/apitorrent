@@ -1,4 +1,4 @@
-//! `apitorrentd import deluge`: bring a Deluge installation into a space, without the
+//! `apitorrentd import <client>`: bring another client's torrents into a space, without the
 //! daemon running. The torrents are written to the database and start on the daemon's next
 //! start; `--dry-run` only prints what would happen. The report is plain text, made to be
 //! copied out of a terminal.
@@ -10,12 +10,13 @@ use clap::{Args, Subcommand};
 #[derive(Debug, Subcommand)]
 pub enum ImportCommand {
     /// Import a Deluge 2 installation's torrents (see `docs/architecture.md`).
-    Deluge(DelugeArgs),
+    Deluge(ImportArgs),
 }
 
 #[derive(Debug, Args)]
-pub struct DelugeArgs {
-    /// Deluge's config directory, the one holding `state/` (`~/.config/deluge`).
+pub struct ImportArgs {
+    /// The client's config directory (for Deluge, the one holding `state/`:
+    /// `~/.config/deluge`).
     #[arg(long)]
     config: PathBuf,
     /// The space to import into; it is created if it doesn't exist.
@@ -24,19 +25,19 @@ pub struct DelugeArgs {
     /// Print what would be imported, and change nothing.
     #[arg(long)]
     dry_run: bool,
-    /// Rewrite save paths starting with FROM to start with TO instead (Deluge ran with its
+    /// Rewrite save paths starting with FROM to start with TO instead (the client ran with its
     /// downloads mounted elsewhere). Repeatable: `--map /downloads=/srv/torrents`.
     #[arg(long = "map", value_name = "FROM=TO")]
     map: Vec<String>,
-    /// Also take all of Deluge's speed, connection and queue limits and its stop-at-ratio
+    /// Also take all of the client's speed, connection, queue and seed limits
     /// (into the space's settings, or the instance's for `default`), and its proxy (for
     /// `default`).
     #[arg(long)]
     settings: bool,
-    /// Take one of Deluge's settings. Repeatable.
+    /// Take one of the client's settings. Repeatable.
     #[arg(long = "setting", value_enum, value_name = "NAME")]
     setting: Vec<SettingName>,
-    /// Add everything paused, whatever its state in Deluge.
+    /// Add everything paused, whatever its state there.
     #[arg(long)]
     paused: bool,
     #[command(flatten)]
@@ -45,7 +46,7 @@ pub struct DelugeArgs {
     options: OptionArgs,
 }
 
-/// One of Deluge's settings, for `--setting`.
+/// One of the client's settings, for `--setting`.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 enum SettingName {
     DownloadRate,
@@ -55,7 +56,8 @@ enum SettingName {
     Slots,
     /// Don't count slow torrents against the slots (the default space only).
     SlowTorrents,
-    StopAtRatio,
+    /// When to stop seeding.
+    SeedLimits,
     /// Encryption for peer connections (the default space only).
     Encryption,
     /// DHT, local peer discovery, UPnP and NAT-PMP (the default space only).
@@ -68,56 +70,56 @@ enum SettingName {
 #[derive(Debug, Args)]
 #[allow(clippy::struct_excessive_bools)]
 struct OptionArgs {
-    /// Leave Deluge's labels behind.
+    /// Leave the labels behind.
     #[arg(long)]
     no_labels: bool,
-    /// Give torrents labelled FROM in Deluge the label TO instead (no label when TO is
+    /// Give torrents labelled FROM there the label TO instead (no label when TO is
     /// empty). Repeatable: `--rename-label tv=TV --rename-label junk=`.
     #[arg(long = "rename-label", value_name = "FROM=TO")]
     rename_label: Vec<String>,
-    /// Queue them in the order they were added, not Deluge's queue order.
+    /// Queue them in the order they were added, not the client's queue order.
     #[arg(long)]
     no_queue_order: bool,
-    /// Date them now, not when they were added to Deluge.
+    /// Date them now, not when they were added there.
     #[arg(long)]
     no_added_dates: bool,
     /// Start downloaded and uploaded totals and seeding time at zero.
     #[arg(long)]
     no_totals: bool,
-    /// Download the files Deluge skips.
+    /// Download the files skipped there.
     #[arg(long)]
     download_skipped: bool,
-    /// Use each .torrent file's own trackers, not Deluge's (possibly edited) lists.
+    /// Use each .torrent file's own trackers, not the client's (possibly edited) lists.
     #[arg(long)]
     original_trackers: bool,
     /// Leave each torrent's own speed and connection limits behind.
     #[arg(long)]
     no_limits: bool,
-    /// Leave each torrent's own stop-at-ratio behind.
+    /// Leave each torrent's own seed limits behind.
     #[arg(long)]
     no_seed_limits: bool,
-    /// Leave Deluge's "move completed" behind: files stay where they download.
+    /// Leave "move when complete" behind: files stay where they download.
     #[arg(long)]
     no_move_completed: bool,
-    /// Leave Deluge's sequential download behind: rarest pieces first, as usual.
+    /// Leave sequential download behind: rarest pieces first, as usual.
     #[arg(long)]
     no_sequential: bool,
-    /// Leave Deluge's "prioritize first and last pieces" behind.
+    /// Leave "first and last pieces first" behind.
     #[arg(long)]
     no_first_last: bool,
-    /// Leave Deluge's super-seeding behind.
+    /// Leave super-seeding behind.
     #[arg(long)]
     no_super_seed: bool,
 }
 
-impl DelugeArgs {
-    fn options(&self) -> Result<apitorrent_types::DelugeImportOptions, String> {
-        use apitorrent_types::{DelugeSettingsPick, LabelRename};
+impl ImportArgs {
+    fn options(&self) -> Result<apitorrent_types::ImportOptions, String> {
+        use apitorrent_types::{ImportSettingsPick, LabelRename};
         let o = &self.options;
         let mut settings = if self.settings {
-            DelugeSettingsPick::all()
+            ImportSettingsPick::all()
         } else {
-            DelugeSettingsPick::default()
+            ImportSettingsPick::default()
         };
         for s in &self.setting {
             match s {
@@ -126,7 +128,7 @@ impl DelugeArgs {
                 SettingName::Connections => settings.max_connections = true,
                 SettingName::Slots => settings.queue_slots = true,
                 SettingName::SlowTorrents => settings.ignore_slow = true,
-                SettingName::StopAtRatio => settings.stop_at_ratio = true,
+                SettingName::SeedLimits => settings.seed_limits = true,
                 SettingName::Encryption => settings.encryption = true,
                 SettingName::Discovery => settings.discovery = true,
                 SettingName::Proxy => settings.proxy = true,
@@ -144,7 +146,7 @@ impl DelugeArgs {
                     .ok_or_else(|| format!("--rename-label takes FROM=TO, not {r:?}"))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(apitorrent_types::DelugeImportOptions {
+        Ok(apitorrent_types::ImportOptions {
             labels: !o.no_labels,
             label_renames,
             queue_order: !o.no_queue_order,
@@ -186,10 +188,10 @@ struct FilterArgs {
     /// Only incomplete torrents.
     #[arg(long)]
     only_incomplete: bool,
-    /// Only torrents paused in Deluge.
+    /// Only torrents paused there.
     #[arg(long, conflicts_with = "only_active")]
     only_paused: bool,
-    /// Only torrents running in Deluge.
+    /// Only torrents running there.
     #[arg(long)]
     only_active: bool,
     /// Only torrents whose name contains all of these words (ignoring case).
@@ -201,13 +203,13 @@ struct FilterArgs {
 }
 
 impl FilterArgs {
-    fn filter(&self) -> apitorrent_types::DelugeImportFilter {
+    fn filter(&self) -> apitorrent_types::ImportFilter {
         let pick = |yes: bool, no: bool| match (yes, no) {
             (true, _) => Some(true),
             (_, true) => Some(false),
             _ => None,
         };
-        apitorrent_types::DelugeImportFilter {
+        apitorrent_types::ImportFilter {
             labels: self.labels.clone(),
             exclude_labels: self.exclude_labels.clone(),
             trackers: self.trackers.clone(),
@@ -222,7 +224,9 @@ impl FilterArgs {
 
 /// Run an import command; returns the report to print.
 pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<String, String> {
-    let ImportCommand::Deluge(a) = cmd;
+    let (client, a) = match cmd {
+        ImportCommand::Deluge(a) => (apitorrent_types::ClientKind::Deluge, a),
+    };
     let map = a
         .map
         .iter()
@@ -232,10 +236,11 @@ pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<
                 .ok_or_else(|| format!("--map takes FROM=TO, not {m:?}"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    apitorrent_core::deluge_import::run_offline(
+    apitorrent_core::client_import::run_offline(
         data_dir,
         download_dir,
-        &apitorrent_core::deluge_import::OfflineImport {
+        &apitorrent_core::client_import::OfflineImport {
+            client,
             config_dir: a.config.clone(),
             space: a.space.clone(),
             dry_run: a.dry_run,

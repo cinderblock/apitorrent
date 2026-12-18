@@ -10,6 +10,8 @@ repository.workspace = true
 
 [dependencies]
 apitorrent-bencode.workspace = true
+apitorrent-import.workspace = true
+apitorrent-types.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 # Deluge daemon RPC (`rpc`): zlib framing, TLS pinned to the daemon's certificate.
