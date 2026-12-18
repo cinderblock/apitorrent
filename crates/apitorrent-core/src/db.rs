@@ -300,6 +300,15 @@ fn client_kind(column: usize, slug: &str) -> rusqlite::Result<ClientKind> {
     })
 }
 
+/// Everything stored for one torrent as it is imported.
+#[derive(Debug)]
+pub struct NewImport {
+    pub row: TorrentRow,
+    pub seed: crate::seeding::SeedState,
+    pub files: crate::files::FileOptions,
+    pub imported: ImportedRow,
+}
+
 fn imported_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ImportedRow> {
     Ok(ImportedRow {
         key: Key::new(r.get(0)?, r.get::<_, String>(1)?),
@@ -788,13 +797,19 @@ impl Database {
     /// behind and doesn't stop the rest; the result says how each went, in order.
     pub fn insert_imported(
         &self,
-        rows: &[(TorrentRow, crate::seeding::SeedState, ImportedRow)],
+        rows: &[NewImport],
     ) -> rusqlite::Result<Vec<rusqlite::Result<()>>> {
         // Plain statements rather than rusqlite's transaction types, so the row methods
         // here can run inside it.
         self.conn.execute_batch("BEGIN IMMEDIATE")?;
         let mut out = Vec::with_capacity(rows.len());
-        for (row, seed, imported) in rows {
+        for new in rows {
+            let NewImport {
+                row,
+                seed,
+                files,
+                imported,
+            } = new;
             let one = || -> rusqlite::Result<()> {
                 self.insert_torrent(row)?;
                 let limits = seed
@@ -813,6 +828,10 @@ impl Database {
                         row.space
                     ],
                 )?;
+                if *files != crate::files::FileOptions::default() {
+                    let json = serde_json::to_string(files).expect("file options serialize");
+                    self.set_file_options(&imported.key, Some(&json))?;
+                }
                 self.set_imported(imported)
             };
             let done = self
