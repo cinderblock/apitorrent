@@ -358,8 +358,8 @@ pub fn changed(client: ClientKind, d: &ClientSettings) -> ImportSettingsPick {
     }
 }
 
-/// Moving completed downloads, sequential download, first and last pieces first, and
-/// super-seeding, as apitorrent's file options: the whole torrent moves once complete;
+/// Moving completed downloads, the ending of unfinished files, sequential download, first
+/// and last pieces first, and super-seeding, as apitorrent's file options: the whole torrent moves once complete;
 /// files download in the torrent's order, each front to back. A destination outside the
 /// space's storage roots doesn't come over, and says so in `not_carried`.
 fn file_options(
@@ -405,6 +405,10 @@ fn file_options(
             .map(|(i, _)| (u32::try_from(i).expect("fits"), 0))
             .collect();
     }
+    out.unfinished_ending = d
+        .unfinished_ending
+        .clone()
+        .filter(|ending| d.renamed.values().any(|n| n.ends_with(ending.as_str())));
     out.first_last = o.first_last && d.first_last;
     out.super_seed = o.super_seed && d.super_seed;
     out
@@ -1903,32 +1907,8 @@ mod tests {
                 .unwrap()
                 .to_hex();
             apitorrent_import::ClientTorrent {
-                id,
-                torrent: bytes,
                 save_path: Some("/srv/t".into()),
-                paused: false,
-                label: None,
-                queue: None,
-                file_priorities: None,
-                pieces: None,
-                renamed: std::collections::HashMap::new(),
-                added_at: None,
-                leftover: false,
-                total_downloaded: 0,
-                total_uploaded: 0,
-                max_download_rate: None,
-                max_upload_rate: None,
-                max_connections: None,
-                trackers: None,
-                magnet: None,
-                seed_limits: None,
-                seeding_secs: 0,
-                move_completed: None,
-                sequential: false,
-                max_upload_slots: None,
-                first_last: false,
-                super_seed: false,
-                not_carried: Vec::new(),
+                ..apitorrent_import::ClientTorrent::new(id, bytes)
             }
         };
         let mut a = make("a", "a.example.org");

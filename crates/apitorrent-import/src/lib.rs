@@ -39,6 +39,9 @@ pub struct ClientTorrent {
     /// Files renamed there: file index to its path relative to the save path, with `/`
     /// separators.
     pub renamed: HashMap<usize, String>,
+    /// What the client adds to the names of unfinished files, when it does. Those files
+    /// are in `renamed`, with it.
+    pub unfinished_ending: Option<String>,
     /// Seconds since the Unix epoch: when it was added there or, without resume data, when
     /// the `.torrent` file was last modified.
     pub added_at: Option<i64>,
@@ -87,6 +90,7 @@ impl ClientTorrent {
             file_priorities: None,
             pieces: None,
             renamed: HashMap::new(),
+            unfinished_ending: None,
             added_at: None,
             leftover: false,
             total_downloaded: 0,

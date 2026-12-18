@@ -537,18 +537,11 @@ fn torrent(
             "started outside the queue (apitorrent's queue manages every torrent)".to_owned(),
         );
     }
-    let unfinished = t
+    t.unfinished_ending = t
         .renamed
         .values()
-        .filter(|n| n.ends_with(UNFINISHED))
-        .count();
-    if unfinished > 0 {
-        t.not_carried.push(format!(
-            "{unfinished} unfinished file{} keep{} the {UNFINISHED} ending",
-            if unfinished == 1 { "" } else { "s" },
-            if unfinished == 1 { "s" } else { "" },
-        ));
-    }
+        .any(|n| n.ends_with(UNFINISHED))
+        .then(|| UNFINISHED.to_owned());
     if s.own_certificate {
         t.not_carried.push("its own SSL certificate".to_owned());
     }

@@ -192,6 +192,16 @@ pub struct FileOptions {
     /// Pending sequential-all request for a magnet whose files aren't known yet; expanded
     /// into `sequential` once metadata arrives.
     pub sequential_all: bool,
+    /// What the client it was imported from adds to the names of unfinished files
+    /// (`.!qB`, `.part`). Each file that has it loses it once complete; `None` when no
+    /// file has it.
+    pub unfinished_ending: Option<String>,
+}
+
+/// `name` without the ending a client marks unfinished files with; `None` when it doesn't
+/// have it.
+fn finished_name<'a>(name: &'a str, ending: &str) -> Option<&'a str> {
+    name.strip_suffix(ending).filter(|n| !n.is_empty())
 }
 
 impl FileOptions {
@@ -496,6 +506,7 @@ impl Core {
                 ev = events.recv() => match ev {
                     Ok(e) => {
                         if let Some(key) = self.primary_of(&e) {
+                            self.finish_names(&key, Some(e.file), false).await;
                             self.move_files(&key, Some(e.file), false).await;
                         }
                     }
@@ -519,32 +530,157 @@ impl Core {
             .map(|(id, s)| Key::new(s.primary, id.clone()))
     }
 
-    /// Move whatever is complete and due, for one torrent (`only`) or every one whose
-    /// setting moves anything.
-    async fn sweep_moves(&self, only: Option<&Key>, retry_errors: bool) {
+    /// Rename and move whatever is complete and due, for one torrent (`only`) or every one
+    /// with files to rename or a setting that moves anything.
+    pub(crate) async fn sweep_moves(&self, only: Option<&Key>, retry_errors: bool) {
         let settings = self.settings();
         let keys: Vec<Key> = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            let swarms = self.inner.swarms.lock().expect("swarms lock poisoned");
-            swarms
-                .iter()
-                .map(|(id, s)| Key::new(s.primary, id.clone()))
-                .filter(|k| only.is_none_or(|o| o == k))
-                .filter(|k| {
-                    torrents.get(k).is_some_and(|e| {
-                        effective_move(
+            let due = |k: &Key| {
+                torrents.get(k).is_some_and(|e| {
+                    e.files.unfinished_ending.is_some()
+                        || effective_move(
                             &settings,
                             e.group.as_deref(),
                             e.files.move_completed.as_ref(),
                         )
                         .active()
-                    })
                 })
-                .collect()
+            };
+            let swarms = self.inner.swarms.lock().expect("swarms lock poisoned");
+            match only {
+                Some(k) => swarms
+                    .get(&k.id)
+                    .filter(|s| s.primary == k.space && due(k))
+                    .map(|_| k.clone())
+                    .into_iter()
+                    .collect(),
+                None => swarms
+                    .iter()
+                    .map(|(id, s)| Key::new(s.primary, id.clone()))
+                    .filter(due)
+                    .collect(),
+            }
         };
         for key in keys {
+            self.finish_names(&key, None, retry_errors).await;
             self.move_files(&key, None, retry_errors).await;
         }
+    }
+
+    /// Give completed files their own names, where the client the torrent was imported from
+    /// had marked them as unfinished: file `only` (it just completed), or every file. Files
+    /// that failed before are left alone unless `retry_errors`.
+    async fn finish_names(&self, key: &Key, only: Option<usize>, retry_errors: bool) {
+        // Like `move_files`: never alongside another move.
+        let _turn = self.inner.move_lock.lock().await;
+        let (handle, torrent, due) = {
+            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+            let Some(e) = torrents.get(key) else { return };
+            if !self.is_primary(key) || e.moving || e.waiting_in.is_some() {
+                return;
+            }
+            let (Some(ending), Some(paths)) = (&e.files.unfinished_ending, &e.file_paths) else {
+                return;
+            };
+            let due: Vec<(usize, Vec<String>, PathBuf)> = paths
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| only.is_none_or(|f| f == *i))
+                .filter(|(i, _)| e.files.moved_to(*i).is_none())
+                .filter(|(i, _)| retry_errors || !e.move_errors.contains_key(i))
+                .filter_map(|(i, p)| {
+                    let mut p = p.clone();
+                    let last = p.last_mut()?;
+                    *last = finished_name(last, ending)?.to_owned();
+                    let to = p.iter().fold(e.save_path.clone(), |a, c| a.join(c));
+                    Some((i, p, to))
+                })
+                .collect();
+            if due.is_empty() {
+                return;
+            }
+            (e.handle.clone(), e.torrent.clone(), due)
+        };
+        let Some(have) = handle.have().await else {
+            return;
+        };
+        let layout = Layout::from_info(&torrent.info);
+        let placements = {
+            let h = handle.clone();
+            tokio::task::spawn_blocking(move || h.placements())
+                .await
+                .unwrap_or_default()
+        };
+        let mut changed = false;
+        for (i, path, to) in due {
+            if placements.get(i) != Some(&Placement::Save)
+                || !layout.file_pieces(i).all(|p| have.get(p))
+            {
+                continue;
+            }
+            let result = handle.relocate_file(i, to.clone()).await;
+            match &result {
+                Ok(()) => {
+                    tracing::info!(torrent = %key, file = %to.display(), "a completed file got its own name");
+                }
+                Err(e) => {
+                    tracing::warn!(torrent = %key, to = %to.display(), error = %e, "could not give a completed file its own name");
+                }
+            }
+            if let Some(e) = self
+                .inner
+                .torrents
+                .write()
+                .expect("torrents lock poisoned")
+                .get_mut(key)
+            {
+                match result {
+                    Ok(()) => {
+                        if let Some(p) = e.file_paths.as_mut().and_then(|p| p.get_mut(i)) {
+                            *p = path;
+                        }
+                        e.move_errors.remove(&i);
+                    }
+                    Err(err) => {
+                        e.move_errors.insert(i, err.to_string());
+                    }
+                }
+            }
+            changed = true;
+        }
+        if changed {
+            if let Err(e) = self.save_names(key).await {
+                tracing::warn!(torrent = %key, error = %e, "could not save the new names of its files");
+            }
+            self.refresh();
+        }
+    }
+
+    /// Store where an entry's files are laid out, and forget the ending of unfinished
+    /// files once none has it.
+    async fn save_names(&self, key: &Key) -> Result<(), CoreError> {
+        let paths = {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            let e = torrents.get_mut(key).ok_or(CoreError::NotFound)?;
+            let left = e.files.unfinished_ending.as_ref().is_some_and(|ending| {
+                e.file_paths
+                    .iter()
+                    .flatten()
+                    .filter_map(|p| p.last())
+                    .any(|n| finished_name(n, ending).is_some())
+            });
+            if !left {
+                e.files.unfinished_ending = None;
+            }
+            e.file_paths
+                .as_ref()
+                .map(|p| serde_json::to_string(p).expect("paths serialize"))
+        };
+        let k = key.clone();
+        self.db(move |db| db.set_file_paths(&k, paths.as_deref()))
+            .await?;
+        self.save_file_options(key).await
     }
 
     /// Move one torrent's completed files where its setting sends them: file `only` (it
@@ -559,7 +695,8 @@ impl Core {
         let plan = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let Some(e) = torrents.get(key) else { return };
-            if !self.is_primary(key) || e.moving {
+            // While another client still has it, the files are that client's to use.
+            if !self.is_primary(key) || e.moving || e.waiting_in.is_some() {
                 return;
             }
             let effective = effective_move(
