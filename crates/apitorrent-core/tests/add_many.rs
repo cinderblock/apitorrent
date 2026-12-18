@@ -8,7 +8,7 @@ use apitorrent_core::{Core, CoreConfig};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
 use apitorrent_types::spaces::DEFAULT_SPACE;
-use apitorrent_types::{AddSource, AddTorrentRequest, UnwantedPolicy};
+use apitorrent_types::{AddSource, AddTorrentRequest};
 use base64::Engine as _;
 
 const N: u32 = 1000;
@@ -53,14 +53,10 @@ async fn last_adds(torrents: &[Vec<u8>]) -> Duration {
             started = Instant::now();
         }
         let req = AddTorrentRequest {
-            source: AddSource::TorrentFile {
-                data: base64::engine::general_purpose::STANDARD.encode(bytes),
-            },
-            save_path: None,
             paused: true,
-            label: None,
-            file_priorities: None,
-            unwanted_policy: UnwantedPolicy::Hold,
+            ..AddTorrentRequest::new(AddSource::TorrentFile {
+                data: base64::engine::general_purpose::STANDARD.encode(bytes),
+            })
         };
         core.add(DEFAULT_SPACE, req).await.unwrap();
     }
