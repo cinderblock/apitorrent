@@ -945,6 +945,27 @@ pub struct QueueMoveRequest {
     pub to: QueueMove,
 }
 
+/// Which side of the anchor a placed block lands on: before is nearer the front of the queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum QueueSide {
+    Before,
+    After,
+}
+
+/// `POST /torrents/queue`: place torrents, as one block in their present queue order, right
+/// before or after `anchor`. When `anchor` is one of `ids`, it stays where it is and the rest
+/// gather around it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct QueuePlaceRequest {
+    pub ids: Vec<TorrentId>,
+    pub anchor: TorrentId,
+    pub side: QueueSide,
+}
+
 /// Where a new torrent comes from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]

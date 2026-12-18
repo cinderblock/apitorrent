@@ -10,7 +10,7 @@ use apitorrent_core::CoreError;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
 use apitorrent_types::{
     API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest,
-    ImportDelugeRequest, ImportReport, InspectTorrentRequest, QueueMoveRequest,
+    ImportDelugeRequest, ImportReport, InspectTorrentRequest, QueueMoveRequest, QueuePlaceRequest,
     ReleaseHeldRequest, ServerInfo, SessionStats, SetFilePrioritiesRequest, SetLabelRequest,
     SetTrackersRequest, SetUnwantedPolicyRequest, Settings, TorrentDetail, TorrentLimits,
 };
@@ -422,6 +422,16 @@ pub(crate) async fn queue_move(
     Json(req): Json<QueueMoveRequest>,
 ) -> ApiResult<StatusCode> {
     s.core.queue_move(&here.key(id), req.to).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /torrents/queue`: place a block of torrents next to another in the queue.
+pub(crate) async fn queue_place(
+    State(s): State<AppState>,
+    here: Here,
+    Json(req): Json<QueuePlaceRequest>,
+) -> ApiResult<StatusCode> {
+    s.core.queue_place(here.id(), req).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
