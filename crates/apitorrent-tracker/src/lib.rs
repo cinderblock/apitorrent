@@ -39,7 +39,7 @@ pub use error::TrackerError;
 /// Re-exported so users of [`strict_http_client`] share the exact same version.
 pub use reqwest;
 pub use types::{
-    AnnounceEvent, AnnounceRequest, AnnounceResponse, MAX_PEERS, MAX_SCRAPE_HASHES, ScrapeResponse,
-    ScrapeStats,
+    AnnounceEvent, AnnounceRequest, AnnounceResponse, MAX_PEERS, MAX_SCRAPE_HASHES, ResponseQuirk,
+    ScrapeResponse, ScrapeStats,
 };
 pub use udp::RetryPolicy;

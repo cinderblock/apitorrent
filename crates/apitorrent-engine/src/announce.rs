@@ -32,7 +32,7 @@ use std::time::{Duration, Instant};
 use rand::seq::SliceRandom;
 
 use apitorrent_metainfo::Sha1Hash;
-use apitorrent_tracker::{AnnounceEvent, AnnounceResponse, passkey};
+use apitorrent_tracker::{AnnounceEvent, AnnounceResponse, ResponseQuirk, passkey};
 
 /// Never announce more often than this, whatever the tracker says.
 const MIN_INTERVAL: Duration = Duration::from_secs(60);
@@ -84,6 +84,8 @@ pub struct TrackerStatus {
     pub leechers: Option<u32>,
     pub error: Option<String>,
     pub warning: Option<String>,
+    /// What was wrong with the last successful response, worked around.
+    pub quirks: Vec<ResponseQuirk>,
 }
 
 #[derive(Debug)]
@@ -186,6 +188,7 @@ fn fresh_status(url: &str, tier: usize) -> TrackerStatus {
         leechers: None,
         error: None,
         warning: None,
+        quirks: Vec::new(),
     }
 }
 
@@ -357,6 +360,7 @@ impl Announcer {
             s.leechers = resp.leechers;
             s.error = None;
             s.warning.clone_from(&resp.warning);
+            s.quirks.clone_from(&resp.quirks);
         }
     }
 
@@ -609,6 +613,7 @@ mod tests {
             tracker_id: None,
             warning: None,
             external_ip: None,
+            quirks: Vec::new(),
         }
     }
 

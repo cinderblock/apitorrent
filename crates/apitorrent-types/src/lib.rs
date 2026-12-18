@@ -328,6 +328,17 @@ pub struct TrackerInfo {
     pub leechers: Option<u32>,
     pub error: Option<String>,
     pub warning: Option<String>,
+    /// What's wrong with the tracker's responses that apitorrent works around.
+    pub notes: Vec<TrackerNote>,
+}
+
+/// Something wrong with a tracker's responses that apitorrent works around.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export)]
+pub enum TrackerNote {
+    /// It sends `bytes` after its bencoded response, which are ignored.
+    TrailingData { bytes: u32 },
 }
 
 /// Session-wide numbers for a status bar.
