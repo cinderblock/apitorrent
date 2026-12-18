@@ -676,6 +676,16 @@ impl Database {
         Ok(())
     }
 
+    /// Where each of an entry's files is under its save path (JSON); `None` for the names
+    /// its naming gives.
+    pub fn set_file_paths(&self, key: &Key, json: Option<&str>) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET file_paths = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, json],
+        )?;
+        Ok(())
+    }
+
     /// An entry's file options (JSON, see `files::FileOptions`); `None` clears them.
     pub fn set_file_options(&self, key: &Key, json: Option<&str>) -> rusqlite::Result<()> {
         self.conn.execute(

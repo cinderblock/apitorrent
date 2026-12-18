@@ -1543,6 +1543,9 @@ impl Core {
         let k = key.clone();
         self.db(move |db| db.set_taken_over(&k, at)).await?;
         self.set_waiting_in(key, None);
+        // Its files are ours to rename and move now.
+        let (core, key) = (self.clone(), key.clone());
+        tokio::spawn(async move { core.sweep_moves(Some(&key), true).await });
         Ok(())
     }
 
@@ -2833,6 +2836,7 @@ impl Core {
             first_last: req.first_last,
             super_seed: req.super_seed,
             sequential_all: req.sequential,
+            unfinished_ending: None,
         };
         let row = TorrentRow {
             space,
@@ -3144,6 +3148,7 @@ impl Core {
             first_last: req.first_last,
             super_seed: req.super_seed,
             sequential_all: req.sequential,
+            unfinished_ending: None,
         };
         file_options.expand_sequential_all(&torrent, &prios);
         let row = TorrentRow {
