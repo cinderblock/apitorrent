@@ -16,7 +16,14 @@ export function BackgroundWork() {
   return (
     <>
       <JobsTray />
-      {dialog && <ImportDeluge key={dialog.job ? `${dialog.job.slug ?? ""}:${dialog.job.id}` : "new"} job={dialog.job} onClose={closeDelugeImport} />}
+      {dialog && (
+        <ImportDeluge
+          key={dialog.job ? `${dialog.job.slug ?? ""}:${dialog.job.id}` : "new"}
+          job={dialog.job}
+          newSpace={dialog.newSpace}
+          onClose={closeDelugeImport}
+        />
+      )}
     </>
   );
 }

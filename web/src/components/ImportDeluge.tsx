@@ -12,9 +12,10 @@ import { spacesApi } from "../spaces/api";
 import { loadSpaceContext, useSpaceContext } from "../spaces/context";
 import { spaceHome } from "../spaces/prefix";
 import { trackJob, useJob } from "../jobs";
-import type { JobRef } from "./importDialog";
+import type { JobRef, NewSpaceSeed } from "./importDialog";
 import { ImportDelugeOptions } from "./ImportDelugeOptions";
 import { JobProgress } from "./JobProgress";
+import { ServerFolderField, ServerFolderList } from "./ServerFolders";
 import { Tip } from "./Tip";
 import { DEFAULT_OPTIONS, NO_FILTER, importable, matches, rootsFor, validSlug, within, type WizardFilter } from "./delugeImport";
 
@@ -32,22 +33,30 @@ function message(err: unknown): string {
  * installation and the space, look at what it holds, tick what to take, import. The import
  * and the move-over run on the server as background jobs: this shows their progress, and
  * closing it leaves them running (the jobs tray keeps them in view). With `job`, it opens on
- * that job.
+ * that job. With `newSpace` (from the space editor), it starts with that new space chosen.
  */
-export function ImportDeluge({ onClose, job: openOn = null }: { onClose: () => void; job?: JobRef | null }) {
+export function ImportDeluge({
+  onClose,
+  job: openOn = null,
+  newSpace: seed = null,
+}: {
+  onClose: () => void;
+  job?: JobRef | null;
+  newSpace?: NewSpaceSeed | null;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const ctx = useSpaceContext();
   const [configDir, setConfigDir] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   // Which path box's explanation is showing.
-  const [target, setTarget] = useState<Target | null>(null);
+  const [target, setTarget] = useState<Target | null>(seed ? { kind: "new" } : null);
   const [preview, setPreview] = useState<DelugePreview | null>(null);
   const [filter, setFilter] = useState<WizardFilter>(NO_FILTER);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [newSlug, setNewSlug] = useState("");
-  const [newName, setNewName] = useState("");
-  const [newRoots, setNewRoots] = useState("");
+  const [newSlug, setNewSlug] = useState(seed?.slug ?? "");
+  const [newName, setNewName] = useState(seed?.name ?? "");
+  const [newRoots, setNewRoots] = useState(seed?.settings.storageRoots.join("\n") ?? "");
   // A space made by an earlier attempt that then failed to import: not made again.
   const [created, setCreated] = useState<string | null>(null);
   const [options, setOptions] = useState<DelugeImportOptions>(DEFAULT_OPTIONS);
@@ -93,6 +102,12 @@ export function ImportDeluge({ onClose, job: openOn = null }: { onClose: () => v
   function choose(f: DelugeInstall) {
     setConfigDir(f.configDir);
     setError(null);
+    // Opened for a new space: it stays the target, named after the installation if unnamed.
+    if (seed && chosen.kind === "new") {
+      if (newSlug === "") setNewSlug(f.suggestedSlug);
+      if (newName.trim() === "") setNewName(f.name);
+      return;
+    }
     const existing = spaces.find((s) => s.slug === f.suggestedSlug);
     if (existing) {
       setTarget({ kind: "existing", slug: existing.slug });
@@ -214,10 +229,8 @@ export function ImportDeluge({ onClose, job: openOn = null }: { onClose: () => v
           const space = await spacesApi.create({
             slug: newSlug,
             name: newName.trim(),
-            description: `Imported from Deluge (${configDir.trim()})`,
+            description: seed?.description || `Imported from Deluge (${configDir.trim()})`,
             settings: {
-              storageRoots: roots,
-              downloadDir: download !== null && within(download, roots) ? download : null,
               folderRules: [],
               matchRules: { trackers: [], keywords: [], fileTypes: [], defaultLabel: null },
               downloadRate: 0,
@@ -226,6 +239,10 @@ export function ImportDeluge({ onClose, job: openOn = null }: { onClose: () => v
               maxActive: 0,
               maxActiveDownloads: 0,
               maxActiveSeeds: 0,
+              // What the space editor had, when it opened this.
+              ...seed?.settings,
+              storageRoots: roots,
+              downloadDir: seed?.settings.downloadDir ?? (download !== null && within(download, roots) ? download : null),
             },
           });
           slug = space.slug;
@@ -363,7 +380,17 @@ export function ImportDeluge({ onClose, job: openOn = null }: { onClose: () => v
           )}
           <label className="field">
             <span>Deluge config directory, on the machine running apitorrent</span>
-            <input value={configDir} required placeholder="~/.config/deluge or %APPDATA%\deluge" onChange={(e) => setConfigDir(e.target.value)} />
+            {canCreate ? (
+              <ServerFolderField
+                value={configDir}
+                required
+                placeholder="~/.config/deluge or %APPDATA%\deluge"
+                pickerTitle="Deluge config directory"
+                onChange={setConfigDir}
+              />
+            ) : (
+              <input value={configDir} required placeholder="~/.config/deluge or %APPDATA%\deluge" onChange={(e) => setConfigDir(e.target.value)} />
+            )}
           </label>
           <div className="field-row">
             <label className="field grow">
@@ -555,7 +582,7 @@ export function ImportDeluge({ onClose, job: openOn = null }: { onClose: () => v
               </div>
               <label className="field">
                 <span>Storage roots, one per line: the space may save only in these. Empty: anywhere.</span>
-                <textarea rows={3} value={newRoots} onChange={(e) => setNewRoots(e.target.value)} />
+                <ServerFolderList rows={3} value={newRoots} onChange={setNewRoots} pickerTitle="A storage root for the new space" />
               </label>
             </fieldset>
           )}
