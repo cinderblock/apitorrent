@@ -1591,7 +1591,8 @@ impl Core {
             client,
             config_dir: req.config_dir.clone(),
         };
-        let state = load_client(origin).await?;
+        let state = load_client(origin.clone()).await?;
+        let reach = clients::probe(&origin).await;
         let map: Vec<(String, String)> = req
             .path_map
             .iter()
@@ -1680,6 +1681,7 @@ impl Core {
             suggested_slug: client_import::suggested_slug(client, Path::new(&req.config_dir)),
             settings: client_import::settings_view(client, &state.settings),
             label_options: state.label_options,
+            reach,
             warnings: state.warnings,
         })
     }
@@ -1734,7 +1736,7 @@ impl Core {
     pub fn start_take_over(
         &self,
         space: SpaceId,
-        ids: Vec<String>,
+        req: apitorrent_types::TakeOverRequest,
     ) -> Result<apitorrent_types::Job, CoreError> {
         self.space(space)?;
         let progress = self
@@ -1747,7 +1749,7 @@ impl Core {
         let job = self.inner.jobs.get(progress.id()).expect("just started");
         let core = self.clone();
         tokio::spawn(async move {
-            let outcome = match core.take_over_with(space, &ids, &progress).await {
+            let outcome = match core.take_over_with(space, &req, &progress).await {
                 Ok(report) => apitorrent_types::JobOutcome::TakeOver { report },
                 Err(e) => apitorrent_types::JobOutcome::Failed {
                     message: e.to_string(),
@@ -1862,7 +1864,8 @@ impl Core {
             progress.phase(&format!("Pausing them in {client}"), 0);
         }
         let taken_over_at =
-            client_import::take_over_running(&mut plan, &origin, &mut warnings).await;
+            client_import::take_over_running(&mut plan, &origin, req.login.as_ref(), &mut warnings)
+                .await;
         let mut report = ImportReport {
             warnings,
             skipped: plan.skipped.clone(),
@@ -3278,7 +3281,7 @@ impl Core {
         }
         let ids = [row.source_id().to_owned()];
         if row.taken_over_at.is_none() {
-            clients::pause(&row.origin, &ids)
+            clients::pause(&row.origin, &ids, None)
                 .await
                 .map_err(CoreError::OtherOwner)?;
             return self.mark_taken_over(key, now_ms()).await;
@@ -3436,31 +3439,33 @@ impl Core {
         {
             *by_origin.entry(r.origin.clone()).or_default() += 1;
         }
-        Ok(by_origin
-            .into_iter()
-            .map(|(origin, torrents)| apitorrent_types::ImportSource {
+        let mut out = Vec::new();
+        for (origin, torrents) in by_origin {
+            out.push(apitorrent_types::ImportSource {
+                reach: clients::probe(&origin).await,
                 client: origin.client,
                 config_dir: origin.config_dir,
                 torrents,
-            })
-            .collect())
+            });
+        }
+        Ok(out)
     }
 
-    /// Take over the space's imported torrents still waiting (all of them, or those in
-    /// `ids`): pause them in the client they came from, one call per config directory,
+    /// Take over the space's imported torrents still waiting (all of them, or those the
+    /// request names): pause them in the client they came from, one call per config directory,
     /// then resume them here.
     pub async fn take_over(
         &self,
         space: SpaceId,
-        ids: &[String],
+        req: &apitorrent_types::TakeOverRequest,
     ) -> Result<apitorrent_types::TakeOverReport, CoreError> {
-        self.take_over_with(space, ids, &Progress::none()).await
+        self.take_over_with(space, req, &Progress::none()).await
     }
 
     async fn take_over_with(
         &self,
         space: SpaceId,
-        ids: &[String],
+        req: &apitorrent_types::TakeOverRequest,
         progress: &Progress,
     ) -> Result<apitorrent_types::TakeOverReport, CoreError> {
         let rows = self.db(|db| db.imported()).await?;
@@ -3469,7 +3474,7 @@ impl Core {
         for r in rows.into_iter().filter(|r| {
             r.key.space == space
                 && r.taken_over_at.is_none()
-                && (ids.is_empty() || ids.contains(&r.key.id))
+                && (req.ids.is_empty() || req.ids.contains(&r.key.id))
         }) {
             groups.entry(r.origin.clone()).or_default().push(r);
         }
@@ -3486,7 +3491,12 @@ impl Core {
         for (origin, rows) in groups {
             progress.phase(&format!("Pausing them in {}", origin.client), total);
             let client_ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
-            if let Err(e) = clients::pause(&origin, &client_ids).await {
+            let login = req
+                .logins
+                .iter()
+                .find(|l| l.client == origin.client && l.config_dir == origin.config_dir)
+                .map(|l| &l.login);
+            if let Err(e) = clients::pause(&origin, &client_ids, login).await {
                 report
                     .skipped
                     .extend(rows.iter().map(|r| apitorrent_types::ImportSkip {

@@ -4,7 +4,8 @@
 
 use std::sync::Arc;
 
-use rustls::pki_types::PrivateKeyDer;
+use rustls::pki_types::pem::PemObject as _;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -105,7 +106,7 @@ async fn refuses_any_other_certificate() {
             .and_then(|e| e.downcast_ref::<rustls::Error>())
             .expect("a rustls error");
         assert!(
-            inner.to_string().contains("ssl/daemon.cert"),
+            inner.to_string().contains("the one in its own files"),
             "unexpected error: {inner}"
         );
     }
@@ -116,16 +117,16 @@ fn reads_a_config_dirs_certificate() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("ssl")).unwrap();
     std::fs::copy(fixture("a-daemon.cert"), dir.path().join("ssl/daemon.cert")).unwrap();
-    let pin = PinnedCert::from_config_dir(dir.path()).unwrap();
+    let pin = daemon_certificate(dir.path()).unwrap();
     let direct = PinnedCert::from_pem_file(&fixture("a-daemon.cert")).unwrap();
     assert_eq!(pin.der(), direct.der());
     assert!(matches!(
-        PinnedCert::from_config_dir(&dir.path().join("missing")),
+        daemon_certificate(&dir.path().join("missing")),
         Err(CertError::Io { .. })
     ));
     std::fs::write(dir.path().join("ssl/daemon.cert"), "not a certificate").unwrap();
     assert!(matches!(
-        PinnedCert::from_config_dir(dir.path()),
+        daemon_certificate(dir.path()),
         Err(CertError::NoCertificate(_))
     ));
 }

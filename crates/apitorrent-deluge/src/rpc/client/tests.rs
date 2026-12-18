@@ -370,7 +370,7 @@ async fn refuses_a_daemon_with_another_certificate() {
     let other = PinnedCert::from_pem_file(&fixture("b-daemon.cert")).unwrap();
     let e = DelugeClient::connect(&opts, &other).await.unwrap_err();
     assert!(matches!(e, RpcError::Tls { .. }), "{e}");
-    assert!(e.to_string().contains("ssl/daemon.cert"), "{e}");
+    assert!(e.to_string().contains("the one in its own files"), "{e}");
 }
 
 #[tokio::test]

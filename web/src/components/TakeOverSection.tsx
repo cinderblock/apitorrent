@@ -9,6 +9,7 @@ import type { ImportSource } from "../api/generated/ImportSource";
 import { trackJob, useJob } from "../jobs";
 import { Empty, SettingCard } from "../settings/controls";
 import { useSpaceContext } from "../spaces/context";
+import { ClientLoginFields, NO_LOGIN, loginOf, type LoginDraft } from "./ClientLoginFields";
 import { clientName } from "./clients";
 import type { JobRef } from "./importDialog";
 import { JobProgress } from "./JobProgress";
@@ -17,11 +18,15 @@ function message(e: unknown): string {
   return e instanceof ApiRequestError ? e.message : String(e);
 }
 
+const keyOf = (w: ImportSource) => `${w.client}:${w.configDir}`;
+
 /** This space's admins. */
 export function TakeOverSection() {
   const [waiting, setWaiting] = useState<ImportSource[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The logins typed for the clients that ask for one, by `keyOf`.
+  const [logins, setLogins] = useState<Record<string, LoginDraft>>({});
   // The take-over started here: it runs in the background (the jobs tray shows it too).
   const [jobRef, setJobRef] = useState<JobRef | null>(null);
   const slug = useSpaceContext()?.current.slug ?? null;
@@ -42,7 +47,11 @@ export function TakeOverSection() {
     setBusy(true);
     setError(null);
     try {
-      const job = await api.startTakeOver(slug);
+      const given = (waiting ?? []).flatMap((w) => {
+        const login = loginOf(logins[keyOf(w)] ?? NO_LOGIN);
+        return login ? [{ client: w.client, configDir: w.configDir, login }] : [];
+      });
+      const job = await api.startTakeOver(slug, given);
       trackJob(slug, job);
       setJobRef({ slug, id: job.id });
     } catch (e) {
@@ -62,8 +71,14 @@ export function TakeOverSection() {
       {waiting && waiting.length > 0 && (
         <ul className="outcomes">
           {waiting.map((w) => (
-            <li key={`${w.client}:${w.configDir}`}>
+            <li key={keyOf(w)}>
               {clientName(w.client)}, <code>{w.configDir}</code>: {w.torrents} torrent{w.torrents === 1 ? "" : "s"}
+              <ClientLoginFields
+                client={w.client}
+                reach={w.reach}
+                draft={logins[keyOf(w)] ?? NO_LOGIN}
+                setDraft={(d) => setLogins({ ...logins, [keyOf(w)]: d })}
+              />
             </li>
           ))}
         </ul>

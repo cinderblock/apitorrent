@@ -1010,6 +1010,7 @@ async fn deluge_import() {
                     exclude_labels: vec!["Music".into()],
                     ..Default::default()
                 },
+                login: None,
             },
         )
         .await
@@ -1029,6 +1030,7 @@ async fn deluge_import() {
                 options: apitorrent_types::ImportOptions::default(),
                 paused: false,
                 filter: apitorrent_types::ImportFilter::default(),
+                login: None,
             },
         )
         .await
@@ -1058,6 +1060,7 @@ async fn deluge_import() {
                 options: apitorrent_types::ImportOptions::default(),
                 paused: false,
                 filter: apitorrent_types::ImportFilter::default(),
+                login: None,
             },
         )
         .await
@@ -1150,6 +1153,7 @@ async fn deluge_take_over() {
                 options: apitorrent_types::ImportOptions::default(),
                 paused: false,
                 filter: apitorrent_types::ImportFilter::default(),
+                login: None,
             },
         )
         .await
@@ -1179,7 +1183,10 @@ async fn deluge_take_over() {
     // Deluge stops; now it's ours.
     daemon.abort();
     let _ = daemon.await;
-    let r = core.take_over(DEFAULT_SPACE, &[]).await.unwrap();
+    let r = core
+        .take_over(DEFAULT_SPACE, &apitorrent_types::TakeOverRequest::default())
+        .await
+        .unwrap();
     assert_eq!(r.taken_over, 1, "{r:?}");
     wait_for(&core, &id, TorrentState::Seeding).await;
     assert_eq!(core.store().get(&k(&id)).unwrap().waiting_in, None);
@@ -1277,6 +1284,7 @@ async fn deluge_leftover_import() {
                 options: apitorrent_types::ImportOptions::default(),
                 paused: false,
                 filter: apitorrent_types::ImportFilter::default(),
+                login: None,
             },
         )
         .await

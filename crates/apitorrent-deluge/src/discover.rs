@@ -1,204 +1,80 @@
-//! Finding the Deluge installations on this machine, so the import wizard can list them.
+//! Finding the Deluge installations on this machine (see `apitorrent_import::system`).
 //!
-//! Three places say where a Deluge config directory is:
-//!
-//! - **Running daemons** (Linux, `/proc`): `deluged`'s `-c`/`--config` argument, or its
-//!   user's `~/.config/deluge` when it has none.
-//! - **systemd units** that start `deluged`, the same way. These find a daemon that is
-//!   stopped too.
-//! - **The usual places**: Debian's package (`/var/lib/deluged/config`), each home
-//!   directory's `.config/deluge`, and on Windows `%APPDATA%\deluge`.
-//!
-//! A candidate counts only if it holds Deluge's `core.conf` or `state` directory. One that
-//! is there but can't be read (another user's, mode 0700) is still listed, with why: the
-//! fix is usually to run apitorrent as Deluge's user.
-//!
-//! Nothing here writes anything, starts anything or talks to a daemon.
+//! A config directory is `deluged`'s `-c`/`--config` argument, or its user's
+//! `~/.config/deluge` when it has none; `%APPDATA%\deluge` on Windows. It is Deluge's if it
+//! holds `core.conf` or a `state` directory.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use apitorrent_import::Found;
+use apitorrent_import::system::{self, Client, Invocation, Uses};
 use apitorrent_types::ClientKind;
 
-/// Where to look: the real machine, or a fake one in tests.
-#[derive(Debug, Clone)]
-pub struct Places {
-    /// `/proc`, or `None` where there is none.
-    pub proc: Option<PathBuf>,
-    /// `/etc/passwd`: users' home directories, by uid and by name.
-    pub passwd: Option<PathBuf>,
-    /// Directories holding systemd unit files.
-    pub unit_dirs: Vec<PathBuf>,
-    /// Directories holding home directories (`/home`).
-    pub home_parents: Vec<PathBuf>,
-    /// Config directories to try as they are.
-    pub candidates: Vec<PathBuf>,
-}
+pub use apitorrent_import::system::Places;
 
-impl Places {
-    /// This machine's.
-    #[must_use]
-    pub fn system() -> Self {
-        let mut candidates = vec![
-            PathBuf::from("/var/lib/deluged/config"),
-            PathBuf::from("/var/lib/deluged"),
-            PathBuf::from("/var/lib/deluge/.config/deluge"),
-            PathBuf::from("/root/.config/deluge"),
-        ];
-        if let Some(home) = std::env::var_os("HOME") {
-            candidates.push(PathBuf::from(home).join(".config/deluge"));
-        }
-        if let Some(appdata) = std::env::var_os("APPDATA") {
-            candidates.push(PathBuf::from(appdata).join("deluge"));
-        }
-        let unix = cfg!(unix);
-        Self {
-            proc: (cfg!(target_os = "linux")).then(|| PathBuf::from("/proc")),
-            passwd: unix.then(|| PathBuf::from("/etc/passwd")),
-            unit_dirs: if cfg!(target_os = "linux") {
-                [
-                    "/etc/systemd/system",
-                    "/usr/lib/systemd/system",
-                    "/lib/systemd/system",
-                ]
-                .into_iter()
-                .map(PathBuf::from)
-                .collect()
-            } else {
-                Vec::new()
-            },
-            home_parents: if unix {
-                vec![PathBuf::from("/home")]
-            } else {
-                Vec::new()
-            },
-            candidates,
-        }
+/// This machine, with the places Deluge's packages use.
+#[must_use]
+pub fn places() -> Places {
+    let mut candidates = vec![
+        PathBuf::from("/var/lib/deluged/config"),
+        PathBuf::from("/var/lib/deluged"),
+        PathBuf::from("/var/lib/deluge/.config/deluge"),
+        PathBuf::from("/root/.config/deluge"),
+    ];
+    if let Some(home) = std::env::var_os("HOME") {
+        candidates.push(PathBuf::from(home).join(".config/deluge"));
     }
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        candidates.push(PathBuf::from(appdata).join("deluge"));
+    }
+    Places::system(candidates)
 }
 
 /// The Deluge installations in `places`, running ones first, then by name.
 #[must_use]
 pub fn discover(places: &Places) -> Vec<Found> {
-    let users = places
-        .passwd
-        .as_deref()
-        .map(read_passwd)
-        .unwrap_or_default();
-    // Each candidate, with what it learned from where it was found.
-    let mut seen: Vec<(PathBuf, Hint)> = Vec::new();
-
-    if let Some(proc) = &places.proc {
-        for (dir, user, _) in running_daemons(proc, &users) {
-            seen.push((
-                dir,
-                Hint {
-                    running: true,
-                    user,
-                    unit: None,
-                },
-            ));
-        }
-    }
-    for dir in &places.unit_dirs {
-        for (unit, args, user) in deluged_units(dir) {
-            let home = users.by_name(user.as_deref().unwrap_or("root"));
-            if let Some(config) = config_dir_of(&args, home, None) {
-                seen.push((
-                    config,
-                    Hint {
-                        running: false,
-                        user,
-                        unit: Some(unit),
-                    },
-                ));
-            }
-        }
-    }
-    for parent in &places.home_parents {
-        if let Ok(entries) = std::fs::read_dir(parent) {
-            for e in entries.flatten() {
-                let user = e.file_name().to_string_lossy().into_owned();
-                seen.push((
-                    e.path().join(".config/deluge"),
-                    Hint {
-                        user: Some(user),
-                        ..Hint::default()
-                    },
-                ));
-            }
-        }
-    }
-    for c in &places.candidates {
-        seen.push((c.clone(), Hint::default()));
-    }
-
-    let mut found: BTreeMap<PathBuf, Found> = BTreeMap::new();
-    for (dir, hint) in seen {
-        let inspected = inspect(&dir).or_else(|| {
-            // A daemon's or a unit's directory that we can't even reach is still worth
-            // listing: it is Deluge's, and the reason is the fix.
-            let named = hint.running || hint.unit.is_some();
-            let denied = std::fs::metadata(&dir)
-                .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
-            (named && denied).then(|| blank(&dir, Some(unreadable())))
-        });
-        let Some(mut f) = inspected else { continue };
-        let key = f.config_dir.clone();
-        if let Some(existing) = found.get_mut(&key) {
-            existing.running |= hint.running;
-            if let Some(u) = hint.unit
-                && !existing.units.contains(&u)
-            {
-                existing.units.push(u);
-            }
-            continue;
-        }
-        f.running = hint.running;
-        f.units.extend(hint.unit);
-        f.name = hint.user.unwrap_or_default();
-        found.insert(key, f);
-    }
-    let mut out: Vec<Found> = found
-        .into_values()
-        .map(|mut f| {
-            f.name = name_for(&f);
-            f
-        })
-        .collect();
-    out.sort_by(|a, b| b.running.cmp(&a.running).then_with(|| a.name.cmp(&b.name)));
-    out
+    system::discover(places, &Deluge)
 }
 
-#[derive(Debug, Default)]
-struct Hint {
-    running: bool,
-    user: Option<String>,
-    unit: Option<String>,
-}
+struct Deluge;
 
-/// The unit's name, else the user's, else the directory's (skipping `config`/`deluge`).
-fn name_for(f: &Found) -> String {
-    if let Some(u) = f.units.first() {
-        return u.trim_end_matches(".service").to_owned();
+impl Client for Deluge {
+    fn kind(&self) -> ClientKind {
+        ClientKind::Deluge
     }
-    if !f.name.is_empty() && f.name != "root" {
-        return f.name.clone();
+
+    fn is_program(&self, name: &str) -> bool {
+        matches!(name, "deluged" | "deluged.exe" | "deluged-script.py")
     }
-    f.config_dir
-        .ancestors()
-        .filter_map(|p| p.file_name())
-        .map(|n| n.to_string_lossy().into_owned())
-        .find(|n| !matches!(n.as_str(), "config" | ".config" | "deluge"))
-        .unwrap_or_else(|| "deluge".to_owned())
+
+    fn uses(&self, run: &Invocation) -> Uses {
+        let dir = match run.option(Some("-c"), "--config") {
+            Some(given) => run.resolve(given),
+            None if cfg!(windows) => run.var("APPDATA").map(|a| PathBuf::from(a).join("deluge")),
+            None => run.home.as_ref().map(|h| h.join(".config/deluge")),
+        };
+        dir.map_or(Uses::Unknown, Uses::This)
+    }
+
+    fn in_home(&self) -> &[&str] {
+        &[".config/deluge"]
+    }
+
+    fn plain_names(&self) -> &[&str] {
+        &["deluge"]
+    }
+
+    fn inspect(&self, dir: &Path) -> Option<Found> {
+        inspect(dir)
+    }
 }
 
 /// A Deluge config directory, or `None` if `dir` isn't one (or doesn't exist).
 fn inspect(dir: &Path) -> Option<Found> {
     let core = dir.join("core.conf");
     let state = dir.join("state");
-    let blank = |problem| blank(dir, problem);
+    let blank = |problem| system::blank(ClientKind::Deluge, dir, problem);
+    let unreadable = || system::unreadable(ClientKind::Deluge);
     match std::fs::metadata(dir) {
         Ok(m) if m.is_dir() => {}
         _ => return None,
@@ -248,56 +124,6 @@ fn inspect(dir: &Path) -> Option<Found> {
     Some(f)
 }
 
-fn blank(dir: &Path, problem: Option<String>) -> Found {
-    Found {
-        client: ClientKind::Deluge,
-        config_dir: std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()),
-        name: String::new(),
-        running: false,
-        units: Vec::new(),
-        control_port: None,
-        torrents: None,
-        problem,
-    }
-}
-
-fn unreadable() -> String {
-    "apitorrent can't read it: run apitorrent as the user Deluge runs as".to_owned()
-}
-
-/// Users from `/etc/passwd`: uid and name to home directory.
-#[derive(Debug, Default)]
-struct Users {
-    by_uid: BTreeMap<u32, (String, PathBuf)>,
-}
-
-impl Users {
-    fn by_name(&self, name: &str) -> Option<&Path> {
-        self.by_uid
-            .values()
-            .find(|(n, _)| n == name)
-            .map(|(_, h)| h.as_path())
-    }
-}
-
-fn read_passwd(path: &Path) -> Users {
-    let mut users = Users::default();
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return users;
-    };
-    for line in text.lines() {
-        let f: Vec<&str> = line.split(':').collect();
-        if f.len() >= 6
-            && let Ok(uid) = f[2].parse::<u32>()
-        {
-            users
-                .by_uid
-                .insert(uid, (f[0].to_owned(), PathBuf::from(f[5])));
-        }
-    }
-    users
-}
-
 /// A `deluged` process running with a given config directory, and where its command line
 /// told it to listen for clients.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -308,162 +134,22 @@ pub struct Running {
     pub interface: Option<String>,
 }
 
-/// The `deluged` process running with `config_dir` as its config directory, if any (Linux
-/// only: elsewhere there is no `/proc` to look in, and this is `None`).
+/// The `deluged` process running with `config_dir` as its config directory, if any.
 #[must_use]
 pub fn running_daemon(places: &Places, config_dir: &Path) -> Option<Running> {
-    let proc = places.proc.as_deref()?;
-    let users = places
-        .passwd
-        .as_deref()
-        .map(read_passwd)
-        .unwrap_or_default();
-    let canonical = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-    let want = canonical(config_dir);
-    running_daemons(proc, &users)
-        .into_iter()
-        .find(|(dir, _, _)| canonical(dir) == want)
-        .map(|(_, _, args)| Running {
-            port: option_value(&args, "-p", "--port").and_then(|p| p.parse().ok()),
-            interface: option_value(&args, "-u", "--ui-interface").map(str::to_owned),
-        })
-}
-
-/// Each running `deluged`'s config directory, the user it runs as, and its arguments.
-fn running_daemons(proc: &Path, users: &Users) -> Vec<(PathBuf, Option<String>, Vec<String>)> {
-    let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(proc) else {
-        return out;
-    };
-    for e in entries.flatten() {
-        let pid = e.path();
-        if !e
-            .file_name()
-            .to_string_lossy()
-            .bytes()
-            .all(|b| b.is_ascii_digit())
-        {
-            continue;
-        }
-        let Ok(raw) = std::fs::read(pid.join("cmdline")) else {
-            continue;
-        };
-        let args: Vec<String> = raw
-            .split(|&b| b == 0)
-            .filter(|a| !a.is_empty())
-            .map(|a| String::from_utf8_lossy(a).into_owned())
-            .collect();
-        let Some(rest) = after_deluged(&args) else {
-            continue;
-        };
-        let uid = std::fs::read_to_string(pid.join("status"))
-            .ok()
-            .and_then(|s| {
-                s.lines()
-                    .find_map(|l| l.strip_prefix("Uid:"))
-                    .and_then(|l| l.split_whitespace().nth(1))
-                    .and_then(|u| u.parse::<u32>().ok())
-            });
-        let user = uid.and_then(|u| users.by_uid.get(&u));
-        let cwd = std::fs::read_link(pid.join("cwd")).ok();
-        if let Some(dir) = config_dir_of(rest, user.map(|(_, h)| h.as_path()), cwd.as_deref()) {
-            out.push((dir, user.map(|(n, _)| n.clone()), rest.to_vec()));
-        }
+    match system::running(places, &Deluge, config_dir) {
+        system::Running::Yes(p) => Some(Running {
+            port: p
+                .run
+                .option(Some("-p"), "--port")
+                .and_then(|p| p.parse().ok()),
+            interface: p
+                .run
+                .option(Some("-u"), "--ui-interface")
+                .map(str::to_owned),
+        }),
+        system::Running::Maybe | system::Running::No => None,
     }
-    out
-}
-
-/// The arguments after the `deluged` program in a command line (`deluged -c x`, or
-/// `python3 /usr/bin/deluged -c x`), or `None` if it doesn't run `deluged`.
-fn after_deluged(args: &[String]) -> Option<&[String]> {
-    let is_deluged = |a: &String| {
-        Path::new(a)
-            .file_name()
-            .is_some_and(|n| n == "deluged" || n == "deluged.exe" || n == "deluged-script.py")
-    };
-    // The program itself, or the script an interpreter runs (within its first two args).
-    let i = args.iter().take(3).position(is_deluged)?;
-    Some(&args[i + 1..])
-}
-
-/// The config directory a `deluged` command line uses: `-c X`, `-cX`, `--config X`,
-/// `--config=X`; else `~/.config/deluge`.
-fn config_dir_of(args: &[String], home: Option<&Path>, cwd: Option<&Path>) -> Option<PathBuf> {
-    match option_value(args, "-c", "--config") {
-        Some(g) => {
-            let g = expand_home(g, home);
-            if g.is_absolute() {
-                Some(g)
-            } else {
-                cwd.map(|c| c.join(g))
-            }
-        }
-        None => home.map(|h| h.join(".config/deluge")),
-    }
-}
-
-/// An option's value in a command line: `-x V`, `-xV`, `--long V` or `--long=V`. The last
-/// one wins, as with Deluge's own parser.
-fn option_value<'a>(args: &'a [String], short: &str, long: &str) -> Option<&'a str> {
-    let mut it = args.iter();
-    let mut given = None;
-    while let Some(a) = it.next() {
-        if a == short || a == long {
-            given = it.next().map(String::as_str);
-        } else if let Some(v) = a.strip_prefix(long).and_then(|v| v.strip_prefix('=')) {
-            given = Some(v);
-        } else if let Some(v) = a.strip_prefix(short)
-            && !v.is_empty()
-            && !a.starts_with("--")
-        {
-            given = Some(v);
-        }
-    }
-    given
-}
-
-fn expand_home(path: &str, home: Option<&Path>) -> PathBuf {
-    match (path.strip_prefix("~/"), home) {
-        (Some(rest), Some(h)) => h.join(rest),
-        _ => PathBuf::from(path),
-    }
-}
-
-/// systemd units that start `deluged`: name, the arguments after it, and `User=`.
-fn deluged_units(dir: &Path) -> Vec<(String, Vec<String>, Option<String>)> {
-    let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return out;
-    };
-    for e in entries.flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        if !name.ends_with(".service") {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(e.path()) else {
-            continue;
-        };
-        let mut exec = None;
-        let mut user = None;
-        for line in text.lines().map(str::trim) {
-            if let Some(v) = line.strip_prefix("ExecStart=") {
-                // `-`, `@`, `+`, `!` prefixes change how systemd runs it, not what.
-                exec = Some(v.trim_start_matches(['-', '@', '+', '!']).to_owned());
-            } else if let Some(v) = line.strip_prefix("User=") {
-                user = Some(v.trim().to_owned());
-            }
-        }
-        let Some(exec) = exec else { continue };
-        let args: Vec<String> = exec
-            .split_whitespace()
-            .map(|a| a.trim_matches('"').to_owned())
-            .collect();
-        if let Some(rest) = after_deluged(&args) {
-            out.push((name, rest.to_vec(), user));
-        }
-    }
-    out.sort();
-    out
 }
 
 #[cfg(test)]
@@ -488,6 +174,7 @@ mod tests {
 
     fn places(root: &Path) -> Places {
         Places {
+            ask_system: false,
             proc: Some(root.join("proc")),
             passwd: Some(root.join("etc/passwd")),
             unit_dirs: vec![root.join("etc/systemd/system")],
@@ -647,36 +334,26 @@ mod tests {
         assert_eq!(found[0].torrents, Some(0));
     }
 
-    // The fake machine is Linux: its `/proc`, `/etc/passwd` and units hold Linux paths,
-    // which only parse as such on Unix. Elsewhere `Places::system()` leaves them out.
     #[cfg(unix)]
     #[test]
     fn config_arguments() {
-        let a = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-        let home = Path::new("/home/u");
-        assert_eq!(
-            config_dir_of(&a(&["-c", "/x"]), Some(home), None),
-            Some(PathBuf::from("/x"))
-        );
-        assert_eq!(
-            config_dir_of(&a(&["-c/x"]), Some(home), None),
-            Some(PathBuf::from("/x"))
-        );
-        assert_eq!(
-            config_dir_of(&a(&["--config=~/d"]), Some(home), None),
-            Some(PathBuf::from("/home/u/d"))
-        );
-        assert_eq!(
-            config_dir_of(&a(&["-c", "rel"]), None, Some(Path::new("/w"))),
-            Some(PathBuf::from("/w/rel"))
-        );
-        assert_eq!(
-            config_dir_of(&a(&["-d"]), Some(home), None),
-            Some(PathBuf::from("/home/u/.config/deluge"))
-        );
-        assert_eq!(config_dir_of(&a(&["-d"]), None, None), None);
-        assert!(after_deluged(&a(&["/usr/bin/python3", "/usr/bin/deluge-web"])).is_none());
-        assert_eq!(after_deluged(&a(&["deluged", "-d"])), Some(&a(&["-d"])[..]));
+        let uses = |args: &[&str], home: Option<&str>, cwd: Option<&str>| {
+            Deluge.uses(&Invocation {
+                args: args.iter().map(|s| (*s).to_owned()).collect(),
+                home: home.map(PathBuf::from),
+                cwd: cwd.map(PathBuf::from),
+                ..Invocation::default()
+            })
+        };
+        let this = |p: &str| Uses::This(PathBuf::from(p));
+        let home = Some("/home/u");
+        assert_eq!(uses(&["-c", "/x"], home, None), this("/x"));
+        assert_eq!(uses(&["-c/x"], home, None), this("/x"));
+        assert_eq!(uses(&["--config=~/d"], home, None), this("/home/u/d"));
+        assert_eq!(uses(&["-c", "rel"], None, Some("/w")), this("/w/rel"));
+        assert_eq!(uses(&["-d"], home, None), this("/home/u/.config/deluge"));
+        assert_eq!(uses(&["-d"], None, None), Uses::Unknown);
+        assert!(!Deluge.is_program("deluge-web"));
     }
 
     #[test]
@@ -714,7 +391,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_looks_only_in_the_usual_places() {
-        let p = Places::system();
+        let p = super::places();
         assert_eq!(p.proc, None);
         assert_eq!(p.passwd, None);
         assert!(p.unit_dirs.is_empty());

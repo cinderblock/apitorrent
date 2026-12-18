@@ -29,10 +29,12 @@
 use std::path::Path;
 use std::time::Duration;
 
+use apitorrent_import::qbittorrent as qbt;
 use apitorrent_import::{ClientSettings, ClientState, Found};
-use apitorrent_types::{ClientKind, ImportOrigin};
+use apitorrent_types::{ClientKind, ClientLogin, ClientReach, ImportOrigin};
 
 mod deluge;
+mod qbittorrent;
 
 /// How long a client gets to stop the torrents it was asked to pause.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -61,6 +63,7 @@ pub fn load(origin: &ImportOrigin) -> Result<ClientState, String> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => apitorrent_deluge::load(dir).map_err(|e| e.to_string()),
+        ClientKind::Qbittorrent => qbt::load(dir).map_err(|e| e.to_string()),
     }
 }
 
@@ -69,38 +72,55 @@ pub fn load(origin: &ImportOrigin) -> Result<ClientState, String> {
 pub fn default_settings(client: ClientKind) -> ClientSettings {
     match client {
         ClientKind::Deluge => apitorrent_deluge::default_settings(),
+        ClientKind::Qbittorrent => qbt::default_settings(),
     }
 }
 
 /// Every client's installations on this machine, running ones first.
 #[must_use]
 pub fn discover() -> Vec<Found> {
-    let mut found: Vec<Found> =
-        ClientKind::ALL
-            .iter()
-            .flat_map(|client| match client {
-                ClientKind::Deluge => apitorrent_deluge::discover::discover(
-                    &apitorrent_deluge::discover::Places::system(),
-                ),
-            })
-            .collect();
+    let mut found: Vec<Found> = ClientKind::ALL
+        .iter()
+        .flat_map(|client| match client {
+            ClientKind::Deluge => {
+                use apitorrent_deluge::discover::{discover, places};
+                discover(&places())
+            }
+            ClientKind::Qbittorrent => qbt::discover::discover(&qbt::discover::places()),
+        })
+        .collect();
     // Stable: each client's own order stands, in `ClientKind::ALL`'s order.
     found.sort_by_key(|f| !f.running);
     found
 }
 
+/// Whether the client that owns `origin` could be asked to [`pause`] torrents now, without a
+/// login. Changes nothing there.
+pub async fn probe(origin: &ImportOrigin) -> ClientReach {
+    let dir = Path::new(&origin.config_dir);
+    match origin.client {
+        ClientKind::Deluge => deluge::probe(dir).await,
+        ClientKind::Qbittorrent => qbittorrent::probe(dir).await,
+    }
+}
+
 /// Pause `ids` (the client's own ids) in the client that owns `origin`, and wait until they
-/// have stopped.
+/// have stopped. `login` is for the clients that ask for one; it is used here and forgotten.
 ///
 /// # Errors
 ///
 /// A message for the user: the client is running but couldn't be reached properly (wrong
 /// certificate, login refused, a timeout) or didn't stop them in time. The caller must then
 /// leave its copies stopped.
-pub async fn pause(origin: &ImportOrigin, ids: &[String]) -> Result<TakeOver, String> {
+pub async fn pause(
+    origin: &ImportOrigin,
+    ids: &[String],
+    login: Option<&ClientLogin>,
+) -> Result<TakeOver, String> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => deluge::pause(dir, ids).await,
+        ClientKind::Qbittorrent => qbittorrent::pause(dir, ids, login).await,
     }
 }
 
@@ -119,5 +139,6 @@ pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Vec<String
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => deluge::recheck(dir, ids).await,
+        ClientKind::Qbittorrent => qbittorrent::recheck(dir, ids).await,
     }
 }

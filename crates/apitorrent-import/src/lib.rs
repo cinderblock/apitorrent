@@ -4,6 +4,12 @@
 //! [`ClientState`] is what every reader fills in, whichever client it reads, and what the
 //! import in `apitorrent-core` plans from. Nothing here writes to another client's files.
 
+pub mod ini;
+pub mod libtorrent;
+pub mod pin;
+pub mod qbittorrent;
+pub mod system;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -65,6 +71,49 @@ pub struct ClientTorrent {
     pub super_seed: bool,
     /// Options set on this torrent that apitorrent has no equivalent for, in plain words.
     pub not_carried: Vec<String>,
+}
+
+impl ClientTorrent {
+    /// A torrent about which only the `.torrent` file is known yet.
+    #[must_use]
+    pub fn new(id: String, torrent: Vec<u8>) -> Self {
+        Self {
+            id,
+            torrent,
+            save_path: None,
+            paused: false,
+            label: None,
+            queue: None,
+            file_priorities: None,
+            pieces: None,
+            renamed: HashMap::new(),
+            added_at: None,
+            leftover: false,
+            total_downloaded: 0,
+            total_uploaded: 0,
+            max_download_rate: None,
+            max_upload_rate: None,
+            max_connections: None,
+            trackers: None,
+            magnet: None,
+            seed_limits: None,
+            seeding_secs: 0,
+            move_completed: None,
+            sequential: false,
+            max_upload_slots: None,
+            first_last: false,
+            super_seed: false,
+            not_carried: Vec::new(),
+        }
+    }
+
+    /// Whether the client has all of it.
+    #[must_use]
+    pub fn complete(&self) -> bool {
+        self.pieces
+            .as_ref()
+            .is_some_and(|p| !p.is_empty() && p.iter().all(|&b| b != 0))
+    }
 }
 
 /// The client's own settings that matter to apitorrent.

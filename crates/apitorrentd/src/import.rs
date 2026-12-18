@@ -11,12 +11,15 @@ use clap::{Args, Subcommand};
 pub enum ImportCommand {
     /// Import a Deluge 2 installation's torrents (see `docs/architecture.md`).
     Deluge(ImportArgs),
+    /// Import a qBittorrent installation's torrents.
+    Qbittorrent(ImportArgs),
 }
 
 #[derive(Debug, Args)]
 pub struct ImportArgs {
     /// The client's config directory (for Deluge, the one holding `state/`:
-    /// `~/.config/deluge`).
+    /// `~/.config/deluge`; for qBittorrent, the one holding `qBittorrent.conf`, or its
+    /// `--profile` folder).
     #[arg(long)]
     config: PathBuf,
     /// The space to import into; it is created if it doesn't exist.
@@ -44,6 +47,47 @@ pub struct ImportArgs {
     filter: FilterArgs,
     #[command(flatten)]
     options: OptionArgs,
+    #[command(flatten)]
+    login: LoginArgs,
+}
+
+/// The login of the client's web interface, for one that asks for it before it stops the
+/// torrents that start here.
+#[derive(Debug, Args)]
+struct LoginArgs {
+    /// Where the client's web interface is, if not where its settings say.
+    #[arg(long, value_name = "URL")]
+    web_url: Option<String>,
+    /// The username of the client's web interface.
+    #[arg(long, value_name = "NAME", requires = "password_file")]
+    username: Option<String>,
+    /// A file with the password of the client's web interface on its first line. It isn't
+    /// kept.
+    #[arg(long, value_name = "FILE", requires = "username")]
+    password_file: Option<PathBuf>,
+}
+
+impl LoginArgs {
+    fn login(&self) -> Result<Option<apitorrent_types::ClientLogin>, String> {
+        let password = match &self.password_file {
+            Some(f) => std::fs::read_to_string(f)
+                .map_err(|e| format!("reading {}: {e}", f.display()))?
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+            None => String::new(),
+        };
+        Ok(
+            (self.web_url.is_some() || self.username.is_some()).then(|| {
+                apitorrent_types::ClientLogin {
+                    url: self.web_url.clone(),
+                    username: self.username.clone().unwrap_or_default(),
+                    password,
+                }
+            }),
+        )
+    }
 }
 
 /// One of the client's settings, for `--setting`.
@@ -226,6 +270,7 @@ impl FilterArgs {
 pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<String, String> {
     let (client, a) = match cmd {
         ImportCommand::Deluge(a) => (apitorrent_types::ClientKind::Deluge, a),
+        ImportCommand::Qbittorrent(a) => (apitorrent_types::ClientKind::Qbittorrent, a),
     };
     let map = a
         .map
@@ -248,6 +293,7 @@ pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<
             paused: a.paused,
             filter: a.filter.filter(),
             options: a.options()?,
+            login: a.login.login()?,
         },
     )
 }

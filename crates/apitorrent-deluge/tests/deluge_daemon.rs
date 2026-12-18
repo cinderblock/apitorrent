@@ -17,6 +17,7 @@ use std::time::Duration;
 use apitorrent_bencode::OwnedValue;
 use apitorrent_deluge::rpc::{
     ConnectOptions, Credentials, DelugeClient, PinnedCert, RpcError, TorrentState, Value,
+    daemon_certificate,
 };
 use base64::Engine;
 use sha1::{Digest, Sha1};
@@ -233,7 +234,7 @@ async fn real_daemon() {
 
     // A wrong password.
     let opts = ConnectOptions::from_config_dir(dir);
-    let pin = PinnedCert::from_config_dir(dir).unwrap();
+    let pin = daemon_certificate(dir).unwrap();
     let mut bad = DelugeClient::connect(&opts, &pin).await.unwrap();
     let e = bad
         .login(&Credentials::new("localclient", "not the password"))

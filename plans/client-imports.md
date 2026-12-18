@@ -38,11 +38,25 @@ behind one seam with a backend per client.
 8. Labels: apitorrent has one label per torrent. qBittorrent's category, Transmission's first
    label, ruTorrent's label (`custom1`) and µTorrent's `label` become it. More labels or tags
    are listed as not carried.
+9. **qBittorrent running or not**: a held `lockfile` means running; on Unix one that is there
+   and not held means not running. Not running releases nothing; only a config directory that
+   is gone as well releases all.
+10. **When its Web API can't be used**, its own saved state (it writes "stopped" at once) is
+    accepted as evidence that the user stopped a torrent there.
+11. If the Web API doesn't list a torrent its files have, a different qBittorrent is
+    answering: that is an error, not a stop.
+12. The API key goes only to the address its own settings give. An address the user types is
+    used even when no local process is seen.
+13. **Share limits**: the torrent's, else its category's, else the parents', else the global
+    ones. A limit of 0 becomes one minute seeded. "Match all", super-seeding as an action and
+    idle limits are listed as not carried.
 
 ## Steps
 
 1. [x] Seam: neutral types, `clients` dispatch, migration, routes, CLI, web names.
-2. [ ] ← qBittorrent: reader (files and SQLite), settings, discovery, Web API take-over.
+2. [x] qBittorrent: reader (files and SQLite), settings, discovery, Web API take-over.
+   - [ ] ← Drop another client's unfinished-file ending (`.!qB`, `.part`, `.!ut`) once a
+     file is complete here.
 3. [ ] Transmission: reader, settings, discovery, RPC take-over.
 4. [ ] rTorrent: reader, discovery, SCGI take-over.
 5. [ ] µTorrent/BitTorrent: reader, take-over only once it is closed.
@@ -77,7 +91,13 @@ behind one seam with a backend per client.
 - Web API: `WebUI\Enabled`, `Port` 8080, `LocalHostAuth` (false lets loopback in without a
   login), `Username`, `Password_PBKDF2` (a hash), `APIKey`. Failed logins ban the address
   (`MaxAuthenticationFailCount` 5), so never retry a refused login.
-- A running instance locks `config/lockfile` (QLockFile: pid, app name, host).
+- A running instance locks `config/lockfile` (QLockFile: pid, app name, host), beside
+  `ipc-socket`.
+- Settings moved from `Preferences/WebUI/*` to `WebUI/*`; `APIKey` (5.2+) is in plain text.
+  Qt writes ports as `@Variant(\0\0\0\x85\xHH\xLL)`, not as a number.
+- Global speed limits are in KiB/s. `MaxRatioAction` (numbers) came before
+  `ShareLimitAction` (words). The seeding-time limit counts `finished_time`.
+- `queue` holds only the unfinished torrents' ids.
 
 ### Transmission (`transmission/transmission` 4c99ee7)
 
@@ -119,6 +139,8 @@ behind one seam with a backend per client.
 
 - [x] 2026-12-18: formats read, plan written.
 - [x] 2026-12-18: the seam, with every Rust, web and plugin check passing.
+- [x] 2026-12-18: qBittorrent, with every Rust, web and plugin check passing. Not yet tried
+  against a real one (step 7), nor the process and lock checks on Windows.
 
 ## Open questions
 
