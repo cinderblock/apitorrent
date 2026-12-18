@@ -40,6 +40,7 @@ import type { FolderListing } from "./generated/FolderListing";
 import type { ImportReport } from "./generated/ImportReport";
 import type { Job } from "./generated/Job";
 import type { QueueMove } from "./generated/QueueMove";
+import type { QueuePlaceRequest } from "./generated/QueuePlaceRequest";
 import type { ReplacePasskeyReport } from "./generated/ReplacePasskeyReport";
 import type { ReplacePasskeyRequest } from "./generated/ReplacePasskeyRequest";
 import type { TrackerPasskey } from "./generated/TrackerPasskey";
@@ -196,6 +197,8 @@ export const api = {
   /** The settings a bulk edit changes, for each of `ids` in the space. */
   torrentSettings: (ids: string[]) => request<TorrentSettings[]>("POST", "/torrents/settings", { ids }),
   queueMove: (id: string, to: QueueMove) => request<void>("POST", `/torrents/${enc(id)}/queue`, { to }),
+  /** Place torrents, as one block in their queue order, right before or after another. */
+  queuePlace: (req: QueuePlaceRequest) => request<void>("POST", "/torrents/queue", req),
   setUnwantedPolicy: (id: string, policy: UnwantedPolicy) =>
     request<void>("PUT", `/torrents/${enc(id)}/unwanted-policy`, { policy }),
   /** Delete held copies of deselected files; all of them when `files` is omitted. */
