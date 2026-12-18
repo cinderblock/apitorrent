@@ -1221,11 +1221,12 @@ impl RootMarker {
 pub enum ClientKind {
     Deluge,
     Qbittorrent,
+    Transmission,
 }
 
 impl ClientKind {
     /// Every one, in the order to offer them.
-    pub const ALL: &[Self] = &[Self::Deluge, Self::Qbittorrent];
+    pub const ALL: &[Self] = &[Self::Deluge, Self::Qbittorrent, Self::Transmission];
 
     /// Its name, as it writes it.
     #[must_use]
@@ -1233,6 +1234,7 @@ impl ClientKind {
         match self {
             Self::Deluge => "Deluge",
             Self::Qbittorrent => "qBittorrent",
+            Self::Transmission => "Transmission",
         }
     }
 
@@ -1242,6 +1244,7 @@ impl ClientKind {
         match self {
             Self::Deluge => "deluge",
             Self::Qbittorrent => "qbittorrent",
+            Self::Transmission => "transmission",
         }
     }
 
