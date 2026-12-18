@@ -41,6 +41,29 @@
   flex: 1;
 }
 
+/* A new space's offer to import from another client instead of starting empty. */
+.space-import {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--accent-soft);
+}
+
+.space-import > div:first-child {
+  flex: 1 1 24rem;
+  min-width: 0;
+}
+
+.space-import p {
+  margin: 4px 0 0;
+}
+
 @media (max-width: 640px) {
   .space-editor .field-row,
   .space-members li {
