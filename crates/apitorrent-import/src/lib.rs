@@ -10,6 +10,7 @@ pub mod pin;
 pub mod qbittorrent;
 pub mod remote;
 pub mod system;
+pub mod transmission;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

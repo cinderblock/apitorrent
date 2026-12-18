@@ -21,6 +21,12 @@ export const CLIENTS: readonly ClientInfo[] = [
     usualPlace: "~/.config/qBittorrent or %APPDATA%\\qBittorrent",
     web: { name: "Web UI", address: "http://localhost:8080" },
   },
+  {
+    kind: "transmission",
+    name: "Transmission",
+    usualPlace: "~/.config/transmission-daemon, ~/.config/transmission, or %LOCALAPPDATA%\\transmission",
+    web: { name: "remote access", address: "http://localhost:9091" },
+  },
 ];
 
 export function clientInfo(kind: ClientKind): ClientInfo {

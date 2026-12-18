@@ -50,15 +50,23 @@ behind one seam with a backend per client.
 13. **Share limits**: the torrent's, else its category's, else the parents', else the global
     ones. A limit of 0 becomes one minute seeded. "Match all", super-seeding as an action and
     idle limits are listed as not carried.
+14. **One take-over** for every client that can be asked (`apitorrent-import/src/remote.rs`:
+    `Installation` and `Remote`; `apitorrent-core/src/clients/remote.rs` does the rest). A
+    new client brings only where its files are and how to list, stop and ask about
+    announces.
+15. **Transmission's saved "paused"** counts only when its resume file is at least 7 minutes
+    old: a stop is saved at once, but a start only within its 6-minute save interval.
+16. **Transmission's RPC**: JSON-RPC 2.0 where it speaks it (RPC version 6, 4.1 on), else the
+    older protocol.
 
 ## Steps
 
 1. [x] Seam: neutral types, `clients` dispatch, migration, routes, CLI, web names.
 2. [x] qBittorrent: reader (files and SQLite), settings, discovery, Web API take-over.
-   - [ ] ← Drop another client's unfinished-file ending (`.!qB`, `.part`, `.!ut`) once a
+   - [x] Drop another client's unfinished-file ending (`.!qB`, `.part`, `.!ut`) once a
      file is complete here.
-3. [ ] Transmission: reader, settings, discovery, RPC take-over.
-4. [ ] rTorrent: reader, discovery, SCGI take-over.
+3. [x] Transmission: reader, settings, discovery, RPC take-over.
+4. [ ] ← rTorrent: reader, discovery, SCGI take-over.
 5. [ ] µTorrent/BitTorrent: reader, take-over only once it is closed.
 6. [ ] Wizard: client choice, login fields, wording per client; public-facing review.
 7. [ ] Interop against the real clients, in throwaway containers on the build host.
@@ -111,6 +119,8 @@ behind one seam with a backend per client.
 - `destination` is the final folder, `incomplete_dir` where an unfinished one may be.
 - `files` holds renamed subpaths; `dnd` the skipped files; `priority` -1, 0 or 1.
 - `ratio_mode`: 0 global, 1 its own, 2 unlimited. `speed_Bps` in bytes per second.
+- Statuses: 0 stopped, 1 and 2 checking, 3 and 4 downloading, 5 and 6 seeding. RPC refusals:
+  401 login, 403 whitelist or too many wrong logins, 409 session id, 421 host name.
 - Locations: `~/.config/transmission`, `~/.config/transmission-daemon`,
   `/var/lib/transmission-daemon/.config/transmission-daemon` (Debian), `%LOCALAPPDATA%`,
   `~/Library/Application Support/Transmission`. macOS keeps settings in a plist.
@@ -128,12 +138,17 @@ behind one seam with a backend per client.
   can't be trusted, and `uncertain_pieces` must be dropped.
 - File priority: 0 off, 1 normal, 2 high. Extra trackers: `trackers.<url>.extra_tracker`.
 - Control is SCGI (TCP or a Unix socket) with no login.
+- `rtorrent.lock` holds `<hostname>:+<pid>`, and is stale when that process is gone. Also
+  kept: `trackers.<url>.enabled`. File names are the id in capitals.
 
 ### µTorrent/BitTorrent (closed source; layout from `rumanzo/bt2qbt` 465ade4)
 
 - `resume.dat`: a dictionary from `.torrent` file name to `added_on`, `caption`, `path`,
   `prio` (a byte per file; newer versions two), `started`, `downloaded`, `uploaded`,
   `label`, `labels`, `trackers`, `targets` (renamed files). No official description.
+- `prio`: 0 and 128 skipped, 1 to 8 normal, 9 to 15 high; for v2 and hybrid torrents two
+  bytes a file, the first of which counts. `started`: 0 stopped, 1 forced, 2 started.
+  Strings may be CESU-8. The layout of `have` isn't confirmed, so check unfinished ones.
 
 ## Progress
 
@@ -141,6 +156,10 @@ behind one seam with a backend per client.
 - [x] 2026-12-18: the seam, with every Rust, web and plugin check passing.
 - [x] 2026-12-18: qBittorrent, with every Rust, web and plugin check passing. Not yet tried
   against a real one (step 7), nor the process and lock checks on Windows.
+- [x] 2026-12-18: unfinished-file endings, and file options that were lost on a restart
+  after an import into a running daemon.
+- [x] 2026-12-18: Transmission, tested against a fake of both its protocols. Not yet tried
+  against a real one (step 7).
 
 ## Open questions
 

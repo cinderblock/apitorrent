@@ -15,6 +15,9 @@ describe("another client's login", () => {
     const html = render("qbittorrent", { state: "needsLogin" });
     expect(html).toContain("Web UI password");
     expect(html).toContain('type="password"');
+    const transmission = render("transmission", { state: "needsLogin" });
+    expect(transmission).toContain("through its remote access, which asks for a login.");
+    expect(transmission).toContain("Remote access password");
   });
 
   test("comes with the reason when the client can't be asked", () => {

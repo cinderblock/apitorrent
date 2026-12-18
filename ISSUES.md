@@ -84,3 +84,11 @@ Why it matters: the load was extreme, but CI runners are slow too, and wall-cloc
 CPU-bound work (debug-build hashing) are the likely next flakes. To start: reproduce by
 running several suites at once at idle priority, then decide whether those limits should
 scale or wait on progress instead of time.
+
+## Import: progress made in the other client before the take-over isn't picked up
+
+Found 2026-12-18 by reading the code, not reproduced. Import an unfinished torrent from a
+client that is still running, so it comes in paused and waits. Let the other client download
+more of it, then take it over. The pieces recorded here are still those from the import.
+Deluge imports do this too. Why it matters: what the other client downloaded in between may
+be downloaded again.

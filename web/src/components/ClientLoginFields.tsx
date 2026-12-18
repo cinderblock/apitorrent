@@ -40,6 +40,8 @@ export function ClientLoginFields({
 }) {
   const { name, web } = clientInfo(client);
   if (!isBlocked(reach)) return null;
+  // It starts each field's label.
+  const label = web && web.name.charAt(0).toUpperCase() + web.name.slice(1);
   const why =
     reach.state === "unreachable" ? `${reach.message}.` : `apitorrent stops torrents in ${name} through its ${web?.name ?? "remote control"}, which asks for a login.`;
   return (
@@ -49,16 +51,16 @@ export function ClientLoginFields({
         <>
           <div className="field-row">
             <label className="field grow">
-              <span>{web.name} username</span>
+              <span>{label} username</span>
               <input value={draft.username} autoComplete="off" spellCheck={false} onChange={(e) => setDraft({ ...draft, username: e.target.value })} />
             </label>
             <label className="field grow">
-              <span>{web.name} password</span>
+              <span>{label} password</span>
               <input type="password" value={draft.password} autoComplete="off" onChange={(e) => setDraft({ ...draft, password: e.target.value })} />
             </label>
           </div>
           <label className="field">
-            <span>{web.name} address (optional; empty for the one in its settings)</span>
+            <span>{label} address (optional; empty for the one in its settings)</span>
             <input value={draft.url} placeholder={web.address} spellCheck={false} onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
           </label>
           <p className="hint muted">Used once, to stop them. apitorrent doesn&apos;t save it.</p>
