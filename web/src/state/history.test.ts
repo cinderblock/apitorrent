@@ -29,6 +29,7 @@ function torrent(id: string, downloadRate: number, uploadRate: number): TorrentS
     queuePosition: 0,
     group: null,
     supersededBy: null,
+    supersededByUpdate: false,
     inDeluge: null,
     leftoverFrom: null,
     trackers: [],

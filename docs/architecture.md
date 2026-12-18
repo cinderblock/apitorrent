@@ -652,7 +652,10 @@ listeners. An admin can mount one plugin's routes at the root of an extra listen
 - `tracker-adapter`: declares `trackers` (host names, or `*.` and a domain) and provides
   `isUnregistered({ torrent, name, tracker, message })` and optionally
   `findPack({ torrent, name, infoHashV1, infoHashV2, tracker, files })` returning
-  `{ magnet }`, `{ torrent: bytes }` or `null` (see "Pack switchover").
+  `{ magnet }`, `{ torrent: bytes }` or `null` (see "Pack switchover"), and optionally
+  `findUpdate(…)` (the same query) returning `{ infoHash, name }` or `null` with
+  `fetchUpdate({ tracker, infoHash, name })` returning what `findPack` does (see "Newer
+  versions").
 - `api-compat`: no calls; it permits routes the plugin authenticates and `tokens:verify`.
 
 **Approval and upgrades.** A new plugin waits for approval; the admin approves a specific
@@ -1015,6 +1018,23 @@ singles. apitorrent automates the switch:
    retires the single. All of this follows the `retireSuperseded` setting. The core sees
    adapters through `apitorrent_plugin_api::TrackerAdapters` (`apitorrent-core`'s
    `adapters` module); the plugin host implements it.
+
+### Newer versions
+
+Other trackers publish a new torrent for each version of a release and drop the old one.
+The new version needn't share a file with the old one, so library matching can't link them;
+a tracker adapter does:
+
+1. A torrent its adapter calls unregistered, and which has no pack, is offered to the
+   adapter's `findUpdate`, at most every six hours. The answer is the newer version's
+   info-hash and name.
+2. If the space already has that version, the two are linked. If not, `fetchUpdate` supplies
+   it, and it is added next to the old one with its label. A torrent whose info-hash isn't
+   the one named is refused.
+3. Once the newer version is complete and checked, `library.updatedVersions` decides:
+   `keepSeeding` leaves the old torrent linked, `removeKeepFiles` (the default) removes it
+   and keeps its files, and `removeDeleteFiles` deletes them too, unless another torrent
+   uses one of them.
 
 ## Resource limits
 

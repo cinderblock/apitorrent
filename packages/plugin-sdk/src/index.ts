@@ -15,6 +15,8 @@ import type { AddOutcome } from "./generated/AddOutcome";
 import type { AppEvent } from "./generated/AppEvent";
 import type { AppInfo } from "./generated/AppInfo";
 import type { PackQuery } from "./generated/PackQuery";
+import type { TorrentUpdate } from "./generated/TorrentUpdate";
+import type { UpdateFetch } from "./generated/UpdateFetch";
 import type { PluginCaller } from "./generated/PluginCaller";
 import type { SubmitCandidatesOutcome } from "./generated/SubmitCandidatesOutcome";
 import type { SeedLimitAction } from "./generated/SeedLimitAction";
@@ -27,6 +29,8 @@ export type { AppEvent } from "./generated/AppEvent";
 export type { AppInfo } from "./generated/AppInfo";
 export type { PackFile } from "./generated/PackFile";
 export type { PackQuery } from "./generated/PackQuery";
+export type { TorrentUpdate } from "./generated/TorrentUpdate";
+export type { UpdateFetch } from "./generated/UpdateFetch";
 export type { PluginCaller } from "./generated/PluginCaller";
 export type { PluginCapabilities } from "./generated/PluginCapabilities";
 export type { PluginManifest } from "./generated/PluginManifest";
@@ -248,11 +252,17 @@ export type PackSource = { magnet: string } | { torrent: Uint8Array | ArrayBuffe
  * built-in "unregistered" patterns, and `findPack` may name the pack that replaced a
  * torrent the tracker deleted; apitorrent adds it, reuses the files, and retires the old
  * torrent. Fetching the pack downloads a whole pack: let users turn that on in settings.
+ *
+ * `findUpdate` may instead name the newer version that replaced the torrent, which needn't
+ * hold any of the same files. apitorrent links the two; if it doesn't have the new version
+ * yet, `fetchUpdate` supplies it. Return `null` unless you're sure it's the same release.
  */
 export interface TrackerAdapterRole {
   trackers: string[];
   isUnregistered?(query: UnregisteredQuery): boolean | Promise<boolean>;
   findPack?(query: PackQuery): PackSource | null | Promise<PackSource | null>;
+  findUpdate?(query: PackQuery): TorrentUpdate | null | Promise<TorrentUpdate | null>;
+  fetchUpdate?(fetch: UpdateFetch): PackSource | null | Promise<PackSource | null>;
 }
 
 export interface RoleImpls {

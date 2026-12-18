@@ -29,9 +29,14 @@ queuePosition: number,
  */
 group: string | null, 
 /**
- * Another torrent holds all of this one's files (a pack that replaced it).
+ * The torrent that replaced this one: a pack that holds all of its files, or a newer
+ * version (see `superseded_by_update`).
  */
 supersededBy: string | null, 
+/**
+ * `superseded_by` is a newer version, which needn't hold any of this one's files.
+ */
+supersededByUpdate: boolean, 
 /**
  * Imported from Deluge, which may still run it: the Deluge config directory it came
  * from. Starting it here pauses it in Deluge first. Daemons from before this don't

@@ -318,6 +318,11 @@ async fn tracker_adapters_answer_for_their_trackers() {
             if (q.files.length === 2 && q.files[1].length === 7) return { torrent: new Uint8Array([1, 2, 3]) };
             return null;
         }
+        findUpdate(q) {
+            if (q.name === 'odd') return { hash: 1 };
+            return q.name === 'App-1.0' ? { infoHash: 'cd'.repeat(20), name: 'App-2.0' } : null;
+        }
+        fetchUpdate(f) { return f.name === 'App-2.0' ? { torrent: new Uint8Array([4, 5]) } : null; }
     }
     export default { start(api) { api.roles.provide('tracker-adapter', new Adapter()); } };";
     run(&h, bundle(manifest("adapter", "1.0.0", caps), code)).await;
@@ -381,6 +386,23 @@ async fn tracker_adapters_answer_for_their_trackers() {
         })
     );
     assert_eq!(a.find_pack(pack("x", &[1])).await, None);
+
+    let newer = a.find_update(pack("App-1.0", &[1])).await.unwrap();
+    assert_eq!(newer.info_hash, "cd".repeat(20));
+    assert_eq!(newer.name, "App-2.0");
+    assert_eq!(a.find_update(pack("x", &[1])).await, None);
+    assert_eq!(a.find_update(pack("odd", &[1])).await, None);
+    let fetch = apitorrent_plugin_api::UpdateFetch {
+        tracker: t.into(),
+        info_hash: newer.info_hash,
+        name: newer.name,
+    };
+    assert_eq!(
+        a.fetch_update(fetch).await,
+        Some(AddSource::TorrentFile {
+            data: "BAU=".into()
+        })
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
