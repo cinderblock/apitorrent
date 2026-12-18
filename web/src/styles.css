@@ -2527,6 +2527,88 @@ button.link.danger-text {
   border-color: var(--accent);
   outline: 1px solid var(--accent);
 }
+
+/* A folder on the server: a text field with Browse… beside it, or a list of them with a
+   button under it that adds one. */
+.server-folder-field {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.server-folder-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.server-folder-field button,
+.folder-list-actions {
+  flex: none;
+}
+.folder-list-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* The server's folder browser. */
+.folder-picker-path {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.folder-picker-path input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font-family: var(--mono);
+}
+.folder-picker-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.folder-picker-places button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-picker-places button.picked {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+.folder-picker-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 4px;
+  height: min(22rem, 50vh);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.folder-picker-list button {
+  display: block;
+  width: 100%;
+  text-align: start;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-picker-list button:hover,
+.folder-picker-list button:focus-visible {
+  background: var(--row-hover);
+}
+.folder-picker-empty {
+  padding: 4px 8px;
+}
 .import-list {
   max-height: 40vh;
   overflow: auto;
