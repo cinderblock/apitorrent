@@ -1944,21 +1944,21 @@ impl Core {
                 t.row.held_path = Some(held.to_string_lossy().into_owned());
             }
             progress.working_on(&batch[0].name);
-            // One transaction for the batch's rows, seeding times and import records.
+            // One transaction for the batch's rows, seeding times, file options and import
+            // records.
             let rows: Vec<_> = batch
                 .iter()
-                .map(|t| {
-                    (
-                        t.row.clone(),
-                        t.seed,
-                        client_import::imported_row(
-                            &t.row,
-                            &t.client_id,
-                            &origin,
-                            taken_over_at,
-                            t.leftover,
-                        ),
-                    )
+                .map(|t| db::NewImport {
+                    row: t.row.clone(),
+                    seed: t.seed,
+                    files: t.files.clone(),
+                    imported: client_import::imported_row(
+                        &t.row,
+                        &t.client_id,
+                        &origin,
+                        taken_over_at,
+                        t.leftover,
+                    ),
                 })
                 .collect();
             let written = self.db(move |db| db.insert_imported(&rows)).await?;
