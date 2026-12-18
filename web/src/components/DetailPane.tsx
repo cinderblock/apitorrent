@@ -172,7 +172,7 @@ function MovedTo({ path }: { path: string }) {
 }
 
 /** Names the torrent that took over this one's files. */
-function SupersededBy({ id }: { id: string }) {
+function SupersededBy({ id, update }: { id: string; update: boolean }) {
   const [name, setName] = useState<string | null>(null);
   useEffect(() => {
     api.detail(id).then(
@@ -180,6 +180,13 @@ function SupersededBy({ id }: { id: string }) {
       () => setName(null),
     );
   }, [id]);
+  if (update) {
+    return (
+      <span>
+        Its tracker dropped it for <strong>{name ?? id}</strong>.
+      </span>
+    );
+  }
   return (
     <span>
       All of its files are in <strong>{name ?? id}</strong>. It keeps seeding until its tracker drops it.
@@ -1310,7 +1317,7 @@ export function DetailPane({
             <Row label="Label" value={<LabelEditor id={summary.id} label={summary.label} readOnly={readOnly} />} />
             <Row label="Group" value={summary.group ?? <span className="muted">None (set up groups in Settings → Groups)</span>} />
             <Row label="Queue" value={`Position ${summary.queuePosition + 1}`} />
-            {summary.supersededBy && <Row label="Superseded" value={<SupersededBy id={summary.supersededBy} />} />}
+            {summary.supersededBy && <Row label={summary.supersededByUpdate ? "Newer version" : "Superseded"} value={<SupersededBy id={summary.supersededBy} update={summary.supersededByUpdate} />} />}
             {detail && detail.libraryBytes > 0 && (
               <Row label="From the library" value={`${formatBytes(detail.libraryBytes)} reused from other torrents, not downloaded (see Files)`} />
             )}

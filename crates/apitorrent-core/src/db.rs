@@ -253,6 +253,11 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE imported ADD COLUMN released_at INTEGER;
     ",
+    // 20: whether what superseded a torrent is a newer version rather than a pack that holds
+    // its files.
+    "
+    ALTER TABLE superseded ADD COLUMN is_update INTEGER NOT NULL DEFAULT 0;
+    ",
 ];
 
 /// A torrent imported from another client.
@@ -895,21 +900,28 @@ impl Database {
     }
 
     /// Record that `by` (in the same space) holds every file of `torrent`.
-    pub fn set_superseded(&self, torrent: &Key, by: &str) -> rusqlite::Result<()> {
+    pub fn set_superseded(&self, torrent: &Key, by: &str, update: bool) -> rusqlite::Result<()> {
         self.conn.execute(
-            "INSERT INTO superseded (space_id, torrent, by_torrent) VALUES (?1, ?2, ?3)
-             ON CONFLICT(space_id, torrent) DO UPDATE SET by_torrent = excluded.by_torrent",
-            params![torrent.space, torrent.id, by],
+            "INSERT INTO superseded (space_id, torrent, by_torrent, is_update)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(space_id, torrent) DO UPDATE
+             SET by_torrent = excluded.by_torrent, is_update = excluded.is_update",
+            params![torrent.space, torrent.id, by, update],
         )?;
         Ok(())
     }
 
-    pub fn superseded(&self) -> rusqlite::Result<Vec<(Key, String)>> {
+    /// Superseded torrents, what superseded each, and whether that is a newer version.
+    pub fn superseded(&self) -> rusqlite::Result<Vec<(Key, String, bool)>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT space_id, torrent, by_torrent FROM superseded")?;
+            .prepare("SELECT space_id, torrent, by_torrent, is_update FROM superseded")?;
         stmt.query_map([], |r| {
-            Ok((Key::new(r.get(0)?, r.get::<_, String>(1)?), r.get(2)?))
+            Ok((
+                Key::new(r.get(0)?, r.get::<_, String>(1)?),
+                r.get(2)?,
+                r.get(3)?,
+            ))
         })?
         .collect()
     }
@@ -1415,7 +1427,7 @@ mod tests {
         assert_eq!(seeding[0].1.seed_ms, 60_000);
         assert_eq!(
             db.superseded().unwrap(),
-            [(Key::new(1, "a"), "b".to_owned())]
+            [(Key::new(1, "a"), "b".to_owned(), false)]
         );
         assert_eq!(db.spaces().unwrap()[0].slug, "default");
     }

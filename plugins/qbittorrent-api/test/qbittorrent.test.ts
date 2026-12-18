@@ -72,6 +72,7 @@ function app() {
         queuePosition: 0,
         group: null,
         supersededBy: null,
+    supersededByUpdate: false,
         inDeluge: null,
         leftoverFrom: null,
       };

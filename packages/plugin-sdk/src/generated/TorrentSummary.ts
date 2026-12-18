@@ -29,9 +29,14 @@ queuePosition: number,
  */
 group: string | null, 
 /**
- * Another torrent holds all of this one's files (a pack that replaced it).
+ * The torrent that replaced this one: a pack that holds all of its files, or a newer
+ * version (see `superseded_by_update`).
  */
 supersededBy: string | null, 
+/**
+ * `superseded_by` is a newer version, which needn't hold any of this one's files.
+ */
+supersededByUpdate: boolean, 
 /**
  * Imported from Deluge, which may still run it: the Deluge config directory it came
  * from. Starting it here pauses it in Deluge first. Daemons from before this don't
@@ -42,4 +47,36 @@ inDeluge: string | null,
  * Imported from a `.torrent` file left in this Deluge config directory's state
  * folder, which Deluge itself didn't list (so it never ran there).
  */
-leftoverFrom: string | null, };
+leftoverFrom: string | null, 
+/**
+ * Unique lowercase tracker hostnames, in tier order (the first is the primary tracker).
+ * Daemons from before this don't send it.
+ */
+trackers: Array<string>, 
+/**
+ * Swarm seeders reported by the trackers (highest across announcing trackers), or
+ * `None` until an announce answers.
+ */
+trackerSeeds: number | null, 
+/**
+ * Swarm leechers reported by the trackers (highest across announcing trackers), or
+ * `None` until an announce answers.
+ */
+trackerLeechers: number | null, 
+/**
+ * The torrent's own download rate limit in bytes/sec (0: unlimited).
+ */
+downloadLimit: number, 
+/**
+ * The torrent's own upload rate limit in bytes/sec (0: unlimited).
+ */
+uploadLimit: number, 
+/**
+ * Time spent seeding in seconds, rounded down to whole minutes in summaries so idle
+ * seeding torrents don't broadcast a sync patch every second.
+ */
+seedingSecs: number, 
+/**
+ * Bytes of this torrent's files supplied by the content library.
+ */
+libraryBytes: number, };
