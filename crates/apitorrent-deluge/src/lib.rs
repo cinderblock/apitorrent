@@ -156,38 +156,13 @@ pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
                 continue;
             }
         };
-        let mut t = ClientTorrent {
-            id: id.clone(),
-            torrent,
-            save_path: None,
-            paused: false,
-            label: labels
-                .get(&id)
-                .and_then(|v| v.as_str())
-                .filter(|l| !l.is_empty())
-                .map(str::to_owned),
-            queue: None,
-            file_priorities: None,
-            pieces: None,
-            renamed: HashMap::new(),
-            added_at: None,
-            leftover: !resume.contains_key(&id) && !deluge.contains_key(&id),
-            total_downloaded: 0,
-            total_uploaded: 0,
-            max_download_rate: None,
-            max_upload_rate: None,
-            max_connections: None,
-            trackers: None,
-            magnet: None,
-            seed_limits: None,
-            seeding_secs: 0,
-            move_completed: None,
-            sequential: false,
-            max_upload_slots: None,
-            first_last: false,
-            super_seed: false,
-            not_carried: Vec::new(),
-        };
+        let mut t = ClientTorrent::new(id.clone(), torrent);
+        t.label = labels
+            .get(&id)
+            .and_then(|v| v.as_str())
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned);
+        t.leftover = !resume.contains_key(&id) && !deluge.contains_key(&id);
         if let Some(r) = resume.get(&id)
             && let Err(e) = apply_resume(&mut t, r)
         {
@@ -230,41 +205,7 @@ fn apply_resume(t: &mut ClientTorrent, data: &[u8]) -> Result<(), String> {
     let v = apitorrent_bencode::decode_with(data, &apitorrent_bencode::DecodeOptions::lenient())
         .map_err(|e| e.to_string())?;
     let d = v.as_dict().ok_or("not a dictionary")?;
-    if let Some(p) = d.get_str(b"save_path") {
-        t.save_path = Some(p.to_owned());
-    }
-    if let Some(list) = d.get_list(b"file_priority") {
-        t.file_priorities = Some(
-            list.iter()
-                .map(|p| u8::try_from(p.as_int().unwrap_or(4).clamp(0, 7)).unwrap_or(4))
-                .collect(),
-        );
-    }
-    if let Some(p) = d.get_bytes(b"pieces") {
-        t.pieces = Some(p.to_vec());
-    }
-    if let Some(n) = d.get_int(b"added_time") {
-        t.added_at = Some(n);
-    }
-    t.total_downloaded = d
-        .get_int(b"total_downloaded")
-        .map_or(0, |n| u64::try_from(n).unwrap_or(0));
-    t.total_uploaded = d
-        .get_int(b"total_uploaded")
-        .map_or(0, |n| u64::try_from(n).unwrap_or(0));
-    if d.get_int(b"paused") == Some(1) {
-        t.paused = true;
-    }
-    t.seeding_secs = d
-        .get_int(b"seeding_time")
-        .map_or(0, |n| u64::try_from(n).unwrap_or(0));
-    if let Some(list) = d.get_list(b"mapped_files") {
-        for (i, p) in list.iter().enumerate() {
-            if let Some(p) = p.as_str().filter(|p| !p.is_empty()) {
-                t.renamed.insert(i, p.replace('\\', "/"));
-            }
-        }
-    }
+    apitorrent_import::libtorrent::apply(t, d);
     Ok(())
 }
 

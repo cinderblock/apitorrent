@@ -8,10 +8,20 @@ export interface ClientInfo {
   name: string;
   /** Where it usually keeps its config directory. */
   usualPlace: string;
+  /** Its web interface, for a client whose torrents are stopped through it: what it is called, and where it usually is. */
+  web?: { name: string; address: string };
 }
 
 /** In the order to offer them. */
-export const CLIENTS: readonly ClientInfo[] = [{ kind: "deluge", name: "Deluge", usualPlace: "~/.config/deluge or %APPDATA%\\deluge" }];
+export const CLIENTS: readonly ClientInfo[] = [
+  { kind: "deluge", name: "Deluge", usualPlace: "~/.config/deluge or %APPDATA%\\deluge" },
+  {
+    kind: "qbittorrent",
+    name: "qBittorrent",
+    usualPlace: "~/.config/qBittorrent or %APPDATA%\\qBittorrent",
+    web: { name: "Web UI", address: "http://localhost:8080" },
+  },
+];
 
 export function clientInfo(kind: ClientKind): ClientInfo {
   const c = CLIENTS.find((c) => c.kind === kind);

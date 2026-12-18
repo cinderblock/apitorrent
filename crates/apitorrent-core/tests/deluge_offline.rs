@@ -67,6 +67,7 @@ async fn offline_import_into_a_new_space() {
         options: apitorrent_types::ImportOptions::default(),
         paused: false,
         filter: apitorrent_types::ImportFilter::default(),
+        login: None,
     };
 
     // A filter that takes nothing says so.

@@ -1220,17 +1220,19 @@ impl RootMarker {
 #[ts(export)]
 pub enum ClientKind {
     Deluge,
+    Qbittorrent,
 }
 
 impl ClientKind {
     /// Every one, in the order to offer them.
-    pub const ALL: &[Self] = &[Self::Deluge];
+    pub const ALL: &[Self] = &[Self::Deluge, Self::Qbittorrent];
 
     /// Its name, as it writes it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Deluge => "Deluge",
+            Self::Qbittorrent => "qBittorrent",
         }
     }
 
@@ -1239,6 +1241,7 @@ impl ClientKind {
     pub const fn slug(self) -> &'static str {
         match self {
             Self::Deluge => "deluge",
+            Self::Qbittorrent => "qbittorrent",
         }
     }
 
@@ -1264,6 +1267,26 @@ pub struct ImportOrigin {
     pub config_dir: String,
 }
 
+/// The login of another client's web interface, to stop torrents there. It is used for the
+/// request it comes with and then forgotten: never stored, logged or sent back.
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct ClientLogin {
+    /// Where it is, such as `http://localhost:8080`; null for where the client's own
+    /// settings say.
+    pub url: Option<String>,
+    pub username: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for ClientLogin {
+    /// Says whether there is one, never what it is.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClientLogin").finish_non_exhaustive()
+    }
+}
+
 /// `POST /api/v1/import/{client}`: import another client's torrents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1286,6 +1309,10 @@ pub struct ImportRequest {
     /// everything per torrent and none of the client's settings.
     #[serde(default)]
     pub options: ImportOptions,
+    /// The login of the client's web interface, for one that asks for it before it stops
+    /// the torrents that start here.
+    #[serde(default)]
+    pub login: Option<ClientLogin>,
 }
 
 /// What an import carries over besides each torrent's files and progress (which always
@@ -1529,6 +1556,8 @@ pub struct ImportPreview {
     pub settings: ImportSettingsView,
     /// Label and client-wide options that don't carry over, in plain words.
     pub label_options: Vec<String>,
+    /// Whether its torrents can be stopped there now, for them to start here.
+    pub reach: ClientReach,
 }
 
 /// One torrent in the client.
@@ -1780,6 +1809,24 @@ pub struct ImportSource {
     pub client: ClientKind,
     pub config_dir: String,
     pub torrents: u32,
+    /// Whether they can be stopped there now.
+    pub reach: ClientReach,
+}
+
+/// Whether another client can be asked to stop torrents, for them to run here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", tag = "state")]
+#[ts(export)]
+pub enum ClientReach {
+    /// It isn't running: there is nothing to stop.
+    NotRunning,
+    Ready,
+    /// It asks for the login of its web interface (see [`ClientLogin`]).
+    NeedsLogin,
+    /// It runs and can't be asked, and why.
+    Unreachable {
+        message: String,
+    },
 }
 
 /// `GET /api/v1/import/found`: a client's installation on the server, found by its running
@@ -1817,6 +1864,20 @@ pub struct ClientInstall {
 pub struct TakeOverRequest {
     #[serde(default)]
     pub ids: Vec<String>,
+    /// The logins of the clients that ask for one.
+    #[serde(default)]
+    pub logins: Vec<TakeOverLogin>,
+}
+
+/// The login of one of the installations torrents were imported from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TakeOverLogin {
+    pub client: ClientKind,
+    /// Its config directory, as [`ImportSource`] has it.
+    pub config_dir: String,
+    pub login: ClientLogin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]

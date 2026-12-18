@@ -59,4 +59,4 @@ pub use client::{
 };
 pub use frame::FrameLimits;
 pub use rencode::Value;
-pub use tls::{CertError, PinnedCert};
+pub use tls::{CertError, PinnedCert, daemon_certificate};

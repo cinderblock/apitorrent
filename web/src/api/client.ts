@@ -54,7 +54,9 @@ import type { ServerInfo } from "./generated/ServerInfo";
 import type { SessionInfo } from "./generated/SessionInfo";
 import type { SetupPasswordRequest } from "./generated/SetupPasswordRequest";
 import type { SetupStartRequest } from "./generated/SetupStartRequest";
+import type { TakeOverLogin } from "./generated/TakeOverLogin";
 import type { TakeOverReport } from "./generated/TakeOverReport";
+import type { TakeOverRequest } from "./generated/TakeOverRequest";
 import type { TorrentDetail } from "./generated/TorrentDetail";
 import type { TorrentPreview } from "./generated/TorrentPreview";
 import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
@@ -169,9 +171,11 @@ export const api = {
   /** The other clients' installations on the server (the space's admins). */
   findClients: () => request<ClientInstall[]>("GET", "/import/found"),
   /** Pause the space's imported torrents still waiting in the client they came from, and run them here. */
-  takeOver: (slug: string | null = null) => requestIn<TakeOverReport>(slug, "POST", "/import/take-over", { ids: [] }),
+  takeOver: (logins: TakeOverLogin[] = [], slug: string | null = null) =>
+    requestIn<TakeOverReport>(slug, "POST", "/import/take-over", { ids: [], logins } satisfies TakeOverRequest),
   /** The same, in the background: answers at once with the job. */
-  startTakeOver: (slug: string | null = null) => requestIn<Job>(slug, "POST", "/import/take-over/jobs", { ids: [] }),
+  startTakeOver: (slug: string | null = null, logins: TakeOverLogin[] = []) =>
+    requestIn<Job>(slug, "POST", "/import/take-over/jobs", { ids: [], logins } satisfies TakeOverRequest),
   /** What another client holds, as the space `slug` (or the page's) would import it. */
   previewImport: (client: ClientKind, req: ImportPreviewRequest, slug: string | null = null) =>
     requestIn<ImportPreview>(slug, "POST", `/import/${client}/preview`, req),

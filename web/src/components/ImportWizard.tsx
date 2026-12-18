@@ -13,6 +13,7 @@ import { spacesApi } from "../spaces/api";
 import { loadSpaceContext, useSpaceContext } from "../spaces/context";
 import { spaceHome } from "../spaces/prefix";
 import { trackJob, useJob } from "../jobs";
+import { ClientLoginFields, NO_LOGIN, loginOf, type LoginDraft } from "./ClientLoginFields";
 import { CLIENTS, clientInfo, clientName } from "./clients";
 import type { JobRef, NewSpaceSeed } from "./importDialog";
 import { ImportWizardOptions } from "./ImportWizardOptions";
@@ -64,6 +65,8 @@ export function ImportWizard({
   const [created, setCreated] = useState<string | null>(null);
   const [options, setOptions] = useState<ImportOptions>(DEFAULT_OPTIONS);
   const [paused, setPaused] = useState(true);
+  // The client's login, when it asks for one before it stops torrents.
+  const [login, setLogin] = useState<LoginDraft>(NO_LOGIN);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The import job this shows, once started (or the job it was opened on).
@@ -153,7 +156,8 @@ export function ImportWizard({
     setBusy(true);
     setError(null);
     try {
-      const job = await api.startTakeOver(jobSlug);
+      const given = loginOf(login);
+      const job = await api.startTakeOver(jobSlug, given ? [{ client, configDir: configDir.trim(), login: given }] : []);
       trackJob(jobSlug, job);
       setMoveRef({ slug: jobSlug, id: job.id });
     } catch (err) {
@@ -172,6 +176,8 @@ export function ImportWizard({
     try {
       const p = await api.previewImport(client, { configDir: configDir.trim(), pathMap: pathMap(), newSpace: chosen.kind === "new" }, chosenSlug);
       setPreview(p);
+      // One typed for another installation isn't this one's.
+      setLogin(NO_LOGIN);
       setFilter(NO_FILTER);
       setOptions(DEFAULT_OPTIONS);
       setTicked(new Set(p.torrents.filter(importable).map((t) => t.id)));
@@ -267,7 +273,7 @@ export function ImportWizard({
       const filter = { labels: [], excludeLabels: [], trackers: [], savePaths: [], complete: null, paused: null, name: null, ids: [...ticked] };
       // Name the space even when it's the page's, so the job stays tied to it if the page moves on.
       const where = slug ?? ctx?.current.slug ?? null;
-      const job = await api.startImport(client, { configDir: configDir.trim(), pathMap: pathMap(), paused, filter, options }, where);
+      const job = await api.startImport(client, { configDir: configDir.trim(), pathMap: pathMap(), paused, filter, options, login: paused ? null : loginOf(login) }, where);
       trackJob(where, job, { paused });
       setJobRef({ slug: where, id: job.id });
     } catch (err) {
@@ -282,6 +288,8 @@ export function ImportWizard({
   const importFailed = importOutcome?.kind === "failed" ? importOutcome.message : null;
   const moveFailed = moveOutcome?.kind === "failed" ? moveOutcome.message : null;
   const moving = moveJob !== undefined && moveOutcome === null;
+  // Torrents imported paused that a move-over can still take: all of them, then those the last one left.
+  const toMove = !addedPaused || moving ? 0 : (takeOver?.skipped.length ?? report?.imported.length ?? 0);
 
   return (
     <dialog ref={dialog} className="dialog wide" onClose={onClose} aria-labelledby="import-title">
@@ -319,7 +327,7 @@ export function ImportWizard({
               ))}
             </ul>
           )}
-          {addedPaused && report.imported.length > 0 && !moveJob && (
+          {toMove > 0 && !moveJob && (
             <p className="hint">
               They are paused here, and {name} still has them. Move them over now: apitorrent pauses each one in {name}, waits until it has stopped, then
               starts it here. Or do it later, from Settings → Import, or by resuming one torrent at a time.
@@ -328,11 +336,12 @@ export function ImportWizard({
           {moveJob && moveOutcome === null && <JobProgress job={moveJob.job} />}
           {takeOver && <TakeOverResult report={takeOver} />}
           {moveFailed && <p className="error-text">{moveFailed}</p>}
+          {toMove > 0 && preview && <ClientLoginFields client={client} reach={preview.reach} draft={login} setDraft={setLogin} />}
           {error && <p className="error-text">{error}</p>}
           <div className="actions">
-            {addedPaused && report.imported.length > 0 && (!moveJob || moveFailed) && (
+            {toMove > 0 && (
               <button type="button" className="actions-start" disabled={busy} onClick={() => void moveOver()}>
-                {busy ? "Starting…" : `Move ${report.imported.length} over from ${name} now`}
+                {busy ? "Starting…" : `Move ${toMove} over from ${name} now`}
               </button>
             )}
             {found !== null && found.length > 1 && (
@@ -623,6 +632,9 @@ export function ImportWizard({
             paused={paused}
             setPaused={setPaused}
           />
+          {!paused && tickedTorrents.some((t) => !t.paused) && (
+            <ClientLoginFields client={client} reach={preview.reach} draft={login} setDraft={setLogin} />
+          )}
           {newSpaceProblem && <p className="error-text">{newSpaceProblem}</p>}
           {error && <p className="error-text">{error}</p>}
           <div className="actions">

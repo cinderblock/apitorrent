@@ -18,6 +18,7 @@ use std::time::Duration;
 use super::{ANNOUNCE_WAIT, STOP_TIMEOUT, TakeOver};
 use apitorrent_deluge::discover::{self, Places};
 use apitorrent_deluge::rpc::{AuthFileError, CertError, ConnectOptions, DelugeClient, RpcError};
+use apitorrent_types::ClientReach;
 
 /// How long a torrent that never showed an announce in flight is watched for one.
 const ANNOUNCE_SETTLE: Duration = Duration::from_secs(2);
@@ -31,7 +32,7 @@ const ANNOUNCE_SETTLE: Duration = Duration::from_secs(2);
 /// certificate, password refused, a timeout) or didn't stop them in time. The caller must
 /// then leave its copies stopped.
 pub async fn pause(config_dir: &Path, ids: &[String]) -> Result<TakeOver, String> {
-    pause_on(&Places::system(), config_dir, ids).await
+    pause_on(&discover::places(), config_dir, ids).await
 }
 
 async fn pause_on(places: &Places, config_dir: &Path, ids: &[String]) -> Result<TakeOver, String> {
@@ -49,6 +50,15 @@ async fn pause_on(places: &Places, config_dir: &Path, ids: &[String]) -> Result<
     Ok(TakeOver::Paused)
 }
 
+/// Whether the Deluge daemon that owns `config_dir` can be asked to pause torrents.
+pub async fn probe(config_dir: &Path) -> ClientReach {
+    match reach(&discover::places(), config_dir).await {
+        Ok(Some(_)) => ClientReach::Ready,
+        Ok(None) => ClientReach::NotRunning,
+        Err(message) => ClientReach::Unreachable { message },
+    }
+}
+
 /// Before a torrent taken over earlier starts here again: make sure the Deluge that owns
 /// `config_dir` isn't running any of `ids` (Deluge's ids), pausing those it is, as
 /// [`pause`] does. Torrents Deluge already has stopped cost one question.
@@ -61,7 +71,7 @@ async fn pause_on(places: &Places, config_dir: &Path, ids: &[String]) -> Result<
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
 pub async fn recheck(config_dir: &Path, ids: &[String]) -> Result<Vec<String>, String> {
-    recheck_on(&Places::system(), config_dir, ids).await
+    recheck_on(&discover::places(), config_dir, ids).await
 }
 
 async fn recheck_on(
@@ -260,6 +270,7 @@ mod tests {
             std::fs::write(p.join("cmdline"), raw).unwrap();
         }
         Places {
+            ask_system: false,
             proc: Some(root.join("proc")),
             passwd: None,
             unit_dirs: Vec::new(),

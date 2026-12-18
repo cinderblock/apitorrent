@@ -268,7 +268,7 @@ impl DelugeClient {
         config_dir: &Path,
         opts: &ConnectOptions,
     ) -> Result<Self, RpcError> {
-        let pin = PinnedCert::from_config_dir(config_dir)?;
+        let pin = tls::daemon_certificate(config_dir)?;
         let creds = Credentials::from_config_dir(config_dir, auth::LOCALCLIENT)?;
         let mut c = Self::connect(opts, &pin).await?;
         c.login(&creds).await?;

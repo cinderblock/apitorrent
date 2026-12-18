@@ -477,7 +477,7 @@ pub(crate) async fn start_take_over(
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
     }
-    match s.core.start_take_over(here.id(), req.ids) {
+    match s.core.start_take_over(here.id(), req) {
         Ok(job) => (StatusCode::ACCEPTED, Json(job)).into_response(),
         Err(e) => Failure(e).into_response(),
     }
@@ -551,7 +551,7 @@ pub(crate) async fn take_over(
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
     }
-    match s.core.take_over(here.id(), &req.ids).await {
+    match s.core.take_over(here.id(), &req).await {
         Ok(r) => Json(r).into_response(),
         Err(e) => Failure(e).into_response(),
     }

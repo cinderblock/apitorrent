@@ -1069,13 +1069,14 @@ pub fn private_tracker_hosts(plan: &Plan) -> Vec<String> {
 pub async fn take_over_running(
     plan: &mut Plan,
     origin: &ImportOrigin,
+    login: Option<&apitorrent_types::ClientLogin>,
     warnings: &mut Vec<String>,
 ) -> Option<i64> {
     let running = running_ids(plan);
     if running.is_empty() {
         return None;
     }
-    match crate::clients::pause(origin, &running).await {
+    match crate::clients::pause(origin, &running, login).await {
         Ok(_) => Some(now_ms()),
         Err(e) => {
             for t in &mut plan.torrents {
@@ -1542,6 +1543,8 @@ pub struct OfflineImport {
     pub options: ImportOptions,
     /// Which torrents to take.
     pub filter: ImportFilter,
+    /// The login of the client's web interface, for one that asks for it.
+    pub login: Option<apitorrent_types::ClientLogin>,
 }
 
 /// Import into the instance in `data_dir` without a running daemon: rows the daemon starts
@@ -1662,7 +1665,12 @@ pub fn run_offline(
     let not_selected = select(&mut state, &req.filter, &req.map, &download_dir);
     let mut plan = plan(&state, &target);
     let (written, failed) = if let (Some(db), false) = (&mut db, req.dry_run) {
-        let taken_over_at = block_on(take_over_running(&mut plan, &origin, &mut warnings));
+        let taken_over_at = block_on(take_over_running(
+            &mut plan,
+            &origin,
+            req.login.as_ref(),
+            &mut warnings,
+        ));
         let (n, failed) = write(db, &plan, &origin, taken_over_at);
         (Some(n), failed)
     } else {
