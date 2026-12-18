@@ -4197,6 +4197,7 @@ impl Core {
                     leechers: t.leechers,
                     error: t.error,
                     warning: t.warning,
+                    notes: t.quirks.iter().map(tracker_note).collect(),
                 })
                 .collect(),
         })
@@ -5140,6 +5141,17 @@ mod tracker_list_tests {
             tiers(&[&["http://"]]),
         ] {
             assert!(clean_tiers(bad.clone()).is_err(), "{bad:?}");
+        }
+    }
+}
+
+/// How the API describes a tracker response quirk the engine worked around.
+fn tracker_note(q: &apitorrent_tracker::ResponseQuirk) -> apitorrent_types::TrackerNote {
+    match *q {
+        apitorrent_tracker::ResponseQuirk::TrailingData { bytes } => {
+            apitorrent_types::TrackerNote::TrailingData {
+                bytes: u32::try_from(bytes).unwrap_or(u32::MAX),
+            }
         }
     }
 }

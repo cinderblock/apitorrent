@@ -35,6 +35,9 @@ import { webUrl } from "./webLinks";
 import { badUrls, duplicateUrls, fromDrafts, moveTier, newTier, sameTiers, toDrafts, type TierDraft } from "./trackerTiers";
 import "./detailUx.css";
 
+/** Explains trailing data after a tracker's reply, for the tracker's operator. */
+const TRACKER_TRAILING_DATA_URL = "https://github.com/cinderblock/apitorrent/issues/25";
+
 export type DetailTab = "general" | "files" | "peers" | "trackers";
 
 const TAB_NAMES: Record<DetailTab, string> = { general: "General", files: "Files", peers: "Peers", trackers: "Trackers" };
@@ -800,6 +803,14 @@ function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentDetail; 
                   <span className="muted">Not announced yet</span>
                 )}
                 {t.warning && <div className="muted">{t.warning}</div>}
+                {t.notes.map((n) => (
+                  <div key={n.kind} className="muted">
+                    Ignored {n.bytes} extra {n.bytes === 1 ? "byte" : "bytes"} after its reply.{" "}
+                    <a href={TRACKER_TRAILING_DATA_URL} target="_blank" rel="noreferrer noopener">
+                      Details
+                    </a>
+                  </div>
+                ))}
               </td>
             </tr>
           ))}

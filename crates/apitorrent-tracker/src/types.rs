@@ -71,6 +71,13 @@ pub struct AnnounceRequest {
     pub tracker_id: Option<String>,
 }
 
+/// Something wrong with a tracker's response that we worked around.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResponseQuirk {
+    /// `bytes` after the bencoded response, which we ignore.
+    TrailingData { bytes: usize },
+}
+
 /// A successful announce.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnnounceResponse {
@@ -89,6 +96,8 @@ pub struct AnnounceResponse {
     pub warning: Option<String>,
     /// Our address as the tracker saw it (BEP 24 `external ip`; HTTP trackers only).
     pub external_ip: Option<std::net::IpAddr>,
+    /// What was wrong with the response, worked around.
+    pub quirks: Vec<ResponseQuirk>,
 }
 
 /// Swarm statistics for one torrent, from a scrape.
