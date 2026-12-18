@@ -1,10 +1,12 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
+import type { QueuePlaceRequest } from "../api/generated/QueuePlaceRequest";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio } from "../format";
 import { loadColumnPrefs, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, placeColumn, resizeColumn, saveColumnPrefs, toggleColumn, visibleColumns, type ColumnInfo, type ColumnPrefs } from "../state/columns";
 import type { RateSeries } from "../state/history";
+import { draggedRows, QUEUE_DRAG, queuePlacement, type DropAt } from "../state/queueDrag";
 import { etaSeconds, primaryTracker, remainingBytes, type Sort, type SortKey } from "../state/torrents";
 import { ColumnChooser } from "./ColumnChooser";
 import { ContextMenu } from "./ContextMenu";
@@ -13,6 +15,8 @@ import { IconColumns, IconEyeOff, IconRefresh, IconSortAsc, IconSortDesc } from 
 import { formatSeedingTime } from "./SeedLimitsFields";
 import { BandwidthSparkline } from "./Sparkline";
 import { StatusCell } from "./StatusCell";
+
+import "./queueDrag.css";
 
 const ROW_HEIGHT = 30;
 
@@ -301,6 +305,8 @@ interface Props {
   empty: ReactNode;
   /** Per-torrent bandwidth history, for the Activity sparkline column. */
   history?: ReadonlyMap<string, RateSeries>;
+  /** Reorder the queue; given, rows can be dragged while sorted by queue position. */
+  onQueuePlace?: (req: QueuePlaceRequest) => void;
 }
 
 /** The width of the checkbox column (px). */
@@ -347,6 +353,7 @@ export function TorrentTable({
   checkboxes = false,
   empty,
   history,
+  onQueuePlace,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const headScroller = useRef<HTMLDivElement>(null);
@@ -359,6 +366,15 @@ export function TorrentTable({
   const [dropBefore, setDropBefore] = useState<string | null | undefined>(undefined);
   // Live width while dragging a column's resize handle.
   const [resizing, setResizing] = useState<{ id: string; width: number } | null>(null);
+  // Rows being dragged to a new place in the queue, the row the drag started on, and where
+  // they would land.
+  const reorderable = onQueuePlace !== undefined && sort.key === "queuePosition";
+  const [rowDrag, setRowDrag] = useState<{ ids: string[]; source: string } | null>(null);
+  const [dropAt, setDropAt] = useState<DropAt | null>(null);
+  const dragLabel = useRef<HTMLDivElement>(null);
+  // The row a drag started on stays rendered while scrolled away: its element gets dragend.
+  const dragSource = useRef(-1);
+  dragSource.current = rowDrag ? rows.findIndex((r) => r.id === rowDrag.source) : -1;
   const columns = useMemo(() => visibleColumns(COLUMNS, prefs).map((id) => BY_ID.get(id)!), [prefs]);
 
   const { template, minTableWidth } = useMemo(() => {
@@ -388,6 +404,11 @@ export function TorrentTable({
     getScrollElement: () => scroller.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 12,
+    rangeExtractor: (range: Range) => {
+      const shown = defaultRangeExtractor(range);
+      const pinned = dragSource.current;
+      return pinned < 0 || shown.includes(pinned) ? shown : [...shown, pinned].sort((a, b) => a - b);
+    },
   });
 
   function changePrefs(next: ColumnPrefs | null) {
@@ -398,6 +419,52 @@ export function TorrentTable({
   function endDrag() {
     setDragged(null);
     setDropBefore(undefined);
+  }
+
+  function endRowDrag() {
+    setRowDrag(null);
+    setDropAt(null);
+  }
+
+  function startRowDrag(e: DragEvent, id: string) {
+    const ids = draggedRows(rows, selected, id);
+    if (!selected.has(id)) onSelect(new Set([id]), id);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData(QUEUE_DRAG, JSON.stringify(ids));
+    if (ids.length > 1 && dragLabel.current) {
+      dragLabel.current.textContent = `${ids.length} torrents`;
+      e.dataTransfer.setDragImage(dragLabel.current, -12, -12);
+    }
+    setRowDrag({ ids, source: id });
+  }
+
+  /** Show where a drop would land, and accept it. */
+  function overRow(e: DragEvent, at: DropAt) {
+    if (!rowDrag) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDropAt((prev) => (prev?.id === at.id && prev.side === at.side ? prev : at));
+  }
+
+  function dropRows(e: DragEvent, at: DropAt) {
+    if (!rowDrag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const req = queuePlacement(rows, rowDrag.ids, at, sort.descending);
+    if (req) onQueuePlace?.(req);
+    endRowDrag();
+  }
+
+  /** Above or below the row under the pointer, by which half it is in. */
+  function rowSide(e: DragEvent, id: string): DropAt {
+    const box = e.currentTarget.getBoundingClientRect();
+    return { id, side: e.clientY < box.top + box.height / 2 ? "above" : "below" };
+  }
+
+  /** Under the last row: below it. */
+  function belowLast(): DropAt | null {
+    const last = rows[rows.length - 1];
+    return last ? { id: last.id, side: "below" } : null;
   }
 
   function startResize(e: ReactPointerEvent<HTMLSpanElement>, id: string) {
@@ -664,6 +731,17 @@ export function TorrentTable({
         onClick={(e) => {
           if (!(e.target as Element).closest(".tr")) onClear();
         }}
+        onDragOver={(e) => {
+          const at = belowLast();
+          if (at && !(e.target as Element).closest(".tr")) overRow(e, at);
+        }}
+        onDragLeave={(e) => {
+          if (rowDrag && !e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null);
+        }}
+        onDrop={(e) => {
+          const at = belowLast();
+          if (at && !(e.target as Element).closest(".tr")) dropRows(e, at);
+        }}
         onContextMenu={(e) => {
           if (e.shiftKey) return;
           if ((e.target as Element).closest(".tr")) return;
@@ -685,8 +763,19 @@ export function TorrentTable({
                   key={t.id}
                   role="row"
                   aria-selected={isSelected}
-                  className={`tr ${isSelected ? "selected" : ""} ${focus === t.id ? "focused" : ""}`}
+                  className={[
+                    "tr",
+                    isSelected ? "selected" : "",
+                    focus === t.id ? "focused" : "",
+                    rowDrag?.ids.includes(t.id) ? "tr-dragged" : "",
+                    dropAt?.id === t.id ? `drop-${dropAt.side}` : "",
+                  ].join(" ")}
                   style={{ gridTemplateColumns: template, transform: `translateY(${v.start}px)`, height: ROW_HEIGHT }}
+                  draggable={reorderable}
+                  onDragStart={reorderable ? (e) => startRowDrag(e, t.id) : undefined}
+                  onDragOver={(e) => overRow(e, rowSide(e, t.id))}
+                  onDrop={(e) => dropRows(e, rowSide(e, t.id))}
+                  onDragEnd={endRowDrag}
                   onMouseDown={(e) => {
                     if (e.shiftKey) e.preventDefault(); // don't select text
                   }}
@@ -715,6 +804,7 @@ export function TorrentTable({
           </div>
         )}
       </div>
+      <div ref={dragLabel} className="queue-drag-label" aria-hidden="true" />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { api } from "./api/client";
 import type { AuthStatus } from "./api/generated/AuthStatus";
 import type { BulkReport } from "./api/generated/BulkReport";
+import type { QueuePlaceRequest } from "./api/generated/QueuePlaceRequest";
 import type { SessionStats } from "./api/generated/SessionStats";
 import type { TorrentSummary } from "./api/generated/TorrentSummary";
 import { SyncClient } from "./api/sync";
@@ -275,6 +276,19 @@ export function App({ status: auth }: { status: AuthStatus }) {
     },
     [state.torrents, runOnEach],
   );
+
+  /** Place dragged rows in the queue, in one request; a failure names each of them. */
+  const queuePlace = useCallback((req: QueuePlaceRequest) => {
+    api.queuePlace(req).catch((e: unknown) => {
+      const code = typeof e === "object" && e !== null && "code" in e ? String(e.code) : "error";
+      const message = e instanceof Error ? e.message : String(e);
+      const n = req.ids.length;
+      setFailures({
+        title: `Couldn't move ${n === 1 ? "1 torrent" : `${n} torrents`}`,
+        report: { updated: [], failed: req.ids.map((id) => ({ id, code, message })) },
+      });
+    });
+  }, []);
 
   function queueMove(to: "top" | "up" | "down" | "bottom") {
     queueMoveIds(selection, to);
@@ -929,6 +943,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
               checkboxes={mayWrite && selectionStyle === "boxes"}
               empty={empty}
               history={historyRef.current.perTorrent}
+              onQueuePlace={mayWrite ? queuePlace : undefined}
             />
           )}
         </div>

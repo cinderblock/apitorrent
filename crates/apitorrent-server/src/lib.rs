@@ -234,6 +234,7 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         )
         .route("/torrents/settings", post(routes::torrent_settings))
         .route("/torrents/inspect", post(routes::inspect))
+        .route("/torrents/queue", post(routes::queue_place))
         .route("/torrents/{id}", get(routes::detail).delete(routes::remove))
         .route("/torrents/{id}/pause", post(routes::pause))
         .route("/torrents/{id}/resume", post(routes::resume))

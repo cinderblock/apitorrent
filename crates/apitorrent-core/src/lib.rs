@@ -20,6 +20,7 @@ mod library_index;
 pub mod passkeys;
 pub mod plugin_api;
 pub mod ports;
+mod queue_order;
 mod relocate;
 mod roots;
 pub mod seeding;
@@ -55,9 +56,9 @@ use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkReport, TorrentSettings};
 use apitorrent_types::spaces::{DEFAULT_SPACE, Space, SpaceId};
 use apitorrent_types::{
-    AddSource, AddTorrentRequest, FilePlacement, FilePriority, PreviewFile, QueueMove, Settings,
-    TorrentDetail, TorrentFile, TorrentId, TorrentLimits, TorrentPreview, TorrentState,
-    TorrentSummary, UnwantedPolicy,
+    AddSource, AddTorrentRequest, FilePlacement, FilePriority, PreviewFile, QueueMove,
+    QueuePlaceRequest, Settings, TorrentDetail, TorrentFile, TorrentId, TorrentLimits,
+    TorrentPreview, TorrentState, TorrentSummary, UnwantedPolicy,
 };
 
 use crate::db::{Database, ResumeRow, TorrentRow};
@@ -1010,26 +1011,11 @@ impl Core {
 
     /// Move a torrent in its space's queue. Positions are renumbered from 0.
     pub async fn queue_move(&self, key: &Key, to: QueueMove) -> Result<(), CoreError> {
-        let positions = {
-            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
-            let mut pending = self.inner.pending.write().expect("pending lock poisoned");
-            if !torrents.contains_key(key) && !pending.contains_key(key) {
-                return Err(CoreError::NotFound);
-            }
-            let mut order: Vec<(u32, Key)> = torrents
+        self.reorder_queue(key.space, |ids| {
+            let from = ids
                 .iter()
-                .filter(|(k, _)| k.space == key.space)
-                .map(|(k, e)| (e.queue_position, k.clone()))
-                .chain(
-                    pending
-                        .iter()
-                        .filter(|(k, _)| k.space == key.space)
-                        .map(|(k, p)| (p.queue_position, k.clone())),
-                )
-                .collect();
-            order.sort();
-            let mut ids: Vec<Key> = order.into_iter().map(|(_, k)| k).collect();
-            let from = ids.iter().position(|k| k == key).expect("present");
+                .position(|k| k == key)
+                .ok_or(CoreError::NotFound)?;
             let item = ids.remove(from);
             let dest = match to {
                 QueueMove::Top => 0,
@@ -1038,6 +1024,54 @@ impl Core {
                 QueueMove::Bottom => ids.len(),
             };
             ids.insert(dest, item);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Place a set of torrents, as one block in their present queue order, right before or
+    /// after `anchor` in their space's queue. Positions are renumbered from 0.
+    pub async fn queue_place(
+        &self,
+        space: SpaceId,
+        req: QueuePlaceRequest,
+    ) -> Result<(), CoreError> {
+        self.reorder_queue(space, |ids| {
+            let moving: Vec<Key> = req
+                .ids
+                .iter()
+                .map(|id| Key::new(space, id.clone()))
+                .collect();
+            let anchor = Key::new(space, req.anchor.clone());
+            queue_order::place_in_queue(ids, &moving, &anchor, req.side)
+        })
+        .await
+    }
+
+    /// Reorder one space's queue with `f`, which gets every entry of the space in queue
+    /// order, then store and apply the new positions.
+    async fn reorder_queue(
+        &self,
+        space: SpaceId,
+        f: impl FnOnce(&mut Vec<Key>) -> Result<(), CoreError>,
+    ) -> Result<(), CoreError> {
+        let positions = {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            let mut pending = self.inner.pending.write().expect("pending lock poisoned");
+            let mut order: Vec<(u32, Key)> = torrents
+                .iter()
+                .filter(|(k, _)| k.space == space)
+                .map(|(k, e)| (e.queue_position, k.clone()))
+                .chain(
+                    pending
+                        .iter()
+                        .filter(|(k, _)| k.space == space)
+                        .map(|(k, p)| (p.queue_position, k.clone())),
+                )
+                .collect();
+            order.sort();
+            let mut ids: Vec<Key> = order.into_iter().map(|(_, k)| k).collect();
+            f(&mut ids)?;
             let positions: Vec<(Key, u32)> = ids
                 .into_iter()
                 .enumerate()

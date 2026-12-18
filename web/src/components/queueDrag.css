@@ -1,0 +1,39 @@
+/* Dragging torrent rows to reorder the queue (TorrentTable, sorted by #). */
+
+.tr.tr-dragged {
+  opacity: 0.5;
+}
+
+.tr.drop-above::before,
+.tr.drop-below::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.tr.drop-above::before {
+  top: 0;
+}
+
+.tr.drop-below::after {
+  bottom: 0;
+}
+
+/* The drag image for more than one row: kept in the page, out of sight. */
+.queue-drag-label {
+  position: fixed;
+  top: -100px;
+  left: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  white-space: nowrap;
+  pointer-events: none;
+}
