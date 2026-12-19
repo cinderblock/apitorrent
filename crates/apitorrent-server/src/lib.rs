@@ -235,10 +235,12 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/torrents/settings", post(routes::torrent_settings))
         .route("/torrents/inspect", post(routes::inspect))
         .route("/torrents/queue", post(routes::queue_place))
+        .route("/torrents/announce", post(routes::announce_many))
         .route("/torrents/{id}", get(routes::detail).delete(routes::remove))
         .route("/torrents/{id}/pause", post(routes::pause))
         .route("/torrents/{id}/resume", post(routes::resume))
         .route("/torrents/{id}/recheck", post(routes::recheck))
+        .route("/torrents/{id}/announce", post(routes::announce))
         .route(
             "/torrents/{id}/files/priorities",
             put(routes::set_priorities),
@@ -290,6 +292,7 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         )
         .route("/bans", get(routes::bans).post(routes::ban))
         .route("/bans/{ip}", delete(routes::unban))
+        .route("/alt-speeds", put(routes::set_alt_speeds))
         .route("/blocklist", get(routes::blocklist))
         .route("/blocklist/refresh", post(routes::refresh_blocklist))
         .route("/library", get(library_routes::status))

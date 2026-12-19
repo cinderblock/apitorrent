@@ -226,6 +226,17 @@ them back on the next start, and a daemon that starts with it stored starts with
 The password is write-only, like plugin secrets: `GET /settings` leaves it out and says
 `passwordSet`; a `PUT` without it keeps it, and `""` removes it.
 
+**Alternative speeds.** `Settings::alt_speeds` holds a second pair of server-wide rates and
+a weekly schedule (`apitorrent_core::speeds`). Whichever pair is in force goes to
+`Session::set_rate_limits`; the limits of spaces, groups and torrents apply either way. A
+period is days, a start and an end, in minutes after midnight by the server's clock (`TZ`,
+else the system's zone; UTC when it has none), and one that ends at or before its start runs
+into the next day. The daemon looks every second, so clocks that change and a moved system
+clock need nothing more. The switch (`PUT /alt-speeds {on}`, server admins; the status bar
+and Settings → Transfers) is kept in `meta`. With a schedule it holds until the schedule's
+next change; changing the schedule clears it. `SessionStats::alt_speeds` says which pair is
+in force, until when, and in which time zone.
+
 ### Engine API
 
 The core talks to the engine through a Rust API: commands (`add`, `pause`,
@@ -1542,6 +1553,14 @@ drawing from its space's and group's buckets), pause state and transfer counts.
   id, schedule, an announce under way), so a tracker that stays never sees `stopped` and
   `started` again; a started tier whose trackers are all gone is told `stopped`. A
   magnet still fetching its metadata can't be edited yet.
+- **Announce now** (`POST /torrents/{id}/announce`, `POST /torrents/announce {ids}`; the
+  torrent menu and the Trackers tab). Each tier's tracker is announced to at once when its
+  `min interval` since the last announce has passed (without one: 5 minutes, or its
+  regular interval if that's shorter, but at least a minute; 10 seconds after a failed
+  announce). Otherwise the next announce moves up to the moment it has, and the answer
+  names the tracker and that time (`waiting`), which the UI shows. Paused, queued and
+  checking torrents answer with why they can't. A magnet link fetching its metadata
+  announces too, and asks the DHT again.
 - **Tracker passkeys** (`GET /tracker-passkeys`, `POST /tracker-passkeys/replace
   {id, newPasskey}`, the space's admins; Settings → Tracker passkeys).
   `apitorrent_tracker::passkey::find` locates the token in an announce URL without

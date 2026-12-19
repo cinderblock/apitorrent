@@ -4,6 +4,7 @@
 import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
 import { moveProblems, trimMove } from "../components/fileSettings";
+import { altSpeedsProblem } from "./altSpeeds";
 import { blocklistProblem } from "./blocklist";
 
 export type SectionId =
@@ -50,9 +51,9 @@ export const SECTIONS: readonly Section[] = [
     id: "transfers",
     title: "Transfers",
     group: "server",
-    summary: "Speed limits and how many torrents run at once",
-    keywords: "bandwidth download upload rate speed limit queue active slow torrents",
-    fields: ["downloadRate", "uploadRate", "queue"],
+    summary: "Speed limits, their schedule, and how many torrents run at once",
+    keywords: "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week",
+    fields: ["downloadRate", "uploadRate", "altSpeeds", "queue"],
     visible: always,
   },
   {
@@ -213,6 +214,8 @@ export function draftProblems(draft: Settings): Problem[] {
     if (draft.proxy.host.trim() === "") out.push({ section: "network", message: "The proxy needs a host." });
     if (draft.proxy.port === 0) out.push({ section: "network", message: "The proxy needs a port." });
   }
+  const altSpeeds = altSpeedsProblem(draft.altSpeeds);
+  if (altSpeeds) out.push({ section: "transfers", message: altSpeeds });
   const blocklist = blocklistProblem(draft.blocklist);
   if (blocklist) out.push({ section: "bans", message: blocklist });
   return out;

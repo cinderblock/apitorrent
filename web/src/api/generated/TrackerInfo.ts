@@ -8,4 +8,9 @@ export type TrackerInfo = { url: string, tier: number, peers: number | null, see
 /**
  * What's wrong with the tracker's responses that apitorrent works around.
  */
-notes: Array<TrackerNote>, };
+notes: Array<TrackerNote>, 
+/**
+ * When the next announce to it goes (Unix milliseconds); null while one is under way,
+ * while the torrent isn't running, and for a tracker its tier isn't using.
+ */
+nextAnnounceAt: number | null, };

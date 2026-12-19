@@ -55,6 +55,7 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
     onResume: noop,
     onPause: noop,
     onRecheck: noop,
+    onAnnounce: noop,
     onOpenWindow: noop,
     onInspectTab: noop,
     onOpenLocal: noop,
@@ -154,6 +155,7 @@ describe("buildTorrentMenuEntries", () => {
 
     const resume = entries.find((e) => e.kind === "action" && e.id === "resume");
     expect(resume?.kind === "action" && resume.hint).toBe("Deluge first");
+    expect(ids).not.toContain("announce");
 
     const labelSub = entries.find((e) => e.kind === "submenu" && e.id === "label");
     expect(labelSub?.kind).toBe("submenu");
@@ -183,6 +185,7 @@ describe("buildTorrentMenuEntries", () => {
     expect(ids).not.toContain("resume");
     expect(ids).not.toContain("pause");
     expect(ids).not.toContain("recheck");
+    expect(ids).not.toContain("announce");
     expect(ids).not.toContain("edit");
     expect(ids).not.toContain("label");
     expect(ids).not.toContain("queue");
@@ -196,7 +199,11 @@ describe("buildTorrentMenuEntries", () => {
   test("shows both Resume and Pause for mixed multi-selection and omits single-only items", () => {
     const t1 = makeTorrent({ id: "1", name: "A", state: "seeding" });
     const t2 = makeTorrent({ id: "2", name: "B", state: "paused" });
-    const entries = cleanEntries(buildTorrentMenuEntries([t1, t2], makeActions()));
+    let announced: string[] = [];
+    const entries = cleanEntries(buildTorrentMenuEntries([t1, t2], makeActions({ onAnnounce: (ids) => (announced = ids) })));
+    const announce = entries.find((e) => e.kind === "action" && e.id === "announce");
+    if (announce?.kind === "action") announce.onSelect();
+    expect(announced).toEqual(["1"]);
     const ids = entries.map((e) => (e.kind === "separator" ? "---" : e.kind === "label" ? e.text : e.id));
     expect(ids).toContain("resume");
     expect(ids).toContain("pause");

@@ -10,6 +10,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+pub mod announce;
 pub mod auth;
 pub mod automation;
 pub mod blocklist;
@@ -21,6 +22,7 @@ pub mod memory;
 pub mod plugins;
 pub mod share;
 pub mod spaces;
+pub mod speeds;
 pub mod storage;
 pub mod tls;
 pub mod update;
@@ -349,6 +351,11 @@ pub struct TrackerInfo {
     pub warning: Option<String>,
     /// What's wrong with the tracker's responses that apitorrent works around.
     pub notes: Vec<TrackerNote>,
+    /// When the next announce to it goes (Unix milliseconds); null while one is under way,
+    /// while the torrent isn't running, and for a tracker its tier isn't using.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub next_announce_at: Option<i64>,
 }
 
 /// Something wrong with a tracker's responses that apitorrent works around.
@@ -386,6 +393,9 @@ pub struct SessionStats {
     #[ts(type = "number")]
     #[serde(default)]
     pub library_bytes: u64,
+    /// Which server-wide speed limits are in force.
+    #[serde(default)]
+    pub alt_speeds: speeds::AltSpeedsStatus,
 }
 
 /// A torrent's own limits. 0 or null means no limit of its own.
@@ -516,6 +526,9 @@ pub struct Settings {
     /// A blocklist kept up to date from a file or a URL.
     #[serde(default)]
     pub blocklist: blocklist::BlocklistSettings,
+    /// A second pair of server-wide rates, for parts of the week or at the flip of a switch.
+    #[serde(default)]
+    pub alt_speeds: speeds::AltSpeeds,
 }
 
 impl Settings {

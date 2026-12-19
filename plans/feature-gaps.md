@@ -12,7 +12,7 @@ the API, the web UI, and the qBittorrent-compatible layer where it applies.
 
 Each step owns only what is listed. Tick it here in the commit that finishes it.
 
-1. [ ] **Daily controls** (branch `gaps/daily-controls`)
+1. [x] **Daily controls** (branch `gaps/daily-controls`)
    - Blocklist as a setting: a file or a URL, with a refresh interval and a "refresh now".
      Today it is only `--blocklist` at start.
    - Announce now, for one torrent or a selection.

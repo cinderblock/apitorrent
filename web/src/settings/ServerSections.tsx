@@ -17,6 +17,7 @@ import { MoveCompletedFields } from "../components/MoveCompletedFields";
 import { describeSeedLimits } from "../components/SeedLimitsFields";
 import { StorageRoots } from "../components/StorageRootsSection";
 import { AmountInput, ChoiceCards, Note, RateInput, SettingCard, SettingRow, ToggleRow, rateWords, type Choice } from "./controls";
+import { AltSpeedsCard } from "./AltSpeedsCard";
 import { parseLabels } from "./model";
 
 export type DraftProps = {
@@ -29,7 +30,8 @@ export type DraftProps = {
 
 // Transfers
 
-export function TransfersSection({ draft, update }: DraftProps) {
+export function TransfersSection(props: DraftProps) {
+  const { draft, update } = props;
   const q = draft.queue;
   const setQueue = (patch: Partial<Settings["queue"]>) => update({ queue: { ...q, ...patch } });
   return (
@@ -42,6 +44,8 @@ export function TransfersSection({ draft, update }: DraftProps) {
           <RateInput id="s-up" value={draft.uploadRate} onChange={(uploadRate) => update({ uploadRate })} />
         </SettingRow>
       </SettingCard>
+
+      <AltSpeedsCard {...props} />
 
       <SettingCard title="Queue" description="Torrents beyond these numbers wait their turn, in queue order. Leave empty for no limit.">
         <SettingRow label="Downloading at once" htmlFor="s-q-down">

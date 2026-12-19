@@ -14,7 +14,7 @@ import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { describeError } from "../auth/flow";
 import { PathActions, runPathAction, usePathAvailable } from "../desktop/PathActions";
 import { describeReuse } from "../library";
-import { formatBytes, formatDateTime, formatPercent, formatRate, formatRatio, formatUtc, fromKiB, STATE_LABEL, toKiB } from "../format";
+import { formatBytes, formatDateTime, formatPercent, formatRate, formatRatio, formatTime, formatUtc, fromKiB, STATE_LABEL, toKiB } from "../format";
 import {
   clampDetailHeight,
   DEFAULT_DETAIL_HEIGHT,
@@ -23,10 +23,11 @@ import {
   saveDetailHeight,
 } from "../state/detailHeight";
 import { matchesSearch, parseSearchQuery } from "../state/torrents";
+import { announceMessage, WAITS_MS } from "./announce";
 import { clientInfo, clientName } from "./clients";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
-import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder } from "./Icons";
+import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder, IconTracker } from "./Icons";
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
 import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, splitMovedPath, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
@@ -57,8 +58,11 @@ function nearestPriority(priority: number): number {
   return PRIORITIES.reduce((best, [p]) => (Math.abs(p - priority) < Math.abs(best - priority) ? p : best), 4);
 }
 
-/** Fetch the detail for `id`, refreshing while it is shown. */
-function useDetail(id: string, revision: unknown) {
+/** How often the Trackers tab reads its statuses: an announce doesn't change the summary. */
+const TRACKERS_MS = 3000;
+
+/** Fetch the detail for `id`, refreshing while it is shown; also every `everyMs`, if set. */
+function useDetail(id: string, revision: unknown, everyMs: number | null) {
   const [detail, setDetail] = useState<TorrentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Bumped after an action whose effect (a file moving, say) doesn't change the summary.
@@ -81,6 +85,13 @@ function useDetail(id: string, revision: unknown) {
     };
     // Re-fetch whenever the torrent's summary changes; the server pushes those live.
   }, [id, revision, nudge]);
+  useEffect(() => {
+    if (everyMs === null) return;
+    const again = () => setNudge((n) => n + 1);
+    again();
+    const timer = setInterval(again, everyMs);
+    return () => clearInterval(timer);
+  }, [everyMs]);
   /** Re-fetch now and again shortly, since file moves finish in the background. */
   const refetch = () => {
     setNudge((n) => n + 1);
@@ -769,6 +780,19 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
     );
   }
 
+  async function announceNow() {
+    try {
+      const report = await api.announce([id]);
+      const said = announceMessage(report, formatTime);
+      if (said) showToast(said.text, "info", said.waits ? WAITS_MS : undefined);
+      const failed = report.failed[0];
+      if (failed) showToast(`Couldn't announce: ${failed.message}`, "err");
+      refetch();
+    } catch (e) {
+      showToast(`Couldn't announce: ${describeError(e)}`, "err");
+    }
+  }
+
   const editButton = mayEdit && (
     <button type="button" className="trackers-edit-btn" onClick={() => setEditing(true)}>
       <IconEdit size={13} /> Edit trackers
@@ -811,7 +835,14 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
             </span>
           )}
         </div>
-        <div className="trackers-actions">{editButton}</div>
+        <div className="trackers-actions">
+          {mayEdit && detail.summary.state !== "paused" && (
+            <button type="button" className="trackers-edit-btn" onClick={() => void announceNow()}>
+              <IconTracker size={13} /> Announce now
+            </button>
+          )}
+          {editButton}
+        </div>
       </div>
 
       <div className="trackers-table-wrap">
@@ -882,6 +913,11 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
                       ) : null}
                     </div>
                     {t.warning && <div className="tracker-warning-msg">{t.warning}</div>}
+                    {t.nextAnnounceAt != null && (
+                      <div className="muted">
+                        Next announce {formatTime(t.nextAnnounceAt)} <small>{formatUtc(t.nextAnnounceAt)}</small>
+                      </div>
+                    )}
                     {(t.notes ?? []).map((n) => (
                       <div key={n.kind} className="muted">
                         Ignored {n.bytes} extra {n.bytes === 1 ? "byte" : "bytes"} after its reply.{" "}
@@ -1284,7 +1320,7 @@ export function DetailPane({
   const [tab, setTab] = useState<DetailTab>(() => tabRequest?.tab ?? "general");
   const [height, setHeight] = useState<number>(loadDetailHeight);
   const [resizing, setResizing] = useState(false);
-  const { detail, error, refetch } = useDetail(summary.id, summary);
+  const { detail, error, refetch } = useDetail(summary.id, summary, tab === "trackers" ? TRACKERS_MS : null);
 
   useEffect(() => {
     if (tabRequest) setTab(tabRequest.tab);
