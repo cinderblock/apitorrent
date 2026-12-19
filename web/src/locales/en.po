@@ -348,6 +348,14 @@ msgstr "{entries, plural, one {# entry} other {# entries}}"
 msgid "{errors, plural, one {# error} other {# errors}}"
 msgstr "{errors, plural, one {# error} other {# errors}}"
 
+#: src/plugins/api.ts
+msgid "{file} isn't a plugin bundle (build one with apitorrent-plugin-build)"
+msgstr "{file} isn't a plugin bundle (build one with apitorrent-plugin-build)"
+
+#: src/plugins/api.ts
+msgid "{file} isn't a plugin bundle (not JSON)"
+msgstr "{file} isn't a plugin bundle (not JSON)"
+
 #: src/components/ImportWizardOptions.tsx
 msgid "{files, plural, one {# file {client} skips is downloaded here.} other {# files {client} skips are downloaded here.}}"
 msgstr "{files, plural, one {# file {client} skips is downloaded here.} other {# files {client} skips are downloaded here.}}"
@@ -3588,8 +3596,16 @@ msgid "Info-hash"
 msgstr "Info-hash"
 
 #: src/components/DetailPane.tsx
+msgid "info-hash v1"
+msgstr "info-hash v1"
+
+#: src/components/DetailPane.tsx
 msgid "Info-hash v1"
 msgstr "Info-hash v1"
+
+#: src/components/DetailPane.tsx
+msgid "info-hash v2"
+msgstr "info-hash v2"
 
 #: src/components/DetailPane.tsx
 msgid "Info-hash v2"
@@ -4125,6 +4141,7 @@ msgid "Magnet"
 msgstr "Magnet"
 
 #: src/App.tsx
+#: src/components/DetailPane.tsx
 #: src/components/TorrentWindow.tsx
 msgid "magnet link"
 msgstr "magnet link"
@@ -6240,6 +6257,10 @@ msgid "Save first to use the new settings"
 msgstr "Save first to use the new settings"
 
 #: src/components/DetailPane.tsx
+msgid "save path"
+msgstr "save path"
+
+#: src/components/DetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentTable.tsx
 msgid "Save path"
@@ -7091,6 +7112,10 @@ msgstr "The blocklist's URL can't be used."
 #: src/auth/flow.ts
 msgid "The browser refused: passkeys need https, or http://localhost."
 msgstr "The browser refused: passkeys need https, or http://localhost."
+
+#: src/components/Updates.tsx
+msgid "The daemon hasn't come back as the new version after 5 minutes. Check its log."
+msgstr "The daemon hasn't come back as the new version after 5 minutes. Check its log."
 
 #: src/auth/SetupPage.tsx
 msgid "The daemon prints it on its console when it starts, and a new one each hour until it's used."

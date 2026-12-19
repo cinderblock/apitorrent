@@ -47,7 +47,8 @@ language takes one file. Asked 2026-12-19.
 - Code must never read a message back: no `err.includes("storage roots")`, no comparing or
   lowercasing translated text. Decide on the data.
 - Then `bun run i18n:extract`, `bun run lint`, and look at the page in `en-XA`. Lint doesn't
-  see a single lowercase word (`unit="hours"`); in `en-XA` it stands out, unaccented.
+  see a single lowercase word (`unit="hours"`) or the text of an `Error`; in `en-XA` they stand
+  out, unaccented.
 
 ## Findings / gotchas
 

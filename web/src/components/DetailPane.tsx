@@ -903,7 +903,7 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
                         className="tracker-copy-btn"
                         title={tr`Copy announce URL`}
                         aria-label={tr`Copy announce URL for ${{ host: parsed.host }}`}
-                        onClick={() => copy(t.url, "tracker URL")}
+                        onClick={() => copy(t.url, tr`tracker URL`)}
                       >
                         <IconCopy size={12} /> <Trans>Copy</Trans>
                       </button>
@@ -1464,7 +1464,7 @@ export function DetailPane({
               value={
                 <>
                   <code>{summary.savePath}</code>
-                  <button type="button" className="detail-copy-btn" onClick={() => copy(summary.savePath, "save path")}>
+                  <button type="button" className="detail-copy-btn" onClick={() => copy(summary.savePath, tr`save path`)}>
                     <IconCopy size={12} /> <Trans>Copy</Trans>
                   </button>
                   <WebLink savePath={summary.savePath} dir>
@@ -1545,7 +1545,7 @@ export function DetailPane({
                 value={
                   <>
                     <code>{summary.infoHashV1}</code>
-                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV1!, "info-hash v1")}>
+                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV1!, tr`info-hash v1`)}>
                       <IconCopy size={12} /> <Trans>Copy</Trans>
                     </button>
                   </>
@@ -1558,7 +1558,7 @@ export function DetailPane({
                 value={
                   <>
                     <code>{summary.infoHashV2}</code>
-                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV2!, "info-hash v2")}>
+                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV2!, tr`info-hash v2`)}>
                       <IconCopy size={12} /> <Trans>Copy</Trans>
                     </button>
                   </>
@@ -1573,7 +1573,7 @@ export function DetailPane({
               <Row
                 label={tr`Magnet`}
                 value={
-                  <button type="button" className="link" onClick={() => copy(detail.magnet, "magnet link")}>
+                  <button type="button" className="link" onClick={() => copy(detail.magnet, tr`magnet link`)}>
                     <Trans>Copy magnet link</Trans>
                   </button>
                 }

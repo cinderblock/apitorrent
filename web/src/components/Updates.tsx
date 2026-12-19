@@ -64,7 +64,7 @@ async function waitForRestart(version: string): Promise<void> {
       // Still restarting.
     }
   }
-  throw new Error("The daemon hasn't come back as the new version after 5 minutes. Check its log.");
+  throw new Error(t`The daemon hasn't come back as the new version after 5 minutes. Check its log.`);
 }
 
 function When({ ms }: { ms: number }) {
