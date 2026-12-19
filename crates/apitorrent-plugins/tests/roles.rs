@@ -302,6 +302,108 @@ async fn app_info_and_the_wider_torrent_controls() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn moving_renaming_and_the_speeds_switch_have_permissions_of_their_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = FakeApp::new();
+    let h = host_with(dir.path(), app.clone(), None);
+    let code = r"export default { start(api) {
+        const t = api.torrents;
+        const calls = {
+            recheck: () => t.recheck('aa'),
+            announce: () => t.announce('aa'),
+            force: () => t.forceStart('aa'),
+            unforce: () => t.forceStart('aa', false),
+            name: () => t.setName('aa', 'Show'),
+            ownName: () => t.setName('aa', null),
+            move: () => t.move('aa', 'tv/shows'),
+            moveHome: () => t.move('aa', ''),
+            rename: () => t.rename('aa', 'Show/a', 'Show/b'),
+            alt: () => api.app.setAltSpeeds(true),
+            up: () => t.move('aa', '../up'),
+            absolute: () => t.move('aa', '/etc'),
+        };
+        api.http.route('GET', '/probe', async () => {
+            const refused = [];
+            for (const [name, call] of Object.entries(calls)) {
+                try { await call(); } catch (e) { refused.push(`${name}: ${e.name}`); }
+            }
+            return refused;
+        });
+    } };";
+    let probe = async |id: &str, api: Vec<PluginApiScope>| -> Value {
+        let caps = PluginCapabilities {
+            api,
+            routes: vec![probe_route()],
+            ..PluginCapabilities::default()
+        };
+        run(&h, bundle(manifest(id, "1.0.0", caps), code)).await;
+        let r = call(&h, id, "GET", "/probe", b"").await.unwrap();
+        serde_json::from_slice(&r.body).unwrap()
+    };
+    let controls = || -> Vec<TorrentControl> {
+        std::mem::take(&mut *app.controls.lock().unwrap())
+            .into_iter()
+            .map(|(_, c)| c)
+            .collect()
+    };
+
+    assert_eq!(
+        probe("control", vec![PluginApiScope::TorrentsControl]).await,
+        json!([
+            "move: NotCapable",
+            "moveHome: NotCapable",
+            "rename: NotCapable",
+            "alt: NotCapable",
+            "up: NotCapable",
+            "absolute: NotCapable",
+        ])
+    );
+    assert_eq!(
+        controls(),
+        [
+            TorrentControl::Recheck,
+            TorrentControl::Announce,
+            TorrentControl::ForceStart(true),
+            TorrentControl::ForceStart(false),
+            TorrentControl::SetName(Some("Show".into())),
+            TorrentControl::SetName(None),
+        ]
+    );
+    assert!(app.alt_speeds.lock().unwrap().is_empty());
+
+    let wider = vec![PluginApiScope::TorrentsFiles, PluginApiScope::SpeedsControl];
+    assert_eq!(
+        probe("files", wider).await,
+        json!([
+            "recheck: NotCapable",
+            "announce: NotCapable",
+            "force: NotCapable",
+            "unforce: NotCapable",
+            "name: NotCapable",
+            "ownName: NotCapable",
+            "up: NotCapable",
+            "absolute: NotCapable",
+        ])
+    );
+    assert_eq!(
+        controls(),
+        [
+            TorrentControl::Move {
+                save_path: "tv/shows".into()
+            },
+            TorrentControl::Move {
+                save_path: String::new()
+            },
+            TorrentControl::Rename {
+                from: "Show/a".into(),
+                to: "Show/b".into()
+            },
+        ]
+    );
+    assert_eq!(*app.alt_speeds.lock().unwrap(), [true]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn tracker_adapters_answer_for_their_trackers() {
     let dir = tempfile::tempdir().unwrap();
     let h = host_with(dir.path(), FakeApp::new(), None);

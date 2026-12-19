@@ -6,6 +6,7 @@
 
 import {
   op_at_candidates_submit,
+  op_at_alt_speeds,
   op_at_app_info,
   op_at_auth_login,
   op_at_auth_logout,
@@ -160,6 +161,9 @@ export const api = Object.freeze({
 
   app: Object.freeze({
     info: async () => JSON.parse(op_at_app_info()),
+    async setAltSpeeds(on) {
+      unwrap(await op_at_alt_speeds(Boolean(on)));
+    },
   }),
 
   auth: Object.freeze({
@@ -233,6 +237,14 @@ export const api = Object.freeze({
       if (!QUEUE_MOVES.has(to)) throw new TypeError("queue() moves to top, up, down or bottom");
       return control(id, { action: "queue", to });
     },
+    recheck: (id) => control(id, { action: "recheck" }),
+    announce: (id) => control(id, { action: "announce" }),
+    forceStart: (id, on = true) => control(id, { action: "forceStart", on: Boolean(on) }),
+    setName: (id, name) =>
+      control(id, { action: "setName", name: name == null ? null : String(name) }),
+    move: (id, savePath) => control(id, { action: "move", savePath: String(savePath) }),
+    rename: (id, from, to) =>
+      control(id, { action: "rename", from: String(from), to: String(to) }),
     async remove(id, { deleteFiles = false } = {}) {
       unwrap(await op_at_torrent_remove(String(id), Boolean(deleteFiles)));
     },

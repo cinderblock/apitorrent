@@ -349,15 +349,20 @@ as a qBittorrent download client:
 - **Username**: anything. **Password**: an apitorrent API token (Account page, API
   tokens). A `read` token can watch but not change anything. Revoking the token signs
   the client out at once. There is no other password: the token is the credential.
-- **Category**: a label. A category's folder must be inside the download directory, as
-  must any save path a client asks for; tags are kept by the plugin.
+- **Categories and tags**: a category is a label; tags are tags.
+- **Folders**: a category's folder, and any folder a client saves or moves a torrent to,
+  must be inside the download directory.
+- **`.torrent` links**: adding by URL works for the hosts listed in the plugin's "download
+  hosts" setting (your Prowlarr or Jackett address, say). Magnet links and uploaded files
+  always work.
 
-It reports itself as qBittorrent 4.6.7 (Web API 2.9.3). What differs from qBittorrent:
-`recheck` and `reannounce` succeed without doing anything (apitorrent checks data when a
-torrent is added and announces on its own schedule), "force start" resumes, completion
-times are approximate, and `sync/maindata` always sends a full update. Adding by `.torrent`
-URL works for the hosts listed in the plugin's "download hosts" setting (a Prowlarr or
-Jackett address, say); magnet links and uploaded files always work.
+It reports itself as qBittorrent 4.6.7 (Web API 2.9.3). Clients can add, start, force start,
+pause, queue, recheck, reannounce, move, and remove torrents, rename a torrent or its files
+and folders, and change labels, tags, and limits. A server admin's token can also turn the
+alternative speed limits on and off. Anything else returns an error.
+
+What differs from qBittorrent: completion times are approximate, and `sync/maindata` always
+sends a full update.
 
 ### Adding from a link (`remote-add`)
 

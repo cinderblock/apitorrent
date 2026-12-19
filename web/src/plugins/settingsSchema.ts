@@ -123,9 +123,11 @@ export function parseNumber(text: string, integer: boolean): number | undefined 
 const SCOPES: Record<string, string> = {
   "torrents:read": t`see all torrents and their details`,
   "torrents:add": t`add torrents and magnet links`,
-  "torrents:control": t`pause, resume and label torrents`,
+  "torrents:control": t`start, pause, and recheck torrents, and change their display names, labels, tags, and limits`,
+  "torrents:files": t`move torrent data within the download folder, and rename files and folders`,
   "torrents:remove": t`remove torrents, and delete their data`,
   "events:read": t`be told when torrents are added, change state or finish`,
+  "speeds:control": t`turn the alternative speed limits on and off for the whole server`,
   "tokens:verify": t`check the apitorrent API tokens its clients sign in with, and learn whose they are`,
 };
 

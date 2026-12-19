@@ -1,0 +1,128 @@
+{
+  "client": "qBitControl (iPhone, github.com/Michael-128/qBitControl)",
+  "source": "Written from qBitControl's qBittorrentClient.swift and NetworkClient.swift (2025). It sends everything with parameters as a form post, reads included, and takes any 2xx as success. Fields are those its PartialTorrent and PartialServerState models read.",
+  "hash": "magnet",
+  "multipart": {
+    "boundary": "Boundary-5E9B6C1A-7D43-4C55-9F0B-2B1F4F3C8A10",
+    "file": "Content-Disposition: form-data; name=\"{name}\"; filename=\"{filename}\"\r\nContent-Type: application/x-bittorrent",
+    "field": "Content-Disposition: form-data; name=\"{name}\""
+  },
+  "steps": [
+    {
+      "name": "sign in",
+      "method": "POST",
+      "path": "/api/v2/auth/login",
+      "form": { "username": "iphone", "password": "$TOKEN" },
+      "expect": { "status": 200, "body": "Ok.", "cookie": "SID" }
+    },
+    {
+      "name": "client version",
+      "method": "GET",
+      "path": "/api/v2/app/version",
+      "expect": { "status": 200, "bodyMatches": "^v4\\." }
+    },
+    {
+      "name": "preferences",
+      "method": "GET",
+      "path": "/api/v2/app/preferences",
+      "expect": { "status": 200, "object": { "save_path": "string", "queueing_enabled": "boolean" } }
+    },
+    {
+      "name": "add a magnet link",
+      "method": "POST",
+      "path": "/api/v2/torrents/add",
+      "form": { "urls": "$MAGNET", "savepath": "$DOWNLOADS/ios", "tags": "ios" },
+      "expect": { "status": 200, "body": "Ok." }
+    },
+    {
+      "name": "the list, as a post",
+      "method": "POST",
+      "path": "/api/v2/torrents/info",
+      "form": { "filter": "all", "sort": "name", "reverse": "false" },
+      "expect": { "status": 200, "count": 1, "arrayOf": { "hash": "string", "name": "string", "state": "string", "tags": "string", "save_path": "string", "force_start": "boolean", "progress": "number", "dlspeed": "number", "upspeed": "number" } }
+    },
+    {
+      "name": "everything since the last time",
+      "method": "GET",
+      "path": "/api/v2/sync/maindata?rid=0",
+      "expect": { "status": 200, "object": { "rid": "number", "full_update": "boolean", "server_state": "object" }, "bodyMatches": "\"dl_rate_limit\":0.*\"use_alt_speed_limits\":false" }
+    },
+    {
+      "name": "recheck",
+      "method": "POST",
+      "path": "/api/v2/torrents/recheck",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "reannounce",
+      "method": "POST",
+      "path": "/api/v2/torrents/reannounce",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "force start",
+      "method": "POST",
+      "path": "/api/v2/torrents/setForceStart",
+      "form": { "hashes": "$HASH", "value": "true" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "set location",
+      "method": "POST",
+      "path": "/api/v2/torrents/setLocation",
+      "form": { "hashes": "$HASH", "location": "$DOWNLOADS/ios/new" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "add a tag",
+      "method": "POST",
+      "path": "/api/v2/torrents/addTags",
+      "form": { "hashes": "$HASH", "tags": "new" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "remove a tag",
+      "method": "POST",
+      "path": "/api/v2/torrents/removeTags",
+      "form": { "hashes": "$HASH", "tags": "ios" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "what that did",
+      "method": "POST",
+      "path": "/api/v2/torrents/info",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200, "bodyMatches": "\"force_start\":true.*\"save_path\":\"/data/torrents/ios/new\".*\"state\":\"forcedDL\".*\"tags\":\"new\"" }
+    },
+    {
+      "name": "its files, as a post",
+      "method": "POST",
+      "path": "/api/v2/torrents/files",
+      "form": { "hash": "$HASH" },
+      "expect": { "status": 200, "count": 1 }
+    },
+    {
+      "name": "in order: not supported, and it says so",
+      "method": "POST",
+      "path": "/api/v2/torrents/toggleSequentialDownload",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 404 }
+    },
+    {
+      "name": "delete it",
+      "method": "POST",
+      "path": "/api/v2/torrents/delete",
+      "form": { "hashes": "$HASH", "deleteFiles": "false" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "nothing left",
+      "method": "POST",
+      "path": "/api/v2/torrents/info",
+      "form": { "filter": "all" },
+      "expect": { "status": 200, "count": 0 }
+    }
+  ]
+}
