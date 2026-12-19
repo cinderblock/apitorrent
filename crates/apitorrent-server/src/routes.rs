@@ -305,8 +305,8 @@ pub(crate) async fn release_held(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub(crate) async fn stats(State(s): State<AppState>) -> Json<SessionStats> {
-    Json(s.core.session_stats())
+pub(crate) async fn stats(State(s): State<AppState>, here: Here) -> Json<SessionStats> {
+    Json(s.core.session_stats_in(here.id()))
 }
 
 /// The filesystems holding this space's storage folders and torrents, with their free

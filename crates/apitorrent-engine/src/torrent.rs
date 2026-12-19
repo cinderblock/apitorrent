@@ -214,6 +214,9 @@ pub struct EntryStats {
     pub upload_rate: u64,
     pub peers: u32,
     pub seeds: u32,
+    pub incoming: u32,
+    pub utp: u32,
+    pub encrypted: u32,
     pub tracker_seeds: Option<u32>,
     pub tracker_leechers: Option<u32>,
 }
@@ -4854,8 +4857,16 @@ impl TorrentActor {
                     .peers
                     .values()
                     .filter(|p| p.tx.is_some() && p.entry == e.key);
-                let (peers, seeds) =
-                    mine.fold((0, 0), |(n, s), p| (n + 1, s + u32::from(p.is_seed)));
+                let (peers, seeds, incoming, utp, encrypted) =
+                    mine.fold((0, 0, 0, 0, 0), |(n, s, inc, u, enc), p| {
+                        (
+                            n + 1,
+                            s + u32::from(p.is_seed),
+                            inc + u32::from(!p.outbound),
+                            u + u32::from(p.link.utp),
+                            enc + u32::from(p.link.encrypted),
+                        )
+                    });
                 let (tracker_seeds, tracker_leechers) = e.announcer.swarm_counts();
                 EntryStats {
                     key: e.key,
@@ -4866,6 +4877,9 @@ impl TorrentActor {
                     upload_rate: e.uploaded - e.last_uploaded,
                     peers,
                     seeds,
+                    incoming,
+                    utp,
+                    encrypted,
                     tracker_seeds,
                     tracker_leechers,
                 }
