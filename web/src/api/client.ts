@@ -10,6 +10,7 @@ import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
 import type { Ban } from "./generated/Ban";
 import type { BlocklistStatus } from "./generated/BlocklistStatus";
+import type { WatchFolderStatus } from "./generated/WatchFolderStatus";
 import type { BulkEdit } from "./generated/BulkEdit";
 import type { BulkReport } from "./generated/BulkReport";
 import type { TorrentSettings } from "./generated/TorrentSettings";
@@ -180,6 +181,8 @@ export const api = {
   unban: (ip: string) => request<void>("DELETE", `/bans/${enc(ip)}`),
   /** Turn the alternative speed limits on or off (server admins); `stats` says which are in force. */
   setAltSpeeds: (on: boolean) => request<AltSpeedsStatus>("PUT", "/alt-speeds", { on }),
+  /** How the watch folders that are on are doing (server admins). */
+  watchFolders: () => request<WatchFolderStatus[]>("GET", "/watch-folders"),
   /** The blocklist in force, and how its last refresh went. */
   blocklist: () => request<BlocklistStatus>("GET", "/blocklist"),
   /** Load the blocklist again now (server admins). Answers at once; `blocklist` says how it went. */

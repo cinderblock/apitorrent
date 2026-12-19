@@ -61,10 +61,15 @@ Most of this is built.
   for groups of torrents (chosen by label), and per torrent. A second pair of speed limits
   takes over on a weekly schedule or at the flip of a switch. A Deluge-style queue limits
   how many torrents download and seed at once, and can let slow torrents stop holding a
-  slot. Seeding stops at a ratio or a seeding time (for everything, a group or one
+  slot; "Force start" runs a torrent whatever the queue says. Seeding stops at a ratio or a seeding time (for everything, a group or one
   torrent), then pauses or removes the torrent. A torrent can have its own number of
   upload slots, and the first seed of a new torrent can super-seed (BEP 16): peers see a
   piece or two at a time, so the first full copy gets out with less upload.
+- **Add from anywhere.** Drop `.torrent` files, or paste magnet links and `.torrent` URLs,
+  which the server downloads. Watch folders on the server add the `.torrent` and `.magnet`
+  files put in them, each folder with its own label, tags, folder, and other options, on
+  network drives too. A list of trackers can go to every new torrent; private ones never get
+  it.
 - **A label and any number of tags.** A torrent's label decides things: its group, and the
   folder new ones go to. Tags only describe it, so it can have many. Filter the list by
   both: click a tag in the sidebar, Ctrl+click another to ask for both, Alt+click to leave

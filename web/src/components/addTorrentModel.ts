@@ -2,6 +2,7 @@
 
 import { t as tr } from "@lingui/core/macro";
 
+import type { AddOptions } from "../api/generated/AddOptions";
 import type { AddTorrentRequest } from "../api/generated/AddTorrentRequest";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
@@ -36,6 +37,9 @@ export interface AddAdvancedState {
   moveMode: "follow" | "off" | "custom";
   moveCompleted: MoveCompleted;
 }
+
+/** The options `AddAdvancedState` holds, as they are sent. */
+type AdvancedOptions = Omit<AddOptions, "savePath" | "paused" | "label" | "tags">;
 
 export const DEFAULT_ADVANCED: AddAdvancedState = {
   fileOrder: "follow",
@@ -330,12 +334,9 @@ function positiveInt(raw: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** Build the wire payload fields for `AddTorrentRequest` (excluding `source`). */
-export function buildAddOptions(
-  base: { savePath: string; paused: boolean; label: string; tags?: readonly string[] },
-  adv: AddAdvancedState,
-  filePriorities: number[] | null,
-): Omit<AddTorrentRequest, "source"> {
+/** The advanced options as they are sent, leaving out those at their defaults. In the server's
+    order, so unchanged watch folders compare as equal. */
+export function advancedOptions(adv: AddAdvancedState): AdvancedOptions {
   const downKib = positiveInt(adv.downloadKib) ?? 0;
   const upKib = positiveInt(adv.uploadKib) ?? 0;
   const maxConnections = positiveInt(adv.maxConnections);
@@ -360,14 +361,9 @@ export function buildAddOptions(
       ? undefined
       : adv.moveMode === "off"
         ? { ...NO_MOVE, enabled: false }
-        : trimMove({ ...adv.moveCompleted, enabled: true });
+        : { ...adv.moveCompleted, enabled: true };
 
   return {
-    savePath: base.savePath.trim() || null,
-    paused: base.paused,
-    label: base.label.trim() || null,
-    ...(base.tags && base.tags.length > 0 ? { tags: [...base.tags] } : {}),
-    filePriorities,
     unwantedPolicy: adv.unwantedPolicy,
     ...(limits ? { limits } : {}),
     ...(seedLimits ? { seedLimits } : {}),
@@ -377,6 +373,46 @@ export function buildAddOptions(
     ...(adv.superSeed ? { superSeed: true } : {}),
     ...(moveCompleted ? { moveCompleted } : {}),
     ...(adv.queueTop ? { queueTop: true } : {}),
+  };
+}
+
+/** The reverse of `advancedOptions`: the fields for options that were saved. */
+export function advancedFrom(o: AdvancedOptions): AddAdvancedState {
+  const kib = (rate: number | undefined) => (rate ? String(Math.max(1, Math.round(rate / 1024))) : "");
+  const move = o.moveCompleted;
+  return {
+    ...DEFAULT_ADVANCED,
+    fileOrder: o.fileOrder && o.fileOrder.by !== "manual" ? o.fileOrder.by : "follow",
+    sequential: o.sequential ?? false,
+    firstLast: o.firstLast ?? false,
+    superSeed: o.superSeed ?? false,
+    queueTop: o.queueTop ?? false,
+    unwantedPolicy: o.unwantedPolicy ?? "hold",
+    downloadKib: kib(o.limits?.downloadRate),
+    uploadKib: kib(o.limits?.uploadRate),
+    maxConnections: o.limits?.maxConnections ? String(o.limits.maxConnections) : "",
+    uploadSlots: o.limits?.uploadSlots ? String(o.limits.uploadSlots) : "",
+    ...(o.seedLimits ? { seedMode: "custom", seedLimits: o.seedLimits } : {}),
+    ...(move ? (move.enabled ? { moveMode: "custom", moveCompleted: move } : { moveMode: "off" }) : {}),
+  };
+}
+
+/** Build the wire payload fields for `AddTorrentRequest` (excluding `source`). */
+export function buildAddOptions(
+  base: { savePath: string; paused: boolean; label: string; tags?: readonly string[] },
+  adv: AddAdvancedState,
+  filePriorities: number[] | null,
+): Omit<AddTorrentRequest, "source"> {
+  const { moveCompleted, ...options } = advancedOptions(adv);
+  return {
+    savePath: base.savePath.trim() || null,
+    paused: base.paused,
+    label: base.label.trim() || null,
+    ...(base.tags && base.tags.length > 0 ? { tags: [...base.tags] } : {}),
+    filePriorities,
+    ...options,
+    unwantedPolicy: adv.unwantedPolicy,
+    ...(moveCompleted ? { moveCompleted: trimMove(moveCompleted) } : {}),
   };
 }
 

@@ -4,6 +4,8 @@ import type { SpaceView } from "../api/generated/SpaceView";
 import type { TorrentPreview } from "../api/generated/TorrentPreview";
 import {
   addTrackerToMatchRules,
+  advancedFrom,
+  advancedOptions,
   buildAddOptions,
   buildFilePrioritiesArray,
   buildFolderPresets,
@@ -223,6 +225,8 @@ describe("addTorrentModel", () => {
       moveCompleted: { enabled: true, to: "/srv/done", when: "wholeTorrent" as const, rules: [] },
     };
     expect(countCustomizedAdvanced(adv)).toBe(8);
+    // Saved and shown again, they are the same: `moveMode: "off"` too.
+    for (const a of [DEFAULT_ADVANCED, adv, { ...DEFAULT_ADVANCED, moveMode: "off" as const }]) expect(advancedFrom(advancedOptions(a))).toEqual(a);
     const built = buildAddOptions({ savePath: " /srv/dl ", paused: true, label: " tv " }, adv, [7, 0]);
     expect(built).toEqual({
       savePath: "/srv/dl",

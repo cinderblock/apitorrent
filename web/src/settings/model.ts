@@ -10,6 +10,7 @@ import { tiersProblem } from "../components/trackerTiers";
 import { altSpeedsProblem } from "./altSpeeds";
 import { bindProblem } from "./bind";
 import { blocklistProblem } from "./blocklist";
+import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
 import { listAnd } from "../i18n/list";
 
 export type SectionId =
@@ -101,9 +102,9 @@ export const SECTIONS: readonly Section[] = [
     id: "files",
     title: t`Files`,
     group: "server",
-    summary: t`File names, download order, moving finished files, and where other computers find downloads`,
-    keywords: t`naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished`,
-    fields: ["naming", "fileOrder", "moveCompleted", "maxOpenFiles"],
+    summary: t`Watch folders, file names, download order, moving finished files, and where other computers find downloads`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished`,
+    fields: ["watchFolders", "naming", "fileOrder", "moveCompleted", "maxOpenFiles"],
     visible: always,
   },
   {
@@ -215,6 +216,7 @@ export function draftProblems(draft: Settings): Problem[] {
       else labels.set(l, group);
     }
   });
+  for (const p of watchFolderProblems(draft.watchFolders)) out.push({ section: "files", message: p });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
   const trackers = tiersProblem(draft.newTorrentTrackers);
   if (trackers) out.push({ section: "network", message: `${t`Trackers for new torrents`}: ${trackers}` });
@@ -237,6 +239,7 @@ export function forSaving(draft: Settings): Settings {
     ...draft,
     groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted) })),
     moveCompleted: trimMove(draft.moveCompleted),
+    watchFolders: draft.watchFolders.map(trimWatchFolder),
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
     bind: { ...draft.bind, interface: draft.bind.interface.trim() },
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },

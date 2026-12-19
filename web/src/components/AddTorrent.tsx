@@ -7,20 +7,19 @@ import type { AddSource } from "../api/generated/AddSource";
 import type { SpaceContext } from "../api/generated/SpaceContext";
 import type { SpaceView } from "../api/generated/SpaceView";
 import type { TorrentPreview } from "../api/generated/TorrentPreview";
-import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { FolderInput, useLocalMode } from "../desktop/FolderInput";
 import { formatBytes } from "../format";
 import { navigate } from "../router";
 import { spacesApi } from "../spaces/api";
 import { atLeast, loadSpaceContext, refreshSpaces, useSpaceContext } from "../spaces/context";
 import { spaceInitials, spaceTone } from "../spaces/spaceSwitcherModel";
+import { AddAdvancedOptions } from "./AddAdvancedOptions";
 import {
   addTrackerToMatchRules,
   buildAddOptions,
   buildFilePrioritiesArray,
   buildFolderPresets,
   combineSpaceSuggestions,
-  countCustomizedAdvanced,
   DEFAULT_ADVANCED,
   extractLinks,
   formatMatchReason,
@@ -33,11 +32,9 @@ import {
   urlName,
   type AddAdvancedState,
 } from "./addTorrentModel";
-import { FILE_ORDERS, moveProblems } from "./fileSettings";
+import { moveProblems } from "./fileSettings";
 import { withTags } from "../state/tags";
-import { IconChevronDown, IconX } from "./Icons";
-import { MoveCompletedFields } from "./MoveCompletedFields";
-import { SeedLimitsFields } from "./SeedLimitsFields";
+import { IconX } from "./Icons";
 import { TagField } from "./TagField";
 import { showToast } from "./Toast";
 import "./addTorrent.css";
@@ -177,7 +174,6 @@ export function AddTorrent({
   const [tags, setTags] = useState<string[]>([]);
   const [paused, setPaused] = useState(false);
 
-  const [advancedOpen, setAdvancedOpen] = useState(initialAdvancedOpen);
   const [advanced, setAdvanced] = useState<AddAdvancedState>(DEFAULT_ADVANCED);
 
   const [busy, setBusy] = useState(false);
@@ -423,7 +419,6 @@ export function AddTorrent({
     return errs;
   }, [advanced.moveMode, advanced.moveCompleted, selectedSpace]);
 
-  const customizedCount = useMemo(() => countCustomizedAdvanced(advanced), [advanced]);
 
   // Totals for footer summary.
   const totalItemCount = entries.length + openLinks.length;
@@ -504,9 +499,6 @@ export function AddTorrent({
     });
   }
 
-  function setAdv<K extends keyof AddAdvancedState>(key: K, value: AddAdvancedState[K]) {
-    setAdvanced((prev) => ({ ...prev, [key]: value }));
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -1140,252 +1132,21 @@ export function AddTorrent({
           </div>
 
           {/* 3. Collapsible Advanced options */}
-          <div className="add-advanced-box">
-            <button
-              type="button"
-              className="add-advanced-toggle"
-              aria-expanded={advancedOpen}
-              aria-controls={`${idPrefix}-advanced`}
-              onClick={() => setAdvancedOpen((o) => !o)}
-            >
-              <IconChevronDown size={15} className="add-advanced-chevron" />
-              <span><Trans>Advanced options</Trans></span>
-              {customizedCount > 0 && (
-                <span className="add-pill add-pill-info"><Trans>{customizedCount} set</Trans></span>
-              )}
-              <span className="add-advanced-spacer" />
-              {customizedCount > 0 && (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  className="muted"
-                  style={{ fontSize: 12 }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setAdvanced(DEFAULT_ADVANCED);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setAdvanced(DEFAULT_ADVANCED);
-                    }
-                  }}
-                >
-                  <Trans>Reset</Trans>
-                </span>
-              )}
-            </button>
-
-            {advancedOpen && (
-              <div id={`${idPrefix}-advanced`} className="add-advanced-body">
-                <fieldset className="add-adv-group">
-                  <legend><Trans>Download behavior</Trans></legend>
-                  <div className="field-row">
-                    <label className="field grow">
-                      <span><Trans>File order</Trans></span>
-                      <select
-                        value={advanced.fileOrder}
-                        onChange={(e) =>
-                          setAdv("fileOrder", e.target.value as AddAdvancedState["fileOrder"])
-                        }
-                      >
-                        <option value="follow"><Trans>Follow group / server default</Trans></option>
-                        {FILE_ORDERS.map(([by, words]) => (
-                          <option key={by} value={by}>
-                            {words}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field grow">
-                      <span><Trans>Deselected files with data</Trans></span>
-                      <select
-                        value={advanced.unwantedPolicy}
-                        onChange={(e) =>
-                          setAdv("unwantedPolicy", e.target.value as UnwantedPolicy)
-                        }
-                      >
-                        <option value="hold"><Trans>Move to held area</Trans></option>
-                        <option value="delete"><Trans>Delete</Trans></option>
-                      </select>
-                    </label>
-                  </div>
-
-                  <div className="add-adv-checks">
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={advanced.sequential}
-                        onChange={(e) => setAdv("sequential", e.target.checked)}
-                      />
-                      <Trans>Sequential download</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={advanced.firstLast}
-                        onChange={(e) => setAdv("firstLast", e.target.checked)}
-                      />
-                      <Trans>Prioritize first &amp; last pieces</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={advanced.queueTop}
-                        onChange={(e) => setAdv("queueTop", e.target.checked)}
-                      />
-                      <Trans>Add to top of queue</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={advanced.superSeed}
-                        onChange={(e) => setAdv("superSeed", e.target.checked)}
-                      />
-                      <Trans>Super-seeding (BEP 16)</Trans>
-                    </label>
-                  </div>
-                </fieldset>
-
-                <fieldset className="add-adv-group">
-                  <legend><Trans>Transfer limits</Trans></legend>
-                  <div className="add-limits-grid">
-                    <label className="field">
-                      <span><Trans>Download (KiB/s)</Trans></span>
-                      <input
-                        type="number"
-                        min={0}
-                        inputMode="numeric"
-                        value={advanced.downloadKib}
-                        placeholder={tr`No limit`}
-                        onChange={(e) => setAdv("downloadKib", e.target.value)}
-                      />
-                    </label>
-                    <label className="field">
-                      <span><Trans>Upload (KiB/s)</Trans></span>
-                      <input
-                        type="number"
-                        min={0}
-                        inputMode="numeric"
-                        value={advanced.uploadKib}
-                        placeholder={tr`No limit`}
-                        onChange={(e) => setAdv("uploadKib", e.target.value)}
-                      />
-                    </label>
-                    <label className="field">
-                      <span><Trans>Max peers</Trans></span>
-                      <input
-                        type="number"
-                        min={1}
-                        inputMode="numeric"
-                        value={advanced.maxConnections}
-                        placeholder={tr`Default`}
-                        onChange={(e) => setAdv("maxConnections", e.target.value)}
-                      />
-                    </label>
-                    <label className="field">
-                      <span><Trans>Upload slots</Trans></span>
-                      <input
-                        type="number"
-                        min={1}
-                        inputMode="numeric"
-                        value={advanced.uploadSlots}
-                        placeholder={tr`Default`}
-                        onChange={(e) => setAdv("uploadSlots", e.target.value)}
-                      />
-                    </label>
-                  </div>
-                </fieldset>
-
-                <fieldset className="add-adv-group">
-                  <legend><Trans>Seed limits</Trans></legend>
-                  <div className="add-radio-row" role="radiogroup" aria-label={tr`Seed limits`}>
-                    <label className="check">
-                      <input
-                        type="radio"
-                        name={`${idPrefix}-seed`}
-                        checked={advanced.seedMode === "follow"}
-                        onChange={() => setAdv("seedMode", "follow")}
-                      />
-                      <Trans>Follow group / server default</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="radio"
-                        name={`${idPrefix}-seed`}
-                        checked={advanced.seedMode === "custom"}
-                        onChange={() => setAdv("seedMode", "custom")}
-                      />
-                      <Trans>Custom seed limits</Trans>
-                    </label>
-                  </div>
-                  {advanced.seedMode === "custom" && (
-                    <SeedLimitsFields
-                      idPrefix={`${idPrefix}-seed`}
-                      value={advanced.seedLimits}
-                      onChange={(v) => setAdv("seedLimits", v)}
-                    />
-                  )}
-                </fieldset>
-
-                <fieldset className="add-adv-group">
-                  <legend><Trans>Move when complete</Trans></legend>
-                  <div className="add-radio-row" role="radiogroup" aria-label={tr`Move when complete`}>
-                    <label className="check">
-                      <input
-                        type="radio"
-                        name={`${idPrefix}-move`}
-                        checked={advanced.moveMode === "follow"}
-                        onChange={() => setAdv("moveMode", "follow")}
-                      />
-                      <Trans>Follow group / server default</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="radio"
-                        name={`${idPrefix}-move`}
-                        checked={advanced.moveMode === "off"}
-                        onChange={() => setAdv("moveMode", "off")}
-                      />
-                      <Trans>Don&apos;t move</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="radio"
-                        name={`${idPrefix}-move`}
-                        checked={advanced.moveMode === "custom"}
-                        onChange={() => setAdv("moveMode", "custom")}
-                      />
-                      <Trans>Custom destination</Trans>
-                    </label>
-                  </div>
-                  {advanced.moveMode === "custom" && (
-                    <MoveCompletedFields
-                      idPrefix={`${idPrefix}-move`}
-                      value={advanced.moveCompleted}
-                      onChange={(v) => setAdv("moveCompleted", v)}
-                      note={
-                        selectedSpace && selectedSpace.storageRoots.length > 0 ? (
-                          <>
-                            <Trans>
-                              Must stay inside {ph({ name: selectedSpace.name })}&apos;s storage roots:{" "}
-                              <code>{ph({ storageRoots: selectedSpace.storageRoots.join(", ") })}</code>.
-                            </Trans>
-                          </>
-                        ) : undefined
-                      }
-                    />
-                  )}
-                  {outsideErrors.map((err) => (
-                    <p key={err} className="error-text add-hint" role="alert">
-                      {err}
-                    </p>
-                  ))}
-                </fieldset>
-              </div>
-            )}
-          </div>
+          <AddAdvancedOptions
+            idPrefix={idPrefix}
+            initialOpen={initialAdvancedOpen}
+            value={advanced}
+            onChange={setAdvanced}
+            moveErrors={outsideErrors}
+            moveNote={
+              selectedSpace && selectedSpace.storageRoots.length > 0 ? (
+                <Trans>
+                  Must stay inside {ph({ name: selectedSpace.name })}&apos;s storage roots:{" "}
+                  <code>{ph({ storageRoots: selectedSpace.storageRoots.join(", ") })}</code>.
+                </Trans>
+              ) : undefined
+            }
+          />
 
           {outcomes.some((o) => o.error) && (
             <ul className="outcomes" role="alert">

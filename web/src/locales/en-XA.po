@@ -86,6 +86,11 @@ msgstr ""
 msgid "{0, plural, one {# set} other {# sets}}"
 msgstr ""
 
+#. placeholder {0}: waiting.length - 3
+#: src/settings/WatchFoldersCard.tsx
+msgid "{0, plural, one {and # more file} other {and # more files}}"
+msgstr ""
+
 #. placeholder {0}: e.retryAfter
 #: src/auth/flow.ts
 msgid "{0, plural, one {Too many attempts. Try again in # second.} other {Too many attempts. Try again in # seconds.}}"
@@ -320,7 +325,7 @@ msgstr ""
 msgid "{count} torrents selected"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "{customizedCount} set"
 msgstr ""
 
@@ -647,6 +652,10 @@ msgstr ""
 msgid "{path} is outside {name}'s storage roots"
 msgstr ""
 
+#: src/settings/watchFolders.ts
+msgid "{path} is watched twice."
+msgstr ""
+
 #: src/components/clients.ts
 msgid "{path}, or the folder with resume.dat"
 msgstr ""
@@ -875,6 +884,10 @@ msgstr ""
 msgid "{working} working"
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "/path/on/the/server"
+msgstr ""
+
 #: src/components/LibrarySection.tsx
 msgid "/srv/media or D:\\Media"
 msgstr ""
@@ -918,6 +931,10 @@ msgstr ""
 
 #: src/components/MoveCompletedFields.tsx
 msgid "+ Add rule"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "+ Add watch folder"
 msgstr ""
 
 #: src/rules/RuleEditor.tsx
@@ -1274,6 +1291,7 @@ msgstr ""
 
 #: src/components/AddTorrent.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/WatchFoldersCard.tsx
 msgid "Add paused"
 msgstr ""
 
@@ -1305,7 +1323,7 @@ msgstr ""
 msgid "Add to all of them. The tags they have already stay."
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Add to top of queue"
 msgstr ""
 
@@ -1333,6 +1351,7 @@ msgstr ""
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
 #: src/components/TorrentTable.tsx
+#: src/settings/watchFolders.ts
 msgid "Added"
 msgstr ""
 
@@ -1374,7 +1393,7 @@ msgstr ""
 msgid "Administration"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Advanced options"
 msgstr ""
 
@@ -1433,6 +1452,10 @@ msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Allow plain HTTP without a proxy"
+msgstr ""
+
+#: src/settings/watchFolders.ts
+msgid "Already here"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -1873,6 +1896,10 @@ msgstr ""
 msgid "Can't come over"
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "Can't look through it: {problem}"
+msgstr ""
+
 #: src/auth/AuthGate.tsx
 msgid "Can't reach the apitorrent daemon."
 msgstr ""
@@ -2064,6 +2091,10 @@ msgstr ""
 
 #: src/components/ServerFolders.tsx
 msgid "Choose a folder"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Choose a space"
 msgstr ""
 
 #: src/components/TorrentTable.tsx
@@ -2492,11 +2523,11 @@ msgstr ""
 msgid "current"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Custom seed limits"
 msgstr ""
 
@@ -2532,6 +2563,7 @@ msgstr ""
 msgid "default"
 msgstr ""
 
+#: src/components/AddAdvancedOptions.tsx
 #: src/components/AddTorrent.tsx
 #: src/components/addTorrentModel.ts
 #: src/components/BulkEdit.tsx
@@ -2560,7 +2592,7 @@ msgstr ""
 msgid "Del"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/DetailPane.tsx
 #: src/rules/ChannelsSection.tsx
@@ -2574,6 +2606,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "Delete held files ({heldCount}, {heldBytes})"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Delete it"
 msgstr ""
 
 #: src/rules/RulesPage.tsx
@@ -2604,7 +2640,7 @@ msgstr ""
 msgid "Deselected files are never in the save folder. <0>Held</0> files are kept by apitorrent and come back instantly when selected again. <1>Not in folder</1> files keep only the bytes they share with wanted files."
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
 msgid "Deselected files with data"
 msgstr ""
@@ -2726,7 +2762,7 @@ msgstr ""
 msgid "don't count against the limits"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Don't move"
 msgstr ""
 
@@ -2757,7 +2793,7 @@ msgstr ""
 msgid "Download"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Download (KiB/s)"
 msgstr ""
 
@@ -2769,7 +2805,7 @@ msgstr ""
 msgid "Download {path}"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Download behavior"
 msgstr ""
 
@@ -2808,6 +2844,10 @@ msgstr ""
 
 #: src/components/clientImport.ts
 msgid "Download speed"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Download to"
 msgstr ""
 
 #: src/components/BulkEdit.tsx
@@ -2960,6 +3000,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Empty: only when you press Rescan"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Empty: the folder for its label, or the space's own"
 msgstr ""
 
 #: src/plugins/PluginsPage.tsx
@@ -3172,15 +3216,11 @@ msgstr ""
 msgid "File names"
 msgstr ""
 
-#: src/settings/model.ts
-msgid "File names, download order, moving finished files, and where other computers find downloads"
-msgstr ""
-
 #: src/settings/BlocklistCard.tsx
 msgid "File or URL"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "File order"
 msgstr ""
 
@@ -3290,6 +3330,7 @@ msgid "Focus torrent search (prefix with - to exclude)"
 msgstr ""
 
 #: src/components/ServerFolders.tsx
+#: src/settings/WatchFoldersCard.tsx
 msgid "Folder"
 msgstr ""
 
@@ -3329,7 +3370,7 @@ msgstr ""
 msgid "Folders of files outside torrents, such as a media folder. New torrents reuse matching files from them. apitorrent only reads them: it never changes, moves or deletes their files."
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Follow group / server default"
 msgstr ""
 
@@ -3836,6 +3877,10 @@ msgstr ""
 msgid "It can start here once {client} is closed."
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "It is added again only if it changes."
+msgstr ""
+
 #: src/auth/DevicesSection.tsx
 msgid "It isn't bound to a server key (it trusts the server through a certificate authority)."
 msgstr ""
@@ -3850,6 +3895,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Its files stay on disk."
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Its name then ends in .added."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -4003,6 +4052,7 @@ msgstr ""
 #: src/components/TorrentTable.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/WatchFoldersCard.tsx
 msgid "Label"
 msgstr ""
 
@@ -4064,6 +4114,10 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 msgid "Last active"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Last added: {name}, {when}"
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -4129,6 +4183,10 @@ msgstr ""
 
 #: src/components/MoveCompletedFields.tsx
 msgid "Leave in place"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Leave it"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -4318,7 +4376,7 @@ msgstr ""
 msgid "matches the regular expression"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Max peers"
 msgstr ""
 
@@ -4458,7 +4516,7 @@ msgstr ""
 msgid "Move to bottom of queue"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Move to held area"
 msgstr ""
 
@@ -4491,7 +4549,7 @@ msgstr ""
 msgid "Move up the queue"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 #: src/components/ImportWizardOptions.tsx
 msgid "Move when complete"
 msgstr ""
@@ -4600,10 +4658,6 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Names that are safe on every OS, so the files can be shared over SMB or moved to an exFAT drive unchanged."
-msgstr ""
-
-#: src/settings/model.ts
-msgid "naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -4766,6 +4820,10 @@ msgstr ""
 msgid "No files."
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "No folder chosen yet"
+msgstr ""
+
 #: src/components/ServerFolders.tsx
 msgid "No folders inside."
 msgstr ""
@@ -4827,7 +4885,7 @@ msgstr ""
 msgid "no limit"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
 #: src/settings/ServerSections.tsx
 msgid "No limit"
@@ -4952,6 +5010,7 @@ msgid "none"
 msgstr ""
 
 #: src/components/BulkEdit.tsx
+#: src/settings/WatchFoldersCard.tsx
 msgid "None"
 msgstr ""
 
@@ -5002,6 +5061,14 @@ msgstr ""
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
 msgid "Normal"
+msgstr ""
+
+#: src/settings/watchFolders.ts
+msgid "Not a torrent"
+msgstr ""
+
+#: src/settings/watchFolders.ts
+msgid "Not added yet, trying again"
 msgstr ""
 
 #: src/components/trackerTiers.ts
@@ -5141,6 +5208,7 @@ msgstr ""
 #: src/components/clientImport.ts
 #: src/rules/ChannelsSection.tsx
 #: src/rules/RulesPage.tsx
+#: src/settings/WatchFoldersCard.tsx
 msgid "off"
 msgstr ""
 
@@ -5195,6 +5263,10 @@ msgstr ""
 msgid "On the server"
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "On the server. The folders in it aren't watched."
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "On this computer"
 msgstr ""
@@ -5209,6 +5281,10 @@ msgstr ""
 
 #: src/components/fileSettings.ts
 msgid "On, but no destination is set"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Once a torrent is added, its file"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -5749,7 +5825,7 @@ msgstr ""
 msgid "Previews"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Prioritize first & last pieces"
 msgstr ""
 
@@ -6155,6 +6231,10 @@ msgstr ""
 msgid "remove torrents, and delete their data"
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "Remove watch folder"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Remove, keep files"
 msgstr ""
@@ -6176,6 +6256,10 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 msgid "Rename"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Rename it"
 msgstr ""
 
 #: src/components/BulkEdit.tsx
@@ -6206,7 +6290,7 @@ msgstr ""
 msgid "Rescan"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Reset"
 msgstr ""
 
@@ -6524,7 +6608,7 @@ msgstr ""
 msgid "See what happened"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/ImportWizardOptions.tsx
 msgid "Seed limits"
@@ -6638,7 +6722,7 @@ msgstr ""
 msgid "Separate windows"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 #: src/components/ImportWizardOptions.tsx
 msgid "Sequential download"
 msgstr ""
@@ -7025,6 +7109,7 @@ msgstr ""
 #: src/components/MemoryStatus.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
+#: src/settings/WatchFoldersCard.tsx
 msgid "Space"
 msgstr ""
 
@@ -7243,7 +7328,7 @@ msgstr ""
 msgid "Super-seeding"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Super-seeding (BEP 16)"
 msgstr ""
 
@@ -7311,6 +7396,7 @@ msgstr ""
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentTable.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/WatchFoldersCard.tsx
 msgid "Tags"
 msgstr ""
 
@@ -7372,6 +7458,10 @@ msgstr ""
 
 #: src/components/fileSettings.ts
 msgid "The destination must be a full path: {to}"
+msgstr ""
+
+#: src/settings/watchFolders.ts
+msgid "The download folder must be a full path: {to}"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -7502,6 +7592,10 @@ msgstr ""
 msgid "The schedule turns them on {at} <0>({utc})</0>."
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "The server adds the <0>.torrent</0> and <1>.magnet</1> files put in these folders, each folder with its own options. A <2>.magnet</2> file holds magnet links, one per line. A file that isn't a torrent is renamed to end in <3>.failed</3>."
+msgstr ""
+
 #: src/desktop/DesktopProblem.tsx
 msgid "The server didn't accept this connection's sign-in, or none is saved. Open Connections to edit this server and sign in."
 msgstr ""
@@ -7578,6 +7672,10 @@ msgstr ""
 msgid "the title"
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "The torrent itself stays here."
+msgstr ""
+
 #: src/components/storage.ts
 msgid "The torrents here still need {torrentsLeft}, but only {available} is available."
 msgstr ""
@@ -7588,6 +7686,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "the version"
+msgstr ""
+
+#: src/settings/watchFolders.ts
+msgid "The watch folder must be a full path: {path}"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -8003,7 +8105,7 @@ msgstr ""
 msgid "Transfer and connection activity"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
 msgid "Transfer limits"
 msgstr ""
@@ -8171,7 +8273,7 @@ msgstr ""
 msgid "Upload"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 msgid "Upload (KiB/s)"
 msgstr ""
 
@@ -8188,7 +8290,7 @@ msgstr ""
 msgid "Upload rate"
 msgstr ""
 
-#: src/components/AddTorrent.tsx
+#: src/components/AddAdvancedOptions.tsx
 #: src/components/DetailPane.tsx
 msgid "Upload slots"
 msgstr ""
@@ -8365,6 +8467,38 @@ msgstr ""
 msgid "Waiting to be walked."
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "Watch folder"
+msgstr ""
+
+#: src/settings/watchFolders.ts
+msgid "Watch folder {number}"
+msgstr ""
+
+#: src/settings/watchFolders.ts
+msgid "Watch folder {number} needs a folder."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Watch folders"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Watch folders, file names, download order, moving finished files, and where other computers find downloads"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Watch this folder"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Watching. Nothing added since the server started."
+msgstr ""
+
 #: src/components/clients.ts
 msgid "Web UI"
 msgstr ""
@@ -8456,6 +8590,10 @@ msgstr ""
 
 #: src/settings/OtherSections.tsx
 msgid "Where a torrent's details show on a wide screen. Torrent windows stay open after the list's window closes. Only for this browser or app."
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Where its torrents go"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
