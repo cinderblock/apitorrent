@@ -565,7 +565,11 @@ fn magnet(d: &Dict<'_>) -> Option<String> {
         xt.push(format!("xt=urn:btmh:1220{v2}"));
     }
     if xt.is_empty() {
-        return None;
+        // Old versions keep the link itself instead.
+        return d
+            .get_str(b"qBt-magnetUri")
+            .filter(|m| !m.is_empty())
+            .map(str::to_owned);
     }
     let enc = |s: &str| {
         percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()

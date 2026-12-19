@@ -1424,6 +1424,10 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   Deluge's proxy (`proxy` in `core.conf`, libtorrent's types 1–5) comes over only into
   `default`, since it is the instance's; I2P, a proxy without a host and anonymous mode are
   listed with what can't come over, and the preview shows the proxy without its password.
+- **Torrents without metadata.** A magnet link that is still waiting for its metadata is
+  only in the client's own list, so every reader goes by that list as well as by the
+  `.torrent` files. One with neither a `.torrent` file nor a magnet link is listed as
+  skipped.
 - **Leftover `.torrent` files.** Every `<id>.torrent` in `state/` is read, but one that
   neither `torrents.state` nor `torrents.fastresume` lists is a leftover: Deluge never
   runs it. The preview flags it (`leftover`); it imports paused, dated by the file's

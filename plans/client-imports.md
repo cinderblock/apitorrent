@@ -104,8 +104,9 @@ Known bugs in the way (details in `ISSUES.md`), first:
 
 - [ ] "Move over" starts torrents that were stopped in the other client.
 - [ ] Progress made in the other client between the import and the take-over isn't picked up.
-- [ ] A Deluge magnet without a `.torrent` file is left out without a word. Check what the
-      other readers do with theirs.
+- [x] A Deluge magnet without a `.torrent` file is left out without a word. µTorrent's
+      entries without an id were too, and qBittorrent's old way of keeping a magnet link was
+      listed as unreadable. Transmission's and rTorrent's magnets came over already.
 
 Approved by the user 2026-12-19, in this order. The usual switch is on the same machine, with
 the data already there, so that path comes first and copies nothing.

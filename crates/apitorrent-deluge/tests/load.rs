@@ -87,6 +87,34 @@ fn fake_deluge() -> tempfile::TempDir {
     dir
 }
 
+/// What Deluge lists without a `.torrent` file is still one of its torrents: a magnet link
+/// waiting for its metadata, or one whose file is gone.
+#[test]
+fn torrents_without_a_torrent_file_are_listed() {
+    let fixture = |name: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        std::fs::create_dir(&state).unwrap();
+        let from = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::copy(from, state.join("torrents.state")).unwrap();
+        (apitorrent_deluge::load(dir.path()).unwrap(), dir)
+    };
+    let (state, _dir) = fixture("magnet.state");
+    let [t] = &state.torrents[..] else {
+        panic!("{:?}", state.torrents)
+    };
+    let id = "c".repeat(40);
+    assert_eq!(t.id, id);
+    let uri = format!("magnet:?xt=urn:btih:{id}&dn=Waiting");
+    assert_eq!(t.magnet.as_deref(), Some(uri.as_str()));
+    assert_eq!(t.save_path.as_deref(), Some("/srv/torrents"));
+    assert!(t.paused && !t.leftover);
+
+    let (state, _dir) = fixture("torrents.state");
+    assert!(!state.torrents.is_empty());
+    assert!(state.torrents.iter().all(|t| t.torrent.is_empty()));
+}
+
 #[test]
 fn reads_a_deluge_directory() {
     let dir = fake_deluge();

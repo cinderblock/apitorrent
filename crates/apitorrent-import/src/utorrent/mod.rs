@@ -115,7 +115,10 @@ pub fn listed(install: &Install, ids: &[String]) -> Result<Vec<String>, Error> {
     let there: Vec<String> = entries
         .iter()
         .filter_map(entry)
-        .filter_map(|(_, item)| item.get_bytes(b"info").map(hex::encode))
+        .filter_map(|(key, item)| match item.get_bytes(b"info") {
+            Some(id) => Some(hex::encode(id)),
+            None => id_by_key(install, &key),
+        })
         .collect();
     Ok(ids
         .iter()
@@ -153,10 +156,42 @@ fn entries<'a>(install: &Install, bytes: &'a [u8]) -> Result<Dict<'a>, Error> {
     }
 }
 
-/// A torrent's entry. The others (`.fileguard`, `rec`) are the program's own.
+/// A torrent's entry. The others (`.fileguard`, `rec`) are the program's own. Its id can be
+/// missing: what it is named by says that it is a torrent too.
 fn entry<'d, 'a>((key, value): (&'a [u8], &'d Value<'a>)) -> Option<(String, &'d Dict<'a>)> {
-    let item = value.as_dict().filter(|d| d.contains_key(b"info"))?;
-    Some((text(key).into_owned(), item))
+    let (key, item) = (text(key), value.as_dict()?);
+    (item.contains_key(b"info") || key.starts_with("magnet:") || is_torrent_file(&key))
+        .then(|| (key.into_owned(), item))
+}
+
+/// The id of a torrent whose entry doesn't say it: from its magnet link, or its `.torrent`
+/// file.
+fn id_by_key(install: &Install, key: &str) -> Option<String> {
+    let hashes = if key.starts_with("magnet:") && !is_torrent_file(key) {
+        Magnet::parse(key).ok()?.info_hashes
+    } else {
+        let settings = Settings::read(&install.dir).unwrap_or_default();
+        let bytes = torrent_file(install, &settings, key).ok()?;
+        Torrent::from_bytes(&bytes).ok()?.info_hashes()
+    };
+    hashes.get_v1().map(|h| h.to_hex())
+}
+
+/// A torrent's `.torrent` file. `key` is its name, or its path where it is kept apart.
+fn torrent_file(install: &Install, settings: &Settings, key: &str) -> Result<Vec<u8>, String> {
+    let name = split(key).1;
+    let mut places = vec![install.dir.join(key), install.dir.join(name)];
+    if let Some(dir) = settings.torrent_files() {
+        places.push(Path::new(&dir).join(name));
+    }
+    for path in &places {
+        match std::fs::read(path) {
+            Ok(b) => return Ok(b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("its .torrent file: {e}")),
+        }
+    }
+    Err("its .torrent file isn't there".to_owned())
 }
 
 /// Text as it writes it: UTF-8, except that a character outside the basic plane (an emoji)
@@ -231,7 +266,7 @@ impl Reader<'_, '_> {
             t.save_path = self.path();
             return Ok(t);
         }
-        let bytes = self.torrent_file(key)?;
+        let bytes = torrent_file(self.install, self.settings, key)?;
         let torrent = Torrent::from_bytes(&bytes).map_err(|e| e.to_string())?;
         let hashes = torrent.info_hashes();
         let v1 = hashes.get_v1().map(|h| h.to_hex());
@@ -248,23 +283,6 @@ impl Reader<'_, '_> {
         self.trackers(&mut t, &torrent);
         self.place(&mut t, &torrent);
         Ok(t)
-    }
-
-    /// The `.torrent` file's bytes. `key` is its name, or its path where it is kept apart.
-    fn torrent_file(&self, key: &str) -> Result<Vec<u8>, String> {
-        let name = split(key).1;
-        let mut places = vec![self.install.dir.join(key), self.install.dir.join(name)];
-        if let Some(dir) = self.settings.torrent_files() {
-            places.push(Path::new(&dir).join(name));
-        }
-        for path in &places {
-            match std::fs::read(path) {
-                Ok(b) => return Ok(b),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(format!("its .torrent file: {e}")),
-            }
-        }
-        Err("its .torrent file isn't there".to_owned())
     }
 
     /// What needs no metadata.
