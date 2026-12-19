@@ -101,6 +101,21 @@ struct Shared {
 
 type SharedRef = Arc<Mutex<Shared>>;
 
+impl Shared {
+    /// Fail the connection and tell its stream. Nothing is sent.
+    fn abandon(&mut self, now: Instant) {
+        let _ = self.conn.reset(now);
+        let wakers = [
+            self.read_waker.take(),
+            self.write_waker.take(),
+            self.shutdown_waker.take(),
+        ];
+        for waker in wakers.into_iter().flatten() {
+            waker.wake();
+        }
+    }
+}
+
 fn lock(s: &SharedRef) -> MutexGuard<'_, Shared> {
     s.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
@@ -408,19 +423,8 @@ impl Driver {
                 self.aborted = true;
                 let now = Instant::now();
                 for s in self.conns.values() {
-                    let mut s = lock(s);
-                    // Nothing is sent: the peer notices by itself.
-                    let _ = s.conn.reset(now);
-                    for waker in [
-                        s.read_waker.take(),
-                        s.write_waker.take(),
-                        s.shutdown_waker.take(),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    {
-                        waker.wake();
-                    }
+                    // The peer notices by itself.
+                    lock(s).abandon(now);
                 }
             }
             Control::Wake(key) => {
@@ -483,31 +487,50 @@ impl Driver {
         if h.ty == PacketType::Syn {
             let key = (from, h.connection_id.wrapping_add(1));
             if let Some(s) = self.conns.get(&key) {
-                lock(s).conn.handle_packet(now, &pkt);
-                self.touched.push(key);
-                return;
+                let mut s = lock(s);
+                match s.conn.syn_seq() {
+                    // The same SYN again: our answer was lost.
+                    Some(seq) if seq == h.seq_nr => {
+                        s.conn.handle_packet(now, &pkt);
+                        drop(s);
+                        self.touched.push(key);
+                        return;
+                    }
+                    // A new connection with the id of one we still hold. The peer picks
+                    // ids it isn't using, so it has lost the old one: it restarted, say.
+                    Some(_) => {
+                        s.abandon(now);
+                        drop(s);
+                        self.conns.remove(&key);
+                        self.scheduled.remove(&key);
+                    }
+                    // Its id clashes with that of a connection we opened, which goes on.
+                    // Refused, it can try again at once with another.
+                    None => {
+                        drop(s);
+                        self.send_reset(h.connection_id, h.seq_nr, from, now);
+                        return;
+                    }
+                }
             }
             self.on_syn(&h, from, now);
             return;
         }
         let key = (from, h.connection_id);
-        let key = if self.conns.contains_key(&key) {
-            Some(key)
-        } else if h.ty == PacketType::Reset {
-            // A reset may carry either of the two ids.
-            [
-                h.connection_id.wrapping_add(1),
-                h.connection_id.wrapping_sub(1),
-            ]
-            .into_iter()
-            .map(|id| (from, id))
-            .find(|k| {
-                self.conns
-                    .get(k)
-                    .is_some_and(|s| lock(s).conn.send_id() == h.connection_id)
-            })
+        let key = if h.ty == PacketType::Reset {
+            // A reset may carry either of the two ids, so it can fit several connections.
+            [0, 1, u16::MAX]
+                .into_iter()
+                .map(|d| (from, h.connection_id.wrapping_add(d)))
+                .find(|k| {
+                    self.conns.get(k).is_some_and(|s| {
+                        let conn = &lock(s).conn;
+                        [conn.recv_id(), conn.send_id()].contains(&h.connection_id)
+                            && conn.accepts_reset(h.ack_nr)
+                    })
+                })
         } else {
-            None
+            self.conns.contains_key(&key).then_some(key)
         };
         match key {
             Some(key) => {
@@ -516,7 +539,7 @@ impl Driver {
                 self.touched.push(key);
             }
             None if h.ty != PacketType::Reset => {
-                self.send_reset(h.connection_id, h.ack_nr, from, now);
+                self.send_reset(h.connection_id, h.seq_nr, from, now);
             }
             None => {}
         }
@@ -543,6 +566,8 @@ impl Driver {
         self.touched.push(key);
     }
 
+    /// Answer a packet with a reset. `ack_nr` is that packet's number, which tells the peer
+    /// which connection it is about.
     fn send_reset(&mut self, connection_id: u16, ack_nr: u16, to: SocketAddr, now: Instant) {
         let us = now.saturating_duration_since(self.epoch).as_micros();
         #[allow(clippy::cast_possible_truncation)]
