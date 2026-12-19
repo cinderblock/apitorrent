@@ -1386,15 +1386,43 @@ code {
   line-height: 1.45;
 }
 
-.statusbar-check > button {
-  padding: 0 8px;
-  font-size: 12px;
+/* The port's status is the button that checks it: text in the status's colour. Its menu
+   hangs from the whole port item, which is wider, so it stays on a phone's screen. */
+.statusbar-port {
+  position: relative;
 }
 
-/* The status bar starts at the left: open the menu rightward from the button. */
+.statusbar-port > .statusbar-check {
+  position: static;
+  display: inline-block;
+}
+
+.statusbar-check > button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.statusbar-check > button:hover:not(:disabled),
+.statusbar-check > button[aria-expanded="true"] {
+  background: none;
+  text-decoration-style: solid;
+}
+
+.statusbar-check > button:disabled {
+  text-decoration: none;
+}
+
+/* The status bar starts at the left: open the menu rightward. */
 .statusbar-check .toolbar-more-menu.menu-up {
   left: 0;
   right: auto;
+  width: max-content;
+  color: var(--text);
 }
 
 .statusbar-check-note {

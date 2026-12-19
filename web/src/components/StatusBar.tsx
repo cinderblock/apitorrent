@@ -5,11 +5,38 @@ import type { PortCheckService } from "../api/generated/PortCheckService";
 import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
 import { IconKeyboard } from "./Icons";
-import { checkSummary, checkerHost, PORT_CHECKERS, reachSections, reachSummary } from "./reachability";
+import { checkSummary, checkerHost, PORT_CHECKERS, reachSections, reachSummary, type ReachTone } from "./reachability";
 import { ReachabilityTip } from "./ReachabilityTip";
 import { StorageStatus } from "./StorageStatus";
 import { Tip } from "./Tip";
 import { MenuButton } from "./ToolbarMore";
+
+/**
+ * Whether the peer port is open, as the button that checks it: a click lists the public
+ * services to check with, and it says so while one is being asked.
+ */
+export function PortStatusButton({
+  text,
+  tone,
+  checking,
+  onCheck,
+}: {
+  text: string;
+  tone: ReachTone;
+  checking: PortCheckService | null;
+  onCheck: (service: PortCheckService) => void;
+}) {
+  return (
+    <MenuButton
+      className={`statusbar-check reach-${checking ? "muted" : tone}`}
+      label={checking ? `checking with ${checkerHost(checking)}…` : text}
+      name={checking ? `Checking the peer port with ${checkerHost(checking)}` : `Peer port ${text}. Check it with a public service`}
+      up
+      disabled={checking !== null}
+      items={PORT_CHECKERS.map((c) => ({ label: `Check with ${c.host}`, onSelect: () => onCheck(c.service) }))}
+    />
+  );
+}
 
 /**
  * Session-wide numbers along the bottom, refreshed every few seconds. `rates`: the total
@@ -122,9 +149,9 @@ export function StatusBar({
       {stats.banned > 0 && <span>{stats.banned} banned</span>}
       {stats.libraryBytes > 0 && <span>Library saved {formatBytes(stats.libraryBytes)}</span>}
       <StorageStatus key="storage" />
-      <span>
-        Peer port {stats.peerPort}
-        {reach && <span className={`reach reach-${reach.tone}`}> {reach.text}</span>}
+      <div className="statusbar-port">
+        Peer port {stats.peerPort}{" "}
+        {reach && <PortStatusButton text={reach.text} tone={reach.tone} checking={checking} onCheck={checkPort} />}
         {stats.portForward &&
           (stats.portForward.method
             ? `, forwarded by ${stats.portForward.method === "upnp" ? "UPnP" : "NAT-PMP"}`
@@ -134,17 +161,7 @@ export function StatusBar({
             <ReachabilityTip reachability={stats.reachability} portForward={stats.portForward} />
           </Tip>
         )}
-      </span>
-      {reach && (
-        <MenuButton
-          className="statusbar-check"
-          label={checking ? `Checking with ${checkerHost(checking)}…` : "Check port with…"}
-          name="Check the peer port with a public service"
-          up
-          disabled={checking !== null}
-          items={PORT_CHECKERS.map((c) => ({ label: c.host, onSelect: () => checkPort(c.service) }))}
-        />
-      )}
+      </div>
       {checkNote && <span className="statusbar-check-note">{checkNote}</span>}
       {shortcutsBtn}
     </footer>
