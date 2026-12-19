@@ -84,9 +84,12 @@ behind one seam with a backend per client.
 3. [x] Transmission: reader, settings, discovery, RPC take-over.
 4. [x] rTorrent: reader, discovery, SCGI take-over.
 5. [x] µTorrent/BitTorrent: reader, take-over only once it is closed.
-6. [ ] ← Wizard: client choice, login fields, wording per client; public-facing review.
-7. [ ] Interop against the real clients, in throwaway containers on sentinel.
-8. [ ] README, `docs/architecture.md`; merge to master; rebuild per `apitorrent-local-builds`.
+6. [x] Wizard: client choice, login fields, wording per client.
+7. [x] Interop against the real clients, in throwaway containers on sentinel.
+8. [ ] ← Windows: importer tests, process detection, and the wizard in a headless browser.
+9. [x] README, `docs/architecture.md`.
+10. [ ] Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
+11. [ ] Merge to master, push, watch CI; rebuild per `apitorrent-local-builds`.
 
 ## Findings: formats, from each client's own source (read 2026-12-18)
 
@@ -179,6 +182,26 @@ No official description. Read from what three independent readers agree on
 - The program's own folder is its settings folder when `settings.dat` is there; else
   `%APPDATA%\uTorrent` or `\BitTorrent`.
 
+## Findings: from the real clients (2026-12-18)
+
+Tried in offline containers: qBittorrent 4.5.2, 4.6.3, and 5.1.4; Transmission 3.00, 4.0.5,
+and 4.1.1; rTorrent 0.9.8 on three distributions. Each: a dry run, an import without its
+login, one with it, then one after it was killed, and a daemon finding it by itself. All pass
+after these fixes:
+
+- `No CA certificates were loaded from the system`: a machine without CA certificates could
+  not ask a client even over plain HTTP. Only HTTPS needs them now. The daemon itself still
+  needs them, for its trackers, and refuses to start without.
+- A command that only mentions a client (`apitorrentd import rtorrent`) was taken for that
+  client running. Now it has to be the program, or what an interpreter runs.
+- `~/.rtorrent.rc` was found only near the session folder. Now every home is searched.
+- A Transmission torrent without saved state lost Transmission's seed limit.
+- The importer didn't compile on Windows: `sysinfo` 0.40's `System::new()` returns a `Result`.
+  sentinel only builds for Linux, so **Windows code needs a local build**. When the system
+  won't list its processes, the client counts as maybe running.
+- A qBittorrent or Transmission torrent added stopped isn't checked by the client until it is
+  told to, so it comes over with nothing checked. That is right.
+
 ## Progress
 
 - [x] 2026-12-18: formats read, plan written.
@@ -193,10 +216,12 @@ No official description. Read from what three independent readers agree on
   tried against a real one (step 7).
 - [x] 2026-12-18: µTorrent and BitTorrent, tested on files made to the layout above. No real
   `resume.dat` has been read yet.
+- [x] 2026-12-18: real qBittorrent, Transmission, and rTorrent, as above.
 
 ## Open questions
 
-(none yet)
+1. The Gemini review of the new copy can't run: the Antigravity quota is used up until about
+   2026-12-19 2:00 PM PST (22:00Z). Recommendation: merge after it, so the copy is final once.
 
 ## Things not to do
 
