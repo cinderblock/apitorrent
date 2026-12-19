@@ -89,7 +89,7 @@ behind one seam with a backend per client.
 8. [x] Windows: importer tests, process detection, and the wizard in a headless browser.
 9. [x] README, `docs/architecture.md`.
 10. [ ] Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
-11. [x] Merge `origin/master` into the branch (`edb39b8`, then `55f37b0`).
+11. [x] Merge `origin/master` into the branch (`edb39b8`, then up to `3f134e1`).
 12. [ ] ← Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
     doesn't wait for 10.
 
