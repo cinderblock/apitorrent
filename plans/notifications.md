@@ -37,7 +37,7 @@ Discord, email), and can run a program when one is added or finishes.
 3. [x] The plugin, with tests against local servers
 4. [x] "Send a test" in the plugin's settings
 5. [x] Docs, `features.md`, tick step 3
-6. [ ] Push, CI, local builds, clean up
+6. [ ] Push and CI (green on `360af2d`), local builds, clean up
 7. [ ] Email, once answered
 
 ## Findings
@@ -66,6 +66,9 @@ Discord, email), and can run a program when one is added or finishes.
     ours name the packet they answer, as libutp's do.
 - The same test took its port from the range the system hands out from, so another process could
   get it while it was closed (`AddrInUse`, seen once). It now uses one below that range.
+  That failed once more in 51,000 repeats, with four copies of the test running at once, which
+  can pick each other's port. With a port range each, 2.4 million closes never found the port
+  taken, so `close` is not suspected.
 - The macOS job of that run lost its runner after an hour in the same step. GitHub kept no log,
   so that it was the same hang is likely, not proven. Every CI job now has a time limit.
 
