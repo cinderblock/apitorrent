@@ -43,6 +43,12 @@ tokio-rustls.workspace = true
 # The DNS-01 test runs Pebble.
 tokio = { workspace = true, features = ["process"] }
 
+# The interface test makes network namespaces and captures what leaves them.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+base64.workspace = true
+rustix = { workspace = true, features = ["mount", "thread"] }
+socket2 = { workspace = true, features = ["all"] }
+
 [features]
 # Compile the built web UI into the binary (release builds). Needs `bun run build` in web/
 # first; see the README.

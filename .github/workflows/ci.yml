@@ -103,6 +103,13 @@ jobs:
       # The default members: everything but the desktop app, which has its own job.
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      # The daemon bound to a VPN, beside an ordinary network: nothing may leave the wrong
+      # way. Root makes the network namespaces it runs in.
+      - name: Network interface leak test
+        if: runner.os == 'Linux'
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
+        run: cargo test --locked --test interface_leak -- --ignored --nocapture
       # A release daemon with the UI and the first-party plugins compiled in.
       - run: cargo build --locked -p apitorrentd --features embedded-ui,first-party-plugins
       - run: cargo test --locked -p apitorrentd --features first-party-plugins --bin apitorrentd
