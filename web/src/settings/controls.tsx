@@ -5,6 +5,7 @@
 import { t as tr } from "@lingui/core/macro";
 import { Children, useEffect, useId, useState, type ReactNode } from "react";
 
+import { sameTiers, tiersFromText, tiersToText } from "../components/trackerTiers";
 import { formatRate } from "../format";
 import { RATE_UNIT_BYTES, parseAmount, parseLabels, pickRateUnit, rateFrom, rateIn, type RateUnit } from "./model";
 
@@ -135,6 +136,29 @@ export function ListInput({ id, value, onChange, placeholder }: { id: string; va
       onChange={(e) => {
         setText(e.target.value);
         onChange(parseLabels(e.target.value));
+      }}
+    />
+  );
+}
+
+/** Tracker tiers: a URL per line, a blank line between tiers. */
+export function TiersInput({ id, value, onChange }: { id: string; value: string[][]; onChange: (v: string[][]) => void }) {
+  const [text, setText] = useState(() => tiersToText(value));
+  useEffect(() => {
+    if (!sameTiers(tiersFromText(text), value)) setText(tiersToText(value));
+  }, [value]);
+  return (
+    <textarea
+      id={id}
+      className="s-text"
+      rows={Math.min(12, Math.max(3, text.split("\n").length))}
+      value={text}
+      placeholder="udp://tracker.example.org:6969/announce"
+      spellCheck={false}
+      autoComplete="off"
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(tiersFromText(e.target.value));
       }}
     />
   );

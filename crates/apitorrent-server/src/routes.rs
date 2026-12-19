@@ -90,6 +90,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "force-start",
         // `AddSource` of kind `url`, and `TorrentPreview.source`.
         "add-url",
+        // `Settings.newTorrentTrackers`.
+        "new-torrent-trackers",
         // `POST /torrents/inspect` and `PUT /spaces/{slug}/match-rules`.
         "torrent-inspect",
     ]

@@ -15,7 +15,7 @@ the "Covered" row again.
 
 | Feature | apitorrent | qBittorrent | qBittorrent + qui | Transmission | Deluge | rTorrent + ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **53%** (46/86) | **52%** (33/63) | **51%** (35/68) | **56%** (25/44) | **57%** (31/54) | **46%** (23/49) | **53%** (32/60) |  |
+| **Covered** | **56%** (49/86) | **57%** (36/63) | **55%** (38/68) | **63%** (28/44) | **59%** (32/54) | **51%** (25/49) | **58%** (35/60) |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -72,7 +72,7 @@ the "Covered" row again.
 | Built-in torrent search | ⬜ | ✅ | ✅ |  |  | ✅ | ✅ |  |
 | Create torrents | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | The creator (v1, v2, and hybrid) is written. To do: API and UI. |
 | Export the `.torrent` or magnet | 🟡 | ✅ | ✅ | 🟡 | 🟡 | ✅ |  | Magnet links. |
-| Add trackers to every new torrent | ⬜ | ✅ | ✅ | ✅ |  | ✅ | ✅ |  |
+| Add trackers to every new torrent | ✅ | ✅ | ✅ | ✅ |  | ✅ | ✅ |  |
 | Clean up by rules | 🟡 | 🟡 | ✅ | 🟡 | 🟡 | ✅ | ✅ | Seeding limits, and rules that retire old releases. |
 | Unpack archives | ⬜ | 🟡 | 🟡 |  | ✅ | ✅ |  |  |
 | Cross-seed search | 🟡 |  | ✅ |  |  |  |  | Through cross-seed, using the qBittorrent layer. |

@@ -40,6 +40,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         },
         file_order: apitorrent_types::files::FileOrder::default(),
         move_completed: apitorrent_types::files::MoveCompleted::default(),
+        new_torrent_trackers: Vec::new(),
         proxy: apitorrent_types::ProxySettings::default(),
         blocklist: apitorrent_types::blocklist::BlocklistSettings::default(),
         alt_speeds: apitorrent_types::speeds::AltSpeeds::default(),

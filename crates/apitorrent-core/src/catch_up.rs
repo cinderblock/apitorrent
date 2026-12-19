@@ -714,6 +714,7 @@ impl Core {
             .expect("pending lock poisoned")
             .get(key)
             .map(|p| crate::PendingSnapshot {
+                imported: true,
                 held_path: held_path.clone(),
                 paused: p.paused,
                 forced: p.forced,

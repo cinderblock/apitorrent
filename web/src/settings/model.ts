@@ -6,6 +6,7 @@ import { t } from "@lingui/core/macro";
 import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
 import { moveProblems, trimMove } from "../components/fileSettings";
+import { tiersProblem } from "../components/trackerTiers";
 import { altSpeedsProblem } from "./altSpeeds";
 import { bindProblem } from "./bind";
 import { blocklistProblem } from "./blocklist";
@@ -82,9 +83,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, connections, encryption, and proxy`,
-    keywords: t`interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
-    fields: ["bind", "peerPort", "dhtPort", "discovery", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, and proxy`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
+    fields: ["bind", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
     visible: always,
   },
   {
@@ -215,6 +216,8 @@ export function draftProblems(draft: Settings): Problem[] {
     }
   });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
+  const trackers = tiersProblem(draft.newTorrentTrackers);
+  if (trackers) out.push({ section: "network", message: `${t`Trackers for new torrents`}: ${trackers}` });
   const bind = bindProblem(draft.bind);
   if (bind) out.push({ section: "network", message: bind });
   if (draft.proxy.type !== "none") {

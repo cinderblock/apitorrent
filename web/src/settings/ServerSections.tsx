@@ -18,7 +18,7 @@ import { DedupeStatus, LibraryFolders } from "../components/LibrarySection";
 import { MoveCompletedFields } from "../components/MoveCompletedFields";
 import { describeSeedLimits } from "../components/SeedLimitsFields";
 import { StorageRoots } from "../components/StorageRootsSection";
-import { AmountInput, ChoiceCards, ListInput, Note, RateInput, SettingCard, SettingRow, ToggleRow, rateWords, type Choice } from "./controls";
+import { AmountInput, ChoiceCards, ListInput, Note, RateInput, SettingCard, SettingRow, TiersInput, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BindCard } from "./BindCard";
 import { ProgramsCard } from "./ProgramsCard";
@@ -351,6 +351,15 @@ export function NetworkSection(props: DraftProps) {
         />
         <Note><Trans>These apply when the daemon next restarts. The daemon&apos;s --no-dht and --no-lsd turn those off whatever is set here.</Trans></Note>
         {draft.proxy.force && draft.proxy.type !== "none" && <Note tone="warn"><Trans>Force proxy (under Proxy, below) keeps all four off.</Trans></Note>}
+      </SettingCard>
+
+      <SettingCard
+        title={t`Trackers for new torrents`}
+        description={t`Every torrent you add also announces to these, after its own trackers. Never a private torrent: only its own trackers may know who has it. Torrents already here, and imported ones, keep their trackers.`}
+      >
+        <SettingRow label={t`Trackers`} description={t`One URL per line. A blank line starts a new tier, which is asked once the tiers above it fail.`} htmlFor="s-new-trackers" wide>
+          <TiersInput id="s-new-trackers" value={draft.newTorrentTrackers} onChange={(newTorrentTrackers) => update({ newTorrentTrackers })} />
+        </SettingRow>
       </SettingCard>
 
       <SettingCard title={t`Connections`} description={t`Across all torrents. Leave empty for no limit.`}>

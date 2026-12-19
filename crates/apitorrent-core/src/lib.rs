@@ -299,6 +299,8 @@ struct SwarmResume {
 
 /// The parts of a pending magnet that the torrent replacing it takes over.
 struct PendingSnapshot {
+    /// It came from another client, and keeps the trackers it had there.
+    imported: bool,
     held_path: PathBuf,
     paused: bool,
     forced: bool,
@@ -633,6 +635,7 @@ impl Core {
         if new.bind.is_none() {
             new.bind = self.settings().bind;
         }
+        new.new_torrent_trackers = clean_tiers(std::mem::take(&mut new.new_torrent_trackers))?;
         settings::validate(&new).map_err(CoreError::InvalidRequest)?;
         let json = serde_json::to_string(&new).expect("settings serialize");
         self.db(move |db| db.set_meta(SETTINGS_KEY, &json)).await?;
@@ -2761,6 +2764,7 @@ impl Core {
             .expect("pending lock poisoned")
             .get(key)
             .map(|p| PendingSnapshot {
+                imported: p.imported_at.is_some(),
                 held_path: p.held_path.clone(),
                 paused: p.paused,
                 forced: p.forced,
@@ -2782,11 +2786,23 @@ impl Core {
                 .db(move |db| db.set_file_options(&k, Some(&json)))
                 .await;
         }
+        let trackers = if snapshot.imported {
+            None
+        } else {
+            self.trackers_for_new(&torrent)
+        };
+        if let Some(t) = &trackers {
+            let (k, json) = (
+                key.clone(),
+                serde_json::to_string(t).expect("tiers serialize"),
+            );
+            self.db(move |db| db.set_trackers(&k, Some(&json))).await?;
+        }
         self.spawn_entry(Spawn {
             key: key.clone(),
             peers: fetched.peers,
             tracker_session: Some(fetched.trackers),
-            trackers: torrent.trackers.clone(),
+            trackers: trackers.unwrap_or_else(|| torrent.trackers.clone()),
             torrent,
             save_path,
             held_path: snapshot.held_path,
@@ -2858,6 +2874,17 @@ impl Core {
         if let Some(e) = torrents.get_mut(key) {
             e.forced = forced;
         }
+    }
+
+    /// The trackers a new torrent announces to when the settings add some to its own:
+    /// `None` for just its own. A private torrent never gets any: its trackers alone may
+    /// know who has it.
+    fn trackers_for_new(&self, torrent: &Torrent) -> Option<Vec<Vec<String>>> {
+        if torrent.info.private {
+            return None;
+        }
+        let settings = self.inner.settings.read().expect("settings lock poisoned");
+        add_trackers(&torrent.trackers, &settings.new_torrent_trackers)
     }
 
     /// Whether some space already has this torrent running in the engine.
@@ -3480,6 +3507,7 @@ impl Core {
             unfinished_ending: None,
         };
         file_options.expand_sequential_all(&torrent, &prios);
+        let trackers = self.trackers_for_new(&torrent);
         let row = TorrentRow {
             space,
             id: id.clone(),
@@ -3509,7 +3537,9 @@ impl Core {
             naming: self.choose_naming(&save_path).await,
             linked: None,
             file_paths: None,
-            trackers: None,
+            trackers: trackers
+                .as_ref()
+                .map(|t| serde_json::to_string(t).expect("tiers serialize")),
         };
         let queue_position = row.queue_position;
         let naming = row.naming;
@@ -3533,7 +3563,7 @@ impl Core {
             .spawn_entry(Spawn {
                 key: key.clone(),
                 peers: Vec::new(),
-                trackers: torrent.trackers.clone(),
+                trackers: trackers.unwrap_or_else(|| torrent.trackers.clone()),
                 torrent,
                 save_path,
                 held_path,
@@ -6033,6 +6063,25 @@ fn clean_tiers(tiers: Vec<Vec<String>>) -> Result<Vec<Vec<String>>, CoreError> {
     Ok(out)
 }
 
+/// `own` with the trackers in `extra` that it doesn't have, in tiers after its own; `None`
+/// if that adds nothing.
+fn add_trackers(own: &[Vec<String>], extra: &[Vec<String>]) -> Option<Vec<Vec<String>>> {
+    let mut tiers = own.to_vec();
+    for tier in extra {
+        let room = MAX_TRACKERS.saturating_sub(tiers.iter().map(Vec::len).sum());
+        let more: Vec<String> = tier
+            .iter()
+            .filter(|url| !own.iter().flatten().any(|o| o == *url))
+            .take(room)
+            .cloned()
+            .collect();
+        if !more.is_empty() {
+            tiers.push(more);
+        }
+    }
+    (tiers.len() > own.len()).then_some(tiers)
+}
+
 /// How the API describes a tracker response quirk the engine worked around.
 fn tracker_note(q: apitorrent_tracker::ResponseQuirk) -> apitorrent_types::TrackerNote {
     match q {
@@ -6052,6 +6101,28 @@ mod tracker_list_tests {
         v.iter()
             .map(|t| t.iter().map(|&u| u.to_owned()).collect())
             .collect()
+    }
+
+    #[test]
+    fn trackers_are_added_after_a_torrents_own() {
+        let own = tiers(&[&["http://a/announce"], &["http://b/announce"]]);
+        let extra = tiers(&[
+            &["http://b/announce"],
+            &["udp://c:1", "http://a/announce", "udp://d:1"],
+        ]);
+        assert_eq!(
+            add_trackers(&own, &extra).unwrap(),
+            tiers(&[
+                &["http://a/announce"],
+                &["http://b/announce"],
+                &["udp://c:1", "udp://d:1"]
+            ])
+        );
+        assert_eq!(add_trackers(&own, &own), None);
+        assert_eq!(add_trackers(&own, &[]), None);
+        // A torrent that already has as many as may be listed keeps just those.
+        let full = vec![(0..MAX_TRACKERS).map(|i| format!("udp://t{i}:1")).collect()];
+        assert_eq!(add_trackers(&full, &extra), None);
     }
 
     #[test]
