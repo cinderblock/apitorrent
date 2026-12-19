@@ -271,6 +271,11 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE imported ADD COLUMN client TEXT NOT NULL DEFAULT 'deluge';
     ",
+    // 23: whether the client an imported torrent came from was running it (see `There`);
+    // NULL for those imported before this.
+    "
+    ALTER TABLE imported ADD COLUMN there INTEGER;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -317,6 +322,48 @@ impl FromSql for Completed {
     }
 }
 
+/// What the client an imported torrent came from was doing with it, as last known.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum There {
+    #[default]
+    Unknown,
+    Stopped,
+    /// Running, or waiting in its queue.
+    Running,
+    /// It was running when apitorrent asked the client to stop it: finding it stopped there
+    /// says nothing about what the user wants.
+    AskedToStop,
+}
+
+impl There {
+    #[must_use]
+    pub fn running(runs: bool) -> Self {
+        if runs { Self::Running } else { Self::Stopped }
+    }
+}
+
+impl ToSql for There {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(match *self {
+            Self::Unknown => ToSqlOutput::from(Null),
+            Self::Stopped => ToSqlOutput::from(0i64),
+            Self::Running => ToSqlOutput::from(1i64),
+            Self::AskedToStop => ToSqlOutput::from(2i64),
+        })
+    }
+}
+
+impl From<Option<i64>> for There {
+    fn from(stored: Option<i64>) -> Self {
+        match stored {
+            Some(0) => Self::Stopped,
+            Some(1) => Self::Running,
+            Some(2) => Self::AskedToStop,
+            _ => Self::Unknown,
+        }
+    }
+}
+
 /// A torrent imported from another client.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportedRow {
@@ -334,6 +381,8 @@ pub struct ImportedRow {
     /// When the other client was found to have let go of it for good; until then, every
     /// start here first makes sure that client isn't running it.
     pub released_at: Option<i64>,
+    /// Whether the other client ran it, for starting here only what ran there.
+    pub there: There,
 }
 
 impl ImportedRow {
@@ -377,6 +426,7 @@ fn imported_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ImportedRow> {
         source_id: r.get(5)?,
         leftover: r.get(6)?,
         released_at: r.get(7)?,
+        there: r.get::<_, Option<i64>>(9)?.into(),
     })
 }
 
@@ -931,12 +981,13 @@ impl Database {
         self.conn.execute(
             "INSERT INTO imported
                  (space_id, torrent, source, imported_at, taken_over_at, source_id, leftover,
-                  released_at, client)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                  released_at, client, there)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
              ON CONFLICT(space_id, torrent) DO UPDATE SET source = excluded.source,
                  imported_at = excluded.imported_at, taken_over_at = excluded.taken_over_at,
                  source_id = excluded.source_id, leftover = excluded.leftover,
-                 released_at = excluded.released_at, client = excluded.client",
+                 released_at = excluded.released_at, client = excluded.client,
+                 there = excluded.there",
             params![
                 row.key.space,
                 row.key.id,
@@ -946,7 +997,8 @@ impl Database {
                 row.source_id,
                 row.leftover,
                 row.released_at,
-                row.origin.client.slug()
+                row.origin.client.slug(),
+                row.there
             ],
         )?;
         Ok(())
@@ -1012,21 +1064,35 @@ impl Database {
         Ok(())
     }
 
-    /// Put an imported torrent back to waiting for a take-over: the client it came from
-    /// may run it again.
+    /// Put an imported torrent that runs here back to waiting for a take-over: the client it
+    /// came from may run it again. It was asked to stop it there when it was taken over.
     pub fn set_not_taken_over(&self, key: &Key) -> rusqlite::Result<()> {
         self.conn.execute(
-            "UPDATE imported SET taken_over_at = NULL WHERE space_id = ?1 AND torrent = ?2",
-            params![key.space, key.id],
+            "UPDATE imported SET taken_over_at = NULL, there = ?3
+             WHERE space_id = ?1 AND torrent = ?2",
+            params![key.space, key.id, There::AskedToStop],
         )?;
         Ok(())
+    }
+
+    /// Record what the client these imported torrents came from does with them.
+    pub fn set_there(&mut self, keys: &[Key], there: There) -> rusqlite::Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt =
+                tx.prepare("UPDATE imported SET there = ?3 WHERE space_id = ?1 AND torrent = ?2")?;
+            for key in keys {
+                stmt.execute(params![key.space, key.id, there])?;
+            }
+        }
+        tx.commit()
     }
 
     /// Every imported torrent.
     pub fn imported(&self) -> rusqlite::Result<Vec<ImportedRow>> {
         let mut stmt = self.conn.prepare(
             "SELECT space_id, torrent, source, imported_at, taken_over_at, source_id, leftover,
-                 released_at, client
+                 released_at, client, there
              FROM imported",
         )?;
         stmt.query_map([], imported_row)?.collect()
@@ -1037,7 +1103,7 @@ impl Database {
         self.conn
             .query_row(
                 "SELECT space_id, torrent, source, imported_at, taken_over_at, source_id,
-                     leftover, released_at, client
+                     leftover, released_at, client, there
                  FROM imported WHERE space_id = ?1 AND torrent = ?2",
                 params![key.space, key.id],
                 imported_row,
@@ -1382,7 +1448,7 @@ mod tests {
 
     #[test]
     fn imported_torrents_are_recorded_taken_over_and_forgotten() {
-        let db = Database::open_in_memory().unwrap();
+        let mut db = Database::open_in_memory().unwrap();
         db.insert_torrent(&row("a")).unwrap();
         let a = Key::new(1, "a");
         db.set_imported(&ImportedRow {
@@ -1396,6 +1462,7 @@ mod tests {
             source_id: None,
             leftover: true,
             released_at: None,
+            there: There::Running,
         })
         .unwrap();
         assert_eq!(db.imported().unwrap()[0].taken_over_at, None);
@@ -1405,7 +1472,12 @@ mod tests {
         db.set_released(&a, Some(11)).unwrap();
         assert_eq!(db.imported_one(&a).unwrap().unwrap().released_at, Some(11));
         db.set_not_taken_over(&a).unwrap();
-        assert_eq!(db.imported_one(&a).unwrap().unwrap().taken_over_at, None);
+        let waiting = db.imported_one(&a).unwrap().unwrap();
+        assert_eq!(waiting.taken_over_at, None);
+        assert_eq!(waiting.there, There::AskedToStop);
+        db.set_there(std::slice::from_ref(&a), There::Stopped)
+            .unwrap();
+        assert_eq!(db.imported().unwrap()[0].there, There::Stopped);
         db.remove_torrent(&a).unwrap();
         assert!(db.imported().unwrap().is_empty());
     }

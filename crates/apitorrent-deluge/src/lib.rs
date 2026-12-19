@@ -31,6 +31,7 @@ use std::path::{Path, PathBuf};
 use apitorrent_bencode::Value as Bencode;
 use apitorrent_import::{
     ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings, ClientState, ClientTorrent,
+    Which,
 };
 use apitorrent_types::{ClientKind, SeedLimitAction, SeedLimits};
 
@@ -68,6 +69,15 @@ pub fn default_settings() -> ClientSettings {
 
 /// Read a Deluge config directory.
 pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
+    load_some(config_dir, Which::All)
+}
+
+/// [`load`], with only some of its torrents.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_some(config_dir: &Path, which: Which<'_>) -> Result<ClientState, DelugeError> {
     let state_dir = config_dir.join("state");
     if !state_dir.is_dir() {
         return Err(DelugeError::NotDeluge(config_dir.to_path_buf()));
@@ -122,7 +132,7 @@ pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
     // Every .torrent in the state directory is a torrent Deluge has, and so is every one it
     // lists: a magnet link gets its .torrent only once its metadata is there.
     let ids: BTreeSet<&String> = files.iter().chain(deluge.keys()).collect();
-    for id in ids {
+    for id in ids.into_iter().filter(|id| which.has(id)) {
         let path = state_dir.join(format!("{id}.torrent"));
         // When Deluge saved it there: the added time of last resort.
         let modified = std::fs::metadata(&path)

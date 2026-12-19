@@ -439,6 +439,42 @@ async fn load_client(origin: ImportOrigin) -> Result<apitorrent_import::ClientSt
         .map_err(CoreError::InvalidRequest)
 }
 
+/// What a client's files say about these of its torrents, by its ids. Nothing when they
+/// can't be read: its folder may be gone.
+async fn saved_there(
+    origin: ImportOrigin,
+    ids: Vec<String>,
+) -> HashMap<String, apitorrent_import::ClientTorrent> {
+    tokio::task::spawn_blocking(move || {
+        let ids: HashSet<String> = ids.into_iter().collect();
+        match clients::load_some(&origin, apitorrent_import::Which::These(&ids)) {
+            Ok(state) => state
+                .torrents
+                .into_iter()
+                .map(|t| (t.id.to_ascii_lowercase(), t))
+                .collect(),
+            Err(e) => {
+                tracing::warn!(client = %origin.client, dir = %origin.config_dir, error = %e, "couldn't read what it saved; going by what it had at the import");
+                HashMap::new()
+            }
+        }
+    })
+    .await
+    .expect("client reader panicked")
+}
+
+/// Whether a torrent taken over from another client starts here: it did there, as far as the
+/// user had a say. `there` is what is recorded, `seen` what the running client said before it
+/// was asked to stop, and `saved` what its files say when it isn't running.
+fn started_by_user(there: db::There, seen: Option<bool>, saved: Option<bool>) -> bool {
+    use db::There;
+    match seen.or(saved) {
+        Some(true) => true,
+        Some(false) => there == There::AskedToStop,
+        None => matches!(there, There::Running | There::AskedToStop),
+    }
+}
+
 impl Core {
     /// Open the database, start the engine and restore every saved torrent.
     pub async fn start(config: CoreConfig) -> Result<Self, CoreError> {
@@ -1973,6 +2009,7 @@ impl Core {
                         &origin,
                         taken_over_at,
                         false,
+                        m.runs_there,
                     );
                     self.record_imported(imported, row.added_at).await;
                     report.imported.push(m.name);
@@ -2028,6 +2065,7 @@ impl Core {
                         &origin,
                         taken_over_at,
                         t.leftover,
+                        t.runs_there,
                     ),
                 })
                 .collect();
@@ -3420,7 +3458,8 @@ impl Core {
         }
         let ids = [row.source_id().to_owned()];
         if row.taken_over_at.is_none() {
-            clients::pause(&row.origin, &ids, None)
+            let origin = row.origin.clone();
+            self.stop_there(&origin, &[row], None)
                 .await
                 .map_err(CoreError::OtherOwner)?;
             return self.mark_taken_over(key, now_ms()).await;
@@ -3432,6 +3471,46 @@ impl Core {
             self.mark_released(key).await?;
         }
         Ok(())
+    }
+
+    /// Stop these torrents in the client they came from, all of them `origin`'s, and return
+    /// the ones to start here in their place: those it was running. One the user stopped or
+    /// started there since the import goes by that.
+    ///
+    /// # Errors
+    ///
+    /// A message for the user: the client runs, and couldn't be made to stop them.
+    async fn stop_there(
+        &self,
+        origin: &ImportOrigin,
+        rows: &[db::ImportedRow],
+        login: Option<&apitorrent_types::ClientLogin>,
+    ) -> Result<HashSet<Key>, String> {
+        let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
+        let seen = clients::look(origin, &ids, login).await?;
+        // Recorded before they are asked to stop: should that fail halfway, the next try
+        // finds them stopped, and it wasn't the user who did it.
+        let running: Vec<Key> = rows
+            .iter()
+            .filter(|r| seen.get(r.source_id()) == Some(&true))
+            .map(|r| r.key.clone())
+            .collect();
+        if !running.is_empty() {
+            self.db(move |db| db.set_there(&running, db::There::AskedToStop))
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        clients::pause(origin, &ids, login).await?;
+        let saved = saved_there(origin.clone(), ids).await;
+        Ok(rows
+            .iter()
+            .filter(|r| {
+                let id = r.source_id();
+                let saved = saved.get(id).map(|t| !t.paused);
+                started_by_user(r.there, seen.get(id).copied(), saved)
+            })
+            .map(|r| r.key.clone())
+            .collect())
     }
 
     /// Stop asking the client an imported torrent came from about it: it let go for good.
@@ -3592,7 +3671,7 @@ impl Core {
 
     /// Take over the space's imported torrents still waiting (all of them, or those the
     /// request names): pause them in the client they came from, one call per config directory,
-    /// then resume them here.
+    /// then start here those it was running. The others stay stopped.
     pub async fn take_over(
         &self,
         space: SpaceId,
@@ -3629,28 +3708,35 @@ impl Core {
         let total = u32::try_from(groups.values().map(Vec::len).sum::<usize>()).unwrap_or(u32::MAX);
         for (origin, rows) in groups {
             progress.phase(&format!("Pausing them in {}", origin.client), total);
-            let client_ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
             let login = req
                 .logins
                 .iter()
                 .find(|l| l.client == origin.client && l.config_dir == origin.config_dir)
                 .map(|l| &l.login);
-            if let Err(e) = clients::pause(&origin, &client_ids, login).await {
-                report
-                    .skipped
-                    .extend(rows.iter().map(|r| apitorrent_types::ImportSkip {
-                        name: name(&r.key),
-                        reason: e.clone(),
-                    }));
-                progress.steps(u32::try_from(rows.len()).unwrap_or(u32::MAX), None);
-                continue;
-            }
+            let start = match self.stop_there(&origin, &rows, login).await {
+                Ok(s) => s,
+                Err(e) => {
+                    report
+                        .skipped
+                        .extend(rows.iter().map(|r| apitorrent_types::ImportSkip {
+                            name: name(&r.key),
+                            reason: e.clone(),
+                        }));
+                    progress.steps(u32::try_from(rows.len()).unwrap_or(u32::MAX), None);
+                    continue;
+                }
+            };
             progress.phase("Starting them here", total);
             let at = now_ms();
             for r in rows {
                 progress.working_on(&name(&r.key));
                 self.mark_taken_over(&r.key, at).await?;
-                match self.resume(&r.key).await {
+                if !start.contains(&r.key) {
+                    report.left_stopped += 1;
+                    progress.step(None);
+                    continue;
+                }
+                match self.apply_paused(&r.key, false).await {
                     Ok(()) => report.taken_over += 1,
                     Err(e) => report.skipped.push(apitorrent_types::ImportSkip {
                         name: name(&r.key),
@@ -5726,5 +5812,33 @@ mod tracker_list_tests {
         ] {
             assert!(clean_tiers(bad.clone()).is_err(), "{bad:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod take_over_tests {
+    use super::{db::There, started_by_user};
+
+    #[test]
+    fn what_ran_there_starts_here() {
+        for there in [
+            There::Unknown,
+            There::Stopped,
+            There::Running,
+            There::AskedToStop,
+        ] {
+            // Running now, whatever it did at the import.
+            assert!(started_by_user(there, Some(true), None));
+            assert!(started_by_user(there, None, Some(true)));
+            // Stopped now: by the user, unless an earlier try to take it over did it.
+            let ours = there == There::AskedToStop;
+            assert_eq!(started_by_user(there, Some(false), None), ours);
+            assert_eq!(started_by_user(there, None, Some(false)), ours);
+        }
+        // Nothing can be read there any more.
+        assert!(started_by_user(There::Running, None, None));
+        assert!(started_by_user(There::AskedToStop, None, None));
+        assert!(!started_by_user(There::Stopped, None, None));
+        assert!(!started_by_user(There::Unknown, None, None));
     }
 }

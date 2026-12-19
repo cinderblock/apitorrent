@@ -44,6 +44,11 @@ describe("how a job ended", () => {
     expect(jobSummary(job({}, { kind: "import", report }))).toBe("Imported 2 torrents, skipped 1.");
   });
 
+  test("a take-over counts those left stopped", () => {
+    const report = { takenOver: 3, leftStopped: 2, skipped: [{ name: "c", reason: "r" }] };
+    expect(jobSummary(job({}, { kind: "takeOver", report }))).toBe("Moved over 5, 1 stayed paused.");
+  });
+
   test("a failure says why", () => {
     expect(jobSummary(job({}, { kind: "failed", message: "no such folder" }))).toBe("no such folder");
   });

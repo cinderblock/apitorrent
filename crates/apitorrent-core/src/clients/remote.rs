@@ -27,6 +27,43 @@ use super::{ANNOUNCE_WAIT, STOP_TIMEOUT, TakeOver};
 const ANNOUNCE_SETTLE: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(500);
 
+/// Which of `ids` the client that owns `dir` runs, and which it has stopped. None when it
+/// isn't running.
+///
+/// # Errors
+///
+/// As [`pause`], which can't stop them then either.
+pub async fn look<I: Installation>(
+    dir: &Path,
+    ids: &[String],
+    login: Option<&ClientLogin>,
+) -> Result<HashMap<String, bool>, String> {
+    look_on::<I>(&I::places(), dir, ids, login).await
+}
+
+async fn look_on<I: Installation>(
+    places: &Places,
+    dir: &Path,
+    ids: &[String],
+    login: Option<&ClientLogin>,
+) -> Result<HashMap<String, bool>, String> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    match reach::<I>(places, dir, login).await {
+        Reached::NotRunning => Ok(HashMap::new()),
+        Reached::Shut(install, why) => {
+            let saved = stopped_by_its_files(install, dir, ids, &why).await?;
+            Ok(saved.into_keys().map(|id| (id, false)).collect())
+        }
+        Reached::In(install, remote) => {
+            let seen = listed(&remote, install, ids).await;
+            remote.close().await;
+            Ok(seen?.into_iter().map(|t| (t.id, !t.stopped)).collect())
+        }
+    }
+}
+
 /// Stop `ids` in the client that owns `dir`, and wait until they have stopped.
 ///
 /// # Errors

@@ -25,7 +25,7 @@ export function jobSummary(job: Job): string {
     }
     case "takeOver": {
       const r = o.report;
-      const moved = r.takenOver;
+      const moved = r.takenOver + r.leftStopped;
       const skipped = r.skipped.length;
       return skipped > 0 ? t`Moved over ${moved}, ${skipped} stayed paused.` : t`Moved over ${moved}.`;
     }

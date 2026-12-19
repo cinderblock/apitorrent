@@ -24,7 +24,7 @@ use apitorrent_types::{
     SeedLimitAction, SeedLimits, Settings, TorrentLimits,
 };
 
-use crate::db::{Completed, Database, TorrentRow};
+use crate::db::{Completed, Database, There, TorrentRow};
 use crate::seeding::SeedState;
 use crate::{Key, import};
 
@@ -74,6 +74,8 @@ pub struct PlannedTorrent {
     pub leftover: bool,
     /// File order, sequential files and moving completed files.
     pub files: crate::files::FileOptions,
+    /// The client runs it, or has it waiting in its queue.
+    pub runs_there: bool,
 }
 
 /// A magnet link the client never got the metadata for.
@@ -83,6 +85,7 @@ pub struct PlannedMagnet {
     pub client_id: String,
     pub uri: String,
     pub row: TorrentRow,
+    pub runs_there: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -844,6 +847,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                     client_id: d.id.to_ascii_lowercase(),
                     uri: uri.clone(),
                     row,
+                    runs_there: !d.paused,
                 });
                 continue;
             }
@@ -966,6 +970,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
             not_carried,
             leftover: d.leftover,
             files: files_options,
+            runs_there: !d.paused && !d.leftover,
         });
     }
     out
@@ -983,8 +988,8 @@ pub fn write(
 ) -> (usize, Vec<ImportSkip>) {
     let mut written = 0;
     let mut failed = Vec::new();
-    let imported = |db: &Database, row: &TorrentRow, client_id: &str, leftover: bool| {
-        let r = imported_row(row, client_id, origin, taken_over_at, leftover);
+    let imported = |db: &Database, row: &TorrentRow, client_id: &str, leftover, runs_there| {
+        let r = imported_row(row, client_id, origin, taken_over_at, leftover, runs_there);
         if let Err(e) = db.set_imported(&r) {
             tracing::warn!(torrent = %row.name, error = %e, "could not record it as imported");
         }
@@ -1002,7 +1007,7 @@ pub fn write(
                 if let Err(e) = db.save_seed_states(&[(key, t.seed)]) {
                     tracing::warn!(torrent = %t.name, error = %e, "could not store seeding time");
                 }
-                imported(db, &t.row, &t.client_id, t.leftover);
+                imported(db, &t.row, &t.client_id, t.leftover, t.runs_there);
                 written += 1;
             }
             Err(e) => failed.push(ImportSkip {
@@ -1014,7 +1019,7 @@ pub fn write(
     for m in &plan.magnets {
         match db.insert_torrent(&m.row) {
             Ok(()) => {
-                imported(db, &m.row, &m.client_id, false);
+                imported(db, &m.row, &m.client_id, false, m.runs_there);
                 written += 1;
             }
             Err(e) => failed.push(ImportSkip {
@@ -1028,13 +1033,15 @@ pub fn write(
 
 /// The record of one imported torrent: taken over at `taken_over_at` if it starts running,
 /// waiting to be if it is added paused. A `leftover` (a `.torrent` file the client doesn't
-/// list) has nothing to take over, so it counts as taken over at once.
+/// list) has nothing to take over, so it counts as taken over at once. `runs_there` says
+/// whether the client runs it.
 pub fn imported_row(
     row: &TorrentRow,
     client_id: &str,
     origin: &ImportOrigin,
     taken_over_at: Option<i64>,
     leftover: bool,
+    runs_there: bool,
 ) -> crate::db::ImportedRow {
     let now = now_ms();
     crate::db::ImportedRow {
@@ -1052,6 +1059,7 @@ pub fn imported_row(
         leftover,
         // The client doesn't list a leftover: there is nothing to ask it about later.
         released_at: leftover.then_some(now),
+        there: There::running(runs_there),
     }
 }
 
@@ -1988,7 +1996,7 @@ mod tests {
             client: ClientKind::Deluge,
             config_dir: "/deluge".into(),
         };
-        let r = imported_row(&b.row, &b.client_id, &origin, None, true);
+        let r = imported_row(&b.row, &b.client_id, &origin, None, true, b.runs_there);
         assert!(r.leftover);
         assert!(
             r.taken_over_at.is_some(),
@@ -1997,8 +2005,9 @@ mod tests {
 
         let a = p.torrents.iter().find(|t| t.name == "a").unwrap();
         assert!(!a.leftover && !a.row.paused);
-        let r = imported_row(&a.row, &a.client_id, &origin, None, false);
+        let r = imported_row(&a.row, &a.client_id, &origin, None, false, a.runs_there);
         assert!(!r.leftover && r.taken_over_at.is_none());
+        assert_eq!(r.there, There::Running);
     }
 
     #[test]

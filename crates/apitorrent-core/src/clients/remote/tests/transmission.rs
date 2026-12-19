@@ -201,6 +201,20 @@ async fn it_stops_them_and_sees_them_stopped() {
     }
 }
 
+/// Looking says what runs, queued ones too (3 is waiting to download), and stops nothing.
+/// Those it doesn't have are left out.
+#[tokio::test]
+async fn it_says_what_runs() {
+    let fake = shared(Fake::new(true, &[(A, 3), (B, 0)]));
+    let m = listening(serve(fake.clone()).await);
+    let gone = "c".repeat(40);
+    assert_eq!(
+        m.look(&[A, B, &gone]).await,
+        Ok(vec![(A.to_owned(), true), (B.to_owned(), false)])
+    );
+    assert!(fake.lock().unwrap().stops().is_empty());
+}
+
 /// Transmission stops answering after too many wrong logins.
 #[tokio::test]
 async fn a_login_is_tried_once() {

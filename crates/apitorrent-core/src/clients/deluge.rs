@@ -12,6 +12,7 @@
 //! config directory. A daemon that runs but can't be reached is an error, never a
 //! take-over.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -22,6 +23,29 @@ use apitorrent_types::ClientReach;
 
 /// How long a torrent that never showed an announce in flight is watched for one.
 const ANNOUNCE_SETTLE: Duration = Duration::from_secs(2);
+
+/// Which of `ids` (Deluge's ids) the Deluge daemon that owns `config_dir` runs, and which it
+/// has stopped. None when it isn't running.
+///
+/// # Errors
+///
+/// As [`pause`], which can't stop them then either.
+pub async fn look(config_dir: &Path, ids: &[String]) -> Result<HashMap<String, bool>, String> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let Some(mut client) = reach(&discover::places(), config_dir).await? else {
+        return Ok(HashMap::new());
+    };
+    let have = client
+        .torrents(Some(ids))
+        .await
+        .map_err(|e| format!("couldn't ask Deluge what it runs: {e}"))?;
+    Ok(have
+        .into_iter()
+        .map(|t| (t.id.clone(), !t.is_stopped()))
+        .collect())
+}
 
 /// Pause `ids` (Deluge's ids) in the Deluge daemon that owns `config_dir`, and wait until
 /// they have stopped.

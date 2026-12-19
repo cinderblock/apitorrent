@@ -74,6 +74,13 @@ behind one seam with a backend per client.
     since it is saved only now and then.
 22. **Seeding goals that need several things at once** are listed as not carried, like
     qBittorrent's "match all" (13).
+23. **What a take-over starts here is what ran there when it happens**, queued torrents too.
+    The client is asked before it is told to stop anything (its files are, when it isn't
+    running), so a torrent stopped or started there after the import goes by that. The ones
+    it is told to stop are recorded first (`imported.there`): a second try after a failed
+    one finds them stopped, and that wasn't the user. One that can't be told (imported
+    before this was recorded, and its client's folder is gone) stays stopped. Resuming one
+    by hand always starts it. A torrent the client stopped for an error isn't running.
 
 ## Steps
 
@@ -102,7 +109,7 @@ where it was, with nothing lost, downloaded again, or started that they had stop
 
 Known bugs in the way (details in `ISSUES.md`), first:
 
-- [ ] "Move over" starts torrents that were stopped in the other client.
+- [x] "Move over" starts torrents that were stopped in the other client.
 - [ ] Progress made in the other client between the import and the take-over isn't picked up.
 - [x] A Deluge magnet without a `.torrent` file is left out without a word. µTorrent's
       entries without an id were too, and qBittorrent's old way of keeping a magnet link was

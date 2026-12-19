@@ -1355,7 +1355,11 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   but won't stop them, imports everything paused with a warning; `Core::resume` of a
   waiting torrent pauses it there first and refuses (`other_owner`, 409) if it can't;
   `POST …/import/take-over` does a whole space, one call per source
-  (`GET …/import/waiting` lists them). A client counts as not running only when no process
+  (`GET …/import/waiting` lists them). It starts here what ran there: `clients::look` asks
+  before anything is stopped (the client's files answer when it isn't running), and
+  `imported.there` keeps which ones apitorrent asked to stop, so a second try after a
+  failure doesn't take those for torrents the user stopped. The others are taken over too,
+  and stay stopped (`leftStopped` in the report). A client counts as not running only when no process
   of its uses the directory and nothing holds its lock file; when there is no telling, it
   counts as running. A login comes with the request, goes to that one take-over, and is
   never stored or logged. One that was refused isn't tried again by itself: qBittorrent

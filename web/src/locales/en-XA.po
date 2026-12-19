@@ -211,6 +211,10 @@ msgstr ""
 msgid "{count, plural, one {# torrent} other {# torrents}}"
 msgstr ""
 
+#: src/components/clients.ts
+msgid "{count, plural, one {# was stopped there and stays stopped here.} other {# were stopped there and stay stopped here.}}"
+msgstr ""
+
 #: src/components/AddTorrent.tsx
 msgid "{count, plural, one {Added # torrent to {space}} other {Added # torrents to {space}}}"
 msgstr ""
@@ -2041,7 +2045,7 @@ msgid "Close"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
-msgid "Close {name}, then move them over: apitorrent checks that it isn't running, then starts them here."
+msgid "Close {name}, then move them over: apitorrent checks that it isn't running, then starts those that ran there."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -3543,7 +3547,7 @@ msgid "Imported from {name} ({folder})"
 msgstr ""
 
 #: src/components/TakeOverSection.tsx
-msgid "Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts them here; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it."
+msgid "Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts here those that were running; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -4292,7 +4296,7 @@ msgid "Move their files to this folder (on the server)"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
-msgid "Move them over now: apitorrent pauses each one in {name}, waits until it has stopped, then starts it here."
+msgid "Move them over now: apitorrent pauses each one in {name}, waits until it has stopped, then starts it here. Those already stopped stay stopped."
 msgstr ""
 
 #: src/components/DetailPane.tsx
