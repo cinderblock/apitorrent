@@ -594,44 +594,10 @@ fn place(t: &mut ClientTorrent, d: &Keys<'_, '_>, torrent: Option<&Torrent>, set
         _ => target,
     };
 
-    let (Some(torrent), Some(save)) = (torrent, &t.save_path) else {
-        return;
-    };
-    if t.complete() {
-        return;
-    }
-    let save = Path::new(save);
-    let visible = save.is_dir();
-    let length = torrent.info.piece_length.max(1);
-    let complete = |start: u64, end: u64| {
-        t.pieces.as_ref().is_some_and(|p| {
-            (start / length..end.div_ceil(length)).all(|i| {
-                usize::try_from(i)
-                    .ok()
-                    .and_then(|i| p.get(i))
-                    .is_some_and(|&has| has != 0)
-            })
-        })
-    };
-    let mut ending = Vec::new();
-    for (i, f) in torrent.info.files.iter().enumerate() {
-        if f.is_pad() {
-            continue;
-        }
-        let has_it = if visible {
-            save.join(marked(&names[i])).exists() && !save.join(&names[i]).exists()
-        } else {
-            settings.marks_unfinished() && !complete(f.offset, f.end())
-        };
-        if has_it {
-            ending.push(i);
-        }
-    }
-    if !ending.is_empty() {
-        t.unfinished_ending = Some(UNFINISHED.to_owned());
-    }
-    for i in ending {
-        t.renamed.insert(i, marked(&names[i]));
+    if let Some(torrent) = torrent {
+        crate::unfinished::mark(t, torrent, &names, UNFINISHED, |_, complete| {
+            settings.marks_unfinished() && !complete
+        });
     }
 }
 

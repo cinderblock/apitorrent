@@ -67,6 +67,13 @@ behind one seam with a backend per client.
     another host (a container), it counts as running.
 19. **rTorrent's remote control** is asked over SCGI (port or socket), or over HTTP at an
     address the user gives, with a login. Torrents are stopped and closed, as ruTorrent does.
+20. **µTorrent and BitTorrent are two clients to the user** and one reader in the code: same
+    files, different folder, program name and unfinished ending.
+21. **They are never asked to stop a torrent.** Their torrents start here once they are
+    closed. While one runs, each torrent on its list counts as running, whatever the list says,
+    since it is saved only now and then.
+22. **Seeding goals that need several things at once** are listed as not carried, like
+    qBittorrent's "match all" (13).
 
 ## Steps
 
@@ -76,8 +83,8 @@ behind one seam with a backend per client.
      file is complete here.
 3. [x] Transmission: reader, settings, discovery, RPC take-over.
 4. [x] rTorrent: reader, discovery, SCGI take-over.
-5. [ ] ← µTorrent/BitTorrent: reader, take-over only once it is closed.
-6. [ ] Wizard: client choice, login fields, wording per client; public-facing review.
+5. [x] µTorrent/BitTorrent: reader, take-over only once it is closed.
+6. [ ] ← Wizard: client choice, login fields, wording per client; public-facing review.
 7. [ ] Interop against the real clients, in throwaway containers on the build host.
 8. [ ] README, `docs/architecture.md`; merge to master; rebuild per `apitorrent-local-builds`.
 
@@ -150,14 +157,27 @@ behind one seam with a backend per client.
 - `rtorrent.lock` holds `<hostname>:+<pid>`, and is stale when that process is gone. Also
   kept: `trackers.<url>.enabled`. File names are the id in capitals.
 
-### µTorrent/BitTorrent (closed source; layout from `rumanzo/bt2qbt` 465ade4)
+### µTorrent/BitTorrent (closed source)
 
-- `resume.dat`: a dictionary from `.torrent` file name to `added_on`, `caption`, `path`,
-  `prio` (a byte per file; newer versions two), `started`, `downloaded`, `uploaded`,
-  `label`, `labels`, `trackers`, `targets` (renamed files). No official description.
-- `prio`: 0 and 128 skipped, 1 to 8 normal, 9 to 15 high; for v2 and hybrid torrents two
-  bytes a file, the first of which counts. `started`: 0 stopped, 1 forced, 2 started.
-  Strings may be CESU-8. The layout of `have` isn't confirmed, so check unfinished ones.
+No official description. Read from what three independent readers agree on
+(`mikedld/bt-migrate`, `BiglySoftware/BiglyBT-plugin-migratetorrentapp`, `autobrr/qui`), with
+`rumanzo/bt2qbt` 465ade4 and the 3.5.5 manual.
+
+- `resume.dat`: a dictionary from `.torrent` file name (or magnet link) to the torrent's
+  entry; `.fileguard` and `rec` are its own. Not saved at once: every `bt.save_resume_rate`.
+- `have`: a bit per piece, **lowest bit first**; `hashed` the same, for those checked.
+- `path` is the torrent's own folder, or its single file. `targets`: `[index, path]`, relative
+  to that folder or absolute. `suffixes`: a bit per file that has `.!ut` (BitTorrent: `.!bt`).
+- `prio`: 0 and 128 skipped, 1 to 7 low, 8 normal, 9 to 15 high; two bytes a file for v2 and
+  hybrid torrents, the first of which counts. `order`: -1 once finished.
+- `started`: 0 stopped, 1 forced, 2 started, 3 paused, else an error.
+- Characters outside the basic plane are CESU-8 (two encoded surrogates).
+- Skipped files' parts of shared pieces are in `~uTorrentPartFile_<size>.dat`.
+- Seeding goal (`seed_ratio` in thousandths, `seed_time` in seconds, `seed_num`; a torrent's
+  own in `wanted_*` with `override_seedsettings`): reached when **all** are. It stops then
+  only if `seed_prio_limitul_flag` is on with `seed_prio_limitul` 0; else it uploads slower.
+- The program's own folder is its settings folder when `settings.dat` is there; else
+  `%APPDATA%\uTorrent` or `\BitTorrent`.
 
 ## Progress
 
@@ -171,6 +191,8 @@ behind one seam with a backend per client.
   against a real one (step 7).
 - [x] 2026-12-18: rTorrent, tested against a fake over SCGI (port and socket) and HTTP. Not yet
   tried against a real one (step 7).
+- [x] 2026-12-18: µTorrent and BitTorrent, tested on files made to the layout above. No real
+  `resume.dat` has been read yet.
 
 ## Open questions
 

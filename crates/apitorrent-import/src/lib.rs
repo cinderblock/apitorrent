@@ -12,6 +12,8 @@ pub mod remote;
 pub mod rtorrent;
 pub mod system;
 pub mod transmission;
+mod unfinished;
+pub mod utorrent;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

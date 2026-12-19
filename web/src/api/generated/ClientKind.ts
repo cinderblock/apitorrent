@@ -3,4 +3,4 @@
 /**
  * A client whose torrents apitorrent can import.
  */
-export type ClientKind = "deluge" | "qbittorrent" | "transmission" | "rtorrent";
+export type ClientKind = "deluge" | "qbittorrent" | "transmission" | "rtorrent" | "utorrent" | "bittorrent";

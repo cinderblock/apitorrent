@@ -389,9 +389,10 @@ fn running_with(places: &Places, client: &dyn Client, users: &Users) -> Vec<Proc
 fn after_program(command: &[String], client: &dyn Client) -> Option<(PathBuf, Vec<String>)> {
     // The program itself, or the script an interpreter runs (within its first two args).
     let i = command.iter().take(3).position(|a| {
-        Path::new(a)
-            .file_name()
-            .is_some_and(|n| client.is_program(&n.to_string_lossy()))
+        // Under Wine it can be a Windows path.
+        a.rsplit(['/', '\\'])
+            .next()
+            .is_some_and(|n| client.is_program(n))
     })?;
     Some((PathBuf::from(&command[i]), command[i + 1..].to_vec()))
 }
