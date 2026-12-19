@@ -12,6 +12,7 @@ pub mod client_import;
 pub mod clients;
 pub mod db;
 pub mod dedupe;
+mod events;
 pub mod files;
 pub mod fingerprint;
 pub mod folders;
@@ -5116,6 +5117,11 @@ impl Core {
                 }
                 let seen = e.stats_seen.lock().expect("stats lock poisoned");
                 let stats = seen.borrow();
+                // Its task hasn't looked at its pieces yet: it reads as downloading, with
+                // nothing here, whatever it has.
+                if stats.entries.is_empty() {
+                    return None;
+                }
                 let next = match e.completed {
                     // With no file chosen there is nothing to complete.
                     Completed::NotYet if stats.finished && stats.wanted_total > 0 => {
