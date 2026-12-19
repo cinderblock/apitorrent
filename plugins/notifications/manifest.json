@@ -1,0 +1,67 @@
+{
+  "id": "notifications",
+  "name": "Notifications",
+  "version": "1.0.0",
+  "description": "Sends a message when a torrent is added, finishes, or has an error: to your phone or computer through ntfy, to a Discord channel, or to a web address of yours (a webhook). Fill in the ones you want, save, and send a test. Each space has its own settings.",
+  "author": "apitorrent",
+  "apiVersion": 1,
+  "spaceAware": true,
+  "capabilities": {
+    "networkFromSettings": ["ntfyServer", "discordWebhookUrl", "webhookUrl"],
+    "api": ["events:read"],
+    "routes": [{ "path": "/test", "methods": ["POST"] }]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "onAdded": { "type": "boolean", "title": "When a torrent is added", "default": false },
+      "onFinished": { "type": "boolean", "title": "When a torrent finishes", "default": true },
+      "onError": { "type": "boolean", "title": "When a torrent has an error", "default": true },
+      "ntfyTopic": {
+        "type": "string",
+        "title": "ntfy topic",
+        "description": "Subscribe to the same topic in the ntfy app. Anyone who knows it can read your messages, so generate one.",
+        "writeOnly": true,
+        "format": "token",
+        "maxLength": 64
+      },
+      "ntfyServer": {
+        "type": "string",
+        "title": "ntfy server",
+        "default": "https://ntfy.sh",
+        "format": "uri",
+        "maxLength": 500
+      },
+      "ntfyToken": {
+        "type": "string",
+        "title": "ntfy access token",
+        "description": "Only for a topic that needs one.",
+        "writeOnly": true,
+        "maxLength": 500
+      },
+      "discordWebhookUrl": {
+        "type": "string",
+        "title": "Discord webhook URL",
+        "description": "In Discord: Edit Channel, Integrations, Webhooks.",
+        "writeOnly": true,
+        "format": "uri",
+        "maxLength": 1000
+      },
+      "webhookUrl": {
+        "type": "string",
+        "title": "Webhook URL",
+        "description": "For a program of yours. It gets a POST with JSON for every event.",
+        "writeOnly": true,
+        "format": "uri",
+        "maxLength": 2000
+      },
+      "webhookAuthorization": {
+        "type": "string",
+        "title": "Webhook Authorization header",
+        "description": "If it needs one, such as Bearer abc123.",
+        "writeOnly": true,
+        "maxLength": 2000
+      }
+    }
+  }
+}

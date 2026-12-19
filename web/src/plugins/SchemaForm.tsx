@@ -4,7 +4,7 @@
 
 import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import {
   emptyValue,
@@ -181,28 +181,30 @@ function ObjectFields({
   schema,
   value,
   onChange,
-  skip = [],
+  secret,
 }: {
   schema: JsonSchema;
   value: Values;
   onChange: (v: Values) => void;
-  skip?: string[];
+  /** Draws the field when it is a secret (only a form's top level has them). */
+  secret?: (name: string, schema: JsonSchema) => ReactNode;
 }) {
   const required = new Set(schema.required ?? []);
   return (
     <>
-      {Object.entries(schema.properties ?? {})
-        .filter(([k]) => !skip.includes(k))
-        .map(([k, sub]) => (
-          <Field
-            key={k}
-            name={k}
-            schema={sub}
-            value={value[k]}
-            required={required.has(k)}
-            onChange={(v) => onChange({ ...value, [k]: v })}
-          />
-        ))}
+      {Object.entries(schema.properties ?? {}).map(
+        ([k, sub]) =>
+          secret?.(k, sub) ?? (
+            <Field
+              key={k}
+              name={k}
+              schema={sub}
+              value={value[k]}
+              required={required.has(k)}
+              onChange={(v) => onChange({ ...value, [k]: v })}
+            />
+          ),
+      )}
     </>
   );
 }
@@ -285,20 +287,13 @@ export function SchemaForm({
   secretsSet: string[];
   onSecret: (name: string, edit: SecretEdit) => void;
 }) {
-  const secretNames = Object.keys(secrets);
+  const secret = (k: string, sub: JsonSchema) => {
+    const edit = secrets[k];
+    return edit && <SecretField key={k} name={k} schema={sub} isSet={secretsSet.includes(k)} edit={edit} onEdit={(e) => onSecret(k, e)} />;
+  };
   return (
     <div className="plugin-form">
-      {secretNames.map((k) => (
-        <SecretField
-          key={k}
-          name={k}
-          schema={schema.properties![k]!}
-          isSet={secretsSet.includes(k)}
-          edit={secrets[k]!}
-          onEdit={(e) => onSecret(k, e)}
-        />
-      ))}
-      <ObjectFields schema={schema} value={values} onChange={onChange} skip={secretNames} />
+      <ObjectFields schema={schema} value={values} onChange={onChange} secret={secret} />
     </div>
   );
 }

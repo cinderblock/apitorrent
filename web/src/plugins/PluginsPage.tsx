@@ -22,7 +22,7 @@ import { formatDateTime, formatUtc } from "../format";
 import { navigate } from "../router";
 import { useWindowTitle } from "../windowTitle";
 import { useSpaceContext } from "../spaces/context";
-import { pluginsApi, readBundle } from "./api";
+import { pluginsApi, readBundle, sendsTests, type TestReport } from "./api";
 import { SchemaForm } from "./SchemaForm";
 import {
   describeCapabilities,
@@ -369,7 +369,7 @@ function PluginCard({
       {open === "settings" && (
         <>
           {perSpace && spaceName && <p className="muted"><Trans>Settings for {spaceName}; other spaces have their own.</Trans></p>}
-          <SettingsPanel id={p.id} />
+          <SettingsPanel id={p.id} testable={sendsTests(p)} running={p.status === "running"} />
         </>
       )}
       {open === "logs" && <LogsPanel id={p.id} />}
@@ -454,16 +454,19 @@ function ApproveDialog({
   );
 }
 
-function SettingsPanel({ id }: { id: string }) {
+function SettingsPanel({ id, testable, running }: { id: string; testable: boolean; running: boolean }) {
   const [loaded, setLoaded] = useState<PluginSettings | null>(null);
   const [values, setValues] = useState<Values>({});
   const [secrets, setSecrets] = useState<Record<string, SecretEdit>>({});
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Counts what was loaded and saved, so a test's result goes away with the settings it tried. */
+  const [revision, setRevision] = useState(0);
 
   const apply = useCallback((s: PluginSettings) => {
     setLoaded(s);
+    setRevision((n) => n + 1);
     setValues(s.values as Values);
     setSecrets(Object.fromEntries(secretNames(s.schema as JsonSchema | null).map((k) => [k, { kind: "keep" }])));
   }, []);
@@ -491,6 +494,7 @@ function SettingsPanel({ id }: { id: string }) {
     }
   }
 
+  const unsaved = JSON.stringify(values) !== JSON.stringify(loaded.values) || Object.values(secrets).some((s) => s.kind !== "keep");
   return (
     <form className="plugin-settings" onSubmit={(e) => void save(e)}>
       <SchemaForm
@@ -515,7 +519,56 @@ function SettingsPanel({ id }: { id: string }) {
         </button>
         {saved && <span className="muted"><Trans>Saved; the plugin has them now.</Trans></span>}
       </div>
+      {testable && (
+        <SendTest
+          key={revision}
+          id={id}
+          blocked={unsaved ? t`Save first: a test uses the saved settings.` : running ? null : t`The plugin isn't running.`}
+        />
+      )}
     </form>
+  );
+}
+
+/** Tries the saved settings, for a plugin that `sendsTests`. `blocked` says why it can't now. */
+function SendTest({ id, blocked }: { id: string; blocked: string | null }) {
+  const [report, setReport] = useState<TestReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function send() {
+    setBusy(true);
+    setReport(null);
+    setError(null);
+    try {
+      setReport(await pluginsApi.test(id));
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="actions start">
+        <button type="button" disabled={busy || blocked !== null} onClick={() => void send()}>
+          {busy ? t`Sending…` : t`Send a test`}
+        </button>
+        {blocked && <span className="muted">{blocked}</span>}
+      </div>
+      {!blocked && (
+        <div role="status">
+          {error && <p className="error-text">{error}</p>}
+          {report?.results.length === 0 && <p className="muted"><Trans>There is nowhere to send to yet. Fill in a service and save.</Trans></p>}
+          {report?.results.map((r) => (
+            <p key={r.name} className={r.ok ? "muted" : "error-text"}>
+              {r.ok ? <Trans>{ph({ service: r.name })}: sent.</Trans> : <Trans>{ph({ service: r.name })}: not sent. {ph({ problem: r.problem ?? "" })}</Trans>}
+            </p>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
