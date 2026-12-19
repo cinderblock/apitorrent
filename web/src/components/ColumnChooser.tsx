@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef } from "react";
 
 import { moveColumn, normalize, toggleColumn, type ColumnPrefs } from "../state/columns";
@@ -47,9 +49,9 @@ export function ColumnChooser({
   }, [onClose]);
 
   return (
-    <div className="column-chooser" role="dialog" aria-label="Columns" ref={panel}>
+    <div className="column-chooser" role="dialog" aria-label={t`Columns`} ref={panel}>
       <p className="hint muted">
-        Shown columns, left to right. Right-click the header to open this, drag a header to reorder, or drag its right edge to resize.
+        <Trans>Shown columns, left to right. Right-click the header to open this, drag a header to reorder, or drag its right edge to resize.</Trans>
       </p>
       <ul>
         {p.order.map((id) => {
@@ -60,16 +62,16 @@ export function ColumnChooser({
             <li key={id} className={shown ? "" : "muted"}>
               <label className="check">
                 <input type="checkbox" checked={shown} disabled={c.required} onChange={() => onChange(toggleColumn(columns, prefs, id))} />
-                {c.label === "#" ? "# (queue position)" : c.label}
-                {c.required && <span className="muted"> (always shown)</span>}
+                {c.label === "#" ? t`# (queue position)` : c.label}
+                {c.required && <span className="muted"> <Trans>(always shown)</Trans></span>}
               </label>
               <span className="column-moves">
-                <button type="button" aria-label={`Move ${c.label} left`} disabled={!shown || at === 0} onClick={() => onChange(moveColumn(columns, prefs, id, -1))}>
+                <button type="button" aria-label={t`Move ${{ label: c.label }} left`} disabled={!shown || at === 0} onClick={() => onChange(moveColumn(columns, prefs, id, -1))}>
                   ←
                 </button>
                 <button
                   type="button"
-                  aria-label={`Move ${c.label} right`}
+                  aria-label={t`Move ${{ label: c.label }} right`}
                   disabled={!shown || at === visible.length - 1}
                   onClick={() => onChange(moveColumn(columns, prefs, id, 1))}
                 >
@@ -82,10 +84,10 @@ export function ColumnChooser({
       </ul>
       <div className="column-chooser-actions">
         <button type="button" disabled={prefs === null} onClick={() => onChange(null)}>
-          Reset to defaults
+          <Trans>Reset to defaults</Trans>
         </button>
         <button type="button" onClick={onClose}>
-          Done
+          <Trans>Done</Trans>
         </button>
       </div>
     </div>

@@ -1,6 +1,8 @@
 // The Users page (/users), for server admins: everyone with an account, their server role,
 // spaces and credentials; disabling, deleting and recovery links; and every invitation.
 
+import { ph, plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
 import type { AuthStatus } from "../api/generated/AuthStatus";
@@ -18,12 +20,12 @@ import { useWindowTitle } from "../windowTitle";
 import { spacesApi } from "../spaces/api";
 import { useSpaceContext } from "../spaces/context";
 import { invitationsApi, usersApi } from "./api";
-import { ROLE_TEXT, SPACE_ROLE_TEXT } from "./format";
+import { ROLE_TEXT, SPACE_ROLE_WORD } from "./format";
 import { InvitationList, InviteForm, NewLink, type Change } from "./Invitations";
 import "./users.css";
 
 export function UsersPage({ status, onStatus }: { status: AuthStatus; onStatus: (s: AuthStatus) => void }) {
-  useWindowTitle("Users");
+  useWindowTitle(t`Users`);
   const ctx = useSpaceContext();
   const [users, setUsers] = useState<ManagedUser[] | null>(null);
   const [invitations, setInvitations] = useState<InvitationInfo[]>([]);
@@ -69,7 +71,7 @@ export function UsersPage({ status, onStatus }: { status: AuthStatus; onStatus: 
   if (ctx && !ctx.serverAdmin) {
     return (
       <div className="account">
-        <p className="account-section muted">Only a server admin manages users.</p>
+        <p className="account-section muted"><Trans>Only a server admin manages users.</Trans></p>
       </div>
     );
   }
@@ -79,7 +81,7 @@ export function UsersPage({ status, onStatus }: { status: AuthStatus; onStatus: 
       <header className="toolbar account-toolbar">
         {!isDesktop() && <h1 className="brand">apitorrent</h1>}
         <button type="button" className="link" onClick={() => navigate("/")}>
-          ← Torrents
+          <Trans>← Torrents</Trans>
         </button>
         <span className="spacer" />
         <button
@@ -90,18 +92,20 @@ export function UsersPage({ status, onStatus }: { status: AuthStatus; onStatus: 
             setCreated(null);
           }}
         >
-          Invite someone…
+          <Trans>Invite someone…</Trans>
         </button>
       </header>
       <section className="account-section">
-        <h2>Users</h2>
+        <h2><Trans>Users</Trans></h2>
         <p className="muted">
-          New people join with an invitation: a link that works once and expires. It gives them the spaces and roles
-          you choose; they pick a username and register a passkey. Someone who lost their passkey gets a recovery link
-          instead. Disabling a user signs them out everywhere at once and stops their API tokens until you enable them
-          again.
+          <Trans>
+            New people join with an invitation: a link that works once and expires. It gives them the spaces and roles
+            you choose; they pick a username and register a passkey. Someone who lost their passkey gets a recovery link
+            instead. Disabling a user signs them out everywhere at once and stops their API tokens until you enable them
+            again.
+          </Trans>
         </p>
-        {status.authDisabled && <p className="banner-warn">Sign-in is disabled (development mode): there are no users.</p>}
+        {status.authDisabled && <p className="banner-warn"><Trans>Sign-in is disabled (development mode): there are no users.</Trans></p>}
       </section>
       {error && (
         <p className="error-text" role="alert">
@@ -110,7 +114,7 @@ export function UsersPage({ status, onStatus }: { status: AuthStatus; onStatus: 
       )}
       {(inviting || created) && (
         <section className="account-section">
-          <h3>{created?.invitation.kind === "recovery" ? "Recovery link" : "New invitation"}</h3>
+          <h3>{created?.invitation.kind === "recovery" ? t`Recovery link` : t`New invitation`}</h3>
           {created ? (
             <NewLink
               created={created}
@@ -128,13 +132,13 @@ export function UsersPage({ status, onStatus }: { status: AuthStatus; onStatus: 
         <UserCard key={u.id} user={u} busy={busy} change={change} onLink={setCreated} />
       ))}
       <section className="account-section">
-        <h2>Invitations and recovery links</h2>
+        <h2><Trans>Invitations and recovery links</Trans></h2>
         <InvitationList list={invitations} change={change} />
       </section>
       {reauth && (
         <ReauthDialog
           status={status}
-          reason="Inviting and managing users needs a fresh sign-in."
+          reason={t`Inviting and managing users needs a fresh sign-in.`}
           onDone={(next) => {
             onStatus(next);
             reauth.resolve();
@@ -163,49 +167,49 @@ function UserCard({
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const credentials = [
-    u.passkeys === 1 ? "1 passkey" : `${u.passkeys} passkeys`,
-    u.hasPassword ? "a password" : null,
-    u.tokens === 0 ? null : u.tokens === 1 ? "1 API token" : `${u.tokens} API tokens`,
+    plural({ passkeys: u.passkeys }, { one: "# passkey", other: "# passkeys" }),
+    u.hasPassword ? t`a password` : null,
+    u.tokens === 0 ? null : plural({ tokens: u.tokens }, { one: "# API token", other: "# API tokens" }),
   ].filter(Boolean);
   return (
     <section className="account-section user-card">
       <div className="user-head">
         <div className="grow">
           <strong>{u.displayName}</strong> <span className="muted">({u.name})</span>
-          {u.role === "admin" && <span className="badge">server admin</span>}
-          {u.role === "viewer" && <span className="badge">viewer</span>}
-          {u.disabled && <span className="badge badge-danger">disabled</span>}
-          {u.you && <span className="badge">you</span>}
+          {u.role === "admin" && <span className="badge"><Trans>server admin</Trans></span>}
+          {u.role === "viewer" && <span className="badge"><Trans>viewer</Trans></span>}
+          {u.disabled && <span className="badge badge-danger"><Trans>disabled</Trans></span>}
+          {u.you && <span className="badge"><Trans>you</Trans></span>}
         </div>
       </div>
       <p className="muted user-facts">
-        {credentials.join(", ") || "no credentials"}
+        {credentials.join(", ") || t`no credentials`}
         {" · "}
         {u.lastSeenAt !== null ? (
           <>
-            last seen <time>{formatDateTime(u.lastSeenAt)}</time> <small className="muted">{formatUtc(u.lastSeenAt)}</small>
+            <Trans>last seen <time>{ph({ lastSeenAt: formatDateTime(u.lastSeenAt) })}</time> <small className="muted">{ph({ utc: formatUtc(u.lastSeenAt) })}</small></Trans>
           </>
         ) : (
-          "not signed in"
+          t`not signed in`
         )}
       </p>
       {u.spaces.length > 0 ? (
         <ul className="user-spaces">
           {u.spaces.map((s) => (
             <li key={s.space}>
-              {s.name} <span className="muted">({SPACE_ROLE_TEXT[s.role].toLowerCase()})</span>
+              {s.name} <span className="muted">({SPACE_ROLE_WORD[s.role]})</span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="muted user-facts">{u.role === "admin" ? "Every space, as a server admin." : "In no space yet."}</p>
+        <p className="muted user-facts">{u.role === "admin" ? t`Every space, as a server admin.` : t`In no space yet.`}</p>
       )}
       {!u.you && (
         <div className="actions start">
           <label className="inline-field">
-            <span>Server role</span>
+            <span><Trans>Server role</Trans></span>
             <select
-              aria-label={`${u.name}'s server role`}
+              aria-label={t`${{ name: u.name }}'s server role`}
               value={u.role}
               disabled={busy}
               onChange={(e) => void change(() => usersApi.update(u.id, { role: e.target.value as Role, disabled: null }))}
@@ -222,7 +226,7 @@ function UserCard({
             disabled={busy}
             onClick={() => void change(() => usersApi.update(u.id, { role: null, disabled: !u.disabled }))}
           >
-            {u.disabled ? "Enable" : "Disable"}
+            {u.disabled ? t`Enable` : t`Disable`}
           </button>
           <button
             type="button"
@@ -233,21 +237,21 @@ function UserCard({
               })
             }
           >
-            Recovery link…
+            <Trans>Recovery link…</Trans>
           </button>
           {confirmDelete ? (
             <>
-              <span className="muted">Delete {u.name}, with their passkeys, tokens and memberships?</span>
+              <span className="muted"><Trans>Delete {ph({ name: u.name })}, with their passkeys, tokens and memberships?</Trans></span>
               <button type="button" className="danger" disabled={busy} onClick={() => void change(() => usersApi.remove(u.id))}>
-                Delete
+                <Trans>Delete</Trans>
               </button>
               <button type="button" onClick={() => setConfirmDelete(false)}>
-                Keep
+                <Trans>Keep</Trans>
               </button>
             </>
           ) : (
             <button type="button" className="link" onClick={() => setConfirmDelete(true)}>
-              Delete…
+              <Trans>Delete…</Trans>
             </button>
           )}
         </div>

@@ -2,6 +2,8 @@
 // The app checks once a day; it installs only an update signed with apitorrent's key, and
 // only when asked. In Local mode the core runs inside the app, so this updates it too.
 
+import { ph, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
 import { desktop, type AppUpdateView } from "./bridge";
@@ -40,7 +42,7 @@ export function AppUpdateNotice() {
     <div className="desktop-notice app-update" role="status">
       <div>
         <div>
-          apitorrent {view.latestVersion} is available (this is {view.currentVersion}).
+          <Trans>apitorrent {ph({ latestVersion: view.latestVersion ?? "" })} is available (this is {ph({ currentVersion: view.currentVersion })}).</Trans>
         </div>
         {!view.installsEnabled && <div className="hint muted">{view.installsDisabledReason}.</div>}
         {error && <div className="error-text">{error}</div>}
@@ -48,11 +50,11 @@ export function AppUpdateNotice() {
       <div className="app-update-actions">
         {view.installsEnabled && (
           <button type="button" className="primary" disabled={installing} onClick={() => void install()}>
-            {installing ? "Installing…" : "Install and restart"}
+            {installing ? t`Installing…` : t`Install and restart`}
           </button>
         )}
         <button type="button" className="link" disabled={installing} onClick={() => setDismissed(true)}>
-          Later
+          <Trans>Later</Trans>
         </button>
       </div>
     </div>

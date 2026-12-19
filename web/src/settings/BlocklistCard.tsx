@@ -1,6 +1,8 @@
 // The blocklist: its source and refresh interval, saved with the page's Save bar, and below
 // them how the list in force is doing, with a button that refreshes it at once.
 
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
@@ -24,11 +26,11 @@ export function BlocklistCard({ draft, saved, update, serverAdmin }: DraftProps)
   const set = (patch: Partial<BlocklistSettings>) => update({ blocklist: { ...b, ...patch } });
   return (
     <SettingCard
-      title="Blocklist"
-      description="Never connect to the addresses on a list. The server keeps its own copy, so the last good list stays in use when a refresh fails."
+      title={t`Blocklist`}
+      description={t`Never connect to the addresses on a list. The server keeps its own copy, so the last good list stays in use when a refresh fails.`}
     >
-      <ToggleRow label="Use a blocklist" checked={b.enabled} onChange={(enabled) => set({ enabled })}>
-        <SettingRow label="File or URL" description="P2P, DAT, or CIDR lines. Plain, .gz, or .zip. A file is a full path on the server." htmlFor="s-bl-source" wide>
+      <ToggleRow label={t`Use a blocklist`} checked={b.enabled} onChange={(enabled) => set({ enabled })}>
+        <SettingRow label={t`File or URL`} description={t`P2P, DAT, or CIDR lines. Plain, .gz, or .zip. A file is a full path on the server.`} htmlFor="s-bl-source" wide>
           <input
             id="s-bl-source"
             type="text"
@@ -36,12 +38,12 @@ export function BlocklistCard({ draft, saved, update, serverAdmin }: DraftProps)
             autoComplete="off"
             spellCheck={false}
             value={b.source}
-            placeholder="https://… or /path/on/the/server"
+            placeholder={t`https://… or /path/on/the/server`}
             onChange={(e) => set({ source: e.target.value })}
           />
         </SettingRow>
-        <SettingRow label="Refresh every" description="Empty: only when you press Refresh now" htmlFor="s-bl-hours">
-          <AmountInput id="s-bl-hours" value={b.refreshHours} unit="hours" placeholder="Never" onChange={(refreshHours) => set({ refreshHours })} />
+        <SettingRow label={t`Refresh every`} description={t`Empty: only when you press Refresh now`} htmlFor="s-bl-hours">
+          <AmountInput id="s-bl-hours" value={b.refreshHours} unit={t`hours`} placeholder={t`Never`} onChange={(refreshHours) => set({ refreshHours })} />
         </SettingRow>
       </ToggleRow>
       <BlocklistState saved={saved.blocklist} unsaved={JSON.stringify(saved.blocklist) !== JSON.stringify(b)} mayRefresh={serverAdmin} />
@@ -92,9 +94,9 @@ function BlocklistState({ saved, unsaved, mayRefresh }: { saved: BlocklistSettin
       </div>
       {saved.enabled && mayRefresh && (
         <div className="s-row-control">
-          {unsaved && <span className="muted">Save first to use the new settings</span>}
+          {unsaved && <span className="muted"><Trans>Save first to use the new settings</Trans></span>}
           <button type="button" disabled={busy || unsaved} onClick={() => void api.refreshBlocklist().then(take, fail)}>
-            {busy ? "Refreshing…" : "Refresh now"}
+            {busy ? t`Refreshing…` : t`Refresh now`}
           </button>
         </div>
       )}

@@ -1,10 +1,13 @@
+import { ph, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+
 import type { AltSpeedsStatus } from "../api/generated/AltSpeedsStatus";
 import { formatDateTime, formatRate, formatUtc } from "../format";
 import { altSpeedsText, soon } from "../settings/altSpeeds";
 import { Tip } from "./Tip";
 
 function limit(rate: number): string {
-  return rate > 0 ? formatRate(rate) : "no limit";
+  return rate > 0 ? formatRate(rate) : t`no limit`;
 }
 
 /**
@@ -14,17 +17,16 @@ function limit(rate: number): string {
  */
 export function AltSpeedsSwitch({ status, busy, onChange }: { status: AltSpeedsStatus; busy: boolean; onChange?: (on: boolean) => void }) {
   if (!status.on && !(status.differs && onChange)) return null;
-  const words = altSpeedsText(status, (ms) => soon(ms, Date.now()));
-  const text = words.charAt(0).toLowerCase() + words.slice(1);
+  const text = altSpeedsText(status, (ms) => soon(ms, Date.now()));
   return (
     <span className="statusbar-alt">
-      Alternative speeds{" "}
+      <Trans>Alternative speeds:</Trans>{" "}
       {onChange ? (
         <button
           type="button"
           role="switch"
           aria-checked={status.on}
-          aria-label="Alternative speed limits"
+          aria-label={t`Alternative speed limits`}
           className={status.on ? "statusbar-alt-on" : undefined}
           disabled={busy}
           onClick={() => onChange(!status.on)}
@@ -34,13 +36,21 @@ export function AltSpeedsSwitch({ status, busy, onChange }: { status: AltSpeedsS
       ) : (
         <span className="statusbar-alt-on">{text}</span>
       )}{" "}
-      <Tip label="About the alternative speed limits">
-        Download {limit(status.downloadRate)}, upload {limit(status.uploadRate)}, for the whole server.
+      <Tip label={t`About the alternative speed limits`}>
+        <Trans>Download {ph({ downloadRate: limit(status.downloadRate) })}, upload {ph({ uploadRate: limit(status.uploadRate) })}, for the whole server.</Trans>
         {status.nextChangeAt !== null && (
           <>
             {" "}
-            {status.held ? "Switched by hand. The schedule turns them" : "The schedule turns them"} {status.on ? "off" : "on"}{" "}
-            {formatDateTime(status.nextChangeAt)} <small>({formatUtc(status.nextChangeAt)})</small>.
+            {status.held && <Trans>Switched by hand.</Trans>}{" "}
+            {status.on ? (
+              <Trans>
+                The schedule turns them off {ph({ at: formatDateTime(status.nextChangeAt) })} <small>({ph({ utc: formatUtc(status.nextChangeAt) })})</small>.
+              </Trans>
+            ) : (
+              <Trans>
+                The schedule turns them on {ph({ at: formatDateTime(status.nextChangeAt) })} <small>({ph({ utc: formatUtc(status.nextChangeAt) })})</small>.
+              </Trans>
+            )}
           </>
         )}
       </Tip>

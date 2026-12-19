@@ -3,6 +3,8 @@
 // only to server admins), so this works the same in a browser, on a phone and in the
 // desktop app, wherever the server runs.
 
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 
@@ -89,13 +91,13 @@ export function ServerFolderPicker({
     >
       <h2 id="folder-picker-title">{title}</h2>
       <form className="folder-picker-path" onSubmit={go}>
-        <input aria-label="Folder" value={typed} placeholder="A full path, such as /srv/torrents" onChange={(e) => setTyped(e.target.value)} />
+        <input aria-label={t`Folder`} value={typed} placeholder={t`A full path, such as /srv/torrents`} onChange={(e) => setTyped(e.target.value)} />
         <button type="submit" disabled={busy}>
-          Go
+          <Trans>Go</Trans>
         </button>
       </form>
       {listing && listing.places.length > 0 && (
-        <div className="folder-picker-places" role="group" aria-label="Places">
+        <div className="folder-picker-places" role="group" aria-label={t`Places`}>
           {listing.places.map((p) => (
             <button key={p.path} type="button" className={p.path === here ? "picked" : undefined} title={p.path} onClick={() => void open(p.path)}>
               {p.name}
@@ -108,11 +110,11 @@ export function ServerFolderPicker({
           {error}
         </p>
       )}
-      <ul className="folder-picker-list" aria-label={here ? `Folders in ${here}` : "Places"} aria-busy={busy}>
+      <ul className="folder-picker-list" aria-label={here ? t`Folders in ${here}` : t`Places`} aria-busy={busy}>
         {up !== null && (
           <li>
             <button type="button" onClick={() => void open(up || undefined)}>
-              <span aria-hidden="true">↑</span> {up ? "Up" : "Places"}
+              <span aria-hidden="true">↑</span> {up ? t`Up` : t`Places`}
             </button>
           </li>
         )}
@@ -123,16 +125,16 @@ export function ServerFolderPicker({
             </button>
           </li>
         ))}
-        {listing && here !== null && listing.folders.length === 0 && <li className="muted folder-picker-empty">No folders inside.</li>}
-        {listing?.truncated && <li className="muted folder-picker-empty">More folders than shown: type the path above.</li>}
-        {!listing && busy && <li className="muted folder-picker-empty">Loading…</li>}
+        {listing && here !== null && listing.folders.length === 0 && <li className="muted folder-picker-empty"><Trans>No folders inside.</Trans></li>}
+        {listing?.truncated && <li className="muted folder-picker-empty"><Trans>More folders than shown: type the path above.</Trans></li>}
+        {!listing && busy && <li className="muted folder-picker-empty"><Trans>Loading…</Trans></li>}
       </ul>
       <div className="actions">
         <button type="button" onClick={() => ref.current?.close()}>
-          Cancel
+          <Trans>Cancel</Trans>
         </button>
         <button type="button" className="primary" disabled={busy || here === null} onClick={() => here !== null && onPick(here)}>
-          {here === null ? "Choose a folder" : "Use this folder"}
+          {here === null ? t`Choose a folder` : t`Use this folder`}
         </button>
       </div>
     </dialog>,
@@ -154,7 +156,7 @@ export function ServerFolderField({ value, onChange, pickerTitle, ...rest }: Fie
     <span className="server-folder-field">
       <input {...rest} value={value} onChange={(e) => onChange(e.target.value)} />
       <button type="button" disabled={rest.disabled} onClick={() => setPicking(true)}>
-        Browse…
+        <Trans>Browse…</Trans>
       </button>
       {picking && (
         <ServerFolderPicker
@@ -181,7 +183,7 @@ export function ServerFolderList({
   onChange,
   pickerTitle,
   rows = 2,
-  addText = "Add a folder…",
+  addText = t`Add a folder…`,
   toLine = (p) => p,
   folderOf = (l) => l,
 }: {

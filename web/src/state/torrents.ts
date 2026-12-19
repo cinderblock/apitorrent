@@ -1,6 +1,7 @@
 // The client side of the sync protocol: a snapshot, then patches that each advance the
 // revision by exactly one. Anything else means we missed something and must resubscribe.
 
+
 import type { SyncMessage } from "../api/generated/SyncMessage";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 
@@ -53,19 +54,23 @@ export function applySync(state: SyncState, msg: SyncMessage): ApplyResult {
       return { ok: true, state: snapshotPart(state, msg.revision, new Map(), 0, msg.torrents, msg.total ?? 0) };
     case "snapshotPart":
       if (state.pending === null || state.loading === null || state.revision === null) {
+        // oxlint-disable-next-line lingui/no-unlocalized-strings -- for the console
         return { ok: false, reason: "snapshot part without a snapshot" };
       }
       return { ok: true, state: snapshotPart(state, state.revision, state.pending, state.loading.received, msg.torrents, state.loading.total) };
     case "patch": {
       if (state.revision === null) {
+        // oxlint-disable-next-line lingui/no-unlocalized-strings -- for the console
         return { ok: false, reason: "patch before snapshot" };
       }
       if (state.pending !== null) {
+        // oxlint-disable-next-line lingui/no-unlocalized-strings -- for the console
         return { ok: false, reason: "patch before the snapshot's last part" };
       }
       if (msg.revision !== state.revision + 1) {
         return {
           ok: false,
+          // oxlint-disable-next-line lingui/no-unlocalized-strings -- for the console
           reason: `expected revision ${state.revision + 1}, got ${msg.revision}`,
         };
       }

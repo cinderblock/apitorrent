@@ -1,3 +1,4 @@
+import { t as tr } from "@lingui/core/macro";
 import { useSyncExternalStore } from "react";
 
 import { IconX } from "./Icons";
@@ -70,16 +71,16 @@ export function showToast(text: string, tone: ToastTone = "info", durationMs?: n
 }
 
 /** Copy text to the clipboard and show a short toast confirming it. */
-export async function copyText(text: string, what: string): Promise<boolean> {
+export async function copyText(text: string, what?: string): Promise<boolean> {
   try {
     if (!navigator.clipboard?.writeText) {
       throw new Error("Clipboard unavailable");
     }
     await navigator.clipboard.writeText(text);
-    showToast(`Copied ${what}`, "ok");
+    showToast(what ? tr`Copied ${what}` : tr`Copied`, "ok");
     return true;
   } catch {
-    showToast(`Couldn't copy ${what}`, "err");
+    showToast(what ? tr`Couldn't copy ${what}` : tr`Couldn't copy`, "err");
     return false;
   }
 }
@@ -93,7 +94,7 @@ export function ToastHost() {
         <div key={t.id} className={`toast toast-${t.tone}`}>
           <span className="toast-dot" aria-hidden="true" />
           <span className="toast-text">{t.text}</span>
-          <button type="button" className="toast-close" aria-label="Dismiss notification" onClick={() => dismissToast(t.id)}>
+          <button type="button" className="toast-close" aria-label={tr`Dismiss notification`} onClick={() => dismissToast(t.id)}>
             <IconX size={13} />
           </button>
         </div>

@@ -1,5 +1,7 @@
 // Pure state and matching helpers for the Add Torrent dialog.
 
+import { t as tr } from "@lingui/core/macro";
+
 import type { AddTorrentRequest } from "../api/generated/AddTorrentRequest";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
@@ -103,7 +105,7 @@ export function parseMagnetQuick(uri: string): {
   totalSize: number | null;
 } {
   const q = uri.indexOf("?");
-  if (q === -1) return { name: "Magnet link", trackers: [], totalSize: null };
+  if (q === -1) return { name: tr`Magnet link`, trackers: [], totalSize: null };
   const params = new URLSearchParams(uri.slice(q + 1));
   const dn = params.get("dn")?.trim() || "";
   const xt = params.get("xt")?.trim() || "";
@@ -114,7 +116,7 @@ export function parseMagnetQuick(uri: string): {
     const host = normalizeTrackerHost(tr);
     if (host && !trackers.includes(host)) trackers.push(host);
   }
-  const fallbackName = xt.replace(/^urn:bt(?:ih|mh):/i, "") || "Magnet link";
+  const fallbackName = xt.replace(/^urn:bt(?:ih|mh):/i, "") || tr`Magnet link`;
   return {
     name: dn || fallbackName,
     trackers,
@@ -134,7 +136,7 @@ export function parseRuleList(raw: string): string[] {
 export function formatMatchReason(reason: SpaceMatchReason): string {
   switch (reason.kind) {
     case "tracker":
-      return `tracker ${reason.rule}`;
+      return tr`tracker ${{ rule: reason.rule }}`;
     case "keyword":
       return `"${reason.rule}"`;
     case "fileType":
@@ -256,13 +258,13 @@ export function buildFolderPresets(space: SpaceView | null, recentFolders: reado
   };
 
   if (space) {
-    if (space.downloadDir) add(space.downloadDir, "Default", "default");
+    if (space.downloadDir) add(space.downloadDir, tr`Default`, "default");
     for (const root of space.storageRoots) {
       add(root, shortFolderName(root), "root");
     }
     for (const rule of space.folderRules) {
       const full = isAbsolutePath(rule.folder) ? rule.folder : joinPath(space.downloadDir, rule.folder);
-      add(full, `Label: ${rule.label}`, "labelRule");
+      add(full, tr`Label: ${{ label: rule.label }}`, "labelRule");
     }
   }
 

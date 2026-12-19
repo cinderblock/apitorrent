@@ -1,6 +1,8 @@
 // Invitation pieces shared by the Spaces page (a space's admins invite into it) and the
 // Users page (server admins invite into any spaces, with any server role).
 
+import { ph, plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState, type FormEvent } from "react";
 
 import type { CreatedInvitation } from "../api/generated/CreatedInvitation";
@@ -69,7 +71,7 @@ export function InviteForm({
     <form className="invite-form" onSubmit={(e) => void submit(e)}>
       {only ? (
         <label className="field">
-          <span>Their role in {only.name}</span>
+          <span><Trans>Their role in {ph({ name: only.name })}</Trans></span>
           <select value={picked[only.slug]} onChange={(e) => setPicked({ [only.slug]: e.target.value as SpaceRole })}>
             {SPACE_ROLES.map((r) => (
               <option key={r} value={r}>
@@ -81,7 +83,7 @@ export function InviteForm({
       ) : (
         <>
           <label className="field">
-            <span>Server role</span>
+            <span><Trans>Server role</Trans></span>
             <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
               {(["user", "viewer", "admin"] as Role[]).map((r) => (
                 <option key={r} value={r}>
@@ -91,7 +93,7 @@ export function InviteForm({
             </select>
           </label>
           <fieldset className="invite-spaces">
-            <legend>Spaces</legend>
+            <legend><Trans>Spaces</Trans></legend>
             {spaces.map((s) => (
               <div key={s.slug} className="invite-space">
                 <label className="check grow">
@@ -100,7 +102,7 @@ export function InviteForm({
                 </label>
                 {s.slug in picked && (
                   <select
-                    aria-label={`Role in ${s.name}`}
+                    aria-label={t`Role in ${{ name: s.name }}`}
                     value={picked[s.slug]}
                     onChange={(e) => setPicked({ ...picked, [s.slug]: e.target.value as SpaceRole })}
                   >
@@ -113,32 +115,32 @@ export function InviteForm({
                 )}
               </div>
             ))}
-            {role === "admin" && <p className="muted">A server admin uses every space without joining it.</p>}
+            {role === "admin" && <p className="muted"><Trans>A server admin uses every space without joining it.</Trans></p>}
           </fieldset>
         </>
       )}
       <div className="field-row">
         <label className="field">
-          <span>The link works for</span>
+          <span><Trans>The link works for</Trans></span>
           <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
             {LIFETIMES.map((d) => (
               <option key={d} value={d}>
-                {d === 1 ? "1 day" : `${d} days`}
+                {plural(d, { one: "# day", other: "# days" })}
               </option>
             ))}
           </select>
         </label>
         <label className="field grow">
-          <span>Note (who it is for; only admins see it)</span>
+          <span><Trans>Note (who it is for; only admins see it)</Trans></span>
           <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
         </label>
       </div>
       <div className="actions">
         <button type="button" onClick={onCancel}>
-          Cancel
+          <Trans>Cancel</Trans>
         </button>
         <button type="submit" className="primary" disabled={busy || (!only && role !== "admin" && Object.keys(picked).length === 0)}>
-          Create the link
+          <Trans>Create the link</Trans>
         </button>
       </div>
     </form>
@@ -160,20 +162,27 @@ export function NewLink({ created, onDone }: { created: CreatedInvitation; onDon
   return (
     <div className="new-link" role="status">
       <p>
-        <strong>{recovery ? "Recovery link" : "Invitation link"}</strong>: send it to{" "}
-        {recovery ? created.invitation.userName : "the person it is for"} privately. It works once, and this is the only
-        time it is shown.
-        {!recovery && created.invitation.role !== "admin" && " Someone who already has an account can open it signed in and join with that account."}
+        {recovery ? (
+          <Trans>
+            <strong>Recovery link</strong>: send it to {ph({ name: created.invitation.userName ?? "" })} privately. It works once, and this is the
+            only time it is shown.
+          </Trans>
+        ) : (
+          <Trans>
+            <strong>Invitation link</strong>: send it to the person it is for privately. It works once, and this is the only time it is shown.
+          </Trans>
+        )}
+        {!recovery && created.invitation.role !== "admin" && ` ${t`Someone who already has an account can open it signed in and join with that account.`}`}
       </p>
       <div className="new-link-row">
-        <input readOnly value={created.link} aria-label="The link" onFocus={(e) => e.target.select()} />
+        <input readOnly value={created.link} aria-label={t`The link`} onFocus={(e) => e.target.select()} />
         <button type="button" onClick={() => void copy()}>
-          {copied ? "Copied" : "Copy"}
+          {copied ? t`Copied` : t`Copy`}
         </button>
       </div>
       <div className="actions start">
         <button type="button" className="link" onClick={onDone}>
-          Done
+          <Trans>Done</Trans>
         </button>
       </div>
     </div>
@@ -191,7 +200,7 @@ export function InvitationList({
   showSpaces?: boolean;
 }) {
   const now = Date.now();
-  if (list.length === 0) return <p className="muted">No invitations.</p>;
+  if (list.length === 0) return <p className="muted"><Trans>No invitations.</Trans></p>;
   return (
     <ul className="invitation-list">
       {list.map((inv) => (
@@ -201,7 +210,7 @@ export function InvitationList({
               <span className={`badge invitation-state-${inv.state}`}>{STATE_TEXT[inv.state]}</span>{" "}
               {inv.kind === "recovery" ? (
                 <>
-                  Recovery for <strong>{inv.userName}</strong>
+                  <Trans>Recovery for <strong>{ph({ userName: inv.userName ?? "" })}</strong></Trans>
                 </>
               ) : (
                 <>
@@ -213,19 +222,19 @@ export function InvitationList({
             </div>
             <small className="muted">
               {inv.note && <>{inv.note} · </>}
-              by {inv.createdBy ?? "a deleted user"}
-              {inv.state === "pending" && <> · expires {timeLeft(inv.expiresAt, now)}</>}
+              {inv.createdBy === null ? t`by a deleted user` : t`by ${{ name: inv.createdBy }}`}
+              {inv.state === "pending" && <> <Trans>· expires {ph({ expiresAt: timeLeft(inv.expiresAt, now) })}</Trans></>}
               {inv.state === "used" && inv.usedAt !== null && (
                 <>
-                  {" "}
-                  · used <time>{formatDateTime(inv.usedAt)}</time> ({formatUtc(inv.usedAt)})
+                  {" "}<Trans>· used <time>{ph({ usedAt: formatDateTime(inv.usedAt) })}</time> ({ph({ utc: formatUtc(inv.usedAt) })})
+                  </Trans>
                 </>
               )}
             </small>
           </div>
           {inv.state === "pending" && (
             <button type="button" onClick={() => void change(() => invitationsApi.revoke(inv.id))}>
-              Revoke
+              <Trans>Revoke</Trans>
             </button>
           )}
         </li>

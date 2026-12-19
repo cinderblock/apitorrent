@@ -1,3 +1,5 @@
+import { ph, plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { api } from "../api/client";
@@ -32,11 +34,11 @@ export function PortStatusButton({
   return (
     <MenuButton
       className={`statusbar-check reach-${checking ? "muted" : tone}`}
-      label={checking ? `checking with ${checkerHost(checking)}…` : text}
-      name={checking ? `Checking the peer port with ${checkerHost(checking)}` : `Peer port ${text}. Check it with a public service`}
+      label={checking ? t`checking with ${{ checking: checkerHost(checking) }}…` : text}
+      name={checking ? t`Checking the peer port with ${{ checking: checkerHost(checking) }}` : t`Peer port ${text}. Check it with a public service`}
       up
       disabled={checking !== null}
-      items={PORT_CHECKERS.map((c) => ({ label: `Check with ${c.host}`, onSelect: () => onCheck(c.service) }))}
+      items={PORT_CHECKERS.map((c) => ({ label: t`Check with ${{ host: c.host }}`, onSelect: () => onCheck(c.service) }))}
     />
   );
 }
@@ -111,18 +113,18 @@ export function StatusBar({
     setSwitching(true);
     api
       .setAltSpeeds(on)
-      .then(load, (e: unknown) => showToast(`Couldn't switch the speed limits: ${e instanceof Error ? e.message : String(e)}`, "err"))
+      .then(load, (e: unknown) => showToast(t`Couldn't switch the speed limits: ${{ error: e instanceof Error ? e.message : String(e) }}`, "err"))
       .finally(() => alive.current && setSwitching(false));
   };
   const ratesHere = rates && <span className="statusbar-rates">{rates}</span>;
   const selectionHere = selectedCount > 0 && (
     <span className="statusbar-selection" aria-live="polite">
       <span>
-        {selectedCount} selected{selectedSize > 0 ? ` · ${formatBytes(selectedSize)}` : ""}
+        <Trans>{selectedCount} selected</Trans>{selectedSize > 0 ? ` · ${formatBytes(selectedSize)}` : ""}
       </span>
       {onClearSelection && (
         <button type="button" className="link" onClick={onClearSelection}>
-          Clear
+          <Trans>Clear</Trans>
         </button>
       )}
     </span>
@@ -131,12 +133,12 @@ export function StatusBar({
     <button
       type="button"
       className="statusbar-shortcuts wide-only"
-      aria-label="Keyboard shortcuts"
+      aria-label={t`Keyboard shortcuts`}
       aria-keyshortcuts="?"
       onClick={onOpenShortcuts}
     >
       <IconKeyboard size={14} />
-      <span>Shortcuts</span>
+      <span><Trans>Shortcuts</Trans></span>
     </button>
   );
   if (!stats) {
@@ -157,21 +159,21 @@ export function StatusBar({
       {ratesHere}
       {selectionHere}
       <AltSpeedsSwitch status={stats.altSpeeds} busy={switching} onChange={serverAdmin ? switchAltSpeeds : undefined} />
-      <span>{stats.connections} connections</span>
+      <span>{plural({ connections: stats.connections }, { one: "# connection", other: "# connections" })}</span>
       <MemoryStatus key="memory" />
-      <span>{stats.dhtNodes === null ? "DHT off" : `DHT ${stats.dhtNodes} nodes`}</span>
-      {stats.banned > 0 && <span>{stats.banned} banned</span>}
-      {stats.libraryBytes > 0 && <span>Library saved {formatBytes(stats.libraryBytes)}</span>}
+      <span>{stats.dhtNodes === null ? t`DHT off` : t`DHT ${{ dhtNodes: stats.dhtNodes }} nodes`}</span>
+      {stats.banned > 0 && <span><Trans>{ph({ banned: stats.banned })} banned</Trans></span>}
+      {stats.libraryBytes > 0 && <span><Trans>Library saved {ph({ libraryBytes: formatBytes(stats.libraryBytes) })}</Trans></span>}
       <StorageStatus key="storage" />
       <div className="statusbar-port">
-        Peer port {stats.peerPort}{" "}
+        <Trans>Peer port {ph({ peerPort: stats.peerPort })}</Trans>{" "}
         {reach && <PortStatusButton text={reach.text} tone={reach.tone} checking={checking} onCheck={checkPort} />}
         {stats.portForward &&
           (stats.portForward.method
-            ? `, forwarded by ${stats.portForward.method === "upnp" ? "UPnP" : "NAT-PMP"}`
-            : ", not forwarded")}
+            ? `, ${t`forwarded by ${{ method: stats.portForward.method === "upnp" ? "UPnP" : "NAT-PMP" }}`}`
+            : `, ${t`not forwarded`}`)}
         {hasReachDetail && (
-          <Tip label="About the peer port" className="reach-tip">
+          <Tip label={t`About the peer port`} className="reach-tip">
             <ReachabilityTip reachability={stats.reachability} portForward={stats.portForward} />
           </Tip>
         )}

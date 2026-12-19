@@ -7,35 +7,5264 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en-XA\n"
 
+#: src/components/ConfirmRemove.tsx
+msgid "…and {hiddenCount} more"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "· also serves {listen}"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "· expires {expiresAt}"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "· not signed in"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "· used <0>{usedAt}</0> ({utc})"
+msgstr ""
+
+#: src/components/ColumnChooser.tsx
+msgid "(always shown)"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "(and {more} more)"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "(paused)"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "(secret, {state})"
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "(this space)"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "(when {client} saved its .torrent file)"
+msgstr ""
+
+#. placeholder {0}: s.fixedRanges
+#: src/settings/blocklist.ts
+msgid "{0, plural, one {# address range} other {# address ranges}}"
+msgstr ""
+
+#. placeholder {0}: s.heldFiles
+#: src/components/library.ts
+msgid "{0, plural, one {# copy ({size}) belongs to torrents imported from another client, which may still be running them, so it is only merged when you press Deduplicate now.} other {# copies ({size}) belong to torrents imported from another client, which may still be running them, so they are only merged when you press Deduplicate now.}}"
+msgstr ""
+
+#. placeholder {0}: f.files
+#: src/components/library.ts
+msgid "{0, plural, one {# file} other {# files}}"
+msgstr ""
+
+#. placeholder {0}: s.reclaimableFiles
+#: src/components/library.ts
+msgid "{0, plural, one {# identical copy} other {# identical copies}}"
+msgstr ""
+
+#. placeholder {0}: s.skipped
+#: src/settings/blocklist.ts
+msgid "{0, plural, one {# line couldn't be read and was left out.} other {# lines couldn't be read and were left out.}}"
+msgstr ""
+
+#. placeholder {0}: m.rules.length
+#: src/components/fileSettings.ts
+msgid "{0, plural, one {# rule} other {# rules}}"
+msgstr ""
+
+#. placeholder {0}: s.groups
+#: src/components/library.ts
+msgid "{0, plural, one {# set} other {# sets}}"
+msgstr ""
+
 #. placeholder {0}: e.retryAfter
 #: src/auth/flow.ts
 msgid "{0, plural, one {Too many attempts. Try again in # second.} other {Too many attempts. Try again in # seconds.}}"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "{address} (with a password)"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "{address} as {username}"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "{address} as {username} (with a password)"
+msgstr ""
+
+#: src/components/clientImport.ts
+#: src/components/SeedLimitsFields.tsx
+msgid "{at}, then pause"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "{at}, then remove"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "{at}, then remove it (files stay)"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "{at}, then remove it and delete its files"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "{at}, then remove with its files"
+msgstr ""
+
+#: src/components/storage.ts
+msgid "{available} free"
+msgstr ""
+
+#: src/components/storage.ts
+msgid "{available} free of {total}"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "{banned} banned"
 msgstr ""
 
 #: src/auth/flow.ts
 msgid "{browser} on {os}"
 msgstr ""
 
+#: src/components/DetailPane.tsx
+msgid "{bytes, plural, one {Ignored # extra byte after its reply.} other {Ignored # extra bytes after its reply.}}"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "{bytes} KiB/s ({rate})"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "{caCount, plural, one {# CA certificate loaded. Choose another file to replace.} other {# CA certificates loaded. Choose another file to replace.}}"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "{channel} at {url}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{client} is closed: start here"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "{client} leftover"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{client}'s own settings"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{client}'s tracker lists"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "{clients} first"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+#: src/settings/ServerSections.tsx
+msgid "{connections, plural, one {# connection} other {# connections}}"
+msgstr ""
+
+#: src/components/library.ts
+msgid "{copies} in {sets}: merging them will free {size}."
+msgstr ""
+
+#: src/components/library.ts
+msgid "{copies} in {sets}: merging them would free {size}."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "{count, plural, one {# file (metadata on server)} other {# files (metadata on server)}}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "{count, plural, one {# file} other {# files}}"
+msgstr ""
+
+#: src/components/LibrarySection.tsx
+msgid "{count, plural, one {# more identical copy is on another drive, or linked from somewhere apitorrent doesn't manage, so merging it wouldn't free space.} other {# more identical copies are on another drive, or linked from somewhere apitorrent doesn't manage, so merging them wouldn't free space.}}"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
+msgstr ""
+
+#: src/components/QuickLabelDialog.tsx
+#: src/components/TorrentTable.tsx
+#: src/spaces/spaceSwitcherModel.ts
+msgid "{count, plural, one {# torrent} other {# torrents}}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "{count, plural, one {Added # torrent to {space}} other {Added # torrents to {space}}}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "{count, plural, one {Added # torrent} other {Added # torrents}}"
+msgstr ""
+
+#: src/components/TrackerPasskeysSection.tsx
+msgid "{count, plural, one {Changed on # torrent.} other {Changed on # torrents.}}"
+msgstr ""
+
+#: src/components/StorageRootsSection.tsx
+msgid "{count, plural, one {Check web address} other {Check web addresses}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{count, plural, one {Cleared label} other {Cleared label on # torrents}}"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "{count, plural, one {Imported # torrent} other {Imported # torrents}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{count, plural, one {info-hash} other {# info-hashes}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{count, plural, one {name} other {# names}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{count, plural, one {save path} other {# save paths}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{count, plural, one {Set label \"{label}\"} other {Set label \"{label}\" on # torrents}}"
+msgstr ""
+
+#: src/components/ConfirmRemove.tsx
+msgid "{count, plural, one {this torrent} other {these # torrents}}"
+msgstr ""
+
+#: src/components/TakeOverSection.tsx
+msgid "{count, plural, one {Took over # torrent.} other {Took over # torrents.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{count, plural, one {What comes over, for the # ticked torrent} other {What comes over, for the # ticked torrents}}"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "{count} downloading"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "{count} failures in a row"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "{count} imported into other spaces"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "{count} imported into this space"
+msgstr ""
+
+#: src/components/memory.ts
+msgid "{count} more spaces"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "{count} of {n}"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "{count} seeding"
+msgstr ""
+
+#: src/App.tsx
+msgid "{count} selected"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "{count} stayed paused here:"
+msgstr ""
+
+#: src/components/TakeOverSection.tsx
+msgid "{count} stayed paused:"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "{count} times"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "{count} torrents selected"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "{customizedCount} set"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "{d, plural, one {# day} other {# days}}"
+msgstr ""
+
+#: src/format.ts
+msgid "{d}d {hours}h"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "{days} days {hours} h"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "{days} days ago"
+msgstr ""
+
+#: src/components/JobProgress.tsx
+msgid "{done} of {total}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{downloaded} downloaded and {uploaded} uploaded in all, and the time spent seeding. Ratios and seed limits count from these."
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "{entries, plural, one {# entry} other {# entries}}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/spaces/SpaceSwitcher.tsx
+msgid "{errors, plural, one {# error} other {# errors}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{files, plural, one {# file {client} skips is downloaded here.} other {# files {client} skips are downloaded here.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{files, plural, one {# file} other {# files}} {client} doesn't download (in {torrents, plural, one {# torrent} other {# torrents}}) {files, plural, one {stays} other {stay}} skipped."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{files, plural, one {# file} other {# files}} renamed in {client} (in {torrents, plural, one {# torrent} other {# torrents}}) {files, plural, one {keeps its name} other {keep their names}}."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{files, plural, one {# leftover .torrent file {client} doesn't list comes over paused, dated when the file was written.} other {# leftover .torrent files {client} doesn't list come over paused, dated when the file was written.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{files, plural, one {# leftover .torrent file {client} doesn't list comes over paused.} other {# leftover .torrent files {client} doesn't list come over paused.}}"
+msgstr ""
+
+#: src/components/library.ts
+msgid "{files}, {size}, all fingerprinted."
+msgstr ""
+
+#: src/components/library.ts
+msgid "{files}, {size}; {pct}% fingerprinted ({hashedFiles, plural, one {# file} other {# files}})."
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "{filter}: {value} — click to exclude instead"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "{filter}: {value} — click to include instead"
+msgstr ""
+
+#: src/components/StorageStatus.tsx
+msgid "{folders, plural, one {Folder here} other {Folders here}}"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "{h} h {minutes} min"
+msgstr ""
+
+#: src/format.ts
+msgid "{h}h {minutes}m"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "{host} couldn't connect ({when})"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "{host} got through ({when})"
+msgstr ""
+
+#: src/users/format.ts
+msgid "{hours, plural, one {in # hour} other {in # hours}}"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "{hours} h ago"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "{hours} hours of seeding"
+msgstr ""
+
+#: src/components/ClientLoginFields.tsx
+msgid "{label} address (optional; empty for the one in its settings)"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "{label} closed"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "{label} column options"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "{label} not checked ({reason})"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "{label} open"
+msgstr ""
+
+#: src/components/ClientLoginFields.tsx
+msgid "{label} password"
+msgstr ""
+
+#: src/components/ClientLoginFields.tsx
+msgid "{label} username"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{leechers, plural, one {leecher} other {leechers}}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{libraryBytes} reused from other torrents, not downloaded (see Files)"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "{m} min"
+msgstr ""
+
+#: src/format.ts
+msgid "{m}m"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "{matching} of {considered} candidates match; every one is kept."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "{matching} of {considered} candidates match; the latest {keep} are kept."
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "{maxActiveDownloading} downloading, {maxActiveSeeding} seeding, {maxActive} in all"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "{minutes, plural, one {# minute of seeding} other {# minutes of seeding}}"
+msgstr ""
+
+#: src/users/format.ts
+msgid "{minutes, plural, one {in # minute} other {in # minutes}}"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "{minutes} min ago"
+msgstr ""
+
+#: src/components/announce.ts
+#: src/components/BulkEdit.tsx
+#: src/components/ImportWizardOptions.tsx
+msgid "{n, plural, one {# torrent} other {# torrents}}"
+msgstr ""
+
+#: src/components/announce.ts
+msgid "{n, plural, one {# tracker} other {# trackers}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{n, plural, one {Couldn't label # torrent} other {Couldn't label # torrents}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{n, plural, one {Couldn't move # torrent} other {Couldn't move # torrents}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{n, plural, one {Couldn't pause # torrent} other {Couldn't pause # torrents}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{n, plural, one {Couldn't recheck # torrent} other {Couldn't recheck # torrents}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{n, plural, one {Couldn't remove # torrent} other {Couldn't remove # torrents}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{n, plural, one {Couldn't resume # torrent} other {Couldn't resume # torrents}}"
+msgstr ""
+
+#: src/components/JobProgress.tsx
+msgid "{n, plural, one {Imported # torrent, skipped {skipped}.} other {Imported # torrents, skipped {skipped}.}}"
+msgstr ""
+
+#: src/components/JobProgress.tsx
+msgid "{n, plural, one {Imported # torrent.} other {Imported # torrents.}}"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "{n} from {source}"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "{name} — Alt+click or right-click to exclude"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "{name} can keep running: a torrent starts here only once it is paused there (the import does that for the ones it starts), so only one client runs it at a time."
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "{name} is paired. It finishes signing in by itself within a few seconds."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "{name} isn't a PEM certificate file."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "{name} saved under (optional)"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "{name} was refused."
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "{name} was updated; it asked for nothing new."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "{name}'s config directory"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "{name}'s config directory, on the machine running apitorrent"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "{name}'s role"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "{name}'s server role"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "{otherErrors, plural, one {# error} other {# errors}} in other spaces"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "{otherErrors} errors in other spaces"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "{out}; {what} through it"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "{out}; {what} through it; forced"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "{passkeys, plural, one {# passkey} other {# passkeys}}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "{path} is outside {name}'s storage roots"
+msgstr ""
+
+#: src/components/clients.ts
+msgid "{path}, or the folder with resume.dat"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "{paused} paused"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{peers, plural, one {# peer returned} other {# peers returned}}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/TorrentCards.tsx
+msgid "{peers, plural, one {# peer} other {# peers}}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{peers, plural, one {peer} other {peers}}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{peers} connected ({seedCount, plural, one {# seed} other {# seeds}})"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{peers} connected, {seeds} of them seeds"
+msgstr ""
+
+#: src/components/storage.ts
+msgid "{percent} used"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{progress} ({piecesHave} of {piecesTotal} pieces)"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "{remote}: the server shares it as {locators}. Mount that share on this computer, then suggest again, or type where it is."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "{remote}: the server shares it as {via}, but its marker can't be read through {local} yet. Check that the share is reachable and that you can sign in to it, then press Check mappings."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "{remote}: the server's admin hasn't said where it's shared (Settings → Files → Storage roots). Type where this computer reaches it."
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "{running} active"
+msgstr ""
+
+#: src/format.ts
+msgid "{s}s"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{seeders, plural, one {seed} other {seeds}}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "{selectedCount} of {totalCount} files"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "{selectedCount} selected"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "{size} total"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{slots, plural, one {# upload slot} other {# upload slots}}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{state} here, in {client}"
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "{text}. Details"
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "{text}. Details; press to show {next}"
+msgstr ""
+
+#: src/components/ThemePicker.tsx
+msgid "{theme}. Click for: {next}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{tiers} tiers"
+msgstr ""
+
+#: src/components/TorrentCards.tsx
+msgid "{time} left"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "{time}Z"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "{tokens, plural, one {# API token} other {# API tokens}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent announces to the trackers as edited in {client} (a new passkey, say).} other {# torrents announce to the trackers as edited in {client} (a new passkey, say).}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent downloads its files in order, each from start to end.} other {# torrents download their files in order, each from start to end.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent downloads rarest pieces first, as usual.} other {# torrents download rarest pieces first, as usual.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent fetches each file's first and last piece before the rest, for previews.} other {# torrents fetch each file's first and last piece before the rest, for previews.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent goes back to the trackers in the .torrent file, undoing what was edited in {client}.} other {# torrents go back to the trackers in the .torrent file, undoing what was edited in {client}.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent keeps its files where they download.} other {# torrents keep their files where they download.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent keeps its own limits.} other {# torrents keep their own limits.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent keeps its own.} other {# torrents keep their own.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent loses its own limits; the space's apply.} other {# torrents lose their own limits; the space's apply.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent loses its own.} other {# torrents lose their own.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent moves its files where {client} would once complete, and seeds from there.} other {# torrents move their files where {client} would once complete, and seed from there.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent running in {client} is paused there, then started here. The rest come over paused.} other {# torrents running in {client} are paused there, then started here. The rest come over paused.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent running in {client} starts here, once {client} is closed. The rest come over paused.} other {# torrents running in {client} start here, once {client} is closed. The rest come over paused.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent seeds as usual, showing peers every piece.} other {# torrents seed as usual, showing peers every piece.}}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "{torrents, plural, one {# torrent shows peers a piece or two at a time, to get a new torrent's first copy out with less upload.} other {# torrents show peers a piece or two at a time, to get a new torrent's first copy out with less upload.}}"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+#: src/components/TakeOverSection.tsx
+#: src/components/TrackerPasskeysSection.tsx
+#: src/rules/ChannelsSection.tsx
+msgid "{torrents, plural, one {# torrent} other {# torrents}}"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "{torrents, plural, one {Moved over # torrent: running here now, and stopped in the other client.} other {Moved over # torrents: running here now, and stopped in the other client.}}"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "{torrents, plural, one {Remove # torrent…} other {Remove # torrents…}}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{total, plural, one {# tracker} other {# trackers}}"
+msgstr ""
+
+#: src/state/bulkEdit.ts
+msgid "{total, plural, one {torrent} other {torrents}}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "{totalItemCount, plural, one {# torrent} other {# torrents}}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "{totalItemCount, plural, one {Add torrent} other {Add torrents}}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{uploaded} (ratio {ratio})"
+msgstr ""
+
+#: src/components/announce.ts
+msgid "{who} {trackers, plural, one {asks} other {ask}} for more time between announces, so the next {announces, plural, one {one goes} other {ones go}} {when}."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "{working} working"
+msgstr ""
+
+#: src/components/LibrarySection.tsx
+msgid "/srv/media or D:\\Media"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "\\\\nas\\torrents or /mnt/torrents"
+msgstr ""
+
+#: src/components/ColumnChooser.tsx
+msgid "# (queue position)"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "← Back"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "← Settings"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/plugins/PluginsPage.tsx
+#: src/rules/RulesPage.tsx
+#: src/settings/SettingsPage.tsx
+#: src/spaces/SpacesPage.tsx
+#: src/users/UsersPage.tsx
+msgid "← Torrents"
+msgstr ""
+
+#: src/components/TorrentCards.tsx
+msgid "↑ Low first"
+msgstr ""
+
+#: src/components/TorrentCards.tsx
+msgid "↓ High first"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "+ Add group"
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "+ Add rule"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "+ Metadata condition"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "<0>{client} leftover</0> A .torrent file left in <1>{configDir}</1>. {client} didn't list it and never ran it."
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "<0>{name}</0> <1>({platform})</1> asks to sign in as you from <2>{ip}</2>, showing the code <3>{userCode}</3>."
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "<0>{name}</0> <1>({platform})</1> asks to sign in as you, showing the code <2>{userCode}</2>."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "<0>{name}</0> invited you."
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "<0>apitorrent {version}</0> is available. This server runs {currentVersion}."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "<0>Download in order</0> fetches a file front to back, so you can watch or read it while it downloads. Its first and last parts come first, since players need them. The rest of the torrent keeps downloading around it."
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "<0>Invitation link</0>: send it to the person it is for privately. It works once, and this is the only time it is shown."
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "<0>Recovery link</0>: send it to {name} privately. It works once, and this is the only time it is shown."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "<0>Still in {client}.</0> Imported from <1>{configDir}</1>; {client} keeps running it, so it stays paused here."
+msgstr ""
+
+#: src/components/ThemePicker.tsx
+#: src/settings/OtherSections.tsx
+msgid "◐ System"
+msgstr ""
+
+#: src/components/ThemePicker.tsx
+#: src/settings/OtherSections.tsx
+msgid "☀ Light"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "☑ Checkboxes"
+msgstr ""
+
+#: src/components/ThemePicker.tsx
+#: src/settings/OtherSections.tsx
+msgid "☾ Dark"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "⧉ Window"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "1 year"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "1080p, 2160p, S01"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "30 days"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "90 days"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "A blocklist of addresses, and peers banned for bad data or by hand"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "A box on every row. Click a box to add or drop that torrent; the header box selects them all."
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "a certificate from ACME (renewed automatically)"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "A channel is a signed list of torrents, chosen by a rule or a label, that other apitorrent servers can subscribe to with an API token (a read-only one is enough). Each change gets a new revision; subscribers check the signature against this server's channel key and run their own rules over the list."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "A folder for a label"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "A full 24 hours"
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "A full path on the server. Files keep their folders from the torrent under it, and keep seeding from there. Empty: only the rules move files."
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "A full path, such as /srv/torrents"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "A hard link to the file (a copy if it's on another drive), replaced in one step when a newer release finishes. It stays valid after the old torrent is removed."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "A new space…"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "A newer release is out."
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "a password"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "A password can sign you in where passkeys don't work."
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "A plugin marked <0>per space</0> runs separately in each space, with its own settings and data: you manage this space's settings here and can read its logs. A <1>shared</1> plugin runs once for the whole server; only a server admin installs, approves, enables or configures plugins."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "A proxy that allows CONNECT, with or without a username and password. No UDP trackers."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "A repack, say: a copy is made and only the parts that differ are downloaded."
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "A second pair of limits that replaces the ones above, on a schedule or when you switch them on. Limits of spaces, groups, and torrents apply either way. Leave empty for no limit."
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "a self-signed certificate"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "A server admin uses every space without joining it."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "A slow torrent keeps running, but the next one in the queue starts. It still counts toward the total."
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "A space counts its torrents' pieces and metadata. Connections, the DHT, the database, plugins and the program itself are in everything else."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "A storage root for the new space"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "A storage root for the space"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "A token works only in the space it was made in; new ones here work in <0>{name}</0> (switch spaces to make one for another)."
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "A torrent in several spaces counts in each of them."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "A torrent is in a group when it has one of the group's labels; a label belongs to one group at most. The group's limits apply to its torrents together, on top of the server-wide ones."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "A torrent starts here only once {name} is closed, so only one client runs it at a time."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "A torrent that just started gets this long to find peers"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "A wizard that finds other clients on this server, lists their torrents with filters, and imports the ones you pick into a space, or a new one. Each torrent runs in only one client at a time, so you can move over a few at a time, or all at once."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "About “{label}”"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "About download order"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "About downloading in order"
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "About the alternative speed limits"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "About the peer port"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/auth/DevicesSection.tsx
+msgid "Access"
+msgstr ""
+
+#: src/App.tsx
+#: src/auth/AccountPage.tsx
+msgid "Account"
+msgstr ""
+
+#: src/App.tsx
+msgid "Account ({displayName})"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "ACME"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Across all torrents. Leave empty for no limit."
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "act as a release source"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "act as another client's API (compatibility layer)"
+msgstr ""
+
+#: src/App.tsx
+msgid "Actions for {category} {value}"
+msgstr ""
+
+#: src/components/TorrentContextMenu.tsx
+msgid "Actions for {count} torrents"
+msgstr ""
+
+#: src/components/TorrentContextMenu.tsx
+msgid "Actions for {name}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Actions for {path}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Actions for peer {address}"
+msgstr ""
+
+#: src/App.tsx
+msgid "Actions for status {label}"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/Sidebar.tsx
+msgid "Active"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Active connections"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Active downloads"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "Active filters"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Active seeds"
+msgstr ""
+
+#: src/components/clientImport.ts
+#: src/spaces/SpacesPage.tsx
+msgid "Active torrents"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Activity"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "adapt behaviour to specific trackers"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Add"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Add {totalItemCount} torrents"
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "Add a folder…"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Add a label's folder…"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Add a passkey"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Add a server"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Add a time"
+msgstr ""
+
+#: src/components/EmptyStart.tsx
+msgid "Add a torrent…"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Add a user…"
+msgstr ""
+
+#: src/components/LibrarySection.tsx
+msgid "Add folder"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Add mapping"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/rules/RuleEditor.tsx
+msgid "Add paused"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Add these spaces to <0>{displayName}</0> ({name}), the account you're signed in with. A role you already have that is higher stays."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Add tier"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Add to top of queue"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/AddTorrent.tsx
+msgid "Add torrent"
+msgstr ""
+
+#: src/App.tsx
+msgid "Add torrent…"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "add torrents and magnet links"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Add trackers, one per line (each its own tier, where not listed yet)"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "added"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+msgid "Added"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Added \"{name}\""
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Added \"{name}\" to {space}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Adding…"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/components/DetailPane.tsx
+msgid "Address"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Address to ban"
+msgstr ""
+
+#: src/users/format.ts
+msgid "admin"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+#: src/users/format.ts
+msgid "Admin"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Admin (also rules, channels and imports)"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Administration"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Advanced options"
+msgstr ""
+
+#: src/components/TrackerPasskeysSection.tsx
+msgid "After you change your passkey on a tracker's site, put the new one here: every torrent in this space that uses the old one gets the new one. Only the first and last characters are shown."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Again"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/Sidebar.tsx
+msgid "All"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "all {n}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "All come over paused and keep running in {client}. Close {client} before you resume one here."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "All come over paused and keep running in {client}. Resuming one here pauses it there first."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "All high"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "all its spaces"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "All normal"
+msgstr ""
+
+#: src/components/memory.ts
+msgid "all of apitorrent"
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "All of apitorrent"
+msgstr ""
+
+#: src/library.ts
+msgid "all of it"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "All of its files are in <0>{name}</0>. It keeps seeding until its tracker drops it."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Allow plain HTTP without a proxy"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Already in {name}"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Already in the space"
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "Also blocking {ranges} from the server's --blocklist option."
+msgstr ""
+
+#: src/components/ConfirmRemove.tsx
+msgid "Also delete the downloaded files"
+msgstr ""
+
+#: src/components/ConfirmRemove.tsx
+msgid "Also delete the downloaded files ({sizeText})"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Also in {otherSpaces} · shares swarm"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Also manage this account (open the web UI signed in, make API tokens)"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Also serve the web UI and API to other devices, like the daemon does"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/ShortcutsDialog.tsx
+msgid "Alt+Click"
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+#: src/settings/AltSpeedsCard.tsx
+msgid "Alternative speed limits"
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Alternative speeds:"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Always"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Always default <0>{primaryTracker}</0> to <1>{name}</1>"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Always, with force proxy."
+msgstr ""
+
+#: src/components/ReachabilityTip.tsx
+msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm, unless you check the port (click its status): the service you pick connects back to this port at the daemon's public address."
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "and account"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Announce now"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Announce now ({count})"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Announces and scrapes go through the proxy."
+msgstr ""
+
+#: src/components/announce.ts
+msgid "Announcing for {torrents}."
+msgstr ""
+
+#: src/components/announce.ts
+msgid "Announcing to {trackers}."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+#: src/components/Sidebar.tsx
+msgid "Any"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "anything"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "API token"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "API token for the publisher <0>(a read-only token is enough; it is never shown again)</0>"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "API tokens"
+msgstr ""
+
+#: src/desktop/AppUpdateNotice.tsx
+msgid "apitorrent {latestVersion} is available (this is {currentVersion})."
+msgstr ""
+
+#: src/desktop/DesktopProblem.tsx
+msgid "apitorrent couldn't reach the server."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "apitorrent has nothing like these, so they stay behind:"
+msgstr ""
+
+#: src/components/ClientLoginFields.tsx
+msgid "apitorrent stops torrents in {name} through its {interface}, which asks for a login."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "apitorrent. These trackers saw {client} before, and many allow only approved clients: check that yours allow apitorrent before starting the torrents here."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Appearance"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Applies once a ratio or a time is set"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "Applies when the daemon next restarts."
+msgstr ""
+
+#: src/components/QuickLabelDialog.tsx
+msgid "Apply label"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Apply to {what}"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Applying…"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+#: src/plugins/PluginsPage.tsx
+msgid "Approve"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Approve {name}?"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Approve in browser"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Approve in browser again"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Approve only if your own app shows this code right now. Someone who sends you a code is asking to use your account."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Approved as {deviceName}."
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Approving grants exactly these. It never gets files, programs or other network access."
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Apps that sign in as you, such as the apitorrent desktop app. To pair one, start pairing in the app, then enter the code it shows here (or open the link it offers). Each device can be removed on its own. Devices can't manage passkeys, passwords, tokens or other devices."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "As"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "as each file finishes"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "As each file finishes"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "As listed in the torrent"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Asks the router to open the peer and DHT ports, so peers outside can connect in"
+msgstr ""
+
+#: src/components/announce.ts
+msgid "at {time}"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "at least {minimum}"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+#: src/auth/SetupPage.tsx
+msgid "At least 12 characters"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "at most {maximum}"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "At most {maxItems}."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Attempts still waiting for an answer"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Authentication is disabled (<0>--insecure-no-auth-loopback</0>). There are no accounts to manage."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Auto-matched {name}"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Auto-routes:"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Auto-routing"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Auto-routing rules"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Auto-routing rules…"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Auto-routing when adding torrents"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+#: src/settings/ServerSections.tsx
+msgid "Automatic"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Automatic updates"
+msgstr ""
+
+#: src/components/StorageStatus.tsx
+msgid "Available here"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "Available spaces"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Back"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Back to apitorrent"
+msgstr ""
+
+#: src/components/Jobs.tsx
+msgid "Background work"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/settings/OtherSections.tsx
+msgid "Ban"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Ban {address}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Ban {ip}"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "ban block ip address unban blocklist ipfilter ip filter p2p dat cidr list refresh url"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Banned {ip}"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Banned by hand"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Banned peers"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "be told when torrents are added, change state or finish"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Before downloading, look for the same files among other torrents and library folders."
+msgstr ""
+
+#: src/components/announce.ts
+msgid "between {first} and {last}"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Beyond the trackers. Private torrents never use the DHT or local discovery: their peers come from the tracker."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "BitTorrent port <0>(empty: picked once, then kept)</0>"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Blocked peers"
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "Blocking {ranges, plural, one {# address range} other {# address ranges}}, updated {when}."
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "Blocking {ranges} from the server's --blocklist option."
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "Blocklist"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Bound to the pinned server key."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Bring in torrents from another client, and take them over"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Browse"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Browse folder on web"
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+#: src/desktop/FolderInput.tsx
+msgid "Browse…"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Browser sessions"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "But not if it"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "by {author}"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "by {name}"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "by a deleted user"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "by its pairing code (self-signed)"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "By name"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "CA certificate (PEM)"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "CA certificate file (PEM)"
+msgstr ""
+
+#: src/components/library.ts
+msgid "Can't be read: {error}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Can't come over"
+msgstr ""
+
 #: src/auth/AuthGate.tsx
 msgid "Can't reach the apitorrent daemon."
+msgstr ""
+
+#: src/App.tsx
+msgid "Can't reach the daemon. Trying again…"
+msgstr ""
+
+#: src/components/storage.ts
+msgid "Can't read this disk: {error}"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Can't use"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/auth/ReauthDialog.tsx
+#: src/components/AddTorrent.tsx
+#: src/components/BulkEdit.tsx
+#: src/components/ConfirmRemove.tsx
+#: src/components/DetailPane.tsx
+#: src/components/ImportWizard.tsx
+#: src/components/QuickLabelDialog.tsx
+#: src/components/ServerFolders.tsx
+#: src/components/TrackerPasskeysSection.tsx
+#: src/desktop/ProfileEditor.tsx
+#: src/plugins/PluginsPage.tsx
+#: src/rules/ChannelsSection.tsx
+#: src/rules/RuleEditor.tsx
+#: src/spaces/SpacesPage.tsx
+#: src/users/Invitations.tsx
+msgid "Cancel"
 msgstr ""
 
 #: src/auth/LoginPage.tsx
 msgid "Cancel and sign out"
 msgstr ""
 
+#: src/components/TlsSection.tsx
+msgid "Certificate"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Certificate not trusted."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Certificate: {summary}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Change"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Change “{name}”"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Change a name to rename it here, or empty it to leave that label behind."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Change a private tracker's passkey on every torrent"
+msgstr ""
+
+#: src/components/TrackerPasskeysSection.tsx
+msgid "Change on {n}"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Change only what this filesystem forbids, keeping names like <0>a:b</0> where it allows them."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Change password"
+msgstr ""
+
+#: src/components/TrackerPasskeysSection.tsx
+#: src/rules/RulesPage.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Change…"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Changed"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "changed in {client}"
+msgstr ""
+
+#: src/auth/ReauthDialog.tsx
+msgid "Changing how you sign in needs a fresh sign-in."
+msgstr ""
+
+#: src/components/TrackerPasskeysSection.tsx
+msgid "Changing…"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Channel"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Channel id"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Channel key, for subscribers to pin: <0>{key}</0>"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Channels this server follows"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Channels this server publishes"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Check connection"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Check every (minutes)"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Check for a new release once a day"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Check mappings"
+msgstr ""
+
+#: src/components/Updates.tsx
+#: src/rules/ChannelsSection.tsx
+msgid "Check now"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Check that the page shows the same code, then approve. <0>Open browser again</0> or enter it under Account → Paired devices."
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "check the apitorrent API tokens its clients sign in with, and learn whose they are"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "Check with {host}"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/Sidebar.tsx
+#: src/format.ts
+msgid "Checking"
+msgstr ""
+
+#: src/components/LibrarySection.tsx
+msgid "Checking for identical copies…"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Checking the link…"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "Checking the peer port with {checking}"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "checking with {checking}…"
+msgstr ""
+
+#: src/components/StorageRootsSection.tsx
+msgid "checking…"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Checking…"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Choose .torrent…"
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "Choose a folder"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Choose columns"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/TorrentTable.tsx
+msgid "Choose columns…"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+#: src/plugins/SchemaForm.tsx
+msgid "Clear"
+msgstr ""
+
+#: src/components/TorrentCards.tsx
+msgid "Clear {size} selected"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "Clear all"
+msgstr ""
+
+#: src/App.tsx
+msgid "Clear all filters"
+msgstr ""
+
+#: src/components/QuickLabelDialog.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Clear label"
+msgstr ""
+
+#: src/App.tsx
+msgid "Clear selection"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Click a torrent to show its details below the list. Double-click still opens a window."
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Click only selects. Double-click opens the torrent in a window of its own."
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+#: src/components/StorageStatus.tsx
+msgid "Click to show {nextName}."
+msgstr ""
+
+#: src/desktop/DesktopGate.tsx
+msgid "Click to switch server"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/ImportWizard.tsx
+msgid "Client"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Client private trackers see"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/BulkEdit.tsx
+#: src/components/Updates.tsx
+#: src/desktop/DesktopGate.tsx
+msgid "Close"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Close {name}, then move them over: apitorrent checks that it isn't running, then starts them here."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Close details"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Close menu, clear search, or clear selection"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "closed"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Code from the app (ABCD-EFGH)"
+msgstr ""
+
+#: src/components/ThemePicker.tsx
+msgid "Colour theme"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Column options"
+msgstr ""
+
+#: src/components/ColumnChooser.tsx
+msgid "Columns"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Comment"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Compare"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Compared with version {version}, it asks to:"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Complete"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+msgid "Completed"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Completed files"
+msgstr ""
+
+#: src/auth/ReauthDialog.tsx
+msgid "Confirm it's you"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Confirm new password"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Confirm this code in your browser: <0>{userCode}</0>"
+msgstr ""
+
+#: src/auth/ReauthDialog.tsx
+msgid "Confirm with password"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Connect"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "connect to {g}"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Connect to a server"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Connect to an apitorrent server (a seedbox or NAS running the daemon), or run apitorrent right here."
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "connect to the hosts you enter in its `{p}` setting"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Connect with this profile to check mappings against the server."
+msgstr ""
+
+#: src/desktop/DesktopGate.tsx
+#: src/desktop/ProfilesPanel.tsx
+msgid "Connected"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Connecting at once"
+msgstr ""
+
+#: src/desktop/DesktopGate.tsx
+msgid "Connecting to {name}…"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/TorrentWindow.tsx
+#: src/desktop/DesktopGate.tsx
+#: src/desktop/ProfileEditor.tsx
+#: src/desktop/ProfilesPanel.tsx
+msgid "Connecting…"
+msgstr ""
+
+#: src/components/clientImport.ts
+#: src/components/Sidebar.tsx
+#: src/desktop/DesktopGate.tsx
+#: src/desktop/DesktopProblem.tsx
+#: src/settings/ServerSections.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Connections"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "contains"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Continuing signs you out of that account here."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "control port {port}"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/components/Toast.tsx
+#: src/users/Invitations.tsx
+msgid "Copied"
+msgstr ""
+
+#: src/components/Toast.tsx
+msgid "Copied {what}"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "copy"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/desktop/ProfilesPanel.tsx
+#: src/plugins/SchemaForm.tsx
+#: src/users/Invitations.tsx
+msgid "Copy"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Copy address"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Copy announce URL"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Copy announce URL for {host}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Copy file path"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Copy host ({host})"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Copy IP ({ip})"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "Copy it now: once saved, it isn't shown again."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Copy it now. It won't be shown again."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/TorrentWindow.tsx
+msgid "Copy magnet link"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Copy them from another drive"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Couldn't add"
+msgstr ""
+
+#: src/App.tsx
+msgid "Couldn't announce {n, plural, one {# torrent} other {# torrents}}"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/DetailPane.tsx
+msgid "Couldn't announce: {error}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Couldn't announce: {message}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Couldn't ban {ip}: {error}"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Couldn't connect: {connectError}"
+msgstr ""
+
+#: src/components/Toast.tsx
+msgid "Couldn't copy"
+msgstr ""
+
+#: src/components/Toast.tsx
+msgid "Couldn't copy {what}"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/TorrentWindow.tsx
+msgid "Couldn't load magnet link: {error}"
+msgstr ""
+
+#: src/App.tsx
+msgid "Couldn't move {n, plural, one {# torrent} other {# torrents}}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Couldn't move it: {moveError}"
+msgstr ""
+
+#: src/components/TorrentWindow.tsx
+msgid "Couldn't pause"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Couldn't read their settings: {loadError}"
+msgstr ""
+
+#: src/components/TorrentWindow.tsx
+msgid "Couldn't recheck"
+msgstr ""
+
+#: src/components/TorrentWindow.tsx
+msgid "Couldn't remove"
+msgstr ""
+
+#: src/components/TorrentWindow.tsx
+msgid "Couldn't resume"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Couldn't save routing rule: {error}"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "Couldn't switch the speed limits: {error}"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "count against the limits"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+#: src/rules/RuleEditor.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Create"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Create a passkey and sign in"
+msgstr ""
+
+#: src/auth/SetupPage.tsx
+msgid "Create admin with a passkey"
+msgstr ""
+
+#: src/auth/SetupPage.tsx
+msgid "Create admin with a password"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Create my account with a passkey"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Create my account with a password"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Create one in the server's web UI under Account → API tokens (scope <0>full</0> to manage torrents, <1>read</1> to watch only)."
+msgstr ""
+
+#: src/auth/SetupPage.tsx
+msgid "Create the first admin account for this server."
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "Create the link"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Create token"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/components/DetailPane.tsx
+msgid "Created"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Created by"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Creating a new account signs you out of that account here."
+msgstr ""
+
+#: src/App.tsx
+#: src/components/ShortcutsDialog.tsx
+msgid "Ctrl+A"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Ctrl+F"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "current"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Custom destination"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Custom seed limits"
+msgstr ""
+
+#: src/components/ThemePicker.tsx
+msgid "Dark theme"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Data folder"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Data folder <0>(databases and state; empty: the app's own folder)</0>"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Dates (2026-11-08)"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Dates added and completed"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Days it starts on"
+msgstr ""
+
+#: src/components/LibrarySection.tsx
+msgid "Deduplicate now"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "default"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/addTorrentModel.ts
+#: src/components/BulkEdit.tsx
+#: src/desktop/ProfileEditor.tsx
+msgid "Default"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Default folder (empty: its first storage root)"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Default label (optional, auto-filled when this space matches)"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Default seeding limits"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Default: {path}"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Del"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/BulkEdit.tsx
+#: src/components/DetailPane.tsx
+#: src/rules/ChannelsSection.tsx
+#: src/users/UsersPage.tsx
+msgid "Delete"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "Delete {name}, with their passkeys, tokens and memberships?"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Delete held files ({heldCount}, {heldBytes})"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Delete the rule"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Delete the space"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+#: src/spaces/SpacesPage.tsx
+#: src/users/UsersPage.tsx
+msgid "Delete…"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+#: src/components/DetailPane.tsx
+msgid "deleted"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Description"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Deselected files are never in the save folder. <0>Held</0> files are kept by apitorrent and come back instantly when selected again. <1>Not in folder</1> files keep only the bytes they share with wanted files."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/BulkEdit.tsx
+msgid "Deselected files with data"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Deselected files with data:"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Destination"
+msgstr ""
+
+#: src/components/ReachabilityTip.tsx
+msgid "Detail"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Details"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Details of {name}"
+msgstr ""
+
+#: src/App.tsx
+msgid "Dev"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/auth/DevicesSection.tsx
+msgid "Device"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Device name <0>optional</0>"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "DHT {dht}, local discovery {lsd}, UPnP {upnp}, NAT-PMP {natpmp}"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "DHT {dhtNodes} nodes"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "DHT off"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "DHT port"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+#: src/users/UsersPage.tsx
+msgid "Disable"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "disabled"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
+msgid "Disabled"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Discard"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Disconnect"
+msgstr ""
+
+#: src/components/StorageStatus.tsx
+msgid "Disk {disk}: {text}. Details; press to show {next}"
+msgstr ""
+
+#: src/components/StorageStatus.tsx
+msgid "Disk {mountPoint}"
+msgstr ""
+
+#: src/desktop/DesktopNotices.tsx
+#: src/plugins/PluginsPage.tsx
+msgid "Dismiss"
+msgstr ""
+
+#: src/components/Jobs.tsx
+msgid "Dismiss \"{title}\""
+msgstr ""
+
+#: src/components/Toast.tsx
+msgid "Dismiss notification"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+#: src/auth/SetupPage.tsx
+msgid "Display name <0>optional</0>"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Distribution"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "Domains"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "don't count against the limits"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Don't move"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/components/ColumnChooser.tsx
+#: src/components/ImportWizard.tsx
+#: src/components/ShortcutsDialog.tsx
+#: src/users/Invitations.tsx
+msgid "Done"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+msgid "Down"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Down limit"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/settings/AltSpeedsCard.tsx
+#: src/settings/ServerSections.tsx
+msgid "Download"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Download (KiB/s)"
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Download {downloadRate}, upload {uploadRate}, for the whole server."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Download {path}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Download behavior"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Download folder"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Download folder <0>(empty: Downloads\\apitorrent)</0>"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Download in order"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Download limit (KiB/s)"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Download limit in KiB/s"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Download only files matching, one glob per line <0>(empty: all; *.iso matches the name in any folder)</0>"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/settings/ServerSections.tsx
+msgid "Download order"
+msgstr ""
+
+#: src/App.tsx
+msgid "Download rate"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "Download speed"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Download, KiB/s (0 is none)"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+msgid "Downloaded"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/Sidebar.tsx
+#: src/format.ts
+msgid "Downloading"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Downloading and seeding together"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Downloading and verifying…"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Downloading at once"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Downloading in order"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Drag to resize; double-click to reset height"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Drag to resize; double-click to reset width"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Drop .torrent files here"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Drop .torrent files or paste magnet links"
+msgstr ""
+
+#: src/components/EmptyStart.tsx
+msgid "Drop a .torrent file anywhere, paste a magnet link with Add, or open one from your browser."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Dry run"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "E"
+msgstr ""
+
+#: src/components/QuickLabelDialog.tsx
+msgid "e.g. linux, tv, movies"
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "Each file goes where the first matching rule says. A pattern without a <0>/</0> matches the file name in any folder (<1>*.mkv</1>); with one, it matches the path inside the torrent (<2>Extras/**</2>). <3>*</3> stays within a name, <4>**</4> crosses folders, <5>?</5> is one character, and case doesn't matter. A rule with no destination keeps its files where they are."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Each installation can go into a space of its own."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Each is added now, with no completed date."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Each keeps the dates it was added to {client} and completed there."
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Each metadata condition needs a field name."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Each space has its own torrents, folders, limits, labels, rules and members, behind one peer port. Its pages are at <0>/s/<slug>/</0>; an API token made in a space works there only, which is how a qBittorrent client (Sonarr, Radarr) lands in the right one. The same torrent in two spaces is downloaded once, and each space gets its own copy of the files (a hard link where the disk allows)."
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Each time in the speed schedule needs a day."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Each wanted file's first and last piece come before the rest, so a video or archive can be opened to check it before it completes."
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Edit"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Edit {name}"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Edit {what}"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/ShortcutsDialog.tsx
+msgid "Edit selected torrents"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Edit settings…"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Edit trackers"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Edit trackers…"
+msgstr ""
+
+#: src/App.tsx
+msgid "Edit…"
+msgstr ""
+
+#: src/spaces/spaceSwitcherModel.ts
+msgid "Empty"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Empty for a proxy without one"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Empty limits leave only the server's own."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Empty uses the system cap. Mainly for very large torrent lists or a low system limit."
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "Empty: only when you press Refresh now"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Empty: only when you press Rescan"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+#: src/users/UsersPage.tsx
+msgid "Enable"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Enable it again to restart it."
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Enable it now"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Enabled"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Encrypt when the peer can"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Encrypted peers only"
+msgstr ""
+
+#: src/components/clientImport.ts
+#: src/settings/ServerSections.tsx
+msgid "Encryption"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "End"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Ends the next day"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Enter"
+msgstr ""
+
+#: src/components/library.ts
+msgid "Enter a folder on the server."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Enter the server URL first."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Enter the server's key code, then press Pin key."
+msgstr ""
+
 #: src/auth/LoginPage.tsx
 msgid "Enter your password"
 msgstr ""
 
+#: src/rules/ChannelsSection.tsx
+msgid "Entries from a subscribed channel become candidates from <0>channel:<id></0>; your rules decide which to take. TLS is always verified: trust the publisher's certificate through this computer, a private CA, or its pairing code (pinned)."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+#: src/format.ts
+msgid "Error"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Error: {error}"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/Sidebar.tsx
+msgid "Errors"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/ShortcutsDialog.tsx
+msgid "Esc"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "ETA"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Every connection goes straight to the peer or tracker."
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "Every space, as a server admin."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Every storage root already has a mapping."
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "every torrent with a label"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Everyone on the network must sign in; the first account is created with a one-time setup link shown here once this profile runs. This window never needs to sign in."
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Everyone who can sign in to this server"
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "Everything else"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Everything that can go through the proxy does, and the rest is off: no incoming connections, DHT, local peer discovery, uTP or port forwarding."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Except files another torrent uses."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Except files matching"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Exclude"
+msgstr ""
+
+#: src/App.tsx
+msgid "Exclude \"{label}\""
+msgstr ""
+
+#: src/App.tsx
+msgid "Exclude \"{value}\""
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Exclude a sidebar filter (status, label, group, or tracker)"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Excluded title pattern"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Excluded: {g}"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Excluded: {host}"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Excluded: {l}"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Excluded: {name}"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Excluded: {name} — click to include, Alt+click to remove"
+msgstr ""
+
+#: src/users/format.ts
+msgid "expired"
+msgstr ""
+
+#: src/users/format.ts
+msgid "Expired"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Expires"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Expires: {label}"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Feed"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/Sidebar.tsx
+#: src/format.ts
+msgid "Fetching metadata"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "field (flavor)"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "File"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/settings/ServerSections.tsx
+msgid "File names"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "File names, download order, moving finished files, and where other computers find downloads"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "File or URL"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "File order"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "file path"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "File types (extensions)"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/settings/model.ts
+msgid "Files"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Files and progress"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Files open at once"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Filter"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Filter {count} files…"
+msgstr ""
+
+#: src/App.tsx
+msgid "Filter by \"{label}\""
+msgstr ""
+
+#: src/App.tsx
+msgid "Filter by \"{value}\""
+msgstr ""
+
+#: src/App.tsx
+msgid "Filter by name, label, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Filter by path. Prefix a term with - to exclude (e.g. -sample)."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/DetailPane.tsx
+msgid "Filter files"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Filter files…"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "Filter spaces"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "Filter spaces…"
+msgstr ""
+
+#: src/App.tsx
+msgid "Filters"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Filters and navigation"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Find a setting"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Finding peers"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "First admin username <0>new server only</0>"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/ImportWizardOptions.tsx
+msgid "First and last pieces first"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Fix before saving:"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Flags"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole pieces only), U over uTP, E encrypted."
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Focus torrent search (prefix with - to exclude)"
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "Folder"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Folder <0>(absolute, or inside the download directory)</0>"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Folder mappings ({count})"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Folder mappings (optional)"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Folder on the server"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Folder on this computer"
+msgstr ""
+
+#: src/spaces/form.ts
+msgid "Folder rules are \"label = folder\": {l}"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Folders by label: label = folder, one per line (a relative folder is inside the default one)"
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "Folders in {here}"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Folders of files outside torrents, such as a media folder. New torrents reuse matching files from them. apitorrent only reads them: it never changes, moves or deletes their files."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Follow group / server default"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Follow their group's, or the settings'"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Follow this device's setting."
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Following its group or the settings"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "For all torrents together. Leave empty for no limit."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "For at least"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "For dedupe, and to fingerprint v1 torrents' files so a later v2 torrent of the same file is found without reading it again. Empty turns it off."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "For example: tv, anime"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "For new torrents. Torrents already added keep their names."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "For one torrent, destinations must be inside one of the space's storage roots."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "For scripts and other apps. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords or other tokens."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "For the first seed of a new torrent. Once complete, each peer is shown a piece or two at a time, the rarest it lacks, and another once it has one, so fewer bytes leave here before the swarm holds a full copy. It applies to peers that connect afterwards. Once others seed too it only slows things down: turn it off."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Force proxy"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Force proxy (under Proxy, below) keeps all four off."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Forward ports with NAT-PMP"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Forward ports with UPnP"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "forwarded by {method}"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Found on this server"
+msgstr ""
+
+#: src/components/StorageStatus.tsx
+msgid "Free"
+msgstr ""
+
+#: src/components/storage.ts
+msgid "free of total"
+msgstr ""
+
+#: src/components/storage.ts
+msgid "free space"
+msgstr ""
+
+#: src/components/library.ts
+msgid "Freed {size} so far by linking {copies, plural, one {# copy} other {# copies}}."
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Fri"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Friday"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+#: src/settings/AltSpeedsCard.tsx
+msgid "From"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "from {address}"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "from {sources}"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "From {start} to {end}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "from its group or the settings"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "From the library"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/auth/DevicesSection.tsx
+msgid "Full"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/auth/DevicesSection.tsx
+msgid "Full access"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "General"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "Generate"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Give the rule a name."
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "Go"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Go to {title}"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+msgid "Group"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "group {number}"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Group {number}"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Group {number} needs a name."
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Group: {g}"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+#: src/settings/model.ts
+msgid "Groups"
+msgstr ""
+
+#: src/library.ts
+#: src/rules/RulesPage.tsx
+msgid "hard link"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Hard-linked when they're on the same drive, so they take no extra space."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Held"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Here"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Hide \"{column}\""
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Hide files"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Hides all of it, but shuts out peers that can't encrypt, so some torrents find fewer peers."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Hides BitTorrent traffic from network inspection and ISP throttling. It doesn't prove who a peer is; your data is safe either way, since every piece is checked against the torrent's hashes. New connections use a change."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/DetailPane.tsx
+msgid "High"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "High priority"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Highlight only"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Home"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Host"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "host {level}"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+#: src/settings/ServerSections.tsx
+msgid "hours"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "How excluded titles are matched"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database."
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "How move rules match"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "How the field is matched"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "How the list on a wide screen shows which torrents are selected, for actions and Edit. Phones always show boxes. Only for this browser or app."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "How the title is matched"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "https://… or /path/on/the/server"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Id <0>(lowercase, digits, -)</0>"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
+msgstr ""
+
+#: src/components/JobProgress.tsx
+#: src/settings/model.ts
+msgid "Import"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Import {count} ({size})"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Import {name}"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Import another installation"
+msgstr ""
+
+#: src/components/JobProgress.tsx
+msgid "Import from {client}"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Import from {name}"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+#: src/settings/OtherSections.tsx
+msgid "Import from another client"
+msgstr ""
+
+#: src/components/EmptyStart.tsx
+#: src/settings/OtherSections.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Import from another client…"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "import migrate take over client"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+msgid "Imported"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Imported from"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Imported from {name} ({folder})"
+msgstr ""
+
+#: src/components/TakeOverSection.tsx
+msgid "Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts them here; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Importing"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+#: src/format.ts
+msgid "In {client}"
+msgstr ""
+
+#: src/users/format.ts
+msgid "in {days} days"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "In {name}"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "in {sections}"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "in {spaceName}"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "In no space yet."
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "In too many failed pieces"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Include the .torrent files (otherwise magnet links only)"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Incomplete"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Info hash"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Info-hash"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Info-hash v1"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Info-hash v2"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Info-hashes ({count})"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Inspect"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Inspecting…"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Inspects files, size, trackers, and auto-matches a space"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Install a plugin…"
+msgstr ""
+
+#: src/components/Updates.tsx
+#: src/desktop/AppUpdateNotice.tsx
+msgid "Install and restart"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Install new releases automatically, and restart"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Installed"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Installing, approving and removing plugins needs a fresh sign-in."
+msgstr ""
+
+#: src/desktop/AppUpdateNotice.tsx
+msgid "Installing…"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Into the space"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Invitations"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "Invitations and recovery links"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+#: src/users/UsersPage.tsx
+msgid "Invite someone…"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "Inviting and managing users needs a fresh sign-in."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Inviting someone needs a fresh sign-in."
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "IP address"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "IPv4 peers only, and no UDP trackers. A username is sent as the user ID; there is no password."
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "is"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "It asks for nothing beyond what it has."
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "It asks to:"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "It asks to: {capabilities}."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "It can start here once {client} is closed."
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "It isn't bound to a server key (it trusts the server through a certificate authority)."
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "It will be bound to this server's key <0>{serverKeyCode}</0>: if the server's key changes, pair it again."
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "It will work in <0>{name}</0>, as tokens made here do."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Its files stay on disk."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "its own"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Its own download order"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Its own limits (otherwise its group's, or the settings')"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "Its own list"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Its own moving of completed files"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Its own seeding limits"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Its own setting"
+msgstr ""
+
+#: src/components/clients.ts
+msgid "its session folder, or the one with .rtorrent.rc"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Its torrents and its alias file stay."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Its tracker dropped it for <0>{name}</0>."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Join apitorrent"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Join as {displayName}"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Jump to first or last torrent"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "just now"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+#: src/plugins/PluginsPage.tsx
+#: src/rules/RulesPage.tsx
+#: src/settings/ServerSections.tsx
+#: src/spaces/SpacesPage.tsx
+#: src/users/UsersPage.tsx
+msgid "Keep"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Keep a path that always names the newest completed release"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Keep as is"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Keep as is ({now})"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Keep as is <0>({seedNow})</0>"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Keep between 0 (all) and 1000 releases."
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Keep editing"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Keep it"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "keep seeding"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Keep seeding"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Keep the latest <0>(0: all)</0>"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Keep working"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Keeps"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Keeps every match"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Keeps the latest {keepLatest}"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Kept"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Key matches and is pinned."
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+#: src/components/StatusBar.tsx
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Keywords (in torrent name or file paths)"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/AddTorrent.tsx
+#: src/components/BulkEdit.tsx
+#: src/components/DetailPane.tsx
+#: src/components/ImportWizard.tsx
+#: src/components/TorrentTable.tsx
+#: src/rules/ChannelsSection.tsx
+#: src/rules/RuleEditor.tsx
+msgid "Label"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "label \"{label}\""
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Label \"{label}\" → {path}"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Label \"{label}\" is in two groups ({other} and {group})."
+msgstr ""
+
+#: src/components/QuickLabelDialog.tsx
+msgid "Label (leave blank to clear)"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+#: src/rules/ruleForm.ts
+msgid "label {label}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Label <0>{label}</0> saves to <1>{path}</1>"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Label for {client}'s {label}"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Label: {l}"
+msgstr ""
+
+#: src/components/addTorrentModel.ts
+msgid "Label: {label}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+#: src/components/Sidebar.tsx
+#: src/settings/ServerSections.tsx
+msgid "Labels"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "labels group limits bandwidth connections seeding ratio"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+#: src/auth/SetupPage.tsx
+msgid "Laptop, phone, security key…"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "Largest first"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Last active"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Last checked"
+msgstr ""
+
+#: src/components/LibrarySection.tsx
+msgid "Last checked {lastPassAt}."
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Last checked <0/>."
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "Last error"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "last incoming {lastIncoming}"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "Last issued"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "last seen <0>{lastSeenAt}</0> <1>{utc}</1>"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/auth/DevicesSection.tsx
+msgid "Last used"
+msgstr ""
+
+#: src/desktop/AppUpdateNotice.tsx
+msgid "Later"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "latest at {path}"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Latest: <0>{path}</0>"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Leave empty to keep it"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Leave empty to keep saved token"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "Leave empty to keep the current value"
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "Leave in place"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Leave its files where they are"
+msgstr ""
+
+#: src/components/TrackerPasskeysSection.tsx
+msgid "Left {count} as they were:"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Left behind: the torrents come over without labels."
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Left empty, the label is removed"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "left out {count}"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Let slow torrents give up their slot"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+#: src/auth/SetupPage.tsx
+msgid "Letters, digits, ., _ or -"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Library"
+msgstr ""
+
+#: src/components/LibrarySection.tsx
+msgid "Library folder to add"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Library folders"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Library saved"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "Library saved {libraryBytes}"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Light or dark, where details open, and how selection shows, on this device"
+msgstr ""
+
+#: src/components/ThemePicker.tsx
+msgid "Light theme"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Like its group or the settings"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Like its group or the settings ({order})"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Limits"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Listed twice: {urls}"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Listen on"
+msgstr ""
+
+#: src/App.tsx
+msgid "Live"
+msgstr ""
+
+#: src/components/EmptyStart.tsx
+msgid "Loading {percent}%"
+msgstr ""
+
+#: src/components/EmptyStart.tsx
+msgid "Loading {received} of {total} torrents…"
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "Loading the list for the first time."
+msgstr ""
+
+#: src/App.tsx
 #: src/auth/AuthGate.tsx
+#: src/components/ServerFolders.tsx
+#: src/components/TlsSection.tsx
+#: src/components/TorrentWindow.tsx
+#: src/components/Updates.tsx
+#: src/desktop/DesktopGate.tsx
+#: src/plugins/PluginsPage.tsx
+#: src/settings/SettingsPage.tsx
 msgid "Loading…"
+msgstr ""
+
+#: src/windowTitle.ts
+msgid "Local"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Local peer discovery"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+#: src/components/DetailPane.tsx
+msgid "Location"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Logs"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Look through them again every"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Look up"
+msgstr ""
+
+#: src/components/library.ts
+msgid "Looking for changes… {files, plural, one {# file} other {# files}} so far."
+msgstr ""
+
+#: src/components/library.ts
+msgid "Looking for files…"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/DetailPane.tsx
+msgid "Low"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/DetailPane.tsx
+msgid "Magnet"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/TorrentWindow.tsx
+msgid "magnet link"
+msgstr ""
+
+#: src/components/addTorrentModel.ts
+#: src/components/torrentMenuModel.tsx
+msgid "Magnet link"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Magnet links (one per line)"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "magnet links only"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "Manage spaces"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Map folders on the server to where this computer reaches them (a network share, say) to open downloads in your file manager. Verified by the server's <0>.apitorrent-root</0> marker."
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "matches the pattern"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "matches the regular expression"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Max peers"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Members"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Members and invitations"
+msgstr ""
+
+#: src/components/memory.ts
+msgid "Memory {bytes}"
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "Memory by space"
+msgstr ""
+
+#: src/components/memory.ts
+msgid "Memory in {name} {bytes}"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Merge identical files"
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "Metadata"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Metadata field"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Metadata pattern"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Mixed ({distinct} values)"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "mkv, mp4, flac, iso"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Mon"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Monday"
+msgstr ""
+
+#: src/components/ToolbarMore.tsx
+msgid "More"
+msgstr ""
+
+#: src/App.tsx
+msgid "More actions for the selection"
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "More folders than shown: type the path above."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Most peers"
+msgstr ""
+
+#: src/components/ColumnChooser.tsx
+msgid "Move {label} left"
+msgstr ""
+
+#: src/components/ColumnChooser.tsx
+msgid "Move {label} right"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Move {toMove} over from {name} now"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Move completed files"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Move down"
+msgstr ""
+
+#: src/App.tsx
+msgid "Move down the queue"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Move files out of the save folder when they finish, into a shared folder say. Moved files keep seeding from their new place. A group, or a torrent in its details, can set its own."
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "Move rule {number} down"
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "Move rule {number} up"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Move selection (hold Shift to extend)"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Move their files to this folder (on the server)"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Move them over now: apitorrent pauses each one in {name}, waits until it has stopped, then starts it here."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Move tier {number} down"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Move tier {number} up"
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "Move to"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Move to bottom"
+msgstr ""
+
+#: src/App.tsx
+msgid "Move to bottom of queue"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Move to held area"
+msgstr ""
+
+#: src/App.tsx
+msgid "Move to the bottom of the queue"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+#: src/components/DetailPane.tsx
+msgid "Move to the held area"
+msgstr ""
+
+#: src/App.tsx
+msgid "Move to the top of the queue"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Move to top"
+msgstr ""
+
+#: src/App.tsx
+msgid "Move to top of queue"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Move up"
+msgstr ""
+
+#: src/App.tsx
+msgid "Move up the queue"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/ImportWizardOptions.tsx
+msgid "Move when complete"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Move: {move}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Moved"
+msgstr ""
+
+#: src/components/JobProgress.tsx
+msgid "Moved over {moved}, {skipped} stayed paused."
+msgstr ""
+
+#: src/components/JobProgress.tsx
+msgid "Moved over {moved}."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Moved to <0>{path}</0>, seeding from there"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+#: src/components/DetailPane.tsx
+msgid "moved to the held area"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/Sidebar.tsx
+#: src/format.ts
+msgid "Moving"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/settings/ServerSections.tsx
+msgid "Moving completed files"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Moving in from another torrent client?"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+#: src/components/JobProgress.tsx
+msgid "Moving torrents over"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Must be inside {name}'s storage roots: {storageRoots}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Must stay inside {name}'s storage roots: <0>{storageRoots}</0>."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/components/DetailPane.tsx
+#: src/components/ImportWizard.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/components/TorrentTable.tsx
+#: src/desktop/ProfileEditor.tsx
+#: src/rules/ChannelsSection.tsx
+#: src/rules/RuleEditor.tsx
+#: src/settings/ServerSections.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Name"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Name (phone, security key…)"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Name (what uses it)"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Name contains"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Name this group"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "names"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "Names"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Names ({count})"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Names that are safe on every OS, so the files can be shared over SMB or moved to an exFAT drive unchanged."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/settings/ServerSections.tsx
+msgid "Native"
+msgstr ""
+
+#: src/components/storage.ts
+msgid "Nearly full: {percent} available."
+msgstr ""
+
+#: src/components/clients.ts
+msgid "needs {toClose} closed first"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Needs attention"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "needs fixing"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Network"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Network access"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Network access failed: {error}"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/auth/DevicesSection.tsx
+msgid "never"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/settings/BlocklistCard.tsx
+#: src/settings/ServerSections.tsx
+msgid "Never"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "Never connect to the addresses on a list. The server keeps its own copy, so the last good list stays in use when a refresh fails."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Never encrypt"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "New channel…"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "New connections"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "New invitation"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "New label…"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "New passkey name"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "New password"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "New password (12+ characters)"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "New people join by invitation: a link that works once and expires, giving them a role in the space."
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "New people join with an invitation: a link that works once and expires. It gives them the spaces and roles you choose; they pick a username and register a passkey. Someone who lost their passkey gets a recovery link instead. Disabling a user signs them out everywhere at once and stops their API tokens until you enable them again."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "New releases of apitorrent"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "New rule"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "New rule…"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "New space"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "New space…"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Newer version"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Newer versions"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Next"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Next announce {nextAnnounceAt} <0>{utc}</0>"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "Next attempt"
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "Next refresh: {next}."
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "no answer"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "No boxes. Ctrl-click (⌘ on a Mac) adds a torrent, Shift-click a range, Ctrl+A all."
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "No channels yet."
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "no credentials"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "No files match “{fileFilter}”."
+msgstr ""
+
+#: src/components/library.ts
+msgid "No files."
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "No folders inside."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "No groups yet. Make one to give, say, everything labelled “tv” its own upload limit."
+msgstr ""
+
+#: src/components/library.ts
+msgid "No identical copies to merge ({size} still to read)."
+msgstr ""
+
+#: src/components/library.ts
+msgid "No identical copies to merge."
+msgstr ""
+
+#: src/components/TakeOverSection.tsx
+msgid "No imported torrent is waiting on another client."
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "no incoming for 30+ min after announce"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "no incoming since"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "no incoming yet"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "No invitations."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "no label"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "No label"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "no labels"
+msgstr ""
+
+#: src/components/LibrarySection.tsx
+msgid "No library folders yet."
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+#: src/components/clientImport.ts
+msgid "no limit"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/BulkEdit.tsx
+#: src/settings/ServerSections.tsx
+msgid "No limit"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "No limits of its own yet"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "No limits: seeds for ever"
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "No list loaded yet, so nothing is blocked."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "No members yet."
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "No one can sign in from the network yet. Open this one-time link in a browser to create the first account: <0>{setupLink}</0>"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "No paired devices."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "No passkeys."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "No peers connected."
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "No plugins installed."
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "No preference"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "No proxy"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "No rules yet."
+msgstr ""
+
+#: src/App.tsx
+msgid "No sign-in (development mode)"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "No source has offered anything yet."
+msgstr ""
+
+#: src/users/format.ts
+msgid "no spaces"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "No spaces match “{query}”."
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "No subscriptions yet."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "No tokens."
+msgstr ""
+
+#: src/components/TrackerPasskeysSection.tsx
+msgid "No torrent in this space has a passkey in its trackers."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "No torrent matches."
+msgstr ""
+
+#: src/components/EmptyStart.tsx
+msgid "No torrents here yet."
+msgstr ""
+
+#: src/components/EmptyStart.tsx
+msgid "No torrents in this space yet."
+msgstr ""
+
+#: src/App.tsx
+msgid "No torrents match this view yet. {loading}"
+msgstr ""
+
+#: src/App.tsx
+msgid "No torrents match this view."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "No trackers configured."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "No trackers. Peers come from the DHT, peer exchange, and the local network."
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Nobody is banned."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/clientImport.ts
+#: src/components/DetailPane.tsx
+#: src/components/TlsSection.tsx
+#: src/rules/RuleEditor.tsx
+#: src/settings/ServerSections.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "none"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "None"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "None (set up groups in Settings → Groups)"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "None of its own"
+msgstr ""
+
+#: src/state/bulkEdit.ts
+msgid "None of the {total} {noun} changed."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "None of the ticked torrents are private. Public trackers see apitorrent."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "None of the ticked torrents have any."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "None of the ticked torrents have seed limits of their own ({client}'s global ones are below)."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "None of the ticked torrents run in {client}: they come over paused."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "None of the ticked torrents' trackers were changed in {client}."
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "None of them lists a tracker."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "None taken: the space keeps its own."
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "None yet."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/DetailPane.tsx
+msgid "Normal"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Not an http, https or udp tracker URL: {urls}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Not announced yet"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "not bound"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Not carried"
+msgstr ""
+
+#: src/components/library.ts
+#: src/components/Updates.tsx
+msgid "Not checked yet."
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "not confirmed yet"
+msgstr ""
+
+#: src/components/reachability.ts
+#: src/components/StatusBar.tsx
+msgid "not forwarded"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "Not group"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Not in {name}'s list"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Not in folder"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "Not label"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "not listening"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "not running"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Not saved:"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "Not served here"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "not set"
+msgstr ""
+
+#: src/components/StorageRootsSection.tsx
+msgid "Not shared yet"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "not signed in"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "Not status"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "Not tracker"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "not yet"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "Note (who it is for; only admins see it)"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "nothing"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Nothing logged yet."
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Nothing matches “{query}”."
+msgstr ""
+
+#: src/components/announce.ts
+msgid "Nothing to announce yet."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Nothing was changed."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Nothing was left to move over."
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Nothing: it only computes."
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Now in {distinct} folders"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Obfuscate the handshake only"
+msgstr ""
+
+#: src/components/clientImport.ts
+#: src/rules/ChannelsSection.tsx
+#: src/rules/RulesPage.tsx
+msgid "off"
+msgstr ""
+
+#: src/components/fileSettings.ts
+#: src/settings/altSpeeds.ts
+#: src/settings/ServerSections.tsx
+msgid "Off"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Off until {until}"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Off: files stay in the save folder"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Off: follows the default ({setting})"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Offered so far: {sources}."
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "older ones: {superseded}"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Older releases"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Older: left alone"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "on"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+#: src/settings/ServerSections.tsx
+msgid "On"
+msgstr ""
+
+#: src/components/StorageStatus.tsx
+msgid "On disk"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "On the server"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "On this computer"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "On until {until}"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "on when the peer can"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "On, but no destination is set"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Once their tracker drops them. Their files stay."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "One announce URL per line. Each tier is tried in turn, and within a tier one tracker at a time until one answers. Only this space's copy of the torrent changes; a tracker another space's copy also lists is announced to once, by the copy added first."
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "One label for all of them"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "One-time token from <0>apitorrentd register-device</0>, or from a new server's startup log (<1>journalctl -u apitorrentd</1>)."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Ones already in the space, or that can't be imported, can't be ticked."
+msgstr ""
+
+#: src/components/memory.ts
+msgid "only {space}"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "Only a server admin manages users."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Only a server admin or a space's admins manage spaces."
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Only an admin can publish channels and subscribe to other servers."
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "Only by its rules, {when}, {rules}"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Only for this browser or app; applies at once."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Only if no accounts exist"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it and never ran it. It comes over paused, dated when that file was written, and marked as a leftover."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Only link it to the newer version."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Only releases signed with apitorrent's update key install, and never an older version. Otherwise install from here, or with <0>apitorrentd update</0>. These save at once."
+msgstr ""
+
+#: src/components/memory.ts
+msgid "only this space"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Only what you change is applied. Everything else stays as each torrent has it."
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "open"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/desktop/PathActions.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Open"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Open {passkeyHint} to add one."
+msgstr ""
+
+#: src/auth/ReauthDialog.tsx
+msgid "Open {passkeyHint} to use your passkey."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Open <0>this invitation at {passkeyHint}</0> instead."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Open connections"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Open files"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Open focused torrent in a window"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Open in my browser, signed in"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Open in window"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Open space {elsewhere}"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Open torrent or sidebar filter menu"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Opening browser…"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Opening…"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Opens the server in your browser so you can approve this app with your account or passkey."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "optional"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Or after seeding for"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Or create a new account below."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Or do it later, from Settings → Import, or by resuming one torrent at a time."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+#: src/auth/SetupPage.tsx
+msgid "or use a password"
 msgstr ""
 
 #: src/auth/LoginPage.tsx
 msgid "or use your password"
 msgstr ""
 
+#: src/auth/ReauthDialog.tsx
+msgid "Or your password"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Order"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Order: {order}"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Other apps pin this certificate using the code shown once it runs. Browsers warn about the certificate once, and sign in with a password (passkeys need a trusted certificate: use a reverse proxy with a public URL for those)."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Otherwise those are downloaded."
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Own: {l}"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "P2P, DAT, or CIDR lines. Plain, .gz, or .zip. A file is a full path on the server."
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Paired"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Paired devices"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "Pairing code"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Pairing code <0>(shown in the publisher's Settings, ABCD-EFGH-…)</0>"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Pairing code from the app"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Pairing request"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Panel under the list"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Passkey name"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+#: src/auth/SetupPage.tsx
+msgid "Passkey name <0>optional</0>"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "passkey private tracker announce token"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Passkeys"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Passkeys can't be added at this address."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
 msgid "Passkeys don't work at this address."
 msgstr ""
@@ -44,12 +5273,1378 @@ msgstr ""
 msgid "Passkeys don't work at this address. Open <0>{url}</0> instead."
 msgstr ""
 
+#: src/auth/AccountPage.tsx
+msgid "Passkeys, API tokens and sessions are managed in your browser. Open the web UI there, signed in as you: the browser first creates a passkey, which is how it signs in from then on. Each click makes a new link."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
+#: src/auth/SetupPage.tsx
+#: src/settings/ServerSections.tsx
 msgid "Password"
 msgstr ""
 
+#: src/desktop/ProfileEditor.tsx
+msgid "Passwords and session cookies then cross the network unencrypted, and browsers won't offer passkeys. Use a TLS reverse proxy if you can."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Paste token from the server"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Path inside the download directory"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "pause"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/SeedLimitsFields.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/components/TorrentWindow.tsx
+msgid "Pause"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Pause ({count})"
+msgstr ""
+
+#: src/App.tsx
+msgid "Pause / Resume"
+msgstr ""
+
+#: src/App.tsx
+msgid "Pause all ({count})"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Pause in {client}, start here"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Pause it"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Pause or resume selected torrents"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Pause them"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "pause, resume and label torrents"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/ImportWizard.tsx
+#: src/components/Sidebar.tsx
+#: src/format.ts
+msgid "Paused"
+msgstr ""
+
+#: src/components/clients.ts
+msgid "pauses {count} in {from} first"
+msgstr ""
+
+#: src/components/clients.ts
+msgid "pauses {count} in {from} first, and needs {toClose} closed first"
+msgstr ""
+
+#: src/components/clients.ts
+msgid "pauses it in {from} first"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Pausing in {client}…"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "peer address"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Peer connections"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "Peer discovery and port forwarding"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "peer IP"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Peer port"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "Peer port {peerPort}"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "Peer port {text}. Check it with a public service"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force"
+msgstr ""
+
+#: src/components/ReachabilityTip.tsx
+msgid "Peer port reachability"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "peers"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Peers"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Peers (0 is the default)"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Peers (seeds)"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Peers and web seeds go through the proxy, over TCP only (uTP can't)."
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Peers are banned for a while when they send data that fails the torrent's hashes. Bans and unbans apply at once."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Peers for public torrents without a tracker, and magnet links"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Peers on the same network, found by multicast"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Peers uploaded to at once"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Pending"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "per second"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "per space"
+msgstr ""
+
+#: src/components/storage.ts
+msgid "percent used"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Permissions"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Pick a day"
+msgstr ""
+
+#: src/components/LibrarySection.tsx
+msgid "Pick Report or On and save first."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Picked at random on the first start and kept, so they don't clash with another client's usual 6881."
+msgstr ""
+
+#: src/library.ts
+msgid "piece sharing"
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+#: src/components/TorrentTable.tsx
+msgid "Pieces"
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "Pieces being downloaded use {piecesUsed} of the server's {piecesLimit} limit."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Pin key"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Pin the server's key under Certificate before saving."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Pin the server's key under Certificate before signing in."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Pin the server's key under Certificate first."
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "pinned key"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Pinned key <0>{spkiSha256}</0>"
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "Places"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Plugin needs attention"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
+msgid "Plugins"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve: the hosts it may reach, what it may do with torrents, and the rest. An update that asks for more waits for your approval while the current version keeps running. Install files are <0>*.plugin.json</0>, made by <1>apitorrent-plugin-build</1>."
+msgstr ""
+
+#: src/components/ReachabilityTip.tsx
+#: src/settings/ServerSections.tsx
+msgid "Port"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Port changes apply when the daemon next restarts. Empty picks a new port then. A port given on the daemon's command line wins over these."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/settings/ServerSections.tsx
+msgid "Portable"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Ports"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Ports, peer discovery, connections, encryption and proxy"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Position {number}"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Press {saveLabel} to keep it."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Previews"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Prioritize first & last pieces"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Priority"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Priority for {path}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Priority of {path}"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Privacy"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+msgid "Private"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "private CA"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Private CA"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Private CA ({caCount} loaded)"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Private CA (no file chosen)"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Private torrent: announces only to its trackers"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "probably closed"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+msgid "Progress"
+msgstr ""
+
+#: src/components/ReachabilityTip.tsx
+msgid "Protocol"
+msgstr ""
+
+#: src/components/clientImport.ts
+#: src/settings/ServerSections.tsx
+msgid "Proxy"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Proxy type"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Public"
+msgstr ""
+
+#: src/components/ReachabilityTip.tsx
+msgid "public address unknown"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Public https:// URLs <0>(through the proxy; passkeys work there)</0>"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Publish"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "publish DNS records for certificates (DNS provider)"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Publisher key pinned: <0>{publisherKey}</0>"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Publisher's address"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Publisher's channel key <0>(from its Rules page; empty: pin the first feed's key)</0>"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Publishes"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/settings/ServerSections.tsx
+msgid "Queue"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Queue #"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Queue order"
+msgstr ""
+
+#: src/components/TorrentCards.tsx
+msgid "Queue position"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Queue position (#)"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/Sidebar.tsx
+#: src/format.ts
+msgid "Queued"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Queued in {client}'s order, after what the space already has."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Queued in the order they were added to {client}."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Rates in KiB/s; empty means no limit of its own."
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Ratio"
+msgstr ""
+
+#: src/components/clientImport.ts
+#: src/components/SeedLimitsFields.tsx
+msgid "ratio {ratio}"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "Ratio <0>(0 is none)</0>"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "ratio seed time hours pause remove limits"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Reached; it seeds on until these change"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Read in idle time at up to"
+msgstr ""
+
+#: src/App.tsx
+#: src/auth/AccountPage.tsx
+#: src/auth/DevicesSection.tsx
+#: src/spaces/SpaceSwitcher.tsx
+msgid "Read only"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Reading their settings…"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Reading…"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/components/TorrentWindow.tsx
+msgid "Recheck files"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Recommended. Plain connections still work with peers that can't encrypt."
+msgstr ""
+
+#: src/App.tsx
+#: src/components/TorrentWindow.tsx
+#: src/desktop/DesktopGate.tsx
+msgid "Reconnecting…"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Recover your account"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "Recovery for <0>{userName}</0>"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "Recovery link"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "Recovery link…"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "Refresh every"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "Refresh now"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "Refreshing…"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Refuse"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Register & connect"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Register & save"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Register a new passkey"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Registered as {registeredDevice}. Press {label} to finish."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Registering…"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Registration token"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+#: src/rules/RulesPage.tsx
+msgid "Release"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Release notes"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Released <0/>."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Releases whose version doesn't read under the chosen scheme are left out (the dry run says why). Feed items usually have no version: compare their publication dates, or their titles as text."
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Remaining"
+msgstr ""
+
+#: src/components/clients.ts
+msgid "remote access"
+msgstr ""
+
+#: src/components/ClientLoginFields.tsx
+#: src/components/clients.ts
+msgid "remote control"
+msgstr ""
+
+#: src/App.tsx
+#: src/auth/AccountPage.tsx
+#: src/auth/DevicesSection.tsx
+#: src/components/BulkEdit.tsx
+#: src/components/ConfirmRemove.tsx
+#: src/components/DetailPane.tsx
+#: src/components/LibrarySection.tsx
+#: src/components/MoveCompletedFields.tsx
+#: src/desktop/ProfileEditor.tsx
+#: src/desktop/ProfilesPanel.tsx
+#: src/plugins/PluginsPage.tsx
+#: src/plugins/SchemaForm.tsx
+#: src/settings/ServerSections.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Remove"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Remove {displayName}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Remove {name}"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Remove {name}?"
+msgstr ""
+
+#: src/components/ConfirmRemove.tsx
+msgid "Remove {what}?"
+msgstr ""
+
+#: src/components/ConfirmRemove.tsx
+#: src/settings/ServerSections.tsx
+msgid "Remove and delete files"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "Remove filter {filter}: {value}"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Remove group"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Remove it and delete its files"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "Remove it and delete the files"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+#: src/settings/ServerSections.tsx
+msgid "Remove it, keep the files"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Remove it, with its settings and data?"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Remove label"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Remove password"
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "Remove rule {number}"
+msgstr ""
+
+#: src/App.tsx
+msgid "Remove selected torrents"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Remove selected torrents…"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Remove the saved token"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Remove this condition"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Remove this time"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Remove tier {number}"
+msgstr ""
+
+#: src/components/TorrentWindow.tsx
+msgid "Remove torrent"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "remove torrents, and delete their data"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Remove, keep files"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/components/TorrentWindow.tsx
+#: src/plugins/PluginsPage.tsx
+msgid "Remove…"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Removed"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Removed: not taken again"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Rename"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Replace"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Replace {url} with"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Replace saved API token"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Replace the extra copies with links to one."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Report only"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "required"
+msgstr ""
+
+#: src/components/LibrarySection.tsx
+msgid "Rescan"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Reset"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Reset \"{label}\" width"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Reset columns to defaults"
+msgstr ""
+
+#: src/components/ColumnChooser.tsx
+msgid "Reset to defaults"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Resize details panel"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Resolve host names through the proxy"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Restart"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Restarting…"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/components/TorrentWindow.tsx
+msgid "Resume"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Resume ({count})"
+msgstr ""
+
+#: src/App.tsx
+msgid "Resume ({selectionWaiting})"
+msgstr ""
+
+#: src/components/TorrentWindow.tsx
+msgid "Resume (pauses it in {client} first)"
+msgstr ""
+
+#: src/App.tsx
+msgid "Resume all ({count})"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Resume it by hand to seed on; its limits then leave it alone."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Retire torrents a pack has replaced"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Reuse files"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Reuse files other torrents already have"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Reuse files that match only in places"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Reuse, share and deduplicate files across torrents"
+msgstr ""
+
+#: src/library.ts
+msgid "Reused from {from} ({how}), {amount}"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Review and approve…"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Revision"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/users/Invitations.tsx
+msgid "Revoke"
+msgstr ""
+
+#: src/users/format.ts
+msgid "Revoked"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Right now"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Right-click"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Right-click a peer for actions"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Role"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "Role in {name}"
+msgstr ""
+
+#: src/components/ReachabilityTip.tsx
+msgid "Router forward"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "Router reports {fromRouter}, not {externalIp}: another NAT (often the internet provider's) sits in front, so a router port forward can't open the port."
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "Router reports {fromRouter}, which isn't a public address: another NAT (often the internet provider's) sits in front, so a router port forward can't open the port."
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Rule"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "rule “{name}”"
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "Rule {number} destination"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "Rule {number} needs a pattern."
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "Rule {number} pattern"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "Rule {number}'s destination must be a full path: {rto}"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/MoveCompletedFields.tsx
+#: src/components/Sidebar.tsx
+#: src/rules/RulesPage.tsx
+msgid "Rules"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Run apitorrent on this computer"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "run jobs on a schedule"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Run on this computer"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Run rules now"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "running"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+#: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
+msgid "Running"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Running in total"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Runs on this computer"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Sat"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Saturday"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/components/DetailPane.tsx
+#: src/components/StorageRootsSection.tsx
+#: src/desktop/ProfileEditor.tsx
+#: src/rules/RuleEditor.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Save"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Save & connect"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Save & start"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Save and leave"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Save changes"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "Save first to use the new settings"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/components/TorrentTable.tsx
+msgid "Save path"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Save paths ({count})"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Save rules"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Save settings"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Save to"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Save without signing in"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Save your changes?"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "saved"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Saved; the plugin has them now."
+msgstr ""
+
+#: src/components/StorageRootsSection.tsx
+#: src/settings/SettingsPage.tsx
+msgid "Saved."
+msgstr ""
+
+#: src/components/StorageRootsSection.tsx
+#: src/desktop/ProfileEditor.tsx
+#: src/settings/SettingsPage.tsx
+msgid "Saving…"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "Search"
+msgstr ""
+
+#: src/App.tsx
+msgid "Search torrents"
+msgstr ""
+
+#: src/App.tsx
+msgid "Search torrents, labels, trackers… (/)"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "seconds"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "see all torrents and their details"
+msgstr ""
+
+#: src/components/Jobs.tsx
+msgid "See what happened"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/BulkEdit.tsx
+#: src/components/ImportWizardOptions.tsx
+msgid "Seed limits"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Seed until a ratio or a time, then…"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Seedbox"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/Sidebar.tsx
+#: src/format.ts
+#: src/settings/model.ts
+msgid "Seeding"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Seeding at once"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "Seeding hours <0>(0 is none)</0>"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Seeding limits"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+msgid "Seeding time"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Seeds"
+msgstr ""
+
+#: src/components/TorrentCards.tsx
+#: src/components/TorrentTable.tsx
+msgid "Select {name}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/TorrentCards.tsx
+#: src/components/TorrentTable.tsx
+msgid "Select all"
+msgstr ""
+
+#: src/App.tsx
+msgid "Select all ({count})"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Select all visible torrents"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Select matching ({count})"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/TorrentTable.tsx
+msgid "Select none"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Select the failed ones"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Selecting torrents"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Self-signed"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Self-signed (key pinned)"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Self-signed (not pinned yet)"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Send peer, web seed and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Sent data that failed verification"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Separate windows"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/ImportWizardOptions.tsx
+msgid "Sequential download"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "serve {m} {path} under its API path"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "serve {m} {path} under its API path to clients that haven't signed in to apitorrent (it checks their credentials itself, and may set cookies there)"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Serve HTTPS with a self-signed certificate"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+#: src/settings/SettingsPage.tsx
+msgid "Server"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Server · every space"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "server admin"
+msgstr ""
+
+#: src/users/format.ts
+msgid "Server admin"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Server admins can use every space without being members."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Server certificate"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "Server key"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Server key code"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Server key code for other apps: <0>{pairingCode}</0>"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Server key code: <0>{presentedCode}</0>"
+msgstr ""
+
+#: src/users/Invitations.tsx
+#: src/users/UsersPage.tsx
+msgid "Server role"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Server URL"
+msgstr ""
+
+#: src/desktop/DesktopGate.tsx
+msgid "Server: {label}"
+msgstr ""
+
+#: src/desktop/DesktopGate.tsx
+msgid "Server: {label}, {statusText}"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "Serving"
+msgstr ""
+
+#: src/desktop/ProfilesPanel.tsx
+msgid "Serving the web UI on {address}."
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Session bandwidth"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "set"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Set {files, plural, one {# file} other {# files}} to {label}"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Set a new password"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Set label"
+msgstr ""
+
+#: src/components/QuickLabelDialog.tsx
+msgid "Set label for {what}"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Set password"
+msgstr ""
+
+#: src/auth/SetupPage.tsx
+msgid "Set up apitorrent"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
+#: src/settings/SettingsPage.tsx
+msgid "Settings"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Settings → Import"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Settings for {spaceName}; other spaces have their own."
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Settings sections"
+msgstr ""
+
+#: src/auth/SetupPage.tsx
+msgid "Setup token"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Share between running torrents"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Share up to"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "shared"
+msgstr ""
+
+#: src/components/StorageRootsSection.tsx
+msgid "Shared as (one per line)"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Shared by every space; a server admin manages it."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Shared by the group's torrents"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Shared limits for torrents by label"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Shift+F10"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Short name (in its address)"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "Shortcuts"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Show all {count}, superseded and removed too"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Show all statuses"
+msgstr ""
+
+#: src/components/Jobs.tsx
+msgid "Show details"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Show how much space it would free."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/desktop/PathActions.tsx
+msgid "Show in folder"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Show only"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Show only what it keeps"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Show or hide keyboard shortcuts"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "Showing {shown} of {total}"
+msgstr ""
+
+#: src/components/ColumnChooser.tsx
+msgid "Shown columns, left to right. Right-click the header to open this, drag a header to reorder, or drag its right edge to resize."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Shown when the server starts with <0>--tls-self-signed</0>, or under Settings → HTTPS."
+msgstr ""
+
 #: src/auth/LoginPage.tsx
+#: src/desktop/ProfileEditor.tsx
 msgid "Sign in"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Sign in on this browser"
 msgstr ""
 
 #: src/auth/LoginPage.tsx
@@ -64,26 +6659,706 @@ msgstr ""
 msgid "Sign in with your password"
 msgstr ""
 
+#: src/auth/AccountPage.tsx
+msgid "Sign out"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "Sign-in is disabled (development mode): there are no users."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Sign-in method"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Signed in"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Signed in as <0>{name}</0>. Sign in again below to replace it."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Signed in with a passkey and password."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Signed in with a passkey."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Signed in with a password."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Signed in with an API token."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/ImportWizard.tsx
+#: src/components/StorageStatus.tsx
+#: src/components/TorrentTable.tsx
+msgid "Size"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/DetailPane.tsx
+msgid "Skip"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Skip all"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Skip matching ({count})"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "skipped {count}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Skipped files"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "Slow torrents"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Slow while downloading below"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Slow while seeding below"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Slug (in URLs)"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "Smallest first"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Some networks throttle or block plain BitTorrent traffic."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Some routers struggle with many at once"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Someone invited you."
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "Someone who already has an account can open it signed in and join with that account."
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Something there needs fixing before it can be saved."
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Sort ascending"
+msgstr ""
+
+#: src/components/TorrentCards.tsx
+msgid "Sort by"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Sort descending"
+msgstr ""
+
+#: src/components/TorrentCards.tsx
+msgid "Sorted high to low; reverse"
+msgstr ""
+
+#: src/components/TorrentCards.tsx
+msgid "Sorted low to high; reverse"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Sources (plugins such as RSS feeds and Ubuntu releases, and channels this server follows) offer releases. A rule picks some, orders them by version, and keeps the latest as torrents: with a label, a folder and the files you want. When a newer release arrives, the rule does what you chose with the older one. Rules run every minute and whenever a source offers something new."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Sources with candidates now:"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Sources, one per line <0>(empty: every source)</0>"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/auth/DevicesSection.tsx
+#: src/components/AddTorrent.tsx
+#: src/components/MemoryStatus.tsx
+#: src/components/ShortcutsDialog.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Space"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+#: src/auth/DevicesSection.tsx
+msgid "space {id}"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Space {slug}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Space #{id}"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "Space: {name}"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "Space: {name} ({slug})"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+#: src/spaces/SpacesPage.tsx
+#: src/users/Invitations.tsx
+msgid "Spaces"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Spaces, their members and invitations"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "Spaces<0>{spacesCount}</0>"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Speed"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Speed limits"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Speed limits, their schedule, and how many torrents run at once"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Speed, connection and upload slot limits"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Stable “latest” path"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Standard HTTPS"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Start at zero here: ratios and seed limits count from now."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Start the running ones here"
+msgstr ""
+
+#: src/components/JobProgress.tsx
+#: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
+msgid "Starting"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Starting here {waiting}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Starting it here pauses it in {client} first."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/ImportWizard.tsx
+#: src/components/TakeOverSection.tsx
+#: src/desktop/ProfileEditor.tsx
+msgid "Starting…"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "State"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/DetailPane.tsx
+#: src/components/ReachabilityTip.tsx
+#: src/components/Sidebar.tsx
+#: src/components/TorrentTable.tsx
+msgid "Status"
+msgstr ""
+
+#: src/components/TakeOverSection.tsx
+msgid "Still in another client"
+msgstr ""
+
+#: src/components/StorageStatus.tsx
+msgid "Still to download"
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "Still using the last good list."
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "Still using the list from the earlier source."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Stop at ratio"
+msgstr ""
+
+#: src/App.tsx
+msgid "Stop excluding \"{label}\""
+msgstr ""
+
+#: src/App.tsx
+msgid "Stop excluding \"{value}\""
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Stop publishing"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "Stop seeding at"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
+msgid "Stopped on an error"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Storage roots"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Storage roots, one per line: the space may save only in these. Empty: anywhere."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Storage roots: folders it may save into, one per line (none: anywhere)"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "store its own data"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Stored, never shown ({state})"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Subscribe"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Subscribe to a channel…"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Subscription"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Suggest from the server"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Suggested folders"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Suggested: <0>{name}</0> ({reasons})"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Sun"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Sunday"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Super-seed"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/ImportWizardOptions.tsx
+msgid "Super-seeding"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Super-seeding (BEP 16)"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/rules/ruleForm.ts
+msgid "Superseded"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Swarm"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Swarm leechers"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Swarm seeds"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "Switch space"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Switched by hand; the schedule takes over again at its next change."
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Switched by hand."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "System cap"
+msgstr ""
+
+#: src/components/ThemePicker.tsx
+msgid "System theme"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Table columns"
+msgstr ""
+
+#: src/components/TakeOverSection.tsx
+msgid "Take over all {total}"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Taken"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "TCP and uTP"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Text, numbers compared as numbers"
+msgstr ""
+
 #: src/auth/flow.ts
 msgid "That didn't work. Check your passkey or password and try again."
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "The alias path must be relative to the download directory, with no “..”."
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "The blocklist must be an http:// or https:// URL, or the full path of a file on the server."
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "The blocklist needs a file or a URL."
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "The blocklist's URL can't be used."
 msgstr ""
 
 #: src/auth/flow.ts
 msgid "The browser refused: passkeys need https, or http://localhost."
 msgstr ""
 
+#: src/auth/SetupPage.tsx
+msgid "The daemon prints it on its console when it starts, and a new one each hour until it's used."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "the default download folder"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "The desktop app and CLI show this code for the key they see. Pair only if the two match."
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "The destination must be a full path: {to}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "The file list arrives with the metadata, which is being fetched from peers ({peers} connected)."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "The file list arrives with the metadata, which is being fetched from peers."
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "The first feed's key will be pinned."
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "the handshake only, when the peer allows"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "The import can set this space up for you: it finds {clients} on this server, and brings the torrents you pick into the new space with their progress, labels and queue order. Its storage roots come from where that client saved them, and nothing downloads again. What you have filled in here carries over. Settings → Import has the same import, and later moves over the torrents that client is still running."
+msgstr ""
+
+#: src/components/EmptyStart.tsx
+msgid "The import finds {clients} on this server, and keeps each torrent's files, progress, and labels."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "The invitation works once, until {expires}."
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "The link"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "The link works for"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
+msgstr ""
+
+#: src/components/TrackerPasskeysSection.tsx
+msgid "The new passkey, as the tracker shows it"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "The new space"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "The page reloads when the new version answers."
+msgstr ""
+
 #: src/auth/flow.ts
 msgid "The passkey request was cancelled or timed out."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "The passwords don't match."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "The peer port and the DHT port must differ."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "The proxy needs a host."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "The proxy needs a port."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "The proxy's name or address"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "the publication date"
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "The refresh at {when} failed: {error}."
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "The refresh failed: {error}."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "The registration token expired."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "The registration token was refused."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "The request expired. Try again."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "The request was refused on the server."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "The same folder, as apitorrent sees it now. Every save path that starts with the first box starts with this instead: <0>/srv/torrents/tv</0> becomes <1>D:\\torrents\\tv</1>. The files themselves aren't moved."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "The same, for routers that speak NAT-PMP; tried before UPnP"
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "The schedule turns them off {at} <0>({utc})</0>."
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "The schedule turns them on {at} <0>({utc})</0>."
+msgstr ""
+
+#: src/desktop/DesktopProblem.tsx
+msgid "The server didn't accept this connection's sign-in, or none is saved. Open Connections to edit this server and sign in."
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "The server doesn't serve HTTPS itself. If you reach it through a TLS reverse proxy, that's expected. Otherwise see \"Built-in HTTPS\" in the README (<0>--tls-cert</0>, <1>--acme-domain</1> or <2>--tls-self-signed</2>)."
+msgstr ""
+
+#: src/desktop/DesktopProblem.tsx
+msgid "The server has no accounts yet. Open Connections to register with its startup token, or open the setup link it printed in a browser first."
+msgstr ""
+
+#: src/desktop/DesktopProblem.tsx
+msgid "The server is asking for a password, which the desktop app doesn't use. Open Connections, edit this server, and sign in as a device."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "The server reports no storage roots."
+msgstr ""
+
+#: src/jobs.ts
+msgid "The server restarted, so how this ended is unknown. Whatever it finished is kept."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "The server's certificate and pairing code"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "The server's certificate is trusted."
 msgstr ""
 
 #: src/auth/flow.ts
 msgid "The setup token is wrong or has expired."
 msgstr ""
 
+#: src/components/ImportWizard.tsx
+msgid "The space needs a name."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "The space's default folder"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "The space's short name takes lowercase letters, digits and hyphens."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "The ticked ones replace the space's settings; the seed limits go on each imported torrent, since spaces have none of their own."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "The ticked ones replace the space's settings."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "The ticked ones replace this instance's settings."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "the title"
+msgstr ""
+
+#: src/components/storage.ts
+msgid "The torrents here still need {torrentsLeft}, but only {available} is available."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "The Users page manages everyone's accounts."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "the version"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "The web UI"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Their own limits"
+msgstr ""
+
+#: src/users/Invitations.tsx
+msgid "Their role in {name}"
+msgstr ""
+
+#: src/components/StorageStatus.tsx
+msgid "Their size"
+msgstr ""
+
+#: src/components/ToolbarMore.tsx
+#: src/settings/OtherSections.tsx
+msgid "Theme"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "theme dark light mode colour color details panel window popup select selection checkbox checkboxes bulk multiple"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+#: src/settings/ServerSections.tsx
+msgid "Then"
+msgstr ""
+
+#: src/auth/ReauthDialog.tsx
+msgid "There's no way to confirm it here."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "These apply when the daemon next restarts. The daemon's --no-dht and --no-lsd turn those off whatever is set here."
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "These settings apply to every space on this server. Only a server admin can change them."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "They are paused here, and {name} still has them."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "This app wasn't paired with permission to manage your account, so it can't sign your browser in. Pair it again with that permission, or register it with a token from the server."
+msgstr ""
+
 #: src/auth/flow.ts
 msgid "This authenticator already has a passkey for this account."
 msgstr ""
 
+#: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
 msgid "This browser doesn't support passkeys."
 msgstr ""
@@ -92,26 +7367,894 @@ msgstr ""
 msgid "This browser or authenticator doesn't support passkeys."
 msgstr ""
 
+#: src/components/Updates.tsx
+msgid "This build can't install updates: {reason}."
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "This build can't install updates: {reason}. Update it the way it was installed."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "This computer"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "This computer's name"
+msgstr ""
+
 #: src/auth/LoginPage.tsx
 msgid "This connection isn't encrypted. Anyone on the network can read what you send, including your password. Put apitorrent behind a reverse proxy with HTTPS."
 msgstr ""
 
+#: src/auth/AccountPage.tsx
+msgid "this device"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "This device"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "This instance asks for your password after your passkey, if you set one."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "This invitation makes a server admin, so it can only create a new account."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "This link doesn't work: it was already used, was revoked, or has expired. Ask whoever sent it for a new one."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "This link registers new sign-in credentials for <0>{displayName}</0> ({username}). Your old passkeys and password stop working, and every device signed in to the account is signed out. It works once, until {expires}."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "this page"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "This plugin has no settings."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "This runs on the server: close this and keep working. Its progress stays in the corner of the page."
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "This server can't check for updates itself. Update it the way it was installed."
+msgstr ""
+
+#: src/components/StorageRootsSection.tsx
+msgid "This server reports no storage roots."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "This session ends by <0/>."
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "This space"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "This space · {spaceName}"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "This space: {space}"
+msgstr ""
+
+#: src/components/TorrentWindow.tsx
+msgid "This torrent isn't here any more: it was removed, or moved to another space."
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "through a private CA"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "through this computer (a public CA)"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Thu"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Thursday"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Tick every torrent shown"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Tier"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Tier {number}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Tier {number} trackers"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Times are in the server's time zone ({zone}), where it's {there} now."
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Tip: Hold <0>Shift</0> while right-clicking anywhere to open the browser menu."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Title"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Title pattern"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "tls certificate acme pairing code ssl"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "to"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "To"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "To {to} {when}"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "To {to} {when}, {rules}"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "To add someone who already has an account, invite them: signed in, they join with that account."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Token"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Token “{name}” created"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Token name"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Torrent"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/TorrentWindow.tsx
+msgid "Torrent actions"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Torrent details"
+msgstr ""
+
+#: src/App.tsx
+msgid "Torrent list actions"
+msgstr ""
+
+#: src/components/StorageStatus.tsx
+msgid "Torrents"
+msgstr ""
+
+#: src/components/storage.ts
+msgid "torrents {size}"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Torrents beyond these numbers wait their turn, in queue order. Leave empty for no limit."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Torrents downloading the same file share each piece as it arrives, checked against their own hashes, so it is downloaded once. Empty turns it off."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Torrents keep their files where {name} left them, with their progress, labels, queue order and totals. Nothing is downloaded again."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Torrents matching any of these rules suggest this space by default in the Add Torrent dialog. Separate entries with commas or new lines."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Torrents to add"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Torrents with any of these labels are in the group. Separate them with commas."
+msgstr ""
+
+#: src/components/storage.ts
+msgid "torrents' size"
+msgstr ""
+
+#: src/components/MemoryStatus.tsx
+msgid "Total"
+msgstr ""
+
+#: src/components/ConfirmRemove.tsx
+msgid "Total size: {sizeText}"
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Totals and seeding time"
+msgstr ""
+
+#: src/App.tsx
+msgid "tracker"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/ActiveFiltersBar.tsx
+#: src/components/DetailPane.tsx
+#: src/components/ImportWizard.tsx
+#: src/components/TorrentTable.tsx
+msgid "Tracker"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Tracker ({tracker})"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "tracker {host}"
+msgstr ""
+
+#: src/components/addTorrentModel.ts
+msgid "tracker {rule}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Tracker actions"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Tracker connections"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "tracker host"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Tracker names are looked up by the proxy, so they never reach this server's DNS. HTTP proxies always do this for HTTP trackers."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Tracker passkeys"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "tracker URL"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Tracker: {tracker}"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "tracker.example.org, movies.example"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "trackers"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+#: src/components/DetailPane.tsx
+#: src/components/Sidebar.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Trackers"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Trackers (hostnames, domains, or announce URLs — passkeys are stripped)"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Transfer and connection activity"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/BulkEdit.tsx
+msgid "Transfer limits"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Transfers"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Trust its certificate"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Trusted reverse proxies <0>(addresses or networks, comma-separated)</0>"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Trusts certificates from a public CA or already trusted by this computer."
+msgstr ""
+
 #: src/auth/AuthGate.tsx
+#: src/desktop/DesktopProblem.tsx
+#: src/desktop/ProfileEditor.tsx
 msgid "Try again"
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "Trying again: {next}."
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Tue"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Tuesday"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Turn off"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Turn off now"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "Turn on"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Turn on now"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Two groups are called \"{name}\"."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "UDP trackers are skipped while trackers go through a SOCKS4 proxy."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "UDP trackers are skipped while trackers go through an HTTP proxy."
+msgstr ""
+
+#: src/components/memory.ts
+#: src/components/MemoryStatus.tsx
+#: src/components/storage.ts
+msgid "unavailable"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Unban"
+msgstr ""
+
+#: src/settings/controls.tsx
+msgid "Unit"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "unknown"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Unknown client"
 msgstr ""
 
 #: src/auth/flow.ts
 msgid "Unknown device"
 msgstr ""
 
+#: src/settings/controls.tsx
+msgid "Unlimited"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Unnamed group"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "unsaved changes"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "Unsaved changes"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "Unsubscribe"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "until {until}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/ServerFolders.tsx
+#: src/components/TorrentTable.tsx
+msgid "Up"
+msgstr ""
+
+#: src/components/TorrentTable.tsx
+msgid "Up limit"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Up to date."
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Update available"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Update available: {version}"
+msgstr ""
+
+#: src/components/Updates.tsx
+msgid "Update to {version}"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "update upgrade version release install automatic"
+msgstr ""
+
+#: src/state/bulkEdit.ts
+msgid "Updated {total} {noun}."
+msgstr ""
+
+#: src/state/bulkEdit.ts
+msgid "Updated {updatedCount} of {total} {noun}; {failedCount} failed."
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Updates"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+#: src/settings/ServerSections.tsx
+msgid "Upload"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Upload (KiB/s)"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Upload limit (KiB/s)"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Upload limit in KiB/s"
+msgstr ""
+
+#: src/App.tsx
+#: src/settings/ServerSections.tsx
+msgid "Upload rate"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/DetailPane.tsx
+msgid "Upload slots"
+msgstr ""
+
+#: src/components/clientImport.ts
+msgid "Upload speed"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Upload, KiB/s (0 is none)"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/TorrentTable.tsx
+msgid "Uploaded"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Uploaded divided by size"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Use {name}"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "Use a blocklist"
+msgstr ""
+
+#: src/auth/ReauthDialog.tsx
+msgid "Use a passkey"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+#: src/auth/SetupPage.tsx
+msgid "Use a password"
+msgstr ""
+
+#: src/components/EmptyStart.tsx
+msgid "Use Add for a .torrent file or a magnet link."
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Use https:// (or http://localhost for an SSH tunnel)."
+msgstr ""
+
+#: src/components/library.ts
+msgid "Use the folder's full path on the server."
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Use them on a schedule"
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "Use this folder"
+msgstr ""
+
+#: src/components/StorageStatus.tsx
+#: src/users/format.ts
+msgid "Used"
+msgstr ""
+
+#: src/components/ClientLoginFields.tsx
+msgid "Used once, to stop them. apitorrent doesn't save it."
+msgstr ""
+
+#: src/users/format.ts
+msgid "user"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+#: src/users/format.ts
+msgid "User"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "User (adds and manages torrents)"
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
+#: src/auth/SetupPage.tsx
+#: src/settings/ServerSections.tsx
 msgid "Username"
 msgstr ""
 
+#: src/settings/SettingsPage.tsx
+#: src/users/UsersPage.tsx
+msgid "Users"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "Valid until"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Verified"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+#: src/rules/RulesPage.tsx
+msgid "Version"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Version {version} is waiting for approval."
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Version numbers (24.04.1, 2.1.0-rc.1)"
+msgstr ""
+
+#: src/users/format.ts
+#: src/users/UsersPage.tsx
+msgid "viewer"
+msgstr ""
+
+#: src/users/format.ts
+msgid "Viewer"
+msgstr ""
+
+#: src/users/format.ts
+msgid "Viewer (reads only, everywhere)"
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "Viewer (reads only)"
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "waiting"
+msgstr ""
+
+#: src/users/format.ts
+msgid "Waiting"
+msgstr ""
+
+#: src/rules/RulesPage.tsx
+msgid "waiting for a completed release"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
+msgid "Waiting for approval"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Waiting for approval…"
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "Waiting for the first certificate from ACME."
+msgstr ""
+
+#: src/components/reachability.ts
+msgid "waiting for tracker or DHT announce"
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Waiting for your approval."
+msgstr ""
+
 #: src/auth/LoginPage.tsx
+#: src/auth/SetupPage.tsx
 msgid "Waiting for your passkey…"
+msgstr ""
+
+#: src/components/library.ts
+msgid "Waiting to be walked."
+msgstr ""
+
+#: src/components/clients.ts
+msgid "Web UI"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Wed"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Wednesday"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "what a rule keeps"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "What happens"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+#: src/components/DetailPane.tsx
+msgid "What happens to deselected files"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "What is \"{name} saved under\"?"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "What is \"Which is now\"?"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "What is a leftover .torrent file?"
+msgstr ""
+
+#: src/components/MoveCompletedFields.tsx
+msgid "When"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "When a finished torrent has shared enough"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "When a newer release replaces one"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "When a newer version is complete"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "When a tracker drops a torrent for a newer version, a plugin for that tracker can find the new one and add it. Once the new version is complete, the old torrent is handled like this."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "When adding a torrent, matching any of these rules selects <0>{name}</0> by default. Separate entries with commas or new lines."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "When the limit is reached"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "When the peer allows it. Less work per byte; the data itself isn't encrypted."
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "when the whole torrent is done"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "When the whole torrent is done"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Where {name} is"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Where a torrent's details show on a wide screen. Torrent windows stay open after the list's window closes. Only for this browser or app."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Where other computers reach each download folder over the network: <0>\\\\nas\\torrents</0>, <1>smb://</1> or <2>nfs://</2> (the desktop app suggests its folder mappings from these), or a web server listing its files, such as <3>https://files.example.com/downloads/</3> (files get download links; the first web address is used). Every user can see these, so don't put passwords here. Each folder saves on its own."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Where they go"
+msgstr ""
+
+#: src/desktop/ProfileEditor.tsx
+msgid "Where this computer reaches {remote}"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Which are newest"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Which file <0>(a glob; the largest match; empty: the largest file)</0>"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Which files are downloaded first. A preference, not a rule: peers that don't have the earlier files still send later ones, and a file's priority comes first. To watch a file while it downloads, tick <0>Download in order</0> on it under Files."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Which is now"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Which of a torrent's files to download first. A preference, not a rule: peers that don't have the earlier files still send later ones, and a file's priority comes first. A group, or a torrent in its details, can set its own."
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Which releases"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+msgid "will be cleared"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "will be removed"
+msgstr ""
+
+#: src/plugins/SchemaForm.tsx
+#: src/settings/ServerSections.tsx
+msgid "will be replaced"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "with .torrent files"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "With no incoming connections, peers who can't accept connections either can't reach you, so some torrents find fewer peers. Turning force proxy off brings incoming connections, DHT, local peer discovery, uTP and port forwarding back when the daemon next restarts."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "With no trackers, peers come only from the DHT, peer exchange and the local network."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "With or without a username and password. Carries UDP trackers too."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "With your account"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Working"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Works on"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Workspace"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Would supersede"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "Would take"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Yes: trackers only"
+msgstr ""
+
+#: src/users/UsersPage.tsx
+msgid "you"
+msgstr ""
+
+#: src/settings/SettingsPage.tsx
+msgid "You changed {dirty} and haven't saved."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "You have one set."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "You haven't set one."
+msgstr ""
+
+#: src/spaces/SpacesPage.tsx
+msgid "You manage the spaces you administer."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "You're signed in as {displayName} ({name})."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Your app sent you here to sign in as <0>{displayName}</0> ({username}). First create a passkey for this browser: it is how you sign in here from now on. Nothing else about your account changes. This link works once, until {expires}."
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes."
+msgstr ""
+
+#: src/components/TlsSection.tsx
+msgid "your own certificate (reloaded when the files change)"
 msgstr ""
 
 #: src/auth/LoginPage.tsx
 msgid "Your passkey worked. This server also asks for your password."
+msgstr ""
+
+#: src/auth/EnrollPage.tsx
+msgid "Your server role: {role}."
 msgstr ""

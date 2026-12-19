@@ -1,3 +1,5 @@
+import { ph, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { authApi } from "../api/client";
@@ -18,6 +20,7 @@ import { createPasskey, passkeysSupported } from "./webauthn";
 import { DevicesSection, readPairCode } from "./DevicesSection";
 import { useSpaceContext } from "../spaces/context";
 import { desktop, isDesktop } from "../desktop/bridge";
+import { ROLE_TEXT } from "../users/format";
 
 interface Props {
   status: AuthStatus;
@@ -34,10 +37,10 @@ function When({ ms, empty = "–" }: { ms: number | null; empty?: string }) {
   );
 }
 
-const METHOD_LABEL = {
-  passkey: "passkey",
-  password: "password",
-  passkeyAndPassword: "passkey and password",
+const SIGNED_IN_WITH = {
+  passkey: tr`Signed in with a passkey.`,
+  password: tr`Signed in with a password.`,
+  passkeyAndPassword: tr`Signed in with a passkey and password.`,
 } as const;
 
 export function AccountPage({ status, onStatus, refresh }: Props) {
@@ -115,7 +118,7 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
       <div className="account">
         <AccountHeader />
         <p className="banner-warn">
-          Authentication is disabled (<code>--insecure-no-auth-loopback</code>). There are no accounts to manage.
+          <Trans>Authentication is disabled (<code>--insecure-no-auth-loopback</code>). There are no accounts to manage.</Trans>
         </p>
       </div>
     );
@@ -127,7 +130,7 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
       <AccountHeader>
         {!inApp && (
           <button type="button" onClick={() => void signOut()}>
-            Sign out
+            <Trans>Sign out</Trans>
           </button>
         )}
       </AccountHeader>
@@ -135,11 +138,14 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
       <section className="account-section">
         <h2>{user.displayName}</h2>
         <p className="muted">
-          Signed in as <strong>{user.name}</strong> ({user.role})
+          <strong>{user.name}</strong> ({ROLE_TEXT[user.role]}).
           {session && (
             <>
               {" "}
-              with a {METHOD_LABEL[session.method]}. This session ends by <When ms={session.expiresAt} />.
+              {SIGNED_IN_WITH[session.method]}{" "}
+              <Trans>
+                This session ends by <When ms={session.expiresAt} />.
+              </Trans>
             </>
           )}
         </p>
@@ -177,12 +183,12 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
 }
 
 function AccountHeader({ children }: { children?: ReactNode }) {
-  useWindowTitle("Account");
+  useWindowTitle(tr`Account`);
   return (
     <header className="toolbar account-toolbar">
       {!isDesktop() && <h1 className="brand">apitorrent</h1>}
       <button type="button" className="link" onClick={() => navigate("/")}>
-        ← Torrents
+        <Trans>← Torrents</Trans>
       </button>
       <span className="spacer" />
       {children}
@@ -219,14 +225,14 @@ function PasskeysSection({
 
   return (
     <section className="account-section">
-      <h3>Passkeys</h3>
+      <h3><Trans>Passkeys</Trans></h3>
       <table className="list">
         <thead>
           <tr>
-            <th>Name</th>
-            <th>Works on</th>
-            <th>Added</th>
-            <th>Last used</th>
+            <th><Trans>Name</Trans></th>
+            <th><Trans>Works on</Trans></th>
+            <th><Trans>Added</Trans></th>
+            <th><Trans>Last used</Trans></th>
             <th />
           </tr>
         </thead>
@@ -247,12 +253,12 @@ function PasskeysSection({
                     <input
                       value={renaming.name}
                       onChange={(e) => setRenaming({ id: p.id, name: e.target.value })}
-                      aria-label="Passkey name"
+                      aria-label={tr`Passkey name`}
                       autoFocus
                     />
-                    <button type="submit">Save</button>
+                    <button type="submit"><Trans>Save</Trans></button>
                     <button type="button" onClick={() => setRenaming(null)}>
-                      Cancel
+                      <Trans>Cancel</Trans>
                     </button>
                   </form>
                 ) : (
@@ -266,11 +272,11 @@ function PasskeysSection({
                 <When ms={p.createdAt} />
               </td>
               <td>
-                <When ms={p.lastUsedAt} empty="never" />
+                <When ms={p.lastUsedAt} empty={tr`never`} />
               </td>
               <td className="end">
                 <button type="button" className="link" onClick={() => setRenaming({ id: p.id, name: p.name })}>
-                  Rename
+                  <Trans>Rename</Trans>
                 </button>
                 <button
                   type="button"
@@ -278,7 +284,7 @@ function PasskeysSection({
                   disabled={busy}
                   onClick={() => void change(() => authApi.removePasskey(p.id))}
                 >
-                  Remove
+                  <Trans>Remove</Trans>
                 </button>
               </td>
             </tr>
@@ -286,7 +292,7 @@ function PasskeysSection({
           {passkeys.length === 0 && (
             <tr>
               <td colSpan={5} className="muted">
-                No passkeys.
+                <Trans>No passkeys.</Trans>
               </td>
             </tr>
           )}
@@ -297,17 +303,17 @@ function PasskeysSection({
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Name (phone, security key…)"
-            aria-label="New passkey name"
+            placeholder={tr`Name (phone, security key…)`}
+            aria-label={tr`New passkey name`}
           />
           <button type="submit" className="primary" disabled={busy}>
-            Add a passkey
+            <Trans>Add a passkey</Trans>
           </button>
         </form>
       ) : (
         <p className="muted">
-          Passkeys can't be added at this address.
-          {status.passkeyHint && <> Open {status.passkeyHint} to add one.</>}
+          <Trans>Passkeys can't be added at this address.</Trans>
+          {status.passkeyHint && <> <Trans>Open {ph({ passkeyHint: status.passkeyHint })} to add one.</Trans></>}
         </p>
       )}
     </section>
@@ -321,12 +327,12 @@ function PasswordSection({ status, busy, change }: { status: AuthStatus; busy: b
   const mismatch = confirm !== "" && confirm !== password;
   return (
     <section className="account-section">
-      <h3>Password</h3>
+      <h3><Trans>Password</Trans></h3>
       <p className="muted">
         {status.passwordMode === "fallback"
-          ? "A password can sign you in where passkeys don't work."
-          : "This instance asks for your password after your passkey, if you set one."}{" "}
-        {has ? "You have one set." : "You haven't set one."}
+          ? tr`A password can sign you in where passkeys don't work.`
+          : tr`This instance asks for your password after your passkey, if you set one.`}{" "}
+        {has ? tr`You have one set.` : tr`You haven't set one.`}
       </p>
       <form
         className="inline-form"
@@ -344,8 +350,8 @@ function PasswordSection({ status, busy, change }: { status: AuthStatus; busy: b
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="new-password"
-          placeholder="New password (12+ characters)"
-          aria-label="New password"
+          placeholder={tr`New password (12+ characters)`}
+          aria-label={tr`New password`}
           minLength={12}
         />
         <input
@@ -353,28 +359,28 @@ function PasswordSection({ status, busy, change }: { status: AuthStatus; busy: b
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           autoComplete="new-password"
-          placeholder="Again"
-          aria-label="Confirm new password"
+          placeholder={tr`Again`}
+          aria-label={tr`Confirm new password`}
         />
         <button type="submit" disabled={busy || password.length < 12 || password !== confirm}>
-          {has ? "Change password" : "Set password"}
+          {has ? tr`Change password` : tr`Set password`}
         </button>
         {has && (
           <button type="button" className="link danger-text" disabled={busy} onClick={() => void change(() => authApi.removePassword())}>
-            Remove password
+            <Trans>Remove password</Trans>
           </button>
         )}
       </form>
-      {mismatch && <p className="error-text">The passwords don't match.</p>}
+      {mismatch && <p className="error-text"><Trans>The passwords don't match.</Trans></p>}
     </section>
   );
 }
 
 const EXPIRY_CHOICES: { label: string; days: number | null }[] = [
-  { label: "Never", days: null },
-  { label: "30 days", days: 30 },
-  { label: "90 days", days: 90 },
-  { label: "1 year", days: 365 },
+  { label: tr`Never`, days: null },
+  { label: tr`30 days`, days: 30 },
+  { label: tr`90 days`, days: 90 },
+  { label: tr`1 year`, days: 365 },
 ];
 
 function TokensSection({
@@ -394,31 +400,33 @@ function TokensSection({
   // With several spaces, a token works in the one it was made in: say which.
   const space = useSpaceContext();
   const spaces = space && space.spaces.length > 1 ? space.spaces : null;
-  const spaceName = (id: number) => spaces?.find((s) => s.id === id)?.name ?? `space ${id}`;
+  const spaceName = (id: number) => spaces?.find((s) => s.id === id)?.name ?? tr`space ${id}`;
   return (
     <section className="account-section">
-      <h3>API tokens</h3>
+      <h3><Trans>API tokens</Trans></h3>
       <p className="muted">
-        For scripts and other apps. Send one as <code>Authorization: Bearer &lt;token&gt;</code>. Tokens can't
-        manage passkeys, passwords or other tokens.
+        <Trans>
+          For scripts and other apps. Send one as <code>Authorization: Bearer &lt;token&gt;</code>. Tokens can't
+          manage passkeys, passwords or other tokens.
+        </Trans>
         {spaces && space && (
           <>
-            {" "}
-            A token works only in the space it was made in; new ones here work in <strong>{space.current.name}</strong>{" "}
-            (switch spaces to make one for another).
+            {" "}<Trans>A token works only in the space it was made in; new ones here work in <strong>{ph({ name: space.current.name })}</strong>{" "}
+              (switch spaces to make one for another).
+            </Trans>
           </>
         )}
       </p>
       <table className="list">
         <thead>
           <tr>
-            <th>Name</th>
-            {spaces && <th>Space</th>}
-            <th>Access</th>
-            <th>Token</th>
-            <th>Created</th>
-            <th>Expires</th>
-            <th>Last used</th>
+            <th><Trans>Name</Trans></th>
+            {spaces && <th><Trans>Space</Trans></th>}
+            <th><Trans>Access</Trans></th>
+            <th><Trans>Token</Trans></th>
+            <th><Trans>Created</Trans></th>
+            <th><Trans>Expires</Trans></th>
+            <th><Trans>Last used</Trans></th>
             <th />
           </tr>
         </thead>
@@ -427,7 +435,7 @@ function TokensSection({
             <tr key={t.id}>
               <td>{t.name}</td>
               {spaces && <td>{spaceName(t.space)}</td>}
-              <td>{t.scope === "full" ? "Full" : "Read only"}</td>
+              <td>{t.scope === "full" ? tr`Full` : tr`Read only`}</td>
               <td>
                 <code>{t.prefix}…</code>
               </td>
@@ -435,10 +443,10 @@ function TokensSection({
                 <When ms={t.createdAt} />
               </td>
               <td>
-                <When ms={t.expiresAt} empty="never" />
+                <When ms={t.expiresAt} empty={tr`never`} />
               </td>
               <td>
-                <When ms={t.lastUsedAt} empty="never" />
+                <When ms={t.lastUsedAt} empty={tr`never`} />
               </td>
               <td className="end">
                 <button
@@ -447,7 +455,7 @@ function TokensSection({
                   disabled={busy}
                   onClick={() => void change(() => authApi.revokeToken(t.id))}
                 >
-                  Revoke
+                  <Trans>Revoke</Trans>
                 </button>
               </td>
             </tr>
@@ -455,7 +463,7 @@ function TokensSection({
           {tokens.length === 0 && (
             <tr>
               <td colSpan={spaces ? 8 : 7} className="muted">
-                No tokens.
+                <Trans>No tokens.</Trans>
               </td>
             </tr>
           )}
@@ -479,23 +487,23 @@ function TokensSection({
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Name (what uses it)"
-          aria-label="Token name"
+          placeholder={tr`Name (what uses it)`}
+          aria-label={tr`Token name`}
           required
         />
-        <select value={scope} onChange={(e) => setScope(e.target.value as TokenScope)} aria-label="Access">
-          <option value="read">Read only</option>
-          <option value="full">Full access</option>
+        <select value={scope} onChange={(e) => setScope(e.target.value as TokenScope)} aria-label={tr`Access`}>
+          <option value="read"><Trans>Read only</Trans></option>
+          <option value="full"><Trans>Full access</Trans></option>
         </select>
-        <select value={expiry} onChange={(e) => setExpiry(Number(e.target.value))} aria-label="Expires">
+        <select value={expiry} onChange={(e) => setExpiry(Number(e.target.value))} aria-label={tr`Expires`}>
           {EXPIRY_CHOICES.map((c, i) => (
             <option key={c.label} value={i}>
-              Expires: {c.label}
+              <Trans>Expires: {ph({ label: c.label })}</Trans>
             </option>
           ))}
         </select>
         <button type="submit" className="primary" disabled={busy || !name.trim()}>
-          Create token
+          <Trans>Create token</Trans>
         </button>
       </form>
     </section>
@@ -505,14 +513,14 @@ function TokensSection({
 function SessionsSection({ sessions, busy, change }: { sessions: SessionInfo[]; busy: boolean; change: Change }) {
   return (
     <section className="account-section">
-      <h3>Browser sessions</h3>
+      <h3><Trans>Browser sessions</Trans></h3>
       <table className="list">
         <thead>
           <tr>
-            <th>Device</th>
-            <th>Address</th>
-            <th>Signed in</th>
-            <th>Last active</th>
+            <th><Trans>Device</Trans></th>
+            <th><Trans>Address</Trans></th>
+            <th><Trans>Signed in</Trans></th>
+            <th><Trans>Last active</Trans></th>
             <th />
           </tr>
         </thead>
@@ -520,7 +528,7 @@ function SessionsSection({ sessions, busy, change }: { sessions: SessionInfo[]; 
           {sessions.map((s) => (
             <tr key={s.id}>
               <td>
-                {describeUserAgent(s.userAgent)} {s.current && <span className="badge">this device</span>}
+                {describeUserAgent(s.userAgent)} {s.current && <span className="badge"><Trans>this device</Trans></span>}
               </td>
               <td>{s.ip ?? "–"}</td>
               <td>
@@ -537,7 +545,7 @@ function SessionsSection({ sessions, busy, change }: { sessions: SessionInfo[]; 
                     disabled={busy}
                     onClick={() => void change(() => authApi.revokeSession(s.id))}
                   >
-                    Sign out
+                    <Trans>Sign out</Trans>
                   </button>
                 )}
               </td>
@@ -558,8 +566,8 @@ function ShowToken({ created, onClose }: { created: CreatedToken; onClose: () =>
   }, []);
   return (
     <dialog ref={dialog} className="dialog" onClose={onClose} aria-labelledby="token-title">
-      <h2 id="token-title">Token “{created.info.name}” created</h2>
-      <p>Copy it now. It won't be shown again.</p>
+      <h2 id="token-title"><Trans>Token “{ph({ name: created.info.name })}” created</Trans></h2>
+      <p><Trans>Copy it now. It won't be shown again.</Trans></p>
       <p className="token-box">
         <code>{created.token}</code>
       </p>
@@ -570,10 +578,10 @@ function ShowToken({ created, onClose }: { created: CreatedToken; onClose: () =>
             void navigator.clipboard?.writeText(created.token).then(() => setCopied(true));
           }}
         >
-          {copied ? "Copied" : "Copy"}
+          {copied ? tr`Copied` : tr`Copy`}
         </button>
         <button type="button" className="primary" onClick={onClose}>
-          Done
+          <Trans>Done</Trans>
         </button>
       </div>
     </dialog>
@@ -591,7 +599,7 @@ function BrowserSignInSection({ device }: { device: DeviceInfo | undefined }) {
       await desktop.browserSignIn();
       setMessage({
         ok: true,
-        text: "Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes.",
+        text: tr`Your browser should have opened the server's page. Create a passkey there to finish signing in; the link works once, for ten minutes.`,
       });
     } catch (e) {
       setMessage({ ok: false, text: describeError(e) ?? String(e) });
@@ -601,21 +609,25 @@ function BrowserSignInSection({ device }: { device: DeviceInfo | undefined }) {
   }
   return (
     <section className="account-section">
-      <h2>The web UI</h2>
+      <h2><Trans>The web UI</Trans></h2>
       {device?.account ? (
         <>
           <p className="hint muted">
-            Passkeys, API tokens and sessions are managed in your browser. Open the web UI there, signed in as you: the browser first creates a passkey,
-            which is how it signs in from then on. Each click makes a new link.
+            <Trans>
+              Passkeys, API tokens and sessions are managed in your browser. Open the web UI there, signed in as you: the browser first creates a passkey,
+              which is how it signs in from then on. Each click makes a new link.
+            </Trans>
           </p>
           <button type="button" disabled={busy} onClick={() => void open()}>
-            {busy ? "Opening…" : "Open in my browser, signed in"}
+            {busy ? tr`Opening…` : tr`Open in my browser, signed in`}
           </button>
         </>
       ) : (
         <p className="hint muted">
-          This app wasn&apos;t paired with permission to manage your account, so it can&apos;t sign your browser in. Pair it again with that permission, or
-          register it with a token from the server.
+          <Trans>
+            This app wasn&apos;t paired with permission to manage your account, so it can&apos;t sign your browser in. Pair it again with that permission, or
+            register it with a token from the server.
+          </Trans>
         </p>
       )}
       {message && <p className={message.ok ? "ok-text" : "error-text"}>{message.text}</p>}

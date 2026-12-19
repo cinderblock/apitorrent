@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { Job } from "../api/generated/Job";
 import { JobProgress, jobSummary } from "./JobProgress";

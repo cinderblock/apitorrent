@@ -1,3 +1,5 @@
+import { Trans } from "@lingui/react/macro";
+
 import { AppUpdateNotice } from "./AppUpdateNotice";
 import { dismissNotice, useNotices } from "./notices";
 
@@ -11,7 +13,7 @@ export function DesktopNotices() {
         <div key={n.id} className="desktop-notice">
           <span>{n.text}</span>
           <button type="button" className="link" onClick={() => dismissNotice(n.id)}>
-            Dismiss
+            <Trans>Dismiss</Trans>
           </button>
         </div>
       ))}

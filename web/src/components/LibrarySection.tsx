@@ -2,6 +2,8 @@
 // "Deduplicate now", and library folders (files outside torrents that new torrents can
 // reuse). Both act at once, apart from the page's Save.
 
+import { ph, plural, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiRequestError, libraryApi } from "../api/client";
@@ -61,9 +63,9 @@ export function DedupeStatus({ savedOff }: { savedOff: boolean }) {
     <div className="s-status">
       {status && (
         <p>
-          {status.dedupe.running ? "Checking for identical copies…" : dedupeFinding(status.dedupe)}
+          {status.dedupe.running ? tr`Checking for identical copies…` : dedupeFinding(status.dedupe)}
           {status.dedupe.lastPassAt !== null && !status.dedupe.running && (
-            <span className="muted"> Last checked {formatDateTime(status.dedupe.lastPassAt)}.</span>
+            <span className="muted"> <Trans>Last checked {ph({ lastPassAt: formatDateTime(status.dedupe.lastPassAt) })}.</Trans></span>
           )}
         </p>
       )}
@@ -71,15 +73,20 @@ export function DedupeStatus({ savedOff }: { savedOff: boolean }) {
       {held && <p className="muted">{held}</p>}
       {status && status.dedupe.unmergeableFiles > 0 && (
         <p className="muted">
-          {status.dedupe.unmergeableFiles} more identical {status.dedupe.unmergeableFiles === 1 ? "copy is" : "copies are"} on another drive, or linked from
-          somewhere apitorrent doesn&apos;t manage, so merging {status.dedupe.unmergeableFiles === 1 ? "it" : "them"} wouldn&apos;t free space.
+          {plural(
+            { count: status.dedupe.unmergeableFiles },
+            {
+              one: "# more identical copy is on another drive, or linked from somewhere apitorrent doesn't manage, so merging it wouldn't free space.",
+              other: "# more identical copies are on another drive, or linked from somewhere apitorrent doesn't manage, so merging them wouldn't free space.",
+            },
+          )}
         </p>
       )}
       <div className="s-inline">
         <button type="button" disabled={busy || savedOff || status?.dedupe.running} onClick={() => void act(libraryApi.dedupe)}>
-          Deduplicate now
+          <Trans>Deduplicate now</Trans>
         </button>
-        {savedOff && <span className="muted">Pick Report or On and save first.</span>}
+        {savedOff && <span className="muted"><Trans>Pick Report or On and save first.</Trans></span>}
       </div>
       {error && <p className="error-text">{error}</p>}
     </div>
@@ -93,7 +100,7 @@ export function LibraryFolders() {
   const problem = path.trim() === "" ? null : folderPathProblem(path);
   return (
     <>
-      {status && status.folders.length === 0 && <Empty>No library folders yet.</Empty>}
+      {status && status.folders.length === 0 && <Empty><Trans>No library folders yet.</Trans></Empty>}
       {status && status.folders.length > 0 && (
         <ul className="s-list">
           {status.folders.map((f) => (
@@ -104,10 +111,10 @@ export function LibraryFolders() {
               </div>
               <div className="s-list-actions">
                 <button type="button" disabled={busy || f.scanning} onClick={() => void act(() => libraryApi.rescanFolder(f.id))}>
-                  Rescan
+                  <Trans>Rescan</Trans>
                 </button>
                 <button type="button" disabled={busy} onClick={() => void act(() => libraryApi.removeFolder(f.id))}>
-                  Remove
+                  <Trans>Remove</Trans>
                 </button>
               </div>
             </li>
@@ -124,9 +131,9 @@ export function LibraryFolders() {
           });
         }}
       >
-        <input aria-label="Library folder to add" value={path} placeholder="/srv/media or D:\Media" spellCheck={false} onChange={(e) => setPath(e.target.value)} />
+        <input aria-label={tr`Library folder to add`} value={path} placeholder={tr`/srv/media or D:\\Media`} spellCheck={false} onChange={(e) => setPath(e.target.value)} />
         <button type="submit" disabled={busy || path.trim() === "" || problem !== null}>
-          Add folder
+          <Trans>Add folder</Trans>
         </button>
       </form>
       {problem && <p className="error-text">{problem}</p>}

@@ -1,6 +1,7 @@
 // "Show in folder" and "Open" for a torrent's files, in the desktop app. They work through a
 // verified path mapping (Remote) or directly (Local); otherwise they say why not.
 
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
 import { desktop, isDesktop, type PathAction } from "./bridge";
@@ -59,10 +60,10 @@ export function PathActions({ savePath, file, explain = false }: Props) {
   return (
     <span className="path-actions">
       <button type="button" className="link" onClick={() => runPathAction("reveal", savePath, file)}>
-        Show in folder
+        <Trans>Show in folder</Trans>
       </button>
       <button type="button" className="link" onClick={() => runPathAction("open", savePath, file)}>
-        Open
+        <Trans>Open</Trans>
       </button>
     </span>
   );

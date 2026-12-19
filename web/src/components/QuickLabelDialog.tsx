@@ -1,3 +1,5 @@
+import { plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 
 interface Props {
@@ -20,7 +22,7 @@ export function QuickLabelDialog({ count, initialLabel = "", suggestions, onAppl
     input.current?.select();
   }, []);
 
-  const what = count === 1 ? "1 torrent" : `${count} torrents`;
+  const what = plural(count, { one: "# torrent", other: "# torrents" });
 
   return (
     <dialog ref={dialog} className="dialog" onClose={onClose} aria-labelledby="quick-label-title">
@@ -31,15 +33,15 @@ export function QuickLabelDialog({ count, initialLabel = "", suggestions, onAppl
           onClose();
         }}
       >
-        <h2 id="quick-label-title">Set label for {what}</h2>
+        <h2 id="quick-label-title"><Trans>Set label for {what}</Trans></h2>
         <label className="field">
-          <span>Label (leave blank to clear)</span>
+          <span><Trans>Label (leave blank to clear)</Trans></span>
           <input
             ref={input}
             type="text"
             list="quick-label-suggestions"
             value={value}
-            placeholder="e.g. linux, tv, movies"
+            placeholder={t`e.g. linux, tv, movies`}
             onChange={(e) => setValue(e.target.value)}
           />
         </label>
@@ -52,10 +54,10 @@ export function QuickLabelDialog({ count, initialLabel = "", suggestions, onAppl
         )}
         <div className="actions">
           <button type="button" onClick={onClose}>
-            Cancel
+            <Trans>Cancel</Trans>
           </button>
           <button type="submit" className="primary">
-            {value.trim() ? "Apply label" : "Clear label"}
+            {value.trim() ? t`Apply label` : t`Clear label`}
           </button>
         </div>
       </form>
