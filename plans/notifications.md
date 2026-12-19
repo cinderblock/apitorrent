@@ -42,9 +42,10 @@ Discord, email), and can run a program when one is added or finishes.
 3. [x] The plugin, with tests against local servers
 4. [x] "Send a test" in the plugin's settings
 5. [x] Docs, `features.md`, tick step 3
-6. [ ] Push and CI (green on `360af2d`), local builds, clean up
-7. [ ] Email: built and tested; push and CI
-8. [ ] Gemini's review of the texts
+6. [x] Push and CI (green on `360af2d`), local builds, clean up
+7. [x] Email: built, tested, and pushed (CI green on `49d12d9`)
+8. [ ] Gemini's review of the texts (README, the plugin's form, the UI). Its quota is back on
+   2026-12-19 at 1:51 PM PST (21:51Z)
 
 ## Findings
 
