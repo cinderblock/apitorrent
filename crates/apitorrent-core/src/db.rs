@@ -9,6 +9,7 @@ use apitorrent_types::spaces::{Space, SpaceId, SpaceSettings};
 use apitorrent_types::{ClientKind, ImportOrigin};
 
 use crate::Key;
+use crate::catch_up::ImportChoices;
 
 mod library;
 pub use library::{FolderFile, FolderRow};
@@ -276,6 +277,11 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE imported ADD COLUMN there INTEGER;
     ",
+    // 24: what the import was told (`catch_up::ImportChoices`, as JSON), to read the torrent
+    // again the same way when it is taken over; NULL for those imported before this.
+    "
+    ALTER TABLE imported ADD COLUMN choices TEXT;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -383,6 +389,8 @@ pub struct ImportedRow {
     pub released_at: Option<i64>,
     /// Whether the other client ran it, for starting here only what ran there.
     pub there: There,
+    /// What the import was told, as JSON (see [`Self::choices`]).
+    pub choices: Option<String>,
 }
 
 impl ImportedRow {
@@ -390,6 +398,18 @@ impl ImportedRow {
     #[must_use]
     pub fn source_id(&self) -> &str {
         self.source_id.as_deref().unwrap_or(&self.key.id)
+    }
+
+    /// What the import was told: the defaults where it wasn't recorded.
+    #[must_use]
+    pub fn choices(&self) -> ImportChoices {
+        let Some(json) = &self.choices else {
+            return ImportChoices::default();
+        };
+        serde_json::from_str(json).unwrap_or_else(|e| {
+            tracing::warn!(torrent = %self.key, error = %e, "couldn't read what its import was told; taking the defaults");
+            ImportChoices::default()
+        })
     }
 }
 
@@ -403,6 +423,22 @@ fn client_kind(column: usize, slug: &str) -> rusqlite::Result<ClientKind> {
             format!("imported from {slug:?}, a client this version doesn't know").into(),
         )
     })
+}
+
+/// A torrent as it is when it is taken over from another client (see `catch_up`).
+#[derive(Debug)]
+pub struct CaughtUp {
+    pub key: Key,
+    pub save_path: String,
+    pub held_path: Option<String>,
+    pub file_paths: Option<String>,
+    pub file_options: Option<String>,
+    pub file_priorities: Vec<u8>,
+    /// `None` to check all of it at the next start.
+    pub have: Option<Vec<u8>>,
+    pub downloaded_total: u64,
+    pub uploaded_total: u64,
+    pub completed: Completed,
 }
 
 /// Everything stored for one torrent as it is imported.
@@ -427,6 +463,7 @@ fn imported_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ImportedRow> {
         leftover: r.get(6)?,
         released_at: r.get(7)?,
         there: r.get::<_, Option<i64>>(9)?.into(),
+        choices: r.get(10)?,
     })
 }
 
@@ -981,13 +1018,13 @@ impl Database {
         self.conn.execute(
             "INSERT INTO imported
                  (space_id, torrent, source, imported_at, taken_over_at, source_id, leftover,
-                  released_at, client, there)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                  released_at, client, there, choices)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(space_id, torrent) DO UPDATE SET source = excluded.source,
                  imported_at = excluded.imported_at, taken_over_at = excluded.taken_over_at,
                  source_id = excluded.source_id, leftover = excluded.leftover,
                  released_at = excluded.released_at, client = excluded.client,
-                 there = excluded.there",
+                 there = excluded.there, choices = excluded.choices",
             params![
                 row.key.space,
                 row.key.id,
@@ -998,7 +1035,8 @@ impl Database {
                 row.leftover,
                 row.released_at,
                 row.origin.client.slug(),
-                row.there
+                row.there,
+                row.choices
             ],
         )?;
         Ok(())
@@ -1075,6 +1113,52 @@ impl Database {
         Ok(())
     }
 
+    /// Store a torrent as it is when it is taken over.
+    pub fn catch_up(&self, row: &CaughtUp) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET save_path = ?3, held_path = ?4, file_paths = ?5,
+                 file_options = ?6, file_priorities = ?7, have = ?8, placements = NULL,
+                 downloaded_total = ?9, uploaded_total = ?10, completed_at = ?11
+             WHERE space_id = ?1 AND id = ?2",
+            params![
+                row.key.space,
+                row.key.id,
+                row.save_path,
+                row.held_path,
+                row.file_paths,
+                row.file_options,
+                row.file_priorities,
+                row.have,
+                to_i64(row.downloaded_total),
+                to_i64(row.uploaded_total),
+                row.completed
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// What was counted of a torrent, and when it completed.
+    pub fn set_counted(
+        &self,
+        key: &Key,
+        downloaded: u64,
+        uploaded: u64,
+        completed: Completed,
+    ) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET downloaded_total = ?3, uploaded_total = ?4, completed_at = ?5
+             WHERE space_id = ?1 AND id = ?2",
+            params![
+                key.space,
+                key.id,
+                to_i64(downloaded),
+                to_i64(uploaded),
+                completed
+            ],
+        )?;
+        Ok(())
+    }
+
     /// Record what the client these imported torrents came from does with them.
     pub fn set_there(&mut self, keys: &[Key], there: There) -> rusqlite::Result<()> {
         let tx = self.conn.transaction()?;
@@ -1092,7 +1176,7 @@ impl Database {
     pub fn imported(&self) -> rusqlite::Result<Vec<ImportedRow>> {
         let mut stmt = self.conn.prepare(
             "SELECT space_id, torrent, source, imported_at, taken_over_at, source_id, leftover,
-                 released_at, client, there
+                 released_at, client, there, choices
              FROM imported",
         )?;
         stmt.query_map([], imported_row)?.collect()
@@ -1103,7 +1187,7 @@ impl Database {
         self.conn
             .query_row(
                 "SELECT space_id, torrent, source, imported_at, taken_over_at, source_id,
-                     leftover, released_at, client, there
+                     leftover, released_at, client, there, choices
                  FROM imported WHERE space_id = ?1 AND torrent = ?2",
                 params![key.space, key.id],
                 imported_row,
@@ -1463,6 +1547,7 @@ mod tests {
             leftover: true,
             released_at: None,
             there: There::Running,
+            choices: None,
         })
         .unwrap();
         assert_eq!(db.imported().unwrap()[0].taken_over_at, None);

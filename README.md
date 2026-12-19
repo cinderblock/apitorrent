@@ -484,8 +484,10 @@ at once, and to go on to the next installation.
 
 A torrent runs in only one client at a time. apitorrent starts an imported torrent only
 after it has stopped in the client it came from, and asks that client to stop it. Moving
-them over starts here what was running there, and leaves stopped what was stopped. How each
-client is asked:
+them over starts here what was running there, and leaves stopped what was stopped. Whatever
+the other client downloaded, finished, moved, or renamed since the import comes along:
+apitorrent looks again after the torrent has stopped there, and checks the files of
+unfinished ones for pieces that client hadn't recorded yet. How each client is asked:
 
 - **Deluge**: through its daemon, with the port, certificate, and `localclient` password
   from its config folder.

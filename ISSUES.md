@@ -85,12 +85,10 @@ CPU-bound work (debug-build hashing) are the likely next flakes. To start: repro
 running several suites at once at idle priority, then decide whether those limits should
 scale or wait on progress instead of time.
 
-## Import: progress made in the other client before the take-over isn't picked up
+## Import: pieces shared by a wanted and a skipped file may be downloaded again
 
-*In progress: T3 thread "import-takeover-fixes" (branch `import-takeover-fixes`), 2026-12-19.*
-
-Found 2026-12-18 by reading the code, not reproduced. Import an unfinished torrent from a
-client that is still running, so it comes in paused and waits. Let the other client download
-more of it, then take it over. The pieces recorded here are still those from the import.
-Deluge imports do this too. Why it matters: what the other client downloaded in between may
-be downloaded again.
+Found 2026-12-19 by reading the code, not reproduced. Import a torrent with a file skipped
+in the other client, where a piece it has spans that file and a wanted one. The skipped file
+starts out in the part store here, which has nothing in it yet, so that piece looks like it
+would be dropped. Why it matters: up to two pieces per skipped file are fetched again, and a
+torrent that was seeding there downloads a little here first.

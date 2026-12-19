@@ -241,7 +241,7 @@ async fn one_that_is_not_running_is_taken_over() {
     let gone = m.root.path().join("gone");
     assert_eq!(
         recheck_on::<Install>(&m.places, &gone, &[A.to_owned()]).await,
-        Ok(vec![A.to_owned()])
+        Ok(Rechecked::released(vec![A.to_owned()]))
     );
 }
 
@@ -270,7 +270,14 @@ async fn a_recheck_stops_what_was_resumed_there() {
     let fake = shared(Fake::new(Door::Open, &[(A, "uploading"), (B, "stoppedUP")]));
     let m = with_web_ui(serve(fake.clone()).await, "");
     let gone = "c".repeat(40);
-    assert_eq!(m.recheck(&[A, B, &gone]).await, Ok(vec![gone]));
+    let ids = [A.to_owned(), B.to_owned(), gone.clone()];
+    assert_eq!(
+        recheck_on::<Install>(&m.places, &m.dir, &ids).await,
+        Ok(Rechecked {
+            released: vec![gone],
+            stopped: vec![A.to_owned()],
+        })
+    );
     let f = fake.lock().unwrap();
     assert_eq!(f.torrents[A], "stoppedUP");
     let stops: Vec<_> = f

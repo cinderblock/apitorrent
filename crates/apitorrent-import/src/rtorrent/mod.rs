@@ -148,13 +148,17 @@ fn torrent_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
 
 /// The file kept beside a `.torrent` with this ending. `None` when there is none.
 fn beside(file: &Path, ending: &str) -> std::io::Result<Option<Vec<u8>>> {
-    let mut name = file.as_os_str().to_owned();
-    name.push(ending);
-    match std::fs::read(PathBuf::from(name)) {
+    match std::fs::read(path_beside(file, ending)) {
         Ok(b) => Ok(Some(b)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
+}
+
+fn path_beside(file: &Path, ending: &str) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(ending);
+    PathBuf::from(name)
 }
 
 fn decoded(bytes: &[u8]) -> Result<Value<'_>, String> {
@@ -208,6 +212,7 @@ fn torrent(file: &Path, config: &Config) -> Result<ClientTorrent, String> {
         return Ok(t);
     };
     if let Some(info) = &info {
+        t.saved_at = crate::written_at(&path_beside(file, ".libtorrent_resume"));
         place(&mut t, state, info, config);
         if let Some(resume) = resume {
             apply_files(&mut t, resume, info, state.get_bytes(b"directory"));

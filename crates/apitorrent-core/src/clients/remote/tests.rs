@@ -130,7 +130,9 @@ impl<I: Installation> Machine<I> {
 
     async fn recheck(&self, ids: &[&str]) -> Result<Vec<String>, String> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
-        recheck_on::<I>(&self.places, &self.dir, &ids).await
+        recheck_on::<I>(&self.places, &self.dir, &ids)
+            .await
+            .map(|r| r.released)
     }
 
     async fn reach(&self) -> ClientReach {
