@@ -86,6 +86,9 @@ behind one seam with a backend per client.
     and the missing ones are hashed from disk when the client ran the torrent until then or
     wrote its files since. Complete torrents are never checked. One whose files can't be found
     keeps waiting, with the reason, in "Take over all"; resuming it by hand starts it.
+    Run 2026-12-19 against the real clients in containers (qBittorrent 4.6.3, Transmission
+    4.0.5, rTorrent 0.9.8, and Deluge 2.1.2): each was imported halfway, downloaded more, and
+    was taken over. No piece was fetched twice, and what was stopped there stayed stopped.
 
 ## Steps
 
