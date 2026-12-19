@@ -41,7 +41,7 @@ All of it works from the web UI of a headless server. One commit each.
 
 - [x] Blocklist
 - [x] Announce now
-- [ ] Alternative speeds
+- [x] Alternative speeds
 - [ ] Tick step 1 in `feature-gaps.md`, deploy, remove build output
 
 ## Findings

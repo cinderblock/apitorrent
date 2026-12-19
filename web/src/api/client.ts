@@ -2,6 +2,7 @@
 // the daemon, and in production the daemon serves this UI itself. The session cookie is
 // HttpOnly and SameSite=Strict, so the browser attaches it and scripts never see it.
 
+import type { AltSpeedsStatus } from "./generated/AltSpeedsStatus";
 import type { AnnounceReport } from "./generated/AnnounceReport";
 import type { AddPasskeyFinishRequest } from "./generated/AddPasskeyFinishRequest";
 import type { AddSource } from "./generated/AddSource";
@@ -164,6 +165,8 @@ export const api = {
   bans: () => request<Ban[]>("GET", "/bans"),
   ban: (ip: string) => request<void>("POST", "/bans", { ip }),
   unban: (ip: string) => request<void>("DELETE", `/bans/${enc(ip)}`),
+  /** Turn the alternative speed limits on or off (server admins); `stats` says which are in force. */
+  setAltSpeeds: (on: boolean) => request<AltSpeedsStatus>("PUT", "/alt-speeds", { on }),
   /** The blocklist in force, and how its last refresh went. */
   blocklist: () => request<BlocklistStatus>("GET", "/blocklist"),
   /** Load the blocklist again now (server admins). Answers at once; `blocklist` says how it went. */

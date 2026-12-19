@@ -875,3 +875,60 @@ button.danger-outline {
     bottom: 8px;
   }
 }
+
+/* The speed schedule: one block per time, its days above its hours. */
+.s-periods {
+  display: grid;
+  gap: 14px;
+  padding: 10px 16px 10px 14px;
+}
+
+.s-period {
+  display: grid;
+  gap: 8px;
+}
+
+.s-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 24rem;
+}
+
+.s-day {
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.s-day[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.s-period-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.s-text.s-time {
+  width: 7rem;
+}
+
+.s-text.s-time.invalid {
+  border-color: var(--err);
+}
+
+.s-period-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+}

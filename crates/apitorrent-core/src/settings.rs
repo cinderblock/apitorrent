@@ -38,6 +38,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         move_completed: apitorrent_types::files::MoveCompleted::default(),
         proxy: apitorrent_types::ProxySettings::default(),
         blocklist: apitorrent_types::blocklist::BlocklistSettings::default(),
+        alt_speeds: apitorrent_types::speeds::AltSpeeds::default(),
     }
 }
 
@@ -171,6 +172,7 @@ pub fn validate(s: &Settings) -> Result<(), String> {
     }
     validate_proxy(&s.proxy)?;
     crate::blocklist::validate(&s.blocklist)?;
+    crate::speeds::validate(&s.alt_speeds)?;
     let mut names = HashSet::new();
     let mut labels = HashSet::new();
     for g in &s.groups {

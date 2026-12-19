@@ -1012,6 +1012,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         onClearSelection={clearSelection}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onStats={handleStats}
+        serverAdmin={serverAdmin}
       />
       {menu?.kind === "torrents" && (
         <TorrentContextMenu

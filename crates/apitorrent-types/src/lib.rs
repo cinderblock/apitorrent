@@ -22,6 +22,7 @@ pub mod memory;
 pub mod plugins;
 pub mod share;
 pub mod spaces;
+pub mod speeds;
 pub mod storage;
 pub mod tls;
 pub mod update;
@@ -393,6 +394,9 @@ pub struct SessionStats {
     #[ts(type = "number")]
     #[serde(default)]
     pub library_bytes: u64,
+    /// Which server-wide speed limits are in force.
+    #[serde(default)]
+    pub alt_speeds: speeds::AltSpeedsStatus,
 }
 
 /// A torrent's own limits. 0 or null means no limit of its own.
@@ -523,6 +527,9 @@ pub struct Settings {
     /// A blocklist kept up to date from a file or a URL.
     #[serde(default)]
     pub blocklist: blocklist::BlocklistSettings,
+    /// A second pair of server-wide rates, for parts of the week or at the flip of a switch.
+    #[serde(default)]
+    pub alt_speeds: speeds::AltSpeeds,
 }
 
 impl Settings {
