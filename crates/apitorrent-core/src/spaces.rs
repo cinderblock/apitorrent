@@ -668,8 +668,16 @@ mod tests {
         .unwrap();
         assert_eq!(hit.slug, "music");
         assert_eq!(hit.default_label.as_deref(), Some("lossless"));
-        assert!(hit.reasons.iter().any(|r| r.kind == SpaceMatchKind::Tracker));
-        assert!(hit.reasons.iter().any(|r| r.kind == SpaceMatchKind::FileType));
+        assert!(
+            hit.reasons
+                .iter()
+                .any(|r| r.kind == SpaceMatchKind::Tracker)
+        );
+        assert!(
+            hit.reasons
+                .iter()
+                .any(|r| r.kind == SpaceMatchKind::FileType)
+        );
 
         // Large .mkv + tiny .nfo favors movies over docs thanks to byte-share bonus.
         let hit = suggest_space(

@@ -1363,14 +1363,10 @@ async fn imported_magnets_keep_both_dates() {
         .add(
             DEFAULT_SPACE,
             AddTorrentRequest {
-                source: AddSource::Magnet {
-                    uri: format!("magnet:?xt=urn:btih:{}", "d".repeat(40)),
-                },
-                save_path: None,
                 paused: true,
-                label: None,
-                file_priorities: None,
-                unwanted_policy: UnwantedPolicy::Hold,
+                ..AddTorrentRequest::new(AddSource::Magnet {
+                    uri: format!("magnet:?xt=urn:btih:{}", "d".repeat(40)),
+                })
             },
         )
         .await

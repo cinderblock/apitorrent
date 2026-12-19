@@ -12,6 +12,7 @@ function tracker(over: Partial<TrackerInfo> = {}): TrackerInfo {
     leechers: null,
     error: null,
     warning: null,
+    notes: [],
     ...over,
   };
 }

@@ -80,7 +80,12 @@ pub(crate) fn visible(
     Ok(out)
 }
 
-fn view(core: &apitorrent_core::Core, space: &Space, role: SpaceRole, stats: SpaceStats) -> SpaceView {
+fn view(
+    core: &apitorrent_core::Core,
+    space: &Space,
+    role: SpaceRole,
+    stats: SpaceStats,
+) -> SpaceView {
     SpaceView {
         id: space.id,
         slug: space.slug.clone(),
