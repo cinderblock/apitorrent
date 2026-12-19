@@ -2,7 +2,9 @@ use apitorrent_bencode::OwnedValue;
 use apitorrent_types::{SeedLimitAction, SeedLimits};
 
 use super::*;
-use crate::system::{Invocation, Places, Running};
+use crate::system::Invocation;
+#[cfg(target_os = "linux")]
+use crate::system::{Places, Running};
 use crate::{ClientEncryption, ClientProxyKind};
 use rpc::{Listens, listens};
 

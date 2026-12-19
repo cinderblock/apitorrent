@@ -3399,7 +3399,7 @@ impl Core {
             .expect("client discovery panicked");
         let rows = self.db(|db| db.imported()).await?;
         // Imports record the directory as it was typed: compare canonical forms.
-        let canonical = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p));
+        let canonical = |p: &str| apitorrent_import::system::canonical(Path::new(p));
         let mut sources: std::collections::HashMap<String, PathBuf> =
             std::collections::HashMap::new();
         for r in &rows {

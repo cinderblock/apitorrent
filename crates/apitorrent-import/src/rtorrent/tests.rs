@@ -1,5 +1,7 @@
 use super::*;
-use crate::system::{Invocation, Places, Running};
+#[cfg(target_os = "linux")]
+use crate::system::Running;
+use crate::system::{Invocation, Places};
 use crate::{ClientEncryption, ClientProxyKind};
 
 /// Three pieces: `a.bin` is the first two, and `b.txt` the last.
