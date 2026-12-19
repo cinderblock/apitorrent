@@ -71,8 +71,9 @@ arbitrary rules.
   for goes first among pieces in progress. Not built: requesting that piece from a second
   peer when the first is slow (needs request ages in the picker).
 - **Move:** `Session::file_events` (after the last piece is written and flushed) drives the
-  core's mover; `Storage::relocate` renames (or copies, flushes, deletes across volumes)
-  under the file's write lock, so neighbouring boundary pieces wait. Moved paths are kept
+  core's mover; `Storage::relocate` renames the file, or across volumes copies it while it
+  is still in use, flushes, and deletes. A journal covers a stop halfway
+  ([`files.md`](files.md)). Moved paths are kept
   per entry in `torrents.file_options` (JSON) and handed back as
   `AddTorrent::file_locations`.
 

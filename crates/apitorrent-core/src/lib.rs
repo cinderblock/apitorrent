@@ -20,6 +20,7 @@ mod from_url;
 mod identity_removed;
 pub mod import;
 mod jobs;
+mod journal;
 pub mod library;
 mod library_index;
 mod memory;
@@ -2488,6 +2489,7 @@ impl Core {
                 }
             })
             .collect();
+        self.settle_moves(&mut rows, &mut file_options).await?;
         let count = rows.len();
         // A torrent in several spaces has one swarm, whose files are its primary's: the
         // entry that saved resume data last time (only primaries do), else the oldest.
@@ -3179,6 +3181,7 @@ impl Core {
             super_seed: req.super_seed,
             sequential_all: req.sequential,
             unfinished_ending: None,
+            strays: Vec::new(),
         };
         let row = TorrentRow {
             space,
@@ -3513,6 +3516,7 @@ impl Core {
             super_seed: req.super_seed,
             sequential_all: req.sequential,
             unfinished_ending: None,
+            strays: Vec::new(),
         };
         file_options.expand_sequential_all(&torrent, &prios);
         let trackers = self.trackers_for_new(&torrent);
@@ -4034,7 +4038,7 @@ impl Core {
             // Files already moved when they completed stay where they are.
             let (from, to): (Vec<PathBuf>, Vec<PathBuf>) = Self::entry_paths(e)
                 .into_iter()
-                .zip(Self::entry_paths_at(e, &new))
+                .zip(Self::entry_places(e, &new))
                 .filter(|(a, b)| a != b)
                 .unzip();
             (from, to, theirs)
@@ -4109,7 +4113,7 @@ impl Core {
             .await
             .map_err(|e| e.to_string())?;
         let primary = self.is_primary(key);
-        let (old, handle, from, to, others) = {
+        let (old, handle, from, to, moved_files, others) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(key).ok_or("it was removed")?;
             let mut others: Vec<(Key, i64)> = torrents
@@ -4122,7 +4126,12 @@ impl Core {
                 e.save_path.clone(),
                 e.handle.clone(),
                 Self::entry_paths(e),
-                Self::entry_paths_at(e, new),
+                Self::entry_places(e, new),
+                e.files
+                    .moved
+                    .iter()
+                    .map(|(f, _)| *f as usize)
+                    .collect::<HashSet<_>>(),
                 others,
             )
         };
@@ -4141,11 +4150,35 @@ impl Core {
         .await
         .expect("held path probe panicked");
         // Files already moved when they completed stay where they are.
-        let mut pairs: Vec<(PathBuf, PathBuf)> = from
+        let files: Vec<journal::FileMove> = from
             .iter()
             .cloned()
             .zip(to)
-            .filter(|(a, b)| a != b)
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+            .map(|(i, (from, to))| journal::FileMove {
+                file: u32::try_from(i).expect("fits"),
+                from,
+                to,
+                place: if moved_files.contains(&i) {
+                    journal::Place::Moved
+                } else {
+                    journal::Place::Home
+                },
+                name: None,
+                mark: None,
+            })
+            .collect();
+        let held_move =
+            (primary && old_held != new_held).then(|| (old_held.clone(), new_held.clone()));
+        if let Some((_, to)) = &held_move
+            && apitorrent_engine::moves::taken(to)
+        {
+            return Err(format!("{} already exists", to.display()));
+        }
+        let mut pairs: Vec<(PathBuf, PathBuf)> = files
+            .iter()
+            .map(|f| (f.from.clone(), f.to.clone()))
             .collect();
         let resume = if primary {
             let have = handle.have().await;
@@ -4155,9 +4188,7 @@ impl Core {
                 .expect("placements task panicked");
             let linked = handle.linked();
             handle.shutdown().await;
-            if old_held != new_held {
-                pairs.push((old_held.clone(), new_held.clone()));
-            }
+            pairs.extend(held_move.clone());
             // Without a known set of pieces (it was checking), it checks again.
             have.map(|have| SwarmResume {
                 held_path: new_held.clone(),
@@ -4169,53 +4200,75 @@ impl Core {
         } else {
             None
         };
-        let moves = pairs.clone();
-        let moved = tokio::task::spawn_blocking(move || relocate::move_all(&moves))
-            .await
-            .expect("move task panicked");
-        if moved.is_ok() {
-            let held = if primary { &new_held } else { &old_held };
-            let (k, save, held) = (
-                key.clone(),
-                new.to_string_lossy().into_owned(),
-                held.to_string_lossy().into_owned(),
-            );
-            let saved = self
-                .db(move |db| db.set_location(&k, &save, Some(&held)))
-                .await;
-            if let Err(e) = saved {
-                // The files moved but the record didn't: put them back, so the two agree.
-                let back: Vec<(PathBuf, PathBuf)> =
-                    pairs.iter().map(|(a, b)| (b.clone(), a.clone())).collect();
-                let _ = tokio::task::spawn_blocking(move || relocate::move_all(&back)).await;
-                self.restart_after_move(key, primary, &others, None);
-                return Err(format!("could not record the new folder: {e}"));
-            }
-            if let Some(e) = self
-                .inner
-                .torrents
-                .write()
-                .expect("torrents lock poisoned")
-                .get_mut(key)
-            {
-                e.save_path = new.to_path_buf();
-            }
-            let old_files = from;
-            let _ =
-                tokio::task::spawn_blocking(move || relocate::prune_empty_dirs(&old_files, &old))
-                    .await;
-        }
-        // A failed move put the files back: the swarm starts again where it was.
-        let resume = if moved.is_ok() {
-            resume
-        } else {
-            resume.map(|r| SwarmResume {
+        let record = journal::Record {
+            files: files.clone(),
+            save_path: Some(new.to_path_buf()),
+            held: held_move.clone(),
+        };
+        if let Err(e) = self.begin_move(key, record).await {
+            let resume = resume.map(|r| SwarmResume {
                 held_path: old_held,
                 ..r
+            });
+            self.restart_after_move(key, primary, &others, resume);
+            return Err(format!("could not write down what is about to move: {e}"));
+        }
+        let stopping = self.inner.stopping.clone();
+        let moved = tokio::task::spawn_blocking(move || {
+            relocate::move_all(&pairs, &|| {
+                stopping.load(std::sync::atomic::Ordering::Relaxed)
             })
+        })
+        .await
+        .expect("move task panicked");
+        if let Err(f) = &moved
+            && f.stopped
+        {
+            // The server is stopping. The next start carries on from the journal.
+            return Err(f.error.clone());
+        }
+        {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            if let Some(e) = torrents.get_mut(key) {
+                match &moved {
+                    Ok(()) => {
+                        e.save_path = new.to_path_buf();
+                        for f in &files {
+                            f.apply(&mut e.files, &mut e.file_paths, None);
+                        }
+                    }
+                    // What couldn't go back is used where it is.
+                    Err(failed) => {
+                        for f in failed.stuck.iter().filter_map(|&i| files.get(i)) {
+                            e.files.set_stray(f.file as usize, Some(&f.to));
+                        }
+                    }
+                }
+            }
+        }
+        // The held area is the last to move, so a failed move never moved it.
+        let held = if moved.is_ok() && primary {
+            new_held
+        } else {
+            old_held
         };
+        let saved = self
+            .end_move(key, Some(held.to_string_lossy().into_owned()))
+            .await;
+        if let Err(e) = saved {
+            // The journal still has it, and the next start settles it.
+            tracing::error!(torrent = %key, error = %e, "could not record where its files are now");
+        }
+        if moved.is_ok() {
+            let _ =
+                tokio::task::spawn_blocking(move || relocate::prune_empty_dirs(&from, &old)).await;
+        }
+        let resume = resume.map(|r| SwarmResume {
+            held_path: held,
+            ..r
+        });
         self.restart_after_move(key, primary, &others, resume);
-        moved
+        moved.map_err(|f| f.error)
     }
 
     /// Start a primary's swarm again after its files moved (or failed to).
@@ -4520,15 +4573,21 @@ impl Core {
         )
     }
 
-    /// Where each of an entry's files is on disk: in its save path, or where it was moved
-    /// when it completed.
+    /// Where each of an entry's files is on disk: at its place, or where a move that was
+    /// cut short left it.
     fn entry_paths(e: &Entry) -> Vec<PathBuf> {
-        Self::entry_paths_at(e, &e.save_path)
+        let mut paths = Self::entry_places(e, &e.save_path);
+        for (i, at) in &e.files.strays {
+            if let Some(p) = paths.get_mut(*i as usize) {
+                *p = PathBuf::from(at);
+            }
+        }
+        paths
     }
 
-    /// Where each of an entry's files would be with `save_path` as its save path. Files
-    /// moved when they completed stay where they went: they're no longer in the save path.
-    fn entry_paths_at(e: &Entry, save_path: &std::path::Path) -> Vec<PathBuf> {
+    /// Where each of an entry's files belongs with `save_path` as its save path: in there,
+    /// or where it was moved when it completed.
+    fn entry_places(e: &Entry, save_path: &std::path::Path) -> Vec<PathBuf> {
         let mut paths = Self::laid_out_paths_at(e, save_path);
         for (i, to) in &e.files.moved {
             if let Some(p) = paths.get_mut(*i as usize) {
@@ -5563,6 +5622,7 @@ impl Core {
         let count = swarms.len();
         let mut stopping = tokio::task::JoinSet::new();
         for (id, h) in swarms {
+            h.stop_moves();
             stopping.spawn(async move { (id, h.shutdown().await) });
         }
         let deadline = tokio::time::Instant::now() + SHUTDOWN_GRACE;
