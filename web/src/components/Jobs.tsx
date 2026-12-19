@@ -22,6 +22,7 @@ export function BackgroundWork() {
           key={dialog.job ? `${dialog.job.slug ?? ""}:${dialog.job.id}` : "new"}
           job={dialog.job}
           newSpace={dialog.newSpace}
+          pick={dialog.pick}
           onClose={closeImport}
         />
       )}

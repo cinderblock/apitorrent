@@ -18,7 +18,8 @@ import type { SpaceView } from "../api/generated/SpaceView";
 import { Cancelled, describeError, withReauth } from "../auth/flow";
 import { ReauthDialog } from "../auth/ReauthDialog";
 import { CLIENTS, clientNames } from "../components/clients";
-import { showImport } from "../components/importDialog";
+import { FoundClients } from "../components/FoundClients";
+import { showImport, type NewSpaceSeed } from "../components/importDialog";
 import { folderName, ServerFolderField, ServerFolderList } from "../components/ServerFolders";
 import { isDesktop } from "../desktop/bridge";
 import { navigate } from "../router";
@@ -154,15 +155,19 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       return { ...ed, form };
     });
 
-  /** Hand the new space to the import, with what the form has so far. */
-  function importIntoNew() {
-    if (!editing) return;
+  /** The new space, with what the form has so far, for the import. */
+  function newSpaceSeed(): NewSpaceSeed | null {
+    if (!editing) return null;
     const f = editing.form;
     const parsed = settingsOf(f);
     // Only folder rules can fail to read; the import then starts without them.
     const settings = typeof parsed === "string" ? settingsOf({ ...f, folderRules: "" }) : parsed;
-    if (typeof settings === "string") return;
-    showImport(null, { name: f.name.trim(), slug: f.slug, description: f.description.trim(), settings });
+    if (typeof settings === "string") return null;
+    return { name: f.name.trim(), slug: f.slug, description: f.description.trim(), settings };
+  }
+
+  function importIntoNew() {
+    showImport(null, newSpaceSeed());
     setEditing(null);
   }
 
@@ -233,6 +238,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
                   <Trans>Import from another client…</Trans>
                 </button>
               </div>
+              <FoundClients seed={newSpaceSeed} onStart={() => setEditing(null)} />
             </div>
           )}
           <div className="field-row">

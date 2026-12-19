@@ -40,8 +40,20 @@ describe("a job's progress", () => {
 
 describe("how a job ended", () => {
   test("an import", () => {
-    const report = { imported: ["a", "b"], notSelected: 0, skipped: [{ name: "c", reason: "r" }], warnings: [] };
+    const report = { imported: ["a", "b"], notSelected: 0, skipped: [{ name: "c", reason: "r" }], warnings: [], takeOver: null };
     expect(jobSummary(job({}, { kind: "import", report }))).toBe("Imported 2 torrents, skipped 1.");
+  });
+
+  test("an import that moved them over too", () => {
+    const report = (skipped: { name: string; reason: string }[]) => ({
+      imported: ["a", "b", "c"],
+      notSelected: 0,
+      skipped: [],
+      warnings: [],
+      takeOver: { takenOver: 3 - 1 - skipped.length, leftStopped: 1, skipped },
+    });
+    expect(jobSummary(job({}, { kind: "import", report: report([]) }))).toBe("Brought over 3 torrents.");
+    expect(jobSummary(job({}, { kind: "import", report: report([{ name: "c", reason: "r" }]) }))).toBe("Brought over 2, 1 still to look at.");
   });
 
   test("a take-over counts those left stopped", () => {

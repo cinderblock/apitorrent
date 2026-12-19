@@ -43,6 +43,7 @@ import type { ImportPreviewRequest } from "./generated/ImportPreviewRequest";
 import type { ImportRequest } from "./generated/ImportRequest";
 import type { FolderListing } from "./generated/FolderListing";
 import type { ImportReport } from "./generated/ImportReport";
+import type { ImportSource } from "./generated/ImportSource";
 import type { Job } from "./generated/Job";
 import type { QueueMove } from "./generated/QueueMove";
 import type { QueuePlaceRequest } from "./generated/QueuePlaceRequest";
@@ -190,6 +191,8 @@ export const api = {
   /** Pause the space's imported torrents still waiting in the client they came from, and run them here. */
   takeOver: (logins: TakeOverLogin[] = [], slug: string | null = null) =>
     requestIn<TakeOverReport>(slug, "POST", "/import/take-over", { ids: [], logins } satisfies TakeOverRequest),
+  /** The space's imported torrents the client they came from may still run, by installation. */
+  importsWaiting: (slug: string | null = null) => requestIn<ImportSource[]>(slug, "GET", "/import/waiting"),
   /** The same, in the background: answers at once with the job. */
   startTakeOver: (slug: string | null = null, logins: TakeOverLogin[] = []) =>
     requestIn<Job>(slug, "POST", "/import/take-over/jobs", { ids: [], logins } satisfies TakeOverRequest),

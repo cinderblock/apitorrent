@@ -96,8 +96,9 @@ Most of this is built.
   own files and its own tracker statistics.
 - **Bringing your torrents along.** Import from Deluge, qBittorrent, Transmission,
   rTorrent (and ruTorrent), µTorrent, and BitTorrent: torrents keep their files,
-  progress, labels, queue order, limits, and totals, with no rehash and no re-download. A
-  wizard finds the clients on the server, and previews and filters what to bring over.
+  progress, labels, queue order, limits, and totals, with no rehash and no re-download.
+  apitorrent finds the clients on the server and brings one over with a click: what ran
+  there runs here, and what was stopped stays stopped. A wizard has the options and filters.
   Move a few torrents at a time if you like: each one stops in the other client before it
   starts here. Two installations can become two spaces.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr
@@ -466,7 +467,17 @@ the client's own settings; `--setting NAME` takes one (`download-rate`, `upload-
 `proxy`). The report lists each choice, which of the client's settings were changed from
 its defaults, and what has no equivalent here.
 
-With the daemon running, Settings → Import → "Import from another client…" does the same as a
+With the daemon running, the quickest way is a click. The empty torrent list, the new-space
+form, and Settings → Import show a card for each client found on the server. It says how
+many torrents come over and into which space, how many are running there (they stop there,
+then start here) or stopped (they stay stopped), which private trackers to check first, and
+which torrents can't come over yet and why: their files aren't where that client says, say.
+The files stay where they are. A login is asked for only where the client wants one. If
+something stops it partway, what didn't move is listed and waits, paused, under Settings →
+Import; trying again is safe. The only client found goes into the space you're in, if that
+is empty; otherwise each gets a space of its own.
+
+"Options…" on a card, or Settings → Import → "Import from another client…", opens the same as a
 wizard. It starts with the installations it finds on the server (running clients and the
 folders they were started with, systemd units, and the usual places in each home folder),
 each a click away with a space of its own. It lists the chosen

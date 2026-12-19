@@ -16,6 +16,7 @@ const t = (over: Partial<ImportPreviewTorrent>): ImportPreviewTorrent => ({
   leftover: false,
   present: false,
   problem: null,
+  filesProblem: null,
   private: false,
   limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: null },
   seedLimits: null,

@@ -2,6 +2,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 
 import { CLIENTS, clientNames } from "./clients";
+import { FoundClients } from "./FoundClients";
 
 /** The torrent list of a space with no torrents yet: the ways to add some. */
 export function EmptyStart({ mayWrite, mayImport, narrow, onAdd, onImport }: { mayWrite: boolean; mayImport: boolean; narrow: boolean; onAdd: () => void; onImport: () => void }) {
@@ -22,7 +23,11 @@ export function EmptyStart({ mayWrite, mayImport, narrow, onAdd, onImport }: { m
           </button>
         )}
       </div>
-      {mayImport && <p className="muted"><Trans>The import finds {ph({ clients: clientNames(CLIENTS.map((c) => c.kind)) })} on this server, and keeps each torrent&apos;s files, progress, and labels.</Trans></p>}
+      {mayImport && (
+        <FoundClients>
+          <p className="muted"><Trans>The import finds {ph({ clients: clientNames(CLIENTS.map((c) => c.kind)) })} on this server, and keeps each torrent&apos;s files, progress, and labels.</Trans></p>
+        </FoundClients>
+      )}
     </div>
   );
 }

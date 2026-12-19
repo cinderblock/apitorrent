@@ -11,10 +11,12 @@ machine, with the data already there, so nothing is copied.
 ## Environment
 
 - Branch `import-one-click`, in its own worktree. Rust and web checks run on the build host.
-- **Blocked** until the three take-over fixes are on `origin/master` (branch
-  `import-takeover-fixes`): stopped torrents stay stopped, progress made after the import is
-  synced, magnets are listed. Landed means their `ISSUES.md` entries are gone and they are
-  ticked in `plans/client-imports.md`. Design only until then.
+- The three take-over fixes it needed are on `origin/master` (`b6c3dbb`, `eb82d98`,
+  `c0c7e60`), merged here in `0e890c9`.
+- Browser try-out: real qBittorrent and Transmission, and a made-up µTorrent folder with a
+  stand-in process, in a container on the build host (`~/ephemeral/apitorrent/one-click-interop/`,
+  no network; the daemon's web UI only through a socket file and ssh), driven by headless
+  Chromium here.
 
 ## Decisions already made
 
@@ -30,10 +32,12 @@ By the agent (the user can overrule):
 2. **Each card asks for a preview** for the space it would go into, and says from that what
    will happen: how many torrents, which space, that the files stay where they are, how many
    run there and move here, and how many are stopped and stay stopped.
-3. **The click is today's import with `paused: false`** and `DEFAULT_OPTIONS`, with the ids of
-   the torrents that can come. The server already stops the running ones in the client first,
-   then starts them here. None of the client's own settings are taken, as in the wizard.
-   (The wizard itself still starts from "everything paused".)
+3. **The click is one server job: import everything paused, then take over those torrents**
+   (`takeOver: true`), with `DEFAULT_OPTIONS` and the ids of the torrents that can come. It
+   was going to be an import with `paused: false`; the take-over also marks stopped torrents
+   as taken over, catches up on progress, and leaves one whose files are gone waiting with a
+   reason. It goes on if the tab closes. None of the client's own settings are taken, as in
+   the wizard. (The wizard itself still starts from "everything paused".)
 4. **Which space**:
    - From the new-space form: the new space, with what the form has.
    - An installation already partly imported into the page's space: that space again.
@@ -42,6 +46,8 @@ By the agent (the user can overrule):
      existing empty space with the suggested slug is reused (an earlier try may have made it);
      a slug that is taken gets `-2`, `-3`.
    - Someone who can't create spaces: the page's space.
+   - Two clients whose installations have the same name (both in one home folder) get spaces
+     named after the client.
    - The card always names the space, and "Options…" opens the wizard to choose another.
 5. **It stops and asks only when it has to**:
    - Needs a login: the login fields are in the card, and the button waits for them.
@@ -54,8 +60,8 @@ By the agent (the user can overrule):
    Findings). The card offers the wizard, whose path mapping is the fix.
 7. **Private trackers**: their hosts are in the card, above the button, with the advice to
    check that each lists apitorrent.
-8. **Partly done**: the card turns into the job's progress, then its report: what moved, and
-   what didn't with each reason.
+8. **Partly done**: the click opens the import dialog on the job: its progress, then its
+   report: what moved, and what didn't with each reason.
    - Imported but not stopped there: they are paused here. "Try again" is the take-over
      job, with the login if one is asked for.
    - Not imported: "Try again" is the import again. What the space has is skipped, so it is
@@ -65,15 +71,15 @@ By the agent (the user can overrule):
 
 ## Steps
 
-1. [ ] ← Wait for the take-over fixes, then merge `origin/master`. Re-read what they changed.
-2. [ ] Server: the preview says when a torrent has progress but its files aren't there or are
+1. [x] Wait for the take-over fixes, then merge `origin/master`. Re-read what they changed.
+2. [x] Server: the preview says when a torrent has progress but its files aren't there or are
    too short, checked off the async runtime. Tests.
-3. [ ] Web: the pure decisions, with tests; then `FoundClients`; then the three places.
-4. [ ] Wording: check whether the import UI's review (thread `7b8ccffe`) has landed. Then the
+3. [x] Web: the pure decisions, with tests; then `FoundClients`; then the three places.
+4. [ ] ← Wording: check whether the import UI's review (thread `7b8ccffe`) has landed. Then the
    public-facing review (quota back about 2026-12-19 2:00 PM PST (22:00Z)).
-5. [ ] Try it in a headless browser against a daemon: one client, two clients, a login,
+5. [x] Try it in a headless browser against a daemon: one client, two clients, a login,
    must be closed, partly failed and tried again, missing files, private trackers.
-6. [ ] README, `docs/architecture.md`, `docs/features.md`; tick it in
+6. [x] README, `docs/architecture.md`, `docs/features.md`; tick it in
    `plans/client-imports.md`.
 7. [ ] Checks on the build host, push, watch CI, then the `apitorrent-local-builds` skill.
 
@@ -84,6 +90,16 @@ By the agent (the user can overrule):
   drops the pieces of files that aren't there, and a started torrent then downloads them.
   So a client that saw its downloads under another path (a container, another mount) would
   have everything fetched again by one click. Read in the code, not reproduced.
+- The preview now reports them (`filesProblem`), and one click leaves them out.
+- Moving to another space inside the page (`navigate`) changes the address but keeps the old
+  space's context: the cards then spoke of the wrong space. `navigateIn` loads the page. The
+  wizard's "Open space" had the same fault.
+- A save path from another system (`D:\…` on Linux) isn't used by the planner, which puts the
+  torrent in the default folder. The preview names the client's own path as the reason.
+- Tried 2026-12-19: wrong login (nothing lost, all waiting), then the right one; must be
+  closed, then closed; files missing; private trackers; two clients; the only client into the
+  page's space; the new-space form; Settings → Import; 390 px wide; `en-XA`. In the other
+  clients afterwards only the torrent left behind was still running.
 - `take_over_running` (`client_import.rs`) imports everything paused with a warning when the
   client can't be made to stop its torrents, so a failed stop loses nothing.
 - `/import/found` counts what is imported into the page's space and into others, but doesn't

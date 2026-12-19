@@ -4,12 +4,15 @@
 
 import { plural, t as tr } from "@lingui/core/macro";
 
+import type { CreateSpaceRequest } from "../api/generated/CreateSpaceRequest";
 import type { ImportOptions } from "../api/generated/ImportOptions";
+import type { ImportPreview } from "../api/generated/ImportPreview";
 import type { ImportPreviewTorrent } from "../api/generated/ImportPreviewTorrent";
 import type { ImportSettingsView } from "../api/generated/ImportSettingsView";
 import type { ProxySettings } from "../api/generated/ProxySettings";
 import type { SeedLimits } from "../api/generated/SeedLimits";
 import { formatRate } from "../format";
+import type { NewSpaceSeed } from "./importDialog";
 import { listAnd, listOr } from "../i18n/list";
 
 export interface WizardFilter {
@@ -74,6 +77,37 @@ export function within(path: string, roots: string[]): boolean {
   const norm = (p: string) => p.replace(/[\\/]+$/, "");
   const p = norm(path);
   return roots.length === 0 || roots.map(norm).some((r) => p === r || p.startsWith(`${r}/`) || p.startsWith(`${r}\\`));
+}
+
+/** A new space for what an installation of `client` holds. `seed` is what the space editor had, when it opened the import. */
+export function newSpaceFor(
+  { client, configDir, slug, name, roots, downloadLocation }: { client: string; configDir: string; slug: string; name: string; roots: string[]; downloadLocation: string | null },
+  seed: NewSpaceSeed | null,
+): CreateSpaceRequest {
+  return {
+    slug,
+    name,
+    description: seed?.description || tr`Imported from ${client} (${{ folder: configDir }})`,
+    settings: {
+      folderRules: [],
+      matchRules: { trackers: [], keywords: [], fileTypes: [], defaultLabel: null },
+      downloadRate: 0,
+      uploadRate: 0,
+      maxConnections: 0,
+      maxActive: 0,
+      maxActiveDownloads: 0,
+      maxActiveSeeds: 0,
+      ...seed?.settings,
+      storageRoots: roots,
+      downloadDir: seed?.settings.downloadDir ?? (downloadLocation !== null && within(downloadLocation, roots) ? downloadLocation : null),
+    },
+  };
+}
+
+/** Where a new space for these torrents may save: their folders, and the client's own download folder. */
+export function rootsOf(preview: ImportPreview): string[] {
+  const paths = preview.torrents.map((t) => t.savePath);
+  return rootsFor(preview.downloadLocation ? [...paths, preview.downloadLocation] : paths);
 }
 
 /** A slug the server accepts: lowercase letters, digits and inner hyphens, at most 40. */

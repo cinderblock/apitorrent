@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type { Ban } from "../api/generated/Ban";
+import { FoundClients } from "../components/FoundClients";
 import { TakeOverSection } from "../components/TakeOverSection";
 import { formatDateTime } from "../format";
 import { setDetailsMode, useDetailsMode, type DetailsMode } from "../state/details";
@@ -95,6 +96,7 @@ export function ImportSection({ onImport }: { onImport: () => void }) {
         title={tr`Import from another client`}
         description={tr`A wizard that finds other clients on this server, lists their torrents with filters, and imports the ones you pick into a space, or a new one. Each torrent runs in only one client at a time, so you can move over a few at a time, or all at once.`}
       >
+        <FoundClients />
         <div>
           <button type="button" className="primary" onClick={onImport}>
             <Trans>Import from another client…</Trans>

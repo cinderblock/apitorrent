@@ -201,6 +201,10 @@ msgstr "{count, plural, one {# file} other {# files}}"
 msgid "{count, plural, one {# more identical copy is on another drive, or linked from somewhere apitorrent doesn't manage, so merging it wouldn't free space.} other {# more identical copies are on another drive, or linked from somewhere apitorrent doesn't manage, so merging them wouldn't free space.}}"
 msgstr "{count, plural, one {# more identical copy is on another drive, or linked from somewhere apitorrent doesn't manage, so merging it wouldn't free space.} other {# more identical copies are on another drive, or linked from somewhere apitorrent doesn't manage, so merging them wouldn't free space.}}"
 
+#: src/components/FoundClients.tsx
+msgid "{count, plural, one {# of its torrents is already in another space.} other {# of its torrents are already in another space.}}"
+msgstr "{count, plural, one {# of its torrents is already in another space.} other {# of its torrents are already in another space.}}"
+
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
 msgstr "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
@@ -395,6 +399,10 @@ msgstr "{filter}: {value} — click to exclude instead"
 #: src/components/ActiveFiltersBar.tsx
 msgid "{filter}: {value} — click to include instead"
 msgstr "{filter}: {value} — click to include instead"
+
+#: src/components/oneClick.ts
+msgid "{folder} is outside the storage roots chosen for the new space"
+msgstr "{folder} is outside the storage roots chosen for the new space"
 
 #: src/components/StorageStatus.tsx
 msgid "{folders, plural, one {Folder here} other {Folders here}}"
@@ -643,6 +651,10 @@ msgstr "{peers} connected, {seeds} of them seeds"
 msgid "{percent} used"
 msgstr "{percent} used"
 
+#: src/components/ImportWizard.tsx
+msgid "{problem}. Started here, what is missing would be downloaded again."
+msgstr "{problem}. Started here, what is missing would be downloaded again."
+
 #: src/components/DetailPane.tsx
 msgid "{progress} ({piecesHave} of {piecesTotal} pieces)"
 msgstr "{progress} ({piecesHave} of {piecesTotal} pieces)"
@@ -723,6 +735,38 @@ msgstr "{time}Z"
 msgid "{tokens, plural, one {# API token} other {# API tokens}}"
 msgstr "{tokens, plural, one {# API token} other {# API tokens}}"
 
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {# can't come over yet:} other {# can't come over yet:}}"
+msgstr "{torrents, plural, one {# can't come over yet:} other {# can't come over yet:}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {# is already here.} other {# are already here.}}"
+msgstr "{torrents, plural, one {# is already here.} other {# are already here.}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {# is paused here and still in {client}.} other {# are paused here and still in {client}.}}"
+msgstr "{torrents, plural, one {# is paused here and still in {client}.} other {# are paused here and still in {client}.}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {# is private. Its trackers will see apitorrent, and many allow only the clients they list. Check that these list it first:} other {# are private. Their trackers will see apitorrent, and many allow only the clients they list. Check that these list it first:}}"
+msgstr "{torrents, plural, one {# is private. Its trackers will see apitorrent, and many allow only the clients they list. Check that these list it first:} other {# are private. Their trackers will see apitorrent, and many allow only the clients they list. Check that these list it first:}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {# is running: it stops in {client}, then starts here.} other {# are running: they stop in {client}, then start here.}}"
+msgstr "{torrents, plural, one {# is running: it stops in {client}, then starts here.} other {# are running: they stop in {client}, then start here.}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {# is stopped, and stays stopped here.} other {# are stopped, and stay stopped here.}}"
+msgstr "{torrents, plural, one {# is stopped, and stays stopped here.} other {# are stopped, and stay stopped here.}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {# of its torrents is in the space {space}.} other {# of its torrents are in the space {space}.}}"
+msgstr "{torrents, plural, one {# of its torrents is in the space {space}.} other {# of its torrents are in the space {space}.}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {# starts here, as it was running there.} other {# start here, as they were running there.}}"
+msgstr "{torrents, plural, one {# starts here, as it was running there.} other {# start here, as they were running there.}}"
+
 #: src/components/ImportWizardOptions.tsx
 msgid "{torrents, plural, one {# torrent announces to the trackers as edited in {client} (a new passkey, say).} other {# torrents announce to the trackers as edited in {client} (a new passkey, say).}}"
 msgstr "{torrents, plural, one {# torrent announces to the trackers as edited in {client} (a new passkey, say).} other {# torrents announce to the trackers as edited in {client} (a new passkey, say).}}"
@@ -789,6 +833,26 @@ msgstr "{torrents, plural, one {# torrent shows peers a piece or two at a time, 
 #: src/rules/ChannelsSection.tsx
 msgid "{torrents, plural, one {# torrent} other {# torrents}}"
 msgstr "{torrents, plural, one {# torrent} other {# torrents}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {Bring # torrent over} other {Bring # torrents over}}"
+msgstr "{torrents, plural, one {Bring # torrent over} other {Bring # torrents over}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {Brings # torrent here.} other {Brings # torrents here.}}"
+msgstr "{torrents, plural, one {Brings # torrent here.} other {Brings # torrents here.}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {Brings # torrent into a new space, {space}.} other {Brings # torrents into a new space, {space}.}}"
+msgstr "{torrents, plural, one {Brings # torrent into a new space, {space}.} other {Brings # torrents into a new space, {space}.}}"
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {Brings # torrent into the space {space}.} other {Brings # torrents into the space {space}.}}"
+msgstr "{torrents, plural, one {Brings # torrent into the space {space}.} other {Brings # torrents into the space {space}.}}"
+
+#: src/components/JobProgress.tsx
+msgid "{torrents, plural, one {Brought over # torrent.} other {Brought over # torrents.}}"
+msgstr "{torrents, plural, one {Brought over # torrent.} other {Brought over # torrents.}}"
 
 #: src/components/ImportWizard.tsx
 msgid "{torrents, plural, one {Moved over # torrent: running here now, and stopped in the other client.} other {Moved over # torrents: running here now, and stopped in the other client.}}"
@@ -1424,6 +1488,14 @@ msgstr "Always, with force proxy."
 msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm, unless you check the port (click its status): the service you pick connects back to this port at the daemon's public address."
 msgstr "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm, unless you check the port (click its status): the service you pick connects back to this port at the daemon's public address."
 
+#: src/components/FoundClients.tsx
+msgid "and {count} more"
+msgstr "and {count} more"
+
+#: src/components/FoundClients.tsx
+msgid "And {more} more: Options lists them all."
+msgstr "And {more} more: Options lists them all."
+
 #: src/auth/DevicesSection.tsx
 msgid "and account"
 msgstr "and account"
@@ -1458,6 +1530,10 @@ msgstr "Any"
 #: src/rules/RuleEditor.tsx
 msgid "anything"
 msgstr "anything"
+
+#: src/components/ImportWizard.tsx
+msgid "Anything that came over before this is kept. It is safe to try again: what is already here is left alone."
+msgstr "Anything that came over before this is kept. It is safe to try again: what is already here is left alone."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "API token"
@@ -1727,6 +1803,10 @@ msgstr "Bound to the pinned server key."
 msgid "Bring in torrents from another client, and take them over"
 msgstr "Bring in torrents from another client, and take them over"
 
+#: src/components/JobProgress.tsx
+msgid "Brought over {moved}, {left} still to look at."
+msgstr "Brought over {moved}, {left} still to look at."
+
 #: src/components/DetailPane.tsx
 msgid "Browse"
 msgstr "Browse"
@@ -1905,6 +1985,10 @@ msgstr "Channels this server follows"
 msgid "Channels this server publishes"
 msgstr "Channels this server publishes"
 
+#: src/components/FoundClients.tsx
+msgid "Check again"
+msgstr "Check again"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Check connection"
 msgstr "Check connection"
@@ -2044,9 +2128,13 @@ msgstr "Client private trackers see"
 msgid "Close"
 msgstr "Close"
 
+#: src/components/FoundClients.tsx
+msgid "Close {client} first, then check again. Its torrents start here once it is closed."
+msgstr "Close {client} first, then check again. Its torrents start here once it is closed."
+
 #: src/components/ImportWizard.tsx
-msgid "Close {name}, then move them over: apitorrent checks that it isn't running, then starts those that ran there."
-msgstr "Close {name}, then move them over: apitorrent checks that it isn't running, then starts those that ran there."
+msgid "Close {name}, then take them over: apitorrent checks that it isn't running, then starts those that ran there."
+msgstr "Close {name}, then take them over: apitorrent checks that it isn't running, then starts those that ran there."
 
 #: src/components/DetailPane.tsx
 msgid "Close details"
@@ -2284,6 +2372,10 @@ msgstr "Couldn't copy {what}"
 #: src/components/TorrentWindow.tsx
 msgid "Couldn't load magnet link: {error}"
 msgstr "Couldn't load magnet link: {error}"
+
+#: src/components/FoundClients.tsx
+msgid "Couldn't look for other clients on this server: {error}"
+msgstr "Couldn't look for other clients on this server: {error}"
 
 #: src/App.tsx
 msgid "Couldn't move {n, plural, one {# torrent} other {# torrents}}"
@@ -3493,6 +3585,10 @@ msgstr "Id <0>(lowercase, digits, -)</0>"
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 
+#: src/components/FoundClients.tsx
+msgid "If files are in another folder now, say where in Options."
+msgstr "If files are in another folder now, say where in Options."
+
 #: src/components/JobProgress.tsx
 #: src/settings/model.ts
 msgid "Import"
@@ -3542,9 +3638,9 @@ msgstr "Imported"
 msgid "Imported from"
 msgstr "Imported from"
 
-#: src/components/ImportWizard.tsx
-msgid "Imported from {name} ({folder})"
-msgstr "Imported from {name} ({folder})"
+#: src/components/clientImport.ts
+msgid "Imported from {client} ({folder})"
+msgstr "Imported from {client} ({folder})"
 
 #: src/components/TakeOverSection.tsx
 msgid "Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts here those that were running; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it."
@@ -4126,6 +4222,10 @@ msgstr "Look through them again every"
 msgid "Look up"
 msgstr "Look up"
 
+#: src/components/FoundClients.tsx
+msgid "Looking at its torrents…"
+msgstr "Looking at its torrents…"
+
 #: src/components/library.ts
 msgid "Looking for changes… {files, plural, one {# file} other {# files}} so far."
 msgstr "Looking for changes… {files, plural, one {# file} other {# files}} so far."
@@ -4259,10 +4359,6 @@ msgstr "Move {label} left"
 msgid "Move {label} right"
 msgstr "Move {label} right"
 
-#: src/components/ImportWizard.tsx
-msgid "Move {toMove} over from {name} now"
-msgstr "Move {toMove} over from {name} now"
-
 #: src/settings/ServerSections.tsx
 msgid "Move completed files"
 msgstr "Move completed files"
@@ -4295,9 +4391,9 @@ msgstr "Move selection (hold Shift to extend)"
 msgid "Move their files to this folder (on the server)"
 msgstr "Move their files to this folder (on the server)"
 
-#: src/components/ImportWizard.tsx
-msgid "Move them over now: apitorrent pauses each one in {name}, waits until it has stopped, then starts it here. Those already stopped stay stopped."
-msgstr "Move them over now: apitorrent pauses each one in {name}, waits until it has stopped, then starts it here. Those already stopped stay stopped."
+#: src/components/FoundClients.tsx
+msgid "Move them over…"
+msgstr "Move them over…"
 
 #: src/components/DetailPane.tsx
 msgid "Move tier {number} down"
@@ -5167,6 +5263,10 @@ msgstr "Open in window"
 msgid "Open space {elsewhere}"
 msgstr "Open space {elsewhere}"
 
+#: src/components/FoundClients.tsx
+msgid "Open the space"
+msgstr "Open the space"
+
 #: src/components/ShortcutsDialog.tsx
 msgid "Open torrent or sidebar filter menu"
 msgstr "Open torrent or sidebar filter menu"
@@ -5186,6 +5286,10 @@ msgstr "Opens the server in your browser so you can approve this app with your a
 #: src/desktop/ProfileEditor.tsx
 msgid "optional"
 msgstr "optional"
+
+#: src/components/FoundClients.tsx
+msgid "Options…"
+msgstr "Options…"
 
 #: src/settings/ServerSections.tsx
 msgid "Or after seeding for"
@@ -6911,6 +7015,7 @@ msgid "Starting it here pauses it in {client} first."
 msgstr "Starting it here pauses it in {client} first."
 
 #: src/components/DetailPane.tsx
+#: src/components/FoundClients.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/TakeOverSection.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -7081,6 +7186,10 @@ msgstr "Table columns"
 msgid "Take over all {total}"
 msgstr "Take over all {total}"
 
+#: src/components/ImportWizard.tsx
+msgid "Take them over now: apitorrent pauses each one in {name}, waits until it has stopped, then starts it here. Those already stopped stay stopped."
+msgstr "Take them over now: apitorrent pauses each one in {name}, waits until it has stopped, then starts it here. Those already stopped stay stopped."
+
 #: src/rules/RulesPage.tsx
 msgid "Taken"
 msgstr "Taken"
@@ -7144,6 +7253,10 @@ msgstr "The file list arrives with the metadata, which is being fetched from pee
 #: src/components/DetailPane.tsx
 msgid "The file list arrives with the metadata, which is being fetched from peers."
 msgstr "The file list arrives with the metadata, which is being fetched from peers."
+
+#: src/components/FoundClients.tsx
+msgid "The files stay where they are, and nothing is copied or downloaded again."
+msgstr "The files stay where they are, and nothing is copied or downloaded again."
 
 #: src/rules/ChannelsSection.tsx
 msgid "The first feed's key will be pinned."
@@ -7371,13 +7484,13 @@ msgstr "There's no way to confirm it here."
 msgid "These apply when the daemon next restarts. The daemon's --no-dht and --no-lsd turn those off whatever is set here."
 msgstr "These apply when the daemon next restarts. The daemon's --no-dht and --no-lsd turn those off whatever is set here."
 
+#: src/components/ImportWizard.tsx
+msgid "These are paused here until they have stopped in {name}."
+msgstr "These are paused here until they have stopped in {name}."
+
 #: src/settings/SettingsPage.tsx
 msgid "These settings apply to every space on this server. Only a server admin can change them."
 msgstr "These settings apply to every space on this server. Only a server admin can change them."
-
-#: src/components/ImportWizard.tsx
-msgid "They are paused here, and {name} still has them."
-msgstr "They are paused here, and {name} still has them."
 
 #: src/auth/AccountPage.tsx
 msgid "This app wasn't paired with permission to manage your account, so it can't sign your browser in. Pair it again with that permission, or register it with a token from the server."
@@ -7730,6 +7843,7 @@ msgid "Trusts certificates from a public CA or already trusted by this computer.
 msgstr "Trusts certificates from a public CA or already trusted by this computer."
 
 #: src/auth/AuthGate.tsx
+#: src/components/FoundClients.tsx
 #: src/desktop/DesktopProblem.tsx
 #: src/desktop/ProfileEditor.tsx
 msgid "Try again"

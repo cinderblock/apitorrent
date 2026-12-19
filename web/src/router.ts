@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { stripPrefix, withPrefix } from "./spaces/prefix";
+import { slugOf, spaceHome, stripPrefix, withPrefix } from "./spaces/prefix";
 
 const listeners = new Set<() => void>();
 
@@ -22,6 +22,15 @@ export function navigate(path: string, { replace = false }: { replace?: boolean 
   if (replace) history.replaceState(null, "", target);
   else history.pushState(null, "", target);
   for (const l of listeners) l();
+}
+
+/**
+ * Go to an app path in the space `slug` (`null`: the page's own). Another space is another
+ * page: everything loaded so far belongs to this one.
+ */
+export function navigateIn(slug: string | null, path: string): void {
+  if (slug === null || slug === slugOf(location.pathname)) navigate(path);
+  else location.assign(spaceHome(slug) + path.replace(/^\//, ""));
 }
 
 /** The app path, without the space prefix. */
