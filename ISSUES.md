@@ -87,6 +87,8 @@ scale or wait on progress instead of time.
 
 ## Import: progress made in the other client before the take-over isn't picked up
 
+*In progress: T3 thread "import-takeover-fixes" (branch `import-takeover-fixes`), 2026-12-19.*
+
 Found 2026-12-18 by reading the code, not reproduced. Import an unfinished torrent from a
 client that is still running, so it comes in paused and waits. Let the other client download
 more of it, then take it over. The pieces recorded here are still those from the import.
@@ -94,6 +96,8 @@ Deluge imports do this too. Why it matters: what the other client downloaded in 
 be downloaded again.
 
 ## Import: "Move over" also starts torrents that were stopped in the other client
+
+*In progress: T3 thread "import-takeover-fixes" (branch `import-takeover-fixes`), 2026-12-19.*
 
 Found 2026-12-18. Importing with everything paused, then "Move N over" (or Settings →
 Import → "Take over all"), starts every waiting torrent here, including ones that were
@@ -103,6 +107,8 @@ move them over: it seeds. Why it matters: a torrent someone stopped on purpose s
 announcing again. The take-over (`Core::take_over`) has worked this way since Deluge's.
 
 ## Deluge import: a magnet link without a `.torrent` file isn't listed
+
+*In progress: T3 thread "import-takeover-fixes" (branch `import-takeover-fixes`), 2026-12-19.*
 
 Found 2026-12-18 while testing import dates. A torrent that `torrents.state` lists with a
 magnet link, but that has no `<id>.torrent` in `state/`, is missing from the preview and
