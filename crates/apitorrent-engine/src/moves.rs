@@ -382,8 +382,8 @@ impl Copy {
 
     fn fill(&self, from: &Path, cancelled: &dyn Fn() -> bool) -> io::Result<()> {
         // Two volumes as the rename sees it can still be one filesystem (subvolumes, bind
-        // mounts), which may clone.
-        if reflink_copy::reflink(from, &self.path).is_ok() {
+        // mounts), which may clone. Tests of copying mustn't (macOS always could).
+        if across_volumes().is_none() && reflink_copy::reflink(from, &self.path).is_ok() {
             return OpenOptions::new().write(true).open(&self.path)?.sync_all();
         }
         let mut src = File::open(from)?;
