@@ -644,6 +644,7 @@ impl Core {
         core.apply_session_settings();
         // Before any torrent starts, so a listed peer is refused from the first connection.
         core.restore_blocklist().await;
+        core.restore_plugin_blocklists().await;
         core.restore().await?;
         core.load_fingerprints().await;
         match core.db(|db| db.seed_states()).await {

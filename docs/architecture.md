@@ -756,9 +756,9 @@ plugins.
   `events.on` (torrent added, removed, state changed, finished), `kv` (JSON values, 16 MiB
   per plugin), `schedule.every` (jobs that don't overlap and resume their cadence after a
   restart), `settings` (with defaults and change notifications), `http.route`, `auth`
-  (sign-in with API tokens, below), `email.send` (below), and `roles.provide`. The host
-  reaches the app through the `AppApi` trait, which the core implements; those calls run on
-  the daemon's runtime, never on a plugin's thread.
+  (sign-in with API tokens, below), `email.send` and `blocklist` (below), and
+  `roles.provide`. The host reaches the app through the `AppApi` trait, which the core
+  implements; those calls run on the daemon's runtime, never on a plugin's thread.
 
 ### Capabilities
 
@@ -785,12 +785,12 @@ plugin runs. Undeclared calls throw `NotCapable`.
   plain text after the answer to STARTTLS is never read as SMTP. Errors have a code that
   says whether trying again can help, and never hold the password.
 - **`api`**: `torrents:read`, `torrents:add`, `torrents:control`, `torrents:files`,
-  `torrents:remove`, `events:read`, `speeds:control`, `tokens:verify`. `torrents:control`
-  changes nothing on disk; moving torrents' files and renaming them takes `torrents:files`,
-  and goes through the core's own moves. A plugin's save path is relative to the download
-  directory; absolute paths and `..` are refused. `speeds:control` switches the alternative
-  speed limits, which are the whole server's: a plugin that does it for a caller must allow
-  only server admins.
+  `torrents:remove`, `events:read`, `speeds:control`, `tokens:verify`, `blocklist:write`.
+  `torrents:control` changes nothing on disk; moving torrents' files and renaming them
+  takes `torrents:files`, and goes through the core's own moves. A plugin's save path is
+  relative to the download directory; absolute paths and `..` are refused.
+  `speeds:control` switches the alternative speed limits, which are the whole server's: a
+  plugin that does it for a caller must allow only server admins.
 - **`tokens:verify`** (only with the `api-compat` role): `api.auth.login(token)` checks an
   apitorrent API token a client presented (as a password, say) and returns an opaque
   session id and the caller; `api.auth.session(id)` returns the caller while the session
@@ -799,6 +799,9 @@ plugin runs. Undeclared calls throw `NotCapable`.
   once. The plugin never holds a token, and nothing weaker than a token signs anyone in.
   The caller carries `mayWrite` (false for viewers and read tokens), which a plugin must
   honour on routes it authenticates itself.
+- **`blocklist:write`** (not for `spaceAware` plugins, since it applies to every space):
+  `api.blocklist.set(list)` replaces the plugin's own blocklist, and `clear()` removes it.
+  See "Misbehaving peers" for how long a list stays.
 - **`routes`**, **`kv`**, **`schedule`**, **`roles`** (`source`, `api-compat`,
   `dns-provider`, `tracker-adapter`). A route may declare `"auth": "plugin"` (only with
   `api-compat`): see "Management API and plugin routes".
@@ -1262,6 +1265,8 @@ occasionally send bad data. Peers are scored, and banned only on evidence.
    kept in the data directory: it is in force before the first torrent starts, and stays when
    a refresh fails or brings nothing readable. `--blocklist` is a second list beside it.
    Downloads go through the proxy when trackers do. Only server admins see the URL's query.
+   Each plugin with `blocklist:write` can supply one more list. It is kept the same way, also
+   when the plugin fails, and goes when the plugin clears it, is disabled or is uninstalled.
 
 ## File naming policy
 

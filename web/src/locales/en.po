@@ -67,6 +67,7 @@ msgstr "(this space)"
 msgid "(when {client} saved its .torrent file)"
 msgstr "(when {client} saved its .torrent file)"
 
+#. placeholder {0}: p.ranges
 #. placeholder {0}: s.fixedRanges
 #: src/settings/blocklist.ts
 msgid "{0, plural, one {# address range} other {# address ranges}}"
@@ -1727,6 +1728,10 @@ msgid "Already in the space"
 msgstr "Already in the space"
 
 #: src/settings/blocklist.ts
+msgid "Also blocking {ranges} from the {plugin} plugin, updated {time}."
+msgstr "Also blocking {ranges} from the {plugin} plugin, updated {time}."
+
+#: src/settings/blocklist.ts
 msgid "Also blocking {ranges} from the server's --blocklist option."
 msgstr "Also blocking {ranges} from the server's --blocklist option."
 
@@ -2094,6 +2099,10 @@ msgstr "BitTorrent port <0>(empty: picked once, then kept)</0>"
 msgid "Block peer connections to and from the IP addresses on a list. If a refresh fails, the last good list stays in use."
 msgstr "Block peer connections to and from the IP addresses on a list. If a refresh fails, the last good list stays in use."
 
+#: src/plugins/settingsSchema.ts
+msgid "block peer connections to and from the IP addresses on its own blocklist, for the whole server"
+msgstr "block peer connections to and from the IP addresses on its own blocklist, for the whole server"
+
 #: src/settings/model.ts
 msgid "Blocked peers"
 msgstr "Blocked peers"
@@ -2101,6 +2110,10 @@ msgstr "Blocked peers"
 #: src/settings/blocklist.ts
 msgid "Blocking {ranges, plural, one {# address range} other {# address ranges}}, updated {when}."
 msgstr "Blocking {ranges, plural, one {# address range} other {# address ranges}}, updated {when}."
+
+#: src/settings/blocklist.ts
+msgid "Blocking {ranges} from the {plugin} plugin, updated {time}."
+msgstr "Blocking {ranges} from the {plugin} plugin, updated {time}."
 
 #: src/settings/blocklist.ts
 msgid "Blocking {ranges} from the server's --blocklist option."

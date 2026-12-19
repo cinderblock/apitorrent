@@ -129,6 +129,7 @@ const SCOPES: Record<string, string> = {
   "events:read": t`be told when torrents are added, change state or finish`,
   "speeds:control": t`turn the alternative speed limits on and off for the whole server`,
   "tokens:verify": t`check the apitorrent API tokens its clients sign in with, and learn whose they are`,
+  "blocklist:write": t`block peer connections to and from the IP addresses on its own blocklist, for the whole server`,
 };
 
 const ROLES: Record<string, string> = {

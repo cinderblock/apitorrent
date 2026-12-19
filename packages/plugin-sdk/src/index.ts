@@ -17,6 +17,7 @@ import type { AppInfo } from "./generated/AppInfo";
 import type { PackQuery } from "./generated/PackQuery";
 import type { TorrentUpdate } from "./generated/TorrentUpdate";
 import type { UpdateFetch } from "./generated/UpdateFetch";
+import type { PluginBlocklist } from "./generated/PluginBlocklist";
 import type { PluginCaller } from "./generated/PluginCaller";
 import type { SubmitCandidatesOutcome } from "./generated/SubmitCandidatesOutcome";
 import type { SeedLimitAction } from "./generated/SeedLimitAction";
@@ -31,6 +32,7 @@ export type { PackFile } from "./generated/PackFile";
 export type { PackQuery } from "./generated/PackQuery";
 export type { TorrentUpdate } from "./generated/TorrentUpdate";
 export type { UpdateFetch } from "./generated/UpdateFetch";
+export type { PluginBlocklist } from "./generated/PluginBlocklist";
 export type { PluginCaller } from "./generated/PluginCaller";
 export type { PluginCapabilities } from "./generated/PluginCapabilities";
 export type { PluginManifest } from "./generated/PluginManifest";
@@ -298,6 +300,25 @@ export interface EmailApi {
   send(message: Email): Promise<void>;
 }
 
+/**
+ * This plugin's blocklist: IP addresses no torrent on the server connects to or accepts
+ * connections from. It applies alongside the server's own list and other plugins' lists.
+ * Needs `blocklist:write`, which a `spaceAware` plugin can't have.
+ */
+export interface Blocklist {
+  /**
+   * Replace the list. Takes P2P (PeerGuardian), DAT, or CIDR lines, as text or as the bytes
+   * of a plain, gzipped, or zipped file, so a downloaded list can be passed on as it is. The
+   * server keeps the list across restarts until it is replaced or cleared, or the plugin is
+   * disabled. Lines that can't be parsed are counted in `skipped`. If no address can be
+   * parsed, it throws an `ApitorrentError` (`invalid_request`) and the previous list stays in
+   * use.
+   */
+  set(list: string | Uint8Array | ArrayBuffer): Promise<PluginBlocklist>;
+  /** Remove the list. */
+  clear(): Promise<void>;
+}
+
 export interface SourceRole {
   candidates(limit?: number): ReleaseCandidate[] | Promise<ReleaseCandidate[]>;
 }
@@ -363,6 +384,7 @@ export interface Api<S = Record<string, unknown>> {
   torrents: Torrents;
   candidates: Candidates;
   email: EmailApi;
+  blocklist: Blocklist;
   events: Events;
   kv: Kv;
   schedule: Schedule;

@@ -167,6 +167,7 @@ describe("settings page model", () => {
     const status: BlocklistStatus = {
       ranges: 2,
       fixedRanges: 0,
+      plugins: [],
       skipped: 1,
       updatedAt: 1,
       fromEarlierSource: false,
@@ -194,6 +195,12 @@ describe("settings page model", () => {
     ]);
     // Off, with a list from the command line.
     expect(lines({ ranges: 0, fixedRanges: 1 }, false)).toEqual({ text: ["Blocking 1 address range from the server's --blocklist option."], problem: null });
+    // A plugin's list is in force whether the setting is on or off.
+    const plugins = [{ plugin: "my-lists", ranges: 1500, skipped: 0, updatedAt: 4 }];
+    expect(lines({ ranges: 0, plugins }, false).text).toEqual([`Blocking ${(1500).toLocaleString()} address ranges from the my-lists plugin, updated T4.`]);
+    expect(lines({ plugins }).text[2]).toStartWith("Also blocking");
+    expect(lines({ ...failed, updatedAt: null, ranges: 0, skipped: 0, plugins }).text[0]).toBe("This list isn't loaded yet.");
+    expect(lines({ ranges: 0, fixedRanges: 1, plugins }, false).text[1]).toStartWith("Also blocking");
   });
 
   test("saving trims group names, paths and hosts", () => {

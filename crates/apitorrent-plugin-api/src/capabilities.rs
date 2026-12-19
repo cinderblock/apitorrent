@@ -23,6 +23,9 @@ pub fn describe_scope(s: PluginApiScope) -> &'static str {
         PluginApiScope::TokensVerify => {
             "check the apitorrent API tokens its clients sign in with, and learn whose they are"
         }
+        PluginApiScope::BlocklistWrite => {
+            "block peer connections to and from the IP addresses on its own blocklist, for the whole server"
+        }
     }
 }
 

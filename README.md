@@ -100,7 +100,7 @@ Most of this is built.
   sits in front of the router, where a port forward on the router can't help.
 - **Bad peers are banned on evidence.** Corrupt data is traced to the peer that sent it,
   block by block, before anyone is banned. An IP blocklist loads from a file or a URL,
-  in the common formats, and refreshes on its own.
+  in the common formats, and refreshes on its own. Plugins can supply more lists.
 - **A content library.** A new torrent reuses files other torrents already have (hard
   links, so no extra space), instead of downloading them again. A season pack picks up
   the single episodes you have; they keep seeding until their tracker drops them, then

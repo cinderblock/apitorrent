@@ -19,6 +19,7 @@ use tokio::sync::broadcast;
 use apitorrent_plugin_api::{
     AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, BoxFuture, TorrentControl,
 };
+use apitorrent_types::blocklist::PluginBlocklist;
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::{
     AddTorrentRequest, TorrentDetail, TorrentId, TorrentLimits, TorrentSummary,
@@ -221,6 +222,27 @@ impl AppApi for CorePluginApi {
         let source = format!("plugin:{source}");
         let space = self.scoped.then_some(self.space);
         Box::pin(async move { Ok(core.submit_candidates(space, &source, candidates).await?) })
+    }
+
+    fn set_blocklist(
+        &self,
+        plugin: &str,
+        list: Vec<u8>,
+    ) -> BoxFuture<Result<PluginBlocklist, AppError>> {
+        let (core, plugin) = (self.core.clone(), plugin.to_owned());
+        Box::pin(async move { Ok(core.set_plugin_blocklist(&plugin, list).await?) })
+    }
+
+    fn clear_blocklist(&self, plugin: &str) -> BoxFuture<Result<(), AppError>> {
+        let (core, plugin) = (self.core.clone(), plugin.to_owned());
+        Box::pin(async move {
+            core.clear_plugin_blocklist(&plugin).await;
+            Ok(())
+        })
+    }
+
+    fn keep_blocklists(&self, plugins: &[String]) {
+        self.core.keep_plugin_blocklists(plugins);
     }
 }
 

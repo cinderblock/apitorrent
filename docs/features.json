@@ -150,7 +150,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "From a file or a URL, refreshed on its own. The last good list stays when a refresh fails."
+          "notes": "From a file or a URL, refreshed on its own. The last good list stays when a refresh fails. Plugins can supply more lists."
         },
         {
           "name": "Ban a peer",

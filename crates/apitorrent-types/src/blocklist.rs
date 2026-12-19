@@ -1,4 +1,5 @@
-//! The IP blocklist: where it comes from (a setting), and how its last refresh went.
+//! The IP blocklist: where it comes from (a setting), how its last refresh went, and the
+//! lists plugins supply beside it.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -61,6 +62,8 @@ pub struct BlocklistStatus {
     pub ranges: u32,
     /// Address ranges in force from the daemon's `--blocklist`, beside the setting's.
     pub fixed_ranges: u32,
+    /// Lists supplied by plugins, beside the setting's. In force even while it is off.
+    pub plugins: Vec<PluginBlocklist>,
     /// Lines of the setting's list that couldn't be read, and were left out.
     pub skipped: u32,
     /// When the setting's list in force was loaded (Unix milliseconds); null without one.
@@ -77,6 +80,22 @@ pub struct BlocklistStatus {
     /// When the next refresh is due (Unix milliseconds); null when none is planned.
     #[ts(type = "number | null")]
     pub next_refresh_at: Option<i64>,
+}
+
+/// A blocklist supplied by a plugin with the `blocklist:write` capability.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PluginBlocklist {
+    /// The plugin's id.
+    pub plugin: String,
+    /// Address ranges in force, after merging.
+    pub ranges: u32,
+    /// Lines that couldn't be read, and were left out.
+    pub skipped: u32,
+    /// When the plugin supplied the list (Unix milliseconds).
+    #[ts(type = "number")]
+    pub updated_at: i64,
 }
 
 #[cfg(test)]

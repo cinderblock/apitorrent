@@ -17,7 +17,8 @@ export function blocklistLines(s: BlocklistStatus, enabled: boolean, when: (ms: 
     } else if (s.refreshing) {
       text.push(t`Loading the list for the first time.`);
     } else {
-      text.push(s.fixedRanges > 0 ? t`This list isn't loaded yet.` : t`No list loaded yet, so nothing is blocked.`);
+      const others = s.fixedRanges > 0 || s.plugins.length > 0;
+      text.push(others ? t`This list isn't loaded yet.` : t`No list loaded yet, so nothing is blocked.`);
     }
     if (s.error !== null && !s.refreshing) {
       const { error } = s;
@@ -29,9 +30,18 @@ export function blocklistLines(s: BlocklistStatus, enabled: boolean, when: (ms: 
       text.push(problem ? t`Trying again: ${next}.` : t`Next refresh: ${next}.`);
     }
   }
+  let already = enabled && s.updatedAt !== null;
   if (s.fixedRanges > 0) {
     const ranges = plural(s.fixedRanges, { one: "# address range", other: "# address ranges" });
-    text.push(enabled && s.updatedAt !== null ? t`Also blocking ${ranges} from the server's --blocklist option.` : t`Blocking ${ranges} from the server's --blocklist option.`);
+    text.push(already ? t`Also blocking ${ranges} from the server's --blocklist option.` : t`Blocking ${ranges} from the server's --blocklist option.`);
+    already = true;
+  }
+  for (const p of s.plugins) {
+    const ranges = plural(p.ranges, { one: "# address range", other: "# address ranges" });
+    const { plugin } = p;
+    const time = when(p.updatedAt);
+    text.push(already ? t`Also blocking ${ranges} from the ${plugin} plugin, updated ${time}.` : t`Blocking ${ranges} from the ${plugin} plugin, updated ${time}.`);
+    already = true;
   }
   return { text, problem };
 }

@@ -120,6 +120,13 @@ fn manifest_into(m: &PluginManifest, problems: &mut Vec<String>) {
             problems.push("`tokens:verify` needs the `api-compat` role".to_owned());
         }
     }
+    // A space's admin sets up a space-aware plugin there, but a blocklist applies to all.
+    if m.space_aware && caps.api.contains(&PluginApiScope::BlocklistWrite) {
+        problems.push(
+            "`blocklist:write` applies to every space, so a `spaceAware` plugin can't have it"
+                .to_owned(),
+        );
+    }
     if let Some(s) = &m.settings
         && let Err(e) = schema::check_schema(s)
     {
@@ -316,6 +323,17 @@ mod tests {
         };
         assert!(a.starts_with("networkFromSettings `missing`"), "{a}");
         assert!(b.starts_with("smtpFromSettings `port`"), "{b}");
+    }
+
+    #[test]
+    fn a_space_aware_plugin_supplies_no_blocklist() {
+        let mut m = manifest_with(PluginCapabilities {
+            api: vec![PluginApiScope::BlocklistWrite],
+            ..PluginCapabilities::default()
+        });
+        assert!(manifest(&m).is_ok());
+        m.space_aware = true;
+        assert!(manifest(&m).is_err());
     }
 
     #[test]

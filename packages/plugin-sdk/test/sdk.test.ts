@@ -248,3 +248,29 @@ test("the harness signs clients in with tokens and keeps ordinary routes signed-
   ]);
   await host.stop();
 });
+
+test("the harness keeps the blocklist a plugin sets, and checks the capability", async () => {
+  const manifest = (api: PluginManifest["capabilities"]["api"]): PluginManifest => ({
+    id: "lists",
+    name: "Lists",
+    version: "1.0.0",
+    description: "",
+    author: null,
+    homepage: null,
+    apiVersion: 1,
+    capabilities: { network: [], networkFromSettings: [], smtpFromSettings: [], api, routes: [], kv: false, schedule: false, roles: [] },
+    settings: null,
+    spaceAware: false,
+  });
+  const host = createTestHost({ manifest: manifest(["blocklist:write"]) });
+  expect(host.blocklist).toBeNull();
+  expect((await host.api.blocklist.set("1.2.3.0/24\n5.6.7.8\n")).ranges).toBe(2);
+  expect(host.blocklist).toBe("1.2.3.0/24\n5.6.7.8\n");
+  await expect(host.api.blocklist.set("")).rejects.toThrow("can't be used");
+  await host.api.blocklist.set(new Uint8Array([31, 139]));
+  expect(host.blocklist).toEqual(new Uint8Array([31, 139]));
+  await host.api.blocklist.clear();
+  expect(host.blocklist).toBeNull();
+  const without = createTestHost({ manifest: manifest([]) });
+  await expect(without.api.blocklist.set("1.2.3.4")).rejects.toThrow("blocklist:write");
+});

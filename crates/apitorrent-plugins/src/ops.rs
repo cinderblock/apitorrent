@@ -180,6 +180,8 @@ deno_core::extension!(
         op_at_torrent_control,
         op_at_torrent_remove,
         op_at_candidates_submit,
+        op_at_blocklist_set,
+        op_at_blocklist_clear,
         op_at_fetch,
         op_at_email_send,
         op_at_abort,
@@ -1075,6 +1077,27 @@ async fn op_at_candidates_submit(
     let list: Vec<apitorrent_types::automation::ReleaseCandidate> =
         from_json(&candidates, "candidates")?;
     on_main(&c.main, c.app.submit_candidates(&c.id, list)).await
+}
+
+// --- Blocklist --------------------------------------------------------------------------
+
+#[op2]
+#[string]
+async fn op_at_blocklist_set(
+    state: Rc<RefCell<OpState>>,
+    #[buffer(copy)] list: Vec<u8>,
+) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::BlocklistWrite)?;
+    on_main(&c.main, c.app.set_blocklist(&c.id, list)).await
+}
+
+#[op2]
+#[string]
+async fn op_at_blocklist_clear(state: Rc<RefCell<OpState>>) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::BlocklistWrite)?;
+    on_main(&c.main, c.app.clear_blocklist(&c.id)).await
 }
 
 // --- fetch ------------------------------------------------------------------------------

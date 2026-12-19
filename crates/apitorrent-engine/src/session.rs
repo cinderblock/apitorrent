@@ -684,14 +684,14 @@ impl Session {
         self.shared.filter.bans()
     }
 
-    /// Replace the IP blocklist from `source`. Connections from listed addresses close
-    /// within a second.
+    /// Replace the IP blocklist from `source`; an empty one removes it. Connections from
+    /// listed addresses close within a second.
     pub fn set_blocklist(&self, source: BlocklistSource, list: Blocklist) {
         self.shared.filter.set_blocklist(source, list);
     }
 
     /// The number of ranges in the blocklist from `source`.
-    pub fn blocklist_len(&self, source: BlocklistSource) -> usize {
+    pub fn blocklist_len(&self, source: &BlocklistSource) -> usize {
         self.shared.filter.blocklist_len(source)
     }
 

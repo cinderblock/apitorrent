@@ -51,9 +51,9 @@ use apitorrent_plugin_api::mail::MailServers;
 use apitorrent_plugin_api::network::NetworkGrants;
 use apitorrent_plugin_api::{
     AppApi, BoxFuture, Credentials, InstallPluginResponse, InstanceMemory, PendingPlugin,
-    PluginBundle, PluginCapabilities, PluginError, PluginHttpRequest, PluginHttpResponse,
-    PluginInfo, PluginLogEntry, PluginLogLevel, PluginManifest, PluginRole, PluginRouteAuth,
-    PluginService, PluginSettings, PluginStatus, capabilities, schema, validate,
+    PluginApiScope, PluginBundle, PluginCapabilities, PluginError, PluginHttpRequest,
+    PluginHttpResponse, PluginInfo, PluginLogEntry, PluginLogLevel, PluginManifest, PluginRole,
+    PluginRouteAuth, PluginService, PluginSettings, PluginStatus, capabilities, schema, validate,
 };
 
 pub use fetch::FetchConfig;
@@ -243,6 +243,7 @@ impl PluginHost {
         if let Err(e) = host.inner.store.collect_garbage() {
             tracing::warn!(error = %e, "could not clean up old plugin bundles");
         }
+        host.sync_blocklists();
         for row in rows {
             if row.enabled
                 && row.active_version.is_some()
@@ -793,8 +794,35 @@ impl PluginHost {
         }
     }
 
+    /// Tell the app which plugins may have a blocklist: the enabled ones whose active
+    /// version has the capability. One that failed keeps its list.
+    fn sync_blocklists(&self) {
+        let keep = || -> Result<Vec<String>, PluginError> {
+            let mut out = Vec::new();
+            for row in self.inner.store.plugins()? {
+                if let Some(version) = row.active_version.as_deref().filter(|_| row.enabled)
+                    && self
+                        .manifest(&row.id, version)?
+                        .capabilities
+                        .api
+                        .contains(&PluginApiScope::BlocklistWrite)
+                {
+                    out.push(row.id);
+                }
+            }
+            Ok(out)
+        };
+        match keep() {
+            Ok(plugins) => self.inner.app.keep_blocklists(&plugins),
+            Err(e) => {
+                tracing::error!(error = %e, "could not tell which plugins may have a blocklist");
+            }
+        }
+    }
+
     async fn restart_if_enabled(&self, id: &str) -> Result<(), PluginError> {
         self.stop_run(id).await;
+        self.sync_blocklists();
         if self.row(id)?.enabled {
             self.start_run(id)?;
         }
@@ -918,9 +946,11 @@ impl PluginHost {
         }
         self.inner.store.set_enabled(id, enabled)?;
         if enabled {
+            self.sync_blocklists();
             self.start_run(id)?;
         } else {
             self.stop_run(id).await;
+            self.sync_blocklists();
             self.inner.store.set_error(id, None)?;
         }
         self.info_by_id(id)
@@ -931,6 +961,7 @@ impl PluginHost {
         self.row(id)?;
         self.stop_run(id).await;
         self.inner.store.remove(id)?;
+        self.sync_blocklists();
         let keys = self.instance_keys(id);
         let mut slots = self.inner.slots.lock().expect("slots lock poisoned");
         for k in keys {
