@@ -61,12 +61,14 @@ the API, the filter sidebar, bulk edit, rules, and the importers.
 
 ## Steps
 
-- [ ] Core, database, API, plugin API
-- [ ] Rules and channels
-- [ ] Importers
-- [ ] Web: list, sidebar, menus, details, bulk edit, add dialog
-- [ ] Web: rules, channels, import wizard
-- [ ] Wording review
+- [x] Core, database, API, plugin API
+- [x] Rules and channels
+- [x] Importers
+- [x] Web: list, sidebar, menus, details, bulk edit, add dialog
+- [x] Web: rules, channels, import wizard
+- [ ] Wording review by Gemini 4 Neon: tried 2026-12-19, but its quota was used up until about
+  1:50 PM PST (21:50Z). The text to review is the diff of `web/src/locales/en.po` and
+  `README.md` in this branch's commits.
 - [ ] Trial merges with `import-biglybt`, `import-one-click`, and `plugin-blocklists`
 - [ ] On master, CI green, deployed; step 4 ticked
 
@@ -75,3 +77,13 @@ the API, the filter sidebar, bulk edit, rules, and the importers.
 - None of the three unmerged branches has a database migration (checked 2026-12-19).
 - `import-biglybt` puts all but the first tag in "more labels: …" (`set_labels` in
   `biglybt/mod.rs`). Once both are on master, that line should fill `ClientTorrent::tags`.
+- Trial merges (2026-12-19), all three on top of this branch:
+  - `import-biglybt`: merges without conflicts.
+  - `import-one-click`: merges without conflicts, but 4 of its tests fail until the torrent
+    fixture in `web/src/components/oneClick.test.ts` gets `tags: []` ("undefined is not an
+    object (evaluating 'tag of t.tags')"). With that line, every web test passes.
+  - `plugin-blocklists`: conflicts in `web/src/plugins/settingsSchema.ts` and
+    `web/src/settings/blocklist.ts`, the same as without this branch.
+- For step 7: `Core::edit_tags`, `PATCH /torrents` (`tags: {set, remove, add}`), and the
+  plugin API's `add({tags})` and `editTags` are there. A tag exists while a torrent has it,
+  so the empty tags qBittorrent's `createTags` makes need a place in the qBittorrent layer.
