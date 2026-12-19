@@ -108,6 +108,11 @@ By the agent (the user can overrule):
 - The translation layer is on master (`plans/ui-translation.md`). New files can use it from
   the start and go in `web/.oxlintrc.json`; `clients.ts` and the wizard aren't converted yet.
 
+- Checks, 2026-12-19: on Windows, clippy and all default-member tests (717 passed); 291 web
+  tests, typecheck, and lint. The build host had no room for a build after the last Rust change.
+- Gemini's quota was out at 2:55 AM PST, so step 4 runs at 2:30 PM PST (22:30Z), after the
+  import UI's own review at 2:05 PM. Commits stay unpushed until then.
+
 ## Open questions
 
 None.
