@@ -1,4 +1,4 @@
-//! TLS for HTTPS trackers.
+//! TLS for HTTPS trackers, and for whatever else needs it ([`strict_tls`]).
 //!
 //! Certificates are verified by the operating system, through `rustls-platform-verifier`:
 //! `CertGetCertificateChain` on Windows, `Security.framework` on macOS, and the system trust
@@ -6,7 +6,7 @@
 //! enterprise roots the user has installed.
 //!
 //! **There is no way to turn verification off.** This module builds the only TLS
-//! configuration the crate uses, [`crate::TrackerConfig`] has no TLS settings, and the
+//! configurations the crate uses, [`crate::TrackerConfig`] has no TLS settings, and the
 //! `reqwest` client is never exposed, so nothing outside the crate can swap in a
 //! permissive verifier or call `danger_accept_invalid_certs`. A tracker with a self-signed
 //! or expired certificate fails with [`crate::TrackerError::Network`]; the integration test
@@ -19,7 +19,16 @@ use rustls_platform_verifier::BuilderVerifierExt as _;
 
 use crate::error::TrackerError;
 
-/// The rustls configuration for every HTTPS tracker request.
+/// The rustls configuration for every HTTPS tracker request: [`strict_tls`], for HTTP/1.1.
+pub(crate) fn client_config(bound: bool) -> Result<ClientConfig, TrackerError> {
+    let mut config = strict_tls(bound)?;
+    // reqwest is built without HTTP/2; announce and scrape are single small GETs.
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(config)
+}
+
+/// A rustls configuration that verifies the server as this module describes, for any
+/// protocol.
 ///
 /// The crypto provider is passed in explicitly (ring), so this neither depends on nor
 /// changes rustls's process-wide default provider.
@@ -28,7 +37,7 @@ use crate::error::TrackerError;
 /// certificates and revocation lists while they verify, over whatever interface they like,
 /// and so tell others which tracker is in use from the wrong address. There the check is
 /// webpki's, as it always is on Linux, with the OS's trusted roots.
-pub(crate) fn client_config(bound: bool) -> Result<ClientConfig, TrackerError> {
+pub fn strict_tls(bound: bool) -> Result<ClientConfig, TrackerError> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let builder = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
@@ -39,10 +48,7 @@ pub(crate) fn client_config(bound: bool) -> Result<ClientConfig, TrackerError> {
             .with_platform_verifier()
             .map_err(TrackerError::network)?,
     };
-    let mut config = builder.with_no_client_auth();
-    // reqwest is built without HTTP/2; announce and scrape are single small GETs.
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(config)
+    Ok(builder.with_no_client_auth())
 }
 
 /// The roots to check with when the system's verifier mustn't be used.
@@ -76,6 +82,9 @@ mod tests {
             // against the hostname.
             assert!(config.enable_sni);
             assert_eq!(config.alpn_protocols, [b"http/1.1".to_vec()]);
+            let any = strict_tls(bound).expect("a verifier is available");
+            assert!(any.enable_sni);
+            assert!(any.alpn_protocols.is_empty());
         }
     }
 }

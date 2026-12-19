@@ -40,6 +40,7 @@ pub use error::TrackerError;
 /// Re-exported so users of [`Http`] share the exact same version.
 pub use reqwest;
 pub use strict::{Http, Strict, unbound_http_client};
+pub use tls::strict_tls;
 pub use types::{
     AnnounceEvent, AnnounceRequest, AnnounceResponse, MAX_PEERS, MAX_SCRAPE_HASHES, ResponseQuirk,
     ScrapeResponse, ScrapeStats,

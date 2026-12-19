@@ -689,9 +689,9 @@ plugins.
   `events.on` (torrent added, removed, state changed, finished), `kv` (JSON values, 16 MiB
   per plugin), `schedule.every` (jobs that don't overlap and resume their cadence after a
   restart), `settings` (with defaults and change notifications), `http.route`, `auth`
-  (sign-in with API tokens, below), and `roles.provide`. The host reaches the app
-  through the `AppApi` trait, which the core implements; those calls run on the daemon's
-  runtime, never on a plugin's thread.
+  (sign-in with API tokens, below), `email.send` (below), and `roles.provide`. The host
+  reaches the app through the `AppApi` trait, which the core implements; those calls run on
+  the daemon's runtime, never on a plugin's thread.
 
 ### Capabilities
 
@@ -709,6 +709,14 @@ plugin runs. Undeclared calls throw `NotCapable`.
 - **`networkFromSettings`**: settings fields whose values are also grants, so a feed reader
   can reach the feeds an admin types in. A URL grants its origin; anything else is read as
   a pattern. Grants update when the settings change.
+- **`smtpFromSettings`**: settings fields that name a mail server `api.email.send` may use:
+  on ports 465 and 587, or only on the port the setting gives. A manifest can't name a
+  server itself. The plugin gives the message and the sign-in; the host connects, by
+  `fetch`'s rules for addresses, TLS, and the bound interface, and writes the message
+  (with `lettre`), so a plugin never speaks SMTP. The connection is encrypted from the
+  start or by STARTTLS, and a server that does neither gets nothing. What arrives in
+  plain text after the answer to STARTTLS is never read as SMTP. Errors have a code that
+  says whether trying again can help, and never hold the password.
 - **`api`**: `torrents:read`, `torrents:add`, `torrents:control`, `torrents:remove`,
   `events:read`, `tokens:verify`. A plugin's save path is relative to the download
   directory; absolute paths and `..` are refused.

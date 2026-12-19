@@ -18,7 +18,7 @@ use apitorrent_netif::Net;
 use apitorrent_tracker::{Http, Strict, reqwest};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use serde::{Deserialize, Serialize};
-use url::Url;
+use url::{Host, Url};
 
 use apitorrent_plugin_api::network::{NetworkGrants, is_public};
 
@@ -137,7 +137,7 @@ impl Resolve for PublicOnly {
     }
 }
 
-fn keep_reachable(host: &str, addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
+pub(crate) fn keep_reachable(host: &str, addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     if host == "localhost" || host.ends_with(".localhost") {
         return addrs.into_iter().filter(|a| a.ip().is_loopback()).collect();
@@ -148,14 +148,17 @@ fn keep_reachable(host: &str, addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
 /// Whether a URL names an address on this machine or its network. Grants decide whether a
 /// plugin may use it.
 fn is_local(u: &Url) -> bool {
-    match u.host() {
-        Some(url::Host::Ipv4(a)) => !is_public(a.into()),
-        Some(url::Host::Ipv6(a)) => !is_public(a.into()),
-        Some(url::Host::Domain(d)) => {
-            let d = d.trim_end_matches('.');
+    u.host().is_some_and(|h| is_local_host(&h))
+}
+
+pub(crate) fn is_local_host<S: AsRef<str>>(host: &Host<S>) -> bool {
+    match host {
+        Host::Ipv4(a) => !is_public((*a).into()),
+        Host::Ipv6(a) => !is_public((*a).into()),
+        Host::Domain(d) => {
+            let d = d.as_ref().trim_end_matches('.');
             d == "localhost" || d.ends_with(".localhost")
         }
-        None => false,
     }
 }
 
