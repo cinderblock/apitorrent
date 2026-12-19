@@ -499,13 +499,17 @@ impl Core {
     }
 
     /// Torrents still downloading, with the highest priority any of their entries gives
-    /// each file.
+    /// each file. Not those that wait for free space: what is shared with them is written
+    /// to their disk too.
     fn needy(&self) -> HashMap<String, (Arc<Torrent>, Vec<u8>)> {
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
         let mut out: HashMap<String, (Arc<Torrent>, Vec<u8>)> = HashMap::new();
         for (k, e) in torrents.iter() {
             // The state alone first: copying every seeding torrent's stats adds up.
-            if e.handle.state() != EngineState::Downloading || e.handle.stats().finished {
+            if e.low_space
+                || e.handle.state() != EngineState::Downloading
+                || e.handle.stats().finished
+            {
                 continue;
             }
             let entry = out

@@ -21,6 +21,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         max_half_open: clamp_u32(session.max_half_open),
         max_open_files: clamp_u32(session.max_open_files),
         connect_rate: u32::try_from(session.connect_rate).unwrap_or(u32::MAX),
+        min_free_space: 0,
         queue: QueueSettings::default(),
         groups: Vec::new(),
         naming: apitorrent_types::NamingPolicy::Portable,
@@ -334,6 +335,7 @@ pub fn group_for<'a>(settings: &'a Settings, label: Option<&str>) -> Option<&'a 
 
 /// One torrent as the queue sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct QueueItem {
     pub id: String,
     pub position: u32,
@@ -344,6 +346,8 @@ pub struct QueueItem {
     /// Running, but below the slow rate for long enough (and the queue ignores slow
     /// torrents).
     pub slow: bool,
+    /// Still downloading, and waiting for free space on its disk (see `disk_floor`).
+    pub no_room: bool,
 }
 
 /// Which of `items` may run, in queue order: the first downloads up to the download limit,
@@ -356,9 +360,16 @@ pub struct QueueItem {
 /// only for it to restart, lose its slowness and come back, over and over.
 ///
 /// A forced torrent always runs. It is counted before all others, so they make room for it.
+///
+/// Downloads that wait for free space come after the others, so they don't hold up those
+/// on another disk.
 pub fn plan(items: &[QueueItem], q: &QueueSettings) -> HashSet<String> {
     let mut order: Vec<&QueueItem> = items.iter().collect();
-    order.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.id.cmp(&b.id)));
+    order.sort_by(|a, b| {
+        (a.no_room, a.position)
+            .cmp(&(b.no_room, b.position))
+            .then_with(|| a.id.cmp(&b.id))
+    });
     let under = |count: u32, limit: u32| limit == 0 || count < limit;
     let (mut downloads, mut seeds, mut total) = (0, 0, 0);
     let mut active = HashSet::new();
@@ -564,7 +575,33 @@ mod tests {
             finished,
             forced: false,
             slow: false,
+            no_room: false,
         }
+    }
+
+    #[test]
+    fn downloads_without_room_come_last() {
+        let full = |id: &str, position: u32| QueueItem {
+            no_room: true,
+            ..item(id, position, false)
+        };
+        let items = [
+            full("d0", 0),
+            item("d1", 1, false),
+            full("d2", 2),
+            item("d3", 3, false),
+        ];
+        let run = |n: u32| {
+            let q = QueueSettings {
+                max_active_downloads: n,
+                ..QueueSettings::default()
+            };
+            let mut ids: Vec<String> = plan(&items, &q).into_iter().collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(run(2), ["d1", "d3"]);
+        assert_eq!(run(3), ["d0", "d1", "d3"], "in their own order after that");
     }
 
     fn sorted(active: &HashSet<String>) -> Vec<&str> {

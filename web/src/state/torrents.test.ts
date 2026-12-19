@@ -51,7 +51,7 @@ function t(id: string, over: Partial<TorrentSummary> = {}): TorrentSummary {
     supersededBy: null,
     supersededByUpdate: false,
     waitingIn: null,
-    leftoverIn: null, root: null, unfinishedDir: null,
+    leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null,
     trackers: [],
     trackerSeeds: null,
     trackerLeechers: null,

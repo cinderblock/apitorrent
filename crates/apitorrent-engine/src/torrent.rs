@@ -377,6 +377,8 @@ pub struct AddTorrent {
     pub first_last: bool,
     /// Super-seeding (see [`TorrentHandle::set_super_seed`]).
     pub super_seed: bool,
+    /// Ask for no data for now (see [`TorrentHandle::hold_downloads`]).
+    pub hold_downloads: bool,
     /// The first entry's tracker sessions from the magnet link's metadata fetch
     /// ([`crate::metadata::Fetched::trackers`]), so trackers see one client from the
     /// fetch's first announce on. Without, the torrent starts its own.
@@ -411,6 +413,7 @@ impl AddTorrent {
             streams: Vec::new(),
             first_last: false,
             super_seed: false,
+            hold_downloads: false,
             tracker_session: None,
         }
     }
@@ -447,6 +450,7 @@ pub(crate) enum Command {
     Stream(usize, Option<u64>),
     FirstLast(bool),
     SuperSeed(bool),
+    HoldDownloads(bool),
     SetUnwantedPolicy(UnwantedPolicy),
     SetLimits(EntryKey, TorrentLimits),
     SetGroup(EntryKey, Option<String>),
@@ -696,6 +700,13 @@ impl TorrentHandle {
     /// everything.
     pub async fn set_super_seed(&self, on: bool) {
         self.command(Command::SuperSeed(on)).await;
+    }
+
+    /// Ask nobody for data until told otherwise: no requests to peers or web seeds, and
+    /// offered pieces aren't taken. What was asked for before still arrives. The torrent
+    /// stays connected, announces, and uploads what it has.
+    pub async fn hold_downloads(&self, on: bool) {
+        self.command(Command::HoldDownloads(on)).await;
     }
 
     /// Move file `file` out of the save directory to `to` and keep seeding it from there
@@ -1139,6 +1150,8 @@ pub(crate) struct TorrentActor {
     streams: Vec<(usize, u64)>,
     first_last: bool,
     super_seed: bool,
+    /// Asking for no data (see [`TorrentHandle::hold_downloads`]).
+    holding: bool,
     unwanted: UnwantedPolicy,
     /// Files whose placement change is in flight.
     moving: HashSet<usize>,
@@ -1339,6 +1352,7 @@ impl TorrentActor {
             streams: params.streams,
             first_last: params.first_last,
             super_seed: params.super_seed,
+            holding: params.hold_downloads,
             unwanted: params.unwanted,
             moving: HashSet::new(),
             memory_held: memory.clone(),
@@ -1785,7 +1799,7 @@ impl TorrentActor {
 
     /// The next piece for a web seed to fetch: a whole piece of its own.
     fn webseed_pick(&mut self, key: PeerKey) -> Option<u32> {
-        if !self.running() {
+        if !self.running() || self.holding {
             return None;
         }
         let ws = self.webseeds.get(&key)?;
@@ -2286,6 +2300,7 @@ impl TorrentActor {
                     self.fill_all();
                 }
                 Command::SuperSeed(on) => self.set_super_seed(on),
+                Command::HoldDownloads(on) => self.set_holding(on),
                 Command::SetUnwantedPolicy(policy) => self.unwanted = policy,
                 Command::SetLimits(key, limits) => {
                     if let Some(e) = self.entry_mut(key) {
@@ -3573,7 +3588,7 @@ impl TorrentActor {
         let Some(peer) = self.peers.get_mut(&key) else {
             return;
         };
-        let interested = peer.wanted > 0;
+        let interested = peer.wanted > 0 && !self.holding;
         if interested != peer.am_interested {
             peer.am_interested = interested;
             peer.send(if interested {
@@ -3597,7 +3612,22 @@ impl TorrentActor {
         }
     }
 
+    /// Stop asking for data, or go on. A peer that isn't asked for anything is told we
+    /// aren't interested, so it can give its slot to someone else.
+    fn set_holding(&mut self, on: bool) {
+        if std::mem::replace(&mut self.holding, on) == on {
+            return;
+        }
+        let keys: Vec<PeerKey> = self.peers.keys().copied().collect();
+        for key in keys {
+            self.update_interest(key);
+        }
+    }
+
     fn fill_requests(&mut self, key: PeerKey) {
+        if self.holding {
+            return;
+        }
         let memory_limit = self.memory_limit();
         let (Some(picker), Some(peer)) = (self.picker.as_mut(), self.peers.get_mut(&key)) else {
             return;
@@ -3886,6 +3916,7 @@ impl TorrentActor {
 
     fn offer_piece(&mut self, piece: u32, data: Vec<u8>, reply: oneshot::Sender<Offered>) {
         let needed = self.error.is_none()
+            && !self.holding
             && piece < self.layout.piece_count()
             && data.len() == self.layout.piece_size(piece) as usize
             && self.hashes.can_verify(piece)

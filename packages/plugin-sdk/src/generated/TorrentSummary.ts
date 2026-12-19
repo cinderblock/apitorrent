@@ -22,7 +22,13 @@ root: string | null,
  * The folder its files are in until it is complete, instead of `save_path` (see
  * [`files::UnfinishedFiles`]). Daemons from before this don't send it.
  */
-unfinishedDir: string | null, infoHashV1: string | null, infoHashV2: string | null, state: TorrentState, 
+unfinishedDir: string | null, 
+/**
+ * The folder it downloads to, while the disk there has less free than
+ * [`Settings::min_free_space`] and it waits for room. Daemons from before this don't
+ * send it.
+ */
+lowSpaceOn: string | null, infoHashV1: string | null, infoHashV2: string | null, state: TorrentState, 
 /**
  * Fraction of the *wanted* pieces downloaded, 0 to 1. Skipped files don't count, so
  * a finished torrent shows 1 even when some files are skipped.

@@ -282,6 +282,74 @@ async fn super_seeding_swarm() {
     assert!(from_leechers > 0, "leechers should have shared pieces");
 }
 
+/// Held downloads: it stays connected and gives what it has, but asks for nothing, until
+/// it is let go.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn held_downloads_still_upload() {
+    let fx = fixture(Version::V1);
+    let seed_dir = tempfile::tempdir().unwrap();
+    write_files(seed_dir.path(), &fx);
+    let seeder = Session::start(local_config()).await.unwrap();
+    let seed = seeder
+        .add_torrent(AddTorrent::new(
+            fx.torrent.clone(),
+            seed_dir.path().to_path_buf(),
+        ))
+        .unwrap();
+    seed.wait_finished().await;
+
+    // This one has the last file alone.
+    let part_dir = tempfile::tempdir().unwrap();
+    let tail = part_dir.path().join("pack").join("tail.bin");
+    std::fs::create_dir_all(tail.parent().unwrap()).unwrap();
+    std::fs::write(&tail, &fx.files[3].1).unwrap();
+    let part_session = Session::start(local_config()).await.unwrap();
+    let part = part_session
+        .add_torrent(AddTorrent {
+            peers: vec![seeder.listen_addr()],
+            hold_downloads: true,
+            ..AddTorrent::new(fx.torrent.clone(), part_dir.path().to_path_buf())
+        })
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while part.stats().peers == 0 || part.stats().pieces_have == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the held one never connected");
+
+    // Another gets the last file from it, and from nobody else.
+    let had = part.stats().pieces_have;
+    let leech_dir = tempfile::tempdir().unwrap();
+    let leech_session = Session::start(local_config()).await.unwrap();
+    let leech = leech_session
+        .add_torrent(AddTorrent {
+            peers: vec![part_session.listen_addr()],
+            ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
+        })
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while leech.stats().pieces_have < had {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the held one didn't upload");
+    assert_eq!(part.stats().downloaded, 0);
+    assert_eq!(part.stats().pieces_have, had);
+    assert!(part.stats().peers > 0, "still connected");
+
+    part.hold_downloads(false).await;
+    for h in [&part, &leech] {
+        tokio::time::timeout(Duration::from_secs(60), h.wait_finished())
+            .await
+            .expect("timed out after it was let go");
+    }
+    assert_files(part_dir.path(), &fx);
+    assert_files(leech_dir.path(), &fx);
+}
+
 /// A file with priority 0 is not downloaded. In a hybrid torrent files are piece-aligned,
 /// so a skipped file shares no piece with a wanted one and is never created.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -97,7 +97,9 @@ All three are off until someone sets them, and existing torrents stay where they
   place and goes on by itself when there is room. To download anyway, lower the floor.
 - In the queue, downloads waiting for space come after those that can go on, so they don't hold
   up other disks. Forced ones keep their slot.
-- A move to another disk is also refused when it would go below the floor, and tried again.
+- A move to another disk is also refused when it would go below the floor, and tried again. A
+  move of a whole torrent that someone asked for is refused with the reason, not tried again.
+- What was asked for before the floor was reached still arrives: 3 seconds' worth at most.
 
 ## Steps
 
@@ -108,8 +110,9 @@ All three are off until someone sets them, and existing torrents stay where they
 3. [x] Renaming: web, as a piece the file tree can use
 4. [x] Unfinished files: core, API, web (`core/src/unfinished.rs`; `core/tests/unfinished.rs`
    kills a server while the files leave the folder)
-5. [ ] Free-space floor: engine, core, API, web
-6. [ ] Tell "Torrent Multi-Select Panel, File Tree" about the rename piece
+5. [x] Free-space floor: engine, core, API, web (`core/src/disk_floor.rs`,
+   `core/tests/disk_floor.rs`)
+6. [x] Tell "Torrent Multi-Select Panel, File Tree" about the rename piece
 7. [ ] CI, deploy watched, clean up, tick step 6
 8. [ ] Gemini review of the new UI text
 

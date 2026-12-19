@@ -2887,6 +2887,10 @@ msgstr ""
 msgid "Downloading in order"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Downloads to a disk with less free wait, even those started by force. They go on when there is room. Seeding goes on. Empty keeps nothing free."
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "Drag to resize; double-click to reset height"
 msgstr ""
@@ -3478,6 +3482,10 @@ msgstr ""
 msgid "free space"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Free space"
+msgstr ""
+
 #: src/components/library.ts
 msgid "Freed {size} so far by linking {copies, plural, one {# copy} other {# copies}}."
 msgstr ""
@@ -4007,6 +4015,10 @@ msgid "Keep editing"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
+msgid "Keep free on each disk"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
 msgid "Keep it"
 msgstr ""
 
@@ -4354,6 +4366,10 @@ msgstr ""
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
 msgid "Low"
+msgstr ""
+
+#: src/format.ts
+msgid "Low space"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -7540,6 +7556,10 @@ msgstr ""
 msgid "The destination must be a full path: {to}"
 msgstr ""
 
+#: src/components/StatusCell.tsx
+msgid "The disk of {folder} has less free than Settings, Files says to keep. The download goes on when there is room."
+msgstr ""
+
 #: src/settings/watchFolders.ts
 msgid "The download folder must be a full path: {to}"
 msgstr ""
@@ -8546,6 +8566,14 @@ msgstr ""
 msgid "Waiting for approval…"
 msgstr ""
 
+#: src/components/StatusCell.tsx
+msgid "waiting for free space on the disk of {folder}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Waiting for free space on the disk of {folder}"
+msgstr ""
+
 #: src/components/TlsSection.tsx
 msgid "Waiting for the first certificate from ACME."
 msgstr ""
@@ -8580,7 +8608,7 @@ msgid "Watch folder {number} needs a folder."
 msgstr ""
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -8588,7 +8616,7 @@ msgid "Watch folders"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "Watch folders, file names, download order, unfinished files, moving finished files, and where other computers find downloads"
+msgid "Watch folders, file names, download order, unfinished files, free space, moving finished files, and where other computers find downloads"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx

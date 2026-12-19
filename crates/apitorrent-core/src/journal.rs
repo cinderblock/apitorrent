@@ -268,7 +268,13 @@ impl Core {
         {
             return false;
         }
-        let result = handle.relocate_file(job.file, job.to.clone()).await;
+        let result = match self
+            .no_room_to_move(key, job.file, &job.from, &job.to)
+            .await
+        {
+            Some(why) => Err(std::io::Error::other(why)),
+            None => handle.relocate_file(job.file, job.to.clone()).await,
+        };
         self.inner
             .moving_files
             .lock()

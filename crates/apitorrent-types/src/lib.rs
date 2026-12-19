@@ -79,6 +79,11 @@ pub struct TorrentSummary {
     /// [`files::UnfinishedFiles`]). Daemons from before this don't send it.
     #[serde(default)]
     pub unfinished_dir: Option<String>,
+    /// The folder it downloads to, while the disk there has less free than
+    /// [`Settings::min_free_space`] and it waits for room. Daemons from before this don't
+    /// send it.
+    #[serde(default)]
+    pub low_space_on: Option<String>,
     pub info_hash_v1: Option<String>,
     pub info_hash_v2: Option<String>,
     pub state: TorrentState,
@@ -522,6 +527,12 @@ pub struct Settings {
     /// quarter of the open files its system allows.
     #[serde(default = "default_max_open_files")]
     pub max_open_files: u32,
+    /// Bytes to keep free on every disk torrents download to. Below it, the downloads there
+    /// wait, those started by force too, and go on once there is room. Seeding goes on. 0 is
+    /// no floor.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub min_free_space: u64,
     pub queue: QueueSettings,
     pub groups: Vec<GroupSettings>,
     /// How file names are made safe for new torrents. Existing torrents keep theirs.

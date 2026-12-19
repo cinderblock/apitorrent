@@ -179,7 +179,7 @@ export function torrentProperties(t: TorrentSummary, d: TorrentDetail, now: numb
     dl_limit: info.dl_limit,
     dl_speed: t.downloadRate,
     dl_speed_avg: elapsed > 0 ? Math.round(t.downloaded / elapsed) : 0,
-    download_path: "",
+    download_path: info.download_path,
     eta: info.eta,
     hash: info.hash,
     infohash_v1: info.infohash_v1,
