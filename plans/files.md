@@ -57,6 +57,12 @@ All three are off until someone sets them, and existing torrents stay where they
 - A file loses the ending once it is complete. Files leave the unfinished folder together, once
   every wanted file is complete, as in other clients. One with a move-when-complete destination
   goes straight there.
+- Each file's place in the folder is stored by itself, beside those of files that moved and
+  strays. So a later change of the setting moves nothing.
+- A torrent is finished once its files are at their final place, so a program that runs then
+  finds them. A file that can't get there shows why and doesn't hold that up.
+- A watch folder can't be in the unfinished folder: a torrent that downloads there could bring
+  others along and get them added.
 
 ### Renaming
 
@@ -100,7 +106,8 @@ All three are off until someone sets them, and existing torrents stay where they
 2. [x] Renaming: core, API (`core/src/rename.rs`; `core/tests/rename.rs` kills a server while it
    renames)
 3. [x] Renaming: web, as a piece the file tree can use
-4. [ ] Unfinished files: core, API, web
+4. [x] Unfinished files: core, API, web (`core/src/unfinished.rs`; `core/tests/unfinished.rs`
+   kills a server while the files leave the folder)
 5. [ ] Free-space floor: engine, core, API, web
 6. [ ] Tell "Torrent Multi-Select Panel, File Tree" about the rename piece
 7. [ ] CI, deploy watched, clean up, tick step 6
@@ -123,6 +130,12 @@ All three are off until someone sets them, and existing torrents stay where they
   Tests of copying turn cloning off.
 - A torrent's name was used as its folder's path in the web UI ("Show in folder"), so giving it
   another name needed `root` in the summary.
+
+- After a rename cut short before its first file, all files are at their old names while the
+  record has the new ones. A test that only looked for "one of the two folders" read them while
+  they were being brought over (failed once on Windows, 2026-12-19).
+- A file's new name belongs in its journal record. Without it, a file that still had the ending
+  arrives under its own name while the layout keeps the ending, and reads as missing.
 
 ## Things not to do
 

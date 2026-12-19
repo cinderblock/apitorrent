@@ -17,7 +17,12 @@ name: string,
  * something was renamed. Empty when no one folder has them all. Daemons from before
  * this don't send it.
  */
-root: string | null, infoHashV1: string | null, infoHashV2: string | null, state: TorrentState, 
+root: string | null, 
+/**
+ * The folder its files are in until it is complete, instead of `save_path` (see
+ * [`files::UnfinishedFiles`]). Daemons from before this don't send it.
+ */
+unfinishedDir: string | null, infoHashV1: string | null, infoHashV2: string | null, state: TorrentState, 
 /**
  * Fraction of the *wanted* pieces downloaded, 0 to 1. Skipped files don't count, so
  * a finished torrent shows 1 even when some files are skipped.

@@ -202,6 +202,13 @@ pub struct FileOptions {
     pub strays: Vec<(u32, String)>,
     /// The name it is shown under, when it isn't its own.
     pub name: Option<String>,
+    /// Files that are in the folder for unfinished files until the torrent is complete, and
+    /// where. Empty for torrents added while there was no such folder.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unfinished: Vec<(u32, String)>,
+    /// The torrent's own folder in there, removed once it is empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unfinished_dir: Option<String>,
 }
 
 /// `name` without the ending a client marks unfinished files with; `None` when it doesn't
@@ -257,11 +264,16 @@ impl FileOptions {
     /// The engine's resume data for files that aren't in the save path: one entry per file,
     /// `None` when all are.
     pub fn locations(&self, files: usize) -> Option<Vec<Option<PathBuf>>> {
-        if self.moved.is_empty() && self.strays.is_empty() {
+        if self.moved.is_empty() && self.unfinished.is_empty() && self.strays.is_empty() {
             return None;
         }
         let mut out = vec![None; files];
-        for (f, p) in self.moved.iter().chain(&self.strays) {
+        for (f, p) in self
+            .moved
+            .iter()
+            .chain(&self.unfinished)
+            .chain(&self.strays)
+        {
             if let Some(slot) = out.get_mut(*f as usize) {
                 *slot = Some(PathBuf::from(p));
             }
@@ -276,6 +288,58 @@ impl FileOptions {
         if let Some(at) = at {
             self.strays.push((file, at.to_string_lossy().into_owned()));
             self.strays.sort_unstable();
+        }
+    }
+
+    /// Where a file is until the torrent is complete, when that isn't its final place.
+    pub fn unfinished_at(&self, file: usize) -> Option<&str> {
+        self.unfinished
+            .iter()
+            .find(|(f, _)| *f as usize == file)
+            .map(|(_, p)| p.as_str())
+    }
+
+    /// Whether a wanted file of a complete torrent still has to get its own name, or to leave
+    /// the folder for unfinished files. One that can't (`errors`) isn't waited for.
+    pub(crate) fn settling(
+        &self,
+        names: Option<&[Vec<String>]>,
+        priorities: &[u8],
+        errors: &HashMap<usize, String>,
+    ) -> bool {
+        let marked = |f: usize| {
+            self.unfinished_ending
+                .as_ref()
+                .zip(names.and_then(|n| n.get(f)?.last()))
+                .is_some_and(|(ending, name)| finished_name(name, ending).is_some())
+        };
+        if self.unfinished.is_empty() && self.unfinished_ending.is_none() {
+            return false;
+        }
+        (0..priorities.len())
+            .filter(|f| priorities[*f] > 0 && !errors.contains_key(f))
+            .any(|f| self.unfinished_at(f).is_some() || marked(f))
+    }
+
+    /// What a file's place is to the torrent now.
+    pub(crate) fn place(&self, file: usize) -> Place {
+        if self.moved_to(file).is_some() {
+            Place::Moved
+        } else if self.unfinished_at(file).is_some() {
+            Place::Unfinished
+        } else {
+            Place::Home
+        }
+    }
+
+    /// Note a file's place in the unfinished folder; `None` once it has left it.
+    pub(crate) fn set_unfinished(&mut self, file: usize, at: Option<&Path>) {
+        let file = u32::try_from(file).expect("fits");
+        self.unfinished.retain(|(f, _)| *f != file);
+        if let Some(at) = at {
+            self.unfinished
+                .push((file, at.to_string_lossy().into_owned()));
+            self.unfinished.sort_unstable();
         }
     }
 
@@ -561,6 +625,7 @@ impl Core {
                         for (key, files) in done {
                             self.finish_names(&key, Some(&files), false).await;
                             self.move_files(&key, Some(&files), false).await;
+                            self.leave_unfinished(&key, false).await;
                         }
                         if missed {
                             self.sweep_moves(None, false).await;
@@ -576,6 +641,16 @@ impl Core {
                 return;
             }
         }
+    }
+
+    /// The primary entry of a torrent's swarm.
+    pub(crate) fn primary_of_id(&self, id: &str) -> Option<Key> {
+        self.inner
+            .swarms
+            .lock()
+            .expect("swarms lock poisoned")
+            .get(id)
+            .map(|s| Key::new(s.primary, id.to_owned()))
     }
 
     /// The primary entry of the swarm an event is about.
@@ -598,6 +673,7 @@ impl Core {
             let due = |k: &Key| {
                 torrents.get(k).is_some_and(|e| {
                     e.files.unfinished_ending.is_some()
+                        || !e.files.unfinished.is_empty()
                         || !e.files.strays.is_empty()
                         || effective_move(
                             &settings,
@@ -629,6 +705,7 @@ impl Core {
             self.bring_strays(&key, retry_errors).await;
             self.finish_names(&key, None, retry_errors).await;
             self.move_files(&key, None, retry_errors).await;
+            self.leave_unfinished(&key, retry_errors).await;
         }
     }
 
@@ -670,11 +747,7 @@ impl Core {
                         file: i,
                         from: PathBuf::from(at),
                         to: places.get(i)?.clone(),
-                        place: if e.files.moved_to(i).is_some() {
-                            Place::Moved
-                        } else {
-                            Place::Home
-                        },
+                        place: e.files.place(i),
                         name: None,
                     })
                 })
@@ -718,6 +791,7 @@ impl Core {
             let (Some(ending), Some(names)) = (&e.files.unfinished_ending, &e.file_paths) else {
                 return;
             };
+            let places = Self::entry_places(e, &e.save_path);
             let jobs: Vec<Job> = names
                 .iter()
                 .enumerate()
@@ -725,16 +799,14 @@ impl Core {
                 .filter(|(i, _)| e.files.moved_to(*i).is_none() && e.files.stray_at(*i).is_none())
                 .filter(|(i, _)| retry_errors || !e.move_errors.contains_key(i))
                 .filter_map(|(file, name)| {
-                    let at = |name: &[String]| {
-                        name.iter()
-                            .fold(e.save_path.clone(), |path, c| path.join(c))
-                    };
                     let own = own_name(name, ending)?;
+                    // Only its name changes: it stays in its folder.
+                    let from = places.get(file)?.clone();
                     Some(Job {
                         file,
-                        from: at(name),
-                        to: at(&own),
-                        place: Place::Home,
+                        to: from.with_file_name(own.last()?),
+                        from,
+                        place: e.files.place(file),
                         name: Some(own),
                     })
                 })
@@ -878,6 +950,89 @@ impl Core {
             .collect();
         self.move_each(key, &handle, &torrent, jobs, "moved a completed file")
             .await;
+    }
+}
+
+impl Core {
+    /// Bring a torrent's files from the folder for unfinished files to their final place,
+    /// once every wanted file is complete. Files that failed to move before are left alone
+    /// unless `retry_errors`.
+    async fn leave_unfinished(&self, key: &Key, retry_errors: bool) {
+        // Like `move_files`: never alongside another move.
+        let _turn = self.inner.move_lock.lock().await;
+        let lock = self.files_lock(&key.id);
+        let _files = lock.lock().await;
+        let (handle, torrent, wanted, jobs) = {
+            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+            let Some(e) = self.movable(&torrents, key) else {
+                return;
+            };
+            if e.files.unfinished.is_empty() {
+                return;
+            }
+            let files = &e.torrent.info.files;
+            let wanted: Vec<usize> = (0..files.len())
+                .filter(|&i| {
+                    !files[i].is_pad()
+                        && torrents
+                            .iter()
+                            .filter(|(k, _)| k.id == key.id)
+                            .any(|(_, x)| x.file_priorities.get(i).is_some_and(|&p| p > 0))
+                })
+                .collect();
+            let home = Self::laid_out_paths(e);
+            let jobs: Vec<Job> = e
+                .files
+                .unfinished
+                .iter()
+                .map(|(i, at)| (*i as usize, at))
+                .filter(|(i, _)| e.files.stray_at(*i).is_none())
+                .filter(|(i, _)| retry_errors || !e.move_errors.contains_key(i))
+                .filter_map(|(i, at)| {
+                    // The last file to complete brings the others, which may not have got
+                    // their own names yet.
+                    let name = e
+                        .files
+                        .unfinished_ending
+                        .as_ref()
+                        .zip(e.file_paths.as_ref())
+                        .and_then(|(ending, names)| own_name(names.get(i)?, ending));
+                    let home = home.get(i)?;
+                    Some(Job {
+                        file: i,
+                        from: PathBuf::from(at),
+                        to: match &name {
+                            Some(name) => home.with_file_name(name.last()?),
+                            None => home.clone(),
+                        },
+                        place: Place::Home,
+                        name,
+                    })
+                })
+                .collect();
+            (e.handle.clone(), e.torrent.clone(), wanted, jobs)
+        };
+        if jobs.is_empty() {
+            return;
+        }
+        let Some(now) = self.files_in_place(&handle, &torrent).await else {
+            return;
+        };
+        if !wanted.iter().all(|&i| now.complete(i)) {
+            return;
+        }
+        let jobs: Vec<Job> = jobs
+            .into_iter()
+            .filter(|j| now.saved(j.file) && now.complete(j.file))
+            .collect();
+        self.move_each(
+            key,
+            &handle,
+            &torrent,
+            jobs,
+            "brought a completed file to its final place",
+        )
+        .await;
     }
 }
 

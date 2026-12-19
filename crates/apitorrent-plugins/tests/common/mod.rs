@@ -88,6 +88,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
         waiting_in: None,
         leftover_in: None,
         root: None,
+        unfinished_dir: None,
         trackers: Vec::new(),
         tracker_seeds: None,
         tracker_leechers: None,

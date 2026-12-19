@@ -1250,6 +1250,24 @@ hashes, never disk names.
   another place.
 - In several spaces, each entry has its own names for its own files.
 
+### Unfinished files
+
+- `Settings::unfinished` names a folder for files that aren't complete yet, an ending (`.part`)
+  for their names, or both. It is decided when a torrent is added (`core::unfinished`), so
+  torrents already here stay as they are, and so do imported ones.
+- Each torrent has its own folder in there, `<name> [<start of its id>]`. A file that is at its
+  final place when the torrent is added, or comes from the content library, stays there.
+- A completed file gets its own name at once. The files leave the folder together, once every
+  wanted one is complete, through the journal that moves use. Where move-when-complete sends a
+  file, it goes straight there.
+- A torrent counts as finished (`completedAt`, the `torrentFinished` event, and programs) once
+  its files are at their final place. A file that can't get there shows why, and isn't waited
+  for.
+- `TorrentSummary.unfinishedDir` and `TorrentFile.unfinishedPath` say where the files are for
+  now. `TorrentFile.path` never has the ending.
+- In several spaces, only the entry whose files the swarm uses has unfinished ones. The others
+  get their files when they are complete, as before.
+
 ## Remote file access (thin client)
 
 - Each storage root on the daemon has an optional set of **share locators**: a UNC path

@@ -548,6 +548,30 @@ export function FilesSection(props: DraftProps) {
           <FileOrderSelect id="s-file-order" value={draft.fileOrder} onChange={(fileOrder) => update({ fileOrder })} />
         </SettingRow>
       </SettingCard>
+      <SettingCard title={t`Unfinished files`} description={t`For new torrents. Torrents already added stay as they are.`}>
+        <SettingRow
+          label={t`Folder`}
+          description={t`Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Empty downloads straight to the save folder.`}
+          htmlFor="s-unfinished-folder"
+          wide
+        >
+          <input
+            id="s-unfinished-folder"
+            className="s-text"
+            value={draft.unfinished.folder}
+            placeholder={t`Save folder`}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => update({ unfinished: { ...draft.unfinished, folder: e.target.value } })}
+          />
+        </SettingRow>
+        <ToggleRow
+          label={<Trans>Add <code>.part</code> to names</Trans>}
+          description={t`Shows other programs that a file isn't done yet. Each file gets its own name back when it finishes.`}
+          checked={draft.unfinished.ending}
+          onChange={(ending) => update({ unfinished: { ...draft.unfinished, ending } })}
+        />
+      </SettingCard>
       <SettingCard
         title={t`Moving completed files`}
         description={t`Move files out of the save folder when they finish, into a shared folder say. Moved files keep seeding from their new place. A group, or a torrent in its details, can set its own.`}

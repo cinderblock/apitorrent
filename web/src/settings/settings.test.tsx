@@ -51,6 +51,7 @@ const BASE: Settings = {
   dhtPort: 51414,
   discovery: { dht: true, lsd: true, upnp: true, natpmp: true },
   fileOrder: { by: "off" },
+  unfinished: { folder: "", ending: false },
   moveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
   proxy: {
     type: "none",
@@ -124,6 +125,14 @@ describe("settings page model", () => {
     expect(draftProblems({ ...BASE, groups: [{ ...group("TV", ["tv"]), moveCompleted }] })).toEqual([
       { section: "groups", message: "TV: The destination must be a full path: public" },
     ]);
+  });
+
+  test("the folder for unfinished files must be a full path, and is sent trimmed", () => {
+    const on = (folder: string) => ({ ...BASE, unfinished: { folder, ending: true } });
+    expect(draftProblems(on("/srv/unfinished"))).toEqual([]);
+    expect(draftProblems(on("  "))).toEqual([]);
+    expect(draftProblems(on("unfinished"))).toEqual([{ section: "files", message: "The folder for unfinished files must be a full path: unfinished" }]);
+    expect(forSaving(on(" /srv/unfinished ")).unfinished).toEqual({ folder: "/srv/unfinished", ending: true });
   });
 
   test("watch folders need a full path each, and are sent trimmed", () => {

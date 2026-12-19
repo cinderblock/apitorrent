@@ -1249,6 +1249,10 @@ msgstr "Add"
 msgid "Add {totalItemCount} torrents"
 msgstr "Add {totalItemCount} torrents"
 
+#: src/settings/ServerSections.tsx
+msgid "Add <0>.part</0> to names"
+msgstr "Add <0>.part</0> to names"
+
 #: src/components/ServerFolders.tsx
 msgid "Add a folder…"
 msgstr "Add a folder…"
@@ -3337,6 +3341,7 @@ msgid "Focus torrent search (prefix with - to exclude)"
 msgstr "Focus torrent search (prefix with - to exclude)"
 
 #: src/components/ServerFolders.tsx
+#: src/settings/ServerSections.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "Folder"
 msgstr "Folder"
@@ -3416,6 +3421,10 @@ msgstr "For example: tv, anime"
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
 msgstr "For new torrents. Torrents already added keep their names."
+
+#: src/settings/ServerSections.tsx
+msgid "For new torrents. Torrents already added stay as they are."
+msgstr "For new torrents. Torrents already added stay as they are."
 
 #: src/components/DetailPane.tsx
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
@@ -4028,6 +4037,10 @@ msgstr "Keeps"
 #: src/rules/ruleForm.ts
 msgid "Keeps every match"
 msgstr "Keeps every match"
+
+#: src/settings/ServerSections.tsx
+msgid "Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Empty downloads straight to the save folder."
+msgstr "Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Empty downloads straight to the save folder."
 
 #: src/rules/ruleForm.ts
 msgid "Keeps the latest {keepLatest}"
@@ -6586,6 +6599,10 @@ msgstr "Save first to use the new settings"
 msgid "Save first: a test uses the saved settings."
 msgstr "Save first: a test uses the saved settings."
 
+#: src/settings/ServerSections.tsx
+msgid "Save folder"
+msgstr "Save folder"
+
 #: src/components/DetailPane.tsx
 msgid "save path"
 msgstr "save path"
@@ -7000,6 +7017,10 @@ msgstr "Shown columns, left to right. Right-click the header to open this, drag 
 #: src/desktop/ProfileEditor.tsx
 msgid "Shown when the server starts with <0>--tls-self-signed</0>, or under Settings → HTTPS."
 msgstr "Shown when the server starts with <0>--tls-self-signed</0>, or under Settings → HTTPS."
+
+#: src/settings/ServerSections.tsx
+msgid "Shows other programs that a file isn't done yet. Each file gets its own name back when it finishes."
+msgstr "Shows other programs that a file isn't done yet. Each file gets its own name back when it finishes."
 
 #: src/auth/LoginPage.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -7534,6 +7555,10 @@ msgstr "The file list arrives with the metadata, which is being fetched from pee
 #: src/rules/ChannelsSection.tsx
 msgid "The first feed's key will be pinned."
 msgstr "The first feed's key will be pinned."
+
+#: src/components/fileSettings.ts
+msgid "The folder for unfinished files must be a full path: {folder}"
+msgstr "The folder for unfinished files must be a full path: {folder}"
 
 #: src/components/clientImport.ts
 msgid "the handshake only, when the peer allows"
@@ -8249,6 +8274,10 @@ msgstr "unavailable"
 msgid "Unban"
 msgstr "Unban"
 
+#: src/settings/ServerSections.tsx
+msgid "Unfinished files"
+msgstr "Unfinished files"
+
 #: src/settings/controls.tsx
 msgid "Unit"
 msgstr "Unit"
@@ -8288,6 +8317,10 @@ msgstr "Unsubscribe"
 #: src/settings/OtherSections.tsx
 msgid "until {until}"
 msgstr "until {until}"
+
+#: src/components/DetailPane.tsx
+msgid "Until it's done"
+msgstr "Until it's done"
 
 #: src/components/DetailPane.tsx
 #: src/components/ServerFolders.tsx
@@ -8547,16 +8580,16 @@ msgid "Watch folder {number} needs a folder."
 msgstr "Watch folder {number} needs a folder."
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished"
-msgstr "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending"
+msgstr "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"
 msgstr "Watch folders"
 
 #: src/settings/model.ts
-msgid "Watch folders, file names, download order, moving finished files, and where other computers find downloads"
-msgstr "Watch folders, file names, download order, moving finished files, and where other computers find downloads"
+msgid "Watch folders, file names, download order, unfinished files, moving finished files, and where other computers find downloads"
+msgstr "Watch folders, file names, download order, unfinished files, moving finished files, and where other computers find downloads"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch this folder"

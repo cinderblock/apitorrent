@@ -506,7 +506,22 @@ impl Core {
                     return refuse("the name is too long for a file that isn't finished yet");
                 }
             }
+            let unfinished = e.files.unfinished_at(c.file).map(PathBuf::from);
             let (from, to, place) = match e.files.moved_to(c.file) {
+                // It is renamed in the folder for unfinished files, and goes to its new
+                // place from there.
+                None if unfinished.is_some() => {
+                    // Nothing may be where it goes later, either.
+                    if moves::taken(&at(&c.to)) {
+                        return refuse(format!(
+                            "there is already a folder or file at `{}`",
+                            c.to.join("/")
+                        ));
+                    }
+                    let from = unfinished.expect("just looked");
+                    let to = moved_place(&from, old, &new).unwrap_or_else(|| from.clone());
+                    (from, to, Place::Unfinished)
+                }
                 None => (at(old), at(&new), Place::Home),
                 Some(moved) => {
                     let from = PathBuf::from(moved);
