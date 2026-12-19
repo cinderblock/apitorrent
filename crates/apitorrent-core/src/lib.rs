@@ -61,7 +61,7 @@ use apitorrent_types::{
     TorrentPreview, TorrentState, TorrentSummary, UnwantedPolicy,
 };
 
-use crate::db::{Database, ResumeRow, TorrentRow};
+use crate::db::{Completed, Database, ResumeRow, TorrentRow};
 pub use crate::store::{Patch, Snapshot, Store};
 
 /// How often summaries are refreshed from the engine.
@@ -178,6 +178,8 @@ struct Entry {
     place_retry: Option<std::time::Instant>,
     label: Option<String>,
     added_at: i64,
+    /// When it first had every file it wants (see [`Core::note_completed`]).
+    completed: Completed,
     paused: bool,
     file_priorities: Vec<u8>,
     unwanted: UnwantedPolicy,
@@ -329,6 +331,7 @@ struct Spawn {
     unwanted: UnwantedPolicy,
     label: Option<String>,
     added_at: i64,
+    completed: Completed,
     totals: (u64, u64),
     queue_position: u32,
     limits: TorrentLimits,
@@ -400,6 +403,8 @@ struct Inner {
 pub(crate) const SETTINGS_KEY: &str = "settings";
 /// The DHT's node id and good nodes, base64 of its own encoding.
 const DHT_STATE_KEY: &str = "dht_state";
+/// Set once completion dates were filled in from Deluge (see `Core::fill_completed`).
+const COMPLETED_FILLED_KEY: &str = "completed_filled_from_deluge";
 
 /// A running instance. Cheap to clone.
 #[derive(Clone)]
@@ -2018,6 +2023,7 @@ impl Core {
                         unwanted: UnwantedPolicy::Hold,
                         label: t.label.clone(),
                         added_at,
+                        completed: t.row.completed,
                         totals: (t.row.downloaded_total, t.row.uploaded_total),
                         queue_position,
                         limits: t.limits,
@@ -2252,7 +2258,50 @@ impl Core {
             .map_err(CoreError::from)
     }
 
+    /// Once, for torrents imported before completion dates were kept: take theirs from
+    /// Deluge's resume data, where that is still there.
+    async fn fill_completed(&self) -> Result<(), CoreError> {
+        let done = self.db(|db| db.meta(COMPLETED_FILLED_KEY)).await?;
+        if done.as_deref() == Some("1") {
+            return Ok(());
+        }
+        let mut by_source: HashMap<String, Vec<db::ImportedRow>> = HashMap::new();
+        for r in self.db(|db| db.imported()).await? {
+            by_source.entry(r.source.clone()).or_default().push(r);
+        }
+        let mut unread = false;
+        for (source, rows) in by_source {
+            let dir = PathBuf::from(&source);
+            let read =
+                tokio::task::spawn_blocking(move || apitorrent_deluge::completed_times(&dir))
+                    .await
+                    .expect("Deluge resume data task panicked");
+            let times = match read {
+                Ok(t) => t,
+                Err(e) => {
+                    unread = true;
+                    tracing::warn!(%source, error = %e, "could not read completion dates from Deluge; trying again on the next start");
+                    continue;
+                }
+            };
+            let dates: Vec<(Key, i64)> = rows
+                .into_iter()
+                .filter_map(|r| {
+                    let secs = *times.get(r.source_id())?;
+                    Some((r.key, secs.saturating_mul(1000)))
+                })
+                .collect();
+            let filled = self.db(move |db| db.fill_completed(&dates)).await?;
+            tracing::info!(%source, filled, "completion dates filled in from Deluge");
+        }
+        if !unread {
+            self.db(|db| db.set_meta(COMPLETED_FILLED_KEY, "1")).await?;
+        }
+        Ok(())
+    }
+
     async fn restore(&self) -> Result<(), CoreError> {
+        self.fill_completed().await?;
         let mut rows = self.db(|db| db.torrents()).await?;
         let mut file_options: HashMap<Key, crate::files::FileOptions> = self
             .db(|db| db.file_options())
@@ -2343,6 +2392,7 @@ impl Core {
                     unwanted: policy_from_byte(row.unwanted_policy),
                     label: row.label,
                     added_at: row.added_at,
+                    completed: row.completed,
                     totals: (row.downloaded_total, row.uploaded_total),
                     queue_position: row.queue_position,
                     limits: TorrentLimits {
@@ -2570,6 +2620,7 @@ impl Core {
             unwanted: snapshot.unwanted,
             label: snapshot.label.clone(),
             added_at: snapshot.added_at,
+            completed: Completed::NotYet,
             totals: (0, 0),
             queue_position: snapshot.queue_position,
             limits: snapshot.limits,
@@ -2880,6 +2931,7 @@ impl Core {
             save_path: save_path.to_string_lossy().into_owned(),
             label: req.label.clone(),
             added_at: now_ms(),
+            completed: Completed::NotYet,
             paused: req.paused,
             have: None,
             file_priorities: None,
@@ -2960,6 +3012,7 @@ impl Core {
             unwanted,
             label,
             added_at,
+            completed,
             totals: (downloaded_base, uploaded_base),
             queue_position,
             limits,
@@ -3052,6 +3105,7 @@ impl Core {
                     place_retry: None,
                     label,
                     added_at,
+                    completed,
                     paused,
                     file_priorities,
                     unwanted,
@@ -3194,6 +3248,7 @@ impl Core {
             save_path: save_path.to_string_lossy().into_owned(),
             label: req.label.clone(),
             added_at: now_ms(),
+            completed: Completed::NotYet,
             paused: req.paused,
             have: None,
             file_priorities: Some(prios.clone()),
@@ -3246,6 +3301,7 @@ impl Core {
                 unwanted: req.unwanted_policy,
                 label: req.label,
                 added_at,
+                completed: Completed::NotYet,
                 totals: (0, 0),
                 queue_position,
                 limits,
@@ -4750,6 +4806,53 @@ impl Core {
         }
     }
 
+    /// Date the torrents that now have every file they want. One whose completion is
+    /// unknown counts as not complete once it is seen downloading.
+    async fn note_completed(&self) {
+        let now = now_ms();
+        let changed: Vec<(Key, Completed)> = self
+            .inner
+            .torrents
+            .read()
+            .expect("torrents lock poisoned")
+            .iter()
+            .filter_map(|(key, e)| {
+                if e.completed.at().is_some() {
+                    return None;
+                }
+                let seen = e.stats_seen.lock().expect("stats lock poisoned");
+                let stats = seen.borrow();
+                let next = match e.completed {
+                    // With no file chosen there is nothing to complete.
+                    Completed::NotYet if stats.finished && stats.wanted_total > 0 => {
+                        Completed::At(now)
+                    }
+                    Completed::Unknown
+                        if stats.state == EngineState::Downloading && !stats.finished =>
+                    {
+                        Completed::NotYet
+                    }
+                    _ => return None,
+                };
+                Some((key.clone(), next))
+            })
+            .collect();
+        if changed.is_empty() {
+            return;
+        }
+        let rows = changed.clone();
+        if let Err(e) = self.db(move |db| db.set_completed(&rows)).await {
+            tracing::warn!(error = %e, "could not record completed torrents; trying again");
+            return;
+        }
+        let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+        for (key, completed) in changed {
+            if let Some(e) = torrents.get_mut(&key) {
+                e.completed = completed;
+            }
+        }
+    }
+
     /// Rebuild every summary from the engine and publish the changes.
     /// Only summaries that may have changed are rebuilt: all of them after a write to the
     /// torrents map, otherwise those whose engine stats changed. With nothing happening, a
@@ -4919,6 +5022,7 @@ impl Core {
                     self.apply_seed_limits().await;
                     self.place_secondaries().await;
                     self.notice_finished();
+                    self.note_completed().await;
                     self.refresh();
                 }
                 _ = save.tick() => {
@@ -5064,6 +5168,7 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         peers: mine.peers,
         seeds: mine.seeds,
         added_at: e.added_at,
+        completed_at: e.completed.at(),
         imported_at: e.imported_at,
         label: e.label.clone(),
         save_path: e.save_path.to_string_lossy().into_owned(),
@@ -5119,6 +5224,7 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         peers: status.peers,
         seeds: 0,
         added_at: p.added_at,
+        completed_at: None,
         imported_at: p.imported_at,
         label: p.label.clone(),
         save_path: p.save_path.to_string_lossy().into_owned(),

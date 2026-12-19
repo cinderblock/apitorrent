@@ -26,6 +26,12 @@ downloaded: number, uploaded: number, downloadRate: number, uploadRate: number, 
  */
 addedAt: number, 
 /**
+ * When it first had every file it wants, in ms since the Unix epoch; `None` until then,
+ * and for a torrent that finished without its date being recorded. An imported torrent
+ * keeps the date it finished in its other client. Daemons from before this don't send it.
+ */
+completedAt: number | null, 
+/**
  * When it was imported from another client, in ms since the Unix epoch; `None` for a
  * torrent added here. Daemons from before this don't send it.
  */

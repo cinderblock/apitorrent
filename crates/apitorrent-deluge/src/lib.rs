@@ -55,6 +55,9 @@ pub struct DelugeTorrent {
     /// Seconds since the Unix epoch: libtorrent's `added_time`, or, without resume data,
     /// when the `.torrent` file was last modified.
     pub added_at: Option<i64>,
+    /// libtorrent's `completed_time`: when it finished downloading, in seconds since the Unix
+    /// epoch.
+    pub completed_at: Option<i64>,
     /// A `.torrent` file left in `state/` that Deluge doesn't list: neither
     /// `torrents.state` nor `torrents.fastresume` has it, so Deluge never runs it.
     pub leftover: bool,
@@ -204,6 +207,8 @@ pub enum DelugeError {
         path: PathBuf,
         source: std::io::Error,
     },
+    #[error("reading {path}: {reason}")]
+    Resume { path: PathBuf, reason: String },
 }
 
 /// Read a Deluge config directory.
@@ -314,6 +319,7 @@ pub fn load(config_dir: &Path) -> Result<DelugeState, DelugeError> {
             pieces: None,
             renamed: HashMap::new(),
             added_at: None,
+            completed_at: None,
             leftover: !resume.contains_key(&id) && !deluge.contains_key(&id),
             total_downloaded: 0,
             total_uploaded: 0,
@@ -350,6 +356,26 @@ pub fn load(config_dir: &Path) -> Result<DelugeState, DelugeError> {
     Ok(out)
 }
 
+/// When each torrent finished downloading in Deluge, in seconds since the Unix epoch, by
+/// info-hash: only those Deluge has a date for, and none once its resume data is gone.
+pub fn completed_times(config_dir: &Path) -> Result<HashMap<String, i64>, DelugeError> {
+    let path = config_dir.join("state").join("torrents.fastresume");
+    let bytes = match std::fs::read(&path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashMap::new()),
+        Err(source) => return Err(DelugeError::Io { path, source }),
+    };
+    let resume = parse_fastresume(&bytes).map_err(|reason| DelugeError::Resume { path, reason })?;
+    Ok(resume
+        .into_iter()
+        .filter_map(|(id, data)| {
+            let options = apitorrent_bencode::DecodeOptions::lenient();
+            let v = apitorrent_bencode::decode_with(&data, &options).ok()?;
+            Some((id, completed_time(&v)?))
+        })
+        .collect())
+}
+
 /// `torrents.fastresume`: info-hash to a bencoded resume dictionary (stored as a string).
 fn parse_fastresume(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
     let v = apitorrent_bencode::decode_with(bytes, &apitorrent_bencode::DecodeOptions::lenient())
@@ -367,6 +393,14 @@ fn parse_fastresume(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
         out.insert(id, data);
     }
     Ok(out)
+}
+
+/// `completed_time` from a torrent's resume data; libtorrent writes 0 until it finishes.
+fn completed_time(resume: &Bencode<'_>) -> Option<i64> {
+    resume
+        .as_dict()?
+        .get_int(b"completed_time")
+        .filter(|&n| n > 0)
 }
 
 fn apply_resume(t: &mut DelugeTorrent, data: &[u8]) -> Result<(), String> {
@@ -389,6 +423,7 @@ fn apply_resume(t: &mut DelugeTorrent, data: &[u8]) -> Result<(), String> {
     if let Some(n) = d.get_int(b"added_time") {
         t.added_at = Some(n);
     }
+    t.completed_at = completed_time(&v);
     t.total_downloaded = d
         .get_int(b"total_downloaded")
         .map_or(0, |n| u64::try_from(n).unwrap_or(0));

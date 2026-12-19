@@ -22,6 +22,7 @@ function torrent(id: string, downloadRate: number, uploadRate: number): TorrentS
     peers: 0,
     seeds: 0,
     addedAt: 0,
+    completedAt: null,
     importedAt: null,
     label: null,
     savePath: "/d",

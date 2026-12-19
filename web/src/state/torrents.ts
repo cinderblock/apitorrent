@@ -117,6 +117,7 @@ export type SortKey =
   | "trackerLeechers"
   | "ratio"
   | "addedAt"
+  | "completedAt"
   | "importedAt"
   | "eta"
   | "downloaded"
@@ -223,6 +224,8 @@ function compare(a: TorrentSummary, b: TorrentSummary, key: SortKey): number {
       return byNumber(a.libraryBytes ?? 0, b.libraryBytes ?? 0);
     case "pieces":
       return byNumber(a.piecesHave, b.piecesHave) || byNumber(a.piecesTotal, b.piecesTotal);
+    case "completedAt":
+      return byOptionalNumber(a.completedAt, b.completedAt);
     case "importedAt":
       return byOptionalNumber(a.importedAt, b.importedAt);
     case "private":

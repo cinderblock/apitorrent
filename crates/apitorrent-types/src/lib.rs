@@ -87,6 +87,12 @@ pub struct TorrentSummary {
     /// the date its other client added it (see `imported_at`).
     #[ts(type = "number")]
     pub added_at: i64,
+    /// When it first had every file it wants, in ms since the Unix epoch; `None` until then,
+    /// and for a torrent that finished without its date being recorded. An imported torrent
+    /// keeps the date it finished in its other client. Daemons from before this don't send it.
+    #[ts(type = "number | null")]
+    #[serde(default)]
+    pub completed_at: Option<i64>,
     /// When it was imported from another client, in ms since the Unix epoch; `None` for a
     /// torrent added here. Daemons from before this don't send it.
     #[ts(type = "number | null")]
@@ -1269,7 +1275,8 @@ pub struct DelugeImportOptions {
     pub label_renames: Vec<LabelRename>,
     /// Keep Deluge's queue order; otherwise they queue in the order they were added.
     pub queue_order: bool,
-    /// Keep when each torrent was added to Deluge; otherwise now.
+    /// Keep when each torrent was added to Deluge and completed there; otherwise it is added
+    /// now, with no completed date.
     pub added_dates: bool,
     /// Keep all-time downloaded and uploaded totals and seeding time (ratios and seed
     /// limits count from them); otherwise they start at zero.

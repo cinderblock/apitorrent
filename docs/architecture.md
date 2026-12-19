@@ -1368,7 +1368,7 @@ recheck. That is the onboarding path for existing Deluge users.
 - **Options** (`DelugeImportOptions` on the request; the CLI's `--no-…` flags). Each
   per-torrent option is on by default and can be left out in `deluge_import::plan`:
   labels (with `labelRenames`, rename or drop one), queue order (else by date added),
-  added dates, totals and seeding time, skipped files (else downloaded), Deluge's tracker
+  added and completed dates, totals and seeding time, skipped files (else downloaded), Deluge's tracker
   lists (else the `.torrent`'s), per-torrent limits (with upload slots) and stop-at-ratio,
   move when complete, sequential download, first and last pieces first, and super-seeding
   (the last two in `files::FileOptions`). Files, progress
@@ -1393,11 +1393,17 @@ recheck. That is the onboarding path for existing Deluge users.
   modified time (the fallback for any torrent without libtorrent's `added_time`), with
   nothing to take over, and `imported.leftover` keeps the provenance, shown as
   `TorrentSummary::leftover_from` ("Deluge leftover" in the list and detail pane).
-- **Two dates.** `added_at` is when Deluge added the torrent (unless added dates are left
+- **Three dates.** `added_at` is when Deluge added the torrent (unless added dates are left
   out), and `TorrentSummary::imported_at`, from `imported.imported_at`, is when it came
   over (`None` for a torrent added here). The list has a column for each ("Imported" is
   off by default), and the detail pane shows both. Magnet links still waiting for their
-  metadata keep both too.
+  metadata keep both too. `completed_at` is when the torrent first had every file it wants:
+  libtorrent's `completed_time` for an import, or when `Core::note_completed` saw it here
+  (a torrent added over data that is already there completes when its check ends). Choosing
+  more files later, or a recheck that finds damage, keeps the first date. Torrents from
+  before migration 21 have an unknown date (0 in the database, none shown) rather than a
+  made-up one; the first start after it fills in what Deluge's resume data still has
+  (`Core::fill_completed`).
 - **Twice is safe.** Torrents the space already has are listed and left alone.
 
 ### One client identity

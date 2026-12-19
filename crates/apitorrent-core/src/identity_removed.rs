@@ -148,6 +148,7 @@ mod tests {
             save_path: "/downloads".into(),
             label: None,
             added_at: 1,
+            completed: crate::db::Completed::NotYet,
             paused: false,
             have: None,
             file_priorities: None,
