@@ -10,6 +10,8 @@ export interface ClientInfo {
   usualPlace: string;
   /** Its web interface, for a client whose torrents are stopped through it: what it is called, and where it usually is. */
   web?: { name: string; address: string };
+  /** It isn't asked to stop torrents: they start here once it is closed. */
+  closeFirst?: true;
 }
 
 /** In the order to offer them. */
@@ -33,8 +35,8 @@ export const CLIENTS: readonly ClientInfo[] = [
     usualPlace: "its session folder, or the one with .rtorrent.rc",
     web: { name: "remote control", address: "scgi://localhost:5000" },
   },
-  { kind: "utorrent", name: "µTorrent", usualPlace: "%APPDATA%\\uTorrent, or the folder with resume.dat" },
-  { kind: "bittorrent", name: "BitTorrent", usualPlace: "%APPDATA%\\BitTorrent, or the folder with resume.dat" },
+  { kind: "utorrent", name: "µTorrent", usualPlace: "%APPDATA%\\uTorrent, or the folder with resume.dat", closeFirst: true },
+  { kind: "bittorrent", name: "BitTorrent", usualPlace: "%APPDATA%\\BitTorrent, or the folder with resume.dat", closeFirst: true },
 ];
 
 export function clientInfo(kind: ClientKind): ClientInfo {

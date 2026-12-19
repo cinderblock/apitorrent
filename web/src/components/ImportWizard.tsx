@@ -86,7 +86,7 @@ export function ImportWizard({
   // Whether the import added its torrents paused (so there is something to move over).
   const addedPaused = importJob?.paused ?? paused;
   // The client the import job reads, else the one chosen here.
-  const name = clientName(importJob?.job.client ?? client);
+  const { name, closeFirst = false } = clientInfo(importJob?.job.client ?? client);
   // The space the job works in.
   const jobSlug = (importJob ?? moveJob)?.slug ?? null;
 
@@ -329,8 +329,11 @@ export function ImportWizard({
           )}
           {toMove > 0 && !moveJob && (
             <p className="hint">
-              They are paused here, and {name} still has them. Move them over now: apitorrent pauses each one in {name}, waits until it has stopped, then
-              starts it here. Or do it later, from Settings → Import, or by resuming one torrent at a time.
+              They are paused here, and {name} still has them.{" "}
+              {closeFirst
+                ? `Close ${name}, then move them over: apitorrent checks that it isn't running, then starts them here.`
+                : `Move them over now: apitorrent pauses each one in ${name}, waits until it has stopped, then starts it here.`}{" "}
+              Or do it later, from Settings → Import, or by resuming one torrent at a time.
             </p>
           )}
           {moveJob && moveOutcome === null && <JobProgress job={moveJob.job} />}
@@ -368,8 +371,10 @@ export function ImportWizard({
       ) : !preview ? (
         <form onSubmit={look}>
           <p className="hint muted">
-            Torrents keep their files where the other client left them, with their progress, labels, queue order and totals. Nothing is downloaded again. That client
-            can keep running: a torrent starts here only once it is paused there (the import does that for the ones it starts), so only one client runs it at a time.
+            Torrents keep their files where {name} left them, with their progress, labels, queue order and totals. Nothing is downloaded again.{" "}
+            {closeFirst
+              ? `A torrent starts here only once ${name} is closed, so only one client runs it at a time.`
+              : `${name} can keep running: a torrent starts here only once it is paused there (the import does that for the ones it starts), so only one client runs it at a time.`}{" "}
             Each installation can go into a space of its own.
           </p>
           {found !== null && found.length > 0 && (
@@ -624,6 +629,7 @@ export function ImportWizard({
           )}
           <ImportWizardOptions
             client={name}
+            closeFirst={closeFirst}
             preview={preview}
             ticked={tickedTorrents}
             options={options}
@@ -690,7 +696,7 @@ function TakeOverResult({ report }: { report: TakeOverReport }) {
   return (
     <>
       <p className={report.skipped.length > 0 ? "error-text" : "ok-text"}>
-        Moved over {report.takenOver} torrent{report.takenOver === 1 ? "" : "s"}: paused where they came from, running here.
+        Moved over {report.takenOver} torrent{report.takenOver === 1 ? "" : "s"}: running here now, and not where they came from.
         {report.skipped.length > 0 && ` ${report.skipped.length} stayed paused:`}
       </p>
       {report.skipped.length > 0 && (
