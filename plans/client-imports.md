@@ -141,7 +141,8 @@ the data already there, so that path comes first and copies nothing.
    choices, and the options one click away. Today every import goes through the whole wizard.
 2. [x] **BiglyBT and Vuze**. One reader does both (decision 25), and the take-over uses the
    Transmission code (decision 27). Tried against a real BiglyBT 4.2.0; Vuze only from its
-   source and made-up files.
+   source and made-up files. On master at `c9eed0b`, with its copy reviewed (Gemini 4 Neon) and
+   CI green on every job (https://github.com/cinderblock/apitorrent/actions/runs/50549568916).
 3. [ ] **Stretch: from another machine**, such as moving from one seedbox to another. Copy the
    client's state and its data directly between the machines, resumable and with a disk space
    check, then check the pieces, stop the torrent there, and start it here. Never fetch the
