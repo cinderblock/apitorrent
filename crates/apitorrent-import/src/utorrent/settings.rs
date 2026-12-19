@@ -6,7 +6,8 @@ use std::path::Path;
 use apitorrent_bencode::{DecodeOptions, Value};
 use apitorrent_types::{SeedLimitAction, SeedLimits};
 
-use super::{text, under};
+use super::text;
+use crate::paths::{same_path, under};
 use crate::{ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,7 +111,7 @@ impl Settings {
         // Only those in the folder for new downloads, unless that is turned off.
         if self.is_on("move_if_defdir", true) {
             let from = self.folder("dir_active_download")?;
-            if !super::same_path(&from, save) && under(&from, save).is_none() {
+            if !same_path(&from, save) && under(&from, save).is_none() {
                 return None;
             }
         }

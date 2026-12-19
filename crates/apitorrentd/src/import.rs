@@ -21,6 +21,10 @@ pub enum ImportCommand {
     Utorrent(ImportArgs),
     /// Import a BitTorrent installation's torrents.
     Bittorrent(ImportArgs),
+    /// Import a BiglyBT installation's torrents.
+    Biglybt(ImportArgs),
+    /// Import a Vuze (Azureus) installation's torrents.
+    Vuze(ImportArgs),
 }
 
 #[derive(Debug, Args)]
@@ -29,7 +33,8 @@ pub struct ImportArgs {
     /// `~/.config/deluge`; for qBittorrent, the one holding `qBittorrent.conf`, or its
     /// `--profile` folder; for Transmission, the one holding `settings.json` and
     /// `torrents/`; for rTorrent, its session folder or the one holding `.rtorrent.rc`;
-    /// for µTorrent and BitTorrent, the one holding `resume.dat`).
+    /// for µTorrent and BitTorrent, the one holding `resume.dat`; for BiglyBT and Vuze, the
+    /// one holding `downloads.config`).
     #[arg(long)]
     config: PathBuf,
     /// The space to import into; it is created if it doesn't exist.
@@ -289,6 +294,8 @@ pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<
         ImportCommand::Rtorrent(a) => (apitorrent_types::ClientKind::Rtorrent, a),
         ImportCommand::Utorrent(a) => (apitorrent_types::ClientKind::Utorrent, a),
         ImportCommand::Bittorrent(a) => (apitorrent_types::ClientKind::Bittorrent, a),
+        ImportCommand::Biglybt(a) => (apitorrent_types::ClientKind::Biglybt, a),
+        ImportCommand::Vuze(a) => (apitorrent_types::ClientKind::Vuze, a),
     };
     let map = a
         .map

@@ -9102,6 +9102,10 @@ msgid "Watching. Nothing added since the server started."
 msgstr "Watching. Nothing added since the server started."
 
 #: src/components/clients.ts
+msgid "Web Remote plugin"
+msgstr "Web Remote plugin"
+
+#: src/components/clients.ts
 msgid "Web UI"
 msgstr "Web UI"
 

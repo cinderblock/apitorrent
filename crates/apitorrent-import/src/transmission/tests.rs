@@ -615,6 +615,7 @@ fn where_it_listens() {
     };
     let tcp = |host: &str, port: u16| {
         Some(Listens::Tcp {
+            secure: false,
             host: host.to_owned(),
             port,
             path: "/transmission/".to_owned(),
