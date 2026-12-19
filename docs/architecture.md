@@ -115,7 +115,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `apps/desktop` | Tauri 2 app. |
 | `web/` | The web UI (TypeScript, React, Vite, Bun), shared with the desktop app. |
 | `packages/plugin-sdk` | `@apitorrent/plugin-sdk`: types, a `bun test` harness and a build script for plugin authors. |
-| `plugins/` | First-party plugins: `rss`, `ubuntu-releases`, `qbittorrent-api`, `cloudflare-dns` and `remote-add`; planned: Raspberry Pi images. Release daemons embed them (the `first-party-plugins` feature). |
+| `plugins/` | First-party plugins: `rss`, `ubuntu-releases`, `qbittorrent-api`, `cloudflare-dns`, `remote-add` and `notifications`; planned: Raspberry Pi images. Release daemons embed them (the `first-party-plugins` feature). |
 
 ## Engine
 
@@ -336,6 +336,27 @@ Resume state is a versioned, serialisable struct that the core stores.
 - **Versioning**: `/api/v1` stays stable once released, and capabilities are negotiated in
   the hello message (`server_capabilities`).
 - An **OpenAPI** document is generated for the HTTP surface.
+
+## Torrent events, and running a program
+
+`apitorrent_core::events` turns the state store's changes into events: added, removed, state
+changed, finished. Plugins get their space's events, and the program runner every space's.
+
+- *Finished* comes from the recorded completion date, not from progress: after a restart a
+  torrent reads 0 % until its task has looked at its pieces. A date from before the stream
+  began, such as one brought from another client, isn't news.
+- *Added* is held back for a second, so it knows whether the torrent was imported.
+- A receiver that falls behind the store compares with how things are now, so it misses only
+  what was undone in between.
+
+`--on-added` and `--on-finished` name programs the daemon runs (`apitorrent_core::programs`).
+They are options of the daemon only. `GET /programs` shows server admins their paths, without
+the arguments, and no route or setting can change them: whoever could would be able to run
+anything on the server. A value is a full path or a JSON list, so there are no quoting rules. It
+is checked at start, and a wrong one stops the daemon. Torrent values are passed in environment
+variables only. Names come from strangers, and on a command line one could be read as an option;
+nothing goes through a shell, and batch files and `cmd` are refused. The daemon's own
+`APITORRENT_*` variables aren't passed on. The desktop app's local server has no such options.
 
 ## Security model
 
@@ -763,7 +784,9 @@ never again.
   serves that space's instance: every request there is in the space, as under
   `/s/<slug>/` (a token of another space gets 403). The space must exist at start.
 - The UI's Plugins page (`/plugins`) installs, approves, enables, shows logs and permissions,
-  and renders each plugin's settings form.
+  and renders each plugin's settings form. A plugin that serves `POST /test` gets a **Send a
+  test** button there; it tries the saved settings and answers
+  `{ "results": [{ "name", "ok", "problem"? }] }`, one for each service it tried.
 - On disk: `<data dir>/plugins/plugins.db` (versions, grants, settings, KV, schedule) and
   `bundles/<sha256>.js` (content-addressed, checked on load). `--no-plugins` turns the host
   off; the endpoints then answer `plugins_disabled`.
@@ -815,6 +838,14 @@ They prove the plugin API, and they ship in the box:
   Space-aware: a key per space. Replies with a page (sandboxed, so no `window.close()`),
   or with `reply=image` a GIF on success and an error status otherwise, for an `<img>`'s
   events. Needs the `api-compat` role for its `"auth": "plugin"` route.
+- **`notifications`** (built): a message through ntfy, Discord, or a webhook when a torrent is
+  added, finishes, or has an error. Space-aware. Every address that carries a key (the
+  webhook's and Discord's URLs, ntfy's topic) and every token is a write-only setting; logs
+  and test results name the service and its host, never a URL, and never repeat an answer's
+  body. Redirects aren't followed. Discord gets names escaped and with mentions off. Events
+  within three seconds share a message on ntfy and Discord; a webhook gets each. Busy or
+  unreachable services are tried four times over about three minutes (`Retry-After` is
+  followed). What waits is in memory only. Email needs SMTP, which plugins don't have.
 - **Sources** (planned): Raspberry Pi images, open-data publishers.
 - **`cloudflare-dns`** (built): ACME DNS-01 through Cloudflare's API with a token scoped
   to the zone; finds the zone by walking up the name unless a zone id is set; quoted TXT

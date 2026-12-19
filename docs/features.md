@@ -15,7 +15,7 @@ the "Covered" row again.
 
 | Feature | apitorrent | qBittorrent | qBittorrent + qui | Transmission | Deluge | rTorrent + ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **51%** (44/86) | **49%** (31/63) | **48%** (33/68) | **52%** (23/44) | **55%** (30/54) | **44%** (22/49) | **51%** (31/60) |  |
+| **Covered** | **52%** (45/86) | **50%** (32/63) | **50%** (34/68) | **54%** (24/44) | **57%** (31/54) | **46%** (23/49) | **51%** (31/60) |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -67,8 +67,8 @@ the "Covered" row again.
 | Add from a `.torrent` URL | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Files and magnet links for now. |
 | Watch folder | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
 | Announce now | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
-| Run a program when added or finished | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ |  |  |
-| Email, chat, or push notifications | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ |  | Desktop notifications from the app. |
+| Run a program when added or finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |  |
+| Email, chat, or push notifications | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ |  | Desktop notifications from the app; ntfy, Discord, and webhooks through a plugin. |
 | Built-in torrent search | ⬜ | ✅ | ✅ |  |  | ✅ | ✅ |  |
 | Create torrents | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | The creator (v1, v2, and hybrid) is written. To do: API and UI. |
 | Export the `.torrent` or magnet | 🟡 | ✅ | ✅ | 🟡 | 🟡 | ✅ |  | Magnet links. |
