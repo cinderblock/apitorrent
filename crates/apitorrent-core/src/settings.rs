@@ -37,6 +37,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         file_order: apitorrent_types::files::FileOrder::default(),
         move_completed: apitorrent_types::files::MoveCompleted::default(),
         proxy: apitorrent_types::ProxySettings::default(),
+        blocklist: apitorrent_types::blocklist::BlocklistSettings::default(),
     }
 }
 
@@ -169,6 +170,7 @@ pub fn validate(s: &Settings) -> Result<(), String> {
         return Err("the peer port and the DHT port must differ".into());
     }
     validate_proxy(&s.proxy)?;
+    crate::blocklist::validate(&s.blocklist)?;
     let mut names = HashSet::new();
     let mut labels = HashSet::new();
     for g in &s.groups {

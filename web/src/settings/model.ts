@@ -3,6 +3,7 @@
 
 import type { Settings } from "../api/generated/Settings";
 import { moveProblems, trimMove } from "../components/fileSettings";
+import { blocklistProblem } from "./blocklist";
 
 export type SectionId =
   | "transfers"
@@ -82,11 +83,11 @@ export const SECTIONS: readonly Section[] = [
   },
   {
     id: "bans",
-    title: "Banned peers",
+    title: "Blocked peers",
     group: "server",
-    summary: "Peers that sent bad data, or that you banned",
-    keywords: "ban block ip address unban",
-    fields: [],
+    summary: "A blocklist of addresses, and peers banned for bad data or by hand",
+    keywords: "ban block ip address unban blocklist ipfilter ip filter p2p dat cidr list refresh url",
+    fields: ["blocklist"],
     visible: always,
   },
   {
@@ -211,16 +212,19 @@ export function draftProblems(draft: Settings): Problem[] {
     if (draft.proxy.host.trim() === "") out.push({ section: "network", message: "The proxy needs a host." });
     if (draft.proxy.port === 0) out.push({ section: "network", message: "The proxy needs a port." });
   }
+  const blocklist = blocklistProblem(draft.blocklist);
+  if (blocklist) out.push({ section: "bans", message: blocklist });
   return out;
 }
 
-/** The draft as it is sent: names, hosts and paths trimmed. */
+/** The draft as it is sent: names, hosts, paths and the blocklist's source trimmed. */
 export function forSaving(draft: Settings): Settings {
   return {
     ...draft,
     groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted) })),
     moveCompleted: trimMove(draft.moveCompleted),
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
+    blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
   };
 }
 

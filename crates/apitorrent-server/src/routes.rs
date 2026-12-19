@@ -76,6 +76,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "bulk-edit",
         // `POST /torrents/{id}/recheck`.
         "recheck",
+        // `GET /blocklist`, `POST /blocklist/refresh` and `Settings.blocklist`.
+        "blocklist",
         // `POST /torrents/inspect` and `PUT /spaces/{slug}/match-rules`.
         "torrent-inspect",
     ]
@@ -283,9 +285,18 @@ pub(crate) async fn check_port(
     Ok(Json(s.core.check_port(req.service).await?))
 }
 
-/// Secrets (the proxy password) are left out; see [`Settings::redacted`].
-pub(crate) async fn get_settings(State(s): State<AppState>) -> Json<Settings> {
-    Json(s.core.settings().redacted())
+/// Secrets (the proxy password) are left out; see [`Settings::redacted`]. Those who can't
+/// change the settings also don't see what may be a credential in the blocklist's URL.
+pub(crate) async fn get_settings(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Json<Settings> {
+    let settings = s.core.settings();
+    Json(if server_admin(&ctx).is_ok() {
+        settings.redacted()
+    } else {
+        settings.redacted_for_viewers()
+    })
 }
 
 /// The instance's settings apply to every space: server admins only.
@@ -606,6 +617,28 @@ pub(crate) async fn unban(
     }
     match s.core.unban(&ip) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// The blocklist in force, and how its last refresh went.
+pub(crate) async fn blocklist(
+    State(s): State<AppState>,
+) -> Json<apitorrent_types::blocklist::BlocklistStatus> {
+    Json(s.core.blocklist_status())
+}
+
+/// `POST /blocklist/refresh`: load the list again now. Answers at once; `GET /blocklist`
+/// says how it went. Server admins only: the list applies to every space.
+pub(crate) async fn refresh_blocklist(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    match s.core.refresh_blocklist() {
+        Ok(status) => (StatusCode::ACCEPTED, Json(status)).into_response(),
         Err(e) => Failure(e).into_response(),
     }
 }

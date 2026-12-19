@@ -32,6 +32,7 @@ export function BansSection({ mayChange }: { mayChange: boolean }) {
   useEffect(load, []);
   return (
     <SettingCard
+      title="Banned peers"
       description="Peers are banned for a while when they send data that fails the torrent's hashes. Bans and unbans apply at once."
       footer={
         mayChange && (

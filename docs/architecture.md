@@ -1072,7 +1072,12 @@ occasionally send bad data. Peers are scored, and banned only on evidence.
 5. Protocol violations, such as oversized or unrequested blocks or a bad handshake,
    disconnect the peer and count against its trust. Slow peers are only snubbed, never
    banned.
-6. IP blocklists in the common P2P formats are supported, and can be loaded by plugins.
+6. IP blocklists in the common formats (P2P, DAT, CIDR; plain, gzipped or zipped) come from a
+   file or a URL in the settings, refreshed on an interval or on request
+   (`POST /blocklist/refresh`; `GET /blocklist` is the status). The last list that loaded is
+   kept in the data directory: it is in force before the first torrent starts, and stays when
+   a refresh fails or brings nothing readable. `--blocklist` is a second list beside it.
+   Downloads go through the proxy when trackers do. Only server admins see the URL's query.
 
 ## File naming policy
 
