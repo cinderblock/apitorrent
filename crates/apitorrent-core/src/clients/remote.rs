@@ -393,6 +393,10 @@ fn cannot_ask<I: Installation>(dir: &Path, why: &AskError) -> String {
             "{runs}, and its {remote}, which apitorrent stops them through, is off. Turn it on \
              in {client}'s settings, {otherwise}"
         ),
+        AskError::NotInstalled => format!(
+            "{runs}, and its {remote}, which apitorrent stops them through, isn't installed. \
+             Install it in {client}, {otherwise}"
+        ),
         AskError::NeedsLogin => {
             format!("{runs}, and its {remote} asks for a login. Give it, {otherwise}")
         }

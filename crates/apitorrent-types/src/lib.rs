@@ -1273,6 +1273,8 @@ pub enum ClientKind {
     Rtorrent,
     Utorrent,
     Bittorrent,
+    Biglybt,
+    Vuze,
 }
 
 impl ClientKind {
@@ -1284,6 +1286,8 @@ impl ClientKind {
         Self::Rtorrent,
         Self::Utorrent,
         Self::Bittorrent,
+        Self::Biglybt,
+        Self::Vuze,
     ];
 
     /// Its name, as it writes it.
@@ -1296,6 +1300,8 @@ impl ClientKind {
             Self::Rtorrent => "rTorrent",
             Self::Utorrent => "µTorrent",
             Self::Bittorrent => "BitTorrent",
+            Self::Biglybt => "BiglyBT",
+            Self::Vuze => "Vuze",
         }
     }
 
@@ -1309,6 +1315,8 @@ impl ClientKind {
             Self::Rtorrent => "rtorrent",
             Self::Utorrent => "utorrent",
             Self::Bittorrent => "bittorrent",
+            Self::Biglybt => "biglybt",
+            Self::Vuze => "vuze",
         }
     }
 

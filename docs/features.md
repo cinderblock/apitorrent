@@ -76,7 +76,7 @@ the "Covered" row again.
 | Clean up by rules | 🟡 | 🟡 | ✅ | 🟡 | 🟡 | ✅ | ✅ | Seeding limits, and rules that retire old releases. |
 | Unpack archives | ⬜ | 🟡 | 🟡 |  | ✅ | ✅ |  |  |
 | Cross-seed search | 🟡 |  | ✅ |  |  |  |  | Through cross-seed, using the qBittorrent layer. |
-| Import from other clients | ✅ |  | ✅ |  |  |  |  | Deluge, qBittorrent, Transmission, rTorrent, µTorrent, and BitTorrent. |
+| Import from other clients | ✅ |  | ✅ |  |  |  |  | Deluge, qBittorrent, Transmission, rTorrent, BiglyBT, Vuze, µTorrent, and BitTorrent. |
 | **Remote use** |  |  |  |  |  |  |  |  |
 | Headless daemon | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 |  |
 | Web UI included | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🧩 |  |

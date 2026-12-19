@@ -1131,12 +1131,28 @@ pub async fn take_over_running(
     }
     let mut asked = HashSet::new();
     let done = async {
-        let seen = crate::clients::look(origin, &running, login).await?;
+        let mut seen = crate::clients::look(origin, &running, login).await?;
+        let busy: Vec<String> = runs(&seen);
+        let held = crate::clients::until_closed(origin, &busy).await;
+        seen.retain(|id, _| !held.contains(id));
         for t in planned(plan) {
-            if !*t.paused && seen.get(t.client_id) == Some(&false) {
+            if *t.paused {
+                continue;
+            }
+            if held.contains(t.client_id) {
+                *t.paused = true;
+            } else if seen.get(t.client_id) == Some(&false) {
                 *t.paused = true;
                 *t.there = There::Stopped;
             }
+        }
+        if !held.is_empty() {
+            warnings.push(format!(
+                "{} magnet link(s) came in paused: {1} is still fetching their metadata. Resume \
+                 them here once {1} has it, or is closed.",
+                held.len(),
+                origin.client
+            ));
         }
         asked.extend(seen.into_iter().filter_map(|(id, runs)| runs.then_some(id)));
         crate::clients::pause(origin, &running_ids(plan), login).await
@@ -1162,6 +1178,14 @@ pub async fn take_over_running(
             None
         }
     }
+}
+
+/// The ids of those that run, from what [`crate::clients::look`] saw.
+pub(crate) fn runs(seen: &std::collections::HashMap<String, bool>) -> Vec<String> {
+    seen.iter()
+        .filter(|&(_, &runs)| runs)
+        .map(|(id, _)| id.clone())
+        .collect()
 }
 
 /// What both kinds of planned torrent have.

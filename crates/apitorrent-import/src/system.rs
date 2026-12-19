@@ -82,6 +82,9 @@ pub struct Invocation {
     pub env: Option<HashMap<String, String>>,
     /// Its user's home directory.
     pub home: Option<PathBuf>,
+    /// The home directory of the account it runs as, where its `HOME` can be another. A Java
+    /// program goes by this one.
+    pub account_home: Option<PathBuf>,
     /// Its working directory.
     pub cwd: Option<PathBuf>,
     /// The program itself, as it was started.
@@ -403,12 +406,23 @@ fn running_with(places: &Places, client: &dyn Client, users: &Users) -> Option<V
 /// The program and the arguments after it in a command line (`deluged -c x`, or `python3
 /// /usr/bin/deluged -c x`), or `None` if it doesn't run the client. A command that only
 /// mentions it (`man rtorrent`, `apitorrentd import rtorrent`) doesn't.
+///
+/// For a Java program, the arguments include those for Java before it: they can say where
+/// its files are.
 fn after_program(command: &[String], client: &dyn Client) -> Option<(PathBuf, Vec<String>)> {
     let mut i = 0;
+    let mut java = Vec::new();
     loop {
         let name = file_name(command.get(i)?);
         if client.is_program(name) {
-            return Some((PathBuf::from(&command[i]), command[i + 1..].to_vec()));
+            java.extend_from_slice(&command[i + 1..]);
+            return Some((PathBuf::from(&command[i]), java));
+        }
+        if is_java(name) {
+            let at = i + 1 + java_options(&command[i + 1..]);
+            java = command[i + 1..at.min(command.len())].to_vec();
+            i = at;
+            continue;
         }
         if !is_interpreter(name) {
             return None;
@@ -431,6 +445,37 @@ fn started_by_unit(command: &[String], client: &dyn Client) -> Option<(PathBuf, 
             .rposition(|a| client.is_program(file_name(a)))?;
         Some((PathBuf::from(&command[i]), command[i + 1..].to_vec()))
     })
+}
+
+fn is_java(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    matches!(name.strip_suffix(".exe").unwrap_or(&name), "java" | "javaw")
+}
+
+/// How many of these arguments are options for Java, before the class or file it runs.
+fn java_options(args: &[String]) -> usize {
+    let mut i = 0;
+    while let Some(a) = args.get(i).filter(|a| a.starts_with('-')) {
+        // These have their value in the next argument, unless it comes after a `=`.
+        let apart = matches!(
+            a.as_str(),
+            "-cp"
+                | "-classpath"
+                | "--class-path"
+                | "-p"
+                | "--module-path"
+                | "--upgrade-module-path"
+                | "--add-modules"
+                | "--limit-modules"
+                | "--add-opens"
+                | "--add-exports"
+                | "--add-reads"
+                | "--patch-module"
+                | "--enable-native-access"
+        );
+        i += if apart { 2 } else { 1 };
+    }
+    i
 }
 
 /// The file name of a program, which under Wine can be a Windows path.
@@ -513,6 +558,7 @@ fn processes_in_proc(proc: &Path, users: &Users) -> Vec<RawProcess> {
             Invocation {
                 env,
                 home,
+                account_home: user.map(|(_, h)| h.clone()),
                 cwd: std::fs::read_link(pid.join("cwd")).ok(),
                 ..Invocation::default()
             },
@@ -676,17 +722,20 @@ fn units(
         if user.as_deref().is_some_and(|u| u.contains('%')) {
             continue;
         }
-        let home = env.get("HOME").map(PathBuf::from).or_else(|| {
-            users
-                .home_of(user.as_deref().unwrap_or("root"))
-                .map(Path::to_path_buf)
-        });
+        let account_home = users
+            .home_of(user.as_deref().unwrap_or("root"))
+            .map(Path::to_path_buf);
+        let home = env
+            .get("HOME")
+            .map(PathBuf::from)
+            .or_else(|| account_home.clone());
         out.push((
             name,
             Invocation {
                 args,
                 env: Some(env),
                 home,
+                account_home,
                 cwd,
                 program,
             },
@@ -735,13 +784,18 @@ fn held(path: &Path) -> Option<bool> {
     Some(false)
 }
 
-/// On Windows the holder keeps the file open and lets others only read it: opening it for
-/// writing is refused.
+/// On Windows the holder keeps the file open and lets others only read it, so opening it for
+/// writing is refused. Java instead locks what is in the file, so reading it is.
 #[cfg(windows)]
 fn held(path: &Path) -> Option<bool> {
     const ERROR_SHARING_VIOLATION: i32 = 32;
     const ERROR_LOCK_VIOLATION: i32 = 33;
-    match std::fs::OpenOptions::new().write(true).open(path) {
+    let read = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .and_then(|mut f| std::io::Read::read(&mut f, &mut [0]));
+    match read {
         Ok(_) => Some(false),
         Err(e)
             if matches!(
@@ -830,6 +884,28 @@ mod tests {
         assert_eq!(after_program(&[], &Rt), None);
     }
 
+    /// Its options come along: they can name its folder.
+    #[test]
+    fn a_java_program_is_found_by_its_class() {
+        let args = |line: &str| {
+            let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
+            after_program(&words, &Rt).map(|(_, args)| args.join(" "))
+        };
+        assert_eq!(
+            args("/usr/bin/java -Xmx1g -cp a.jar:b.jar -Da=/x rtorrent y").as_deref(),
+            Some("-Xmx1g -cp a.jar:b.jar -Da=/x y")
+        );
+        assert_eq!(args("java -jar rtorrent").as_deref(), Some("-jar"));
+        for other in [
+            "java -cp rtorrent com.example.Main",
+            "java com.example.Main rtorrent",
+            "java -cp rtorrent",
+            "java",
+        ] {
+            assert_eq!(args(other), None, "{other}");
+        }
+    }
+
     #[test]
     fn a_resolved_windows_path_reads_as_usual() {
         for (resolved, shown) in [
@@ -867,6 +943,11 @@ mod tests {
                 .share_mode(FILE_SHARE_READ)
                 .open(&path)
                 .unwrap();
+            assert_eq!(lock_held(&path), Some(true));
+            drop(f);
+            // As Java does it.
+            let f = std::fs::File::open(&path).unwrap();
+            f.lock().unwrap();
             assert_eq!(lock_held(&path), Some(true));
             drop(f);
         }

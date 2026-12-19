@@ -4,8 +4,10 @@
 //! [`ClientState`] is what every reader fills in, whichever client it reads, and what the
 //! import in `apitorrent-core` plans from. Nothing here writes to another client's files.
 
+pub mod biglybt;
 pub mod ini;
 pub mod libtorrent;
+mod paths;
 pub mod pin;
 pub mod qbittorrent;
 pub mod remote;

@@ -9,6 +9,7 @@ use tokio::net::TcpListener;
 
 use super::*;
 
+mod biglybt;
 mod qbittorrent;
 mod rtorrent;
 mod transmission;

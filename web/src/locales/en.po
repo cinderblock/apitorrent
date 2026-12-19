@@ -8063,6 +8063,10 @@ msgid "Waiting to be walked."
 msgstr "Waiting to be walked."
 
 #: src/components/clients.ts
+msgid "Web Remote plugin"
+msgstr "Web Remote plugin"
+
+#: src/components/clients.ts
 msgid "Web UI"
 msgstr "Web UI"
 

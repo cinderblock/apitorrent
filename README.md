@@ -95,9 +95,10 @@ Most of this is built.
   torrent in two spaces is downloaded once and seeded as one swarm; each space keeps its
   own files and its own tracker statistics.
 - **Bringing your torrents along.** Import from Deluge, qBittorrent, Transmission,
-  rTorrent (and ruTorrent), µTorrent, and BitTorrent: torrents keep their files,
-  progress, labels, queue order, limits, and totals, with no rehash and no re-download. A
-  wizard finds the clients on the server, and previews and filters what to bring over.
+  rTorrent (and ruTorrent), BiglyBT, Vuze, µTorrent, and BitTorrent: torrents keep their
+  files, progress, labels, queue order, limits, and totals, with no rehash and no
+  re-download. A wizard finds the clients on the server, and previews and filters what to
+  bring over.
   Move a few torrents at a time if you like: each one stops in the other client before it
   starts here. Two installations can become two spaces.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr
@@ -438,6 +439,8 @@ The clients, and what `--config` takes for each:
 | qBittorrent | `import qbittorrent` | `~/.config/qBittorrent` |
 | Transmission | `import transmission` | `~/.config/transmission-daemon` or `~/.config/transmission` |
 | rTorrent, with or without ruTorrent | `import rtorrent` | its session folder, or the home folder with `.rtorrent.rc` |
+| BiglyBT | `import biglybt` | `~/.biglybt` |
+| Vuze | `import vuze` | `~/.azureus` |
 | µTorrent | `import utorrent` | `%APPDATA%\uTorrent` |
 | BitTorrent | `import bittorrent` | `%APPDATA%\BitTorrent` |
 
@@ -496,10 +499,12 @@ unfinished ones for pieces that client hadn't recorded yet. How each client is a
 - **Transmission**: through its remote access, in the same way.
 - **rTorrent**: through its SCGI port or socket, found in `rtorrent.rc`, or an `https://`
   address you give (ruTorrent's `/RPC2`, say).
+- **BiglyBT and Vuze**: through the BiglyBT Web Remote plugin, found in their settings, with
+  its login if it has one. Without the plugin, close the program first.
 - **µTorrent and BitTorrent**: close the program first. apitorrent checks that it isn't
   running.
 
-Everything but µTorrent and BitTorrent can keep running while you move over. A login you
+A client that can be asked can keep running while you move over. A login you
 type is used for that one request, and never stored; on the command line, give it with
 `--username` and `--password-file` (and `--web-url` for another address). apitorrent never
 changes another client's own settings or lists.

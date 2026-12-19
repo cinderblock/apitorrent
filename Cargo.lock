@@ -353,6 +353,7 @@ dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
  "apitorrent-types",
+ "data-encoding",
  "hex",
  "percent-encoding",
  "quick-xml",
