@@ -1,16 +1,18 @@
+import { t as tr } from "@lingui/core/macro";
+
 import { THEME_PREFERENCES, type ThemePreference, setTheme, useTheme } from "../theme";
 import { IconMoon, IconSun, IconSystem } from "./Icons";
 
 const LABELS: Record<ThemePreference, string> = {
-  system: "◐ System",
-  light: "☀ Light",
-  dark: "☾ Dark",
+  system: tr`◐ System`,
+  light: tr`☀ Light`,
+  dark: tr`☾ Dark`,
 };
 
 const NAMES: Record<ThemePreference, string> = {
-  system: "System theme",
-  light: "Light theme",
-  dark: "Dark theme",
+  system: tr`System theme`,
+  light: tr`Light theme`,
+  dark: tr`Dark theme`,
 };
 
 /** This device's colour theme. */
@@ -19,7 +21,7 @@ export function ThemePicker() {
   return (
     <select
       className="theme-picker"
-      aria-label="Colour theme"
+      aria-label={tr`Colour theme`}
       value={theme}
       onChange={(e) => setTheme(e.target.value as ThemePreference)}
     >
@@ -36,12 +38,13 @@ export function ThemePicker() {
 export function ThemeButton() {
   const theme = useTheme();
   const next = THEME_PREFERENCES[(THEME_PREFERENCES.indexOf(theme) + 1) % THEME_PREFERENCES.length]!;
+  const label = tr`${{ theme: NAMES[theme] }}. Click for: ${{ next: NAMES[next] }}`;
   return (
     <button
       type="button"
       className="icon-btn"
-      aria-label={`${NAMES[theme]} (click for ${NAMES[next].toLowerCase()})`}
-      title={`${NAMES[theme]} — click for ${NAMES[next].toLowerCase()}`}
+      aria-label={label}
+      title={label}
       onClick={() => setTheme(next)}
     >
       {theme === "light" ? <IconSun /> : theme === "dark" ? <IconMoon /> : <IconSystem />}

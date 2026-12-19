@@ -34,6 +34,7 @@ function buildPoints(values: readonly number[], width: number, height: number, m
 
 function buildArea(points: string, width: number, height: number): string {
   if (!points) return "";
+  // oxlint-disable-next-line lingui/no-unlocalized-strings -- an SVG path
   return `M 0,${height} L ${points.replace(/ /g, " L ")} L ${width},${height} Z`;
 }
 

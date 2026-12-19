@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { AltSpeedsStatus } from "../api/generated/AltSpeedsStatus";
 import { AltSpeedsSwitch } from "../components/AltSpeedsSwitch";
@@ -55,8 +55,7 @@ describe("AltSpeedsSwitch", () => {
 
   test("is a switch for those who may change it, and text for others while on", () => {
     expect(show({}, true)).toContain('role="switch"');
-    // Only the first letter: the time keeps its "Mon" and "AM".
-    expect(show({ nextChangeAt: Date.UTC(2020, 0, 6, 12) }, true)).toMatch(/>off until [A-Z]/);
+    expect(show({ nextChangeAt: Date.UTC(2020, 0, 6, 12) }, true)).toMatch(/>Off until [A-Z]/);
     expect(show({ on: true }, true)).toContain('aria-checked="true"');
     expect(show({ on: true }, false)).not.toContain('role="switch"');
     expect(show({ on: true }, false)).toContain("Alternative speeds");

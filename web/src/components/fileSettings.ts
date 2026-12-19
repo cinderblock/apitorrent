@@ -1,6 +1,8 @@
 // File order and moving completed files: the words for each setting, the checks the daemon
 // makes before saving one (`files::validate_move`), and small list edits. No React here.
 
+import { plural, t } from "@lingui/core/macro";
+
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { MoveRule } from "../api/generated/MoveRule";
@@ -10,20 +12,20 @@ export type FileOrderBy = FileOrder["by"];
 
 /** The orders anyone can pick. "manual" is a torrent's own list, set elsewhere. */
 export const FILE_ORDERS: ReadonlyArray<[Exclude<FileOrderBy, "manual">, string]> = [
-  ["off", "No preference"],
-  ["name", "By name"],
-  ["smallestFirst", "Smallest first"],
-  ["largestFirst", "Largest first"],
-  ["torrent", "As listed in the torrent"],
+  ["off", t`No preference`],
+  ["name", t`By name`],
+  ["smallestFirst", t`Smallest first`],
+  ["largestFirst", t`Largest first`],
+  ["torrent", t`As listed in the torrent`],
 ];
 
 const ORDER_WORDS: Record<FileOrderBy, string> = {
-  off: "No preference",
-  name: "By name",
-  smallestFirst: "Smallest first",
-  largestFirst: "Largest first",
-  torrent: "As listed in the torrent",
-  manual: "Its own list",
+  off: t`No preference`,
+  name: t`By name`,
+  smallestFirst: t`Smallest first`,
+  largestFirst: t`Largest first`,
+  torrent: t`As listed in the torrent`,
+  manual: t`Its own list`,
 };
 
 export function describeFileOrder(o: FileOrder): string {
@@ -39,8 +41,8 @@ export function fileOrderOf(by: FileOrderBy, current?: FileOrder | null): FileOr
 export const NO_MOVE: MoveCompleted = { enabled: false, to: "", when: "eachFile", rules: [] };
 
 export const MOVE_WHEN: ReadonlyArray<[MoveWhen, string]> = [
-  ["eachFile", "As each file finishes"],
-  ["wholeTorrent", "When the whole torrent is done"],
+  ["eachFile", t`As each file finishes`],
+  ["wholeTorrent", t`When the whole torrent is done`],
 ];
 
 /** A path the daemon accepts as full: `/srv/x`, `D:\x`, `D:/x` or `\\nas\x`. The daemon
@@ -53,12 +55,12 @@ export function isFullPath(p: string): boolean {
 export function moveProblems(m: MoveCompleted): string[] {
   const out: string[] = [];
   const to = m.to.trim();
-  if (to !== "" && !isFullPath(to)) out.push(`The destination must be a full path: ${to}`);
+  if (to !== "" && !isFullPath(to)) out.push(t`The destination must be a full path: ${to}`);
   m.rules.forEach((r, i) => {
     const pattern = r.pattern.trim();
-    if (pattern === "") out.push(`Rule ${i + 1} needs a pattern.`);
+    if (pattern === "") out.push(t`Rule ${{ number: i + 1 }} needs a pattern.`);
     const rto = r.to.trim();
-    if (rto !== "" && !isFullPath(rto)) out.push(`Rule ${i + 1}'s destination must be a full path: ${rto}`);
+    if (rto !== "" && !isFullPath(rto)) out.push(t`Rule ${{ number: i + 1 }}'s destination must be a full path: ${rto}`);
   });
   return out;
 }
@@ -73,18 +75,15 @@ export function movesAnything(m: MoveCompleted): boolean {
   return m.enabled && (m.to.trim() !== "" || m.rules.some((r) => r.to.trim() !== ""));
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /** "Off", "To /srv/public as each file finishes, 2 rules", "Only by its rules (1), …". */
 export function describeMove(m: MoveCompleted): string {
-  if (!m.enabled) return "Off";
-  if (!movesAnything(m)) return "On, but no destination is set";
-  const when = m.when === "eachFile" ? "as each file finishes" : "when the whole torrent is done";
-  const rules = m.rules.length > 0 ? `, ${plural(m.rules.length, "rule", "rules")}` : "";
+  if (!m.enabled) return t`Off`;
+  if (!movesAnything(m)) return t`On, but no destination is set`;
+  const when = m.when === "eachFile" ? t`as each file finishes` : t`when the whole torrent is done`;
+  const rules = plural(m.rules.length, { one: "# rule", other: "# rules" });
   const to = m.to.trim();
-  return to !== "" ? `To ${to} ${when}${rules}` : `Only by its rules, ${when}${rules}`;
+  if (to === "") return t`Only by its rules, ${when}, ${rules}`;
+  return m.rules.length > 0 ? t`To ${to} ${when}, ${rules}` : t`To ${to} ${when}`;
 }
 
 /** Move the rule at `index` up (`-1`) or down (`+1`); out of range leaves the list. */

@@ -1,3 +1,5 @@
+import { plural, t as tr } from "@lingui/core/macro";
+
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
 import { primaryTracker } from "../state/torrents";
@@ -56,11 +58,11 @@ export function buildTorrentMenuHeader(torrents: readonly TorrentSummary[]): Con
   const paused = torrents.filter((t) => t.state === "paused").length;
   const running = torrents.length - paused;
   const parts: string[] = [];
-  if (totalSize > 0) parts.push(`${formatBytes(totalSize)} total`);
-  if (running > 0) parts.push(`${running} active`);
-  if (paused > 0) parts.push(`${paused} paused`);
+  if (totalSize > 0) parts.push(tr`${{ size: formatBytes(totalSize) }} total`);
+  if (running > 0) parts.push(tr`${running} active`);
+  if (paused > 0) parts.push(tr`${paused} paused`);
   return {
-    title: `${torrents.length} torrents selected`,
+    title: tr`${{ count: torrents.length }} torrents selected`,
     subtitle: parts.join(" · ") || undefined,
   };
 }
@@ -114,12 +116,12 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       entries.push({
         kind: "action",
         id: "resume",
-        label: pausedIds.length === torrents.length ? "Resume" : `Resume (${pausedIds.length})`,
+        label: pausedIds.length === torrents.length ? tr`Resume` : tr`Resume (${{ count: pausedIds.length }})`,
         icon: <IconPlay size={14} />,
-        shortcut: runningIds.length === 0 ? "Space" : undefined,
-        hint: waiting.length > 0 ? `${clientNames(waiting)} first` : undefined,
+        shortcut: runningIds.length === 0 ? tr`Space` : undefined,
+        hint: waiting.length > 0 ? tr`${{ clients: clientNames(waiting) }} first` : undefined,
         title:
-          waiting.length > 0 ? `Starting here ${startsAfter(waiting)}` : undefined,
+          waiting.length > 0 ? tr`Starting here ${{ waiting: startsAfter(waiting) }}` : undefined,
         onSelect: () => actions.onResume(pausedIds),
       });
     }
@@ -127,16 +129,16 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       entries.push({
         kind: "action",
         id: "pause",
-        label: runningIds.length === torrents.length ? "Pause" : `Pause (${runningIds.length})`,
+        label: runningIds.length === torrents.length ? tr`Pause` : tr`Pause (${{ count: runningIds.length }})`,
         icon: <IconPause size={14} />,
-        shortcut: "Space",
+        shortcut: tr`Space`,
         onSelect: () => actions.onPause(runningIds),
       });
     }
     entries.push({
       kind: "action",
       id: "recheck",
-      label: "Recheck files",
+      label: tr`Recheck files`,
       icon: <IconRefresh size={14} />,
       onSelect: () => actions.onRecheck(ids),
     });
@@ -145,7 +147,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       entries.push({
         kind: "action",
         id: "announce",
-        label: runningIds.length === torrents.length ? "Announce now" : `Announce now (${runningIds.length})`,
+        label: runningIds.length === torrents.length ? tr`Announce now` : tr`Announce now (${{ count: runningIds.length }})`,
         icon: <IconTracker size={14} />,
         onSelect: () => actions.onAnnounce(runningIds),
       });
@@ -157,34 +159,34 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
     entries.push({
       kind: "action",
       id: "open-window",
-      label: "Open in window",
+      label: tr`Open in window`,
       icon: <IconExternal size={14} />,
-      shortcut: "Enter",
+      shortcut: tr`Enter`,
       onSelect: () => actions.onOpenWindow(single.id),
     });
     entries.push({
       kind: "submenu",
       id: "inspect",
-      label: "Inspect",
+      label: tr`Inspect`,
       icon: <IconFiles size={14} />,
       items: [
         {
           kind: "action",
           id: "tab-general",
-          label: "General",
+          label: tr`General`,
           onSelect: () => actions.onInspectTab(single.id, "general"),
         },
         {
           kind: "action",
           id: "tab-files",
-          label: "Files",
+          label: tr`Files`,
           icon: <IconFiles size={14} />,
           onSelect: () => actions.onInspectTab(single.id, "files"),
         },
         {
           kind: "action",
           id: "tab-peers",
-          label: "Peers",
+          label: tr`Peers`,
           hint: single.peers > 0 ? String(single.peers) : undefined,
           icon: <IconPeers size={14} />,
           onSelect: () => actions.onInspectTab(single.id, "peers"),
@@ -192,7 +194,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         {
           kind: "action",
           id: "tab-trackers",
-          label: "Trackers",
+          label: tr`Trackers`,
           hint: single.trackers?.length ? String(single.trackers.length) : undefined,
           icon: <IconTracker size={14} />,
           onSelect: () => actions.onInspectTab(single.id, "trackers"),
@@ -206,14 +208,14 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         entries.push({
           kind: "action",
           id: "local-open",
-          label: "Open",
+          label: tr`Open`,
           icon: <IconExternal size={14} />,
           onSelect: () => actions.onOpenLocal(single),
         });
         entries.push({
           kind: "action",
           id: "local-reveal",
-          label: "Show in folder",
+          label: tr`Show in folder`,
           icon: <IconFolder size={14} />,
           onSelect: () => actions.onRevealLocal(single),
         });
@@ -223,7 +225,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         entries.push({
           kind: "action",
           id: "web-browse",
-          label: "Browse folder on web",
+          label: tr`Browse folder on web`,
           icon: <IconFolder size={14} />,
           onSelect: () => actions.onBrowseWeb(url),
         });
@@ -236,7 +238,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
     entries.push({
       kind: "action",
       id: "edit",
-      label: "Edit settings…",
+      label: tr`Edit settings…`,
       icon: <IconEdit size={14} />,
       shortcut: "E",
       onSelect: () => actions.onEdit(ids),
@@ -257,7 +259,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
     labelItems.push({
       kind: "action",
       id: "label-new",
-      label: "New label…",
+      label: tr`New label…`,
       icon: <IconPlus size={14} />,
       onSelect: () => actions.onNewLabel(ids),
     });
@@ -265,7 +267,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       labelItems.push({
         kind: "action",
         id: "label-clear",
-        label: "Clear label",
+        label: tr`Clear label`,
         icon: <IconX size={14} />,
         onSelect: () => actions.onSetLabel(ids, null),
       });
@@ -273,7 +275,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
     entries.push({
       kind: "submenu",
       id: "label",
-      label: "Set label",
+      label: tr`Set label`,
       icon: <IconTag size={14} />,
       items: labelItems,
     });
@@ -281,34 +283,34 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
     entries.push({
       kind: "submenu",
       id: "queue",
-      label: "Queue",
+      label: tr`Queue`,
       icon: <IconQueue size={14} />,
       items: [
         {
           kind: "action",
           id: "queue-top",
-          label: "Move to top",
+          label: tr`Move to top`,
           icon: <IconQueueTop size={14} />,
           onSelect: () => actions.onQueueMove(ids, "top"),
         },
         {
           kind: "action",
           id: "queue-up",
-          label: "Move up",
+          label: tr`Move up`,
           icon: <IconQueueUp size={14} />,
           onSelect: () => actions.onQueueMove(ids, "up"),
         },
         {
           kind: "action",
           id: "queue-down",
-          label: "Move down",
+          label: tr`Move down`,
           icon: <IconQueueDown size={14} />,
           onSelect: () => actions.onQueueMove(ids, "down"),
         },
         {
           kind: "action",
           id: "queue-bottom",
-          label: "Move to bottom",
+          label: tr`Move to bottom`,
           icon: <IconQueueBottom size={14} />,
           onSelect: () => actions.onQueueMove(ids, "bottom"),
         },
@@ -322,7 +324,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
     {
       kind: "action",
       id: "copy-name",
-      label: single ? "Name" : `Names (${torrents.length})`,
+      label: single ? tr`Name` : tr`Names (${{ count: torrents.length }})`,
       onSelect: () => actions.onCopyNames(torrents),
     },
   ];
@@ -330,7 +332,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
     copyItems.push({
       kind: "action",
       id: "copy-magnet",
-      label: "Magnet link",
+      label: tr`Magnet link`,
       icon: <IconMagnet size={14} />,
       onSelect: () => actions.onCopyMagnet(single),
     });
@@ -339,13 +341,13 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
     {
       kind: "action",
       id: "copy-hash",
-      label: single ? "Info-hash" : `Info-hashes (${torrents.length})`,
+      label: single ? tr`Info-hash` : tr`Info-hashes (${{ count: torrents.length }})`,
       onSelect: () => actions.onCopyHashes(torrents),
     },
     {
       kind: "action",
       id: "copy-path",
-      label: single ? "Save path" : `Save paths (${torrents.length})`,
+      label: single ? tr`Save path` : tr`Save paths (${{ count: torrents.length }})`,
       onSelect: () => actions.onCopyPaths(torrents),
     },
   );
@@ -354,14 +356,14 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
     copyItems.push({
       kind: "action",
       id: "copy-tracker",
-      label: `Tracker (${tracker})`,
+      label: tr`Tracker (${tracker})`,
       onSelect: () => actions.onCopyTracker(tracker),
     });
   }
   entries.push({
     kind: "submenu",
     id: "copy",
-    label: "Copy",
+    label: tr`Copy`,
     icon: <IconCopy size={14} />,
     items: copyItems,
   });
@@ -374,14 +376,14 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       includeItems.push({
         kind: "action",
         id: "filter-label",
-        label: `Label: ${l}`,
+        label: tr`Label: ${l}`,
         icon: <IconTag size={14} />,
         onSelect: () => actions.onFilterLabel(l),
       });
       excludeItems.push({
         kind: "action",
         id: "exclude-label",
-        label: `Label: ${l}`,
+        label: tr`Label: ${l}`,
         icon: <IconBan size={14} />,
         onSelect: () => actions.onExcludeLabel(l),
       });
@@ -391,13 +393,13 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       includeItems.push({
         kind: "action",
         id: "filter-group",
-        label: `Group: ${g}`,
+        label: tr`Group: ${g}`,
         onSelect: () => actions.onFilterGroup(g),
       });
       excludeItems.push({
         kind: "action",
         id: "exclude-group",
-        label: `Group: ${g}`,
+        label: tr`Group: ${g}`,
         icon: <IconBan size={14} />,
         onSelect: () => actions.onExcludeGroup(g),
       });
@@ -406,14 +408,14 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       includeItems.push({
         kind: "action",
         id: "filter-tracker",
-        label: `Tracker: ${tracker}`,
+        label: tr`Tracker: ${tracker}`,
         icon: <IconTracker size={14} />,
         onSelect: () => actions.onFilterTracker(tracker),
       });
       excludeItems.push({
         kind: "action",
         id: "exclude-tracker",
-        label: `Tracker: ${tracker}`,
+        label: tr`Tracker: ${tracker}`,
         icon: <IconBan size={14} />,
         onSelect: () => actions.onExcludeTracker(tracker),
       });
@@ -422,13 +424,13 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       entries.push({
         kind: "submenu",
         id: "filter",
-        label: "Filter",
+        label: tr`Filter`,
         icon: <IconFilter size={14} />,
         items: [
-          { kind: "label", id: "filter-include-lbl", text: "Show only" },
+          { kind: "label", id: "filter-include-lbl", text: tr`Show only` },
           ...includeItems,
           { kind: "separator" },
-          { kind: "label", id: "filter-exclude-lbl", text: "Exclude" },
+          { kind: "label", id: "filter-exclude-lbl", text: tr`Exclude` },
           ...excludeItems,
         ],
       });
@@ -440,9 +442,9 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
     entries.push({
       kind: "action",
       id: "remove",
-      label: single ? "Remove…" : `Remove ${torrents.length} torrents…`,
+      label: single ? tr`Remove…` : plural({ torrents: torrents.length }, { one: "Remove # torrent…", other: "Remove # torrents…" }),
       icon: <IconTrash size={14} />,
-      shortcut: "Del",
+      shortcut: tr`Del`,
       danger: true,
       onSelect: () => actions.onRemove(ids),
     });

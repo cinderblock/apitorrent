@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { SpaceContext } from "../api/generated/SpaceContext";
 import type { SpaceView } from "../api/generated/SpaceView";

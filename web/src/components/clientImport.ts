@@ -2,12 +2,15 @@
 // The matching follows the server's `client_import::matches`: a filter field that is set
 // must match, and a list matches when any entry does.
 
+import { plural, t as tr } from "@lingui/core/macro";
+
 import type { ImportOptions } from "../api/generated/ImportOptions";
 import type { ImportPreviewTorrent } from "../api/generated/ImportPreviewTorrent";
 import type { ImportSettingsView } from "../api/generated/ImportSettingsView";
 import type { ProxySettings } from "../api/generated/ProxySettings";
 import type { SeedLimits } from "../api/generated/SeedLimits";
 import { formatRate } from "../format";
+import { listAnd, listOr } from "../i18n/list";
 
 export interface WizardFilter {
   /** Labels to show; empty shows every label. `""` is "no label". */
@@ -214,10 +217,10 @@ export type SettingKey = keyof ImportOptions["settings"];
 
 /** Encryption in words, for the tick boxes. */
 const ENCRYPTION: Record<ImportSettingsView["encryption"], string> = {
-  disabled: "off",
-  enabled: "on when the peer can",
-  preferPlaintext: "the handshake only, when the peer allows",
-  required: "required",
+  disabled: tr`off`,
+  enabled: tr`on when the peer can`,
+  preferPlaintext: tr`the handshake only, when the peer allows`,
+  required: tr`required`,
 };
 
 export type SettingRow = {
@@ -234,8 +237,8 @@ export type SettingRow = {
  * encryption) only for the default space.
  */
 export function settingRows(s: ImportSettingsView, defaultSpace: boolean): SettingRow[] {
-  const rate = (b: number | null) => (b === null || b === 0 ? "no limit" : `${formatRate(b)}`);
-  const n = (v: number | null) => (v === null ? "no limit" : String(v));
+  const rate = (b: number | null) => (b === null || b === 0 ? tr`no limit` : `${formatRate(b)}`);
+  const n = (v: number | null) => (v === null ? tr`no limit` : String(v));
   const row = (key: SettingKey, label: string, value: string, note?: string): SettingRow => ({
     key,
     label,
@@ -244,49 +247,55 @@ export function settingRows(s: ImportSettingsView, defaultSpace: boolean): Setti
     ...(note ? { note } : {}),
   });
   const rows: SettingRow[] = [
-    row("downloadRate", "Download speed", rate(s.downloadRate)),
-    row("uploadRate", "Upload speed", rate(s.uploadRate)),
-    row("maxConnections", "Connections", n(s.maxConnections)),
-    row("queueSlots", "Active torrents", `${n(s.maxActiveDownloading)} downloading, ${n(s.maxActiveSeeding)} seeding, ${n(s.maxActive)} in all`),
+    row("downloadRate", tr`Download speed`, rate(s.downloadRate)),
+    row("uploadRate", tr`Upload speed`, rate(s.uploadRate)),
+    row("maxConnections", tr`Connections`, n(s.maxConnections)),
+    row("queueSlots", tr`Active torrents`, tr`${{ maxActiveDownloading: n(s.maxActiveDownloading) }} downloading, ${{ maxActiveSeeding: n(s.maxActiveSeeding) }} seeding, ${{ maxActive: n(s.maxActive) }} in all`),
   ];
-  if (defaultSpace) rows.push(row("ignoreSlow", "Slow torrents", s.dontCountSlow ? "don't count against the limits" : "count"));
-  rows.push(row("seedLimits", "Stop seeding at", describeSeedLimits(s.seedLimits)));
+  if (defaultSpace) rows.push(row("ignoreSlow", tr`Slow torrents`, s.dontCountSlow ? tr`don't count against the limits` : tr`count against the limits`));
+  rows.push(row("seedLimits", tr`Stop seeding at`, describeSeedLimits(s.seedLimits)));
   if (defaultSpace) {
-    rows.push(row("encryption", "Encryption", ENCRYPTION[s.encryption], s.encryptionNote ?? undefined));
+    rows.push(row("encryption", tr`Encryption`, ENCRYPTION[s.encryption], s.encryptionNote ?? undefined));
     const d = s.discovery;
-    const onOff = (on: boolean) => (on ? "on" : "off");
+    const onOff = (on: boolean) => (on ? tr`on` : tr`off`);
     rows.push(
       row(
         "discovery",
-        "Peer discovery and port forwarding",
-        `DHT ${onOff(d.dht)}, local discovery ${onOff(d.lsd)}, UPnP ${onOff(d.upnp)}, NAT-PMP ${onOff(d.natpmp)}`,
-        "Applies when the daemon next restarts.",
+        tr`Peer discovery and port forwarding`,
+        tr`DHT ${{ dht: onOff(d.dht) }}, local discovery ${{ lsd: onOff(d.lsd) }}, UPnP ${{ upnp: onOff(d.upnp) }}, NAT-PMP ${{ natpmp: onOff(d.natpmp) }}`,
+        tr`Applies when the daemon next restarts.`,
       ),
     );
   }
   // The proxy is the instance's, so only an import into the default space takes it.
-  if (defaultSpace) rows.push(row("proxy", "Proxy", describeProxy(s.proxy)));
+  if (defaultSpace) rows.push(row("proxy", tr`Proxy`, describeProxy(s.proxy)));
   return rows;
 }
 
-const THEN: Record<SeedLimits["action"], string> = { pause: "pause", remove: "remove", removeWithData: "remove with its files" };
+const THEN: Record<SeedLimits["action"], (at: string) => string> = {
+  pause: (at) => tr`${at}, then pause`,
+  remove: (at) => tr`${at}, then remove`,
+  removeWithData: (at) => tr`${at}, then remove with its files`,
+};
 
 /** Seed limits in words: "ratio 2, then pause". */
 export function describeSeedLimits(l: SeedLimits | null): string {
-  const at = l === null ? [] : [l.ratio > 0 && `ratio ${l.ratio}`, l.seedMinutes > 0 && `${l.seedMinutes} minutes of seeding`].filter((w): w is string => !!w);
-  return l === null || at.length === 0 ? "off" : `${at.join(" or ")}, then ${THEN[l.action]}`;
+  const at = l === null ? [] : [l.ratio > 0 && tr`ratio ${{ ratio: l.ratio }}`, l.seedMinutes > 0 && plural({ minutes: l.seedMinutes }, { one: "# minute of seeding", other: "# minutes of seeding" })].filter((w): w is string => !!w);
+  return l === null || at.length === 0 ? tr`off` : THEN[l.action](listOr(at));
 }
 
-const PROXY_NAMES: Record<ProxySettings["type"], string> = { none: "none", socks4: "SOCKS4", socks5: "SOCKS5", http: "HTTP" };
+const PROXY_NAMES: Record<ProxySettings["type"], string> = { none: tr`none`, socks4: "SOCKS4", socks5: "SOCKS5", http: "HTTP" };
 
 /** A proxy in words: "SOCKS5 proxy.example:1080 as me (with a password); peers and trackers through it, forced". */
 export function describeProxy(p: ProxySettings | null): string {
-  if (p === null || p.type === "none") return "none";
-  let out = `${PROXY_NAMES[p.type]} ${p.host}:${p.port}`;
-  if (p.username !== "") out += ` as ${p.username}`;
-  if (p.passwordSet) out += " (with a password)";
-  const through = [p.proxyHostnames && "names", (p.proxyPeers || p.force) && "peers", (p.proxyTrackers || p.force) && "trackers"].filter((w): w is string => !!w);
-  if (through.length > 0) out += `; ${through.length === 1 ? through[0] : `${through.slice(0, -1).join(", ")} and ${through[through.length - 1]}`} through it`;
-  if (p.force) out += "; forced";
-  return out;
+  if (p === null || p.type === "none") return tr`none`;
+  const address = `${PROXY_NAMES[p.type]} ${p.host}:${p.port}`;
+  const { username } = p;
+  let out = address;
+  if (username !== "") out = p.passwordSet ? tr`${address} as ${username} (with a password)` : tr`${address} as ${username}`;
+  else if (p.passwordSet) out = tr`${address} (with a password)`;
+  const through = [p.proxyHostnames && tr`names`, (p.proxyPeers || p.force) && tr`peers`, (p.proxyTrackers || p.force) && tr`trackers`].filter((w): w is string => !!w);
+  if (through.length === 0) return out;
+  const what = listAnd(through);
+  return p.force ? tr`${out}; ${what} through it; forced` : tr`${out}; ${what} through it`;
 }

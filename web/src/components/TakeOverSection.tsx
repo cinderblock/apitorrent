@@ -2,6 +2,8 @@
 // still be running. Taking them over pauses them there (through the client's own remote
 // control) and then runs them here. Resuming one torrent does the same for it.
 
+import { plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiRequestError, api, request } from "../api/client";
@@ -65,15 +67,15 @@ export function TakeOverSection() {
   const total = waiting?.reduce((n, w) => n + w.torrents, 0) ?? 0;
   return (
     <SettingCard
-      title="Still in another client"
-      description="Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts them here; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it."
+      title={t`Still in another client`}
+      description={t`Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts them here; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it.`}
     >
-      {waiting?.length === 0 && !report && <Empty>No imported torrent is waiting on another client.</Empty>}
+      {waiting?.length === 0 && !report && <Empty><Trans>No imported torrent is waiting on another client.</Trans></Empty>}
       {waiting && waiting.length > 0 && (
         <ul className="outcomes">
           {waiting.map((w) => (
             <li key={keyOf(w)}>
-              {clientName(w.client)}, <code>{w.configDir}</code>: {w.torrents} torrent{w.torrents === 1 ? "" : "s"}
+              {clientName(w.client)}, <code>{w.configDir}</code>: {plural({ torrents: w.torrents }, { one: "# torrent", other: "# torrents" })}
               <ClientLoginFields
                 client={w.client}
                 reach={w.reach}
@@ -87,7 +89,7 @@ export function TakeOverSection() {
       {total > 0 && !running && (
         <div>
           <button type="button" disabled={busy} onClick={() => void takeOver()}>
-            {busy ? "Starting…" : `Take over all ${total}`}
+            {busy ? t`Starting…` : t`Take over all ${total}`}
           </button>
         </div>
       )}
@@ -95,8 +97,8 @@ export function TakeOverSection() {
       {outcome?.kind === "failed" && <p className="error-text">{outcome.message}</p>}
       {report && (
         <p className={report.skipped.length > 0 ? "error-text" : "ok-text"}>
-          Took over {report.takenOver} torrent{report.takenOver === 1 ? "" : "s"}.
-          {report.skipped.length > 0 && ` ${report.skipped.length} stayed paused:`}
+          {plural({ count: report.takenOver }, { one: "Took over # torrent.", other: "Took over # torrents." })}
+          {report.skipped.length > 0 && ` ${t`${{ count: report.skipped.length }} stayed paused:`}`}
         </p>
       )}
       {report && <SkippedList skipped={report.skipped} />}

@@ -1,3 +1,5 @@
+import { plural, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
 import { api } from "./api/client";
@@ -110,6 +112,16 @@ const DESCENDING_FIRST: ReadonlySet<SortKey> = new Set([
   "importedAt",
 ]);
 
+/** The title over the torrents an action failed on. */
+const FAILED = {
+  pause: (n: number) => plural(n, { one: "Couldn't pause # torrent", other: "Couldn't pause # torrents" }),
+  resume: (n: number) => plural(n, { one: "Couldn't resume # torrent", other: "Couldn't resume # torrents" }),
+  move: (n: number) => plural(n, { one: "Couldn't move # torrent", other: "Couldn't move # torrents" }),
+  label: (n: number) => plural(n, { one: "Couldn't label # torrent", other: "Couldn't label # torrents" }),
+  recheck: (n: number) => plural(n, { one: "Couldn't recheck # torrent", other: "Couldn't recheck # torrents" }),
+  remove: (n: number) => plural(n, { one: "Couldn't remove # torrent", other: "Couldn't remove # torrents" }),
+};
+
 export function App({ status: auth }: { status: AuthStatus }) {
   useWindowTitle();
   useEffect(() => {
@@ -202,13 +214,13 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const loading = state.loading ? loadingText(state.loading) : null;
   const empty =
     state.torrents.size > 0 ? (
-      <>{loading && !state.complete ? `No torrents match this view yet. ${loading}` : "No torrents match this view."}</>
+      <>{loading && !state.complete ? tr`No torrents match this view yet. ${loading}` : tr`No torrents match this view.`}</>
     ) : loading ? (
       <>{loading}</>
     ) : status === "reconnecting" ? (
-      <>Can&apos;t reach the daemon. Trying again…</>
+      <><Trans>Can&apos;t reach the daemon. Trying again…</Trans></>
     ) : status === "connecting" || state.revision === null ? (
-      <>Loading…</>
+      <><Trans>Loading…</Trans></>
     ) : (
       <EmptyStart mayWrite={mayWrite} mayImport={spaceAdmin} narrow={narrow} onAdd={() => setAdding([])} onImport={openImport} />
     );
@@ -237,8 +249,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
 
   const rates = (
     <>
-      <span aria-label="Download rate">↓ {formatRate(totals.down) || "0 B/s"}</span>
-      <span aria-label="Upload rate">↑ {formatRate(totals.up) || "0 B/s"}</span>
+      <span aria-label={tr`Download rate`}>↓ {formatRate(totals.down) || "0 B/s"}</span>
+      <span aria-label={tr`Upload rate`}>↑ {formatRate(totals.up) || "0 B/s"}</span>
     </>
   );
 
@@ -254,11 +266,10 @@ export function App({ status: auth }: { status: AuthStatus }) {
   }
 
   /** Run an action on each torrent, and show the ones it failed on. */
-  const runOnEach = useCallback((verb: string, ids: string[], action: (id: string) => Promise<unknown>, parallel?: number) => {
+  const runOnEach = useCallback((what: keyof typeof FAILED, ids: string[], action: (id: string) => Promise<unknown>, parallel?: number) => {
     void eachOf(ids, action, parallel).then((report) => {
       if (report.failed.length > 0) {
-        const n = report.failed.length;
-        setFailures({ title: `Couldn't ${verb} ${n === 1 ? "1 torrent" : `${n} torrents`}`, report });
+        setFailures({ title: FAILED[what](report.failed.length), report });
       }
     });
   }, []);
@@ -266,14 +277,14 @@ export function App({ status: auth }: { status: AuthStatus }) {
   /** Ask for announces in one request; a tracker that wants more time is named, with when. */
   const announce = useCallback((ids: string[]) => {
     const failed = (title: string, report: BulkReport) => setFailures({ title, report });
-    const title = (n: number) => `Couldn't announce ${n === 1 ? "1 torrent" : `${n} torrents`}`;
+    const title = (n: number) => tr`Couldn't announce ${plural(n, { one: "# torrent", other: "# torrents" })}`;
     api.announce(ids).then(
       (report) => {
         const said = announceMessage(report, formatTime);
         if (said) showToast(said.text, "info", said.waits ? WAITS_MS : undefined);
         if (report.failed.length > 0) failed(title(report.failed.length), { updated: report.torrents.map((t) => t.id), failed: report.failed });
       },
-      (e: unknown) => showToast(`Couldn't announce: ${describeError(e)}`, "err"),
+      (e: unknown) => showToast(tr`Couldn't announce: ${{ error: describeError(e) ?? "" }}`, "err"),
     );
   }, []);
 
@@ -303,7 +314,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       const message = e instanceof Error ? e.message : String(e);
       const n = req.ids.length;
       setFailures({
-        title: `Couldn't move ${n === 1 ? "1 torrent" : `${n} torrents`}`,
+        title: tr`Couldn't move ${plural(n, { one: "# torrent", other: "# torrents" })}`,
         report: { updated: [], failed: req.ids.map((id) => ({ id, code, message })) },
       });
     });
@@ -316,8 +327,13 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const applyLabel = useCallback(
     (ids: string[], label: string | null) => {
       runOnEach("label", ids, (id) => api.setLabel(id, label));
-      const count = ids.length === 1 ? "" : ` on ${ids.length} torrents`;
-      showToast(label ? `Set label "${label}"${count}` : `Cleared label${count}`, "ok");
+      const { length: count } = ids;
+      showToast(
+        label
+          ? plural(count, { one: `Set label "${label}"`, other: `Set label "${label}" on # torrents` })
+          : plural(count, { one: "Cleared label", other: "Cleared label on # torrents" }),
+        "ok",
+      );
     },
     [runOnEach],
   );
@@ -352,11 +368,11 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const selectionWaiting = selection.flatMap((id) => state.torrents.get(id)?.waitingIn?.client ?? []);
   const selectionRunning = selection.some((id) => state.torrents.get(id)?.state !== "paused");
   const selectionPaused = selection.some((id) => state.torrents.get(id)?.state === "paused");
-  const resumeTooltip = selectionWaiting.length > 0 ? `Resume (${startsAfter(selectionWaiting)})` : "Resume";
-  const pauseResumeLabel = selectionWaiting.length > 0 && !selectionRunning ? resumeTooltip : "Pause / Resume";
+  const resumeTooltip = selectionWaiting.length > 0 ? tr`Resume (${{ selectionWaiting: startsAfter(selectionWaiting) }})` : tr`Resume`;
+  const pauseResumeLabel = selectionWaiting.length > 0 && !selectionRunning ? resumeTooltip : tr`Pause / Resume`;
   const loadingShort = state.loading ? loadingCount(state.loading) : null;
   const connLabel =
-    status === "live" ? (loadingShort ?? "Live") : status === "connecting" ? "Connecting…" : "Reconnecting…";
+    status === "live" ? (loadingShort ?? tr`Live`) : status === "connecting" ? tr`Connecting…` : tr`Reconnecting…`;
 
   const selectedSize = useMemo(
     () => selection.reduce((sum, id) => sum + (state.torrents.get(id)?.size ?? 0), 0),
@@ -444,25 +460,25 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onNewLabel: (ids: string[]) => setLabeling(ids),
       onQueueMove: queueMoveIds,
       onCopyNames: (ts: TorrentSummary[]) => {
-        void copyText(ts.map((t) => t.name).join("\n"), ts.length === 1 ? "name" : `${ts.length} names`);
+        void copyText(ts.map((t) => t.name).join("\n"), plural({ count: ts.length }, { one: "name", other: "# names" }));
       },
       onCopyMagnet: (t: TorrentSummary) => {
         void api.detail(t.id).then(
-          (d) => copyText(d.magnet, "magnet link"),
-          (e: unknown) => showToast(`Couldn't load magnet link: ${describeError(e)}`, "err"),
+          (d) => copyText(d.magnet, tr`magnet link`),
+          (e: unknown) => showToast(tr`Couldn't load magnet link: ${{ error: describeError(e) ?? "" }}`, "err"),
         );
       },
       onCopyHashes: (ts: TorrentSummary[]) => {
         void copyText(
           ts.map((t) => t.infoHashV1 ?? t.infoHashV2 ?? t.id).join("\n"),
-          ts.length === 1 ? "info-hash" : `${ts.length} info-hashes`,
+          plural({ count: ts.length }, { one: "info-hash", other: "# info-hashes" }),
         );
       },
       onCopyPaths: (ts: TorrentSummary[]) => {
-        void copyText(ts.map((t) => t.savePath).join("\n"), ts.length === 1 ? "save path" : `${ts.length} save paths`);
+        void copyText(ts.map((t) => t.savePath).join("\n"), plural({ count: ts.length }, { one: "save path", other: "# save paths" }));
       },
       onCopyTracker: (tracker: string) => {
-        void copyText(tracker, "tracker");
+        void copyText(tracker, tr`tracker`);
       },
       onFilterLabel: (l: string) => setView((v) => setCategoryFilter(v, "label", l)),
       onFilterGroup: (g: string) => setView((v) => setCategoryFilter(v, "group", g)),
@@ -481,7 +497,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       entries.push({
         kind: "action",
         id: "add-torrent",
-        label: "Add torrent…",
+        label: tr`Add torrent…`,
         icon: <IconPlus size={14} />,
         onSelect: () => setAdding([]),
       });
@@ -490,9 +506,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
       entries.push({
         kind: "action",
         id: "select-all",
-        label: `Select all (${rows.length})`,
+        label: tr`Select all (${{ count: rows.length }})`,
         icon: <IconCheck size={14} />,
-        shortcut: "Ctrl+A",
+        shortcut: tr`Ctrl+A`,
         onSelect: () => setSelected(new Set(rows.map((r) => r.id))),
       });
     }
@@ -500,9 +516,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
       entries.push({
         kind: "action",
         id: "clear-selection",
-        label: "Clear selection",
+        label: tr`Clear selection`,
         icon: <IconX size={14} />,
-        shortcut: "Esc",
+        shortcut: tr`Esc`,
         onSelect: clearSelection,
       });
     }
@@ -512,7 +528,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         {
           kind: "action",
           id: "clear-filters",
-          label: "Clear all filters",
+          label: tr`Clear all filters`,
           icon: <IconFilter size={14} />,
           onSelect: clearAllFilters,
         },
@@ -523,7 +539,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "choose-columns",
-        label: "Choose columns…",
+        label: tr`Choose columns…`,
         icon: <IconColumns size={14} />,
         onSelect: openColumns,
       },
@@ -550,7 +566,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "cat-filter",
-        label: `Filter by "${value}"`,
+        label: tr`Filter by "${value}"`,
         icon: <IconFilter size={14} />,
         checked: isIncluded,
         onSelect: () => {
@@ -561,10 +577,10 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "cat-exclude",
-        label: isExcluded ? `Stop excluding "${value}"` : `Exclude "${value}"`,
+        label: isExcluded ? tr`Stop excluding "${value}"` : tr`Exclude "${value}"`,
         icon: <IconBan size={14} />,
         checked: isExcluded,
-        shortcut: "Alt+Click",
+        shortcut: tr`Alt+Click`,
         onSelect: () => {
           setView((v) => toggleExcludeCategory(v, category, value));
           setFiltersOpen(false);
@@ -574,7 +590,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "cat-select",
-        label: `Select all (${matching.length})`,
+        label: tr`Select all (${{ count: matching.length }})`,
         icon: <IconCheck size={14} />,
         disabled: matching.length === 0,
         onSelect: () => {
@@ -589,7 +605,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         entries.push({
           kind: "action",
           id: "cat-resume",
-          label: `Resume all (${pausedIds.length})`,
+          label: tr`Resume all (${{ count: pausedIds.length }})`,
           icon: <IconPlay size={14} />,
           onSelect: () => runOnEach("resume", pausedIds, api.resume),
         });
@@ -598,7 +614,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         entries.push({
           kind: "action",
           id: "cat-pause",
-          label: `Pause all (${runningIds.length})`,
+          label: tr`Pause all (${{ count: runningIds.length }})`,
           icon: <IconPause size={14} />,
           onSelect: () => runOnEach("pause", runningIds, api.pause),
         });
@@ -618,7 +634,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "status-filter",
-        label: `Filter by "${label}"`,
+        label: tr`Filter by "${label}"`,
         icon: <IconFilter size={14} />,
         checked: isIncluded,
         onSelect: () => {
@@ -629,10 +645,10 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "status-exclude",
-        label: isExcluded ? `Stop excluding "${label}"` : `Exclude "${label}"`,
+        label: isExcluded ? tr`Stop excluding "${label}"` : tr`Exclude "${label}"`,
         icon: <IconBan size={14} />,
         checked: isExcluded,
-        shortcut: "Alt+Click",
+        shortcut: tr`Alt+Click`,
         onSelect: () => {
           setView((v) => toggleExcludeStatus(v, status));
           setFiltersOpen(false);
@@ -642,7 +658,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "status-select",
-        label: `Select all (${matching.length})`,
+        label: tr`Select all (${{ count: matching.length }})`,
         icon: <IconCheck size={14} />,
         disabled: matching.length === 0,
         onSelect: () => {
@@ -657,7 +673,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         entries.push({
           kind: "action",
           id: "status-resume",
-          label: `Resume all (${pausedIds.length})`,
+          label: tr`Resume all (${{ count: pausedIds.length }})`,
           icon: <IconPlay size={14} />,
           onSelect: () => runOnEach("resume", pausedIds, api.resume),
         });
@@ -666,7 +682,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         entries.push({
           kind: "action",
           id: "status-pause",
-          label: `Pause all (${runningIds.length})`,
+          label: tr`Pause all (${{ count: runningIds.length }})`,
           icon: <IconPause size={14} />,
           onSelect: () => runOnEach("pause", runningIds, api.pause),
         });
@@ -717,8 +733,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
         <button
           type="button"
           className="icon-btn narrow-only"
-          title="Filters"
-          aria-label="Filters"
+          title={tr`Filters`}
+          aria-label={tr`Filters`}
           aria-expanded={filtersOpen}
           aria-controls="filters"
           onClick={() => setFiltersOpen((o) => !o)}
@@ -735,13 +751,13 @@ export function App({ status: auth }: { status: AuthStatus }) {
         )}
         <SpaceSwitcher />
         {mayAdd && (
-          <button type="button" className="icon-btn primary" title="Add torrent" aria-label="Add torrent" onClick={() => setAdding([])}>
+          <button type="button" className="icon-btn primary" title={tr`Add torrent`} aria-label={tr`Add torrent`} onClick={() => setAdding([])}>
             <IconPlus />
           </button>
         )}
         {mayWrite && (
           <>
-            <div className="button-group wide-only" role="group" aria-label="Torrent actions">
+            <div className="button-group wide-only" role="group" aria-label={tr`Torrent actions`}>
               <button
                 type="button"
                 className="icon-btn"
@@ -756,8 +772,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 type="button"
                 className="icon-btn"
                 disabled={selection.length === 0 || !selectionRunning}
-                title="Pause"
-                aria-label="Pause"
+                title={tr`Pause`}
+                aria-label={tr`Pause`}
                 onClick={() => runOnEach("pause", selection.filter((id) => state.torrents.get(id)?.state !== "paused"), api.pause)}
               >
                 <IconPause />
@@ -766,8 +782,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 type="button"
                 className="icon-btn"
                 disabled={selection.length === 0}
-                title="Edit…"
-                aria-label="Edit selected torrents"
+                title={tr`Edit…`}
+                aria-label={tr`Edit selected torrents`}
                 onClick={() => setEditing(selection)}
               >
                 <IconEdit />
@@ -776,8 +792,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 type="button"
                 className="icon-btn"
                 disabled={selection.length === 0}
-                title="Recheck files"
-                aria-label="Recheck files"
+                title={tr`Recheck files`}
+                aria-label={tr`Recheck files`}
                 onClick={() => runOnEach("recheck", selection, api.recheck)}
               >
                 <IconRefresh />
@@ -786,35 +802,35 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 type="button"
                 className="icon-btn"
                 disabled={selection.length === 0}
-                title="Remove…"
-                aria-label="Remove selected torrents"
+                title={tr`Remove…`}
+                aria-label={tr`Remove selected torrents`}
                 onClick={() => setRemoving(selection)}
               >
                 <IconTrash />
               </button>
             </div>
-            <div className="button-group wide-only" role="group" aria-label="Queue">
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move to top of queue" aria-label="Move to the top of the queue" onClick={() => queueMove("top")}>
+            <div className="button-group wide-only" role="group" aria-label={tr`Queue`}>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move to top of queue`} aria-label={tr`Move to the top of the queue`} onClick={() => queueMove("top")}>
                 <IconQueueTop />
               </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move up the queue" aria-label="Move up the queue" onClick={() => queueMove("up")}>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move up the queue`} aria-label={tr`Move up the queue`} onClick={() => queueMove("up")}>
                 <IconQueueUp />
               </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move down the queue" aria-label="Move down the queue" onClick={() => queueMove("down")}>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move down the queue`} aria-label={tr`Move down the queue`} onClick={() => queueMove("down")}>
                 <IconQueueDown />
               </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move to bottom of queue" aria-label="Move to the bottom of the queue" onClick={() => queueMove("bottom")}>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move to bottom of queue`} aria-label={tr`Move to the bottom of the queue`} onClick={() => queueMove("bottom")}>
                 <IconQueueBottom />
               </button>
             </div>
           </>
         )}
-        {!mayWrite && <span className="badge">Read only</span>}
+        {!mayWrite && <span className="badge"><Trans>Read only</Trans></span>}
         <ToolbarMore
           items={[
-            { label: "Settings", onSelect: () => navigate("/settings") },
-            { label: "Rules", onSelect: () => navigate("/rules") },
-            ...(spaceAdmin ? [{ label: "Plugins", onSelect: () => navigate("/plugins") }] : []),
+            { label: tr`Settings`, onSelect: () => navigate("/settings") },
+            { label: tr`Rules`, onSelect: () => navigate("/rules") },
+            ...(spaceAdmin ? [{ label: tr`Plugins`, onSelect: () => navigate("/plugins") }] : []),
           ]}
         />
         <div className="toolbar-end">
@@ -822,9 +838,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
             ref={searchInput}
             type="search"
             className="search"
-            placeholder="Search torrents, labels, trackers… (/)"
-            title="Filter by name, label, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
-            aria-label="Search torrents"
+            placeholder={tr`Search torrents, labels, trackers… (/)`}
+            title={tr`Filter by name, label, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org).`}
+            aria-label={tr`Search torrents`}
             value={view.search}
             onChange={(e) => setView({ ...view, search: e.target.value })}
             onKeyDown={(e) => {
@@ -837,8 +853,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
           />
           <UpdateButton isAdmin={serverAdmin} />
           {auth.authDisabled && !isDesktop() && (
-            <span className="badge badge-warn" title="No sign-in (development mode)">
-              Dev
+            <span className="badge badge-warn" title={tr`No sign-in (development mode)`}>
+              <Trans>Dev</Trans>
             </span>
           )}
           <span className="wide-only">
@@ -848,8 +864,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
             <button
               type="button"
               className="icon-btn"
-              title={auth.user?.displayName ? `Account (${auth.user.displayName})` : "Account"}
-              aria-label={auth.user?.displayName ? `Account (${auth.user.displayName})` : "Account"}
+              title={auth.user?.displayName ? tr`Account (${{ displayName: auth.user.displayName }})` : tr`Account`}
+              aria-label={auth.user?.displayName ? tr`Account (${{ displayName: auth.user.displayName }})` : tr`Account`}
               onClick={() => navigate("/account")}
             >
               <IconUser />
@@ -978,26 +994,26 @@ export function App({ status: auth }: { status: AuthStatus }) {
           ))}
       </main>
       {narrow && mayWrite && selection.length > 0 && (
-        <div className="selection-bar" role="toolbar" aria-label={`${selection.length} selected`}>
+        <div className="selection-bar" role="toolbar" aria-label={tr`${{ count: selection.length }} selected`}>
           {/* The count shows above the list ("Clear 5 selected"), so the bar is all buttons. */}
           <button type="button" onClick={() => pauseOrResume(selection)}>
             {pauseResumeLabel}
           </button>
           <button type="button" onClick={() => setRemoving(selection)}>
-            Remove
+            <Trans>Remove</Trans>
           </button>
           <button type="button" onClick={() => setEditing(selection)}>
-            Edit…
+            <Trans>Edit…</Trans>
           </button>
           <MenuButton
             label="⋯"
-            name="More actions for the selection"
+            name={tr`More actions for the selection`}
             up
             items={[
-              { label: "Recheck files", onSelect: () => runOnEach("recheck", selection, api.recheck) },
-              { label: "Announce now", onSelect: () => announce(selection) },
-              { label: "Move up the queue", onSelect: () => queueMove("up") },
-              { label: "Move down the queue", onSelect: () => queueMove("down") },
+              { label: tr`Recheck files`, onSelect: () => runOnEach("recheck", selection, api.recheck) },
+              { label: tr`Announce now`, onSelect: () => announce(selection) },
+              { label: tr`Move up the queue`, onSelect: () => queueMove("up") },
+              { label: tr`Move down the queue`, onSelect: () => queueMove("down") },
             ]}
           />
         </div>
@@ -1022,7 +1038,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {menu?.kind === "empty" && (
         <ContextMenu
           anchor={menu.anchor}
-          ariaLabel="Torrent list actions"
+          ariaLabel={tr`Torrent list actions`}
           entries={buildEmptyMenuEntries(menu.openColumns)}
           onClose={() => setMenu(null)}
         />
@@ -1030,10 +1046,10 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {menu?.kind === "category" && (
         <ContextMenu
           anchor={menu.anchor}
-          ariaLabel={`Actions for ${menu.category} ${menu.value}`}
+          ariaLabel={tr`Actions for ${{ category: menu.category }} ${{ value: menu.value }}`}
           header={{
             title: menu.value,
-            subtitle: menu.category === "label" ? "Label" : menu.category === "group" ? "Group" : "Tracker",
+            subtitle: menu.category === "label" ? tr`Label` : menu.category === "group" ? tr`Group` : tr`Tracker`,
           }}
           entries={buildCategoryMenuEntries(menu.category, menu.value)}
           onClose={() => setMenu(null)}
@@ -1042,10 +1058,10 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {menu?.kind === "status" && (
         <ContextMenu
           anchor={menu.anchor}
-          ariaLabel={`Actions for status ${menu.label}`}
+          ariaLabel={tr`Actions for status ${{ label: menu.label }}`}
           header={{
             title: menu.label,
-            subtitle: "Status",
+            subtitle: tr`Status`,
           }}
           entries={buildStatusMenuEntries(menu.status, menu.label)}
           onClose={() => setMenu(null)}

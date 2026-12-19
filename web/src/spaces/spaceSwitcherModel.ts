@@ -1,3 +1,5 @@
+import { plural, t as tr } from "@lingui/core/macro";
+
 import type { SpaceStats } from "../api/generated/SpaceStats";
 import type { SpaceView } from "../api/generated/SpaceView";
 
@@ -116,6 +118,6 @@ export function spaceActivity(stats: SpaceStats | undefined): SpaceActivity {
 }
 
 export function formatTorrentCount(count: number): string {
-  if (count === 0) return "Empty";
-  return count === 1 ? "1 torrent" : `${count} torrents`;
+  if (count === 0) return tr`Empty`;
+  return plural(count, { one: "# torrent", other: "# torrents" });
 }

@@ -1,3 +1,5 @@
+import { ph, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { authApi } from "../api/client";
@@ -54,18 +56,18 @@ export function ReauthDialog({ status, onDone, onCancel, reason }: Props) {
   return (
     <dialog ref={dialog} className="dialog" onClose={onCancel} aria-labelledby="reauth-title">
       <form onSubmit={withPassword}>
-        <h2 id="reauth-title">Confirm it's you</h2>
-        <p className="muted">{reason ?? "Changing how you sign in needs a fresh sign-in."}</p>
+        <h2 id="reauth-title"><Trans>Confirm it's you</Trans></h2>
+        <p className="muted">{reason ?? t`Changing how you sign in needs a fresh sign-in.`}</p>
         {canPasskey && (
           <div className="actions start">
             <button type="button" className="primary" onClick={withPasskey} disabled={busy}>
-              Use a passkey
+              <Trans>Use a passkey</Trans>
             </button>
           </div>
         )}
         {canPassword && (
           <label className="field">
-            <span>Or your password</span>
+            <span><Trans>Or your password</Trans></span>
             <input
               type="password"
               value={password}
@@ -76,8 +78,8 @@ export function ReauthDialog({ status, onDone, onCancel, reason }: Props) {
         )}
         {!canPasskey && !canPassword && (
           <p className="error-text">
-            There's no way to confirm it here.
-            {status.passkeyHint && <> Open {status.passkeyHint} to use your passkey.</>}
+            <Trans>There's no way to confirm it here.</Trans>
+            {status.passkeyHint && <> <Trans>Open {ph({ passkeyHint: status.passkeyHint })} to use your passkey.</Trans></>}
           </p>
         )}
         {error && (
@@ -87,11 +89,11 @@ export function ReauthDialog({ status, onDone, onCancel, reason }: Props) {
         )}
         <div className="actions">
           <button type="button" onClick={onCancel}>
-            Cancel
+            <Trans>Cancel</Trans>
           </button>
           {canPassword && (
             <button type="submit" disabled={busy || !password}>
-              Confirm with password
+              <Trans>Confirm with password</Trans>
             </button>
           )}
         </div>

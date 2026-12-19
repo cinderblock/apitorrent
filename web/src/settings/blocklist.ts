@@ -1,11 +1,9 @@
 // What the settings page says about the blocklist in force. No React here.
 
+import { plural, t } from "@lingui/core/macro";
+
 import type { BlocklistSettings } from "../api/generated/BlocklistSettings";
 import type { BlocklistStatus } from "../api/generated/BlocklistStatus";
-
-function count(n: number, one: string, many: string): string {
-  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
-}
 
 /** The status in sentences: what went wrong, if anything, and what's in force. */
 export function blocklistLines(s: BlocklistStatus, enabled: boolean, when: (ms: number) => string): { text: string[]; problem: string | null } {
@@ -13,22 +11,27 @@ export function blocklistLines(s: BlocklistStatus, enabled: boolean, when: (ms: 
   let problem: string | null = null;
   if (enabled) {
     if (s.updatedAt !== null) {
-      const skipped = s.skipped > 0 ? ` ${count(s.skipped, "line", "lines")} couldn't be read and ${s.skipped === 1 ? "was" : "were"} left out.` : "";
-      text.push(`Blocking ${count(s.ranges, "address range", "address ranges")}, updated ${when(s.updatedAt)}.${skipped}`);
+      const blocking = t`Blocking ${plural({ ranges: s.ranges }, { one: "# address range", other: "# address ranges" })}, updated ${{ when: when(s.updatedAt) }}.`;
+      const skipped = plural(s.skipped, { one: "# line couldn't be read and was left out.", other: "# lines couldn't be read and were left out." });
+      text.push(s.skipped > 0 ? `${blocking} ${skipped}` : blocking);
     } else if (s.refreshing) {
-      text.push("Loading the list for the first time.");
+      text.push(t`Loading the list for the first time.`);
     } else {
-      text.push("No list loaded yet, so nothing is blocked.");
+      text.push(t`No list loaded yet, so nothing is blocked.`);
     }
     if (s.error !== null && !s.refreshing) {
-      const at = s.failedAt === null ? "" : ` at ${when(s.failedAt)}`;
-      const kept = s.updatedAt === null ? "" : s.fromEarlierSource ? " Still using the list from the earlier source." : " Still using the last good list.";
-      problem = `The refresh${at} failed: ${s.error}.${kept}`;
+      const { error } = s;
+      problem = s.failedAt === null ? t`The refresh failed: ${error}.` : t`The refresh at ${{ when: when(s.failedAt) }} failed: ${error}.`;
+      if (s.updatedAt !== null) problem += ` ${s.fromEarlierSource ? t`Still using the list from the earlier source.` : t`Still using the last good list.`}`;
     }
-    if (s.nextRefreshAt !== null) text.push(`${problem ? "Trying again" : "Next refresh"}: ${when(s.nextRefreshAt)}.`);
+    if (s.nextRefreshAt !== null) {
+      const next = when(s.nextRefreshAt);
+      text.push(problem ? t`Trying again: ${next}.` : t`Next refresh: ${next}.`);
+    }
   }
   if (s.fixedRanges > 0) {
-    text.push(`${enabled ? "Also blocking" : "Blocking"} ${count(s.fixedRanges, "address range", "address ranges")} from the server's --blocklist option.`);
+    const ranges = plural(s.fixedRanges, { one: "# address range", other: "# address ranges" });
+    text.push(enabled ? t`Also blocking ${ranges} from the server's --blocklist option.` : t`Blocking ${ranges} from the server's --blocklist option.`);
   }
   return { text, problem };
 }
@@ -37,9 +40,9 @@ export function blocklistLines(s: BlocklistStatus, enabled: boolean, when: (ms: 
 export function blocklistProblem(b: BlocklistSettings): string | null {
   if (!b.enabled) return null;
   const source = b.source.trim();
-  if (source === "") return "The blocklist needs a file or a URL.";
-  if (/^https?:\/\//i.test(source)) return URL.canParse(source) ? null : "The blocklist's URL can't be used.";
+  if (source === "") return t`The blocklist needs a file or a URL.`;
+  if (/^https?:\/\//i.test(source)) return URL.canParse(source) ? null : t`The blocklist's URL can't be used.`;
   // A full path on the server, which may run Windows or not.
   if (/^(\/|[a-z]:[\\/]|\\\\)/i.test(source)) return null;
-  return "The blocklist must be an http:// or https:// URL, or the full path of a file on the server.";
+  return t`The blocklist must be an http:// or https:// URL, or the full path of a file on the server.`;
 }

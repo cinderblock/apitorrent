@@ -4,6 +4,8 @@
 // the lost ones. Someone already signed in may instead take an invitation into their own
 // account ("Join as …"), which adds its spaces to it.
 
+import { ph, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { ApiRequestError } from "../api/client";
@@ -12,7 +14,7 @@ import type { EnrollInfo } from "../api/generated/EnrollInfo";
 import { navigate } from "../router";
 import { spaceHome } from "../spaces/prefix";
 import { enrollApi } from "../users/api";
-import { ROLE_TEXT, SPACE_ROLE_TEXT, enrollLinkAt, validUsername } from "../users/format";
+import { ROLE_TEXT, SPACE_ROLE_WORD, enrollLinkAt, validUsername } from "../users/format";
 import { formatDateTime, formatUtc } from "../format";
 import { describeError, readSetupToken } from "./flow";
 import { AuthHeader } from "./AuthHeader";
@@ -43,7 +45,7 @@ export function EnrollPage({ status, onSignedIn }: Props) {
     enrollApi.info(token).then(setInfo, (e) => {
       setLinkError(
         e instanceof ApiRequestError && e.code === "invalid_link"
-          ? "This link doesn't work: it was already used, was revoked, or has expired. Ask whoever sent it for a new one."
+          ? t`This link doesn't work: it was already used, was revoked, or has expired. Ask whoever sent it for a new one.`
           : describeError(e),
       );
     });
@@ -108,8 +110,10 @@ export function EnrollPage({ status, onSignedIn }: Props) {
   if (!token) {
     body = (
       <p>
-        This page needs the link from your invitation. Open the whole link you were sent; the part after{" "}
-        <code>#</code> is the invitation itself.
+        <Trans>
+          This page needs the link from your invitation. Open the whole link you were sent; the part after{" "}
+          <code>#</code> is the invitation itself.
+        </Trans>
       </p>
     );
   } else if (linkError) {
@@ -119,38 +123,47 @@ export function EnrollPage({ status, onSignedIn }: Props) {
       </p>
     );
   } else if (!info) {
-    body = <p className="muted">Checking the link…</p>;
+    body = <p className="muted"><Trans>Checking the link…</Trans></p>;
   } else {
     body = (
       <>
         <Summary info={info} />
         {joinAs && (
           <fieldset className="auth-alt">
-            <legend>With your account</legend>
+            <legend><Trans>With your account</Trans></legend>
             <p>
-              Add these spaces to <strong>{joinAs.displayName}</strong> ({joinAs.name}), the account you&apos;re signed in with. A role you already
-              have that is higher stays.
+              <Trans>
+                Add these spaces to <strong>{ph({ displayName: joinAs.displayName })}</strong> ({ph({ name: joinAs.name })}), the account you&apos;re signed in with. A role you already
+                have that is higher stays.
+              </Trans>
             </p>
             <div className="actions">
               <button type="button" className="primary" disabled={busy} onClick={() => void join()}>
-                Join as {joinAs.displayName}
+                <Trans>Join as {ph({ displayName: joinAs.displayName })}</Trans>
               </button>
             </div>
           </fieldset>
         )}
         {status.user && (
           <p className="banner-warn">
-            {joinAs ? "Or create a new account below. " : ""}You're signed in as {status.user.displayName} ({status.user.name}).{" "}
-            {joinAs ? "Creating a new account" : "Continuing"} signs you out of that account here.
+            {joinAs && <Trans>Or create a new account below.</Trans>}{" "}
+            <Trans>
+              You're signed in as {ph({ displayName: status.user.displayName })} ({ph({ name: status.user.name })}).
+            </Trans>{" "}
+            {joinAs ? (
+              <Trans>Creating a new account signs you out of that account here.</Trans>
+            ) : (
+              <Trans>Continuing signs you out of that account here.</Trans>
+            )}
           </p>
         )}
         {status.user && !recovery && info.kind === "invitation" && !info.joinable && (
-          <p className="muted">This invitation makes a server admin, so it can only create a new account.</p>
+          <p className="muted"><Trans>This invitation makes a server admin, so it can only create a new account.</Trans></p>
         )}
         {!recovery && (
           <div className="field-row">
             <label className="field grow">
-              <span>Username</span>
+              <span><Trans>Username</Trans></span>
               <input
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -162,12 +175,12 @@ export function EnrollPage({ status, onSignedIn }: Props) {
                 aria-describedby="enroll-username-hint"
               />
               <small id="enroll-username-hint" className="field-hint">
-                Letters, digits, ., _ or -
+                <Trans>Letters, digits, ., _ or -</Trans>
               </small>
             </label>
             <label className="field grow">
               <span>
-                Display name <span className="optional">optional</span>
+                <Trans>Display name <span className="optional">optional</span></Trans>
               </span>
               <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="name" />
             </label>
@@ -177,16 +190,16 @@ export function EnrollPage({ status, onSignedIn }: Props) {
           <>
             <label className="field">
               <span>
-                Passkey name <span className="optional">optional</span>
+                <Trans>Passkey name <span className="optional">optional</span></Trans>
               </span>
               <input
                 value={passkeyName}
                 onChange={(e) => setPasskeyName(e.target.value)}
-                placeholder="Laptop, phone, security key…"
+                placeholder={t`Laptop, phone, security key…`}
               />
             </label>
             <button type="submit" className={joinAs ? "auth-submit" : "primary auth-submit"} disabled={busy || !nameOk}>
-              {browser ? "Create a passkey and sign in" : recovery ? "Register a new passkey" : "Create my account with a passkey"}
+              {browser ? t`Create a passkey and sign in` : recovery ? t`Register a new passkey` : t`Create my account with a passkey`}
             </button>
           </>
         ) : (
@@ -194,9 +207,9 @@ export function EnrollPage({ status, onSignedIn }: Props) {
         )}
         {canPassword && (
           <fieldset className="auth-alt">
-            <legend>{canPasskey ? "or use a password" : "Use a password"}</legend>
+            <legend>{canPasskey ? t`or use a password` : t`Use a password`}</legend>
             <label className="field">
-              <span>Password</span>
+              <span><Trans>Password</Trans></span>
               <input
                 type="password"
                 value={password}
@@ -206,7 +219,7 @@ export function EnrollPage({ status, onSignedIn }: Props) {
                 aria-describedby="enroll-password-hint"
               />
               <small id="enroll-password-hint" className="field-hint">
-                At least 12 characters
+                <Trans>At least 12 characters</Trans>
               </small>
             </label>
             <button
@@ -215,7 +228,7 @@ export function EnrollPage({ status, onSignedIn }: Props) {
               disabled={busy || !nameOk || password.length < 12}
               onClick={withPassword}
             >
-              {recovery ? "Set a new password" : "Create my account with a password"}
+              {recovery ? t`Set a new password` : t`Create my account with a password`}
             </button>
           </fieldset>
         )}
@@ -231,12 +244,12 @@ export function EnrollPage({ status, onSignedIn }: Props) {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={withPasskey}>
-        <AuthHeader title={browser ? "Sign in on this browser" : recovery ? "Recover your account" : "Join apitorrent"} />
+        <AuthHeader title={browser ? t`Sign in on this browser` : recovery ? t`Recover your account` : t`Join apitorrent`} />
         <InsecureBanner status={status} />
         {body}
         {status.user && (
           <button type="button" className="link auth-secondary" onClick={() => navigate("/", { replace: true })}>
-            Back to apitorrent
+            <Trans>Back to apitorrent</Trans>
           </button>
         )}
       </form>
@@ -254,32 +267,42 @@ function Summary({ info }: { info: EnrollInfo }) {
   if (info.kind === "browser") {
     return (
       <p>
-        Your app sent you here to sign in as <strong>{info.displayName ?? info.username}</strong> ({info.username}). First create a passkey for this
-        browser: it is how you sign in here from now on. Nothing else about your account changes. This link works once, until {expires}.
+        <Trans>
+          Your app sent you here to sign in as <strong>{ph({ displayName: info.displayName ?? info.username ?? "" })}</strong> ({ph({ username: info.username ?? "" })}). First create a passkey for this
+          browser: it is how you sign in here from now on. Nothing else about your account changes. This link works once, until {expires}.
+        </Trans>
       </p>
     );
   }
   if (info.kind === "recovery") {
     return (
       <p>
-        This link registers new sign-in credentials for <strong>{info.displayName ?? info.username}</strong> (
-        {info.username}). Your old passkeys and password stop working, and every device signed in to the account is
-        signed out. It works once, until {expires}.
+        <Trans>
+          This link registers new sign-in credentials for <strong>{ph({ displayName: info.displayName ?? info.username ?? "" })}</strong> (
+          {ph({ username: info.username ?? "" })}). Your old passkeys and password stop working, and every device signed in to the account is
+          signed out. It works once, until {expires}.
+        </Trans>
       </p>
     );
   }
   return (
     <>
       <p>
-        {info.invitedBy ? <strong>{info.invitedBy}</strong> : "Someone"} invited you
-        {info.role === "admin" ? " as a server admin" : info.role === "viewer" ? ` (${ROLE_TEXT.viewer.toLowerCase()})` : ""}
-        . The invitation works once, until {expires}.
+        {info.invitedBy ? (
+          <Trans>
+            <strong>{ph({ name: info.invitedBy })}</strong> invited you.
+          </Trans>
+        ) : (
+          <Trans>Someone invited you.</Trans>
+        )}{" "}
+        {info.role !== null && info.role !== "user" && <Trans>Your server role: {ph({ role: ROLE_TEXT[info.role] })}.</Trans>}{" "}
+        <Trans>The invitation works once, until {expires}.</Trans>
       </p>
       {info.spaces.length > 0 && (
         <ul className="enroll-spaces">
           {info.spaces.map((s) => (
             <li key={s.name}>
-              {s.name}: {SPACE_ROLE_TEXT[s.role].toLowerCase()}
+              {s.name}: {SPACE_ROLE_WORD[s.role]}
             </li>
           ))}
         </ul>
@@ -291,15 +314,15 @@ function Summary({ info }: { info: EnrollInfo }) {
 /** Passkeys need a secure context and a relying party for this host; say where they work. */
 function EnrollPasskeyHint({ status, token }: { status: AuthStatus; token: string }) {
   if (!passkeysSupported()) {
-    return <p className="auth-note">This browser doesn't support passkeys.</p>;
+    return <p className="auth-note"><Trans>This browser doesn't support passkeys.</Trans></p>;
   }
   return (
     <p className="auth-note">
-      Passkeys don't work at this address.
+      <Trans>Passkeys don't work at this address.</Trans>
       {status.passkeyHint && (
         <>
-          {" "}
-          Open <a href={enrollLinkAt(status.passkeyHint, token)}>this invitation at {status.passkeyHint}</a> instead.
+          {" "}<Trans>Open <a href={enrollLinkAt(status.passkeyHint, token)}>this invitation at {ph({ passkeyHint: status.passkeyHint })}</a> instead.
+          </Trans>
         </>
       )}
     </p>

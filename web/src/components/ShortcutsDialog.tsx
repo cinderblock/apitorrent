@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef } from "react";
 
 import "./detailUx.css";
@@ -14,18 +16,18 @@ interface ShortcutRow {
 }
 
 const SHORTCUTS: ShortcutRow[] = [
-  { keys: ["/", "Ctrl+F"], description: "Focus torrent search (prefix with - to exclude)" },
-  { keys: ["Alt+Click"], description: "Exclude a sidebar filter (status, label, group, or tracker)" },
-  { keys: ["↑", "↓"], description: "Move selection (hold Shift to extend)" },
-  { keys: ["Home", "End"], description: "Jump to first or last torrent" },
-  { keys: ["Ctrl+A"], description: "Select all visible torrents" },
-  { keys: ["Enter"], description: "Open focused torrent in a window" },
-  { keys: ["Right-click", "Shift+F10"], description: "Open torrent or sidebar filter menu" },
-  { keys: ["Space"], description: "Pause or resume selected torrents", writeOnly: true },
-  { keys: ["E"], description: "Edit selected torrents", writeOnly: true },
-  { keys: ["Del"], description: "Remove selected torrents…", writeOnly: true },
-  { keys: ["Esc"], description: "Close menu, clear search, or clear selection" },
-  { keys: ["?"], description: "Show or hide keyboard shortcuts" },
+  { keys: ["/", t`Ctrl+F`], description: t`Focus torrent search (prefix with - to exclude)` },
+  { keys: [t`Alt+Click`], description: t`Exclude a sidebar filter (status, label, group, or tracker)` },
+  { keys: ["↑", "↓"], description: t`Move selection (hold Shift to extend)` },
+  { keys: [t`Home`, t`End`], description: t`Jump to first or last torrent` },
+  { keys: [t`Ctrl+A`], description: t`Select all visible torrents` },
+  { keys: [t`Enter`], description: t`Open focused torrent in a window` },
+  { keys: [t`Right-click`, t`Shift+F10`], description: t`Open torrent or sidebar filter menu` },
+  { keys: [t`Space`], description: t`Pause or resume selected torrents`, writeOnly: true },
+  { keys: [t`E`], description: t`Edit selected torrents`, writeOnly: true },
+  { keys: [t`Del`], description: t`Remove selected torrents…`, writeOnly: true },
+  { keys: [t`Esc`], description: t`Close menu, clear search, or clear selection` },
+  { keys: ["?"], description: t`Show or hide keyboard shortcuts` },
 ];
 
 export function ShortcutsDialog({ mayWrite, onClose }: Props) {
@@ -39,7 +41,7 @@ export function ShortcutsDialog({ mayWrite, onClose }: Props) {
 
   return (
     <dialog ref={dialog} className="dialog shortcuts-dialog" onClose={onClose} aria-labelledby="shortcuts-title">
-      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <h2 id="shortcuts-title"><Trans>Keyboard shortcuts</Trans></h2>
       <dl className="shortcuts-grid">
         {visible.map((s) => (
           <div key={s.description} style={{ display: "contents" }}>
@@ -56,11 +58,11 @@ export function ShortcutsDialog({ mayWrite, onClose }: Props) {
         ))}
       </dl>
       <p className="hint muted">
-        Tip: Hold <kbd className="shortcut-kbd">Shift</kbd> while right-clicking anywhere to open the browser menu.
+        <Trans>Tip: Hold <kbd className="shortcut-kbd">Shift</kbd> while right-clicking anywhere to open the browser menu.</Trans>
       </p>
       <div className="actions">
         <button type="button" className="primary" onClick={onClose}>
-          Done
+          <Trans>Done</Trans>
         </button>
       </div>
     </dialog>

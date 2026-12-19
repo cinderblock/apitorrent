@@ -1,6 +1,8 @@
 // Distribution: channels this instance publishes, and channels it subscribes to on other
 // instances. Admin-only on the server.
 
+import { ph, plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { ApiRequestError } from "../api/client";
@@ -52,8 +54,8 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
   if (adminOnly) {
     return (
       <section className="account-section">
-        <h2>Distribution</h2>
-        <p className="muted">Only an admin can publish channels and subscribe to other servers.</p>
+        <h2><Trans>Distribution</Trans></h2>
+        <p className="muted"><Trans>Only an admin can publish channels and subscribe to other servers.</Trans></p>
       </section>
     );
   }
@@ -62,15 +64,17 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
   return (
     <>
       <section className="account-section">
-        <h2>Channels this server publishes</h2>
+        <h2><Trans>Channels this server publishes</Trans></h2>
         <p className="muted">
-          A channel is a signed list of torrents, chosen by a rule or a label, that other apitorrent servers can
-          subscribe to with an API token (a read-only one is enough). Each change gets a new revision; subscribers
-          check the signature against this server's channel key and run their own rules over the list.
+          <Trans>
+            A channel is a signed list of torrents, chosen by a rule or a label, that other apitorrent servers can
+            subscribe to with an API token (a read-only one is enough). Each change gets a new revision; subscribers
+            check the signature against this server's channel key and run their own rules over the list.
+          </Trans>
         </p>
         {key && (
           <p>
-            Channel key, for subscribers to pin: <code className="rule-key">{key}</code>
+            <Trans>Channel key, for subscribers to pin: <code className="rule-key">{key}</code></Trans>
           </p>
         )}
         {error && (
@@ -78,15 +82,15 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
             {error}
           </p>
         )}
-        {channels?.length === 0 && <p className="muted">No channels yet.</p>}
+        {channels?.length === 0 && <p className="muted"><Trans>No channels yet.</Trans></p>}
         {channels && channels.length > 0 && (
           <table className="list">
             <thead>
               <tr>
-                <th>Channel</th>
-                <th>Publishes</th>
-                <th>Revision</th>
-                <th>Feed</th>
+                <th><Trans>Channel</Trans></th>
+                <th><Trans>Publishes</Trans></th>
+                <th><Trans>Revision</Trans></th>
+                <th><Trans>Feed</Trans></th>
                 <th />
               </tr>
             </thead>
@@ -95,15 +99,15 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
                 <tr key={c.id}>
                   <td>
                     <strong>{c.channel.name}</strong> <span className="muted">{c.id}</span>
-                    {!c.channel.enabled && <span className="badge badge-warn">off</span>}
+                    {!c.channel.enabled && <span className="badge badge-warn"><Trans>off</Trans></span>}
                     {c.channel.description && <div className="muted">{c.channel.description}</div>}
                   </td>
                   <td>
                     {c.channel.selector.kind === "label"
-                      ? `label ${c.channel.selector.label}`
-                      : `rule “${rules.find((r) => c.channel.selector.kind === "rule" && r.id === c.channel.selector.ruleId)?.rule.name ?? "?"}”`}
+                      ? t`label ${{ label: c.channel.selector.label }}`
+                      : t`rule “${{ name: rules.find((r) => c.channel.selector.kind === "rule" && r.id === c.channel.selector.ruleId)?.rule.name ?? "?" }}”`}
                     <div className="muted">
-                      {c.entries} torrents, {c.channel.includeMetainfo ? "with .torrent files" : "magnet links only"}
+                      {plural({ torrents: c.entries }, { one: "# torrent", other: "# torrents" })}, {c.channel.includeMetainfo ? t`with .torrent files` : t`magnet links only`}
                     </div>
                   </td>
                   <td>
@@ -121,10 +125,10 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
                       disabled={busy}
                       onClick={() => void act(() => rulesApi.updateChannel(c.id, { ...c.channel, enabled: !c.channel.enabled }))}
                     >
-                      {c.channel.enabled ? "Stop publishing" : "Publish"}
+                      {c.channel.enabled ? t`Stop publishing` : t`Publish`}
                     </button>{" "}
                     <button type="button" className="danger" disabled={busy} onClick={() => void act(() => rulesApi.removeChannel(c.id))}>
-                      Delete
+                      <Trans>Delete</Trans>
                     </button>
                   </td>
                 </tr>
@@ -135,20 +139,22 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
         <NewChannel rules={rules} busy={busy} act={act} />
       </section>
       <section className="account-section">
-        <h2>Channels this server follows</h2>
+        <h2><Trans>Channels this server follows</Trans></h2>
         <p className="muted">
-          Entries from a subscribed channel become candidates from <code>channel:&lt;id&gt;</code>; your rules decide
-          which to take. TLS is always verified: trust the publisher's certificate through this computer, a private
-          CA, or its pairing code (pinned).
+          <Trans>
+            Entries from a subscribed channel become candidates from <code>channel:&lt;id&gt;</code>; your rules decide
+            which to take. TLS is always verified: trust the publisher's certificate through this computer, a private
+            CA, or its pairing code (pinned).
+          </Trans>
         </p>
-        {subs?.length === 0 && <p className="muted">No subscriptions yet.</p>}
+        {subs?.length === 0 && <p className="muted"><Trans>No subscriptions yet.</Trans></p>}
         {subs && subs.length > 0 && (
           <table className="list">
             <thead>
               <tr>
-                <th>Subscription</th>
-                <th>Revision</th>
-                <th>Last checked</th>
+                <th><Trans>Subscription</Trans></th>
+                <th><Trans>Revision</Trans></th>
+                <th><Trans>Last checked</Trans></th>
                 <th />
               </tr>
             </thead>
@@ -157,34 +163,34 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
                 <tr key={s.id}>
                   <td>
                     <strong>{s.name}</strong> <span className="muted">channel:{s.id}</span>
-                    {!s.enabled && <span className="badge badge-warn">off</span>}
+                    {!s.enabled && <span className="badge badge-warn"><Trans>off</Trans></span>}
                     <div className="muted">
-                      {s.channel} at {s.url}
+                      <Trans>{ph({ channel: s.channel })} at {ph({ url: s.url })}</Trans>
                     </div>
                     <div className="muted">
                       {s.publisherKey ? (
                         <>
-                          Publisher key pinned: <code className="rule-key">{s.publisherKey}</code>
+                          <Trans>Publisher key pinned: <code className="rule-key">{ph({ publisherKey: s.publisherKey })}</code></Trans>
                         </>
                       ) : (
-                        "The first feed's key will be pinned."
+                        t`The first feed's key will be pinned.`
                       )}
                     </div>
                   </td>
                   <td>
                     {s.revision ?? "–"}
-                    <div className="muted">{s.entries} entries</div>
+                    <div className="muted">{plural({ entries: s.entries }, { one: "# entry", other: "# entries" })}</div>
                   </td>
                   <td>
-                    {s.lastChecked ? <When ms={s.lastChecked} /> : <span className="muted">not yet</span>}
+                    {s.lastChecked ? <When ms={s.lastChecked} /> : <span className="muted"><Trans>not yet</Trans></span>}
                     {s.lastError && <div className="error-text">{s.lastError}</div>}
                   </td>
                   <td>
                     <button type="button" disabled={busy} onClick={() => void act(() => rulesApi.refresh(s.id))}>
-                      Check now
+                      <Trans>Check now</Trans>
                     </button>{" "}
                     <button type="button" className="danger" disabled={busy} onClick={() => void act(() => rulesApi.unsubscribe(s.id))}>
-                      Unsubscribe
+                      <Trans>Unsubscribe</Trans>
                     </button>
                   </td>
                 </tr>
@@ -213,7 +219,7 @@ function NewChannel({ rules, busy, act }: { rules: RuleInfo[]; busy: boolean; ac
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)}>
-        New channel…
+        <Trans>New channel…</Trans>
       </button>
     );
   }
@@ -236,37 +242,37 @@ function NewChannel({ rules, busy, act }: { rules: RuleInfo[]; busy: boolean; ac
       <div className="field-row">
         <label className="field">
           <span>
-            Id <span className="muted">(lowercase, digits, -)</span>
+            <Trans>Id <span className="muted">(lowercase, digits, -)</span></Trans>
           </span>
           <input required pattern="[a-z][a-z0-9-]{0,63}" value={id} onChange={(e) => setId(e.target.value)} />
         </label>
         <label className="field grow">
-          <span>Name</span>
+          <span><Trans>Name</Trans></span>
           <input required value={name} onChange={(e) => setName(e.target.value)} />
         </label>
       </div>
       <label className="field">
-        <span>Description</span>
+        <span><Trans>Description</Trans></span>
         <input value={description} onChange={(e) => setDescription(e.target.value)} />
       </label>
       <div className="field-row">
         <label className="field">
-          <span>Publish</span>
+          <span><Trans>Publish</Trans></span>
           <select value={kind} onChange={(e) => setKind(e.target.value as "label" | "rule")}>
-            <option value="label">every torrent with a label</option>
+            <option value="label"><Trans>every torrent with a label</Trans></option>
             <option value="rule" disabled={rules.length === 0}>
-              what a rule keeps
+              <Trans>what a rule keeps</Trans>
             </option>
           </select>
         </label>
         {kind === "label" ? (
           <label className="field grow">
-            <span>Label</span>
+            <span><Trans>Label</Trans></span>
             <input required value={label} onChange={(e) => setLabel(e.target.value)} />
           </label>
         ) : (
           <label className="field grow">
-            <span>Rule</span>
+            <span><Trans>Rule</Trans></span>
             <select value={ruleId} onChange={(e) => setRuleId(e.target.value)}>
               {rules.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -279,14 +285,14 @@ function NewChannel({ rules, busy, act }: { rules: RuleInfo[]; busy: boolean; ac
       </div>
       <label className="check">
         <input type="checkbox" checked={metainfo} onChange={(e) => setMetainfo(e.target.checked)} />
-        Include the .torrent files (otherwise magnet links only)
+        <Trans>Include the .torrent files (otherwise magnet links only)</Trans>
       </label>
       <div className="actions start">
         <button type="submit" className="primary" disabled={busy}>
-          Create
+          <Trans>Create</Trans>
         </button>
         <button type="button" onClick={() => setOpen(false)}>
-          Cancel
+          <Trans>Cancel</Trans>
         </button>
       </div>
     </form>
@@ -308,7 +314,7 @@ function NewSubscription({ busy, act }: { busy: boolean; act: Act }) {
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)}>
-        Subscribe to a channel…
+        <Trans>Subscribe to a channel…</Trans>
       </button>
     );
   }
@@ -336,37 +342,37 @@ function NewSubscription({ busy, act }: { busy: boolean; act: Act }) {
     <form className="rule-subform" onSubmit={(e) => void submit(e)} autoComplete="off">
       <div className="field-row">
         <label className="field grow">
-          <span>Name</span>
+          <span><Trans>Name</Trans></span>
           <input required value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="field grow">
-          <span>Publisher's address</span>
+          <span><Trans>Publisher's address</Trans></span>
           <input required type="url" value={url} onChange={(e) => setUrl(e.target.value)} />
         </label>
         <label className="field">
-          <span>Channel id</span>
+          <span><Trans>Channel id</Trans></span>
           <input required value={channel} onChange={(e) => setChannel(e.target.value)} />
         </label>
       </div>
       <label className="field">
         <span>
-          API token for the publisher <span className="muted">(a read-only token is enough; it is never shown again)</span>
+          <Trans>API token for the publisher <span className="muted">(a read-only token is enough; it is never shown again)</span></Trans>
         </span>
         <input type="password" value={token} onChange={(e) => setToken(e.target.value)} />
       </label>
       <div className="field-row">
         <label className="field">
-          <span>Trust its certificate</span>
+          <span><Trans>Trust its certificate</Trans></span>
           <select value={trustKind} onChange={(e) => setTrustKind(e.target.value as SubscriptionTrust["kind"])}>
-            <option value="pinned">by its pairing code (self-signed)</option>
-            <option value="os">through this computer (a public CA)</option>
-            <option value="privateCa">through a private CA</option>
+            <option value="pinned"><Trans>by its pairing code (self-signed)</Trans></option>
+            <option value="os"><Trans>through this computer (a public CA)</Trans></option>
+            <option value="privateCa"><Trans>through a private CA</Trans></option>
           </select>
         </label>
         {trustKind === "pinned" && (
           <label className="field grow">
             <span>
-              Pairing code <span className="muted">(shown in the publisher's Settings, ABCD-EFGH-…)</span>
+              <Trans>Pairing code <span className="muted">(shown in the publisher's Settings, ABCD-EFGH-…)</span></Trans>
             </span>
             <input required value={pin} onChange={(e) => setPin(e.target.value)} />
           </label>
@@ -374,28 +380,28 @@ function NewSubscription({ busy, act }: { busy: boolean; act: Act }) {
       </div>
       {trustKind === "privateCa" && (
         <label className="field">
-          <span>CA certificate (PEM)</span>
+          <span><Trans>CA certificate (PEM)</Trans></span>
           <textarea required rows={4} value={caPem} onChange={(e) => setCaPem(e.target.value)} />
         </label>
       )}
       <div className="field-row">
         <label className="field grow">
           <span>
-            Publisher's channel key <span className="muted">(from its Rules page; empty: pin the first feed's key)</span>
+            <Trans>Publisher's channel key <span className="muted">(from its Rules page; empty: pin the first feed's key)</span></Trans>
           </span>
           <input value={key} onChange={(e) => setKey(e.target.value)} />
         </label>
         <label className="field">
-          <span>Check every (minutes)</span>
+          <span><Trans>Check every (minutes)</Trans></span>
           <input type="number" min={5} max={10080} value={interval} onChange={(e) => setIntervalMinutes(Number(e.target.value) || 30)} />
         </label>
       </div>
       <div className="actions start">
         <button type="submit" className="primary" disabled={busy}>
-          Subscribe
+          <Trans>Subscribe</Trans>
         </button>
         <button type="button" onClick={() => setOpen(false)}>
-          Cancel
+          <Trans>Cancel</Trans>
         </button>
       </div>
     </form>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { ClientKind } from "../api/generated/ClientKind";
 import type { ClientReach } from "../api/generated/ClientReach";

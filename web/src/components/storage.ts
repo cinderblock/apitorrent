@@ -1,3 +1,5 @@
+import { t as tr } from "@lingui/core/macro";
+
 import type { StorageVolume } from "../api/generated/StorageVolume";
 import { formatBytes } from "../format";
 
@@ -7,10 +9,10 @@ export type StorageMode = "free" | "used" | "freeOfTotal" | "torrents";
 export const STORAGE_MODES: StorageMode[] = ["free", "used", "freeOfTotal", "torrents"];
 
 export const STORAGE_MODE_NAMES: Record<StorageMode, string> = {
-  free: "free space",
-  used: "percent used",
-  freeOfTotal: "free of total",
-  torrents: "torrents' size",
+  free: tr`free space`,
+  used: tr`percent used`,
+  freeOfTotal: tr`free of total`,
+  torrents: tr`torrents' size`,
 };
 
 const MODE_KEY = "apitorrent.storageMode";
@@ -84,16 +86,16 @@ export function percentFree(v: StorageVolume): string {
 
 /** The segment's text after its label. */
 export function segmentText(v: StorageVolume, mode: StorageMode): string {
-  if (v.error !== null) return "unavailable";
+  if (v.error !== null) return tr`unavailable`;
   switch (mode) {
     case "free":
-      return `${formatBytes(v.available)} free`;
+      return tr`${{ available: formatBytes(v.available) }} free`;
     case "used":
-      return `${percentUsed(v)} used`;
+      return tr`${{ percent: percentUsed(v) }} used`;
     case "freeOfTotal":
-      return `${formatBytes(v.available)} free of ${formatBytes(v.total)}`;
+      return tr`${{ available: formatBytes(v.available) }} free of ${{ total: formatBytes(v.total) }}`;
     case "torrents":
-      return `torrents ${formatBytes(v.torrentsSize)}`;
+      return tr`torrents ${{ size: formatBytes(v.torrentsSize) }}`;
   }
 }
 
@@ -115,9 +117,9 @@ export function volumeTone(v: StorageVolume): StorageTone {
 
 /** A sentence on what's wrong, for the hover, or null when nothing is. */
 export function volumeProblem(v: StorageVolume): string | null {
-  if (v.error !== null) return `Can't read this disk: ${v.error}`;
+  if (v.error !== null) return tr`Can't read this disk: ${{ error: v.error }}`;
   if (v.torrentsLeft > v.available)
-    return `The torrents here still need ${formatBytes(v.torrentsLeft)}, but only ${formatBytes(v.available)} is available.`;
-  if (v.total > 0 && v.available / v.total < LOW_FRACTION) return `Nearly full: ${percent(v.available / v.total)} available.`;
+    return tr`The torrents here still need ${{ torrentsLeft: formatBytes(v.torrentsLeft) }}, but only ${{ available: formatBytes(v.available) }} is available.`;
+  if (v.total > 0 && v.available / v.total < LOW_FRACTION) return tr`Nearly full: ${{ percent: percent(v.available / v.total) }} available.`;
   return null;
 }
