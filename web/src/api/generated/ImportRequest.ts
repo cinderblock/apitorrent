@@ -35,4 +35,10 @@ options: ImportOptions,
  * The login of the client's web interface, for one that asks for it before it stops
  * the torrents that start here.
  */
-login: ClientLogin | null, };
+login: ClientLogin | null, 
+/**
+ * Once they are in, move them over, as `POST /api/v1/import/take-over` does: stop them
+ * there, start here the ones that ran there, and leave the stopped ones stopped. Until
+ * then they are paused here, whatever `paused` says.
+ */
+takeOver: boolean, };

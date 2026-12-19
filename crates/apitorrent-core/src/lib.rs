@@ -1718,7 +1718,17 @@ impl Core {
         } else {
             &target_space.settings.storage_roots
         };
-        let summaries = client_import::summarize(&state, &map, &download_dir);
+        // Looking for every file is disk work: off the async runtime.
+        let (state, summaries, mut lost) = {
+            let (map, download_dir) = (map.clone(), download_dir.clone());
+            tokio::task::spawn_blocking(move || {
+                let summaries = client_import::summarize(&state, &map, &download_dir);
+                let lost = client_import::files_problems(&state, &map, &download_dir);
+                (state, summaries, lost)
+            })
+            .await
+            .expect("looking at a client's torrents panicked")
+        };
         let mut labels: Vec<String> = summaries.iter().filter_map(|s| s.label.clone()).collect();
         labels.sort();
         labels.dedup();
@@ -1742,6 +1752,7 @@ impl Core {
                 let d = s.details;
                 ImportPreviewTorrent {
                     present: present.contains(&s.id),
+                    files_problem: lost.remove(&s.id),
                     id: s.id,
                     name: s.name,
                     label: s.label,
@@ -1941,7 +1952,7 @@ impl Core {
         let planner = {
             let slug = target_space.slug.clone();
             let roots = target_space.settings.storage_roots.clone();
-            let (paused, choices) = (req.paused, choices.clone());
+            let (paused, choices) = (req.paused || req.take_over, choices.clone());
             let download_dir = download_dir.clone();
             let limits_per_torrent = space != DEFAULT_SPACE && pick.seed_limits;
             Arc::new(move |state: &apitorrent_import::ClientState| {
@@ -2007,6 +2018,7 @@ impl Core {
             }));
         let total = u32::try_from(plan.torrents.len() + plan.magnets.len()).unwrap_or(u32::MAX);
         progress.phase("Adding torrents", total);
+        let mut added_ids = Vec::new();
         for m in plan.magnets {
             progress.working_on(&m.name);
             let added = self
@@ -2024,6 +2036,7 @@ impl Core {
                 Ok(id) => {
                     let mut row = m.row.clone();
                     row.id = id;
+                    added_ids.push(row.id.clone());
                     let imported = client_import::imported_row(
                         &row,
                         &m.client_id,
@@ -2143,6 +2156,7 @@ impl Core {
                             .expect("seeding lock poisoned")
                             .insert(key.clone(), t.seed);
                         self.show_imported(&imported);
+                        added_ids.push(key.id.clone());
                         report.imported.push(t.name);
                     }
                     Err(e) => {
@@ -2165,6 +2179,25 @@ impl Core {
             %client,
             "import finished"
         );
+        // No ids would mean every torrent still waiting in the space.
+        if req.take_over && !added_ids.is_empty() {
+            let login = req.login.map(|login| apitorrent_types::TakeOverLogin {
+                client,
+                config_dir: origin.config_dir.clone(),
+                login,
+            });
+            let these = apitorrent_types::TakeOverRequest {
+                ids: added_ids,
+                logins: login.into_iter().collect(),
+            };
+            match Box::pin(self.take_over_with(space, &these, progress)).await {
+                Ok(moved) => report.take_over = Some(moved),
+                // What was imported stays, waiting: no reason to call the import failed.
+                Err(e) => report.warnings.push(format!(
+                    "{e}. What isn't running here yet is paused here, and can still be moved over."
+                )),
+            }
+        }
         progress.phase("Starting them", total);
         self.apply_queue().await;
         self.refresh();

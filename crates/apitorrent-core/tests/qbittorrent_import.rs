@@ -87,6 +87,7 @@ async fn import_paused(core: &Core, dir: &Path) -> apitorrent_types::ImportRepor
             paused: true,
             filter: apitorrent_types::ImportFilter::default(),
             login: None,
+            take_over: false,
         },
     )
     .await
@@ -315,6 +316,109 @@ impl Film {
         until("checked", || now().state != TorrentState::Checking).await;
         now().progress
     }
+}
+
+/// One request imports everything and moves it over: what ran there runs here, and what was
+/// stopped stays stopped.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_import_can_move_everything_over() {
+    for runs in [true, false] {
+        let film = Film::new();
+        let save = film.folder("torrents");
+        film.write(&save.join("film.bin"), film.pieces);
+        film.save(&save, "film.bin", film.pieces, 0);
+        if !runs {
+            let at = film
+                .dir()
+                .join("BT_backup")
+                .join(format!("{}.fastresume", film.id));
+            let saved = std::fs::read(&at).unwrap();
+            let text = |s: &[u8], from: &[u8], to: &[u8]| -> Vec<u8> {
+                let i = s.windows(from.len()).position(|w| w == from).unwrap();
+                [&s[..i], to, &s[i + from.len()..]].concat()
+            };
+            let saved = text(&saved, b"12:auto_managedi1e", b"12:auto_managedi0e");
+            let saved = text(&saved, b"6:pausedi0e", b"6:pausedi1e");
+            std::fs::write(&at, saved).unwrap();
+        }
+        let core = Core::start(config(film.root.path())).await.unwrap();
+        let report = core
+            .import_client(
+                DEFAULT_SPACE,
+                ClientKind::Qbittorrent,
+                apitorrent_types::ImportRequest {
+                    config_dir: film.dir().to_string_lossy().into_owned(),
+                    path_map: Vec::new(),
+                    options: apitorrent_types::ImportOptions::default(),
+                    paused: false,
+                    filter: apitorrent_types::ImportFilter::default(),
+                    login: None,
+                    take_over: true,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(report.imported, ["film.bin"], "{report:?}");
+        let moved = report.take_over.expect("asked for");
+        assert!(moved.skipped.is_empty(), "{moved:?}");
+        assert_eq!(
+            (moved.taken_over, moved.left_stopped),
+            if runs { (1, 0) } else { (0, 1) }
+        );
+        let now = || core.store().get(&film.key()).unwrap();
+        let want = if runs {
+            TorrentState::Seeding
+        } else {
+            TorrentState::Paused
+        };
+        until("moved over", || now().state == want).await;
+        assert_eq!(now().waiting_in, None);
+        core.shutdown().await.unwrap();
+    }
+}
+
+/// The preview says when the data the client has can't be found: starting such a torrent
+/// here would download it again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_preview_says_when_files_are_missing() {
+    let film = Film::new();
+    let save = film.folder("torrents");
+    let file = save.join("film.bin");
+    film.save(&save, "film.bin.!qB", 5, 0);
+    let core = Core::start(config(film.root.path())).await.unwrap();
+    let problem = || async {
+        let req = apitorrent_types::ImportPreviewRequest {
+            config_dir: film.dir().to_string_lossy().into_owned(),
+            path_map: Vec::new(),
+            new_space: false,
+        };
+        let p = core
+            .preview_import(DEFAULT_SPACE, ClientKind::Qbittorrent, req)
+            .await
+            .unwrap();
+        assert_eq!(p.torrents[0].problem, None);
+        p.torrents[0].files_problem.clone()
+    };
+    assert!(problem().await.unwrap().contains("aren't in"));
+    // As much as it has, under either name.
+    std::fs::write(&file, &film.data[..5 * PIECE]).unwrap();
+    assert_eq!(problem().await, None);
+    std::fs::rename(&file, save.join("film.bin.!qB")).unwrap();
+    assert_eq!(problem().await, None);
+    // Shorter than that.
+    std::fs::write(save.join("film.bin.!qB"), &film.data[..4 * PIECE]).unwrap();
+    assert!(problem().await.is_some());
+    // Nothing downloaded: nothing to find.
+    std::fs::remove_file(save.join("film.bin.!qB")).unwrap();
+    film.save(&save, "film.bin.!qB", 0, 0);
+    assert_eq!(problem().await, None);
+    // A folder that only makes sense on another system.
+    film.save(Path::new("not/from/here"), "film.bin.!qB", 0, 0);
+    assert_eq!(
+        problem().await.unwrap(),
+        "not/from/here isn't a folder on this server"
+    );
+    core.shutdown().await.unwrap();
 }
 
 fn close(a: f64, b: f64) -> bool {
