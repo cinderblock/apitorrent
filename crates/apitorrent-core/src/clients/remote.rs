@@ -21,7 +21,7 @@ use apitorrent_import::system::{Places, Running};
 use apitorrent_types::{ClientLogin, ClientReach};
 use tokio::time::Instant;
 
-use super::{ANNOUNCE_WAIT, STOP_TIMEOUT, TakeOver};
+use super::{ANNOUNCE_WAIT, Rechecked, STOP_TIMEOUT, TakeOver};
 
 /// How long the announces of torrents just stopped get to start.
 const ANNOUNCE_SETTLE: Duration = Duration::from_secs(2);
@@ -134,13 +134,10 @@ async fn probe_on<I: Installation>(places: &Places, dir: &Path) -> ClientReach {
 /// Before torrents taken over earlier start here again: make sure the client that owns
 /// `dir` isn't running any of `ids`, stopping those it is where it can be asked to.
 ///
-/// Returns the ids it has let go of for good: those it no longer has, or all of them when
-/// its folder is gone. One that isn't running releases nothing: it may start again.
-///
 /// # Errors
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
-pub async fn recheck<I: Installation>(dir: &Path, ids: &[String]) -> Result<Vec<String>, String> {
+pub async fn recheck<I: Installation>(dir: &Path, ids: &[String]) -> Result<Rechecked, String> {
     recheck_on::<I>(&I::places(), dir, ids).await
 }
 
@@ -148,9 +145,9 @@ async fn recheck_on<I: Installation>(
     places: &Places,
     dir: &Path,
     ids: &[String],
-) -> Result<Vec<String>, String> {
+) -> Result<Rechecked, String> {
     if ids.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Rechecked::default());
     }
     let without = |have: &dyn Fn(&String) -> bool| -> Vec<String> {
         ids.iter().filter(|id| !have(id)).cloned().collect()
@@ -161,11 +158,15 @@ async fn recheck_on<I: Installation>(
                 std::fs::metadata(dir),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound
             );
-            Ok(if gone { ids.to_vec() } else { Vec::new() })
+            Ok(Rechecked::released(if gone {
+                ids.to_vec()
+            } else {
+                Vec::new()
+            }))
         }
         Reached::Shut(install, why) => {
             let saved = stopped_by_its_files(install, dir, ids, &why).await?;
-            Ok(without(&|id| saved.contains_key(id)))
+            Ok(Rechecked::released(without(&|id| saved.contains_key(id))))
         }
         Reached::In(install, remote) => {
             let done = async {
@@ -180,7 +181,10 @@ async fn recheck_on<I: Installation>(
                     );
                     stop_and_wait::<I>(&remote, dir, &running).await?;
                 }
-                Ok(without(&|id| listed.iter().any(|t| &t.id == id)))
+                Ok(Rechecked {
+                    released: without(&|id| listed.iter().any(|t| &t.id == id)),
+                    stopped: running.into_iter().map(|t| t.id).collect(),
+                })
             }
             .await;
             remote.close().await;

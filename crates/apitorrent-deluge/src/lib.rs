@@ -85,7 +85,9 @@ pub fn load_some(config_dir: &Path, which: Which<'_>) -> Result<ClientState, Del
     let mut out = ClientState::new(ClientKind::Deluge);
 
     let mut resume: HashMap<String, Vec<u8>> = HashMap::new();
-    match std::fs::read(state_dir.join("torrents.fastresume")) {
+    let resume_path = state_dir.join("torrents.fastresume");
+    let saved_at = apitorrent_import::written_at(&resume_path);
+    match std::fs::read(&resume_path) {
         Ok(bytes) => match parse_fastresume(&bytes) {
             Ok(r) => resume = r,
             Err(e) => out.warnings.push(format!("torrents.fastresume: {e}")),
@@ -155,6 +157,7 @@ pub fn load_some(config_dir: &Path, which: Which<'_>) -> Result<ClientState, Del
             .filter(|l| !l.is_empty())
             .map(str::to_owned);
         t.leftover = !resume.contains_key(id) && !deluge.contains_key(id);
+        t.saved_at = saved_at;
         if let Some(r) = resume.get(id)
             && let Err(e) = apply_resume(&mut t, r)
         {

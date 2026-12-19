@@ -16,7 +16,8 @@ mod unfinished;
 pub mod utorrent;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use apitorrent_types::{ClientKind, SeedLimits};
 
@@ -59,6 +60,9 @@ pub struct ClientTorrent {
     pub file_priorities: Option<Vec<u8>>,
     /// One byte per piece: non-zero when the client had it.
     pub pieces: Option<Vec<u8>>,
+    /// When the file that says so was written; `None` when that isn't known. The client may
+    /// have downloaded more since.
+    pub saved_at: Option<SystemTime>,
     /// Files renamed there: file index to its path relative to the save path, with `/`
     /// separators.
     pub renamed: HashMap<usize, String>,
@@ -114,6 +118,7 @@ impl ClientTorrent {
             queue: None,
             file_priorities: None,
             pieces: None,
+            saved_at: None,
             renamed: HashMap::new(),
             unfinished_ending: None,
             added_at: None,
@@ -215,6 +220,12 @@ impl Default for ClientEncryption {
             level: 2,
         }
     }
+}
+
+/// When a file was last written.
+#[must_use]
+pub fn written_at(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).ok()?.modified().ok()
 }
 
 /// What was found, and what couldn't be read.

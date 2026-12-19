@@ -194,26 +194,43 @@ pub async fn pause(
     }
 }
 
+/// What [`recheck`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rechecked {
+    /// The ids the client has let go of for good: those it no longer has, or all of them when
+    /// its config directory is gone. A client that isn't running releases nothing: it may
+    /// start again.
+    pub released: Vec<String>,
+    /// Those it was running again, and has stopped now.
+    pub stopped: Vec<String>,
+}
+
+impl Rechecked {
+    /// It let go of these, and ran none.
+    fn released(ids: Vec<String>) -> Self {
+        Self {
+            released: ids,
+            stopped: Vec::new(),
+        }
+    }
+}
+
 /// Before a torrent taken over earlier starts here again: make sure the client that owns
 /// `origin` isn't running any of `ids` (its own ids), pausing those it is, as [`pause`]
 /// does. Torrents it already has stopped cost one question.
 ///
-/// Returns the ids the client has let go of for good: those it no longer has, or all of
-/// them when its config directory is gone. A client that isn't running releases nothing: it
-/// may start again.
-///
 /// # Errors
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
-pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Vec<String>, String> {
+pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Rechecked, String> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => deluge::recheck(dir, ids).await,
         ClientKind::Qbittorrent => remote::recheck::<qbt::Install>(dir, ids).await,
         ClientKind::Transmission => remote::recheck::<transmission::Install>(dir, ids).await,
         ClientKind::Rtorrent => remote::recheck::<rtorrent::Install>(dir, ids).await,
-        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
-            closed::recheck(kind, dir, ids).await
-        }
+        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => closed::recheck(kind, dir, ids)
+            .await
+            .map(Rechecked::released),
     }
 }

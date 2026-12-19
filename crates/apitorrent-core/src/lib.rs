@@ -7,6 +7,7 @@
 pub mod adapters;
 pub mod automation;
 mod blocklist;
+pub mod catch_up;
 pub mod client_import;
 pub mod clients;
 pub mod db;
@@ -268,10 +269,13 @@ impl Torrents {
     }
 }
 
-/// What a swarm restarted on moved files picks up from: no check needed.
+/// What a swarm restarted on moved files picks up from.
 struct SwarmResume {
     held_path: PathBuf,
-    have: Bitfield,
+    /// `None` to check all of it.
+    have: Option<Bitfield>,
+    /// Check the pieces `have` lacks.
+    check_missing: bool,
     placements: Vec<Placement>,
     linked: Vec<usize>,
 }
@@ -332,6 +336,8 @@ struct Spawn {
     save_path: PathBuf,
     held_path: PathBuf,
     have: Option<Bitfield>,
+    /// Check the pieces `have` lacks.
+    check_missing: bool,
     placements: Option<Vec<Placement>>,
     paused: bool,
     file_priorities: Vec<u8>,
@@ -405,6 +411,9 @@ struct Inner {
     /// Held while files move (to another save path, or completed files where their
     /// setting sends them), so moves run one at a time and never overlap.
     move_lock: tokio::sync::Mutex<()>,
+    /// Held while a torrent is taken over from another client (see `catch_up`). Moves take
+    /// torrents over while they hold `move_lock`, so that is never waited for under this.
+    catching_up: tokio::sync::Mutex<()>,
     /// The blocklist from the settings (see `blocklist`).
     blocklist: blocklist::BlocklistState,
     /// The alternative speed limits' switch (see `speeds`).
@@ -439,28 +448,14 @@ async fn load_client(origin: ImportOrigin) -> Result<apitorrent_import::ClientSt
         .map_err(CoreError::InvalidRequest)
 }
 
-/// What a client's files say about these of its torrents, by its ids. Nothing when they
-/// can't be read: its folder may be gone.
-async fn saved_there(
-    origin: ImportOrigin,
-    ids: Vec<String>,
-) -> HashMap<String, apitorrent_import::ClientTorrent> {
-    tokio::task::spawn_blocking(move || {
-        let ids: HashSet<String> = ids.into_iter().collect();
-        match clients::load_some(&origin, apitorrent_import::Which::These(&ids)) {
-            Ok(state) => state
-                .torrents
-                .into_iter()
-                .map(|t| (t.id.to_ascii_lowercase(), t))
-                .collect(),
-            Err(e) => {
-                tracing::warn!(client = %origin.client, dir = %origin.config_dir, error = %e, "couldn't read what it saved; going by what it had at the import");
-                HashMap::new()
-            }
-        }
-    })
-    .await
-    .expect("client reader panicked")
+/// What a client was doing with the torrents it was just made to stop.
+struct StoppedThere {
+    /// Those to start here: it was running them, as far as the user had a say.
+    start: HashSet<Key>,
+    /// Those it ran until now, by its ids.
+    ran: HashSet<String>,
+    /// What its files say about them, now that it has stopped them.
+    saved: Option<catch_up::Saved>,
 }
 
 /// Whether a torrent taken over from another client starts here: it did there, as far as the
@@ -548,6 +543,7 @@ impl Core {
                 jobs: Arc::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
+                catching_up: tokio::sync::Mutex::new(()),
                 blocklist: blocklist::BlocklistState::default(),
                 alt_speeds: speeds::AltSpeedsState::default(),
             }),
@@ -1936,29 +1932,45 @@ impl Core {
         let download_dir = self.download_dir(space);
         let first_position = self.next_queue_position(space);
         progress.phase("Reading the torrents", 0);
+        let choices = catch_up::ImportChoices {
+            path_map: map,
+            options: req.options.clone(),
+            skipped: Vec::new(),
+        };
         // Parsing every .torrent is CPU work: off the async runtime.
-        let (state, not_selected, mut plan) = {
+        let planner = {
             let slug = target_space.slug.clone();
             let roots = target_space.settings.storage_roots.clone();
-            let (filter, paused, options) = (req.filter.clone(), req.paused, req.options.clone());
+            let (paused, choices) = (req.paused, choices.clone());
+            let download_dir = download_dir.clone();
             let limits_per_torrent = space != DEFAULT_SPACE && pick.seed_limits;
-            tokio::task::spawn_blocking(move || {
-                let not_selected = client_import::select(&mut state, &filter, &map, &download_dir);
-                let plan = client_import::plan(
-                    &state,
+            Arc::new(move |state: &apitorrent_import::ClientState| {
+                client_import::plan(
+                    state,
                     &client_import::Target {
                         space,
                         slug: &slug,
                         roots: &roots,
                         download_dir: &download_dir,
                         present: &present,
-                        map: &map,
+                        map: &choices.path_map,
                         paused,
                         limits_per_torrent,
-                        options: &options,
+                        options: &choices.options,
                         first_position,
                     },
-                );
+                )
+            })
+        };
+        let (mut state, not_selected, mut plan) = {
+            let (filter, map, planner) = (
+                req.filter.clone(),
+                choices.path_map.clone(),
+                planner.clone(),
+            );
+            tokio::task::spawn_blocking(move || {
+                let not_selected = client_import::select(&mut state, &filter, &map, &download_dir);
+                let plan = planner(&state);
                 (state, not_selected, plan)
             })
             .await
@@ -1969,9 +1981,18 @@ impl Core {
         if !client_import::running_ids(&plan).is_empty() {
             progress.phase(&format!("Pausing them in {client}"), 0);
         }
-        let taken_over_at =
+        let stopped =
             client_import::take_over_running(&mut plan, &origin, req.login.as_ref(), &mut warnings)
                 .await;
+        if let Some(stopped) = stopped {
+            let origin = origin.clone();
+            plan = tokio::task::spawn_blocking(move || {
+                stopped.catch_up(&mut state, &origin, plan, &*planner)
+            })
+            .await
+            .expect("import planner panicked");
+        }
+        let taken_over_at = stopped.map(|s| s.at);
         let mut report = ImportReport {
             warnings,
             skipped: plan.skipped.clone(),
@@ -2009,7 +2030,8 @@ impl Core {
                         &origin,
                         taken_over_at,
                         false,
-                        m.runs_there,
+                        m.there,
+                        &choices,
                     );
                     self.record_imported(imported, row.added_at).await;
                     report.imported.push(m.name);
@@ -2065,7 +2087,8 @@ impl Core {
                         &origin,
                         taken_over_at,
                         t.leftover,
-                        t.runs_there,
+                        t.there,
+                        &choices,
                     ),
                 })
                 .collect();
@@ -2093,6 +2116,7 @@ impl Core {
                         save_path: PathBuf::from(&t.row.save_path),
                         held_path,
                         have: t.have.clone(),
+                        check_missing: t.check_missing,
                         placements: None,
                         paused,
                         file_priorities: t.row.file_priorities.clone().unwrap_or_default(),
@@ -2463,6 +2487,7 @@ impl Core {
                     save_path,
                     held_path,
                     have,
+                    check_missing: false,
                     placements,
                     paused: row.paused,
                     file_priorities: prios,
@@ -2693,6 +2718,7 @@ impl Core {
             save_path,
             held_path: snapshot.held_path,
             have: None,
+            check_missing: false,
             placements: None,
             paused: snapshot.paused,
             file_priorities: prios,
@@ -3087,6 +3113,7 @@ impl Core {
             save_path,
             held_path,
             have,
+            check_missing,
             placements,
             paused,
             file_priorities,
@@ -3137,6 +3164,7 @@ impl Core {
                         held_path: Some(held_path),
                         parts_path: Some(self.parts_path(&key.id)),
                         have,
+                        check_missing,
                         placements,
                         peers,
                         unwanted: engine_policy(unwanted),
@@ -3378,6 +3406,7 @@ impl Core {
                 save_path,
                 held_path,
                 have: None,
+                check_missing: false,
                 placements: None,
                 paused: req.paused,
                 file_priorities: prios,
@@ -3459,22 +3488,30 @@ impl Core {
         let ids = [row.source_id().to_owned()];
         if row.taken_over_at.is_none() {
             let origin = row.origin.clone();
-            self.stop_there(&origin, &[row], None)
+            let there = self
+                .stop_there(&origin, std::slice::from_ref(&row), None)
                 .await
                 .map_err(CoreError::OtherOwner)?;
-            return self.mark_taken_over(key, now_ms()).await;
+            let ran = there.ran.contains(row.source_id());
+            return self
+                .finish_take_over(key, there.saved.as_ref(), ran, now_ms(), false)
+                .await
+                .map(drop);
         }
-        let released = clients::recheck(&row.origin, &ids)
+        let there = clients::recheck(&row.origin, &ids)
             .await
             .map_err(CoreError::OtherOwner)?;
-        if !released.is_empty() {
+        if !there.released.is_empty() {
             self.mark_released(key).await?;
+        }
+        if !there.stopped.is_empty() {
+            self.check_missing(key).await?;
         }
         Ok(())
     }
 
-    /// Stop these torrents in the client they came from, all of them `origin`'s, and return
-    /// the ones to start here in their place: those it was running. One the user stopped or
+    /// Stop these torrents in the client they came from, all of them `origin`'s, and say
+    /// which to start here in their place: those it was running. One the user stopped or
     /// started there since the import goes by that.
     ///
     /// # Errors
@@ -3485,7 +3522,7 @@ impl Core {
         origin: &ImportOrigin,
         rows: &[db::ImportedRow],
         login: Option<&apitorrent_types::ClientLogin>,
-    ) -> Result<HashSet<Key>, String> {
+    ) -> Result<StoppedThere, String> {
         let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
         let seen = clients::look(origin, &ids, login).await?;
         // Recorded before they are asked to stop: should that fail halfway, the next try
@@ -3501,16 +3538,23 @@ impl Core {
                 .map_err(|e| e.to_string())?;
         }
         clients::pause(origin, &ids, login).await?;
-        let saved = saved_there(origin.clone(), ids).await;
-        Ok(rows
+        // Not before they have stopped: it saves what it downloaded then.
+        let saved = catch_up::Saved::read(origin.clone(), ids).await;
+        let start = rows
             .iter()
             .filter(|r| {
                 let id = r.source_id();
-                let saved = saved.get(id).map(|t| !t.paused);
+                let saved = saved.as_ref().and_then(|s| s.get(id)).map(|t| !t.paused);
                 started_by_user(r.there, seen.get(id).copied(), saved)
             })
             .map(|r| r.key.clone())
-            .collect())
+            .collect();
+        let ran = rows
+            .iter()
+            .filter(|r| seen.get(r.source_id()) == Some(&true) || r.there == db::There::AskedToStop)
+            .map(|r| r.source_id().to_owned())
+            .collect();
+        Ok(StoppedThere { start, ran, saved })
     }
 
     /// Stop asking the client an imported torrent came from about it: it let go for good.
@@ -3547,9 +3591,14 @@ impl Core {
                 }
             };
             match outcome {
-                Ok(released) => {
+                Ok(there) => {
                     for r in rows {
-                        if released.iter().any(|id| id == r.source_id())
+                        if there.stopped.iter().any(|id| id == r.source_id())
+                            && let Err(e) = self.check_missing(&r.key).await
+                        {
+                            tracing::warn!(torrent = %r.key, error = %e, "could not look for what the other client downloaded of it");
+                        }
+                        if there.released.iter().any(|id| id == r.source_id())
                             && let Err(e) = self.mark_released(&r.key).await
                         {
                             tracing::warn!(torrent = %r.key, error = %e, "could not record that the other client let go");
@@ -3713,7 +3762,7 @@ impl Core {
                 .iter()
                 .find(|l| l.client == origin.client && l.config_dir == origin.config_dir)
                 .map(|l| &l.login);
-            let start = match self.stop_there(&origin, &rows, login).await {
+            let there = match self.stop_there(&origin, &rows, login).await {
                 Ok(s) => s,
                 Err(e) => {
                     report
@@ -3730,8 +3779,21 @@ impl Core {
             let at = now_ms();
             for r in rows {
                 progress.working_on(&name(&r.key));
-                self.mark_taken_over(&r.key, at).await?;
-                if !start.contains(&r.key) {
+                let start = there.start.contains(&r.key);
+                let ran = there.ran.contains(r.source_id());
+                let left = self
+                    .finish_take_over(&r.key, there.saved.as_ref(), ran, at, start)
+                    .await
+                    .unwrap_or_else(|e| Some(e.to_string()));
+                if let Some(reason) = left {
+                    report.skipped.push(apitorrent_types::ImportSkip {
+                        name: name(&r.key),
+                        reason,
+                    });
+                    progress.step(None);
+                    continue;
+                }
+                if !start {
                     report.left_stopped += 1;
                     progress.step(None);
                     continue;
@@ -3928,7 +3990,8 @@ impl Core {
             // Without a known set of pieces (it was checking), it checks again.
             have.map(|have| SwarmResume {
                 held_path: new_held.clone(),
-                have,
+                have: Some(have),
+                check_missing: false,
                 placements,
                 linked,
             })
@@ -4446,7 +4509,8 @@ impl Core {
             let params = match resume {
                 Some(r) => AddTorrent {
                     held_path: Some(r.held_path),
-                    have: Some(r.have),
+                    have: r.have,
+                    check_missing: r.check_missing,
                     placements: Some(r.placements),
                     linked: r.linked,
                     ..params

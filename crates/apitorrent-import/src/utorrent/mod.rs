@@ -85,6 +85,7 @@ pub fn load_some(kind: ClientKind, dir: &Path, which: Which<'_>) -> Result<Clien
     out.settings = settings.neutral();
     out.label_options = settings.notes(&install.dir);
 
+    let saved_at = crate::written_at(&install.resume());
     let bytes = read_resume(&install)?;
     for (key, item) in entries(&install, &bytes)?.iter().filter_map(entry) {
         if item
@@ -100,7 +101,10 @@ pub fn load_some(kind: ClientKind, dir: &Path, which: Which<'_>) -> Result<Clien
             item,
         };
         match reader.torrent(&key) {
-            Ok(t) if which.has(&t.id) => out.torrents.push(t),
+            Ok(mut t) if which.has(&t.id) => {
+                t.saved_at = saved_at;
+                out.torrents.push(t);
+            }
             Ok(_) => {}
             Err(e) => {
                 // A magnet link can be long, and what it is for is at its start.

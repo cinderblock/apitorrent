@@ -335,7 +335,7 @@ fn torrent(dir: &Path, file: &Path, settings: &Settings) -> Result<ClientTorrent
     };
     let resume =
         read_resume(dir, &stem_of(file), &t.id).map_err(|e| format!("its resume file: {e}"))?;
-    let Some((_, resume)) = resume else {
+    let Some((path, resume)) = resume else {
         // It would be checked there before anything else. Nothing says it was running.
         t.paused = true;
         t.seed_limits = settings.seed_limits();
@@ -350,6 +350,7 @@ fn torrent(dir: &Path, file: &Path, settings: &Settings) -> Result<ClientTorrent
             .as_dict()
             .ok_or("its resume file isn't a dictionary")?,
     );
+    t.saved_at = crate::written_at(&path);
     apply(&mut t, &d, settings);
     if let Some(info) = &info {
         apply_files(&mut t, &d, info);

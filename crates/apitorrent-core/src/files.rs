@@ -200,7 +200,7 @@ pub struct FileOptions {
 
 /// `name` without the ending a client marks unfinished files with; `None` when it doesn't
 /// have it.
-fn finished_name<'a>(name: &'a str, ending: &str) -> Option<&'a str> {
+pub(crate) fn finished_name<'a>(name: &'a str, ending: &str) -> Option<&'a str> {
     name.strip_suffix(ending).filter(|n| !n.is_empty())
 }
 

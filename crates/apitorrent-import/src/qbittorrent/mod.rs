@@ -74,6 +74,8 @@ struct Stored {
     id: String,
     /// libtorrent's resume data.
     resume: Vec<u8>,
+    /// When it was saved, where that is known.
+    saved_at: Option<std::time::SystemTime>,
     /// The `.torrent`; `None` while it is still fetching metadata.
     metadata: Option<Vec<u8>>,
     category: String,
@@ -405,7 +407,9 @@ fn read_backup(
         .collect();
     let mut out = Vec::new();
     for id in ids {
-        let resume = match std::fs::read(dir.join(format!("{id}.fastresume"))) {
+        let path = dir.join(format!("{id}.fastresume"));
+        let saved_at = crate::written_at(&path);
+        let resume = match std::fs::read(&path) {
             Ok(b) => b,
             Err(e) => {
                 warnings.push(format!("{id}.fastresume: {e}"));
@@ -423,6 +427,7 @@ fn read_backup(
         match from_fastresume(&id, resume, metadata) {
             Ok(mut s) => {
                 s.queue = queue.get(&s.id).copied();
+                s.saved_at = saved_at;
                 out.push(s);
             }
             Err(e) => warnings.push(format!("{id}.fastresume: {e}")),
@@ -474,6 +479,7 @@ fn from_fastresume(id: &str, resume: Vec<u8>, metadata: Option<Vec<u8>>) -> Resu
         own_certificate: filled(b"qBt-sslCertificate").is_some(),
         metadata,
         resume: Vec::new(),
+        saved_at: None,
     };
     Ok(Stored { resume, ..out })
 }
@@ -511,6 +517,7 @@ fn torrent(
     libtorrent::apply(&mut t, d);
     libtorrent::apply_options(&mut t, d);
     t.magnet = magnet;
+    t.saved_at = s.saved_at;
     t.paused = s.stopped;
     t.queue = s.queue;
     t.label = Some(s.category.clone()).filter(|c| !c.is_empty());

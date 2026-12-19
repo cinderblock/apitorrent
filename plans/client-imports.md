@@ -81,6 +81,11 @@ behind one seam with a backend per client.
     one finds them stopped, and that wasn't the user. One that can't be told (imported
     before this was recorded, and its client's folder is gone) stays stopped. Resuming one
     by hand always starts it. A torrent the client stopped for an error isn't running.
+24. **What the client did since the import comes over at the take-over**, read after it
+    confirmed the stop. Its saved state can be old, so it is trusted for the pieces it has,
+    and the missing ones are hashed from disk when the client ran the torrent until then or
+    wrote its files since. Complete torrents are never checked. One whose files can't be found
+    keeps waiting, with the reason, in "Take over all"; resuming it by hand starts it.
 
 ## Steps
 
@@ -110,7 +115,7 @@ where it was, with nothing lost, downloaded again, or started that they had stop
 Known bugs in the way (details in `ISSUES.md`), first:
 
 - [x] "Move over" starts torrents that were stopped in the other client.
-- [ ] Progress made in the other client between the import and the take-over isn't picked up.
+- [x] Progress made in the other client between the import and the take-over isn't picked up.
 - [x] A Deluge magnet without a `.torrent` file is left out without a word. µTorrent's
       entries without an id were too, and qBittorrent's old way of keeping a magnet link was
       listed as unreadable. Transmission's and rTorrent's magnets came over already.

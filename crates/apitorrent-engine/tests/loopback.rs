@@ -1693,6 +1693,49 @@ async fn encryption_can_change_while_running() {
     seed.shutdown().await;
 }
 
+/// Resume data can be behind the files: the pieces it lacks are checked, and only those. A
+/// damaged piece it says is there shows that: it isn't read.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_missing_pieces_are_checked() {
+    let fx = fixture(Version::V1);
+    let dir = tempfile::tempdir().unwrap();
+    let (session, seed) = seed_fixture(&fx, dir.path()).await;
+    seed.shutdown().await;
+    // The first byte of big.bin, in piece 0.
+    let path = dir.path().join("pack/big.bin");
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[0] ^= 1;
+    std::fs::write(&path, bytes).unwrap();
+
+    let pieces = u32::try_from(fx.torrent.info.piece_count()).unwrap();
+    for (known, found) in [(true, pieces), (false, pieces - 1)] {
+        let mut have = Bitfield::new(pieces);
+        if known {
+            have.set(0);
+        }
+        let t = session
+            .add_torrent(AddTorrent {
+                have: Some(have),
+                check_missing: true,
+                paused: true,
+                ..AddTorrent::new(fx.torrent.clone(), dir.path().to_path_buf())
+            })
+            .unwrap();
+        let have = tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                if let Some(have) = t.checked() {
+                    break have;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the check timed out");
+        assert_eq!((have.get(0), have.count_ones()), (known, found));
+        t.shutdown().await;
+    }
+}
+
 /// With a file order, files complete in that order; a completed file can be moved out of
 /// the save directory while the rest still downloads, and is seeded from its new place.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

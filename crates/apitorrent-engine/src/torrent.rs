@@ -320,6 +320,7 @@ pub enum UnwantedPolicy {
 }
 
 /// Parameters for adding a torrent. Start from [`AddTorrent::new`].
+#[allow(clippy::struct_excessive_bools, reason = "independent switches")]
 #[derive(Debug, Clone)]
 pub struct AddTorrent {
     pub torrent: Arc<Torrent>,
@@ -330,6 +331,8 @@ pub struct AddTorrent {
     pub parts_path: Option<PathBuf>,
     /// Pieces known to be on disk (resume data). `None` means check the files.
     pub have: Option<Bitfield>,
+    /// Check the files for the pieces `have` lacks: there may be more on disk than it says.
+    pub check_missing: bool,
     /// Each file's placement (resume data). `None` derives them from the priorities:
     /// files with priority 0 live in the part store, the rest in the save path.
     pub placements: Option<Vec<Placement>>,
@@ -388,6 +391,7 @@ impl AddTorrent {
             held_path: None,
             parts_path: None,
             have: None,
+            check_missing: false,
             placements: None,
             unwanted: UnwantedPolicy::default(),
             paused: false,
@@ -1236,7 +1240,7 @@ impl TorrentActor {
         let (tx, rx) = mpsc::channel(1024);
         let (peer_tx, peer_rx) = mpsc::channel(4096);
         let initial = TorrentStats {
-            state: if params.have.is_some() {
+            state: if params.have.is_some() && !params.check_missing {
                 TorrentState::Downloading
             } else {
                 TorrentState::Checking
@@ -1356,11 +1360,15 @@ impl TorrentActor {
         match params.have {
             Some(have) => {
                 let have = validate_resume(actor.storage.as_ref(), &actor.layout, have);
-                actor.start(have);
-                actor.load_started();
-                actor.publish_stats();
+                if params.check_missing && !have.is_full() {
+                    actor.check_files(Some(have));
+                } else {
+                    actor.start(have);
+                    actor.load_started();
+                    actor.publish_stats();
+                }
             }
-            None => actor.check_files(),
+            None => actor.check_files(None),
         }
         let storage = actor.storage.clone();
         tokio::spawn(actor.run());
@@ -1377,13 +1385,15 @@ impl TorrentActor {
         )
     }
 
-    fn check_files(&self) {
+    /// Check every piece on disk, except those `known` to be there.
+    fn check_files(&self, known: Option<Bitfield>) {
         let storage = self.storage.clone();
         let hashes = self.hashes.clone();
         let layout = self.layout.clone();
         let tx = self.tx.clone();
+        let known = known.unwrap_or_else(|| Bitfield::new(layout.piece_count()));
         tokio::task::spawn_blocking(move || {
-            let have = check_existing(storage.as_ref(), &hashes, &layout)
+            let have = check_existing(storage.as_ref(), &hashes, &layout, known)
                 .map_err(|e| format!("could not check the files: {e}"));
             let _ = tx.blocking_send(ActorMsg::Checked(have));
         });
@@ -1417,7 +1427,7 @@ impl TorrentActor {
         self.prefilled.clear();
         self.sync_memory();
         self.publish_stats();
-        self.check_files();
+        self.check_files(None);
     }
 
     /// The last of a stop, once no writes are under way: save the pieces started, flush,
@@ -1525,7 +1535,7 @@ impl TorrentActor {
     /// Forget a storage error, as resuming does. A check that failed runs again.
     fn clear_error(&mut self) {
         if self.error.take().is_some() && self.picker.is_none() {
-            self.check_files();
+            self.check_files(None);
             self.publish_stats();
         }
     }
@@ -4835,18 +4845,22 @@ fn verify_pieces(
     Ok(valid)
 }
 
-/// Hash whatever is already on disk and return the pieces that verify.
+/// Hash whatever is already on disk and return the pieces that verify, with those in `have`,
+/// which aren't read.
 fn check_existing(
     storage: &dyn Storage,
     hashes: &PieceHashes,
     layout: &Layout,
+    mut have: Bitfield,
 ) -> std::io::Result<Bitfield> {
-    let mut have = Bitfield::new(layout.piece_count());
     let sizes = storage.file_sizes();
     let placements = storage.placements();
     let files = layout.files();
     let mut buf = Vec::new();
     for piece in 0..layout.piece_count() {
+        if have.get(piece) {
+            continue;
+        }
         let offset = layout.piece_offset(piece);
         let size = layout.piece_size(piece) as usize;
         // Skip the read when any file under the piece is missing or too short.
@@ -4933,13 +4947,14 @@ mod tests {
         let layout = Layout::from_info(&info);
         let hashes = PieceHashes::from_info(&info, HashMap::new());
         let too_many = Unreadable(std::io::ErrorKind::Other);
-        assert!(check_existing(&too_many, &hashes, &layout).is_err());
+        let none = || Bitfield::new(layout.piece_count());
+        assert!(check_existing(&too_many, &hashes, &layout, none()).is_err());
         assert!(verify_pieces(&too_many, &hashes, &layout, &[0]).is_err());
         for missing in [
             std::io::ErrorKind::NotFound,
             std::io::ErrorKind::UnexpectedEof,
         ] {
-            let have = check_existing(&Unreadable(missing), &hashes, &layout).unwrap();
+            let have = check_existing(&Unreadable(missing), &hashes, &layout, none()).unwrap();
             assert_eq!(have.count_ones(), 0);
             assert!(
                 verify_pieces(&Unreadable(missing), &hashes, &layout, &[0])
