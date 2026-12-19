@@ -31,6 +31,15 @@ can't be found by library matching and needs its own link.
   kept if any other torrent uses one of the same paths.
 - `library.retireSuperseded` still only governs packs.
 
+## Findings
+
+- The first plugin started on a machine that didn't build the binary failed with `could not
+  create the isolate: No such file or directory (os error 2)`. `deno_core` 0.413's
+  `extension!` no longer embeds the files in its `esm` list: it records their paths on the
+  build machine and reads them when an isolate starts. Every release up to v0.3.0 is
+  affected, and tests pass because they run next to the source. The runtime's files are now
+  embedded by hand (`SOURCES` in `crates/apitorrent-plugins/src/ops.rs`), with a test.
+
 ## Progress
 
 - [x] Plugin API, host and SDK
