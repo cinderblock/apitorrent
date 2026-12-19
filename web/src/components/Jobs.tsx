@@ -2,6 +2,7 @@
 // just-finished job in view (so the work never blocks the UI), and the import dialog,
 // which any page can open.
 
+import { t as tr } from "@lingui/core/macro";
 import { useEffect } from "react";
 
 import { discoverJobs, dismissJob, running, useJobs, type TrackedJob } from "../jobs";
@@ -39,7 +40,7 @@ export function JobsTray() {
   }, [admin, slug]);
   if (all.length === 0) return null;
   return (
-    <aside className="jobs-tray" aria-label="Background work">
+    <aside className="jobs-tray" aria-label={tr`Background work`}>
       {all.map((t) => (
         <TrayItem key={`${t.slug ?? ""}:${t.job.id}`} tracked={t} />
       ))}
@@ -56,14 +57,14 @@ function TrayItem({ tracked }: { tracked: TrackedJob }) {
       <div className="jobs-tray-head">
         <strong>{title}</strong>
         {!running(tracked) && (
-          <button type="button" className="link" aria-label={`Dismiss "${title}"`} onClick={() => dismissJob(slug, job.id)}>
+          <button type="button" className="link" aria-label={tr`Dismiss "${title}"`} onClick={() => dismissJob(slug, job.id)}>
             ✕
           </button>
         )}
       </div>
       {running(tracked) ? <JobProgress job={job} /> : <p className={failed ? "error-text" : "ok-text"}>{jobSummary(job)}</p>}
       <button type="button" className="link" onClick={() => showImport({ slug, id: job.id })}>
-        {running(tracked) ? "Show details" : "See what happened"}
+        {running(tracked) ? tr`Show details` : tr`See what happened`}
       </button>
     </div>
   );

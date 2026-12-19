@@ -352,6 +352,29 @@ fn a_magnet_link_comes_over_as_one() {
     assert!(!t.paused);
 }
 
+/// Neither is skipped without a word when its entry lacks the id.
+#[test]
+fn entries_without_an_id_are_still_torrents() {
+    let mut home = Home::new(empty());
+    let id = "c".repeat(40);
+    let uri = format!("magnet:?xt=urn:btih:{id}&dn=film");
+    home.list(&uri, empty().insert("started", 2i64));
+    let m = metadata("film");
+    home.write("film.torrent", &m);
+    home.list("film.torrent", empty().insert("path", "/srv/film"));
+    home.list("gone.torrent", empty().insert("path", "/srv/gone"));
+    let s = home.load();
+    let mut ids: Vec<&str> = s.torrents.iter().map(|t| t.id.as_str()).collect();
+    ids.sort_unstable();
+    let mut want = [id.clone(), id_of(&m)];
+    want.sort_unstable();
+    assert_eq!(ids, want);
+    assert_eq!(s.warnings, ["gone.torrent: its .torrent file isn't there"]);
+
+    let install = Install::locate(home.dir()).unwrap();
+    assert_eq!(listed(&install, &want).unwrap(), want);
+}
+
 /// An emoji is two halves there, each encoded by itself.
 #[test]
 fn names_outside_the_basic_plane_are_read() {

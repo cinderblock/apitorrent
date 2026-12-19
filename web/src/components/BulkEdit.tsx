@@ -1,3 +1,5 @@
+import { ph, plural, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { api } from "../api/client";
@@ -25,11 +27,11 @@ interface Props {
 /** "Mixed (3 values)", or the shared value through `show`. */
 function shared<T>(c: Common<T>, show: (v: T) => string): string {
   if (c.kind === "same") return show(c.value);
-  if (c.kind === "mixed") return `Mixed (${c.distinct} values)`;
+  if (c.kind === "mixed") return tr`Mixed (${{ distinct: c.distinct }} values)`;
   return "";
 }
 
-const rate = (bytes: number) => (bytes > 0 ? `${toKiB(bytes)} KiB/s (${formatRate(bytes)})` : "No limit");
+const rate = (bytes: number) => (bytes > 0 ? tr`${{ bytes: toKiB(bytes) }} KiB/s (${{ rate: formatRate(bytes) }})` : tr`No limit`);
 
 /** A field that can be changed; once it is, "Keep as is" puts it back. */
 function Changed({ on, onReset, extra, children }: { on: boolean; onReset: () => void; extra?: ReactNode; children: ReactNode }) {
@@ -38,7 +40,7 @@ function Changed({ on, onReset, extra, children }: { on: boolean; onReset: () =>
       {children}
       {on ? (
         <button type="button" className="link" onClick={onReset}>
-          Keep as is
+          <Trans>Keep as is</Trans>
         </button>
       ) : (
         extra
@@ -97,8 +99,8 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
   const set = (patch: Partial<BulkForm>) => setForm((f) => ({ ...f, ...patch }));
   const edit = buildEdit(ids, form);
   const n = ids.length;
-  const what = n === 1 ? "1 torrent" : `${n} torrents`;
-  const seedNow = shared(now.seed, (l) => (l === null ? "Following its group or the settings" : `Own: ${describeSeedLimits(l)}`));
+  const what = plural(n, { one: "# torrent", other: "# torrents" });
+  const seedNow = shared(now.seed, (l) => (l === null ? tr`Following its group or the settings` : tr`Own: ${{ l: describeSeedLimits(l) }}`));
   const ownSeed: SeedLimits = form.seed.kind === "own" ? form.seed.limits : now.seed.kind === "same" && now.seed.value ? now.seed.value : NO_SEED_LIMITS;
 
   async function apply() {
@@ -127,31 +129,31 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
           void apply();
         }}
       >
-        <h2 id="bulk-title">Edit {what}</h2>
-        <p className="muted bulk-intro">Only what you change is applied. Everything else stays as each torrent has it.</p>
-        {loadError && <p className="error-text">Couldn&apos;t read their settings: {loadError}</p>}
-        {!settings && !loadError && <p className="muted">Reading their settings…</p>}
+        <h2 id="bulk-title"><Trans>Edit {what}</Trans></h2>
+        <p className="muted bulk-intro"><Trans>Only what you change is applied. Everything else stays as each torrent has it.</Trans></p>
+        {loadError && <p className="error-text"><Trans>Couldn&apos;t read their settings: {loadError}</Trans></p>}
+        {!settings && !loadError && <p className="muted"><Trans>Reading their settings…</Trans></p>}
         {settings && (
           <>
             <fieldset className="settings-section">
-              <legend>Label</legend>
+              <legend><Trans>Label</Trans></legend>
               <Changed
                 on={form.label !== null}
                 onReset={() => set({ label: null })}
                 extra={
                   now.label.kind !== "same" || now.label.value !== null ? (
                     <button type="button" className="link" onClick={() => set({ label: "" })}>
-                      Remove label
+                      <Trans>Remove label</Trans>
                     </button>
                   ) : undefined
                 }
               >
                 <label className="field grow">
-                  <span>{form.label === "" ? "Left empty, the label is removed" : "One label for all of them"}</span>
+                  <span>{form.label === "" ? tr`Left empty, the label is removed` : tr`One label for all of them`}</span>
                   <input
                     list="bulk-labels"
                     value={form.label ?? ""}
-                    placeholder={now.label.kind === "same" ? (now.label.value ?? "None") : shared(now.label, String)}
+                    placeholder={now.label.kind === "same" ? (now.label.value ?? tr`None`) : shared(now.label, String)}
                     onChange={(e) => set({ label: e.target.value })}
                   />
                 </label>
@@ -164,29 +166,29 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
             </fieldset>
 
             <fieldset className="settings-section">
-              <legend>Transfer limits</legend>
+              <legend><Trans>Transfer limits</Trans></legend>
               <div className="field-row">
                 <Changed on={form.down !== null} onReset={() => set({ down: null })}>
                   <label className="field grow">
-                    <span>Download, KiB/s (0 is none)</span>
+                    <span><Trans>Download, KiB/s (0 is none)</Trans></span>
                     <input type="number" min={0} inputMode="numeric" value={form.down ?? ""} placeholder={shared(now.down, rate)} onChange={(e) => set({ down: numberOrNull(e.target.value) })} />
                   </label>
                 </Changed>
                 <Changed on={form.up !== null} onReset={() => set({ up: null })}>
                   <label className="field grow">
-                    <span>Upload, KiB/s (0 is none)</span>
+                    <span><Trans>Upload, KiB/s (0 is none)</Trans></span>
                     <input type="number" min={0} inputMode="numeric" value={form.up ?? ""} placeholder={shared(now.up, rate)} onChange={(e) => set({ up: numberOrNull(e.target.value) })} />
                   </label>
                 </Changed>
                 <Changed on={form.peers !== null} onReset={() => set({ peers: null })}>
                   <label className="field grow">
-                    <span>Peers (0 is the default)</span>
+                    <span><Trans>Peers (0 is the default)</Trans></span>
                     <input
                       type="number"
                       min={0}
                       inputMode="numeric"
                       value={form.peers ?? ""}
-                      placeholder={shared(now.peers, (p) => (p === null ? "Default" : String(p)))}
+                      placeholder={shared(now.peers, (p) => (p === null ? tr`Default` : String(p)))}
                       onChange={(e) => set({ peers: numberOrNull(e.target.value) })}
                     />
                   </label>
@@ -195,28 +197,28 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
             </fieldset>
 
             <fieldset className="settings-section">
-              <legend>Seed limits</legend>
-              <div className="bulk-choices" role="radiogroup" aria-label="Seed limits">
+              <legend><Trans>Seed limits</Trans></legend>
+              <div className="bulk-choices" role="radiogroup" aria-label={tr`Seed limits`}>
                 <label className="check">
                   <input type="radio" name="bulk-seed" checked={form.seed.kind === "keep"} onChange={() => set({ seed: { kind: "keep" } })} />
-                  Keep as is <span className="muted">({seedNow})</span>
+                  <Trans>Keep as is <span className="muted">({seedNow})</span></Trans>
                 </label>
                 <label className="check">
                   <input type="radio" name="bulk-seed" checked={form.seed.kind === "follow"} onChange={() => set({ seed: { kind: "follow" } })} />
-                  Follow their group&apos;s, or the settings&apos;
+                  <Trans>Follow their group&apos;s, or the settings&apos;</Trans>
                 </label>
                 <label className="check">
                   <input type="radio" name="bulk-seed" checked={form.seed.kind === "own"} onChange={() => set({ seed: { kind: "own", limits: ownSeed } })} />
-                  Their own limits
+                  <Trans>Their own limits</Trans>
                 </label>
               </div>
               {form.seed.kind === "own" && <SeedLimitsFields idPrefix="bulk-seed" value={form.seed.limits} onChange={(limits) => set({ seed: { kind: "own", limits } })} />}
             </fieldset>
 
             <fieldset className="settings-section">
-              <legend>Trackers</legend>
+              <legend><Trans>Trackers</Trans></legend>
               {now.trackers.length === 0 ? (
-                <p className="muted">None of them lists a tracker.</p>
+                <p className="muted"><Trans>None of them lists a tracker.</Trans></p>
               ) : (
                 <ul className="bulk-trackers">
                   {now.trackers.map(({ url, count }) => {
@@ -225,10 +227,10 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
                     return (
                       <li key={url} className={removing ? "bulk-removed" : ""}>
                         <span className="bulk-tracker-url">{url}</span>
-                        <span className="muted">{count === n ? `all ${n}` : `${count} of ${n}`}</span>
+                        <span className="muted">{count === n ? tr`all ${n}` : tr`${count} of ${n}`}</span>
                         {!removing && !replacing && (
                           <button type="button" className="link" onClick={() => set({ replace: new Map(form.replace).set(url, url) })}>
-                            Replace
+                            <Trans>Replace</Trans>
                           </button>
                         )}
                         <button
@@ -243,12 +245,12 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
                             set({ remove, replace });
                           }}
                         >
-                          {removing ? "Keep" : "Remove"}
+                          {removing ? tr`Keep` : tr`Remove`}
                         </button>
                         {replacing && (
                           <span className="bulk-replace">
                             <input
-                              aria-label={`Replace ${url} with`}
+                              aria-label={tr`Replace ${url} with`}
                               value={form.replace.get(url)}
                               onChange={(e) => set({ replace: new Map(form.replace).set(url, e.target.value) })}
                             />
@@ -261,7 +263,7 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
                                 set({ replace });
                               }}
                             >
-                              Cancel
+                              <Trans>Cancel</Trans>
                             </button>
                           </span>
                         )}
@@ -271,20 +273,20 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
                 </ul>
               )}
               <label className="field">
-                <span>Add trackers, one per line (each its own tier, where not listed yet)</span>
+                <span><Trans>Add trackers, one per line (each its own tier, where not listed yet)</Trans></span>
                 <textarea rows={2} value={form.add} placeholder="https://tracker.example/announce" onChange={(e) => set({ add: e.target.value })} />
               </label>
             </fieldset>
 
             <fieldset className="settings-section">
-              <legend>Location</legend>
+              <legend><Trans>Location</Trans></legend>
               <Changed on={form.location !== null} onReset={() => set({ location: null })}>
                 <label className="field grow">
-                  <span>Move their files to this folder (on the server)</span>
+                  <span><Trans>Move their files to this folder (on the server)</Trans></span>
                   <input
                     list="bulk-folders"
                     value={form.location ?? ""}
-                    placeholder={now.location.kind === "mixed" ? `Now in ${now.location.distinct} folders` : shared(now.location, String)}
+                    placeholder={now.location.kind === "mixed" ? tr`Now in ${{ distinct: now.location.distinct }} folders` : shared(now.location, String)}
                     onChange={(e) => set({ location: e.target.value })}
                   />
                 </label>
@@ -296,23 +298,27 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
               </datalist>
               {form.location !== null && form.location.trim() !== "" && (
                 <p className="muted bulk-note">
-                  The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and
-                  says why.
+                  <Trans>
+                    The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and
+                    says why.
+                  </Trans>
                 </p>
               )}
             </fieldset>
 
             <fieldset className="settings-section">
-              <legend>Deselected files with data</legend>
+              <legend><Trans>Deselected files with data</Trans></legend>
               <label className="field">
                 <select
-                  aria-label="What happens to deselected files"
+                  aria-label={tr`What happens to deselected files`}
                   value={form.unwanted ?? ""}
                   onChange={(e) => set({ unwanted: e.target.value === "" ? null : (e.target.value as UnwantedPolicy) })}
                 >
-                  <option value="">Keep as is ({shared(now.unwanted, (p) => (p === "hold" ? "moved to the held area" : "deleted"))})</option>
-                  <option value="hold">Move to the held area</option>
-                  <option value="delete">Delete</option>
+                  <option value="">
+                    <Trans>Keep as is ({ph({ now: shared(now.unwanted, (p) => (p === "hold" ? tr`moved to the held area` : tr`deleted`)) })})</Trans>
+                  </option>
+                  <option value="hold"><Trans>Move to the held area</Trans></option>
+                  <option value="delete"><Trans>Delete</Trans></option>
                 </select>
               </label>
             </fieldset>
@@ -321,10 +327,10 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
         {saveError && <p className="error-text">{saveError}</p>}
         <div className="actions">
           <button type="button" onClick={onClose}>
-            Cancel
+            <Trans>Cancel</Trans>
           </button>
           <button type="submit" className="primary" disabled={!edit || saving}>
-            {saving ? "Applying…" : `Apply to ${what}`}
+            {saving ? tr`Applying…` : tr`Apply to ${what}`}
           </button>
         </div>
       </form>
@@ -369,10 +375,10 @@ export function BulkResult({
             onClose();
           }}
         >
-          Select the failed ones
+          <Trans>Select the failed ones</Trans>
         </button>
         <button type="button" className="primary" onClick={onClose}>
-          Close
+          <Trans>Close</Trans>
         </button>
       </div>
     </dialog>

@@ -1,3 +1,5 @@
+import { ph, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
@@ -52,7 +54,7 @@ export function MemoryStatus() {
   };
   return (
     <Tip
-      label={next ? `${text}. Details; press to show ${next}` : `${text}. Details`}
+      label={next ? t`${text}. Details; press to show ${next}` : t`${text}. Details`}
       className="memory-tip"
       buttonClassName="memory-seg"
       onPress={next ? press : undefined}
@@ -69,21 +71,21 @@ export function MemoryDetail({ usage, nextName }: { usage: MemoryUsage; nextName
   return (
     <span className="memory-detail">
       <span className="memory-title">
-        <span>All of apitorrent</span>
-        <span>{usage.process === null ? "unavailable" : formatBytes(usage.process)}</span>
+        <span><Trans>All of apitorrent</Trans></span>
+        <span>{usage.process === null ? t`unavailable` : formatBytes(usage.process)}</span>
       </span>
-      <span className="memory-grid" role="table" aria-label="Memory by space">
+      <span className="memory-grid" role="table" aria-label={t`Memory by space`}>
         <span className="memory-row memory-head" role="row">
-          <span role="columnheader">Space</span>
-          <span role="columnheader">Pieces</span>
-          <span role="columnheader">Metadata</span>
-          <span role="columnheader">Total</span>
+          <span role="columnheader"><Trans>Space</Trans></span>
+          <span role="columnheader"><Trans>Pieces</Trans></span>
+          <span role="columnheader"><Trans>Metadata</Trans></span>
+          <span role="columnheader"><Trans>Total</Trans></span>
         </span>
         {rows.map((r) => (
           <span key={r.key} className={r.here ? "memory-row memory-here" : "memory-row"} role="row">
             <span className="memory-name" role="rowheader">
               {r.name}
-              {r.here && rows.length > 1 && <span className="muted"> (this space)</span>}
+              {r.here && rows.length > 1 && <span className="muted"> <Trans>(this space)</Trans></span>}
             </span>
             <span role="cell">{formatBytes(r.pieces)}</span>
             <span role="cell">{formatBytes(r.metadata)}</span>
@@ -92,7 +94,7 @@ export function MemoryDetail({ usage, nextName }: { usage: MemoryUsage; nextName
         ))}
         {usage.other !== null && (
           <span className="memory-row memory-other" role="row">
-            <span role="rowheader">Everything else</span>
+            <span role="rowheader"><Trans>Everything else</Trans></span>
             <span role="cell" />
             <span role="cell" />
             <span role="cell">{formatBytes(usage.other)}</span>
@@ -100,15 +102,19 @@ export function MemoryDetail({ usage, nextName }: { usage: MemoryUsage; nextName
         )}
       </span>
       <span>
-        Pieces being downloaded use {formatBytes(usage.piecesUsed)} of the server&apos;s {formatBytes(usage.piecesLimit)}{" "}
-        limit.
+        <Trans>
+          Pieces being downloaded use {ph({ piecesUsed: formatBytes(usage.piecesUsed) })} of the server&apos;s {ph({ piecesLimit: formatBytes(usage.piecesLimit) })}{" "}
+          limit.
+        </Trans>
       </span>
       <span className="muted memory-hint">
-        A space counts its torrents&apos; pieces and metadata. Connections, the DHT, the database, plugins and the program
-        itself are in everything else.
-        {usage.shared && " A torrent in several spaces counts in each of them."}
+        <Trans>
+          A space counts its torrents&apos; pieces and metadata. Connections, the DHT, the database, plugins and the program
+          itself are in everything else.
+        </Trans>
+        {usage.shared && ` ${t`A torrent in several spaces counts in each of them.`}`}
       </span>
-      {nextName && <span className="muted memory-hint">Click to show {nextName}.</span>}
+      {nextName && <span className="muted memory-hint"><Trans>Click to show {nextName}.</Trans></span>}
     </span>
   );
 }

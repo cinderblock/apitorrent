@@ -108,14 +108,8 @@ fn inspect(dir: &Path) -> Option<Found> {
         }
         Err(_) => {}
     }
-    match std::fs::read_dir(&state) {
-        Ok(entries) => {
-            let n = entries
-                .flatten()
-                .filter(|e| e.path().extension().is_some_and(|x| x == "torrent"))
-                .count();
-            f.torrents = Some(u32::try_from(n).unwrap_or(u32::MAX));
-        }
+    match crate::count(&state) {
+        Ok(n) => f.torrents = Some(u32::try_from(n).unwrap_or(u32::MAX)),
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             f.problem = Some(unreadable());
         }

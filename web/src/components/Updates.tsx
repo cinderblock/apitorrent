@@ -2,6 +2,8 @@
 // an "Updates" section in Settings. The daemon checks GitHub's latest published release
 // once a day; it installs only a build signed with apitorrent's key, never an older one.
 
+import { ph, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ApiRequestError, api, updateApi } from "../api/client";
@@ -62,7 +64,7 @@ async function waitForRestart(version: string): Promise<void> {
       // Still restarting.
     }
   }
-  throw new Error("The daemon hasn't come back as the new version after 5 minutes. Check its log.");
+  throw new Error(t`The daemon hasn't come back as the new version after 5 minutes. Check its log.`);
 }
 
 function When({ ms }: { ms: number }) {
@@ -98,28 +100,27 @@ function UpdateDetails({ status }: { status: UpdateStatus }) {
   return (
     <div className="update-details">
       <p>
-        <strong>apitorrent {latest.version}</strong> is available. This server runs {status.currentVersion}.
+        <Trans><strong>apitorrent {ph({ version: latest.version })}</strong> is available. This server runs {ph({ currentVersion: status.currentVersion })}.</Trans>
         {latest.publishedMs != null && (
           <>
-            {" "}
-            Released <When ms={latest.publishedMs} />.
+            {" "}<Trans>Released <When ms={latest.publishedMs} />.</Trans>
           </>
         )}{" "}
         <a href={latest.url} target="_blank" rel="noreferrer noopener">
-          Release notes
+          <Trans>Release notes</Trans>
         </a>
       </p>
       {latest.notes && <Markdown className="update-notes" text={latest.notes} />}
       {status.installsEnabled ? (
         <button type="button" className="primary" disabled={busy !== null} onClick={() => void install()}>
-          {busy === "install" ? "Downloading and verifying…" : busy === "restart" ? "Restarting…" : "Install and restart"}
+          {busy === "install" ? t`Downloading and verifying…` : busy === "restart" ? t`Restarting…` : t`Install and restart`}
         </button>
       ) : (
         <p className="hint muted">
-          This build can&apos;t install updates: {status.installsDisabledReason}. Update it the way it was installed.
+          <Trans>This build can&apos;t install updates: {ph({ reason: status.installsDisabledReason ?? "" })}. Update it the way it was installed.</Trans>
         </p>
       )}
-      {busy === "restart" && <p className="hint muted">The page reloads when the new version answers.</p>}
+      {busy === "restart" && <p className="hint muted"><Trans>The page reloads when the new version answers.</Trans></p>}
       {error && <p className="error-text">{error}</p>}
     </div>
   );
@@ -139,19 +140,19 @@ export function UpdateButton({ isAdmin }: { isAdmin: boolean }) {
       <button
         type="button"
         className="icon-btn update-button"
-        title={`Update available: ${status.latest.version}`}
-        aria-label={`Update to ${status.latest.version}`}
+        title={t`Update available: ${{ version: status.latest.version }}`}
+        aria-label={t`Update to ${{ version: status.latest.version }}`}
         onClick={() => setOpen(true)}
       >
         <IconUpdate />
       </button>
       {open && (
         <dialog ref={dialog} className="dialog" onClose={() => setOpen(false)} aria-labelledby="update-title">
-          <h2 id="update-title">Update available</h2>
+          <h2 id="update-title"><Trans>Update available</Trans></h2>
           <UpdateDetails status={status} />
           <div className="actions">
             <button type="button" onClick={() => dialog.current?.close()}>
-              Close
+              <Trans>Close</Trans>
             </button>
           </div>
         </dialog>
@@ -168,7 +169,7 @@ export function UpdatesSection() {
   const [error, setError] = useState<string | null>(null);
 
   if (!status) {
-    return <SettingCard>{missing ? <p className="muted">This server can&apos;t check for updates itself. Update it the way it was installed.</p> : <p className="muted">Loading…</p>}</SettingCard>;
+    return <SettingCard>{missing ? <p className="muted"><Trans>This server can&apos;t check for updates itself. Update it the way it was installed.</Trans></p> : <p className="muted"><Trans>Loading…</Trans></p>}</SettingCard>;
   }
 
   async function check() {
@@ -199,11 +200,10 @@ export function UpdatesSection() {
         title={`apitorrent ${status.currentVersion}`}
         description={
           <>
-            {status.available ? "A newer release is out." : status.latest ? "Up to date." : "Not checked yet."}
+            {status.available ? t`A newer release is out.` : status.latest ? t`Up to date.` : t`Not checked yet.`}
             {status.checkedMs != null && (
               <>
-                {" "}
-                Last checked <When ms={status.checkedMs} />.
+                {" "}<Trans>Last checked <When ms={status.checkedMs} />.</Trans>
               </>
             )}
           </>
@@ -211,7 +211,7 @@ export function UpdatesSection() {
         footer={
           <div className="s-inline">
             <button type="button" disabled={checking} onClick={() => void check()}>
-              {checking ? "Checking…" : "Check now"}
+              {checking ? t`Checking…` : t`Check now`}
             </button>
             {status.lastError && <span className="error-text">{status.lastError}</span>}
             {error && <span className="error-text">{error}</span>}
@@ -221,18 +221,20 @@ export function UpdatesSection() {
         {status.available && <UpdateDetails status={status} />}
       </SettingCard>
       <SettingCard
-        title="Automatic updates"
+        title={t`Automatic updates`}
         description={
           <>
-            Only releases signed with apitorrent&apos;s update key install, and never an older version. Otherwise install from here, or with{" "}
-            <code>apitorrentd update</code>. These save at once.
+            <Trans>
+              Only releases signed with apitorrent&apos;s update key install, and never an older version. Otherwise install from here, or with{" "}
+              <code>apitorrentd update</code>. These save at once.
+            </Trans>
           </>
         }
       >
-        <ToggleRow label="Check for a new release once a day" checked={status.settings.checkDaily} onChange={(checkDaily) => void set({ checkDaily })} />
+        <ToggleRow label={t`Check for a new release once a day`} checked={status.settings.checkDaily} onChange={(checkDaily) => void set({ checkDaily })} />
         <ToggleRow
-          label="Install new releases automatically, and restart"
-          description={status.installsEnabled ? undefined : `This build can't install updates: ${status.installsDisabledReason}.`}
+          label={t`Install new releases automatically, and restart`}
+          description={status.installsEnabled ? undefined : t`This build can't install updates: ${{ reason: status.installsDisabledReason ?? "" }}.`}
           checked={status.settings.autoInstall}
           disabled={!status.installsEnabled}
           onChange={(autoInstall) => void set({ autoInstall })}

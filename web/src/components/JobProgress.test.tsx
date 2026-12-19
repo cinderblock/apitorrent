@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { Job } from "../api/generated/Job";
 import { JobProgress, jobSummary } from "./JobProgress";
@@ -42,6 +42,11 @@ describe("how a job ended", () => {
   test("an import", () => {
     const report = { imported: ["a", "b"], notSelected: 0, skipped: [{ name: "c", reason: "r" }], warnings: [] };
     expect(jobSummary(job({}, { kind: "import", report }))).toBe("Imported 2 torrents, skipped 1.");
+  });
+
+  test("a take-over counts those left stopped", () => {
+    const report = { takenOver: 3, leftStopped: 2, skipped: [{ name: "c", reason: "r" }] };
+    expect(jobSummary(job({}, { kind: "takeOver", report }))).toBe("Moved over 5, 1 stayed paused.");
   });
 
   test("a failure says why", () => {

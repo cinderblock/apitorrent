@@ -28,7 +28,7 @@ use apitorrent_bencode::{DecodeOptions, Dict, List, Value};
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::ClientKind;
 
-use crate::{ClientSettings, ClientState, ClientTorrent};
+use crate::{ClientSettings, ClientState, ClientTorrent, Which};
 pub use discover::Install;
 use settings::{Settings, idle_note, rate, ratio_limit};
 
@@ -67,6 +67,15 @@ pub fn default_settings() -> ClientSettings {
 ///
 /// `dir` isn't one, or its torrents can't be read.
 pub fn load(dir: &Path) -> Result<ClientState, Error> {
+    load_some(dir, Which::All)
+}
+
+/// [`load`], with only some of its torrents.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
     let install = Install::locate(dir).ok_or_else(|| Error::NotTransmission(dir.to_path_buf()))?;
     let dir = &install.dir;
     let mut out = ClientState::new(ClientKind::Transmission);
@@ -92,6 +101,12 @@ pub fn load(dir: &Path) -> Result<ClientState, Error> {
 
     let queue = queue(dir, &mut out.warnings);
     for file in torrent_files(&dir.join("torrents"))? {
+        if let Which::These(ids) = which {
+            let stem = stem_of(&file);
+            if !ids.contains(&stem) && !ids.iter().any(|id| stem_is(&stem, id)) {
+                continue;
+            }
+        }
         match torrent(dir, &file, &settings) {
             Ok(mut t) => {
                 // One named the old way can be left beside the new one.
@@ -320,7 +335,7 @@ fn torrent(dir: &Path, file: &Path, settings: &Settings) -> Result<ClientTorrent
     };
     let resume =
         read_resume(dir, &stem_of(file), &t.id).map_err(|e| format!("its resume file: {e}"))?;
-    let Some((_, resume)) = resume else {
+    let Some((path, resume)) = resume else {
         // It would be checked there before anything else. Nothing says it was running.
         t.paused = true;
         t.seed_limits = settings.seed_limits();
@@ -335,6 +350,7 @@ fn torrent(dir: &Path, file: &Path, settings: &Settings) -> Result<ClientTorrent
             .as_dict()
             .ok_or("its resume file isn't a dictionary")?,
     );
+    t.saved_at = crate::written_at(&path);
     apply(&mut t, &d, settings);
     if let Some(info) = &info {
         apply_files(&mut t, &d, info);

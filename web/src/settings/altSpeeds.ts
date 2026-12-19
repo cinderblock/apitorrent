@@ -1,18 +1,20 @@
 // Alternative speeds: the schedule's days and times in words, and what's in force. No React here.
 
+import { t } from "@lingui/core/macro";
+
 import type { AltSpeeds } from "../api/generated/AltSpeeds";
 import type { AltSpeedsStatus } from "../api/generated/AltSpeedsStatus";
 import type { SpeedPeriod } from "../api/generated/SpeedPeriod";
 import type { Weekday } from "../api/generated/Weekday";
 
 export const DAYS: readonly { day: Weekday; short: string; name: string }[] = [
-  { day: "monday", short: "Mon", name: "Monday" },
-  { day: "tuesday", short: "Tue", name: "Tuesday" },
-  { day: "wednesday", short: "Wed", name: "Wednesday" },
-  { day: "thursday", short: "Thu", name: "Thursday" },
-  { day: "friday", short: "Fri", name: "Friday" },
-  { day: "saturday", short: "Sat", name: "Saturday" },
-  { day: "sunday", short: "Sun", name: "Sunday" },
+  { day: "monday", short: t`Mon`, name: t`Monday` },
+  { day: "tuesday", short: t`Tue`, name: t`Tuesday` },
+  { day: "wednesday", short: t`Wed`, name: t`Wednesday` },
+  { day: "thursday", short: t`Thu`, name: t`Thursday` },
+  { day: "friday", short: t`Fri`, name: t`Friday` },
+  { day: "saturday", short: t`Sat`, name: t`Saturday` },
+  { day: "sunday", short: t`Sun`, name: t`Sunday` },
 ];
 
 /** What "Add a time" starts with: office hours. */
@@ -49,13 +51,13 @@ export function toggleDay(days: readonly Weekday[], day: Weekday): Weekday[] {
 
 /** What's worth saying about a period's times: that it ends the next day. */
 export function periodNote(p: SpeedPeriod): string | null {
-  if (p.end === p.start) return "A full 24 hours";
-  return p.end < p.start ? "Ends the next day" : null;
+  if (p.end === p.start) return t`A full 24 hours`;
+  return p.end < p.start ? t`Ends the next day` : null;
 }
 
 /** What the daemon would refuse (`speeds::validate`). */
 export function altSpeedsProblem(alt: AltSpeeds): string | null {
-  return alt.schedule.periods.some((p) => p.days.length === 0) ? "Each time in the speed schedule needs a day." : null;
+  return alt.schedule.periods.some((p) => p.days.length === 0) ? t`Each time in the speed schedule needs a day.` : null;
 }
 
 /** An offset from UTC: "UTC", "UTC−8", "UTC+5:30". */
@@ -72,14 +74,14 @@ export function zoneText(s: AltSpeedsStatus, now: number): string {
   const zone = s.timeZone === offset ? s.timeZone : `${s.timeZone}, ${offset}`;
   const minutes = Math.floor(now / 60_000) + s.utcOffsetMinutes;
   const there = ((minutes % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
-  return `Times are in the server's time zone (${zone}), where it's ${formatMinutes(there)} now.`;
+  return t`Times are in the server's time zone (${zone}), where it's ${{ there: formatMinutes(there) }} now.`;
 }
 
 /** Whether they're on, and until when. */
 export function altSpeedsText(s: AltSpeedsStatus, when: (ms: number) => string): string {
-  const state = s.on ? "On" : "Off";
-  if (s.nextChangeAt !== null) return `${state} until ${when(s.nextChangeAt)}`;
-  return state;
+  if (s.nextChangeAt === null) return s.on ? t`On` : t`Off`;
+  const until = when(s.nextChangeAt);
+  return s.on ? t`On until ${until}` : t`Off until ${until}`;
 }
 
 /** A moment soon to come: the time alone when it's today, else with the day. */

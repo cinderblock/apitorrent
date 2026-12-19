@@ -1,6 +1,8 @@
 // Alternative speeds: the limits and their weekly schedule, saved with the page's Save bar,
 // and below them whether they're on, with a button that switches them at once.
 
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
@@ -55,17 +57,17 @@ export function AltSpeedsCard({ draft, saved, update, serverAdmin }: DraftProps)
 
   return (
     <SettingCard
-      title="Alternative speed limits"
-      description="A second pair of limits that replaces the ones above, on a schedule or when you switch them on. Limits of spaces, groups, and torrents apply either way. Leave empty for no limit."
+      title={t`Alternative speed limits`}
+      description={t`A second pair of limits that replaces the ones above, on a schedule or when you switch them on. Limits of spaces, groups, and torrents apply either way. Leave empty for no limit.`}
     >
-      <SettingRow label="Download" htmlFor="s-alt-down">
+      <SettingRow label={t`Download`} htmlFor="s-alt-down">
         <RateInput id="s-alt-down" value={alt.downloadRate} onChange={(downloadRate) => set({ downloadRate })} />
       </SettingRow>
-      <SettingRow label="Upload" htmlFor="s-alt-up">
+      <SettingRow label={t`Upload`} htmlFor="s-alt-up">
         <RateInput id="s-alt-up" value={alt.uploadRate} onChange={(uploadRate) => set({ uploadRate })} />
       </SettingRow>
       <ToggleRow
-        label="Use them on a schedule"
+        label={t`Use them on a schedule`}
         description={status ? zoneText(status, Date.now()) : undefined}
         checked={enabled}
         onChange={(on) => set({ schedule: { enabled: on, periods: on && periods.length === 0 ? [NEW_PERIOD] : periods } })}
@@ -80,7 +82,7 @@ export function AltSpeedsCard({ draft, saved, update, serverAdmin }: DraftProps)
             />
           ))}
           <button type="button" className="s-period-add" onClick={() => setPeriods([...periods, NEW_PERIOD])}>
-            <IconPlus size={13} /> Add a time
+            <IconPlus size={13} /> <Trans>Add a time</Trans>
           </button>
         </div>
       </ToggleRow>
@@ -89,11 +91,11 @@ export function AltSpeedsCard({ draft, saved, update, serverAdmin }: DraftProps)
           <div className="s-row-text" role="status">
             {status && (
               <>
-                <div className="s-row-label">Right now</div>
+                <div className="s-row-label"><Trans>Right now</Trans></div>
                 <div className="s-row-desc">
                   {altSpeedsText(status, (ms) => soon(ms, Date.now()))}
                   {status.nextChangeAt !== null && <small> ({formatUtc(status.nextChangeAt)})</small>}
-                  {status.held && ". Switched by hand; the schedule takes over again at its next change."}
+                  {status.held && ` · ${t`Switched by hand; the schedule takes over again at its next change.`}`}
                 </div>
               </>
             )}
@@ -102,7 +104,7 @@ export function AltSpeedsCard({ draft, saved, update, serverAdmin }: DraftProps)
           {status && serverAdmin && (
             <div className="s-row-control">
               <button type="button" disabled={busy} onClick={() => change(!status.on)}>
-                {status.on ? "Turn off now" : "Turn on now"}
+                {status.on ? t`Turn off now` : t`Turn on now`}
               </button>
             </div>
           )}
@@ -115,8 +117,8 @@ export function AltSpeedsCard({ draft, saved, update, serverAdmin }: DraftProps)
 function PeriodRow({ period, onChange, onRemove }: { period: SpeedPeriod; onChange: (p: SpeedPeriod) => void; onRemove: () => void }) {
   const note = periodNote(period);
   return (
-    <div className="s-period" role="group" aria-label={`From ${formatMinutes(period.start)} to ${formatMinutes(period.end)}`}>
-      <div className="s-days" role="group" aria-label="Days it starts on">
+    <div className="s-period" role="group" aria-label={t`From ${{ start: formatMinutes(period.start) }} to ${{ end: formatMinutes(period.end) }}`}>
+      <div className="s-days" role="group" aria-label={t`Days it starts on`}>
         {DAYS.map((d) => (
           <button
             key={d.day}
@@ -131,13 +133,13 @@ function PeriodRow({ period, onChange, onRemove }: { period: SpeedPeriod; onChan
         ))}
       </div>
       <div className="s-period-times">
-        <TimeInput label="From" value={period.start} onChange={(start) => onChange({ ...period, start })} />
-        <span className="muted">to</span>
-        <TimeInput label="To" value={period.end} onChange={(end) => onChange({ ...period, end })} />
-        <button type="button" className="icon-btn" aria-label="Remove this time" onClick={onRemove}>
+        <TimeInput label={t`From`} value={period.start} onChange={(start) => onChange({ ...period, start })} />
+        <span className="muted"><Trans>to</Trans></span>
+        <TimeInput label={t`To`} value={period.end} onChange={(end) => onChange({ ...period, end })} />
+        <button type="button" className="icon-btn" aria-label={t`Remove this time`} onClick={onRemove}>
           <IconX size={14} />
         </button>
-        {period.days.length === 0 ? <span className="error-text">Pick a day</span> : note && <span className="muted">{note}</span>}
+        {period.days.length === 0 ? <span className="error-text"><Trans>Pick a day</Trans></span> : note && <span className="muted">{note}</span>}
       </div>
     </div>
   );

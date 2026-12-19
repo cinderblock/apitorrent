@@ -2,6 +2,7 @@
 // line of description beside the control), number and rate inputs that keep what you type,
 // switches, and radio cards for choices that need a sentence each.
 
+import { t as tr } from "@lingui/core/macro";
 import { Children, useEffect, useId, useState, type ReactNode } from "react";
 
 import { formatRate } from "../format";
@@ -122,7 +123,7 @@ export function RateInput({
   id,
   value,
   onChange,
-  placeholder = "Unlimited",
+  placeholder = tr`Unlimited`,
   label,
 }: {
   id?: string;
@@ -160,7 +161,7 @@ export function RateInput({
       />
       <select
         id={unitId}
-        aria-label="Unit"
+        aria-label={tr`Unit`}
         value={unit}
         onChange={(e) => {
           // The number stays; it now means the new unit.

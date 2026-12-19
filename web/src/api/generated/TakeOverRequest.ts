@@ -3,7 +3,7 @@ import type { TakeOverLogin } from "./TakeOverLogin";
 
 /**
  * `POST /api/v1/import/take-over`: pause these imported torrents in the clients they came
- * from and run them here. No ids: every one still waiting in the space.
+ * from, and run here those that ran there. No ids: every one still waiting in the space.
  */
 export type TakeOverRequest = { ids: Array<string>, 
 /**

@@ -1355,7 +1355,12 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   but won't stop them, imports everything paused with a warning; `Core::resume` of a
   waiting torrent pauses it there first and refuses (`other_owner`, 409) if it can't;
   `POST …/import/take-over` does a whole space, one call per source
-  (`GET …/import/waiting` lists them). A client counts as not running only when no process
+  (`GET …/import/waiting` lists them). It starts here what ran there: `clients::look` asks
+  before anything is stopped (the client's files answer when it isn't running), and
+  `imported.there` keeps which ones apitorrent asked to stop, so a second try after a
+  failure doesn't take those for torrents the user stopped. The others are taken over too,
+  and stay stopped (`leftStopped` in the report). Once they are stopped there, each torrent
+  is brought up to date before it starts (see "Catching up" below). A client counts as not running only when no process
   of its uses the directory and nothing holds its lock file; when there is no telling, it
   counts as running. A login comes with the request, goes to that one take-over, and is
   never stored or logged. One that was refused isn't tried again by itself: qBittorrent
@@ -1377,6 +1382,20 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   answers puts them back to waiting (`taken_over_at` NULL, paused, shown as "In Deluge", say).
   `imported.released_at` ends the asking: set when the client answers without the torrent,
   its config directory is gone, or the import was a leftover.
+- **Catching up** (`apitorrent_core::catch_up`). The other client may have downloaded more,
+  finished, moved or renamed a torrent since its import. So after the client confirms the
+  stop, its files are read again and planned as the import planned them (`imported.choices`
+  keeps the path mapping and options), and what changed is stored here: pieces, totals,
+  seeding time, completion, files chosen since, and the folder and names its files are found
+  under. That covers a magnet link whose metadata the client got meanwhile. The client's saved
+  state can be minutes old (Transmission writes it every 6 minutes, rTorrent every 20), so it
+  is only trusted for pieces it says are there. The rest are hashed from disk
+  (`AddTorrent::check_missing`) if the client ran the torrent until the take-over, or its
+  files were written after that state was, with an hour's margin. A complete torrent is never
+  checked, so taking over thousands of seeding ones reads none of their data. If none of a
+  torrent's files can be found where either side has them, or they are outside the space's
+  storage roots, "Take over all" leaves that one waiting and says why. A torrent the client
+  ran again after its take-over gets the same check for missing pieces.
 - **In the background.** An import of thousands of torrents takes seconds, so the web UI
   never waits on a request for it: `POST …/import/{client}/jobs` and
   `POST …/import/take-over/jobs` start a job (`apitorrent_core::jobs`) and answer
@@ -1424,6 +1443,10 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   Deluge's proxy (`proxy` in `core.conf`, libtorrent's types 1–5) comes over only into
   `default`, since it is the instance's; I2P, a proxy without a host and anonymous mode are
   listed with what can't come over, and the preview shows the proxy without its password.
+- **Torrents without metadata.** A magnet link that is still waiting for its metadata is
+  only in the client's own list, so every reader goes by that list as well as by the
+  `.torrent` files. One with neither a `.torrent` file nor a magnet link is listed as
+  skipped.
 - **Leftover `.torrent` files.** Every `<id>.torrent` in `state/` is read, but one that
   neither `torrents.state` nor `torrents.fastresume` lists is a leftover: Deluge never
   runs it. The preview flags it (`leftover`); it imports paused, dated by the file's

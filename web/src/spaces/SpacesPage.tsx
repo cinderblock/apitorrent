@@ -3,6 +3,8 @@
 // A space keeps its own torrents, folders, limits, labels, rules and plugin settings; one
 // torrent in two spaces is downloaded once and shared.
 
+import { ph, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
 import type { AuthStatus } from "../api/generated/AuthStatus";
@@ -39,15 +41,15 @@ import { spaceHome, withPrefix } from "./prefix";
 import "./spaces.css";
 
 const ROLES: { value: SpaceRole; text: string }[] = [
-  { value: "viewer", text: "Viewer (reads only)" },
-  { value: "user", text: "User (adds and manages torrents)" },
-  { value: "admin", text: "Admin (also rules, channels and imports)" },
+  { value: "viewer", text: tr`Viewer (reads only)` },
+  { value: "user", text: tr`User (adds and manages torrents)` },
+  { value: "admin", text: tr`Admin (also rules, channels and imports)` },
 ];
 
 type Editing = { slug: string | null; form: SpaceForm } | null;
 
 export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus: (s: AuthStatus) => void }) {
-  useWindowTitle("Spaces");
+  useWindowTitle(tr`Spaces`);
   const ctx = useSpaceContext();
   const serverAdmin = ctx?.serverAdmin ?? false;
   const [reauth, setReauth] = useState<{ resolve: () => void; reject: (e: unknown) => void } | null>(null);
@@ -137,7 +139,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
   if (ctx && !serverAdmin && spaces?.length === 0) {
     return (
       <div className="account">
-        <p className="account-section muted">Only a server admin or a space's admins manage spaces.</p>
+        <p className="account-section muted"><Trans>Only a server admin or a space's admins manage spaces.</Trans></p>
       </div>
     );
   }
@@ -169,26 +171,29 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       <header className="toolbar account-toolbar">
         {!isDesktop() && <h1 className="brand">apitorrent</h1>}
         <button type="button" className="link" onClick={() => navigate("/")}>
-          ← Torrents
+          <Trans>← Torrents</Trans>
         </button>
         <span className="spacer" />
         {serverAdmin && (
           <button type="button" className="primary" onClick={() => setEditing({ slug: null, form: emptyForm() })}>
-            New space…
+            <Trans>New space…</Trans>
           </button>
         )}
       </header>
       <section className="account-section">
-        <h2>Spaces</h2>
+        <h2><Trans>Spaces</Trans></h2>
         <p className="muted">
-          Each space has its own torrents, folders, limits, labels, rules and members, behind one peer port. Its pages
-          are at <code>/s/&lt;slug&gt;/</code>; an API token made in a space works there only, which is how a
-          qBittorrent client (Sonarr, Radarr) lands in the right one. The same torrent in two spaces is downloaded once,
-          and each space gets its own copy of the files (a hard link where the disk allows).
+          <Trans>
+            Each space has its own torrents, folders, limits, labels, rules and members, behind one peer port. Its pages
+            are at <code>/s/&lt;slug&gt;/</code>; an API token made in a space works there only, which is how a
+            qBittorrent client (Sonarr, Radarr) lands in the right one. The same torrent in two spaces is downloaded once,
+            and each space gets its own copy of the files (a hard link where the disk allows).
+          </Trans>
         </p>
         <p className="muted">
-          New people join by invitation: a link that works once and expires, giving them a role in the space.
-          {serverAdmin ? " The Users page manages everyone's accounts." : " You manage the spaces you administer."}
+          <Trans>New people join by invitation: a link that works once and expires, giving them a role in the space.</Trans>
+          {" "}
+          {serverAdmin ? <Trans>The Users page manages everyone's accounts.</Trans> : <Trans>You manage the spaces you administer.</Trans>}
         </p>
       </section>
       {error && (
@@ -198,16 +203,18 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       )}
       {editing && (
         <form className="account-section space-editor" onSubmit={(e) => void save(e)}>
-          <h3>{editing.slug === null ? "New space" : `Space ${editing.slug}`}</h3>
+          <h3>{editing.slug === null ? tr`New space` : tr`Space ${{ slug: editing.slug }}`}</h3>
           {editing.slug === null && (
             <div className="space-import">
               <div>
-                <strong>Moving in from another torrent client?</strong>
+                <strong><Trans>Moving in from another torrent client?</Trans></strong>
                 <p className="muted">
-                  The import can set this space up for you: it finds {clientNames(CLIENTS.map((c) => c.kind))} on this server, and brings the torrents you pick
-                  into the new space with their progress, labels and queue order. Its storage roots come from where that client saved them, and nothing downloads
-                  again. What you have filled in here carries over. Settings → Import has the same import, and later moves over the torrents that client is
-                  still running.
+                  <Trans>
+                    The import can set this space up for you: it finds {ph({ clients: clientNames(CLIENTS.map((c) => c.kind)) })} on this server, and brings the
+                    torrents you pick into the new space with their progress, labels and queue order. Its storage roots come from where that client saved them,
+                    and nothing downloads again. What you have filled in here carries over. Settings → Import has the same import, and later moves over the
+                    torrents that client is still running.
+                  </Trans>
                 </p>
               </div>
               <div className="actions">
@@ -220,21 +227,21 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
                     navigate("/settings/import");
                   }}
                 >
-                  Settings → Import
+                  <Trans>Settings → Import</Trans>
                 </a>
                 <button type="button" onClick={importIntoNew}>
-                  Import from another client…
+                  <Trans>Import from another client…</Trans>
                 </button>
               </div>
             </div>
           )}
           <div className="field-row">
             <label className="field grow">
-              <span>Name</span>
+              <span><Trans>Name</Trans></span>
               <input required value={editing.form.name} onChange={set("name")} />
             </label>
             <label className="field">
-              <span>Slug (in URLs)</span>
+              <span><Trans>Slug (in URLs)</Trans></span>
               <input
                 required
                 pattern="[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?"
@@ -245,103 +252,103 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
             </label>
           </div>
           <label className="field">
-            <span>Description</span>
+            <span><Trans>Description</Trans></span>
             <input value={editing.form.description} onChange={set("description")} />
           </label>
           <label className="field">
-            <span>Storage roots: folders it may save into, one per line (none: anywhere)</span>
-            <ServerFolderList value={editing.form.roots} onChange={(v) => setField("roots", v)} pickerTitle="A storage root for the space" />
+            <span><Trans>Storage roots: folders it may save into, one per line (none: anywhere)</Trans></span>
+            <ServerFolderList value={editing.form.roots} onChange={(v) => setField("roots", v)} pickerTitle={tr`A storage root for the space`} />
           </label>
           <label className="field">
-            <span>Default folder (empty: its first storage root)</span>
-            <ServerFolderField value={editing.form.downloadDir} onChange={(v) => setField("downloadDir", v)} pickerTitle="The space's default folder" />
+            <span><Trans>Default folder (empty: its first storage root)</Trans></span>
+            <ServerFolderField value={editing.form.downloadDir} onChange={(v) => setField("downloadDir", v)} pickerTitle={tr`The space's default folder`} />
           </label>
           <label className="field">
-            <span>Folders by label: label = folder, one per line (a relative folder is inside the default one)</span>
+            <span><Trans>Folders by label: label = folder, one per line (a relative folder is inside the default one)</Trans></span>
             <ServerFolderList
               value={editing.form.folderRules}
               onChange={(v) => setField("folderRules", v)}
-              pickerTitle="A folder for a label"
-              addText="Add a label's folder…"
+              pickerTitle={tr`A folder for a label`}
+              addText={tr`Add a label's folder…`}
               toLine={(p) => `${folderName(p)} = ${p}`}
               folderOf={(l) => l.slice(l.indexOf("=") + 1)}
             />
           </label>
           <fieldset className="settings-section">
-            <legend>Auto-routing when adding torrents</legend>
+            <legend><Trans>Auto-routing when adding torrents</Trans></legend>
             <p className="muted">
-              Torrents matching any of these rules suggest this space by default in the Add Torrent dialog. Separate entries with commas or new lines.
+              <Trans>Torrents matching any of these rules suggest this space by default in the Add Torrent dialog. Separate entries with commas or new lines.</Trans>
             </p>
             <label className="field">
-              <span>Trackers (hostnames, domains, or announce URLs — passkeys are stripped)</span>
+              <span><Trans>Trackers (hostnames, domains, or announce URLs — passkeys are stripped)</Trans></span>
               <input
                 value={editing.form.matchTrackers}
                 onChange={set("matchTrackers")}
-                placeholder="tracker.example.org, movies.example"
+                placeholder={tr`tracker.example.org, movies.example`}
               />
             </label>
             <div className="field-row">
               <label className="field grow">
-                <span>Keywords (in torrent name or file paths)</span>
+                <span><Trans>Keywords (in torrent name or file paths)</Trans></span>
                 <input
                   value={editing.form.matchKeywords}
                   onChange={set("matchKeywords")}
-                  placeholder="1080p, 2160p, S01"
+                  placeholder={tr`1080p, 2160p, S01`}
                 />
               </label>
               <label className="field grow">
-                <span>File types (extensions)</span>
+                <span><Trans>File types (extensions)</Trans></span>
                 <input
                   value={editing.form.matchFileTypes}
                   onChange={set("matchFileTypes")}
-                  placeholder="mkv, mp4, flac, iso"
+                  placeholder={tr`mkv, mp4, flac, iso`}
                 />
               </label>
             </div>
             <label className="field">
-              <span>Default label (optional, auto-filled when this space matches)</span>
+              <span><Trans>Default label (optional, auto-filled when this space matches)</Trans></span>
               <input
                 value={editing.form.matchDefaultLabel}
                 onChange={set("matchDefaultLabel")}
-                placeholder="none"
+                placeholder={tr`none`}
               />
             </label>
           </fieldset>
           <div className="field-row">
             <label className="field grow">
-              <span>Download limit (KiB/s)</span>
+              <span><Trans>Download limit (KiB/s)</Trans></span>
               <input inputMode="numeric" value={editing.form.downloadKib} onChange={set("downloadKib")} />
             </label>
             <label className="field grow">
-              <span>Upload limit (KiB/s)</span>
+              <span><Trans>Upload limit (KiB/s)</Trans></span>
               <input inputMode="numeric" value={editing.form.uploadKib} onChange={set("uploadKib")} />
             </label>
             <label className="field grow">
-              <span>Connections</span>
+              <span><Trans>Connections</Trans></span>
               <input inputMode="numeric" value={editing.form.maxConnections} onChange={set("maxConnections")} />
             </label>
           </div>
           <div className="field-row">
             <label className="field grow">
-              <span>Active torrents</span>
+              <span><Trans>Active torrents</Trans></span>
               <input inputMode="numeric" value={editing.form.maxActive} onChange={set("maxActive")} />
             </label>
             <label className="field grow">
-              <span>Active downloads</span>
+              <span><Trans>Active downloads</Trans></span>
               <input inputMode="numeric" value={editing.form.maxActiveDownloads} onChange={set("maxActiveDownloads")} />
             </label>
             <label className="field grow">
-              <span>Active seeds</span>
+              <span><Trans>Active seeds</Trans></span>
               <input inputMode="numeric" value={editing.form.maxActiveSeeds} onChange={set("maxActiveSeeds")} />
             </label>
           </div>
-          <p className="muted">Empty limits leave only the server's own.</p>
+          <p className="muted"><Trans>Empty limits leave only the server's own.</Trans></p>
           <div className="actions">
             <button type="button" onClick={() => setEditing(null)}>
-              Cancel
+              <Trans>Cancel</Trans>
             </button>
             <button type="submit" className="primary" disabled={busy}>
-              {editing.slug === null ? "Create" : "Save"}
+              {editing.slug === null ? tr`Create` : tr`Save`}
             </button>
           </div>
         </form>
@@ -351,29 +358,29 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
           <div className="space-head">
             <div>
               <strong>{s.name}</strong> <code className="muted">{s.slug}</code>
-              {ctx?.current.slug === s.slug && <span className="badge">this page</span>}
+              {ctx?.current.slug === s.slug && <span className="badge"><Trans>this page</Trans></span>}
               {s.description && <p className="muted">{s.description}</p>}
               {(s.matchRules.trackers.length > 0 ||
                 s.matchRules.keywords.length > 0 ||
                 s.matchRules.fileTypes.length > 0) && (
                 <p className="muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
-                  Auto-routes:{" "}
+                  <Trans>Auto-routes:</Trans>{" "}
                   {[
-                    ...s.matchRules.trackers.map((t) => `tracker ${t}`),
+                    ...s.matchRules.trackers.map((t) => tr`tracker ${{ host: t }}`),
                     ...s.matchRules.keywords.map((k) => `"${k}"`),
                     ...s.matchRules.fileTypes.map((f) => `.${f}`),
                   ].join(" · ")}
-                  {s.matchRules.defaultLabel ? ` → label "${s.matchRules.defaultLabel}"` : ""}
+                  {s.matchRules.defaultLabel ? ` → ${tr`label "${{ label: s.matchRules.defaultLabel }}"`}` : ""}
                 </p>
               )}
             </div>
             <div className="actions">
               <a className="button-like" href={spaceHome(s.slug)}>
-                Open
+                <Trans>Open</Trans>
               </a>
               {serverAdmin && (
                 <button type="button" disabled={busy} onClick={() => void edit(s.slug)}>
-                  Change…
+                  <Trans>Change…</Trans>
                 </button>
               )}
               <button
@@ -382,7 +389,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
                 aria-expanded={routingSlug === s.slug}
                 onClick={() => setRoutingSlug(routingSlug === s.slug ? null : s.slug)}
               >
-                Auto-routing
+                <Trans>Auto-routing</Trans>
               </button>
               <button
                 type="button"
@@ -390,7 +397,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
                 aria-expanded={members === s.slug}
                 onClick={() => setMembers(members === s.slug ? null : s.slug)}
               >
-                Members and invitations
+                <Trans>Members and invitations</Trans>
               </button>
               {serverAdmin && s.slug !== "default" && (
                 <DeleteButton busy={busy} onDelete={() => void act(() => spacesApi.remove(s.slug))} />
@@ -419,7 +426,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       {reauth && (
         <ReauthDialog
           status={status}
-          reason="Inviting someone needs a fresh sign-in."
+          reason={tr`Inviting someone needs a fresh sign-in.`}
           onDone={(next) => {
             onStatus(next);
             reauth.resolve();
@@ -460,50 +467,50 @@ function MatchRulesPanel({
         void onSave(matchRulesOf(form));
       }}
     >
-      <strong>Auto-routing rules</strong>
+      <strong><Trans>Auto-routing rules</Trans></strong>
       <p className="muted">
-        When adding a torrent, matching any of these rules selects <strong>{space.name}</strong> by default. Separate entries with commas or new lines.
+        <Trans>When adding a torrent, matching any of these rules selects <strong>{ph({ name: space.name })}</strong> by default. Separate entries with commas or new lines.</Trans>
       </p>
       <label className="field">
-        <span>Trackers (hostnames, domains, or announce URLs — passkeys are stripped)</span>
+        <span><Trans>Trackers (hostnames, domains, or announce URLs — passkeys are stripped)</Trans></span>
         <input
           value={form.trackers}
           onChange={(e) => setForm({ ...form, trackers: e.target.value })}
-          placeholder="tracker.example.org, movies.example"
+          placeholder={tr`tracker.example.org, movies.example`}
         />
       </label>
       <div className="field-row">
         <label className="field grow">
-          <span>Keywords (in torrent name or file paths)</span>
+          <span><Trans>Keywords (in torrent name or file paths)</Trans></span>
           <input
             value={form.keywords}
             onChange={(e) => setForm({ ...form, keywords: e.target.value })}
-            placeholder="1080p, 2160p, S01"
+            placeholder={tr`1080p, 2160p, S01`}
           />
         </label>
         <label className="field grow">
-          <span>File types (extensions)</span>
+          <span><Trans>File types (extensions)</Trans></span>
           <input
             value={form.fileTypes}
             onChange={(e) => setForm({ ...form, fileTypes: e.target.value })}
-            placeholder="mkv, mp4, flac, iso"
+            placeholder={tr`mkv, mp4, flac, iso`}
           />
         </label>
       </div>
       <label className="field">
-        <span>Default label (optional, auto-filled when this space matches)</span>
+        <span><Trans>Default label (optional, auto-filled when this space matches)</Trans></span>
         <input
           value={form.defaultLabel}
           onChange={(e) => setForm({ ...form, defaultLabel: e.target.value })}
-          placeholder="none"
+          placeholder={tr`none`}
         />
       </label>
       <div className="actions">
         <button type="button" onClick={onCancel}>
-          Cancel
+          <Trans>Cancel</Trans>
         </button>
         <button type="submit" className="primary" disabled={busy}>
-          Save rules
+          <Trans>Save rules</Trans>
         </button>
       </div>
     </form>
@@ -542,10 +549,10 @@ function Invitations({
   return (
     <div className="space-members">
       <div className="space-head">
-        <strong>Invitations</strong>
+        <strong><Trans>Invitations</Trans></strong>
         {!inviting && !created && (
           <button type="button" onClick={() => setInviting(true)}>
-            Invite someone…
+            <Trans>Invite someone…</Trans>
           </button>
         )}
       </div>
@@ -578,17 +585,17 @@ function DeleteButton({ busy, onDelete }: { busy: boolean; onDelete: () => void 
   if (!confirm) {
     return (
       <button type="button" disabled={busy} onClick={() => setConfirm(true)}>
-        Delete…
+        <Trans>Delete…</Trans>
       </button>
     );
   }
   return (
     <>
       <button type="button" className="danger" disabled={busy} onClick={onDelete}>
-        Delete the space
+        <Trans>Delete the space</Trans>
       </button>
       <button type="button" onClick={() => setConfirm(false)}>
-        Keep
+        <Trans>Keep</Trans>
       </button>
     </>
   );
@@ -632,12 +639,17 @@ function Members({
   const outside = users.filter((u) => !list?.some((m) => m.userId === u.id));
   return (
     <div className="space-members">
-      <strong>Members</strong>
+      <strong><Trans>Members</Trans></strong>
       <p className="muted">
-        Server admins can use every space without being members.
-        {!serverAdmin && " To add someone who already has an account, invite them: signed in, they join with that account."}
+        <Trans>Server admins can use every space without being members.</Trans>
+        {!serverAdmin && (
+          <>
+            {" "}
+            <Trans>To add someone who already has an account, invite them: signed in, they join with that account.</Trans>
+          </>
+        )}
       </p>
-      {list?.length === 0 && <p className="muted">No members yet.</p>}
+      {list?.length === 0 && <p className="muted"><Trans>No members yet.</Trans></p>}
       <ul className="space-member-list">
         {list?.map((m) => (
           <li key={m.userId}>
@@ -645,7 +657,7 @@ function Members({
               {m.displayName} <span className="muted">({m.name})</span>
             </span>
             <select
-              aria-label={`${m.name}'s role`}
+              aria-label={tr`${{ name: m.name }}'s role`}
               value={m.role}
               onChange={(e) => void act(() => spacesApi.setMember(slug, m.userId, e.target.value as SpaceRole))}
             >
@@ -656,15 +668,15 @@ function Members({
               ))}
             </select>
             <button type="button" onClick={() => void act(() => spacesApi.removeMember(slug, m.userId))}>
-              Remove
+              <Trans>Remove</Trans>
             </button>
           </li>
         ))}
       </ul>
       {outside.length > 0 && (
         <div className="field-row">
-          <select aria-label="User" value={adding.user} onChange={(e) => setAdding({ ...adding, user: e.target.value })}>
-            <option value="">Add a user…</option>
+          <select aria-label={tr`User`} value={adding.user} onChange={(e) => setAdding({ ...adding, user: e.target.value })}>
+            <option value=""><Trans>Add a user…</Trans></option>
             {outside.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.displayName} ({u.name})
@@ -672,7 +684,7 @@ function Members({
             ))}
           </select>
           <select
-            aria-label="Role"
+            aria-label={tr`Role`}
             value={adding.role}
             onChange={(e) => setAdding({ ...adding, role: e.target.value as SpaceRole })}
           >
@@ -692,7 +704,7 @@ function Members({
               })
             }
           >
-            Add
+            <Trans>Add</Trans>
           </button>
         </div>
       )}

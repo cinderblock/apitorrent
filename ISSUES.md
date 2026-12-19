@@ -85,28 +85,10 @@ CPU-bound work (debug-build hashing) are the likely next flakes. To start: repro
 running several suites at once at idle priority, then decide whether those limits should
 scale or wait on progress instead of time.
 
-## Import: progress made in the other client before the take-over isn't picked up
+## Import: pieces shared by a wanted and a skipped file may be downloaded again
 
-Found 2026-12-18 by reading the code, not reproduced. Import an unfinished torrent from a
-client that is still running, so it comes in paused and waits. Let the other client download
-more of it, then take it over. The pieces recorded here are still those from the import.
-Deluge imports do this too. Why it matters: what the other client downloaded in between may
-be downloaded again.
-
-## Import: "Move over" also starts torrents that were stopped in the other client
-
-Found 2026-12-18. Importing with everything paused, then "Move N over" (or Settings →
-Import → "Take over all"), starts every waiting torrent here, including ones that were
-stopped in the other client. Importing with "Start the running ones here" keeps those
-paused. To reproduce: import a client with a stopped, complete torrent, all paused, then
-move them over: it seeds. Why it matters: a torrent someone stopped on purpose starts
-announcing again. The take-over (`Core::take_over`) has worked this way since Deluge's.
-
-## Deluge import: a magnet link without a `.torrent` file isn't listed
-
-Found 2026-12-18 while testing import dates. A torrent that `torrents.state` lists with a
-magnet link, but that has no `<id>.torrent` in `state/`, is missing from the preview and
-the import, with no warning or skipped entry. With an empty `<id>.torrent` beside it, it
-imports. To reproduce: copy `crates/apitorrent-deluge/tests/fixtures/magnet.state` to
-`state/torrents.state` in an empty config directory and import it: the report is empty.
-Why it matters: someone moving over could lose a waiting magnet without being told.
+Found 2026-12-19 by reading the code, not reproduced. Import a torrent with a file skipped
+in the other client, where a piece it has spans that file and a wanted one. The skipped file
+starts out in the part store here, which has nothing in it yet, so that piece looks like it
+would be dropped. Why it matters: up to two pieces per skipped file are fetched again, and a
+torrent that was seeding there downloads a little here first.

@@ -26,7 +26,7 @@ use apitorrent_bencode::{DecodeOptions, Dict, List, OwnedValue, Value};
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::ClientKind;
 
-use crate::{ClientSettings, ClientState, ClientTorrent};
+use crate::{ClientSettings, ClientState, ClientTorrent, Which};
 use config::Config;
 pub use discover::Install;
 
@@ -60,6 +60,15 @@ pub fn default_settings() -> ClientSettings {
 ///
 /// `dir` isn't one, or its torrents can't be read.
 pub fn load(dir: &Path) -> Result<ClientState, Error> {
+    load_some(dir, Which::All)
+}
+
+/// [`load`], with only some of its torrents.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
     let install = Install::locate(dir).ok_or_else(|| Error::NotRTorrent(dir.to_path_buf()))?;
     let mut out = ClientState::new(ClientKind::Rtorrent);
     let config = install.read_config().unwrap_or_else(|| {
@@ -73,6 +82,9 @@ pub fn load(dir: &Path) -> Result<ClientState, Error> {
     out.settings = config.neutral();
     out.label_options = config.notes();
     for file in torrent_files(&install.session)? {
+        if !id_of(&file).is_some_and(|id| which.has(&id)) {
+            continue;
+        }
         match torrent(&file, &config) {
             Ok(t) => out.torrents.push(t),
             Err(e) => out.warnings.push(format!(
@@ -136,13 +148,17 @@ fn torrent_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
 
 /// The file kept beside a `.torrent` with this ending. `None` when there is none.
 fn beside(file: &Path, ending: &str) -> std::io::Result<Option<Vec<u8>>> {
-    let mut name = file.as_os_str().to_owned();
-    name.push(ending);
-    match std::fs::read(PathBuf::from(name)) {
+    match std::fs::read(path_beside(file, ending)) {
         Ok(b) => Ok(Some(b)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
+}
+
+fn path_beside(file: &Path, ending: &str) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(ending);
+    PathBuf::from(name)
 }
 
 fn decoded(bytes: &[u8]) -> Result<Value<'_>, String> {
@@ -196,6 +212,7 @@ fn torrent(file: &Path, config: &Config) -> Result<ClientTorrent, String> {
         return Ok(t);
     };
     if let Some(info) = &info {
+        t.saved_at = crate::written_at(&path_beside(file, ".libtorrent_resume"));
         place(&mut t, state, info, config);
         if let Some(resume) = resume {
             apply_files(&mut t, resume, info, state.get_bytes(b"directory"));

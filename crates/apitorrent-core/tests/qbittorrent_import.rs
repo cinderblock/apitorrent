@@ -32,20 +32,26 @@ fn data(len: usize, seed: u8) -> Vec<u8> {
 /// and `b.bin`, whose name still has the ending of an unfinished file. Returns the folder
 /// and the torrent's id.
 fn qbittorrent(root: &Path, save: &Path) -> (PathBuf, String) {
+    with_torrent(root, save, "Show", true)
+}
+
+/// [`qbittorrent`], with the torrent called `name`, running there or stopped. Adds it to the
+/// folder if that is there.
+fn with_torrent(root: &Path, save: &Path, name: &str, runs: bool) -> (PathBuf, String) {
     let dir = root.join("qBittorrent");
     let backup = dir.join("BT_backup");
     std::fs::create_dir_all(&backup).unwrap();
     std::fs::write(dir.join("qBittorrent.conf"), "").unwrap();
     let (a, b) = (data(40_000, 1), data(30_000, 2));
-    let bytes = TorrentBuilder::new("Show", Version::V1)
+    let bytes = TorrentBuilder::new(name, Version::V1)
         .piece_length(16 * 1024)
         .file(FileSource::from_bytes(&["a.bin"], a.clone()))
         .file(FileSource::from_bytes(&["b.bin"], b.clone()))
         .build()
         .unwrap();
-    std::fs::create_dir_all(save.join("Show")).unwrap();
-    std::fs::write(save.join("Show/a.bin"), a).unwrap();
-    std::fs::write(save.join("Show/b.bin.!qB"), b).unwrap();
+    std::fs::create_dir_all(save.join(name)).unwrap();
+    std::fs::write(save.join(name).join("a.bin"), a).unwrap();
+    std::fs::write(save.join(name).join("b.bin.!qB"), b).unwrap();
     let t = Torrent::from_bytes(&bytes).unwrap();
     let id = t.info.info_hashes().get_v1().unwrap().to_hex();
     let resume = OwnedValue::dict()
@@ -55,15 +61,36 @@ fn qbittorrent(root: &Path, save: &Path) -> (PathBuf, String) {
             vec![1u8; usize::try_from(t.info.piece_count()).unwrap()],
         )
         .insert("sequential_download", 1i64)
-        .insert("auto_managed", 1i64)
-        .insert("paused", 0i64)
+        .insert("auto_managed", i64::from(runs))
+        .insert("paused", i64::from(!runs))
         .insert(
             "mapped_files",
-            vec![OwnedValue::from(""), "Show/b.bin.!qB".into()],
+            vec![
+                OwnedValue::from(""),
+                format!("{name}/b.bin.!qB").as_str().into(),
+            ],
         );
     std::fs::write(backup.join(format!("{id}.torrent")), &bytes).unwrap();
     std::fs::write(backup.join(format!("{id}.fastresume")), resume.to_bytes()).unwrap();
     (dir, id)
+}
+
+/// Import everything in `dir`, paused.
+async fn import_paused(core: &Core, dir: &Path) -> apitorrent_types::ImportReport {
+    core.import_client(
+        DEFAULT_SPACE,
+        ClientKind::Qbittorrent,
+        apitorrent_types::ImportRequest {
+            config_dir: dir.to_string_lossy().into_owned(),
+            path_map: Vec::new(),
+            options: apitorrent_types::ImportOptions::default(),
+            paused: true,
+            filter: apitorrent_types::ImportFilter::default(),
+            login: None,
+        },
+    )
+    .await
+    .unwrap()
 }
 
 async fn until(what: &str, ok: impl Fn() -> bool) {
@@ -86,21 +113,7 @@ async fn finished_files_get_their_names_once_taken_over() {
     let (marked, named) = (save.join("Show/b.bin.!qB"), save.join("Show/b.bin"));
 
     let core = Core::start(cfg.clone()).await.unwrap();
-    let report = core
-        .import_client(
-            DEFAULT_SPACE,
-            ClientKind::Qbittorrent,
-            apitorrent_types::ImportRequest {
-                config_dir: dir.to_string_lossy().into_owned(),
-                path_map: Vec::new(),
-                options: apitorrent_types::ImportOptions::default(),
-                paused: true,
-                filter: apitorrent_types::ImportFilter::default(),
-                login: None,
-            },
-        )
-        .await
-        .unwrap();
+    let report = import_paused(&core, &dir).await;
     assert_eq!(report.imported, ["Show"], "{report:?}");
     core.shutdown().await.unwrap();
     drop(core);
@@ -135,5 +148,328 @@ async fn finished_files_get_their_names_once_taken_over() {
     .await;
     core.remove(&key, true).await.unwrap();
     assert!(!named.exists(), "known under its own name");
+    core.shutdown().await.unwrap();
+}
+
+/// A completed file that is moved goes under its own name, even when it couldn't be given
+/// that where it was.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_finished_file_moves_under_its_own_name() {
+    let root = tempfile::tempdir().unwrap();
+    let save = root.path().join("torrents");
+    let (dir, id) = qbittorrent(root.path(), &save);
+    let key = Key::new(DEFAULT_SPACE, id);
+    let core = Core::start(config(root.path())).await.unwrap();
+    import_paused(&core, &dir).await;
+    let finished = root.path().join("finished");
+    let to = apitorrent_types::files::MoveCompleted {
+        enabled: true,
+        to: finished.to_string_lossy().into_owned(),
+        ..Default::default()
+    };
+    core.set_move_completed(&key, Some(to)).await.unwrap();
+    std::fs::write(save.join("Show/b.bin"), "something else").unwrap();
+
+    core.resume(&key).await.unwrap();
+    let moved = finished.join("Show");
+    until("the move", || {
+        moved.join("a.bin").exists()
+            && (moved.join("b.bin").exists() || moved.join("b.bin.!qB").exists())
+    })
+    .await;
+    assert_eq!(std::fs::read(moved.join("b.bin")).unwrap(), data(30_000, 2));
+    core.shutdown().await.unwrap();
+}
+
+/// Moving everything over starts what ran in the other client, and leaves stopped what was
+/// stopped there, when it moves: a torrent can be stopped or started there after the import.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn torrents_stopped_there_stay_stopped() {
+    let root = tempfile::tempdir().unwrap();
+    let save = root.path().join("torrents");
+    let add = |name, runs| with_torrent(root.path(), &save, name, runs);
+    let (dir, running) = add("running", true);
+    let stopped = add("stopped", false).1;
+    let stopped_since = add("stopped since", true).1;
+    let started_since = add("started since", false).1;
+
+    let core = Core::start(config(root.path())).await.unwrap();
+    let report = import_paused(&core, &dir).await;
+    assert_eq!(report.imported.len(), 4, "{report:?}");
+    add("stopped since", false);
+    add("started since", true);
+    let report = core
+        .take_over(DEFAULT_SPACE, &apitorrent_types::TakeOverRequest::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        (report.taken_over, report.left_stopped),
+        (2, 2),
+        "{report:?}"
+    );
+    assert!(report.skipped.is_empty(), "{report:?}");
+    let state = |id: &str| {
+        let t = core.store().get(&Key::new(DEFAULT_SPACE, id)).unwrap();
+        assert_eq!(t.waiting_in, None, "{} is apitorrent's now", t.name);
+        t.state
+    };
+    for id in [&running, &started_since] {
+        until("seeding", || state(id) == TorrentState::Seeding).await;
+    }
+    for id in [&stopped, &stopped_since] {
+        assert_eq!(state(id), TorrentState::Paused);
+    }
+
+    // By hand it starts as any other does.
+    let key = Key::new(DEFAULT_SPACE, stopped.as_str());
+    core.resume(&key).await.unwrap();
+    until("started by hand", || {
+        state(&stopped) == TorrentState::Seeding
+    })
+    .await;
+    core.shutdown().await.unwrap();
+}
+
+/// A torrent of one file, `film.bin`, that qBittorrent downloads while apitorrent waits to
+/// take it over.
+struct Film {
+    root: tempfile::TempDir,
+    bytes: Vec<u8>,
+    data: Vec<u8>,
+    id: String,
+    pieces: usize,
+}
+
+const PIECE: usize = 16 * 1024;
+
+impl Film {
+    fn new() -> Self {
+        let data = data(10 * PIECE, 3);
+        let bytes = TorrentBuilder::new("film.bin", Version::V1)
+            .piece_length(PIECE as u64)
+            .file(FileSource::from_bytes(&[], data.clone()))
+            .build()
+            .unwrap();
+        let t = Torrent::from_bytes(&bytes).unwrap();
+        Self {
+            root: tempfile::tempdir().unwrap(),
+            id: t.info.info_hashes().get_v1().unwrap().to_hex(),
+            pieces: usize::try_from(t.info.piece_count()).unwrap(),
+            bytes,
+            data,
+        }
+    }
+
+    fn dir(&self) -> PathBuf {
+        self.root.path().join("qBittorrent")
+    }
+
+    fn folder(&self, name: &str) -> PathBuf {
+        let dir = self.root.path().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn key(&self) -> Key {
+        Key::new(DEFAULT_SPACE, self.id.as_str())
+    }
+
+    /// The file at `path` with its first `done` pieces, and zeros after.
+    fn write(&self, path: &Path, done: usize) {
+        let mut data = self.data.clone();
+        data[done * PIECE..].fill(0);
+        std::fs::write(path, data).unwrap();
+    }
+
+    /// What qBittorrent saves: the first `saved` pieces are there, in `save`, with the file
+    /// called `name`. Without the metadata when that is still a magnet link.
+    fn save(&self, save: &Path, name: &str, saved: usize, downloaded: usize) {
+        let backup = self.dir().join("BT_backup");
+        std::fs::create_dir_all(&backup).unwrap();
+        std::fs::write(self.dir().join("qBittorrent.conf"), "").unwrap();
+        let pieces: Vec<u8> = (0..self.pieces).map(|p| u8::from(p < saved)).collect();
+        let resume = OwnedValue::dict()
+            .insert("save_path", save.to_string_lossy().as_ref())
+            .insert("pieces", pieces)
+            .insert("total_downloaded", i64::try_from(downloaded).unwrap())
+            .insert("auto_managed", 1i64)
+            .insert("paused", 0i64)
+            .insert("mapped_files", vec![OwnedValue::from(name)]);
+        std::fs::write(backup.join(format!("{}.torrent", self.id)), &self.bytes).unwrap();
+        std::fs::write(
+            backup.join(format!("{}.fastresume", self.id)),
+            resume.to_bytes(),
+        )
+        .unwrap();
+    }
+
+    async fn take_over(&self, core: &Core) -> apitorrent_types::TakeOverReport {
+        core.take_over(DEFAULT_SPACE, &apitorrent_types::TakeOverRequest::default())
+            .await
+            .unwrap()
+    }
+
+    /// Wait until it is done checking, and return how much of it is there.
+    async fn checked(&self, core: &Core) -> f64 {
+        let now = || core.store().get(&self.key()).unwrap();
+        until("checked", || now().state != TorrentState::Checking).await;
+        now().progress
+    }
+}
+
+fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() < 0.01
+}
+
+/// What the other client downloaded between the import and the take-over is there, whether
+/// it saved that (its resume data says so) or not (the files do).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn progress_there_since_the_import_comes_over() {
+    let film = Film::new();
+    let save = film.folder("torrents");
+    let file = save.join("film.bin.!qB");
+    film.write(&file, 2);
+    film.save(&save, "film.bin.!qB", 2, 2 * PIECE);
+    let core = Core::start(config(film.root.path())).await.unwrap();
+    let report = import_paused(&core, &film.dir()).await;
+    assert_eq!(report.imported, ["film.bin"], "{report:?}");
+    let imported = film.checked(&core).await;
+    assert!(close(imported, 0.2), "{imported}");
+
+    // It downloads 5 more, and saves after 3 of them.
+    film.write(&file, 7);
+    film.save(&save, "film.bin.!qB", 5, 7 * PIECE);
+    let report = film.take_over(&core).await;
+    assert_eq!(report.taken_over, 1, "{report:?}");
+    let now = film.checked(&core).await;
+    assert!(close(now, 0.7), "{now}");
+    let summary = core.store().get(&film.key()).unwrap();
+    assert_eq!(summary.downloaded, 7 * PIECE as u64);
+    assert_eq!(summary.state, TorrentState::Downloading);
+
+    // Kept across a restart.
+    core.shutdown().await.unwrap();
+    drop(core);
+    let core = Core::start(config(film.root.path())).await.unwrap();
+    let now = film.checked(&core).await;
+    assert!(close(now, 0.7), "{now}");
+    core.shutdown().await.unwrap();
+}
+
+/// It finished there meanwhile: renamed, and moved to the folder for completed ones.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_torrent_finished_and_moved_there_is_found() {
+    for saved in [true, false] {
+        let film = Film::new();
+        let (unfinished, done) = (film.folder("unfinished"), film.folder("done"));
+        film.write(&unfinished.join("film.bin.!qB"), 2);
+        film.save(&unfinished, "film.bin.!qB", 2, 0);
+        let core = Core::start(config(film.root.path())).await.unwrap();
+        import_paused(&core, &film.dir()).await;
+
+        std::fs::remove_file(unfinished.join("film.bin.!qB")).unwrap();
+        film.write(&done.join("film.bin"), film.pieces);
+        if saved {
+            film.save(&done, "film.bin", film.pieces, 0);
+        } else {
+            // Moved, but the name and the pieces it saved are the old ones.
+            film.save(&done, "film.bin.!qB", 2, 0);
+        }
+        // By hand this time: every way in picks it up.
+        core.resume(&film.key()).await.unwrap();
+        until("seeding", || {
+            core.store().get(&film.key()).unwrap().state == TorrentState::Seeding
+        })
+        .await;
+        let detail = core.detail(&film.key()).await.unwrap();
+        assert_eq!(Path::new(&detail.summary.save_path), done, "saved: {saved}");
+        assert!(done.join("film.bin").exists());
+        assert!(!unfinished.join("film.bin.!qB").exists());
+        core.shutdown().await.unwrap();
+    }
+}
+
+/// A complete torrent nothing happened to isn't read again, whatever its file's date.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_complete_torrent_is_not_checked() {
+    let film = Film::new();
+    let save = film.folder("torrents");
+    // Damaged: a check would show it.
+    film.write(&save.join("film.bin"), 4);
+    film.save(&save, "film.bin", film.pieces, 0);
+    let core = Core::start(config(film.root.path())).await.unwrap();
+    import_paused(&core, &film.dir()).await;
+    assert_eq!(film.take_over(&core).await.taken_over, 1);
+    let now = film.checked(&core).await;
+    assert!(close(now, 1.0), "{now}");
+    core.shutdown().await.unwrap();
+}
+
+/// With none of its files to be found (a disk that isn't mounted), moving everything over
+/// leaves a torrent waiting and says so, rather than start from nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_torrent_without_its_files_keeps_waiting() {
+    let film = Film::new();
+    let save = film.folder("torrents");
+    film.write(&save.join("film.bin"), film.pieces);
+    film.save(&save, "film.bin", film.pieces, 0);
+    let core = Core::start(config(film.root.path())).await.unwrap();
+    import_paused(&core, &film.dir()).await;
+    std::fs::rename(&save, film.root.path().join("away")).unwrap();
+    let report = film.take_over(&core).await;
+    assert_eq!(report.taken_over, 0, "{report:?}");
+    assert!(
+        report.skipped[0].reason.contains("none of its files"),
+        "{report:?}"
+    );
+    let waiting = || core.store().get(&film.key()).unwrap();
+    assert!(waiting().waiting_in.is_some());
+    assert_eq!(waiting().state, TorrentState::Paused);
+
+    // Back again.
+    std::fs::remove_dir_all(&save).ok();
+    std::fs::rename(film.root.path().join("away"), &save).unwrap();
+    assert_eq!(film.take_over(&core).await.taken_over, 1);
+    until("seeding", || waiting().state == TorrentState::Seeding).await;
+    core.shutdown().await.unwrap();
+}
+
+/// A magnet link whose metadata the other client got since the import is that torrent here,
+/// with what it has of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_magnet_with_metadata_since_becomes_its_torrent() {
+    let film = Film::new();
+    let save = film.folder("torrents");
+    film.save(&save, "film.bin", 0, 0);
+    let backup = film.dir().join("BT_backup");
+    std::fs::remove_file(backup.join(format!("{}.torrent", film.id))).unwrap();
+    let hash: Vec<u8> = (0..20)
+        .map(|i| u8::from_str_radix(&film.id[2 * i..2 * i + 2], 16).unwrap())
+        .collect();
+    let resume = OwnedValue::dict()
+        .insert("save_path", save.to_string_lossy().as_ref())
+        .insert("info-hash", hash)
+        .insert("qBt-category", "films")
+        .insert("auto_managed", 1i64)
+        .insert("paused", 0i64);
+    std::fs::write(
+        backup.join(format!("{}.fastresume", film.id)),
+        resume.to_bytes(),
+    )
+    .unwrap();
+    let core = Core::start(config(film.root.path())).await.unwrap();
+    let report = import_paused(&core, &film.dir()).await;
+    assert_eq!(report.imported.len(), 1, "{report:?}");
+    let summary = || core.store().get(&film.key()).unwrap();
+    assert_eq!(summary().size, 0, "no metadata yet");
+
+    film.write(&save.join("film.bin"), 6);
+    film.save(&save, "film.bin", 4, 6 * PIECE);
+    let report = film.take_over(&core).await;
+    assert_eq!(report.taken_over, 1, "{report:?}");
+    let now = film.checked(&core).await;
+    assert!(close(now, 0.6), "{now}");
+    assert_eq!(summary().label.as_deref(), Some("films"));
+    assert_eq!(summary().waiting_in, None);
     core.shutdown().await.unwrap();
 }

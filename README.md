@@ -255,12 +255,12 @@ messages, tracker responses, Deluge's pickle). With nightly and `cargo install c
 `clang_rt.asan_dynamic-x86_64.dll` directory (`VC/Tools/MSVC/<version>/bin/Hostx64/x64`)
 on `PATH` first.
 
-The UI's text is marked for translation with [Lingui](https://lingui.dev), page by page
-(`plans/ui-translation.md` has the state and the conventions). After changing text, run
+The UI's text is marked for translation with [Lingui](https://lingui.dev)
+(`plans/ui-translation.md` has the conventions). After changing text, run
 `bun run i18n:extract` in `web/` and commit the catalogs in `web/src/locales`; CI checks
-that they match, and `bun run lint` finds unmarked text in the converted files. To see what
-isn't marked, set `localStorage["apitorrent.locale"] = "en-XA"` under `bun run dev` and
-reload: marked text shows accented and lengthened.
+that they match, and `bun run lint` finds unmarked text. To see what isn't marked, set
+`localStorage["apitorrent.locale"] = "en-XA"` under `bun run dev` and reload: marked text
+shows accented and lengthened.
 
 The UI's API types in `web/src/api/generated` are generated from the Rust types with
 `cargo test -p apitorrent-types`.
@@ -483,7 +483,11 @@ What can't come over is listed too. Afterwards it offers to move them over
 at once, and to go on to the next installation.
 
 A torrent runs in only one client at a time. apitorrent starts an imported torrent only
-after it has stopped in the client it came from, and asks that client to stop it:
+after it has stopped in the client it came from, and asks that client to stop it. Moving
+them over starts here what was running there, and leaves stopped what was stopped. Whatever
+the other client downloaded, finished, moved, or renamed since the import comes along:
+apitorrent looks again after the torrent has stopped there, and checks the files of
+unfinished ones for pieces that client hadn't recorded yet. How each client is asked:
 
 - **Deluge**: through its daemon, with the port, certificate, and `localclient` password
   from its config folder.

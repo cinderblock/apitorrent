@@ -15,10 +15,29 @@ pub mod transmission;
 mod unfinished;
 pub mod utorrent;
 
-use std::collections::HashMap;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use apitorrent_types::{ClientKind, SeedLimits};
+
+/// Which of a client's torrents to read.
+#[derive(Debug, Clone, Copy)]
+pub enum Which<'a> {
+    All,
+    /// Those with these ids, as [`ClientTorrent::id`] has them.
+    These(&'a HashSet<String>),
+}
+
+impl Which<'_> {
+    #[must_use]
+    pub fn has(self, id: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::These(ids) => ids.contains(id),
+        }
+    }
+}
 
 /// One torrent from another client, with everything apitorrent can use.
 #[allow(
@@ -41,6 +60,9 @@ pub struct ClientTorrent {
     pub file_priorities: Option<Vec<u8>>,
     /// One byte per piece: non-zero when the client had it.
     pub pieces: Option<Vec<u8>>,
+    /// When the file that says so was written; `None` when that isn't known. The client may
+    /// have downloaded more since.
+    pub saved_at: Option<SystemTime>,
     /// Files renamed there: file index to its path relative to the save path, with `/`
     /// separators.
     pub renamed: HashMap<usize, String>,
@@ -96,6 +118,7 @@ impl ClientTorrent {
             queue: None,
             file_priorities: None,
             pieces: None,
+            saved_at: None,
             renamed: HashMap::new(),
             unfinished_ending: None,
             added_at: None,
@@ -197,6 +220,12 @@ impl Default for ClientEncryption {
             level: 2,
         }
     }
+}
+
+/// When a file was last written.
+#[must_use]
+pub fn written_at(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).ok()?.modified().ok()
 }
 
 /// What was found, and what couldn't be read.

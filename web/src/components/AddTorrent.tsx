@@ -1,3 +1,5 @@
+import { ph, plural, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent } from "react";
 
 import { api, ApiRequestError, fileToBase64 } from "../api/client";
@@ -75,10 +77,10 @@ interface MagnetInspectState {
 }
 
 const FILE_PRIORITIES: ReadonlyArray<[number, string]> = [
-  [0, "Skip"],
-  [1, "Low"],
-  [4, "Normal"],
-  [7, "High"],
+  [0, tr`Skip`],
+  [1, tr`Low`],
+  [4, tr`Normal`],
+  [7, tr`High`],
 ];
 
 let nextFileKey = 1;
@@ -370,14 +372,14 @@ export function AddTorrent({
     setRememberTracker(false);
   }, [selectedSpace?.slug, primaryTracker]);
 
-  const moveErrors = useMemo(() => {
-    if (advanced.moveMode !== "custom") return [];
-    const errs = moveProblems(advanced.moveCompleted);
-    if (selectedSpace && selectedSpace.storageRoots.length > 0) {
+  const moveBlocked = advanced.moveMode === "custom" && moveProblems(advanced.moveCompleted).length > 0;
+  const outsideErrors = useMemo(() => {
+    const errs: string[] = [];
+    if (advanced.moveMode === "custom" && selectedSpace && selectedSpace.storageRoots.length > 0) {
       const dests = [advanced.moveCompleted.to, ...advanced.moveCompleted.rules.map((r) => r.to)];
       for (const d of dests) {
         if (d.trim() && !isPathWithinRoots(d, selectedSpace.storageRoots)) {
-          errs.push(`${d.trim()} is outside ${selectedSpace.name}'s storage roots`);
+          errs.push(tr`${{ path: d.trim() }} is outside ${{ name: selectedSpace.name }}'s storage roots`);
         }
       }
     }
@@ -469,7 +471,7 @@ export function AddTorrent({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (totalItemCount === 0 || saveOutsideRoots || moveErrors.length > 0) return;
+    if (totalItemCount === 0 || saveOutsideRoots || moveBlocked || outsideErrors.length > 0) return;
     setBusy(true);
     setOutcomes([]);
 
@@ -484,7 +486,7 @@ export function AddTorrent({
         void loadSpaceContext();
       } catch (err) {
         showToast(
-          `Couldn't save routing rule: ${err instanceof ApiRequestError ? err.message : String(err)}`,
+          tr`Couldn't save routing rule: ${{ error: err instanceof ApiRequestError ? err.message : String(err) }}`,
           "err",
         );
       }
@@ -527,21 +529,20 @@ export function AddTorrent({
 
     const succeeded = results.filter((r) => r.error === null);
     if (results.length > 0 && succeeded.length === results.length) {
-      const spaceSuffix =
-        selectedSpace && selectedSpace.slug !== spaceCtx?.current.slug
-          ? ` to ${selectedSpace.name}`
-          : "";
-      const msg =
-        succeeded.length === 1
-          ? `Added "${succeeded[0]!.name}"${spaceSuffix}`
-          : `Added ${succeeded.length} torrents${spaceSuffix}`;
+      const elsewhere = selectedSpace && selectedSpace.slug !== spaceCtx?.current.slug ? selectedSpace.name : null;
+      const { name } = succeeded[0]!;
+      const count = succeeded.length;
+      let msg;
+      if (count === 1) msg = elsewhere === null ? tr`Added "${name}"` : tr`Added "${name}" to ${{ space: elsewhere }}`;
+      else if (elsewhere === null) msg = plural(count, { one: "Added # torrent", other: "Added # torrents" });
+      else msg = plural(count, { one: `Added # torrent to ${{ space: elsewhere }}`, other: `Added # torrents to ${{ space: elsewhere }}` });
       showToast(msg, "ok");
       onClose();
     }
   }
 
   const canSubmit =
-    !busy && totalItemCount > 0 && !saveOutsideRoots && moveErrors.length === 0;
+    !busy && totalItemCount > 0 && !saveOutsideRoots && !moveBlocked && outsideErrors.length === 0;
 
   return (
     <dialog
@@ -553,12 +554,12 @@ export function AddTorrent({
       <form className="add-form" onSubmit={(e) => void submit(e)}>
         <div className="add-header">
           <h2 id={`${idPrefix}-title`}>
-            {totalItemCount === 1 ? "Add torrent" : "Add torrents"}
+            {plural(totalItemCount, { one: "Add torrent", other: "Add torrents" })}
           </h2>
           <button
             type="button"
             className="add-close"
-            aria-label="Close"
+            aria-label={tr`Close`}
             onClick={onClose}
           >
             <IconX size={16} />
@@ -582,8 +583,8 @@ export function AddTorrent({
               onDrop={handleDrop}
             >
               <div className="add-dropzone-copy">
-                <strong>Drop .torrent files here</strong>
-                <span>Inspects files, size, trackers, and auto-matches a space</span>
+                <strong><Trans>Drop .torrent files here</Trans></strong>
+                <span><Trans>Inspects files, size, trackers, and auto-matches a space</Trans></span>
               </div>
               <input
                 ref={fileInput}
@@ -597,12 +598,12 @@ export function AddTorrent({
                 }}
               />
               <button type="button" onClick={() => fileInput.current?.click()}>
-                Choose .torrent…
+                <Trans>Choose .torrent…</Trans>
               </button>
             </div>
 
             <label className="field add-magnet-field">
-              <span>Magnet links (one per line)</span>
+              <span><Trans>Magnet links (one per line)</Trans></span>
               <textarea
                 rows={2}
                 value={magnetText}
@@ -613,7 +614,7 @@ export function AddTorrent({
             </label>
 
             {totalItemCount > 0 && (
-              <ul className="add-items" aria-label="Torrents to add">
+              <ul className="add-items" aria-label={tr`Torrents to add`}>
                 {fileEntries.map((entry) => {
                   const p = entry.preview;
                   const fileSummary = p?.hasMetadata
@@ -624,7 +625,7 @@ export function AddTorrent({
                   );
                   const otherSpaces = (p?.alreadyInSpaces ?? [])
                     .filter((id) => id !== selectedSpace?.id)
-                    .map((id) => spaceById.get(id)?.name ?? `Space #${id}`);
+                    .map((id) => spaceById.get(id)?.name ?? tr`Space #${id}`);
                   const filter = entry.fileFilter.trim().toLowerCase();
                   const visibleFiles =
                     p && entry.filesOpen
@@ -643,7 +644,7 @@ export function AddTorrent({
                       <div className="add-item-head">
                         <div className="add-item-main">
                           <div className="add-item-title-row">
-                            <span className="add-item-kind">Torrent</span>
+                            <span className="add-item-kind"><Trans>Torrent</Trans></span>
                             <span
                               className="add-item-name"
                               title={p?.name ?? entry.file.name}
@@ -652,7 +653,7 @@ export function AddTorrent({
                             </span>
                           </div>
                           <div className="add-item-meta">
-                            {entry.inspecting && <span>Inspecting…</span>}
+                            {entry.inspecting && <span><Trans>Inspecting…</Trans></span>}
                             {entry.inspectError && (
                               <span className="error-text">{entry.inspectError}</span>
                             )}
@@ -666,11 +667,11 @@ export function AddTorrent({
                             {fileSummary && (
                               <span>
                                 {fileSummary.selectedCount === fileSummary.totalCount
-                                  ? `${fileSummary.totalCount} ${fileSummary.totalCount === 1 ? "file" : "files"}`
-                                  : `${fileSummary.selectedCount} of ${fileSummary.totalCount} files`}
+                                  ? plural({ count: fileSummary.totalCount }, { one: "# file", other: "# files" })
+                                  : tr`${{ selectedCount: fileSummary.selectedCount }} of ${{ totalCount: fileSummary.totalCount }} files`}
                               </span>
                             )}
-                            {p?.private && <span className="add-pill">Private</span>}
+                            {p?.private && <span className="add-pill"><Trans>Private</Trans></span>}
                             {p && p.trackers.length > 0 && (
                               <span className="add-pill" title={p.trackers.join(", ")}>
                                 {p.trackers[0]}
@@ -679,12 +680,12 @@ export function AddTorrent({
                             )}
                             {inSelected && selectedSpace && (
                               <span className="add-pill add-pill-warn">
-                                Already in {selectedSpace.name}
+                                <Trans>Already in {ph({ name: selectedSpace.name })}</Trans>
                               </span>
                             )}
                             {!inSelected && otherSpaces.length > 0 && (
                               <span className="add-pill add-pill-info">
-                                Also in {otherSpaces.join(", ")} · shares swarm
+                                <Trans>Also in {ph({ otherSpaces: otherSpaces.join(", ") })} · shares swarm</Trans>
                               </span>
                             )}
                           </div>
@@ -702,13 +703,13 @@ export function AddTorrent({
                                 }))
                               }
                             >
-                              {entry.filesOpen ? "Hide files" : "Files"}
+                              {entry.filesOpen ? tr`Hide files` : tr`Files`}
                             </button>
                           )}
                           <button
                             type="button"
                             className="add-item-remove"
-                            aria-label={`Remove ${p?.name ?? entry.file.name}`}
+                            aria-label={tr`Remove ${{ name: p?.name ?? entry.file.name }}`}
                             onClick={() => removeFile(entry.key)}
                           >
                             <IconX size={14} />
@@ -723,8 +724,8 @@ export function AddTorrent({
                               <input
                                 type="search"
                                 className="add-files-search"
-                                placeholder="Filter files…"
-                                aria-label="Filter files"
+                                placeholder={tr`Filter files…`}
+                                aria-label={tr`Filter files`}
                                 value={entry.fileFilter}
                                 onChange={(e) =>
                                   updateFileEntry(entry.key, (it) => ({
@@ -740,7 +741,7 @@ export function AddTorrent({
                               disabled={allSelected}
                               onClick={() => setAllFilesPriority(entry.key, 4)}
                             >
-                              Select all
+                              <Trans>Select all</Trans>
                             </button>
                             <button
                               type="button"
@@ -748,7 +749,7 @@ export function AddTorrent({
                               disabled={fileSummary?.selectedCount === 0}
                               onClick={() => setAllFilesPriority(entry.key, 0)}
                             >
-                              Select none
+                              <Trans>Select none</Trans>
                             </button>
                           </div>
                           <ul className="add-files-list">
@@ -763,7 +764,7 @@ export function AddTorrent({
                                   <input
                                     type="checkbox"
                                     checked={!skipped}
-                                    aria-label={`Download ${f.path}`}
+                                    aria-label={tr`Download ${{ path: f.path }}`}
                                     onChange={(e) =>
                                       setFilePriority(
                                         entry.key,
@@ -778,7 +779,7 @@ export function AddTorrent({
                                   <span className="add-file-size">{formatBytes(f.length)}</span>
                                   <select
                                     className="add-file-prio"
-                                    aria-label={`Priority for ${f.path}`}
+                                    aria-label={tr`Priority for ${{ path: f.path }}`}
                                     value={prio}
                                     onChange={(e) =>
                                       setFilePriority(entry.key, f.index, Number(e.target.value))
@@ -812,7 +813,7 @@ export function AddTorrent({
                   );
                   const otherSpaces = (p?.alreadyInSpaces ?? [])
                     .filter((id) => id !== selectedSpace?.id)
-                    .map((id) => spaceById.get(id)?.name ?? `Space #${id}`);
+                    .map((id) => spaceById.get(id)?.name ?? tr`Space #${id}`);
 
                   return (
                     <li
@@ -822,20 +823,20 @@ export function AddTorrent({
                       <div className="add-item-head">
                         <div className="add-item-main">
                           <div className="add-item-title-row">
-                            <span className="add-item-kind">Magnet</span>
+                            <span className="add-item-kind"><Trans>Magnet</Trans></span>
                             <span className="add-item-name" title={displayName}>
                               {displayName}
                             </span>
                           </div>
                           <div className="add-item-meta">
-                            {inspect?.inspecting && <span>Inspecting…</span>}
+                            {inspect?.inspecting && <span><Trans>Inspecting…</Trans></span>}
                             {inspect?.error && (
                               <span className="error-text">{inspect.error}</span>
                             )}
                             {size !== null && <span>{formatBytes(size)}</span>}
                             {p?.hasMetadata && (
                               <span>
-                                {p.files.length} {p.files.length === 1 ? "file" : "files"} (metadata on server)
+                                {plural({ count: p.files.length }, { one: "# file (metadata on server)", other: "# files (metadata on server)" })}
                               </span>
                             )}
                             {trackers.length > 0 && (
@@ -846,12 +847,12 @@ export function AddTorrent({
                             )}
                             {inSelected && selectedSpace && (
                               <span className="add-pill add-pill-warn">
-                                Already in {selectedSpace.name}
+                                <Trans>Already in {ph({ name: selectedSpace.name })}</Trans>
                               </span>
                             )}
                             {!inSelected && otherSpaces.length > 0 && (
                               <span className="add-pill add-pill-info">
-                                Also in {otherSpaces.join(", ")} · shares swarm
+                                <Trans>Also in {ph({ otherSpaces: otherSpaces.join(", ") })} · shares swarm</Trans>
                               </span>
                             )}
                           </div>
@@ -860,7 +861,7 @@ export function AddTorrent({
                           <button
                             type="button"
                             className="add-item-remove"
-                            aria-label={`Remove ${displayName}`}
+                            aria-label={tr`Remove ${displayName}`}
                             onClick={() => removeMagnet(uri)}
                           >
                             <IconX size={14} />
@@ -877,7 +878,7 @@ export function AddTorrent({
           {/* 2. Destination: Space, Save Location, Label, Paused */}
           <div className="add-section">
             <div className="add-section-head">
-              <span className="add-section-title">Destination</span>
+              <span className="add-section-title"><Trans>Destination</Trans></span>
               {spaceCtx && (spaceCtx.serverAdmin || writableSpaces.some((s) => s.role === "admin")) && (
                 <button
                   type="button"
@@ -887,7 +888,7 @@ export function AddTorrent({
                     navigate("/spaces");
                   }}
                 >
-                  Auto-routing rules…
+                  <Trans>Auto-routing rules…</Trans>
                 </button>
               )}
             </div>
@@ -895,7 +896,7 @@ export function AddTorrent({
             <div className="add-dest-card">
               {writableSpaces.length > 0 && selectedSpace && (
                 <div className="field" style={{ marginBottom: 0 }}>
-                  <span id={`${idPrefix}-space-label`}>Space</span>
+                  <span id={`${idPrefix}-space-label`}><Trans>Space</Trans></span>
                   <div className="add-space-row">
                     <span
                       className={`space-avatar space-avatar-sm space-tone-${spaceTone(selectedSpace.slug)}`}
@@ -916,7 +917,7 @@ export function AddTorrent({
                       {writableSpaces.map((s) => (
                         <option key={s.id} value={s.slug}>
                           {s.name} ({s.slug})
-                          {s.slug === spaceCtx?.current.slug ? " — current" : ""}
+                          {s.slug === spaceCtx?.current.slug ? ` — ${tr`current`}` : ""}
                         </option>
                       ))}
                     </select>
@@ -926,7 +927,7 @@ export function AddTorrent({
                     <div className="add-match-banner" role="status">
                       {suggestion.slug === selectedSpace.slug ? (
                         <>
-                          <strong>Auto-matched {suggestion.name}</strong>
+                          <strong><Trans>Auto-matched {ph({ name: suggestion.name })}</Trans></strong>
                           <span className="muted">
                             · {suggestion.reasons.map(formatMatchReason).join(", ")}
                           </span>
@@ -934,8 +935,9 @@ export function AddTorrent({
                       ) : (
                         <>
                           <span>
-                            Suggested: <strong>{suggestion.name}</strong> (
-                            {suggestion.reasons.map(formatMatchReason).join(", ")})
+                            <Trans>
+                              Suggested: <strong>{ph({ name: suggestion.name })}</strong> ({ph({ reasons: suggestion.reasons.map(formatMatchReason).join(", ") })})
+                            </Trans>
                           </span>
                           <button
                             type="button"
@@ -948,7 +950,7 @@ export function AddTorrent({
                               }
                             }}
                           >
-                            Use {suggestion.name}
+                            <Trans>Use {ph({ name: suggestion.name })}</Trans>
                           </button>
                         </>
                       )}
@@ -964,8 +966,10 @@ export function AddTorrent({
                           onChange={(e) => setRememberTracker(e.target.checked)}
                         />
                         <span>
-                          Always default <code>{primaryTracker}</code> to{" "}
-                          <strong>{selectedSpace.name}</strong>
+                          <Trans>
+                            Always default <code>{primaryTracker}</code> to{" "}
+                            <strong>{ph({ name: selectedSpace.name })}</strong>
+                          </Trans>
                         </span>
                       </label>
                     </div>
@@ -975,7 +979,7 @@ export function AddTorrent({
 
               <div className="field" style={{ marginBottom: 0 }}>
                 <label htmlFor={`${idPrefix}-save`}>
-                  <span>Save to</span>
+                  <span><Trans>Save to</Trans></span>
                 </label>
                 <div className="add-save-wrap">
                   <FolderInput
@@ -985,12 +989,12 @@ export function AddTorrent({
                     onChange={setSavePath}
                     placeholder={
                       effectiveSave.source === "labelRule"
-                        ? `Label "${effectiveSave.ruleLabel}" → ${effectiveSave.path}`
+                        ? tr`Label "${{ label: effectiveSave.ruleLabel ?? "" }}" → ${{ path: effectiveSave.path }}`
                         : effectiveSave.path
-                          ? `Default: ${effectiveSave.path}`
-                          : "the default download folder"
+                          ? tr`Default: ${{ path: effectiveSave.path }}`
+                          : tr`the default download folder`
                     }
-                    pickerTitle="Save to"
+                    pickerTitle={tr`Save to`}
                     browse={localMode}
                     spellCheck={false}
                     autoCapitalize="off"
@@ -1002,7 +1006,7 @@ export function AddTorrent({
                       className="link"
                       onClick={() => setSavePath("")}
                     >
-                      Default
+                      <Trans>Default</Trans>
                     </button>
                   )}
                 </div>
@@ -1013,7 +1017,7 @@ export function AddTorrent({
                 </datalist>
 
                 {folderPresets.length > 0 && (
-                  <div className="add-presets" role="group" aria-label="Suggested folders">
+                  <div className="add-presets" role="group" aria-label={tr`Suggested folders`}>
                     {folderPresets.map((fp) => {
                       const active =
                         fp.kind === "default"
@@ -1036,21 +1040,25 @@ export function AddTorrent({
 
                 {saveOutsideRoots && selectedSpace && (
                   <p className="error-text add-hint" role="alert">
-                    Must be inside {selectedSpace.name}&apos;s storage roots:{" "}
-                    {selectedSpace.storageRoots.join(", ")}
+                    <Trans>
+                      Must be inside {ph({ name: selectedSpace.name })}&apos;s storage roots:{" "}
+                      {ph({ storageRoots: selectedSpace.storageRoots.join(", ") })}
+                    </Trans>
                   </p>
                 )}
                 {!saveOutsideRoots && effectiveSave.source === "labelRule" && (
                   <p className="add-hint">
-                    Label <strong>{effectiveSave.ruleLabel}</strong> saves to{" "}
-                    <code>{effectiveSave.path}</code>
+                    <Trans>
+                      Label <strong>{ph({ label: effectiveSave.ruleLabel ?? "" })}</strong> saves to{" "}
+                      <code>{ph({ path: effectiveSave.path })}</code>
+                    </Trans>
                   </p>
                 )}
               </div>
 
               <div className="add-dest-grid">
                 <label className="field">
-                  <span>Label</span>
+                  <span><Trans>Label</Trans></span>
                   <input
                     list={`${idPrefix}-labels`}
                     value={label}
@@ -1058,7 +1066,7 @@ export function AddTorrent({
                       setLabel(e.target.value);
                       setManualLabel(true);
                     }}
-                    placeholder="none"
+                    placeholder={tr`none`}
                   />
                   <datalist id={`${idPrefix}-labels`}>
                     {labelSuggestions.map((l) => (
@@ -1073,7 +1081,7 @@ export function AddTorrent({
                     checked={paused}
                     onChange={(e) => setPaused(e.target.checked)}
                   />
-                  Add paused
+                  <Trans>Add paused</Trans>
                 </label>
               </div>
             </div>
@@ -1089,9 +1097,9 @@ export function AddTorrent({
               onClick={() => setAdvancedOpen((o) => !o)}
             >
               <IconChevronDown size={15} className="add-advanced-chevron" />
-              <span>Advanced options</span>
+              <span><Trans>Advanced options</Trans></span>
               {customizedCount > 0 && (
-                <span className="add-pill add-pill-info">{customizedCount} set</span>
+                <span className="add-pill add-pill-info"><Trans>{customizedCount} set</Trans></span>
               )}
               <span className="add-advanced-spacer" />
               {customizedCount > 0 && (
@@ -1112,7 +1120,7 @@ export function AddTorrent({
                     }
                   }}
                 >
-                  Reset
+                  <Trans>Reset</Trans>
                 </span>
               )}
             </button>
@@ -1120,17 +1128,17 @@ export function AddTorrent({
             {advancedOpen && (
               <div id={`${idPrefix}-advanced`} className="add-advanced-body">
                 <fieldset className="add-adv-group">
-                  <legend>Download behavior</legend>
+                  <legend><Trans>Download behavior</Trans></legend>
                   <div className="field-row">
                     <label className="field grow">
-                      <span>File order</span>
+                      <span><Trans>File order</Trans></span>
                       <select
                         value={advanced.fileOrder}
                         onChange={(e) =>
                           setAdv("fileOrder", e.target.value as AddAdvancedState["fileOrder"])
                         }
                       >
-                        <option value="follow">Follow group / server default</option>
+                        <option value="follow"><Trans>Follow group / server default</Trans></option>
                         {FILE_ORDERS.map(([by, words]) => (
                           <option key={by} value={by}>
                             {words}
@@ -1139,15 +1147,15 @@ export function AddTorrent({
                       </select>
                     </label>
                     <label className="field grow">
-                      <span>Deselected files with data</span>
+                      <span><Trans>Deselected files with data</Trans></span>
                       <select
                         value={advanced.unwantedPolicy}
                         onChange={(e) =>
                           setAdv("unwantedPolicy", e.target.value as UnwantedPolicy)
                         }
                       >
-                        <option value="hold">Move to held area</option>
-                        <option value="delete">Delete</option>
+                        <option value="hold"><Trans>Move to held area</Trans></option>
+                        <option value="delete"><Trans>Delete</Trans></option>
                       </select>
                     </label>
                   </div>
@@ -1159,7 +1167,7 @@ export function AddTorrent({
                         checked={advanced.sequential}
                         onChange={(e) => setAdv("sequential", e.target.checked)}
                       />
-                      Sequential download
+                      <Trans>Sequential download</Trans>
                     </label>
                     <label className="check">
                       <input
@@ -1167,7 +1175,7 @@ export function AddTorrent({
                         checked={advanced.firstLast}
                         onChange={(e) => setAdv("firstLast", e.target.checked)}
                       />
-                      Prioritize first &amp; last pieces
+                      <Trans>Prioritize first &amp; last pieces</Trans>
                     </label>
                     <label className="check">
                       <input
@@ -1175,7 +1183,7 @@ export function AddTorrent({
                         checked={advanced.queueTop}
                         onChange={(e) => setAdv("queueTop", e.target.checked)}
                       />
-                      Add to top of queue
+                      <Trans>Add to top of queue</Trans>
                     </label>
                     <label className="check">
                       <input
@@ -1183,55 +1191,55 @@ export function AddTorrent({
                         checked={advanced.superSeed}
                         onChange={(e) => setAdv("superSeed", e.target.checked)}
                       />
-                      Super-seeding (BEP 16)
+                      <Trans>Super-seeding (BEP 16)</Trans>
                     </label>
                   </div>
                 </fieldset>
 
                 <fieldset className="add-adv-group">
-                  <legend>Transfer limits</legend>
+                  <legend><Trans>Transfer limits</Trans></legend>
                   <div className="add-limits-grid">
                     <label className="field">
-                      <span>Download (KiB/s)</span>
+                      <span><Trans>Download (KiB/s)</Trans></span>
                       <input
                         type="number"
                         min={0}
                         inputMode="numeric"
                         value={advanced.downloadKib}
-                        placeholder="No limit"
+                        placeholder={tr`No limit`}
                         onChange={(e) => setAdv("downloadKib", e.target.value)}
                       />
                     </label>
                     <label className="field">
-                      <span>Upload (KiB/s)</span>
+                      <span><Trans>Upload (KiB/s)</Trans></span>
                       <input
                         type="number"
                         min={0}
                         inputMode="numeric"
                         value={advanced.uploadKib}
-                        placeholder="No limit"
+                        placeholder={tr`No limit`}
                         onChange={(e) => setAdv("uploadKib", e.target.value)}
                       />
                     </label>
                     <label className="field">
-                      <span>Max peers</span>
+                      <span><Trans>Max peers</Trans></span>
                       <input
                         type="number"
                         min={1}
                         inputMode="numeric"
                         value={advanced.maxConnections}
-                        placeholder="Default"
+                        placeholder={tr`Default`}
                         onChange={(e) => setAdv("maxConnections", e.target.value)}
                       />
                     </label>
                     <label className="field">
-                      <span>Upload slots</span>
+                      <span><Trans>Upload slots</Trans></span>
                       <input
                         type="number"
                         min={1}
                         inputMode="numeric"
                         value={advanced.uploadSlots}
-                        placeholder="Default"
+                        placeholder={tr`Default`}
                         onChange={(e) => setAdv("uploadSlots", e.target.value)}
                       />
                     </label>
@@ -1239,8 +1247,8 @@ export function AddTorrent({
                 </fieldset>
 
                 <fieldset className="add-adv-group">
-                  <legend>Seed limits</legend>
-                  <div className="add-radio-row" role="radiogroup" aria-label="Seed limits">
+                  <legend><Trans>Seed limits</Trans></legend>
+                  <div className="add-radio-row" role="radiogroup" aria-label={tr`Seed limits`}>
                     <label className="check">
                       <input
                         type="radio"
@@ -1248,7 +1256,7 @@ export function AddTorrent({
                         checked={advanced.seedMode === "follow"}
                         onChange={() => setAdv("seedMode", "follow")}
                       />
-                      Follow group / server default
+                      <Trans>Follow group / server default</Trans>
                     </label>
                     <label className="check">
                       <input
@@ -1257,7 +1265,7 @@ export function AddTorrent({
                         checked={advanced.seedMode === "custom"}
                         onChange={() => setAdv("seedMode", "custom")}
                       />
-                      Custom seed limits
+                      <Trans>Custom seed limits</Trans>
                     </label>
                   </div>
                   {advanced.seedMode === "custom" && (
@@ -1270,8 +1278,8 @@ export function AddTorrent({
                 </fieldset>
 
                 <fieldset className="add-adv-group">
-                  <legend>Move when complete</legend>
-                  <div className="add-radio-row" role="radiogroup" aria-label="Move when complete">
+                  <legend><Trans>Move when complete</Trans></legend>
+                  <div className="add-radio-row" role="radiogroup" aria-label={tr`Move when complete`}>
                     <label className="check">
                       <input
                         type="radio"
@@ -1279,7 +1287,7 @@ export function AddTorrent({
                         checked={advanced.moveMode === "follow"}
                         onChange={() => setAdv("moveMode", "follow")}
                       />
-                      Follow group / server default
+                      <Trans>Follow group / server default</Trans>
                     </label>
                     <label className="check">
                       <input
@@ -1288,7 +1296,7 @@ export function AddTorrent({
                         checked={advanced.moveMode === "off"}
                         onChange={() => setAdv("moveMode", "off")}
                       />
-                      Don&apos;t move
+                      <Trans>Don&apos;t move</Trans>
                     </label>
                     <label className="check">
                       <input
@@ -1297,7 +1305,7 @@ export function AddTorrent({
                         checked={advanced.moveMode === "custom"}
                         onChange={() => setAdv("moveMode", "custom")}
                       />
-                      Custom destination
+                      <Trans>Custom destination</Trans>
                     </label>
                   </div>
                   {advanced.moveMode === "custom" && (
@@ -1308,21 +1316,20 @@ export function AddTorrent({
                       note={
                         selectedSpace && selectedSpace.storageRoots.length > 0 ? (
                           <>
-                            Must stay inside {selectedSpace.name}&apos;s storage roots:{" "}
-                            <code>{selectedSpace.storageRoots.join(", ")}</code>.
+                            <Trans>
+                              Must stay inside {ph({ name: selectedSpace.name })}&apos;s storage roots:{" "}
+                              <code>{ph({ storageRoots: selectedSpace.storageRoots.join(", ") })}</code>.
+                            </Trans>
                           </>
                         ) : undefined
                       }
                     />
                   )}
-                  {moveErrors.length > 0 &&
-                    moveErrors
-                      .filter((err) => err.includes("storage roots"))
-                      .map((err) => (
-                        <p key={err} className="error-text add-hint" role="alert">
-                          {err}
-                        </p>
-                      ))}
+                  {outsideErrors.map((err) => (
+                    <p key={err} className="error-text add-hint" role="alert">
+                      {err}
+                    </p>
+                  ))}
                 </fieldset>
               </div>
             )}
@@ -1332,7 +1339,7 @@ export function AddTorrent({
             <ul className="outcomes" role="alert">
               {outcomes.map((o, i) => (
                 <li key={i} className={o.error ? "error-text" : "ok-text"}>
-                  {o.name}: {o.error ?? "added"}
+                  {o.name}: {o.error ?? tr`added`}
                 </li>
               ))}
             </ul>
@@ -1343,24 +1350,24 @@ export function AddTorrent({
           <span className="add-footer-summary">
             {totalItemCount > 0 ? (
               <>
-                {totalItemCount === 1 ? "1 torrent" : `${totalItemCount} torrents`}
+                {plural(totalItemCount, { one: "# torrent", other: "# torrents" })}
                 {totalSelectedBytes !== null ? ` · ${formatBytes(totalSelectedBytes)}` : ""}
                 {selectedSpace ? ` → ${selectedSpace.name}` : ""}
               </>
             ) : (
-              "Drop .torrent files or paste magnet links"
+              tr`Drop .torrent files or paste magnet links`
             )}
           </span>
           <div className="add-footer-actions">
             <button type="button" onClick={onClose}>
-              Cancel
+              <Trans>Cancel</Trans>
             </button>
             <button type="submit" className="primary" disabled={!canSubmit}>
               {busy
-                ? "Adding…"
+                ? tr`Adding…`
                 : totalItemCount > 1
-                  ? `Add ${totalItemCount} torrents`
-                  : "Add torrent"}
+                  ? tr`Add ${totalItemCount} torrents`
+                  : tr`Add torrent`}
             </button>
           </div>
         </div>

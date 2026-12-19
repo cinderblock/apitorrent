@@ -1,6 +1,8 @@
 // `/api/v1/plugins`: plugin management. Admin-only on the server; installing, approving
 // and uninstalling also need a recent sign-in (`reauth_required` otherwise).
 
+import { t } from "@lingui/core/macro";
+
 import { request } from "../api/client";
 import type { InstallPluginResponse } from "../api/generated/InstallPluginResponse";
 import type { PluginBundle } from "../api/generated/PluginBundle";
@@ -31,11 +33,11 @@ export async function readBundle(file: File): Promise<PluginBundle> {
   try {
     parsed = JSON.parse(await file.text());
   } catch {
-    throw new Error(`${file.name} isn't a plugin bundle (not JSON)`);
+    throw new Error(t`${{ file: file.name }} isn't a plugin bundle (not JSON)`);
   }
   const b = parsed as Partial<PluginBundle>;
   if (typeof b !== "object" || b === null || typeof b.code !== "string" || !b.manifest) {
-    throw new Error(`${file.name} isn't a plugin bundle (build one with apitorrent-plugin-build)`);
+    throw new Error(t`${{ file: file.name }} isn't a plugin bundle (build one with apitorrent-plugin-build)`);
   }
   return b as PluginBundle;
 }

@@ -1,6 +1,7 @@
 // Keeps the OS window title (desktop) and browser tab title in sync with the connected
 // server, active space (when there are several), and current page.
 
+import { t } from "@lingui/core/macro";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { desktop, isDesktop, type ProfileView } from "./desktop/bridge";
@@ -27,7 +28,7 @@ function subscribe(l: () => void): () => void {
 }
 
 function detailOf(profile: ProfileView): string | null {
-  if (profile.mode === "local") return "Local";
+  if (profile.mode === "local") return t`Local`;
   try {
     return new URL(profile.baseUrl).host;
   } catch {

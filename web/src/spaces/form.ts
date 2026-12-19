@@ -1,5 +1,7 @@
 // A space's settings as the editor shows them (text fields), and back.
 
+import { t } from "@lingui/core/macro";
+
 import type { SpaceMatchRules } from "../api/generated/SpaceMatchRules";
 import type { SpaceSettings } from "../api/generated/SpaceSettings";
 import { parseRuleList } from "../components/addTorrentModel";
@@ -116,7 +118,7 @@ export function settingsOf(f: SpaceForm): SpaceSettings | string {
   const folderRules = [];
   for (const l of lines(f.folderRules)) {
     const eq = l.indexOf("=");
-    if (eq <= 0) return `Folder rules are "label = folder": ${l}`;
+    if (eq <= 0) return t`Folder rules are "label = folder": ${l}`;
     folderRules.push({ label: l.slice(0, eq).trim(), folder: l.slice(eq + 1).trim() });
   }
   return {

@@ -377,6 +377,27 @@ async fn files_move_as_they_complete_while_downloading() {
     );
     assert!(d.files.iter().all(|f| f.move_error.is_none()));
 
+    // Another save path starts its swarm again, which keeps what was counted.
+    let downloaded = core.store().get(&k(&id)).unwrap().downloaded;
+    assert!(downloaded >= 500_000, "{downloaded}");
+    let elsewhere = cfg.download_dir.join("elsewhere");
+    core.move_storage(&k(&id), &elsewhere.to_string_lossy())
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let s = core.store().get(&k(&id)).unwrap();
+        if s.state == TorrentState::Seeding && Path::new(&s.save_path) == elsewhere {
+            assert_eq!(s.downloaded, downloaded);
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for the move: {s:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
     core.shutdown().await.unwrap();
     drop(core);
     let core = Core::start(cfg).await.unwrap();

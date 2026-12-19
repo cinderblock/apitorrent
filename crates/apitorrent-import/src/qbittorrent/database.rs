@@ -177,6 +177,8 @@ fn stored(row: &Row<'_>) -> Result<Stored, rusqlite::Error> {
             .unwrap_or_default()
             .to_ascii_lowercase(),
         resume: row.get("libtorrent_resume_data")?,
+        // One file for every torrent: its date says nothing about this one.
+        saved_at: None,
         metadata: optional(row, "metadata")?,
         category: text(row, "category")?.unwrap_or_default(),
         tags: filled("tags")?

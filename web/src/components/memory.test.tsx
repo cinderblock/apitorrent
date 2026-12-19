@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { MemoryUsage } from "../api/generated/MemoryUsage";
 import type { SpaceMemory } from "../api/generated/SpaceMemory";

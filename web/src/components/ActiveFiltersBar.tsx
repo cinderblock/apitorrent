@@ -1,18 +1,21 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+
 import type { ExcludeStateFilter, StateFilter, View } from "../state/torrents";
 import { IconBan, IconX } from "./Icons";
 import "./detailUx.css";
 
 export const FILTER_LABELS: Record<StateFilter, string> = {
-  all: "All",
-  active: "Active",
-  downloading: "Downloading",
-  seeding: "Seeding",
-  paused: "Paused",
-  queued: "Queued",
-  checking: "Checking",
-  moving: "Moving",
-  metadata: "Fetching metadata",
-  error: "Errors",
+  all: tr`All`,
+  active: tr`Active`,
+  downloading: tr`Downloading`,
+  seeding: tr`Seeding`,
+  paused: tr`Paused`,
+  queued: tr`Queued`,
+  checking: tr`Checking`,
+  moving: tr`Moving`,
+  metadata: tr`Fetching metadata`,
+  error: tr`Errors`,
 };
 
 interface Props {
@@ -85,7 +88,7 @@ export function ActiveFiltersBar({
     const f = view.filter;
     chips.push({
       id: "status",
-      key: "Status",
+      key: tr`Status`,
       value: FILTER_LABELS[f],
       onInvert: onInvertFilter ? () => onInvertFilter(f, false) : undefined,
       onClear: onClearFilter,
@@ -94,7 +97,7 @@ export function ActiveFiltersBar({
   for (const f of view.excludeFilters ?? []) {
     chips.push({
       id: `not-status-${f}`,
-      key: "Not status",
+      key: tr`Not status`,
       value: FILTER_LABELS[f],
       excluded: true,
       onInvert: onInvertFilter ? () => onInvertFilter(f, true) : undefined,
@@ -105,7 +108,7 @@ export function ActiveFiltersBar({
     const l = view.label;
     chips.push({
       id: "label",
-      key: "Label",
+      key: tr`Label`,
       value: l,
       onInvert: onInvertLabel ? () => onInvertLabel(l, false) : undefined,
       onClear: onClearLabel,
@@ -114,7 +117,7 @@ export function ActiveFiltersBar({
   for (const l of view.excludeLabels ?? []) {
     chips.push({
       id: `not-label-${l}`,
-      key: "Not label",
+      key: tr`Not label`,
       value: l,
       excluded: true,
       onInvert: onInvertLabel ? () => onInvertLabel(l, true) : undefined,
@@ -125,7 +128,7 @@ export function ActiveFiltersBar({
     const g = view.group;
     chips.push({
       id: "group",
-      key: "Group",
+      key: tr`Group`,
       value: g,
       onInvert: onInvertGroup ? () => onInvertGroup(g, false) : undefined,
       onClear: onClearGroup,
@@ -134,7 +137,7 @@ export function ActiveFiltersBar({
   for (const g of view.excludeGroups ?? []) {
     chips.push({
       id: `not-group-${g}`,
-      key: "Not group",
+      key: tr`Not group`,
       value: g,
       excluded: true,
       onInvert: onInvertGroup ? () => onInvertGroup(g, true) : undefined,
@@ -145,7 +148,7 @@ export function ActiveFiltersBar({
     const t = view.tracker;
     chips.push({
       id: "tracker",
-      key: "Tracker",
+      key: tr`Tracker`,
       value: t,
       onInvert: onInvertTracker ? () => onInvertTracker(t, false) : undefined,
       onClear: onClearTracker,
@@ -154,7 +157,7 @@ export function ActiveFiltersBar({
   for (const t of view.excludeTrackers ?? []) {
     chips.push({
       id: `not-tracker-${t}`,
-      key: "Not tracker",
+      key: tr`Not tracker`,
       value: t,
       excluded: true,
       onInvert: onInvertTracker ? () => onInvertTracker(t, true) : undefined,
@@ -162,13 +165,13 @@ export function ActiveFiltersBar({
     });
   }
   if (view.search.trim() !== "") {
-    chips.push({ id: "search", key: "Search", value: view.search.trim(), onClear: onClearSearch });
+    chips.push({ id: "search", key: tr`Search`, value: view.search.trim(), onClear: onClearSearch });
   }
 
   return (
-    <div className="active-filters" role="region" aria-label="Active filters">
+    <div className="active-filters" role="region" aria-label={tr`Active filters`}>
       <span className="active-filters-count">
-        Showing {shown} of {total}
+        <Trans>Showing {shown} of {total}</Trans>
       </span>
       {chips.map((c) => {
         const label = (
@@ -183,7 +186,11 @@ export function ActiveFiltersBar({
               <button
                 type="button"
                 className="filter-chip-toggle"
-                title={`${c.key}: ${c.value} — click to ${c.excluded ? "include instead" : "exclude instead"}`}
+                title={
+                  c.excluded
+                    ? tr`${{ filter: c.key }}: ${{ value: c.value }} — click to include instead`
+                    : tr`${{ filter: c.key }}: ${{ value: c.value }} — click to exclude instead`
+                }
                 onClick={c.onInvert}
               >
                 {c.excluded && <IconBan size={11} className="filter-exclude-icon" />}
@@ -201,7 +208,7 @@ export function ActiveFiltersBar({
             <button
               type="button"
               className="filter-chip-x"
-              aria-label={`Remove ${c.key.toLowerCase()} filter ${c.value}`}
+              aria-label={tr`Remove filter ${{ filter: c.key }}: ${{ value: c.value }}`}
               onClick={c.onClear}
             >
               <IconX size={11} />
@@ -211,7 +218,7 @@ export function ActiveFiltersBar({
       })}
       {chips.length > 1 && (
         <button type="button" className="link active-filters-clear" onClick={onClearAll}>
-          Clear all
+          <Trans>Clear all</Trans>
         </button>
       )}
     </div>

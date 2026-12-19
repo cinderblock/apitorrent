@@ -1382,9 +1382,8 @@ async fn imported_magnets_keep_both_dates() {
         state.join("torrents.state"),
     )
     .unwrap();
+    // No metadata, so no .torrent file.
     let id = "c".repeat(40);
-    // No metadata: a .torrent file with nothing to read in it.
-    std::fs::write(state.join(format!("{id}.torrent")), b"").unwrap();
     let resume = OwnedValue::dict()
         .insert("added_time", 1_600_000_000i64)
         .to_bytes();

@@ -1,3 +1,5 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
 import type { PluginInfo } from "../api/generated/PluginInfo";
@@ -11,24 +13,24 @@ import { BandwidthSparkline, SingleSparkline } from "./Sparkline";
 import "./detailUx.css";
 
 export const STATUS_FILTERS: Array<[StateFilter, string]> = [
-  ["all", "All"],
-  ["active", "Active"],
-  ["downloading", "Downloading"],
-  ["seeding", "Seeding"],
-  ["paused", "Paused"],
-  ["queued", "Queued"],
-  ["checking", "Checking"],
-  ["moving", "Moving"],
-  ["metadata", "Fetching metadata"],
-  ["error", "Errors"],
+  ["all", tr`All`],
+  ["active", tr`Active`],
+  ["downloading", tr`Downloading`],
+  ["seeding", tr`Seeding`],
+  ["paused", tr`Paused`],
+  ["queued", tr`Queued`],
+  ["checking", tr`Checking`],
+  ["moving", tr`Moving`],
+  ["metadata", tr`Fetching metadata`],
+  ["error", tr`Errors`],
 ];
 
 const PLUGIN_STATUS_TITLE: Record<PluginInfo["status"], string> = {
-  running: "Running",
-  starting: "Starting",
-  disabled: "Disabled",
-  failed: "Stopped on an error",
-  awaitingApproval: "Waiting for approval",
+  running: tr`Running`,
+  starting: tr`Starting`,
+  disabled: tr`Disabled`,
+  failed: tr`Stopped on an error`,
+  awaitingApproval: tr`Waiting for approval`,
 };
 
 interface Props {
@@ -143,9 +145,9 @@ export function Sidebar({
   return (
     <>
       {open && <div className="drawer-backdrop" onClick={onClose} aria-hidden="true" />}
-      <nav id="filters" className={`sidebar ${open ? "open" : ""}`} aria-label="Filters and navigation">
+      <nav id="filters" className={`sidebar ${open ? "open" : ""}`} aria-label={tr`Filters and navigation`}>
         <div className="sidebar-scroll">
-          <h2>Status</h2>
+          <h2><Trans>Status</Trans></h2>
           <ul>
             {STATUS_FILTERS.map(([f, name]) => {
               const count = counts[f];
@@ -159,13 +161,13 @@ export function Sidebar({
                     type="button"
                     className={`filter ${isActive ? "active" : ""} ${isExcluded ? "excluded" : ""} ${empty ? "filter-empty" : ""}`}
                     aria-pressed={isActive || isExcluded}
-                    aria-label={isExcluded ? `Excluded: ${name}` : undefined}
+                    aria-label={isExcluded ? tr`Excluded: ${name}` : undefined}
                     title={
                       isAll
-                        ? "Show all statuses"
+                        ? tr`Show all statuses`
                         : isExcluded
-                          ? `Excluded: ${name} — click to include, Alt+click to remove`
-                          : `${name} — Alt+click or right-click to exclude`
+                          ? tr`Excluded: ${name} — click to include, Alt+click to remove`
+                          : tr`${name} — Alt+click or right-click to exclude`
                     }
                     onClick={(e) => {
                       if (!isAll && e.altKey && onToggleExcludeFilter) {
@@ -194,7 +196,7 @@ export function Sidebar({
           </ul>
           {labels.length > 0 && (
             <>
-              <h2>Labels</h2>
+              <h2><Trans>Labels</Trans></h2>
               <ul>
                 <li>
                   <button
@@ -203,7 +205,7 @@ export function Sidebar({
                     aria-pressed={label === null && excludeLabels.length === 0}
                     onClick={() => onLabel(null)}
                   >
-                    <span className="filter-name">Any</span>
+                    <span className="filter-name"><Trans>Any</Trans></span>
                   </button>
                 </li>
                 {labels.map(([l, n]) => {
@@ -215,11 +217,11 @@ export function Sidebar({
                         type="button"
                         className={`filter ${isActive ? "active" : ""} ${isExcluded ? "excluded" : ""}`}
                         aria-pressed={isActive || isExcluded}
-                        aria-label={isExcluded ? `Excluded: ${l}` : undefined}
+                        aria-label={isExcluded ? tr`Excluded: ${l}` : undefined}
                         title={
                           isExcluded
-                            ? `Excluded: ${l} — click to include, Alt+click to remove`
-                            : `${l} — Alt+click or right-click to exclude`
+                            ? tr`Excluded: ${{ name: l }} — click to include, Alt+click to remove`
+                            : tr`${{ name: l }} — Alt+click or right-click to exclude`
                         }
                         onClick={(e) => {
                           if (e.altKey && onToggleExcludeLabel) {
@@ -250,7 +252,7 @@ export function Sidebar({
           )}
           {groups.length > 0 && (
             <>
-              <h2>Groups</h2>
+              <h2><Trans>Groups</Trans></h2>
               <ul>
                 <li>
                   <button
@@ -259,7 +261,7 @@ export function Sidebar({
                     aria-pressed={group === null && excludeGroups.length === 0}
                     onClick={() => onGroup(null)}
                   >
-                    <span className="filter-name">Any</span>
+                    <span className="filter-name"><Trans>Any</Trans></span>
                   </button>
                 </li>
                 {groups.map(([g, n]) => {
@@ -271,11 +273,11 @@ export function Sidebar({
                         type="button"
                         className={`filter ${isActive ? "active" : ""} ${isExcluded ? "excluded" : ""}`}
                         aria-pressed={isActive || isExcluded}
-                        aria-label={isExcluded ? `Excluded: ${g}` : undefined}
+                        aria-label={isExcluded ? tr`Excluded: ${g}` : undefined}
                         title={
                           isExcluded
-                            ? `Excluded: ${g} — click to include, Alt+click to remove`
-                            : `${g} — Alt+click or right-click to exclude`
+                            ? tr`Excluded: ${{ name: g }} — click to include, Alt+click to remove`
+                            : tr`${{ name: g }} — Alt+click or right-click to exclude`
                         }
                         onClick={(e) => {
                           if (e.altKey && onToggleExcludeGroup) {
@@ -306,7 +308,7 @@ export function Sidebar({
           )}
           {trackers.length > 0 && (
             <>
-              <h2>Trackers</h2>
+              <h2><Trans>Trackers</Trans></h2>
               <ul>
                 <li>
                   <button
@@ -315,7 +317,7 @@ export function Sidebar({
                     aria-pressed={tracker === null && excludeTrackers.length === 0}
                     onClick={() => onTracker(null)}
                   >
-                    <span className="filter-name">Any</span>
+                    <span className="filter-name"><Trans>Any</Trans></span>
                   </button>
                 </li>
                 {trackers.map(([host, n]) => {
@@ -327,11 +329,11 @@ export function Sidebar({
                         type="button"
                         className={`filter ${isActive ? "active" : ""} ${isExcluded ? "excluded" : ""}`}
                         aria-pressed={isActive || isExcluded}
-                        aria-label={isExcluded ? `Excluded: ${host}` : undefined}
+                        aria-label={isExcluded ? tr`Excluded: ${host}` : undefined}
                         title={
                           isExcluded
-                            ? `Excluded: ${host} — click to include, Alt+click to remove`
-                            : `${host} — Alt+click or right-click to exclude`
+                            ? tr`Excluded: ${{ name: host }} — click to include, Alt+click to remove`
+                            : tr`${{ name: host }} — Alt+click or right-click to exclude`
                         }
                         onClick={(e) => {
                           if (e.altKey && onToggleExcludeTracker) {
@@ -362,7 +364,7 @@ export function Sidebar({
           )}
           {spaceAdmin && plugins.length > 0 && (
             <>
-              <h2>Plugins</h2>
+              <h2><Trans>Plugins</Trans></h2>
               <ul className="sidebar-plugins">
                 {plugins.map((p) => {
                   const title = p.active?.name ?? p.pending?.manifest.name ?? p.id;
@@ -391,24 +393,24 @@ export function Sidebar({
         </div>
 
         <div className="sidebar-footer">
-          <div className="sidebar-activity" aria-label="Transfer and connection activity">
+          <div className="sidebar-activity" aria-label={tr`Transfer and connection activity`}>
             <div className="sidebar-activity-row">
               <span className="spark-down-text">↓ {formatRate(totalDown) || "0 B/s"}</span>
               <span className="spark-up-text">↑ {formatRate(totalUp) || "0 B/s"}</span>
             </div>
-            <BandwidthSparkline down={sessionDown} up={sessionUp} width={160} height={28} className="sparkline-wide" label="Session bandwidth" />
+            <BandwidthSparkline down={sessionDown} up={sessionUp} width={160} height={28} className="sparkline-wide" label={tr`Session bandwidth`} />
             {connections !== null && (
               <>
                 <div className="sidebar-activity-row sidebar-activity-conn">
-                  <span className="muted">Connections</span>
+                  <span className="muted"><Trans>Connections</Trans></span>
                   <span className="count">{connections}</span>
                 </div>
-                <SingleSparkline values={connectionsHistory} width={160} height={18} className="sparkline-wide" label="Active connections" />
+                <SingleSparkline values={connectionsHistory} width={160} height={18} className="sparkline-wide" label={tr`Active connections`} />
               </>
             )}
           </div>
 
-          <div className="sidebar-nav" role="group" aria-label="Workspace">
+          <div className="sidebar-nav" role="group" aria-label={tr`Workspace`}>
             <button
               type="button"
               className="sidebar-nav-btn"
@@ -418,7 +420,7 @@ export function Sidebar({
               }}
             >
               <IconRules size={15} />
-              <span>Rules</span>
+              <span><Trans>Rules</Trans></span>
             </button>
             {spaceAdmin && (
               <button
@@ -430,8 +432,8 @@ export function Sidebar({
                 }}
               >
                 <IconPlugins size={15} />
-                <span>Plugins</span>
-                {pluginAttention && <span className="nav-dot" title="Plugin needs attention" aria-label="Needs attention" />}
+                <span><Trans>Plugins</Trans></span>
+                {pluginAttention && <span className="nav-dot" title={tr`Plugin needs attention`} aria-label={tr`Needs attention`} />}
               </button>
             )}
             <button
@@ -443,7 +445,7 @@ export function Sidebar({
               }}
             >
               <IconSettings size={15} />
-              <span>Settings</span>
+              <span><Trans>Settings</Trans></span>
             </button>
           </div>
         </div>

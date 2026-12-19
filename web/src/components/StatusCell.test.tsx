@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { StatusCell } from "./StatusCell";
