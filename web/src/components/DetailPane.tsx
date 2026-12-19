@@ -23,7 +23,7 @@ import {
   saveDetailHeight,
 } from "../state/detailHeight";
 import { matchesSearch, parseSearchQuery } from "../state/torrents";
-import { clientName } from "./clients";
+import { clientInfo, clientName } from "./clients";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
 import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder } from "./Icons";
@@ -103,7 +103,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
  * paused here so the two clients don't both run it. Starting it here pauses it there first.
  */
 function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary; origin: ImportOrigin; readOnly: boolean }) {
-  const client = clientName(origin.client);
+  const { name: client, closeFirst } = clientInfo(origin.client);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function moveOver() {
@@ -122,11 +122,17 @@ function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary;
     <div className="banner-elsewhere" role="status">
       <p>
         <strong>Still in {client}.</strong> Imported from <code>{origin.configDir}</code>; {client} keeps running it, so it stays paused here.
-        Starting it here pauses it in {client} first.
+        {closeFirst ? `It can start here once ${client} is closed.` : `Starting it here pauses it in ${client} first.`}
       </p>
       {!readOnly && (
         <button type="button" disabled={busy} onClick={() => void moveOver()}>
-          {busy ? `Pausing in ${client}…` : `Pause in ${client}, start here`}
+          {closeFirst
+            ? busy
+              ? "Starting…"
+              : `${client} is closed: start here`
+            : busy
+              ? `Pausing in ${client}…`
+              : `Pause in ${client}, start here`}
         </button>
       )}
       {error && <p className="error-text">{error}</p>}

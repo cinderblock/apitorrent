@@ -65,7 +65,7 @@ export function TakeOverSection() {
   return (
     <SettingCard
       title="Still in another client"
-      description="Imported torrents stay paused here until the other client's copy is stopped, so only one client runs each. Taking them over pauses them there (if that client is running) and starts them here. Resuming a single torrent does the same for it."
+      description="Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts them here; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it."
     >
       {waiting?.length === 0 && !report && <Empty>No imported torrent is waiting on another client.</Empty>}
       {waiting && waiting.length > 0 && (

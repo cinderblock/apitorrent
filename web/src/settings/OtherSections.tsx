@@ -90,7 +90,7 @@ export function ImportSection({ onImport }: { onImport: () => void }) {
     <>
       <SettingCard
         title="Import from another client"
-        description="A wizard that finds other clients on this server, lists their torrents with filters, and imports the ones you pick into a space, or a new one. The other client can keep running: each torrent runs in only one client at a time."
+        description="A wizard that finds other clients on this server, lists their torrents with filters, and imports the ones you pick into a space, or a new one. Each torrent runs in only one client at a time, so you can move over a few at a time, or all at once."
       >
         <div>
           <button type="button" className="primary" onClick={onImport}>

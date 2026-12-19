@@ -19,7 +19,7 @@ export function EmptyStart({ mayWrite, mayImport, narrow, onAdd, onImport }: { m
           </button>
         )}
       </div>
-      {mayImport && <p className="muted">Already have torrents in {clientNames(CLIENTS.map((c) => c.kind))}? The import keeps each torrent's files, progress and labels, and finds the client on this server for you.</p>}
+      {mayImport && <p className="muted">The import finds {clientNames(CLIENTS.map((c) => c.kind))} on this server, and keeps each torrent&apos;s files, progress, and labels.</p>}
     </div>
   );
 }

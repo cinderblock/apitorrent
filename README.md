@@ -91,12 +91,12 @@ Most of this is built.
   limits, labels, rules, plugin settings and members, behind one peer port. The same
   torrent in two spaces is downloaded once and seeded as one swarm; each space keeps its
   own files and its own tracker statistics.
-- **Moving from Deluge.** Import a Deluge config directory: torrents keep their files,
-  progress, labels, queue order, limits and totals, with no rehash and no re-download.
-  A wizard previews and filters what to bring over. Deluge can keep running while you
-  move a few at a time: a torrent is paused in Deluge (through its daemon) before it
-  starts here. Two Deluge instances can become
-  two spaces.
+- **Bringing your torrents along.** Import from Deluge, qBittorrent, Transmission,
+  rTorrent (and ruTorrent), µTorrent, and BitTorrent: torrents keep their files,
+  progress, labels, queue order, limits, and totals, with no rehash and no re-download. A
+  wizard finds the clients on the server, and previews and filters what to bring over.
+  Move a few torrents at a time if you like: each one stops in the other client before it
+  starts here. Two installations can become two spaces.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr
   and cross-seed work unchanged, signing in with apitorrent API tokens.
 
@@ -411,7 +411,7 @@ always did until a server admin adds another (Settings → Spaces).
 - **One network identity**: a single peer port, DHT node and peer id for every space.
 - `--space-host torrents-tv.example.com=tv` puts requests for a host name in a space.
 
-### Importing Deluge into a space
+### Importing from another client
 
 With the daemon stopped:
 
@@ -420,61 +420,87 @@ apitorrentd import deluge --config ~/.config/deluge --space tv --dry-run
 apitorrentd import deluge --config ~/.config/deluge --space tv
 ```
 
+The clients, and what `--config` takes for each:
+
+| Client | Command | Usual folder |
+| --- | --- | --- |
+| Deluge 1.3 and 2 | `import deluge` | `~/.config/deluge` |
+| qBittorrent | `import qbittorrent` | `~/.config/qBittorrent` |
+| Transmission | `import transmission` | `~/.config/transmission-daemon` or `~/.config/transmission` |
+| rTorrent, with or without ruTorrent | `import rtorrent` | its session folder, or the home folder with `.rtorrent.rc` |
+| µTorrent | `import utorrent` | `%APPDATA%\uTorrent` |
+| BitTorrent | `import bittorrent` | `%APPDATA%\BitTorrent` |
+
 `--dry-run` changes nothing and prints a plain-text report (counts, every save path and
 the storage root it falls in, labels, limits, and what can't be carried over). The import
 creates the space if it's missing; the torrents start when the daemon does. `--map
-FROM=TO` rewrites save paths, `--settings` takes Deluge's limits, `--paused` adds
+FROM=TO` rewrites save paths, `--settings` takes the client's limits, `--paused` adds
 everything paused. Running it again skips what the space already has.
 
 To take only some torrents, filter them (each flag repeats; a torrent must match every
 kind given, and any one value of a kind): `--label tv`, `--exclude-label music`,
 `--tracker example.org` (and its subdomains), `--save-path /srv/torrents/tv`,
 `--only-complete` or `--only-incomplete`, `--only-paused` or `--only-active` (as in
-Deluge), `--name "words in the name"`, `--hash <info-hash>`. The report says how many
+the other client), `--name "words in the name"`, `--hash <info-hash>`. The report says how many
 the filter left out.
 
 Everything about each torrent comes over unless you leave it out: `--no-labels`,
 `--rename-label FROM=TO` (an empty TO drops that label), `--no-queue-order`,
 `--no-added-dates`, `--no-totals` (downloaded/uploaded and seeding time),
-`--download-skipped`, `--original-trackers` (the .torrent's, not Deluge's edited lists),
+`--download-skipped`, `--original-trackers` (the .torrent's, not the lists as edited there),
 `--no-limits` (rates, connections and upload slots), `--no-seed-limits`,
 `--no-move-completed`, `--no-sequential`, `--no-first-last`, `--no-super-seed`. The report
 lists private tracker hosts: they will see apitorrent. `--settings` takes all of
-Deluge's own settings; `--setting NAME` takes one (`download-rate`, `upload-rate`,
+the client's own settings; `--setting NAME` takes one (`download-rate`, `upload-rate`,
 `connections`, `slots`, `slow-torrents`, `seed-limits`, `encryption`, `discovery`,
-`proxy`). The report lists each choice, and which of Deluge's settings were changed from
-Deluge's defaults.
+`proxy`). The report lists each choice, which of the client's settings were changed from
+its defaults, and what has no equivalent here.
 
 With the daemon running, Settings → Import → "Import from another client…" does the same as a
-wizard. It starts with the Deluge installations it finds on the server (running
-`deluged`s and their `--config`, systemd units, `~/.config/deluge`, Debian's
-`/var/lib/deluged`), each a click away with a space of its own. It lists the chosen
+wizard. It starts with the installations it finds on the server (running clients and the
+folders they were started with, systemd units, and the usual places in each home folder),
+each a click away with a space of its own. It lists the chosen
 installation's torrents, with the same filters and a tick box each, then imports the
 ticked ones into a space you choose, or into a new one it creates (server admins), with
 the outermost save paths as its storage roots. Before importing, "What comes over" lists
 every option the ticked torrents carry (files and progress, labels, queue order, dates,
 totals, skipped files, edited trackers, limits, stop-at-ratio, move when complete,
 sequential download, first and last pieces first, super-seeding, any private trackers,
-whether running torrents start here, and each of Deluge's own settings, marked
-when changed from Deluge's default), each
+whether running torrents start here, and each of the client's own settings, marked
+when changed from its default), each
 with what it amounts to and a box to leave it out; labels can be renamed on the way in.
 What can't come over is listed too. Afterwards it offers to move them over
-from Deluge at once, and to go on to the next installation.
+at once, and to go on to the next installation.
 
-Deluge can keep running while you move over. A torrent runs in only one client at a time:
-apitorrent starts an imported torrent only after pausing it in Deluge, through Deluge's
-daemon, using the port, certificate and `localclient` password from the config directory
-(read each time, never stored), then waits until Deluge itself reports them paused and
-its trackers have answered its `stopped` (at most 20 s). The tracker sees Deluge quit,
-then apitorrent start from zero: Deluge's imported totals are shown here but never
-announced again, so no byte counts twice. If no
-daemon answers there and no `deluged` process uses that folder, it just starts; a daemon
-that runs but can't be reached leaves the torrent stopped here, with the reason. The import
-does this for the torrents it starts; ones imported paused wait, and resuming one takes
-it over then. Settings → Deluge → "Take over all" takes over everything still waiting at once.
-Every later start asks Deluge again, in case it was resumed there since, and pauses it
-there first the same way; after a restart, those torrents wait until Deluge has been asked.
-The asking stops once Deluge no longer has the torrent, or its config folder is gone.
+A torrent runs in only one client at a time. apitorrent starts an imported torrent only
+after it has stopped in the client it came from, and asks that client to stop it:
+
+- **Deluge**: through its daemon, with the port, certificate, and `localclient` password
+  from its config folder.
+- **qBittorrent**: through its Web UI, found in its settings. If that asks for a login, the
+  wizard asks you for it.
+- **Transmission**: through its remote access, in the same way.
+- **rTorrent**: through its SCGI port or socket, found in `rtorrent.rc`, or an `https://`
+  address you give (ruTorrent's `/RPC2`, say).
+- **µTorrent and BitTorrent**: close the program first. apitorrent checks that it isn't
+  running.
+
+Everything but µTorrent and BitTorrent can keep running while you move over. A login you
+type is used for that one request, and never stored; on the command line, give it with
+`--username` and `--password-file` (and `--web-url` for another address). apitorrent never
+changes another client's own settings or lists.
+
+It then waits until the client itself reports the torrents stopped and, where the client
+can tell, until its trackers have answered (at most 20 s). The tracker sees the other client quit,
+then apitorrent start from zero: the imported totals are shown here but never
+announced again, so no byte counts twice. If the client isn't running, the torrent just
+starts; one that runs but can't be reached leaves the torrent stopped here, with the
+reason. The import does this for the torrents it starts; ones imported paused wait, and
+resuming one takes it over then. Settings → Import → "Take over all" takes over everything
+still waiting at once. Every later start asks the other client again, in case the torrent
+was resumed there since, and pauses it there first the same way; after a restart, those
+torrents wait until the client has been asked. The asking stops once that client no longer
+has the torrent, or its config folder is gone.
 
 Private trackers will see apitorrent, so check that each allows apitorrent before
 starting its torrents here.
