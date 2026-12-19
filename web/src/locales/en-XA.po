@@ -1308,7 +1308,7 @@ msgid "Add tags to {what}"
 msgstr ""
 
 #: src/components/TagField.tsx
-msgid "Add tags, separated by commas"
+msgid "Add tags, separated by commas or Enter"
 msgstr ""
 
 #: src/components/torrentMenuModel.tsx
@@ -1324,7 +1324,7 @@ msgid "Add tier"
 msgstr ""
 
 #: src/components/BulkEdit.tsx
-msgid "Add to all of them. The tags they have already stay."
+msgid "Add to all of them. Existing tags are kept."
 msgstr ""
 
 #: src/components/AddAdvancedOptions.tsx
@@ -3067,10 +3067,6 @@ msgstr ""
 msgid "Enter a folder on the server."
 msgstr ""
 
-#: src/components/QuickTagsDialog.tsx
-msgid "Enter or a comma ends a tag. The tags they have already stay."
-msgstr ""
-
 #: src/desktop/ProfileEditor.tsx
 msgid "Enter the server URL first."
 msgstr ""
@@ -4193,10 +4189,6 @@ msgstr ""
 msgid "Latest: <0>{path}</0>"
 msgstr ""
 
-#: src/rules/RuleEditor.tsx
-msgid "Leave alone if tagged <0>(any of these, until the tag comes off)</0>"
-msgstr ""
-
 #: src/settings/ServerSections.tsx
 msgid "Leave empty to keep it"
 msgstr ""
@@ -4219,6 +4211,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "Leave its files where they are"
+msgstr ""
+
+#: src/rules/RuleEditor.tsx
+msgid "Leave older releases with any of these tags as they are <0>(until the tag is removed)</0>"
 msgstr ""
 
 #: src/components/TrackerPasskeysSection.tsx
@@ -6256,7 +6252,7 @@ msgid "Remove selected torrents…"
 msgstr ""
 
 #: src/components/TagField.tsx
-msgid "Remove tag {tag}"
+msgid "Remove tag: {tag}"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -6800,6 +6796,10 @@ msgstr ""
 
 #: src/settings/OtherSections.tsx
 msgid "Sent data that failed verification"
+msgstr ""
+
+#: src/components/QuickTagsDialog.tsx
+msgid "Separate tags with commas or Enter. Existing tags are kept."
 msgstr ""
 
 #: src/settings/OtherSections.tsx
@@ -7581,7 +7581,7 @@ msgid "the handshake only, when the peer allows"
 msgstr ""
 
 #: src/spaces/SpacesPage.tsx
-msgid "The import can set this space up for you: it finds {clients} on this server, and brings the torrents you pick into the new space with their progress, labels and queue order. Its storage roots come from where that client saved them, and nothing downloads again. What you have filled in here carries over. Settings → Import has the same import, and later moves over the torrents that client is still running."
+msgid "The import can set this space up for you: it finds {clients} on this server, and brings the torrents you pick into the new space with their progress, labels, tags, and queue order. Its storage roots come from where that client saved them, and nothing downloads again. What you have filled in here carries over. Settings → Import has the same import, and later moves over the torrents that client is still running."
 msgstr ""
 
 #: src/components/EmptyStart.tsx

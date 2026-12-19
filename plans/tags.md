@@ -66,9 +66,9 @@ the API, the filter sidebar, bulk edit, rules, and the importers.
 - [x] Importers
 - [x] Web: list, sidebar, menus, details, bulk edit, add dialog
 - [x] Web: rules, channels, import wizard
-- [ ] Wording review by Gemini 4 Neon: tried 2026-12-19, but its quota was used up until about
-  1:50 PM PST (21:50Z). The text to review is the diff of `web/src/locales/en.po` and
-  `README.md` in this branch's commits.
+- [x] Wording review by Gemini 4 Neon (2026-12-19). Not taken: "Undo" for the Keep button in
+  bulk edit (the app says Keep everywhere), other words for "Left behind: …" in the import
+  wizard (the labels row says the same), and a period on the error toast (the others have none).
 - [x] Trial merges with `import-biglybt`, `import-one-click`, and `plugin-blocklists`
 - [x] On master, CI green, deployed; step 4 ticked
 

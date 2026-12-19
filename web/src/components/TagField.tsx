@@ -28,14 +28,14 @@ export function TagField({ tags, suggestions = [], onAdd, onRemove, inputRef }: 
       {tags.map((tag) => (
         <span key={tag} className="tag-chip">
           <span className="tag-chip-name">{tag}</span>
-          <button type="button" aria-label={t`Remove tag ${tag}`} onClick={() => onRemove(tag)}>
+          <button type="button" aria-label={t`Remove tag: ${tag}`} onClick={() => onRemove(tag)}>
             <IconX size={11} />
           </button>
         </span>
       ))}
       <input
         ref={inputRef}
-        aria-label={t`Add tags, separated by commas`}
+        aria-label={t`Add tags, separated by commas or Enter`}
         list={list}
         value={text}
         maxLength={text.includes(",") ? undefined : MAX_TAG_LENGTH}

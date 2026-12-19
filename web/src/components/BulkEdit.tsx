@@ -198,7 +198,7 @@ export function BulkEdit({ ids, names, labels, tags, folders, onClose, onSelect 
                 </ul>
               )}
               <div className="field">
-                <span><Trans>Add to all of them. The tags they have already stay.</Trans></span>
+                <span><Trans>Add to all of them. Existing tags are kept.</Trans></span>
                 <TagField
                   tags={form.addTags}
                   suggestions={tags}

@@ -36,7 +36,7 @@ export function QuickTagsDialog({ count, suggestions, onAdd, onClose }: Props) {
       >
         <h2 id="quick-tags-title"><Trans>Add tags to {what}</Trans></h2>
         <div className="field">
-          <span><Trans>Enter or a comma ends a tag. The tags they have already stay.</Trans></span>
+          <span><Trans>Separate tags with commas or Enter. Existing tags are kept.</Trans></span>
           <TagField
             inputRef={input}
             tags={tags}
