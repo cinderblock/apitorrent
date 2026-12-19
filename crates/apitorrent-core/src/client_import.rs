@@ -616,7 +616,7 @@ pub fn summarize(
                         }
                         out.progress = Some(0.0);
                     }
-                    _ => out.error = Some(format!("unreadable .torrent: {e}")),
+                    _ => out.error = Some(unreadable(d, &e)),
                 },
             }
             out
@@ -727,6 +727,15 @@ pub fn suggested_slug(client: ClientKind, config_dir: &Path) -> String {
     }
 }
 
+/// Why a torrent with no magnet link to go by can't be imported.
+fn unreadable(d: &apitorrent_import::ClientTorrent, e: &dyn std::fmt::Display) -> String {
+    if d.torrent.is_empty() && d.magnet.is_none() {
+        "it has neither a .torrent file nor a magnet link there".to_owned()
+    } else {
+        format!("unreadable .torrent: {e}")
+    }
+}
+
 /// Plan importing what the client has into `t`'s space.
 pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
     let o = t.options;
@@ -762,7 +771,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                 let Some(uri) = &d.magnet else {
                     out.skipped.push(ImportSkip {
                         name: d.id.clone(),
-                        reason: format!("unreadable .torrent: {e}"),
+                        reason: unreadable(d, &e),
                     });
                     continue;
                 };
