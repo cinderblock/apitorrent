@@ -21,6 +21,7 @@ import type { SeedLimits } from "./generated/SeedLimits";
 import type { TlsStatus } from "./generated/TlsStatus";
 import type { SessionStats } from "./generated/SessionStats";
 import type { MemoryUsage } from "./generated/MemoryUsage";
+import type { NetworkInterface } from "./generated/NetworkInterface";
 import type { PortCheckResponse } from "./generated/PortCheckResponse";
 import type { PortCheckService } from "./generated/PortCheckService";
 import type { AddTorrentResponse } from "./generated/AddTorrentResponse";
@@ -156,6 +157,8 @@ export const api = {
   stats: () => request<SessionStats>("GET", "/stats"),
   /** Have the daemon ask `service` to connect back to the peer port. */
   checkPort: (service: PortCheckService) => request<PortCheckResponse>("POST", "/port-check", { service }),
+  /** The server's network interfaces, for the one torrent traffic is bound to (server admins). */
+  networkInterfaces: () => request<NetworkInterface[]>("GET", "/network/interfaces"),
   /** The instance's storage roots and where other computers reach them. */
   roots: () => request<StorageRoot[]>("GET", "/roots"),
   /** The disks holding this space's folders and torrents, with their free space. */

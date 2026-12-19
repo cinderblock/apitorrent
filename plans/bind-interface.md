@@ -40,12 +40,12 @@ that traffic stops, the UI says why, and it resumes by itself.
 
 ## Steps
 
-1. [ ] `apitorrent-netif`: state, watching, sockets, DNS, with tests
-2. [ ] Proxy, tracker, uTP, DHT, port mapping, and plugins take a `Net`
-3. [ ] Engine: bring the network side up and down while running
-4. [ ] Core, types, API: the setting, its status, the list of interfaces
-5. [ ] Web: the card in Settings → Network, the status bar
-6. [ ] Leak test in network namespaces: Linux CI, and a container on the build host
+1. [x] `apitorrent-netif`: state, watching, sockets, DNS, with tests
+2. [x] Proxy, tracker, uTP, DHT, port mapping, and plugins take a `Net`
+3. [x] Engine: bring the network side up and down while running
+4. [x] Core, types, API: the setting, its status, the list of interfaces
+5. [x] Web: the card in Settings → Network, the status bar
+6. [ ] **Now:** leak test in network namespaces (`crates/apitorrentd/tests/interface_leak.rs`): Linux CI, and a container on the build host
 7. [ ] Docs, `features.md`, tick step 2
 8. [ ] Push, CI, local builds, clean up
 
@@ -53,10 +53,15 @@ that traffic stops, the UI says why, and it resumes by itself.
 
 - 2026-12-19: on the build host, `docker run --network none --cap-add NET_ADMIN --cap-add SYS_ADMIN`
   allows `unshare -n`, so the namespaces live in a container and the host isn't touched.
-- reqwest's `local_address` takes one family. With only an IPv4 one set, an IPv6 destination
-  is connected unbound (`bind_local_address` in hyper-util falls through). `interface()`
-  doesn't exist on Windows. So the other family has to be refused before connecting.
-- IP literals in a URL never reach reqwest's DNS resolver, so a resolver can't refuse them.
+- reqwest's `local_address` takes one family, and `interface()` doesn't exist on Windows.
+  hyper-util drops the destination's addresses of the other family when a single local address
+  is set, IP literals included, so nothing goes out unbound. The cost: on Windows, with an
+  interface that has both, an HTTP tracker or web seed with only IPv6 isn't reached.
+- Stored settings that don't parse used to become the defaults, which would unbind. The
+  interface is now saved from them, and without it the daemon refuses to start.
+- A `PUT /settings` from a client that doesn't know `bind` would have cleared it, so a missing
+  one keeps what is stored.
+- On Linux an accepted socket is already pinned, and pinning it again is refused (`EPERM`).
 
 ## Things not to do
 

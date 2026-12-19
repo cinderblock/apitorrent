@@ -19,6 +19,7 @@ pub mod files;
 pub mod folders;
 pub mod library;
 pub mod memory;
+pub mod network;
 pub mod plugins;
 pub mod share;
 pub mod spaces;
@@ -396,6 +397,9 @@ pub struct SessionStats {
     /// Which server-wide speed limits are in force.
     #[serde(default)]
     pub alt_speeds: speeds::AltSpeedsStatus,
+    /// The interface torrent traffic is bound to; null when it may use any.
+    #[serde(default)]
+    pub network: Option<network::NetworkStatus>,
 }
 
 /// A torrent's own limits. 0 or null means no limit of its own.
@@ -529,6 +533,12 @@ pub struct Settings {
     /// A second pair of server-wide rates, for parts of the week or at the flip of a switch.
     #[serde(default)]
     pub alt_speeds: speeds::AltSpeeds,
+    /// The network interface torrent traffic uses. Applies at once. A settings update
+    /// without it keeps the stored one, so a client that doesn't know this setting can't
+    /// send traffic out another way; the API always gives it.
+    #[serde(default)]
+    #[ts(as = "network::BindSettings")]
+    pub bind: Option<network::BindSettings>,
 }
 
 impl Settings {

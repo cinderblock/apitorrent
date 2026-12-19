@@ -575,13 +575,13 @@ fieldset:disabled .s-amount select {
   font-style: italic;
 }
 
-/* The blocklist in force, under its settings. */
-.s-blocklist-state .s-row-text {
+/* What a setting is doing now, under it: the blocklist in force, the network interface. */
+.s-state .s-row-text {
   display: grid;
   gap: 4px;
 }
 
-.s-blocklist-state .s-row-control {
+.s-state .s-row-control {
   font-size: 12px;
 }
 

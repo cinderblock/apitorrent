@@ -61,6 +61,7 @@ const BASE: Settings = {
   },
   blocklist: { enabled: false, source: "", refreshHours: 24 },
   altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
+  bind: { interface: "", dns: [] },
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };
@@ -96,6 +97,8 @@ describe("settings page model", () => {
       'Two groups are called "TV".',
       'Label "tv" is in two groups (TV and tv).',
     ]);
+    // An interface still to be named isn't saved as "any interface".
+    expect(draftProblems({ ...BASE, bind: { interface: " ", dns: [] } }).map((p) => p.section)).toEqual(["network"]);
     // A proxy needs a host and a port; while off, anything goes.
     expect(draftProblems({ ...BASE, proxy: { ...BASE.proxy, port: 0 } })).toEqual([]);
     expect(draftProblems({ ...BASE, proxy: { ...SOCKS5, host: " ", port: 0 } })).toEqual([
@@ -163,6 +166,7 @@ describe("settings page model", () => {
     expect(s.groups[0]?.name).toBe("TV");
     expect(forSaving({ ...BASE, moveCompleted: { ...BASE.moveCompleted, to: " /srv/public " } }).moveCompleted.to).toBe("/srv/public");
     expect(forSaving({ ...BASE, proxy: { ...SOCKS5, host: " proxy.example " } }).proxy.host).toBe("proxy.example");
+    expect(forSaving({ ...BASE, bind: { interface: " wg0 ", dns: [] } }).bind.interface).toBe("wg0");
   });
 
   test("a proxy password typed, kept or removed marks the network section", () => {

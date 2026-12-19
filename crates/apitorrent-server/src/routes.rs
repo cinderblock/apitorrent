@@ -308,6 +308,18 @@ pub(crate) async fn check_port(
     Ok(Json(s.core.check_port(req.service).await?))
 }
 
+/// The server's network interfaces, for the setting that binds torrent traffic to one:
+/// server admins only, who can change it.
+pub(crate) async fn network_interfaces(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    Json(s.core.network_interfaces().await).into_response()
+}
+
 /// Secrets (the proxy password) are left out; see [`Settings::redacted`]. Those who can't
 /// change the settings also don't see what may be a credential in the blocklist's URL.
 pub(crate) async fn get_settings(

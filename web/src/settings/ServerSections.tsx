@@ -3,7 +3,7 @@
 
 import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { GroupSettings } from "../api/generated/GroupSettings";
@@ -18,9 +18,9 @@ import { DedupeStatus, LibraryFolders } from "../components/LibrarySection";
 import { MoveCompletedFields } from "../components/MoveCompletedFields";
 import { describeSeedLimits } from "../components/SeedLimitsFields";
 import { StorageRoots } from "../components/StorageRootsSection";
-import { AmountInput, ChoiceCards, Note, RateInput, SettingCard, SettingRow, ToggleRow, rateWords, type Choice } from "./controls";
+import { AmountInput, ChoiceCards, ListInput, Note, RateInput, SettingCard, SettingRow, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
-import { parseLabels } from "./model";
+import { BindCard } from "./BindCard";
 
 export type DraftProps = {
   draft: Settings;
@@ -136,27 +136,6 @@ export function SeedingSection({ draft, update }: DraftProps) {
 
 const NEW_GROUP: GroupSettings = { name: "", labels: [], downloadRate: 0, uploadRate: 0, maxConnections: 0, seedLimits: null, fileOrder: null, moveCompleted: null };
 
-/** Labels typed comma-separated; the text is kept as typed, so a comma doesn't vanish. */
-function LabelsInput({ id, value, onChange }: { id: string; value: string[]; onChange: (v: string[]) => void }) {
-  const [text, setText] = useState(value.join(", "));
-  useEffect(() => {
-    if (parseLabels(text).join("\n") !== value.join("\n")) setText(value.join(", "));
-  }, [value]);
-  return (
-    <input
-      id={id}
-      className="s-text"
-      value={text}
-      placeholder={t`For example: tv, anime`}
-      spellCheck={false}
-      onChange={(e) => {
-        setText(e.target.value);
-        onChange(parseLabels(e.target.value));
-      }}
-    />
-  );
-}
-
 function groupSummary(g: GroupSettings): string {
   const parts: string[] = [];
   if (g.downloadRate > 0) parts.push(`↓ ${rateWords(g.downloadRate, "")}`);
@@ -215,7 +194,7 @@ function GroupCard({
             <input id={`${p}-name`} className="s-text" value={g.name} placeholder={t`Name this group`} onChange={(e) => onChange({ name: e.target.value })} />
           </SettingRow>
           <SettingRow label={t`Labels`} description={t`Torrents with any of these labels are in the group. Separate them with commas.`} htmlFor={`${p}-labels`}>
-            <LabelsInput id={`${p}-labels`} value={g.labels} onChange={(labels) => onChange({ labels })} />
+            <ListInput placeholder={t`For example: tv, anime`} id={`${p}-labels`} value={g.labels} onChange={(labels) => onChange({ labels })} />
           </SettingRow>
           <SettingRow label={t`Download`} description={t`Shared by the group's torrents`} htmlFor={`${p}-down`}>
             <RateInput id={`${p}-down`} value={g.downloadRate} onChange={(downloadRate) => onChange({ downloadRate })} />
@@ -326,9 +305,12 @@ const ENCRYPTION: readonly Choice<Settings["encryption"]>[] = [
   { value: "disabled", label: t`Never encrypt`, description: t`Some networks throttle or block plain BitTorrent traffic.`, tone: "warn" },
 ];
 
-export function NetworkSection({ draft, update }: DraftProps) {
+export function NetworkSection(props: DraftProps) {
+  const { draft, update } = props;
   return (
     <>
+      <BindCard {...props} />
+
       <SettingCard title={t`Ports`} description={t`Picked at random on the first start and kept, so they don't clash with another client's usual 6881.`}>
         <SettingRow label={t`Peer port`} description={t`TCP and uTP`} htmlFor="s-peer-port">
           <AmountInput id="s-peer-port" value={draft.peerPort} max={65535} placeholder={t`Automatic`} onChange={(peerPort) => update({ peerPort })} />

@@ -15,7 +15,7 @@ the "Covered" row again.
 
 | Feature | apitorrent | qBittorrent | qBittorrent + qui | Transmission | Deluge | rTorrent + ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **50%** (43/86) | **47%** (30/63) | **47%** (32/68) | **52%** (23/44) | **53%** (29/54) | **42%** (21/49) | **50%** (30/60) |  |
+| **Covered** | **51%** (44/86) | **49%** (31/63) | **48%** (33/68) | **52%** (23/44) | **55%** (30/54) | **44%** (22/49) | **51%** (31/60) |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -27,7 +27,7 @@ the "Covered" row again.
 | Super-seeding | ✅ | ✅ | ✅ |  | ✅ | ✅ | ✅ |  |
 | UPnP and NAT-PMP port forwarding | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
 | SOCKS5 or HTTP proxy for peers | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ |  |
-| Bind to a network interface (VPN) | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | A listening address, by flag. To do: outgoing connections, and stopping when the interface is down. |
+| Bind to a network interface (VPN) | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | Everything torrents send and receive, DNS too. While the interface is down, torrents stop and the UI says why. |
 | IP blocklist | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | From a file or a URL, refreshed on its own. The last good list stays when a refresh fails. |
 | I2P | ⬜ | ✅ | ✅ |  | ✅ |  | 🧩 |  |
 | WebTorrent peers | ⬜ | 🟡 | 🟡 |  |  |  | 🧩 | In qBittorrent, depends on the build. |

@@ -550,8 +550,20 @@ msgstr ""
 msgid "{name} can keep running: a torrent starts here only once it is paused there (the import does that for the ones it starts), so only one client runs it at a time."
 msgstr ""
 
+#: src/settings/bind.ts
+msgid "{name} has no IPv4 address, so torrents use IPv6 only."
+msgstr ""
+
+#: src/settings/bind.ts
+msgid "{name} has no IPv6 address, so torrents use IPv4 only."
+msgstr ""
+
 #: src/auth/DevicesSection.tsx
 msgid "{name} is paired. It finishes signing in by itself within a few seconds."
+msgstr ""
+
+#: src/settings/bind.ts
+msgid "{name} is up, but the peer port can't be opened on it: {why}. apitorrent keeps trying."
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -1450,9 +1462,17 @@ msgstr ""
 msgid "Announcing to {trackers}."
 msgstr ""
 
+#: src/settings/BindCard.tsx
+msgid "Another interface"
+msgstr ""
+
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
 msgid "Any"
+msgstr ""
+
+#: src/settings/BindCard.tsx
+msgid "Any interface"
 msgstr ""
 
 #: src/rules/RuleEditor.tsx
@@ -1562,6 +1582,10 @@ msgstr ""
 
 #: src/components/fileSettings.ts
 msgid "As listed in the torrent"
+msgstr ""
+
+#: src/settings/BindCard.tsx
+msgid "As the server's system shows it, such as wg0 or tun0"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -2611,6 +2635,14 @@ msgstr ""
 msgid "Distribution"
 msgstr ""
 
+#: src/settings/BindCard.tsx
+msgid "DNS servers"
+msgstr ""
+
+#: src/settings/bind.ts
+msgid "DNS servers are given by IP address, and \"{bad}\" isn't one."
+msgstr ""
+
 #: src/components/TlsSection.tsx
 msgid "Domains"
 msgstr ""
@@ -2638,6 +2670,10 @@ msgstr ""
 
 #: src/components/TorrentTable.tsx
 msgid "Down limit"
+msgstr ""
+
+#: src/settings/BindCard.tsx
+msgid "Down now"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -3242,6 +3278,10 @@ msgstr ""
 msgid "For dedupe, and to fingerprint v1 torrents' files so a later v2 torrent of the same file is found without reading it again. Empty turns it off."
 msgstr ""
 
+#: src/settings/BindCard.tsx
+msgid "For example: 10.2.0.1"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "For example: tv, anime"
 msgstr ""
@@ -3656,6 +3696,14 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
+#: src/settings/model.ts
+msgid "interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force"
+msgstr ""
+
+#: src/settings/BindCard.tsx
+msgid "Interface name"
+msgstr ""
+
 #: src/components/ImportWizard.tsx
 msgid "Into the space"
 msgstr ""
@@ -3828,6 +3876,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "Keep the latest <0>(0: all)</0>"
+msgstr ""
+
+#: src/settings/BindCard.tsx
+msgid "Keep torrent traffic on one network interface, such as a VPN. While that interface is down, torrents stop. They never use another one instead."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -4451,6 +4503,14 @@ msgstr ""
 msgid "Names ({count})"
 msgstr ""
 
+#: src/settings/bind.ts
+msgid "Names are looked up through it, by {servers}."
+msgstr ""
+
+#: src/settings/BindCard.tsx
+msgid "Names are looked up through the interface too. Leave empty for the DNS servers this server's system has for it."
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Names that are safe on every OS, so the files can be shared over SMB or moved to an exFAT drive unchanged."
 msgstr ""
@@ -4490,6 +4550,10 @@ msgstr ""
 
 #: src/desktop/ProfilesPanel.tsx
 msgid "Network access failed: {error}"
+msgstr ""
+
+#: src/settings/BindCard.tsx
+msgid "Network interface"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -4649,6 +4713,10 @@ msgstr ""
 
 #: src/users/Invitations.tsx
 msgid "No invitations."
+msgstr ""
+
+#: src/settings/BindCard.tsx
+msgid "No IP address now"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
@@ -4927,6 +4995,10 @@ msgstr ""
 msgid "Not status"
 msgstr ""
 
+#: src/settings/BindCard.tsx
+msgid "Not there now"
+msgstr ""
+
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not tracker"
 msgstr ""
@@ -5058,6 +5130,10 @@ msgstr ""
 
 #: src/components/BulkEdit.tsx
 msgid "One label for all of them"
+msgstr ""
+
+#: src/settings/BindCard.tsx
+msgid "One that isn't there now, such as a VPN that isn't connected. Type its name."
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -5412,8 +5488,8 @@ msgstr ""
 msgid "Peer port {text}. Check it with a public service"
 msgstr ""
 
-#: src/settings/model.ts
-msgid "peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force"
+#: src/settings/bind.ts
+msgid "Peer port can't open on {name}"
 msgstr ""
 
 #: src/components/ReachabilityTip.tsx
@@ -5560,10 +5636,6 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Ports"
-msgstr ""
-
-#: src/settings/model.ts
-msgid "Ports, peer discovery, connections, encryption and proxy"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -6971,6 +7043,18 @@ msgstr ""
 msgid "Stopped on an error"
 msgstr ""
 
+#: src/settings/bind.ts
+msgid "Stopped: {name} has no address"
+msgstr ""
+
+#: src/settings/bind.ts
+msgid "Stopped: {name} is down"
+msgstr ""
+
+#: src/settings/bind.ts
+msgid "Stopped: no interface {name}"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Storage roots"
 msgstr ""
@@ -7161,6 +7245,10 @@ msgstr ""
 msgid "The import finds {clients} on this server, and keeps each torrent's files, progress, and labels."
 msgstr ""
 
+#: src/settings/model.ts
+msgid "The interface torrents use, ports, peer discovery, connections, encryption, and proxy"
+msgstr ""
+
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
 msgstr ""
@@ -7289,6 +7377,10 @@ msgstr ""
 msgid "The server's certificate is trusted."
 msgstr ""
 
+#: src/settings/BindCard.tsx
+msgid "The server's own routes decide, as for any other program."
+msgstr ""
+
 #: src/auth/flow.ts
 msgid "The setup token is wrong or has expired."
 msgstr ""
@@ -7363,6 +7455,10 @@ msgstr ""
 msgid "Then"
 msgstr ""
 
+#: src/settings/bind.ts
+msgid "There is no DNS server to ask through {name}, so trackers can't be found by name. Enter one above."
+msgstr ""
+
 #: src/auth/ReauthDialog.tsx
 msgid "There's no way to confirm it here."
 msgstr ""
@@ -7414,6 +7510,10 @@ msgstr ""
 
 #: src/auth/LoginPage.tsx
 msgid "This connection isn't encrypted. Anyone on the network can read what you send, including your password. Put apitorrent behind a reverse proxy with HTTPS."
+msgstr ""
+
+#: src/settings/BindCard.tsx
+msgid "This covers peers, the DHT, local discovery, trackers, web seeds, port forwarding (NAT-PMP only), the blocklist download, what plugins fetch from the internet, and the connection to a proxy. This web page, its HTTPS certificate, update checks, and imports from other clients don't use the interface, so you can still open this page while it is down."
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -7585,12 +7685,28 @@ msgstr ""
 msgid "Torrent list actions"
 msgstr ""
 
+#: src/settings/bind.ts
+msgid "Torrent traffic uses {name}, from {addresses}."
+msgstr ""
+
 #: src/components/StorageStatus.tsx
 msgid "Torrents"
 msgstr ""
 
 #: src/components/storage.ts
 msgid "torrents {size}"
+msgstr ""
+
+#: src/settings/bind.ts
+msgid "Torrents are stopped: {name} has no IP address. They continue when it gets one."
+msgstr ""
+
+#: src/settings/bind.ts
+msgid "Torrents are stopped: {name} is down. They continue when it is back."
+msgstr ""
+
+#: src/settings/bind.ts
+msgid "Torrents are stopped: this server has no network interface called {name} now. They continue when it appears."
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -7765,6 +7881,10 @@ msgstr ""
 
 #: src/settings/model.ts
 msgid "Two groups are called \"{name}\"."
+msgstr ""
+
+#: src/settings/bind.ts
+msgid "Type the network interface's name, or pick another."
 msgstr ""
 
 #: src/settings/ServerSections.tsx

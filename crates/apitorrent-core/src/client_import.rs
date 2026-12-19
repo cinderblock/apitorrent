@@ -1778,14 +1778,11 @@ pub fn run_offline(
         && let Some(db) = &db
     {
         if space_id == DEFAULT_SPACE {
-            let mut s: Settings = db
-                .meta(crate::SETTINGS_KEY)
-                .ok()
-                .flatten()
-                .and_then(|j| serde_json::from_str(&j).ok())
-                .unwrap_or_else(|| {
-                    crate::settings::defaults(&apitorrent_engine::SessionConfig::default())
-                });
+            let stored = db.meta(crate::SETTINGS_KEY).map_err(|e| e.to_string())?;
+            let mut s = crate::settings::from_stored(
+                stored.as_deref(),
+                &apitorrent_engine::SessionConfig::default(),
+            )?;
             apply_instance_settings(&mut s, &state.settings, req.options.settings);
             let json = serde_json::to_string(&s).expect("settings serialize");
             db.set_meta(crate::SETTINGS_KEY, &json)
