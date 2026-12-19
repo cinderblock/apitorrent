@@ -140,11 +140,11 @@ export function ImportDelugeOptions({
       />
 
       <Row
-        title="Dates added"
+        title="Dates added and completed"
         on={o.addedDates}
         set={set("addedDates")}
         detail={
-          (o.addedDates ? "Each keeps the date it was added to Deluge." : "Each is dated now.") +
+          (o.addedDates ? "Each keeps the dates it was added to Deluge and completed there." : "Each is added now, with no completed date.") +
           (c.leftovers > 0
             ? ` ${plural(c.leftovers, "leftover .torrent file")} Deluge doesn't list ${verb(c.leftovers, "comes", "come")} over paused${o.addedDates ? ", dated when the file was written" : ""}.`
             : "")

@@ -279,6 +279,13 @@ export const COLUMNS: Column[] = [
     render: (t) => formatDateTime(t.addedAt),
   },
   {
+    id: "completedAt",
+    label: "Completed",
+    width: 132,
+    defaultVisible: false,
+    render: (t) => (t.completedAt != null ? formatDateTime(t.completedAt) : ""),
+  },
+  {
     id: "importedAt",
     label: "Imported",
     width: 132,

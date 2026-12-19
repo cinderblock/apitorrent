@@ -316,6 +316,7 @@ mod tests {
             peers: 0,
             seeds: 0,
             added_at: 0,
+            completed_at: None,
             imported_at: None,
             label: None,
             save_path: String::new(),

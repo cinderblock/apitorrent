@@ -37,6 +37,7 @@ fn fake_deluge() -> tempfile::TempDir {
         )
         .insert("pieces", vec![1u8, 1, 0])
         .insert("added_time", 1_700_000_000i64)
+        .insert("completed_time", 1_700_000_900i64)
         .insert("total_downloaded", 120_000i64)
         .insert("total_uploaded", 999i64)
         .insert(
@@ -46,7 +47,13 @@ fn fake_deluge() -> tempfile::TempDir {
         .to_bytes();
     let resume = OwnedValue::dict()
         .insert(A, resume_a)
-        .insert(B, OwnedValue::dict().insert("paused", 1i64).to_bytes())
+        .insert(
+            B,
+            OwnedValue::dict()
+                .insert("paused", 1i64)
+                .insert("completed_time", 0i64)
+                .to_bytes(),
+        )
         .to_bytes();
     std::fs::write(state.join("torrents.fastresume"), resume).unwrap();
 
@@ -97,6 +104,10 @@ fn reads_a_deluge_directory() {
     assert_eq!(a.queue, Some(1));
     assert_eq!(a.pieces.as_deref(), Some(&[1u8, 1, 0][..]));
     assert_eq!(a.added_at, Some(1_700_000_000));
+    assert_eq!(a.completed_at, Some(1_700_000_900));
+    assert_eq!(b.completed_at, None);
+    let times = apitorrent_deluge::completed_times(dir.path()).unwrap();
+    assert_eq!(times, [(A.to_owned(), 1_700_000_900)].into());
     assert_eq!((a.total_downloaded, a.total_uploaded), (120_000, 999));
     assert_eq!(
         a.renamed.get(&0).map(String::as_str),

@@ -78,7 +78,8 @@ struct OptionArgs {
     /// Queue them in the order they were added, not Deluge's queue order.
     #[arg(long)]
     no_queue_order: bool,
-    /// Date them now, not when they were added to Deluge.
+    /// Date them now, not when they were added to Deluge, and leave out when they
+    /// completed.
     #[arg(long)]
     no_added_dates: bool,
     /// Start downloaded and uploaded totals and seeding time at zero.

@@ -22,7 +22,8 @@ labelRenames: Array<LabelRename>,
  */
 queueOrder: boolean, 
 /**
- * Keep when each torrent was added to Deluge; otherwise now.
+ * Keep when each torrent was added to Deluge and completed there; otherwise it is added
+ * now, with no completed date.
  */
 addedDates: boolean, 
 /**

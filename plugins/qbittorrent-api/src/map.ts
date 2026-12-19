@@ -5,7 +5,8 @@
  *
  * - **hash** is the v1 info-hash, or the first 40 hex digits of the v2 one for a v2-only
  *   torrent, as qBittorrent reports them.
- * - **completion_on** is unknown: `-1` until finished, the time it was added after.
+ * - **completion_on** is `-1` until finished, then when it completed, or when it was added
+ *   for a torrent that finished without its date being recorded.
  *   **last_activity** is now while data moves, otherwise when it was added.
  * - Session totals equal all-time totals; **force_start**, **super_seeding**,
  *   **seq_dl** and **auto_tmm** are always false.
@@ -102,6 +103,7 @@ export function torrentInfo(
   const left = amountLeft(t, d);
   const size = wantedSize(t, d);
   const addedOn = secs(t.addedAt);
+  const completedOn = t.progress < 1 ? -1 : t.completedAt != null ? secs(t.completedAt) : addedOn;
   const moving = t.downloadRate > 0 || t.uploadRate > 0;
   const eta = t.progress >= 1 ? 0 : t.downloadRate > 0 ? Math.ceil(left / t.downloadRate) : ETA_INFINITY;
   return {
@@ -111,7 +113,7 @@ export function torrentInfo(
     availability: -1,
     category: t.label ?? "",
     completed: Math.max(0, size - left),
-    completion_on: t.progress >= 1 ? addedOn : -1,
+    completion_on: completedOn,
     content_path: contentPath(t, d),
     dl_limit: d && d.limits.downloadRate > 0 ? d.limits.downloadRate : -1,
     dlspeed: t.downloadRate,
@@ -143,7 +145,7 @@ export function torrentInfo(
     save_path: t.savePath,
     seeding_time: d?.seedingSecs ?? 0,
     seeding_time_limit: lim.minutes,
-    seen_complete: t.progress >= 1 ? addedOn : -1,
+    seen_complete: completedOn,
     seq_dl: false,
     size,
     state: qbState(t),

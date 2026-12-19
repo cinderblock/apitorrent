@@ -69,6 +69,7 @@ async fn add_restart_remove() {
         Err(CoreError::Duplicate)
     ));
     wait_for(&core, &id, TorrentState::Seeding).await;
+    let completed_at = wait_completed(&core, &id).await;
 
     let detail = core.detail(&k(&id)).await.unwrap();
     assert_eq!(detail.files.len(), 2);
@@ -131,6 +132,7 @@ async fn add_restart_remove() {
     assert_eq!(s.state, TorrentState::Paused);
     assert_eq!(s.label.as_deref(), Some("test"));
     assert_eq!(s.pieces_have, s.pieces_total);
+    assert_eq!(s.completed_at, Some(completed_at));
     let detail = core.detail(&k(&id)).await.unwrap();
     let held_file = detail.files.iter().find(|f| f.index == b).unwrap();
     assert_eq!(
@@ -434,12 +436,15 @@ async fn magnet_link_end_to_end() {
         std::fs::read(cfg.download_dir.join("linux.iso")).unwrap(),
         data
     );
+    let completed_at = wait_completed(&core, &id).await;
+    assert!((s.added_at..=now_ms()).contains(&completed_at));
     core.shutdown().await.unwrap();
     drop(core);
 
     let core = Core::start(cfg).await.unwrap();
     let s = core.store().get(&k(&id)).unwrap();
     assert_eq!(s.name, "linux.iso");
+    assert_eq!(s.completed_at, Some(completed_at));
     wait_for(&core, &id, TorrentState::Seeding).await;
     core.shutdown().await.unwrap();
 }
@@ -955,6 +960,7 @@ async fn deluge_import() {
         .insert("total_downloaded", 90_000i64)
         .insert("total_uploaded", 12_345i64)
         .insert("added_time", 1_600_000_000i64)
+        .insert("completed_time", 1_600_000_500i64)
         .insert(
             "mapped_files",
             OwnedValue::List(vec![
@@ -1041,6 +1047,7 @@ async fn deluge_import() {
     assert_eq!(s.downloaded, 90_000);
     assert_eq!(s.uploaded, 12_345);
     assert_eq!(s.added_at, 1_600_000_000_000);
+    assert_eq!(s.completed_at, Some(1_600_000_500_000));
     let imported_at = s.imported_at.expect("imported");
     assert!((before_import..=after_import).contains(&imported_at));
     assert_eq!(
@@ -1067,12 +1074,46 @@ async fn deluge_import() {
     core.shutdown().await.unwrap();
     drop(core);
 
-    // The renamed layout and both dates survive a restart.
-    let core = Core::start(cfg).await.unwrap();
+    // The renamed layout and the dates survive a restart.
+    let core = Core::start(cfg.clone()).await.unwrap();
     wait_for(&core, &id, TorrentState::Seeding).await;
     let s = core.store().get(&k(&id)).unwrap();
     assert_eq!(s.added_at, 1_600_000_000_000);
+    assert_eq!(s.completed_at, Some(1_600_000_500_000));
     assert_eq!(s.imported_at, Some(imported_at));
+    core.shutdown().await.unwrap();
+    drop(core);
+
+    // Imported before completion dates were kept: the first start after takes it from
+    // Deluge.
+    let old = |filled: bool| {
+        use apitorrent_core::db::{Completed, Database};
+        let mut db = Database::open(&cfg.data_dir.join("apitorrent.db")).unwrap();
+        db.set_completed(&[(k(&id), Completed::Unknown)]).unwrap();
+        db.set_meta(
+            "completed_filled_from_deluge",
+            if filled { "1" } else { "0" },
+        )
+        .unwrap();
+    };
+    old(false);
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let s = core.store().get(&k(&id)).unwrap();
+    assert_eq!(s.completed_at, Some(1_600_000_500_000));
+    core.shutdown().await.unwrap();
+    drop(core);
+
+    // With no date anywhere, it stays without one rather than completing today.
+    old(true);
+    let core = Core::start(cfg.clone()).await.unwrap();
+    wait_for(&core, &id, TorrentState::Seeding).await;
+    // Another torrent completing after shows that a pass went by.
+    std::fs::create_dir_all(&cfg.download_dir).unwrap();
+    std::fs::write(cfg.download_dir.join("pass"), vec![9; 40_000]).unwrap();
+    let pass = add_req(&small_torrent("pass", 9), None);
+    let pass = core.add(DEFAULT_SPACE, pass).await.unwrap();
+    wait_completed(&core, &pass).await;
+    assert_eq!(core.store().get(&k(&id)).unwrap().completed_at, None);
     core.shutdown().await.unwrap();
 }
 
@@ -1380,6 +1421,18 @@ async fn imported_magnets_keep_both_dates() {
     assert_eq!(s.added_at, 1_600_000_000_000);
     assert_eq!(s.imported_at, Some(imported_at));
     core.shutdown().await.unwrap();
+}
+
+/// When a torrent completed, once that shows.
+async fn wait_completed(core: &Core, id: &str) -> i64 {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(at) = core.store().get(&k(id)).unwrap().completed_at {
+            return at;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "never completed");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 fn now_ms() -> i64 {
