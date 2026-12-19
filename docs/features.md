@@ -15,7 +15,7 @@ the "Covered" row again.
 
 | Feature | apitorrent | qBittorrent | qBittorrent + qui | Transmission | Deluge | rTorrent + ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **52%** (45/86) | **50%** (32/63) | **50%** (34/68) | **54%** (24/44) | **57%** (31/54) | **46%** (23/49) | **51%** (31/60) |  |
+| **Covered** | **53%** (46/86) | **52%** (33/63) | **51%** (35/68) | **56%** (25/44) | **57%** (31/54) | **46%** (23/49) | **53%** (32/60) |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -58,7 +58,7 @@ the "Covered" row again.
 | Labels or categories | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
 | Filter by state, label, and tracker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Exclusions too. |
 | Edit many torrents at once | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
-| Several tags per torrent | 🟡 | ✅ | ✅ | ✅ |  |  | ✅ | One label each. The qBittorrent layer keeps tags for its own clients. |
+| Several tags per torrent | ✅ | ✅ | ✅ | ✅ |  |  | ✅ | Next to the one label. The qBittorrent layer still keeps its clients' tags apart. |
 | Saved filters or a query language | ⬜ |  | ✅ |  |  |  | ✅ |  |
 | **Adding and automation** |  |  |  |  |  |  |  |  |
 | RSS with download rules | ✅ | ✅ | ✅ |  | 🧩 | ✅ | ✅ |  |

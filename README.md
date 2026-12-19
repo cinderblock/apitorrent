@@ -65,8 +65,12 @@ Most of this is built.
   torrent), then pauses or removes the torrent. A torrent can have its own number of
   upload slots, and the first seed of a new torrent can super-seed (BEP 16): peers see a
   piece or two at a time, so the first full copy gets out with less upload.
+- **A label and any number of tags.** A torrent's label decides things: its group, and the
+  folder new ones go to. Tags only describe it, so it can have many. Filter the list by
+  both: click a tag in the sidebar, Ctrl+click another to ask for both, Alt+click to leave
+  one out.
 - **Edit many torrents at once.** Select torrents (a checkbox per row, or Ctrl- and
-  Shift-click) and Edit sets their label, rate and connection limits, seed limits,
+  Shift-click) and Edit sets their label, tags (add and remove), rate and connection limits, seed limits,
   trackers (add, remove, replace a URL), deselected-file policy and location for all of
   them, showing where they differ. Moving files runs in the background, one torrent at a
   time, and keeps what was downloaded. Recheck verifies the files on disk again.
@@ -92,11 +96,11 @@ Most of this is built.
   into links to free the space, soon after a torrent finishes. Files of imported torrents
   are only reported until you say to merge them. Shared files are copy-on-write, so one torrent never changes another's data.
 - **Automation.** Plugins watch sources such as feeds and Ubuntu releases and offer what
-  they find. Rules decide what to fetch (the latest N, with a label, a folder and only the
-  files you want) and what to retire, keep a stable "latest" path, and signed channels push
+  they find. Rules decide what to fetch (the latest N, with a label, tags, a folder, and
+  only the files you want) and what to retire, keep a stable "latest" path, and signed channels push
   it to your other servers.
 - **Spaces.** One daemon can be several separate setups, each with its own storage,
-  limits, labels, rules, plugin settings and members, behind one peer port. The same
+  limits, labels, tags, rules, plugin settings, and members, behind one peer port. The same
   torrent in two spaces is downloaded once and seeded as one swarm; each space keeps its
   own files and its own tracker statistics.
 - **Bringing your torrents along.** Import from Deluge, qBittorrent, Transmission,
@@ -382,8 +386,8 @@ settings.
 - **Discord**: a channel's webhook URL (Edit Channel, Integrations, Webhooks).
 - **Webhook**: a URL of yours, which gets a POST with JSON for every event:
   `event` (`added`, `finished`, `error`, or `test`), `time`, `title`, `message`, and
-  `torrent` (`id`, `name`, `infoHashV1`, `infoHashV2`, `size`, `label`, `savePath`,
-  `error`; null for a test). If it needs a password, set its `Authorization` header.
+  `torrent` (`id`, `name`, `infoHashV1`, `infoHashV2`, `size`, `label`, `tags`,
+  `savePath`, `error`; null for a test). If it needs a password, set its `Authorization` header.
 
 A server on your own network is given by its IP address. URLs and tokens are never shown
 again once saved, and never logged. Events a few seconds apart share one message on ntfy
@@ -411,6 +415,7 @@ The program reads about the torrent from environment variables:
 | `APITORRENT_TORRENT_NAME` | Its name |
 | `APITORRENT_TORRENT_SAVE_PATH` | The folder it is saved in |
 | `APITORRENT_TORRENT_LABEL` | Its label, or empty |
+| `APITORRENT_TORRENT_TAGS` | Its tags with commas between them, or empty |
 | `APITORRENT_TORRENT_SIZE` | Its size in bytes |
 | `APITORRENT_TORRENT_INFO_HASH_V1`, `…_V2` | Its info-hashes, or empty |
 
@@ -438,17 +443,18 @@ metadata such as the flavour). **Rules**, on the Rules page (`/rules`) or under
   exclude) and metadata fields.
 - **Order** by version (`24.04.1`, `2.1.0-rc.1`), date, or text with numbers compared as
   numbers, and **keep the latest N** (or all).
-- **Place** them: a label, a folder, paused or not, and which files to download by glob
+- **Place** them: a label, tags, a folder, paused or not, and which files to download by glob
   (`*.iso` matches the name in any folder).
 - **Retire** what newer releases push out: keep seeding, pause, or seed to a ratio or a
-  time and then pause or remove (the same seed limits as everywhere else).
+  time and then pause or remove (the same seed limits as everywhere else). An older release
+  with a tag you name, such as `keep`, is left alone until the tag comes off.
 - **Dry run** a rule against the current candidates before saving it.
 - **Keep a "latest" path**, such as `library/ubuntu/latest-desktop-amd64.iso` inside the
   download directory: a hard link to the newest completed release (a copy on another
   drive), swapped in one step, and still valid after the old torrent is removed. If a
   program has the old one open on Windows, it is swapped once it's closed.
 
-**Channels** publish what a rule keeps, or every torrent with a label, as a signed,
+**Channels** publish what a rule keeps, or every torrent with a label or a tag, as a signed,
 revisioned list with the `.torrent` files. Another apitorrent subscribes with an API token
 (a read-only one is enough) over the same strict TLS as the desktop app: by the publisher's
 pairing code, a private CA or the OS. It checks each list against the publisher's channel
@@ -510,7 +516,7 @@ The clients, and what `--config` takes for each:
 | BitTorrent | `import bittorrent` | `%APPDATA%\BitTorrent` |
 
 `--dry-run` changes nothing and prints a plain-text report (counts, every save path and
-the storage root it falls in, labels, limits, and what can't be carried over). The import
+the storage root it falls in, labels, tags, limits, and what can't be carried over). The import
 creates the space if it's missing; the torrents start when the daemon does. `--map
 FROM=TO` rewrites save paths, `--settings` takes the client's limits, `--paused` adds
 everything paused. Running it again skips what the space already has.
@@ -522,8 +528,11 @@ kind given, and any one value of a kind): `--label tv`, `--exclude-label music`,
 the other client), `--name "words in the name"`, `--hash <info-hash>`. The report says how many
 the filter left out.
 
+A torrent's category there, or its first label, is its label here. Its tags, and any more
+labels, are its tags here (a comma in one becomes a space).
+
 Everything about each torrent comes over unless you leave it out: `--no-labels`,
-`--rename-label FROM=TO` (an empty TO drops that label), `--no-queue-order`,
+`--rename-label FROM=TO` (an empty TO drops that label), `--no-tags`, `--no-queue-order`,
 `--no-added-dates`, `--no-totals` (downloaded/uploaded and seeding time),
 `--download-skipped`, `--original-trackers` (the .torrent's, not the lists as edited there),
 `--no-limits` (rates, connections and upload slots), `--no-seed-limits`,
@@ -541,7 +550,7 @@ each a click away with a space of its own. It lists the chosen
 installation's torrents, with the same filters and a tick box each, then imports the
 ticked ones into a space you choose, or into a new one it creates (server admins), with
 the outermost save paths as its storage roots. Before importing, "What comes over" lists
-every option the ticked torrents carry (files and progress, labels, queue order, dates,
+every option the ticked torrents carry (files and progress, labels, tags, queue order, dates,
 totals, skipped files, edited trackers, limits, stop-at-ratio, move when complete,
 sequential download, first and last pieces first, super-seeding, any private trackers,
 whether running torrents start here, and each of the client's own settings, marked

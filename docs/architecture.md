@@ -102,7 +102,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-proxy` | Outgoing connections through SOCKS4/4a, SOCKS5 (`tokio-socks`) and HTTP `CONNECT`, and SOCKS5 UDP associations. Test proxy servers behind the `testing` feature. |
 | `crates/apitorrent-dht` | The Mainline DHT: BEP 5, 32 (IPv6), 33 (scrape), 42 (secure IDs) and 43 (read-only). A sans-IO node plus a tokio driver; persistence as opaque bytes the core stores. |
 | `crates/apitorrent-types` | Shared domain and API DTO types. Exported to TypeScript. |
-| `crates/apitorrent-core` | Orchestration: registry, persistence, queue, labels, seed limits, content library, the event store, and automation (candidates, rules, aliases, channels and subscriptions). |
+| `crates/apitorrent-core` | Orchestration: registry, persistence, queue, labels, tags, seed limits, content library, the event store, and automation (candidates, rules, aliases, channels and subscriptions). |
 | `crates/apitorrent-auth` | Users, passkeys (WebAuthn), optional passwords (Argon2id), sessions, scoped API tokens, device pairing. |
 | `crates/apitorrent-webui` | The built web UI, compiled into release binaries (`embed` feature) with brotli and gzip copies and ETags. |
 | `crates/apitorrent-server` | axum HTTP/WS API, static web UI, TLS (rustls), ACME. |
@@ -684,7 +684,7 @@ plugins.
   `WebAssembly` (its memories escape the budget), `SharedArrayBuffer` and `Atomics` are
   removed. An uncaught error in a timer, a handler or a promise is logged, not fatal.
 - **The `apitorrent` API** is the object passed to the plugin's `start(api)`: `torrents`
-  (list, get, add, pause, resume, set label, seed limits, rate limits, queue moves,
+  (list, get, add, pause, resume, set label, edit tags, seed limits, rate limits, queue moves,
   remove), `app.info` (version, download directory, instance seed limits and queue),
   `events.on` (torrent added, removed, state changed, finished), `kv` (JSON values, 16 MiB
   per plugin), `schedule.every` (jobs that don't overlap and resume their cadence after a
@@ -1107,7 +1107,7 @@ singles. apitorrent automates the switch:
 4. **Pack lookups.** A torrent whose (adapted) tracker says it is gone, and which nothing
    supersedes yet, is offered to the adapter's `findPack`, at most every six hours. The
    pack it names (a magnet or `.torrent` bytes, fetched by the plugin under its own
-   network grants) is added next to it, with its label; library matching reuses the
+   network grants) is added next to it, with its label and tags; library matching reuses the
    files, the pack supersedes the single once its check proves them, and the next pass
    retires the single. All of this follows the `retireSuperseded` setting. The core sees
    adapters through `apitorrent_plugin_api::TrackerAdapters` (`apitorrent-core`'s
@@ -1123,7 +1123,7 @@ a tracker adapter does:
    adapter's `findUpdate`, at most every six hours. The answer is the newer version's
    info-hash and name.
 2. If the space already has that version, the two are linked. If not, `fetchUpdate` supplies
-   it, and it is added next to the old one with its label. A torrent whose info-hash isn't
+   it, and it is added next to the old one with its label and tags. A torrent whose info-hash isn't
    the one named is refused.
 3. Once the newer version is complete and checked, `library.updatedVersions` decides:
    `keepSeeding` (the default) leaves the old torrent linked, `removeKeepFiles` removes it
@@ -1285,8 +1285,8 @@ A rule (`/api/v1/rules`, the Rules page at `/rules`) holds:
   under the scheme are left out rather than guessed at; ties go to the newer publication
   date.
 - **Keep the latest N** (0 keeps every match).
-- **Target**: a label, a save path (absolute, or relative to the download directory), and
-  whether to add paused.
+- **Target**: a label, tags, a save path (absolute, or relative to the download
+  directory), and whether to add paused.
 - **File selection by glob**: include and exclude lists. As in `.gitignore`, a glob
   without a `/` matches the file name in any folder (`*.iso`); one with a `/` matches the
   whole path inside the torrent (`**` crosses folders, `*` doesn't). A `.torrent` gets its
@@ -1294,7 +1294,9 @@ A rule (`/api/v1/rules`, the Rules page at `/rules`) holds:
 - **Superseded items**, those a newer release pushes out of the latest N: keep seeding,
   stop (pause now), or **seed limits** (a ratio and/or a time, then pause, remove, or remove
   with the data), which become the torrent's own limits through the existing seed-limit
-  machinery (`seeding.rs`); nothing is duplicated.
+  machinery (`seeding.rs`); nothing is duplicated. An item whose torrent has one of the
+  rule's `keepTagged` tags is left alone and stays active; each pass looks again, so it is
+  superseded once the tag comes off (`plan::keep_tagged`; the dry run gives the reason).
 - **An alias** (below).
 
 **Passes.** The rules run every minute, and at once when a source submits, a rule changes
@@ -1350,7 +1352,7 @@ newer release replaces it once that release completes.
 
 An instance can **publish a channel** (`/api/v1/channels`, admin-only): a signed,
 revisioned list of torrents chosen by a rule (what it keeps, with the candidates'
-versions and metadata) or by a label, with each torrent's `.torrent` file (or magnet links
+versions and metadata), by a label, or by a tag, with each torrent's `.torrent` file (or magnet links
 only). Other instances **subscribe** over the authenticated API and run their own rules
 over it, so a server farm follows one curator instance and the swarm does the data
 transfer.
@@ -1499,14 +1501,14 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   both ways in.
 - **`--dry-run`** opens the database read-only (or not at all) and prints a plain-text
   report made to be pasted into a chat: counts, every save path and the storage root it
-  falls in, labels, the client's global and per-torrent limits and where they would go, and
+  falls in, labels, tags, the client's global and per-torrent limits and where they would go, and
   what can't be carried over and why (skipped torrents, and options with no
   equivalent here: move-completed, upload slots, sequential download, super-seeding,
   first/last piece priority, per-label limits). Logs go to stderr, so the report copies
   cleanly.
 - **Options** (`ImportOptions` on the request; the CLI's `--no-…` flags). Each
   per-torrent option is on by default and can be left out in `client_import::plan`:
-  labels (with `labelRenames`, rename or drop one), queue order (else by date added),
+  labels (with `labelRenames`, rename or drop one), tags, queue order (else by date added),
   added and completed dates, totals and seeding time, skipped files (else downloaded), the client's tracker
   lists (else the `.torrent`'s), per-torrent limits (with upload slots) and stop-at-ratio,
   move when complete, sequential download, first and last pieces first, and super-seeding
@@ -1581,8 +1583,15 @@ works as before, and the UI hides the switcher.
   **limits**: download and upload rate and connections (an engine level between the session
   and groups, `Session::set_space`) and queue slots.
 - A torrent is keyed by `(space, id)` (`apitorrent_core::Key`); its id is still its
-  info-hash, so URLs and qBittorrent hashes don't change. Labels are a torrent's, so each
-  space has its own.
+  info-hash, so URLs and qBittorrent hashes don't change. Labels and tags are a torrent's,
+  so each space has its own.
+- **A label decides, tags describe.** A torrent has at most one label, which picks its group
+  and the folder a new one goes to. It can have up to 100 tags (`apitorrent_types::tags`),
+  which pick nothing: those need one answer. Tags are compared exactly, hold no commas
+  (qBittorrent's API and the program variables separate them with commas), exist while a
+  torrent has them, and are kept sorted as a JSON list in `torrents.tags`. `PATCH /torrents`
+  adds and removes some; `PUT /torrents/{id}/tags` replaces them all. Edits run one at a
+  time (`Core::edit_tags`), so two clients adding a tag at once both get theirs in.
 - **Deleting a space** is refused while it has torrents, rules, channels or subscriptions;
   `default` stays.
 - **Its disks**: `GET /api/v1/storage` lists the filesystems holding the space's storage
