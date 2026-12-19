@@ -889,7 +889,12 @@ code {
 
 /* The status and the percentage over one bar (components/StatusCell.tsx). */
 .status-cell {
+  display: block;
   height: 20px;
+}
+
+.status-cell .progress-fill {
+  display: block;
 }
 
 /* Most rows on a seedbox: quieter, so the active ones stand out. */
@@ -941,36 +946,6 @@ code {
 .progress-error .status-cell-label,
 .progress-deluge .status-cell-label {
   font-weight: 600;
-}
-
-.state-downloading {
-  color: var(--accent);
-}
-
-.state-seeding {
-  color: var(--ok);
-}
-
-.state-paused,
-.state-checking,
-.state-moving,
-.state-metadata {
-  color: var(--muted);
-}
-
-.state-error {
-  color: var(--err);
-  font-weight: 600;
-}
-
-/* Imported from Deluge, which still has it (see format.ts `stateLabel`). */
-.state-deluge {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--warn) 22%, transparent);
-  color: var(--text);
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 /* Detail pane: the torrent is still Deluge's. */
@@ -1507,10 +1482,6 @@ code {
 
 .button-group button:last-child {
   border-radius: 0 6px 6px 0;
-}
-
-.state-queued {
-  color: var(--muted);
 }
 
 .inline-edit {
@@ -2234,10 +2205,6 @@ button.link.danger-text {
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   max-height: 1.4em;
-}
-
-.card .progress {
-  display: block;
 }
 
 .selection-bar {

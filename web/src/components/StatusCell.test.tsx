@@ -24,5 +24,9 @@ describe("StatusCell", () => {
   test("an error's message is on its label", () => {
     const torrent = { state: "error", progress: 0.5, error: "disk full", inDeluge: null } as TorrentSummary;
     expect(renderToStaticMarkup(<StatusCell torrent={torrent} />)).toContain('aria-label="Error: disk full"');
+    // Inline, it's plain text: a card is itself a button.
+    const inline = renderToStaticMarkup(<StatusCell torrent={torrent} inline />);
+    expect(inline).toContain(">Error: disk full<");
+    expect(inline).not.toContain("<button");
   });
 });
