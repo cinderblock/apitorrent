@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import type { StorageVolume } from "../api/generated/StorageVolume";
 import { VolumeDetail } from "./StorageStatus";
-import { nextMode, segmentText, volumeLabels, volumeProblem, volumeTone } from "./storage";
+import { type StorageMode, nextMode, segmentText, volumeLabels, volumeProblem, volumeTone } from "./storage";
 
 const GiB = 1024 ** 3;
 
@@ -63,6 +63,22 @@ describe("VolumeDetail", () => {
     for (const s of ["/mnt/media", "/dev/sdb1 · ext4", "1000 GiB", "600 GiB (60%)", "400 GiB (40%)", "350 GiB", "450 GiB", "50.0 GiB", "/mnt/media/torrents", "Click to show percent used."]) {
       expect(html).toContain(s);
     }
+  });
+
+  test("a click highlights only the numbers the segment now shows", () => {
+    const lit = (mode: StorageMode, v = vol()) =>
+      [
+        ...renderToStaticMarkup(<VolumeDetail volume={v} nextName="x" flash={{ mode, press: 1 }} />).matchAll(
+          /class="storage-flash">([^<]*)</g,
+        ),
+      ].map((m) => m[1]);
+    expect(lit("free")).toEqual(["350 GiB"]);
+    expect(lit("free", vol({ available: 400 * GiB }))).toEqual(["400 GiB"]);
+    expect(lit("used")).toEqual(["60%"]);
+    expect(lit("freeOfTotal")).toEqual(["1000 GiB", "350 GiB"]);
+    expect(lit("torrents")).toEqual(["500 GiB"]);
+    expect(lit("torrents", vol({ torrents: 0, torrentsSize: 0 }))).toEqual(["0"]);
+    expect(renderToStaticMarkup(<VolumeDetail volume={vol()} nextName="x" />)).not.toContain("storage-flash");
   });
 
   test("a disk that can't be read says why, without numbers", () => {
