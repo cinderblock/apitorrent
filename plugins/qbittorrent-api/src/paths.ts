@@ -45,6 +45,12 @@ export function relativeSavePath(path: string, downloadDir: string): string | nu
   return parts.join("/");
 }
 
+/** A path inside a torrent without empty and `.` parts; one that starts with `/` keeps it. */
+export function cleanPath(p: string): string {
+  const parts = p.split("/").filter((s) => s !== "" && s !== ".");
+  return (p.startsWith("/") ? "/" : "") + parts.join("/");
+}
+
 /** `relative` under `base`, in `base`'s own style of separator. */
 export function joinPath(base: string, relative: string): string {
   if (relative === "") return base;

@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { PluginCaller, PluginManifest, TorrentDetail, TorrentSummary } from "@apitorrent/plugin-sdk";
-import { createTestHost } from "@apitorrent/plugin-sdk/testing";
+import type { AppInfo, PluginCaller, PluginManifest, TorrentDetail, TorrentSummary } from "@apitorrent/plugin-sdk";
+import { ApitorrentError, createTestHost, type Control } from "@apitorrent/plugin-sdk/testing";
 
 import plugin, { QB_VERSION, WEBAPI_VERSION } from "../src/index";
 import { readParams } from "../src/form";
-import { qbHash, qbState, torrentInfo } from "../src/map";
-import { joinPath, relativeSavePath } from "../src/paths";
+import { preferences, qbHash, qbState, rateLimits, torrentInfo } from "../src/map";
+import { cleanPath, joinPath, relativeSavePath } from "../src/paths";
 import manifestJson from "../manifest.json";
 
 const manifest = manifestJson as unknown as PluginManifest;
@@ -31,9 +31,9 @@ async function sha1(bytes: Uint8Array): Promise<string> {
 
 /**
  * A test host that behaves like apitorrent for this plugin: added torrents show up in the
- * list (with details), and controls change them.
+ * list (with details), and controls change them. `refuse` says why a control fails.
  */
-function app() {
+function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | undefined = () => undefined) {
   const details: Record<string, TorrentDetail> = {};
   const host = createTestHost<{ downloadHosts: string[]; categorySavePaths: boolean }>({
     manifest,
@@ -41,6 +41,10 @@ function app() {
     details,
     app: { downloadDir: DOWNLOADS },
     tokens: { [TOKEN]: admin, [READ_TOKEN]: reader },
+    control: (c) => {
+      const why = refuse(c, host.torrents.find((t) => t.id === c.id));
+      if (why) throw new ApitorrentError("invalid_request", why);
+    },
   });
   let seenAdded = 0;
   let seenControls = 0;
@@ -68,6 +72,7 @@ function app() {
         completedAt: null,
         importedAt: null,
         label: a.label ?? null,
+        tags: [...(a.tags ?? [])].sort(),
         savePath: joinPath(DOWNLOADS, a.savePath ?? ""),
         private: true,
         error: null,
@@ -105,6 +110,22 @@ function app() {
       const t = host.torrents.find((x) => x.id === c.id);
       if (!t) continue;
       if (c.action === "setLabel") t.label = c.label ?? null;
+      if (c.action === "editTags") {
+        const kept = (c.edit?.set ?? t.tags).filter((x) => !c.edit?.remove?.includes(x));
+        t.tags = [...new Set([...kept, ...(c.edit?.add ?? [])])].sort();
+      }
+      if (c.action === "forceStart") {
+        t.forced = c.on!;
+        if (c.on && t.state === "paused") t.state = "downloading";
+      }
+      if (c.action === "setName") t.name = c.name!;
+      if (c.action === "move") t.savePath = joinPath(DOWNLOADS, c.savePath!);
+      if (c.action === "rename") {
+        for (const f of details[t.id]!.files) {
+          if (f.path === c.from) f.path = c.to!;
+          else if (f.path.startsWith(`${c.from}/`)) f.path = c.to! + f.path.slice(c.from!.length);
+        }
+      }
       if (c.action === "pause") t.state = "paused";
       if (c.action === "resume") t.state = "downloading";
       if (c.action === "setSeedLimits") {
@@ -259,8 +280,7 @@ describe("what the conversations leave behind", () => {
     expect((await call("/api/v2/torrents/createCategory", { category: "tv", savePath: `${DOWNLOADS}/tv` })).status).toBe(200);
     expect(await (await call("/api/v2/torrents/add", { urls: MAGNET, category: "tv", tags: "a, b" })).text()).toBe("Ok.");
     // The category's folder, relative to the download directory; the label is the category.
-    expect(host.added[0]).toMatchObject({ magnet: MAGNET, label: "tv", savePath: "tv", paused: false });
-    expect(await host.api.kv.get(`torrent-tags:${MAGNET_HASH}`)).toEqual(["a", "b"]);
+    expect(host.added[0]).toMatchObject({ magnet: MAGNET, label: "tv", savePath: "tv", tags: ["a", "b"], paused: false });
     await call("/api/v2/torrents/setShareLimits", { hashes: MAGNET_HASH, ratioLimit: "1.5", seedingTimeLimit: "-1" });
     await call("/api/v2/torrents/setShareLimits", { hashes: "all", ratioLimit: "-2", seedingTimeLimit: "-2" });
     await call("/api/v2/torrents/pause", { hashes: MAGNET_HASH.toUpperCase() });
@@ -307,6 +327,244 @@ describe("what the conversations leave behind", () => {
     expect(fetched).toBe(1);
     expect(host.added).toHaveLength(1);
     await host.stop();
+  });
+});
+
+/** The plugin running over `app()`, with one magnet added, called as an admin. */
+async function running(refuse?: Parameters<typeof app>[0]) {
+  const a = app(refuse);
+  await a.host.start(plugin);
+  const call = async (method: "GET" | "POST", path: string, form?: Record<string, string>, caller: PluginCaller = admin) => {
+    const r = await a.host.request(method, `/api/v2/${path}`, {
+      caller,
+      headers: form ? { "content-type": "application/x-www-form-urlencoded" } : {},
+      body: form && new URLSearchParams(form).toString(),
+    });
+    a.sync();
+    return { status: r.status, text: await r.text() };
+  };
+  const post = (path: string, form: Record<string, string> = {}, caller?: PluginCaller) => call("POST", path, form, caller);
+  const get = async (path: string) => JSON.parse((await call("GET", path)).text);
+  expect((await post("torrents/add", { urls: MAGNET, tags: "a,b" })).text).toBe("Ok.");
+  a.host.controls.length = 0;
+  return { ...a, call, post, get, torrent: a.host.torrents[0]!, detail: a.details[MAGNET_HASH]! };
+}
+
+/** The controls since the last time, without the torrent's id. */
+function taken(host: { controls: Control[] }) {
+  return host.controls.map(({ id: _, ...c }) => c);
+}
+
+describe("changes reach apitorrent", () => {
+  const H = MAGNET_HASH;
+
+  test("recheck, announce, set location, and rename", async () => {
+    const { host, post, detail } = await running();
+    detail.files = [
+      { ...detail.files[0]!, path: "Show/S01/a.mkv" },
+      { ...detail.files[0]!, index: 1, path: "Show/S01/b.mkv" },
+    ];
+    const done = async (path: string, form: Record<string, string>) =>
+      expect([path, await post(path, form)]).toEqual([path, { status: 200, text: "Ok." }]);
+    await done("torrents/recheck", { hashes: H });
+    await done("torrents/reannounce", { hashes: "all" });
+    await done("torrents/setLocation", { hashes: H, location: `${DOWNLOADS}/tv/new` });
+    await done("torrents/setLocation", { hashes: H, location: ` ${DOWNLOADS}/ ` });
+    await done("torrents/setSavePath", { id: H, path: `${DOWNLOADS}/films` });
+    await done("torrents/rename", { hash: H, name: " New\nname " });
+    await done("torrents/renameFile", { hash: H, oldPath: "Show/S01/a.mkv", newPath: "Show/S01//c.mkv" });
+    await done("torrents/renameFolder", { hash: H, oldPath: "Show/S01/", newPath: "Show/Season 1" });
+    expect(taken(host)).toEqual([
+      { action: "recheck" },
+      { action: "announce" },
+      { action: "move", savePath: "tv/new" },
+      { action: "move", savePath: "" },
+      { action: "move", savePath: "films" },
+      { action: "setName", name: "New name" },
+      { action: "rename", from: "Show/S01/a.mkv", to: "Show/S01/c.mkv" },
+      { action: "rename", from: "Show/S01", to: "Show/Season 1" },
+    ]);
+    await host.stop();
+  });
+
+  test("what can't be done is an error that says why, never a success", async () => {
+    const { host, post, detail } = await running();
+    detail.files[0]!.path = "Show/a.mkv";
+    const cases: [string, Record<string, string>, number, RegExp][] = [
+      ["torrents/recheck", {}, 400, /hashes/],
+      ["torrents/pause", {}, 400, /hashes/],
+      ["torrents/setForceStart", { hashes: H }, 400, /value/],
+      ["torrents/addTags", { hashes: H }, 400, /tags/],
+      ["torrents/addTags", { hashes: H, tags: "x".repeat(101) }, 409, /100 characters/],
+      ["torrents/add", { urls: MAGNET2, tags: "x".repeat(101) }, 409, /100 characters/],
+      ["torrents/setLocation", { hashes: H }, 400, /location/],
+      ["torrents/setLocation", { hashes: H, location: " " }, 400, /empty/],
+      ["torrents/setLocation", { hashes: H, location: "/somewhere/else" }, 409, /inside.*\/data\/torrents/],
+      ["torrents/setLocation", { hashes: H, location: `${DOWNLOADS}/../etc` }, 409, /inside/],
+      ["torrents/rename", { hash: H, name: " " }, 409, /name/],
+      ["torrents/rename", { hash: "0".repeat(40), name: "x" }, 404, /Not Found/],
+      ["torrents/renameFile", { hash: H, oldPath: "Show", newPath: "Other" }, 409, /No such file/],
+      ["torrents/renameFile", { hash: H, oldPath: "Show/a.mkv", newPath: "/etc/x" }, 409, /Absolute/],
+      ["torrents/renameFile", { hash: H, oldPath: "Show/a.mkv", newPath: "./" }, 409, /empty/],
+      ["torrents/renameFolder", { hash: H, oldPath: "Show/a.mkv", newPath: "Other" }, 409, /No such folder/],
+      ["transfer/setSpeedLimitsMode", { mode: "on" }, 400, /mode/],
+      // Not supported, and says so.
+      ["torrents/setDownloadPath", { id: H, path: `${DOWNLOADS}/x` }, 404, /Not Found/],
+      ["torrents/toggleSequentialDownload", { hashes: H }, 404, /Not Found/],
+      ["app/setPreferences", { json: "{}" }, 404, /Not Found/],
+      ["transfer/setDownloadLimit", { limit: "1000" }, 404, /Not Found/],
+    ];
+    for (const [path, form, status, message] of cases) {
+      const r = await post(path, form);
+      const where = `${path} ${JSON.stringify(form)}: ${r.text}`;
+      expect(r.status, where).toBe(status);
+      expect(r.text, where).toMatch(message);
+    }
+    expect(taken(host)).toEqual([]);
+    expect(host.added).toHaveLength(1);
+    // As in qBittorrent, a list of hashes may name torrents that aren't there.
+    expect((await post("torrents/recheck", { hashes: "0".repeat(40) })).status).toBe(200);
+    await host.stop();
+  });
+
+  test("a refusal doesn't keep the other torrents from it", async () => {
+    const { host, post } = await running((c) => (c.id === H && c.action !== "announce" ? "its files are already being moved" : undefined));
+    await post("torrents/add", { urls: MAGNET2 });
+    const r = await post("torrents/setLocation", { hashes: "all", location: `${DOWNLOADS}/tv` });
+    expect(r).toEqual({ status: 409, text: "Show.S01E02.1080p: its files are already being moved" });
+    expect(host.controls).toEqual([{ id: "d".repeat(40), action: "move", savePath: "tv" }]);
+    await host.stop();
+  });
+
+  test("reannounce: a torrent that hasn't started announces when it does", async () => {
+    const { host, post, torrent } = await running((c, t) =>
+      c.action === "announce" && t?.state !== "downloading" ? "it isn't running" : undefined);
+    for (const state of ["metadata", "queued", "checking", "moving"] as const) {
+      torrent.state = state;
+      expect((await post("torrents/reannounce", { hashes: H })).status, state).toBe(200);
+    }
+    torrent.state = "paused";
+    expect(await post("torrents/reannounce", { hashes: H })).toEqual({ status: 409, text: "Show.S01E02.1080p: it isn't running" });
+    // One that did announce is enough.
+    await post("torrents/add", { urls: MAGNET2 });
+    expect((await post("torrents/reannounce", { hashes: "all" })).status).toBe(200);
+    await host.stop();
+  });
+
+  test("a magnet link without its metadata is skipped by recheck", async () => {
+    const { host, post, torrent } = await running();
+    torrent.piecesTotal = 0;
+    expect((await post("torrents/recheck", { hashes: H })).status).toBe(200);
+    expect(taken(host)).toEqual([]);
+    await host.stop();
+  });
+
+  test("force start, and what ends it", async () => {
+    const { host, post, get, torrent } = await running();
+    const state = async () => {
+      const [i] = await get("torrents/info");
+      return [i.state, i.force_start];
+    };
+    await post("torrents/pause", { hashes: H });
+    await post("torrents/setForceStart", { hashes: H, value: "true" });
+    expect(await state()).toEqual(["forcedDL", true]);
+    await post("torrents/setForceStart", { hashes: H, value: "false" });
+    expect(await state()).toEqual(["downloading", false]);
+    torrent.forced = true;
+    await post("torrents/resume", { hashes: H });
+    expect(await state()).toEqual(["downloading", false]);
+    await host.stop();
+  });
+
+  test("tags are the torrents' own, and a made one stays listed until it is deleted", async () => {
+    const { host, post, get, torrent } = await running();
+    expect(torrent.tags).toEqual(["a", "b"]);
+    await post("torrents/addTags", { hashes: H, tags: "c, a" });
+    expect(torrent.tags).toEqual(["a", "b", "c"]);
+    await post("torrents/removeTags", { hashes: H, tags: "a" });
+    expect(torrent.tags).toEqual(["b", "c"]);
+    await post("torrents/createTags", { tags: "made" });
+    // One put on in apitorrent itself.
+    torrent.tags = [...torrent.tags, "web"];
+    expect(await get("torrents/tags")).toEqual(["a", "b", "c", "made", "web"]);
+    expect((await get("sync/maindata")).tags).toEqual(["a", "b", "c", "made", "web"]);
+    expect(await get("torrents/info?tag=web")).toHaveLength(1);
+    await post("torrents/deleteTags", { tags: "web,made,b" });
+    expect(torrent.tags).toEqual(["c"]);
+    expect(await get("torrents/tags")).toEqual(["a", "c"]);
+    await post("torrents/setTags", { hashes: H, tags: "x,y" });
+    expect(torrent.tags).toEqual(["x", "y"]);
+    await post("torrents/removeTags", { hashes: H });
+    expect(torrent.tags).toEqual([]);
+    await host.stop();
+  });
+
+  test("tags an older version kept move onto their torrents", async () => {
+    const { host, sync } = app((c) => (c.id === "2".repeat(40) ? "not now" : undefined));
+    const at = (id: string) => ({ id, tags: ["here"], name: id }) as TorrentSummary;
+    host.torrents.push(at(H), at("2".repeat(40)));
+    host.kv.set("tags", ["old", "empty"]);
+    host.kv.set(`torrent-tags:${H}`, ["old", "older"]);
+    host.kv.set(`torrent-tags:${"1".repeat(40)}`, ["gone"]);
+    host.kv.set(`torrent-tags:${"2".repeat(40)}`, ["x"]);
+    await host.start(plugin);
+    const r = await host.request("GET", "/api/v2/torrents/tags", { caller: admin });
+    sync();
+    expect(r.status).toBe(200);
+    expect(host.torrents[0]!.tags).toEqual(["here", "old", "older"]);
+    // One that couldn't be moved stays for the next start; a removed torrent's are dropped.
+    expect([...host.kv.keys()].sort()).toEqual(["tags", `torrent-tags:${"2".repeat(40)}`]);
+    await host.stop();
+  });
+
+  test("an add can name the torrent", async () => {
+    const { host, post } = await running();
+    await post("torrents/add", { urls: MAGNET2, rename: " Mine " });
+    expect(taken(host)).toEqual([{ action: "setName", name: "Mine" }]);
+    await host.stop();
+  });
+
+  test("alternative speeds: anyone reads them, a server admin switches them", async () => {
+    const { host, call, post, get } = await running();
+    const mode = async () => (await call("GET", "transfer/speedLimitsMode")).text;
+    expect(await mode()).toBe("0");
+    const member: PluginCaller = { ...admin, role: "user" };
+    expect((await post("transfer/toggleSpeedLimitsMode", {}, member)).status).toBe(403);
+    expect((await post("transfer/setSpeedLimitsMode", { mode: "1" }, reader)).status).toBe(403);
+    expect(await mode()).toBe("0");
+    expect((await post("transfer/toggleSpeedLimitsMode")).status).toBe(200);
+    expect(await mode()).toBe("1");
+    expect((await get("sync/maindata")).server_state.use_alt_speed_limits).toBe(true);
+    expect((await post("transfer/setSpeedLimitsMode", { mode: "0" })).status).toBe(200);
+    expect(await mode()).toBe("0");
+    await host.stop();
+  });
+
+  test("speed limits and the folder for unfinished files show up as qBittorrent's", () => {
+    const alt = { on: false, differs: true, downloadRate: 10, uploadRate: 20, scheduled: true, held: false, nextChangeAt: null, timeZone: "UTC", utcOffsetMinutes: 0 };
+    const info = {
+      version: "1",
+      downloadDir: DOWNLOADS,
+      seedLimits: { ratio: 0, seedMinutes: 0, action: "pause" },
+      queue: { maxActiveDownloads: 0, maxActiveSeeds: 0, maxActive: 0 },
+      peerPort: 1,
+      speeds: { downloadRate: 100, uploadRate: 0, alt },
+      unfinished: { folder: "/data/unfinished", ending: true },
+    } as unknown as AppInfo;
+    expect(preferences(info)).toMatchObject({
+      dl_limit: 100,
+      up_limit: 0,
+      alt_dl_limit: 10,
+      alt_up_limit: 20,
+      scheduler_enabled: true,
+      temp_path: "/data/unfinished",
+      temp_path_enabled: true,
+      incomplete_files_ext: true,
+    });
+    expect(rateLimits(info)).toEqual({ download: 100, upload: 0 });
+    alt.on = true;
+    expect(rateLimits(info)).toEqual({ download: 10, upload: 20 });
+    expect(preferences({ ...info, unfinished: { folder: "", ending: false } })).toMatchObject({ temp_path: "", temp_path_enabled: false });
   });
 });
 
@@ -395,9 +653,16 @@ describe("pieces", () => {
     expect(joinPath("/data/", "tv")).toBe("/data/tv");
   });
 
+  test("paths inside a torrent are cleaned as qBittorrent cleans them", () => {
+    expect(cleanPath("Show//Season 1/./a.mkv")).toBe("Show/Season 1/a.mkv");
+    expect(cleanPath("Show/")).toBe("Show");
+    expect(cleanPath("//etc/x")).toBe("/etc/x");
+    expect(cleanPath("./")).toBe("");
+  });
+
   test("completion_on is when it completed, or when it was added if that is unknown", () => {
     const t = { id: "a", name: "x", savePath: DOWNLOADS, progress: 1, size: 1, addedAt: 10_000, completedAt: 20_000 } as TorrentSummary;
-    const on = (over: Partial<TorrentSummary>) => torrentInfo({ ...t, ...over }, undefined, [], 30_000).completion_on;
+    const on = (over: Partial<TorrentSummary>) => torrentInfo({ ...t, tags: [], ...over }, undefined, 30_000).completion_on;
     expect(on({})).toBe(20);
     expect(on({ completedAt: null })).toBe(10);
     expect(on({ progress: 0.5 })).toBe(-1);
@@ -415,6 +680,11 @@ describe("pieces", () => {
     expect(qbState(t("metadata", 0))).toBe("metaDL");
     expect(qbState(t("queued", 0))).toBe("queuedDL");
     expect(qbState(t("checking", 1))).toBe("checkingUP");
+    const forced = (state: TorrentSummary["state"], progress: number) => qbState({ ...t(state, progress, 1), forced: true });
+    expect(forced("downloading", 0.5)).toBe("forcedDL");
+    expect(forced("seeding", 1)).toBe("forcedUP");
+    expect(forced("metadata", 0)).toBe("forcedMetaDL");
+    expect(forced("checking", 0.5)).toBe("checkingDL");
     const v2 = "ab".repeat(32);
     expect(qbHash({ id: v2, infoHashV1: null, infoHashV2: v2 })).toBe(v2.slice(0, 40));
     expect(qbHash({ id: v2, infoHashV1: "CD".repeat(20), infoHashV2: v2 })).toBe("cd".repeat(20));
