@@ -101,7 +101,7 @@ export const SECTIONS: readonly Section[] = [
     title: t`Files`,
     group: "server",
     summary: t`File names, download order, moving finished files, and where other computers find downloads`,
-    keywords: t`naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit`,
+    keywords: t`naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished`,
     fields: ["naming", "fileOrder", "moveCompleted", "maxOpenFiles"],
     visible: always,
   },

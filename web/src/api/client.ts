@@ -22,6 +22,7 @@ import type { TlsStatus } from "./generated/TlsStatus";
 import type { SessionStats } from "./generated/SessionStats";
 import type { MemoryUsage } from "./generated/MemoryUsage";
 import type { NetworkInterface } from "./generated/NetworkInterface";
+import type { ProgramsStatus } from "./generated/ProgramsStatus";
 import type { PortCheckResponse } from "./generated/PortCheckResponse";
 import type { PortCheckService } from "./generated/PortCheckService";
 import type { AddTorrentResponse } from "./generated/AddTorrentResponse";
@@ -159,6 +160,8 @@ export const api = {
   checkPort: (service: PortCheckService) => request<PortCheckResponse>("POST", "/port-check", { service }),
   /** The server's network interfaces, for the one torrent traffic is bound to (server admins). */
   networkInterfaces: () => request<NetworkInterface[]>("GET", "/network/interfaces"),
+  /** The programs the daemon runs for torrents (server admins). Its options set them; nothing here can. */
+  programs: () => request<ProgramsStatus>("GET", "/programs"),
   /** The instance's storage roots and where other computers reach them. */
   roots: () => request<StorageRoot[]>("GET", "/roots"),
   /** The disks holding this space's folders and torrents, with their free space. */

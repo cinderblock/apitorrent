@@ -21,6 +21,7 @@ pub mod library;
 pub mod memory;
 pub mod network;
 pub mod plugins;
+pub mod programs;
 pub mod share;
 pub mod spaces;
 pub mod speeds;
