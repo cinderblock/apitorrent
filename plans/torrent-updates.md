@@ -46,7 +46,7 @@ can't be found by library matching and needs its own link.
 - [x] Core, migration, tests
 - [x] Setting and detail pane
 - [x] Docs
-- [ ] Review of the new UI text and the README line
+- [x] Review of the new UI text and the README line
 - [x] Pushed, CI passed
 - [x] Proven on a real library: 24 dropped torrents linked to 14 newer versions, 4 of them
   downloaded first, and all 24 replaced *(2026-12-19)*

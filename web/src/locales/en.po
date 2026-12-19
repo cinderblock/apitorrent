@@ -2911,6 +2911,10 @@ msgstr "Drop .torrent files or paste magnet links"
 msgid "Drop a .torrent file anywhere, paste a magnet link with Add, or open one from your browser."
 msgstr "Drop a .torrent file anywhere, paste a magnet link with Add, or open one from your browser."
 
+#: src/components/DetailPane.tsx
+msgid "Dropped by its tracker and replaced by <0>{name}</0>."
+msgstr "Dropped by its tracker and replaced by <0>{name}</0>."
+
 #: src/rules/RuleEditor.tsx
 msgid "Dry run"
 msgstr "Dry run"
@@ -3146,10 +3150,6 @@ msgstr "Everything else"
 #: src/settings/ServerSections.tsx
 msgid "Everything that can go through the proxy does, and the rest is off: no incoming connections, DHT, local peer discovery, uTP or port forwarding."
 msgstr "Everything that can go through the proxy does, and the rest is off: no incoming connections, DHT, local peer discovery, uTP or port forwarding."
-
-#: src/settings/ServerSections.tsx
-msgid "Except files another torrent uses."
-msgstr "Except files another torrent uses."
 
 #: src/rules/RuleEditor.tsx
 msgid "Except files matching"
@@ -3960,10 +3960,6 @@ msgstr "its session folder, or the one with .rtorrent.rc"
 #: src/rules/RulesPage.tsx
 msgid "Its torrents and its alias file stay."
 msgstr "Its torrents and its alias file stay."
-
-#: src/components/DetailPane.tsx
-msgid "Its tracker dropped it for <0>{name}</0>."
-msgstr "Its tracker dropped it for <0>{name}</0>."
 
 #: src/auth/EnrollPage.tsx
 msgid "Join apitorrent"
@@ -5395,10 +5391,6 @@ msgstr "Only if no accounts exist"
 msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it and never ran it. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr "Only its .torrent file is in {name}'s folder: {name} doesn't list it and never ran it. It comes over paused, dated when that file was written, and marked as a leftover."
 
-#: src/settings/ServerSections.tsx
-msgid "Only link it to the newer version."
-msgstr "Only link it to the newer version."
-
 #: src/components/ImportWizard.tsx
 msgid "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
 msgstr "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
@@ -5775,6 +5767,10 @@ msgstr "per space"
 #: src/components/storage.ts
 msgid "percent used"
 msgstr "percent used"
+
+#: src/settings/ServerSections.tsx
+msgid "Permanently deletes its files from disk without asking, except files another torrent uses."
+msgstr "Permanently deletes its files from disk without asking, except files another torrent uses."
 
 #: src/plugins/PluginsPage.tsx
 msgid "Permissions"
@@ -7780,6 +7776,10 @@ msgstr "the title"
 msgid "The torrent itself stays here."
 msgstr "The torrent itself stays here."
 
+#: src/settings/ServerSections.tsx
+msgid "The torrent stays as is, and its details name the newer version."
+msgstr "The torrent stays as is, and its details name the newer version."
+
 #: src/components/storage.ts
 msgid "The torrents here still need {torrentsLeft}, but only {available} is available."
 msgstr "The torrents here still need {torrentsLeft}, but only {available} is available."
@@ -8677,8 +8677,8 @@ msgid "When a newer release replaces one"
 msgstr "When a newer release replaces one"
 
 #: src/settings/ServerSections.tsx
-msgid "When a newer version is complete"
-msgstr "When a newer version is complete"
+msgid "When a newer version finishes downloading"
+msgstr "When a newer version finishes downloading"
 
 #: src/settings/ProgramsCard.tsx
 msgid "When a torrent finishes"
@@ -8689,8 +8689,8 @@ msgid "When a torrent is added"
 msgstr "When a torrent is added"
 
 #: src/settings/ServerSections.tsx
-msgid "When a tracker drops a torrent for a newer version, a plugin for that tracker can find the new one and add it. Once the new version is complete, the old torrent is handled like this."
-msgstr "When a tracker drops a torrent for a newer version, a plugin for that tracker can find the new one and add it. Once the new version is complete, the old torrent is handled like this."
+msgid "When a tracker drops a torrent for a newer version, an enabled plugin for that tracker can find and add the new one. Choose what happens to the old torrent once the new version finishes downloading."
+msgstr "When a tracker drops a torrent for a newer version, an enabled plugin for that tracker can find and add the new one. Choose what happens to the old torrent once the new version finishes downloading."
 
 #: src/spaces/SpacesPage.tsx
 msgid "When adding a torrent, matching any of these rules selects <0>{name}</0> by default. Separate entries with commas or new lines."
