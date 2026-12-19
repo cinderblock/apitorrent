@@ -722,7 +722,7 @@ impl Core {
                 let name = st
                     .known
                     .get(&src.id)
-                    .map_or_else(String::new, |k| k.torrent.info.name.clone());
+                    .map_or_else(String::new, |k| self.name_of(&src.id, &k.torrent));
                 tracing::info!(
                     torrent = %need.id,
                     file = need.file,
@@ -815,7 +815,7 @@ impl Core {
                     let name = st
                         .known
                         .get(&src.id)
-                        .map_or_else(String::new, |s| s.torrent.info.name.clone());
+                        .map_or_else(String::new, |s| self.name_of(&src.id, &s.torrent));
                     self.inner.reuse.add(
                         &need.id,
                         need.file,

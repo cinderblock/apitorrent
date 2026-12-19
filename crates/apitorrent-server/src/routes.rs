@@ -96,6 +96,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "watch-folders",
         // `POST /torrents/inspect` and `PUT /spaces/{slug}/match-rules`.
         "torrent-inspect",
+        // `PUT /torrents/{id}/name` and `POST /torrents/{id}/rename`.
+        "rename",
     ]
     .map(str::to_owned)
     .into();
@@ -441,6 +443,30 @@ pub(crate) async fn set_move_completed(
 ) -> ApiResult<StatusCode> {
     s.core
         .set_move_completed(&here.key(id), req.settings)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn set_name(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::files::SetNameRequest>,
+) -> ApiResult<StatusCode> {
+    s.core
+        .rename_torrent(&here.key(id), req.name.as_deref())
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn rename(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::files::RenamePathRequest>,
+) -> ApiResult<StatusCode> {
+    s.core
+        .rename_path(&here.key(id), &req.from, &req.to)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

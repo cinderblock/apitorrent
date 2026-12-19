@@ -1,0 +1,28 @@
+.rename-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rename-editor input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  font-family: inherit;
+}
+
+.rename-editor button {
+  font-family: var(--font);
+}
+
+.rename-editor .error-text {
+  flex-basis: 100%;
+  margin: 0;
+  font-family: var(--font);
+}
+
+.file-rename {
+  margin-left: 6px;
+  font-family: var(--font);
+  font-size: 13px;
+}

@@ -133,3 +133,10 @@ with a load of about 30: "same length 1.284801302s, distinct lengths 321.060255m
 on the same machine it passed 6 of 6, at 0.9 to 2.8 times the distinct-length time; the limit
 is 3 times plus 200 ms. To reproduce: run it while other work keeps every core busy. Why it
 matters: a red run that says nothing about the change under test.
+
+## The Deluge take-over test can fail in a full run
+
+Found 2026-12-19. `deluge_take_over` (`crates/apitorrent-core/tests/lifecycle.rs:1404`) failed
+once in a full `cargo test`: the second `TcpListener::bind(("127.0.0.1", port))` returned an
+error. Run alone it passed 6 of 6. To reproduce: run the whole suite on a busy machine. Why it
+matters: a red run that says nothing about the change under test.

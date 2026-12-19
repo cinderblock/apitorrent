@@ -142,6 +142,17 @@ pub(crate) fn settle_folder(from: &Path, to: &Path) -> Settled {
     Settled::Arrived
 }
 
+/// Remove the folders a file's rename from `from` to `to`, both in one folder, left empty.
+pub(crate) fn prune_renamed(from: &Path, to: &Path) {
+    let both: PathBuf = from
+        .components()
+        .zip(to.components())
+        .take_while(|(a, b)| a == b)
+        .map(|(c, _)| c)
+        .collect();
+    prune_empty_dirs(&[from.to_path_buf()], &both);
+}
+
 /// Remove the folders left empty above each of `paths`, up to (not including) `root`.
 pub(crate) fn prune_empty_dirs(paths: &[PathBuf], root: &Path) {
     for p in paths {

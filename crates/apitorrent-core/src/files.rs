@@ -200,6 +200,8 @@ pub struct FileOptions {
     /// Files a move left behind when it was cut short, and where they are. Used there until
     /// the mover brings them to their place.
     pub strays: Vec<(u32, String)>,
+    /// The name it is shown under, when it isn't its own.
+    pub name: Option<String>,
 }
 
 /// `name` without the ending a client marks unfinished files with; `None` when it doesn't
@@ -426,7 +428,7 @@ impl Core {
         Ok(())
     }
 
-    async fn save_file_options(&self, key: &Key) -> Result<(), CoreError> {
+    pub(crate) async fn save_file_options(&self, key: &Key) -> Result<(), CoreError> {
         let json = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(key).ok_or(CoreError::NotFound)?;
@@ -646,6 +648,8 @@ impl Core {
     /// alone unless `retry_errors`.
     async fn bring_strays(&self, key: &Key, retry_errors: bool) {
         let _turn = self.inner.move_lock.lock().await;
+        let lock = self.files_lock(&key.id);
+        let _files = lock.lock().await;
         let (handle, torrent, jobs) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let Some(e) = self.movable(&torrents, key) else {
@@ -704,6 +708,8 @@ impl Core {
     async fn finish_names(&self, key: &Key, only: Option<&HashSet<usize>>, retry_errors: bool) {
         // Like `move_files`: never alongside another move.
         let _turn = self.inner.move_lock.lock().await;
+        let lock = self.files_lock(&key.id);
+        let _files = lock.lock().await;
         let (handle, torrent, jobs) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let Some(e) = self.movable(&torrents, key) else {
@@ -781,6 +787,8 @@ impl Core {
         // Never alongside a move to another save path: that stops the engine torrent and
         // changes where every file is. One waiting its turn is swept again when it's done.
         let _turn = self.inner.move_lock.lock().await;
+        let lock = self.files_lock(&key.id);
+        let _files = lock.lock().await;
         let settings = self.settings();
         let (handle, torrent, when, wanted, jobs) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
@@ -814,6 +822,7 @@ impl Core {
                 })
                 .filter(|&i| retry_errors || !e.move_errors.contains_key(i))
                 .filter_map(|&i| {
+                    // Rules go by the torrent's own names, so a rename moves nothing.
                     let path = files[i].display_path();
                     let mut relative = laid_out[i].strip_prefix(&e.save_path).map_or_else(
                         |_| path.clone(),

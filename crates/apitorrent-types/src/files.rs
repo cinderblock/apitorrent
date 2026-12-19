@@ -127,6 +127,29 @@ pub struct SetSuperSeedRequest {
     pub on: bool,
 }
 
+/// `PUT /torrents/{id}/name`: show the torrent under another name. `null` (or nothing but
+/// spaces) goes back to its own. Its files keep their names, and peers and trackers see no
+/// difference.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SetNameRequest {
+    pub name: Option<String>,
+}
+
+/// `POST /torrents/{id}/rename`: rename a file or a folder of the torrent, on disk, while it
+/// goes on seeding. Both are whole paths as in [`crate::TorrentFile::path`], so a file can
+/// also go to another folder of the torrent's save path. Refused, with nothing changed,
+/// when a name wouldn't work on every system or is taken.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RenamePathRequest {
+    /// A file, or a folder above some.
+    pub from: String,
+    pub to: String,
+}
+
 /// `PUT /torrents/{id}/move-completed`: the torrent's own setting. `null` follows its
 /// group's or the instance's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

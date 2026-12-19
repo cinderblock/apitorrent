@@ -8,7 +8,7 @@
 //! learns about the torrent from environment variables ([`variables`]). Batch files are
 //! refused, because `cmd` runs what a variable expands to.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -118,7 +118,7 @@ pub struct Programs {
 }
 
 /// What a program learns about the torrent.
-fn variables(event: &str, space: String, t: &TorrentSummary) -> [(&'static str, String); 10] {
+fn variables(event: &str, space: String, t: &TorrentSummary) -> [(&'static str, String); 11] {
     // Systems can't pass a NUL in a variable.
     let clean = |s: &str| s.replace('\0', "");
     let mut name = clean(&t.name);
@@ -127,12 +127,20 @@ fn variables(event: &str, space: String, t: &TorrentSummary) -> [(&'static str, 
         name.truncate(cut.unwrap_or_default());
     }
     let or_empty = |v: &Option<String>| clean(v.as_deref().unwrap_or_default());
+    let path = match t.root.as_ref().unwrap_or(&t.name).as_str() {
+        "" => t.save_path.clone(),
+        root => Path::new(&t.save_path)
+            .join(root)
+            .to_string_lossy()
+            .into_owned(),
+    };
     [
         ("APITORRENT_EVENT", event.to_owned()),
         ("APITORRENT_SPACE", space),
         ("APITORRENT_TORRENT_ID", t.id.clone()),
         ("APITORRENT_TORRENT_NAME", name),
         ("APITORRENT_TORRENT_SAVE_PATH", clean(&t.save_path)),
+        ("APITORRENT_TORRENT_PATH", clean(&path)),
         ("APITORRENT_TORRENT_LABEL", or_empty(&t.label)),
         ("APITORRENT_TORRENT_TAGS", clean(&t.tags.join(","))),
         ("APITORRENT_TORRENT_SIZE", t.size.to_string()),

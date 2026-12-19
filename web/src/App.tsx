@@ -41,6 +41,8 @@ import {
   IconX,
 } from "./components/Icons";
 import { QuickLabelDialog } from "./components/QuickLabelDialog";
+import { rootOf } from "./components/renameModel";
+import { RenameTorrentDialog } from "./components/RenameTorrentDialog";
 import { QuickTagsDialog } from "./components/QuickTagsDialog";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { Sidebar } from "./components/Sidebar";
@@ -172,6 +174,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [removing, setRemoving] = useState<string[] | null>(null);
   const [editing, setEditing] = useState<string[] | null>(null);
   const [labeling, setLabeling] = useState<string[] | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tabRequest, setTabRequest] = useState<{ tab: DetailTab; seq: number } | null>(null);
@@ -454,6 +457,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
     } else if ((e.key === "e" || e.key === "E") && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       setEditing(selection);
+    } else if (e.key === "F2" && selection.length === 1) {
+      e.preventDefault();
+      setRenaming(selection[0]!);
     }
   }
 
@@ -480,10 +486,11 @@ export function App({ status: auth }: { status: AuthStatus }) {
           setTabRequest({ tab, seq: ++tabSeq.current });
         }
       },
-      onOpenLocal: (t: TorrentSummary) => runPathAction("open", t.savePath, t.name),
-      onRevealLocal: (t: TorrentSummary) => runPathAction("reveal", t.savePath, t.name),
+      onOpenLocal: (t: TorrentSummary) => runPathAction("open", t.savePath, rootOf(t)),
+      onRevealLocal: (t: TorrentSummary) => runPathAction("reveal", t.savePath, rootOf(t)),
       onBrowseWeb: openWebUrl,
       onEdit: (ids: string[]) => setEditing(ids),
+      onRename: (id: string) => setRenaming(id),
       onSetLabel: applyLabel,
       onNewLabel: (ids: string[]) => setLabeling(ids),
       onEditTags: applyTags,
@@ -1147,6 +1154,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
             setRemoving(null);
           }}
         />
+      )}
+      {renaming !== null && (
+        <RenameTorrentDialog id={renaming} name={state.torrents.get(renaming)?.name ?? ""} onClose={() => setRenaming(null)} />
       )}
       {labeling && (
         <QuickLabelDialog

@@ -10,7 +10,12 @@ import type { TorrentSummary } from "./TorrentSummary";
 import type { TrackerInfo } from "./TrackerInfo";
 import type { UnwantedPolicy } from "./UnwantedPolicy";
 
-export type TorrentDetail = { summary: TorrentSummary, files: Array<TorrentFile>, trackers: Array<Array<string>>, comment: string | null, createdBy: string | null, creationDate: number | null, pieceLength: number, magnet: string, unwantedPolicy: UnwantedPolicy, limits: TorrentLimits, 
+export type TorrentDetail = { summary: TorrentSummary, 
+/**
+ * The torrent's own name, when it is shown under another (see
+ * [`files::SetNameRequest`]). Daemons from before this don't send it.
+ */
+originalName: string | null, files: Array<TorrentFile>, trackers: Array<Array<string>>, comment: string | null, createdBy: string | null, creationDate: number | null, pieceLength: number, magnet: string, unwantedPolicy: UnwantedPolicy, limits: TorrentLimits, 
 /**
  * The naming the torrent's files were laid out with.
  */

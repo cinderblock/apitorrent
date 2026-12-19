@@ -69,8 +69,8 @@ async fn wait(
 ) -> TorrentDetail {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     loop {
-        let d = core.detail(&k(id)).await.unwrap();
         let s = core.store().get(&k(id)).unwrap();
+        let d = core.detail(&k(id)).await.unwrap();
         if ok(&s, &d) {
             return d;
         }

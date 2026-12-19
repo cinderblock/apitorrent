@@ -46,6 +46,9 @@ pub(crate) struct FileMove {
     /// What it looked like; `None` when there was no file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<Mark>,
+    /// Its old and new place in the held area, when it is renamed there too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<(PathBuf, PathBuf)>,
 }
 
 /// A torrent's files about to move, and what its own record says once they have.
@@ -90,6 +93,25 @@ impl FileMove {
             Place::Moved => options.set_moved(file, self.to.to_string_lossy().into_owned()),
         }
         options.set_stray(file, at);
+    }
+
+    /// After a move that was cut short: find out how far it got, with the file in the held
+    /// area under its new name. Reads and tidies up the disk.
+    fn settle(&self) -> Settled {
+        let settled = moves::settle(&self.from, &self.to, self.mark.as_ref());
+        if let Some((from, to)) = &self.held
+            && from != to
+            && moves::taken(from)
+            && !moves::taken(to)
+            && let Err(e) = moves::move_new(from, to, &|| false)
+        {
+            tracing::warn!(from = %from.display(), to = %to.display(), error = %e, "could not finish renaming a held file");
+        }
+        // With a new name in the save path, both places are in there.
+        if settled == Settled::Arrived && self.place == Place::Home && self.name.is_some() {
+            relocate::prune_renamed(&self.from, &self.to);
+        }
+        settled
     }
 }
 
@@ -286,11 +308,7 @@ impl Core {
                 }
             };
             let (record, settled, held) = tokio::task::spawn_blocking(move || {
-                let settled: Vec<Settled> = record
-                    .files
-                    .iter()
-                    .map(|f| moves::settle(&f.from, &f.to, f.mark.as_ref()))
-                    .collect();
+                let settled: Vec<Settled> = record.files.iter().map(FileMove::settle).collect();
                 let held = record
                     .held
                     .as_ref()
@@ -357,6 +375,7 @@ impl Job {
             place: self.place,
             name: self.name.clone(),
             mark: None,
+            held: None,
         }
     }
 }

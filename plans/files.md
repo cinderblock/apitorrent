@@ -68,6 +68,16 @@ All three are off until someone sets them, and existing torrents stay where they
   are shared), leads out of the download folder, or is taken: by this torrent, by another one
   (ignoring case), or by anything on disk.
 - A torrent another client still has can't have its files renamed until it is taken over.
+- All of a rename happens or none of it: when one file can't get its name, the others get their
+  old ones back.
+- Move-when-complete rules, and the file order by name, go by the torrent's own names. So a
+  rename never moves a file, and nothing changes for torrents imported with renamed files.
+- `TorrentSummary.root` is what the files are in on disk when the torrent's shown name is
+  another. Opening a folder, `contentPath` in the qBittorrent API, and the new variable
+  `APITORRENT_TORRENT_PATH` for programs use it.
+- The web piece is `web/src/components/RenameEditor.tsx`: it takes a torrent's id and a path,
+  asks the server itself, and calls `onDone`. `nameOnly` leaves out the folders above, for a
+  tree. `renameModel.ts` has the path helpers.
 
 ### Free-space floor
 
@@ -87,8 +97,9 @@ All three are off until someone sets them, and existing torrents stay where they
 
 1. [x] Moves that never replace a file, and the journal (`engine/src/moves.rs`,
    `core/src/journal.rs`; `core/tests/file_moves.rs` kills a server while it moves)
-2. [ ] Renaming: core, API
-3. [ ] Renaming: web, as a piece the file tree can use
+2. [x] Renaming: core, API (`core/src/rename.rs`; `core/tests/rename.rs` kills a server while it
+   renames)
+3. [x] Renaming: web, as a piece the file tree can use
 4. [ ] Unfinished files: core, API, web
 5. [ ] Free-space floor: engine, core, API, web
 6. [ ] Tell "Torrent Multi-Select Panel, File Tree" about the rename piece
@@ -107,6 +118,11 @@ All three are off until someone sets them, and existing torrents stay where they
 
 - Windows takes a hard link to a file for the file itself: renaming one over the other works
   and leaves one name, even without `MOVEFILE_REPLACE_EXISTING`. So the rename looks first.
+
+- macOS clones a file in one step (APFS), so a copy there can't be stopped or cut short halfway.
+  Tests of copying turn cloning off.
+- A torrent's name was used as its folder's path in the web UI ("Show in folder"), so giving it
+  another name needed `root` in the summary.
 
 ## Things not to do
 

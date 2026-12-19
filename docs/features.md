@@ -15,7 +15,7 @@ the "Covered" row again.
 
 | Feature | apitorrent | qBittorrent | qBittorrent + qui | Transmission | Deluge | rTorrent + ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **58%** (50/86) | **58%** (37/63) | **57%** (39/68) | **65%** (29/44) | **61%** (33/54) | **53%** (26/49) | **60%** (36/60) |  |
+| **Covered** | **59%** (51/86) | **60%** (38/63) | **58%** (40/68) | **68%** (30/44) | **62%** (34/54) | **53%** (26/49) | **61%** (37/60) |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -41,7 +41,7 @@ the "Covered" row again.
 | Reuse files other torrents already have | ✅ |  | ✅ |  |  |  | 🟡 | By linking them, or piece by piece between running torrents. |
 | Merge identical files on disk | ✅ |  |  |  |  |  |  |  |
 | Incomplete folder or file suffix | ⬜ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ |  |
-| Rename a torrent, its files, and folders | ⬜ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
+| Rename a torrent, its files, and folders | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ | While it seeds. |
 | Stop before the disk is full | ⬜ |  | 🟡 |  |  | ✅ | ✅ | Free space is shown. |
 | Skip files by pattern on every add | 🟡 | ✅ | ✅ |  |  |  | ✅ | In rules. To do: for every add. |
 | Add or strip the top folder | ⬜ | ✅ | ✅ |  |  |  | ✅ |  |
