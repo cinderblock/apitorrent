@@ -113,6 +113,10 @@ msgstr ""
 msgid "{0, plural, one {Too many attempts. Try again in # second.} other {Too many attempts. Try again in # seconds.}}"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "{active} active · {inFlight} in flight"
+msgstr ""
+
 #: src/components/clientImport.ts
 msgid "{address} (with a password)"
 msgstr ""
@@ -123,6 +127,10 @@ msgstr ""
 
 #: src/components/clientImport.ts
 msgid "{address} as {username} (with a password)"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{answered} ok"
 msgstr ""
 
 #: src/components/clientImport.ts
@@ -155,7 +163,11 @@ msgid "{available} free of {total}"
 msgstr ""
 
 #: src/components/StatusBar.tsx
-msgid "{banned} banned"
+msgid "{banned, plural, one {# banned peer} other {# banned peers}}"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{banned, plural, one {# IP address is currently banned. Connections to and from banned addresses are refused.} other {# IP addresses are currently banned. Connections to and from banned addresses are refused.}}"
 msgstr ""
 
 #: src/components/multiDetailModel.ts
@@ -451,11 +463,16 @@ msgstr ""
 msgid "{downloaded} downloaded and {uploaded} uploaded in all, and the time spent seeding. Ratios and seed limits count from these. They aren't announced to trackers again."
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "{encrypted} of {active}"
+msgstr ""
+
 #: src/rules/ChannelsSection.tsx
 msgid "{entries, plural, one {# entry} other {# entries}}"
 msgstr ""
 
 #: src/components/DetailPane.tsx
+#: src/components/StatusTips.tsx
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{errors, plural, one {# error} other {# errors}}"
 msgstr ""
@@ -551,6 +568,10 @@ msgstr ""
 
 #: src/components/SeedLimitsFields.tsx
 msgid "{hours} hours of seeding"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{incoming} in · {outgoing} out"
 msgstr ""
 
 #: src/components/ClientLoginFields.tsx
@@ -815,6 +836,10 @@ msgstr ""
 msgid "{peers} connected, {seeds} of them seeds"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "{peers} peers · {swarms} swarms"
+msgstr ""
+
 #: src/components/storage.ts
 msgid "{percent} used"
 msgstr ""
@@ -829,6 +854,14 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "{progress} ({piecesHave} of {piecesTotal} pieces)"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{rate}/s"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{rateLimited} rate-limited"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -856,12 +889,20 @@ msgstr ""
 msgid "{seeders, plural, one {seed} other {seeds}}"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "{seeds} seeds · {leechers} leechers"
+msgstr ""
+
 #: src/components/AddTorrent.tsx
 msgid "{selectedCount} of {totalCount} files"
 msgstr ""
 
 #: src/components/StatusBar.tsx
 msgid "{selectedCount} selected"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{sent} sent"
 msgstr ""
 
 #: src/plugins/PluginsPage.tsx
@@ -878,6 +919,10 @@ msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
 msgid "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{size} supplied from local files instead of downloaded."
 msgstr ""
 
 #: src/components/torrentMenuModel.tsx
@@ -923,6 +968,10 @@ msgstr ""
 
 #: src/plugins/PluginsPage.tsx
 msgid "{time}Z"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{timeouts} timed out"
 msgstr ""
 
 #: src/users/UsersPage.tsx
@@ -1083,6 +1132,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "{uploaded} (ratio {ratio})"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{utp} uTP · {tcp} TCP"
 msgstr ""
 
 #: src/components/announce.ts
@@ -1384,10 +1437,6 @@ msgstr ""
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "About the alternative speed limits"
-msgstr ""
-
-#: src/components/StatusBar.tsx
-msgid "About the peer port"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -1990,6 +2039,10 @@ msgstr ""
 msgid "At least 12 characters"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "at limit"
+msgstr ""
+
 #: src/plugins/SchemaForm.tsx
 msgid "at most {maximum}"
 msgstr ""
@@ -2092,6 +2145,11 @@ msgstr ""
 msgid "Banned by hand"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "Banned IPs"
+msgstr ""
+
+#: src/components/StatusTips.tsx
 #: src/settings/OtherSections.tsx
 msgid "Banned peers"
 msgstr ""
@@ -2148,6 +2206,10 @@ msgstr ""
 msgid "Blocklist"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "bootstrapping"
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Bound to the pinned server key."
 msgstr ""
@@ -2171,6 +2233,10 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 msgid "Browser sessions"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Buckets"
 msgstr ""
 
 #: src/rules/RuleEditor.tsx
@@ -2544,6 +2610,10 @@ msgstr ""
 msgid "closed"
 msgstr ""
 
+#: src/components/reachability.ts
+msgid "closed?"
+msgstr ""
+
 #: src/auth/DevicesSection.tsx
 msgid "Code from the app (ABCD-EFGH)"
 msgstr ""
@@ -2624,6 +2694,10 @@ msgstr ""
 msgid "Connect"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "Connect rate"
+msgstr ""
+
 #: src/plugins/settingsSchema.ts
 msgid "connect to {g}"
 msgstr ""
@@ -2649,6 +2723,10 @@ msgstr ""
 msgid "Connected"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "Connecting"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Connecting at once"
 msgstr ""
@@ -2667,6 +2745,7 @@ msgstr ""
 
 #: src/components/clientImport.ts
 #: src/components/Sidebar.tsx
+#: src/components/StatusTips.tsx
 #: src/desktop/DesktopGate.tsx
 #: src/desktop/DesktopProblem.tsx
 #: src/settings/ServerSections.tsx
@@ -2676,6 +2755,10 @@ msgstr ""
 
 #: src/rules/ruleForm.ts
 msgid "contains"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Content library"
 msgstr ""
 
 #: src/auth/EnrollPage.tsx
@@ -3134,6 +3217,10 @@ msgstr ""
 msgid "DHT {dhtNodes} nodes"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "DHT activity"
+msgstr ""
+
 #: src/components/StatusBar.tsx
 msgid "DHT off"
 msgstr ""
@@ -3142,12 +3229,20 @@ msgstr ""
 msgid "DHT port"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "DHT routing tables"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "Differences only ({count})"
 msgstr ""
 
 #: src/components/MultiDetailPane.tsx
 msgid "Differs across selection"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Direction"
 msgstr ""
 
 #: src/plugins/PluginsPage.tsx
@@ -3162,6 +3257,10 @@ msgstr ""
 #: src/components/Sidebar.tsx
 #: src/plugins/PluginsPage.tsx
 msgid "Disabled"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Disabled in discovery settings or by daemon flags."
 msgstr ""
 
 #: src/settings/SettingsPage.tsx
@@ -3505,6 +3604,10 @@ msgstr ""
 msgid "Encrypt when the peer can"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "Encrypted"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Encrypted peers only"
 msgstr ""
@@ -3512,6 +3615,22 @@ msgstr ""
 #: src/components/clientImport.ts
 #: src/settings/ServerSections.tsx
 msgid "Encryption"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "encryption allowed"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "encryption off"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "encryption preferred"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "encryption required"
 msgstr ""
 
 #: src/components/ShortcutsDialog.tsx
@@ -3684,6 +3803,10 @@ msgstr ""
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "F2"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Family"
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -3942,12 +4065,20 @@ msgstr ""
 msgid "For the first seed of a new torrent. Once complete, each peer is shown a piece or two at a time, the rarest it lacks, and another once it has one, so fewer bytes leave here before the swarm holds a full copy. It applies to peers that connect afterwards. Once others seed too it only slows things down: turn it off."
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "force proxy"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Force proxy"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Force proxy (under Proxy, below) keeps all four off."
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Force proxy is on: incoming connections and uTP are disabled."
 msgstr ""
 
 #: src/components/torrentMenuModel.tsx
@@ -3972,10 +4103,6 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Forward ports with UPnP"
-msgstr ""
-
-#: src/components/StatusBar.tsx
-msgid "forwarded by {method}"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -4081,6 +4208,10 @@ msgstr ""
 
 #: src/settings/SettingsPage.tsx
 msgid "Go to {title}"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Good / Total"
 msgstr ""
 
 #: src/App.tsx
@@ -4318,6 +4449,10 @@ msgstr ""
 msgid "Include the .torrent files (otherwise magnet links only)"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "Incoming"
+msgstr ""
+
 #: src/components/ImportWizard.tsx
 msgid "Incomplete"
 msgstr ""
@@ -4389,6 +4524,10 @@ msgstr ""
 
 #: src/desktop/AppUpdateNotice.tsx
 msgid "Installing…"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Instance"
 msgstr ""
 
 #: src/settings/BindCard.tsx
@@ -4627,8 +4766,12 @@ msgid "Key matches and is pinned."
 msgstr ""
 
 #: src/components/ShortcutsDialog.tsx
-#: src/components/StatusBar.tsx
+#: src/components/StatusTips.tsx
 msgid "Keyboard shortcuts"
+msgstr ""
+
+#: src/components/StatusBar.tsx
+msgid "Keyboard shortcuts (?)"
 msgstr ""
 
 #: src/spaces/SpacesPage.tsx
@@ -4963,6 +5106,10 @@ msgstr ""
 
 #: src/components/library.ts
 msgid "Looking for files…"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Lookups"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -5642,6 +5789,10 @@ msgstr ""
 msgid "No source has offered anything yet."
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "no space limit"
+msgstr ""
+
 #: src/users/format.ts
 msgid "no spaces"
 msgstr ""
@@ -5696,6 +5847,10 @@ msgstr ""
 
 #: src/settings/OtherSections.tsx
 msgid "Nobody is banned."
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Nodes"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -5815,7 +5970,6 @@ msgid "not finished"
 msgstr ""
 
 #: src/components/reachability.ts
-#: src/components/StatusBar.tsx
 msgid "not forwarded"
 msgstr ""
 
@@ -5845,6 +5999,10 @@ msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "not running"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Not running while torrents have no network. Returns when the network does."
 msgstr ""
 
 #: src/settings/SettingsPage.tsx
@@ -5928,6 +6086,8 @@ msgid "Obfuscate the handshake only"
 msgstr ""
 
 #: src/components/clientImport.ts
+#: src/components/StatusBar.tsx
+#: src/components/StatusTips.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/RulesPage.tsx
 #: src/settings/WatchFoldersCard.tsx
@@ -6082,6 +6242,7 @@ msgid "open"
 msgstr ""
 
 #: src/components/FilesTreeTab.tsx
+#: src/components/StatusTips.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/PathActions.tsx
 #: src/spaces/SpacesPage.tsx
@@ -6204,6 +6365,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Otherwise those are downloaded."
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Outgoing peer connections use the configured proxy (TCP only)."
 msgstr ""
 
 #: src/components/BulkEdit.tsx
@@ -6385,11 +6550,19 @@ msgid "Peer port {peerPort}"
 msgstr ""
 
 #: src/components/StatusBar.tsx
+msgid "Peer port {peerPort} {status}"
+msgstr ""
+
+#: src/components/StatusBar.tsx
 msgid "Peer port {text}. Check it with a public service"
 msgstr ""
 
 #: src/components/ReachabilityTip.tsx
 msgid "Peer port reachability"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Peer store"
 msgstr ""
 
 #: src/components/clientImport.ts
@@ -6399,6 +6572,7 @@ msgstr ""
 #: src/components/DetailPane.tsx
 #: src/components/memory.ts
 #: src/components/MultiDetailPane.tsx
+#: src/components/StatusTips.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Peers"
 msgstr ""
@@ -6531,7 +6705,12 @@ msgstr ""
 msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve: the hosts it may reach, what it may do with torrents, and the rest. An update that asks for more waits for your approval while the current version keeps running. Install files are <0>*.plugin.json</0>, made by <1>apitorrent-plugin-build</1>."
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "Policy"
+msgstr ""
+
 #: src/components/ReachabilityTip.tsx
+#: src/components/StatusTips.tsx
 #: src/settings/ServerSections.tsx
 msgid "Port"
 msgstr ""
@@ -6663,6 +6842,10 @@ msgstr ""
 msgid "Protocol"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "proxied"
+msgstr ""
+
 #: src/components/clientImport.ts
 #: src/settings/ServerSections.tsx
 msgid "Proxy"
@@ -6674,6 +6857,10 @@ msgstr ""
 
 #: src/components/TorrentTable.tsx
 msgid "Public"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Public {label}"
 msgstr ""
 
 #: src/components/ReachabilityTip.tsx
@@ -6710,6 +6897,10 @@ msgstr ""
 
 #: src/components/PackForm.tsx
 msgid "Put it in"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Queries"
 msgstr ""
 
 #: src/App.tsx
@@ -6788,6 +6979,14 @@ msgstr ""
 #: src/auth/DevicesSection.tsx
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Read only"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "read-only"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Read-only mode (BEP 43): queries peers without answering incoming lookups."
 msgstr ""
 
 #: src/components/BulkEdit.tsx
@@ -7798,10 +7997,6 @@ msgstr ""
 msgid "Short name (in its address)"
 msgstr ""
 
-#: src/components/StatusBar.tsx
-msgid "Shortcuts"
-msgstr ""
-
 #: src/rules/RulesPage.tsx
 msgid "Show all {count}, superseded and removed too"
 msgstr ""
@@ -8395,8 +8590,20 @@ msgstr ""
 msgid "Taking torrents over"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "TCP + uTP"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "TCP and uTP"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "TCP only"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "TCP only (proxy)"
 msgstr ""
 
 #: src/rules/ruleForm.ts
@@ -8851,6 +9058,7 @@ msgstr ""
 msgid "This session ends by <0/>."
 msgstr ""
 
+#: src/components/StatusTips.tsx
 #: src/settings/SettingsPage.tsx
 msgid "This space"
 msgstr ""
@@ -9152,6 +9360,10 @@ msgstr ""
 msgid "Transfers"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "Transport"
+msgstr ""
+
 #: src/components/FilesTreeTab.tsx
 msgid "Tree"
 msgstr ""
@@ -9208,6 +9420,10 @@ msgstr ""
 msgid "turn the alternative speed limits on and off for the whole server"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "Turned off while force proxy is active. Returns on restart once force proxy is off."
+msgstr ""
+
 #: src/settings/model.ts
 msgid "Two groups are called \"{name}\"."
 msgstr ""
@@ -9238,6 +9454,10 @@ msgstr ""
 msgid "Unban"
 msgstr ""
 
+#: src/components/reachability.ts
+msgid "unconfirmed"
+msgstr ""
+
 #: src/components/FilesTreeTab.tsx
 msgid "Unfinished"
 msgstr ""
@@ -9264,6 +9484,10 @@ msgstr ""
 
 #: src/auth/flow.ts
 msgid "Unknown device"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "unlimited"
 msgstr ""
 
 #: src/settings/controls.tsx
