@@ -1,7 +1,7 @@
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
 import { primaryTracker } from "../state/torrents";
-import { clientNames } from "./clients";
+import { clientNames, startsAfter } from "./clients";
 import type { ContextMenuEntry, ContextMenuHeader } from "./contextMenuModel";
 import {
   IconBan,
@@ -118,9 +118,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         shortcut: runningIds.length === 0 ? "Space" : undefined,
         hint: waiting.length > 0 ? `${clientNames(waiting)} first` : undefined,
         title:
-          waiting.length > 0
-            ? `Pauses ${waiting.length === 1 ? "it" : waiting.length} in ${clientNames(waiting)} before starting here`
-            : undefined,
+          waiting.length > 0 ? `Starting here ${startsAfter(waiting)}` : undefined,
         onSelect: () => actions.onResume(pausedIds),
       });
     }

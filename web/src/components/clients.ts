@@ -49,6 +49,16 @@ export function clientName(kind: ClientKind): string {
   return clientInfo(kind).name;
 }
 
+/** What starting torrents here does first, for the clients that still have them: "pauses 2 in Deluge first", "needs µTorrent closed first". */
+export function startsAfter(waiting: readonly ClientKind[]): string {
+  const closed = waiting.filter((k) => clientInfo(k).closeFirst);
+  const asked = waiting.filter((k) => !clientInfo(k).closeFirst);
+  const parts: string[] = [];
+  if (asked.length > 0) parts.push(`pauses ${waiting.length === 1 ? "it" : asked.length} in ${clientNames(asked)} first`);
+  if (closed.length > 0) parts.push(`needs ${clientNames(closed)} closed first`);
+  return parts.join(", and ");
+}
+
 /** "Deluge", "Deluge and Transmission", "Deluge, Transmission, and rTorrent": each client once, for torrents from several. */
 export function clientNames(kinds: Iterable<ClientKind>): string {
   const names = [...new Set(kinds)].map(clientName);

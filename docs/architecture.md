@@ -877,7 +877,7 @@ pass (`apitorrent-core`'s `dedupe` and `library_index` modules) merges them.
   **Deduplicate now** (`POST /library/dedupe`) merges in both modes; with `off` it is
   refused.
 - **Imported torrents are the admin's call.** Files of torrents imported from another
-  client (the `imported` table, see "Deluge migration") are never replaced by a
+  client (the `imported` table, see "Importing from other clients") are never replaced by a
   background pass: that client may still be running them. They are reported as held
   (`heldBytes`, `heldFiles`), and only **Deduplicate now** replaces them. Where a group
   has one, an imported copy is the one kept, so new copies can still be merged into it
@@ -1272,20 +1272,36 @@ poll (every 5 minutes to 7 days, or "Check now"):
 The publisher learns nothing about subscribers beyond their token's use. Deleting a
 subscription forgets its candidates; torrents rules took stay.
 
-## Deluge migration
+## Importing from other clients
 
-An importer reads a Deluge state directory: `torrents.state`, which is a Python pickle
-(read with `serde-pickle`; no Python needed), `*.torrent`, `*.fastresume` (libtorrent
-bencoded resume data, of which we read the bitfield and file info), labels and per-torrent
-options. Imported torrents get a fast validation (sizes and mtimes) instead of a full
-recheck. That is the onboarding path for existing Deluge users.
+One reader per client turns its files into the same neutral `ClientState` (torrents,
+progress, options, settings, and notes on what has no equivalent), and everything after
+that is shared: the planner, the report, the wizard, and the take-over. Imported torrents get
+a fast validation (sizes and mtimes) instead of a full recheck.
+
+| Client | Where | What it reads | How it is asked to stop a torrent |
+| --- | --- | --- | --- |
+| Deluge 1.3, 2 | `apitorrent-deluge` | `torrents.state` (a Python pickle, read with `serde-pickle`; no Python needed), fastresume, labels, `core.conf` | its daemon's RPC |
+| qBittorrent | `apitorrent-import/src/qbittorrent` | `BT_backup`, or `torrents.db` (SQLite), `categories.json`, `qBittorrent.conf` | its Web API |
+| Transmission | `…/transmission` | `torrents`, `resume`, `settings.json` | its RPC, the older dialect or JSON-RPC 2.0 |
+| rTorrent | `…/rtorrent` | the session folder, `rtorrent.rc` (as much of its language as plain values need) | XML-RPC over SCGI or HTTP |
+| µTorrent, BitTorrent | `…/utorrent` | `resume.dat`, `settings.dat` | it isn't: it has to be closed |
+
+`apitorrent_core::clients` dispatches on `ClientKind`. A client that can be asked
+implements two traits in `apitorrent_import::remote`: `Installation` (find it, is it
+running, what do its files say) and `Remote` (list, stop, who is still announcing), and
+`clients/remote.rs` has the one take-over for all of them. `clients/closed.rs` is the one
+for clients that have to be closed. `apitorrent_import::system` finds installations and
+running processes (`/proc`, or the operating system's process list on Windows and macOS).
+Adding a client means a reader, those two traits, a `ClientKind`, and its entry in
+`web/src/components/clients.ts`. `plans/client-imports.md` has the file formats.
 
 - **Into a space.** An import goes into one space: the request's for the web UI's
   import wizard (`POST /s/<slug>/api/v1/import/{client}`, that space's admins; the
   wizard creates a new space first through `POST /api/v1/spaces` when asked), or
   `--space <slug>` for `apitorrentd import <client> --config <dir>`, which creates the
-  space if it's missing (with Deluge's download folder as its default). Two Deluge
-  instances become two spaces. Save paths outside the space's storage roots are skipped
+  space if it's missing (with the client's download folder as its default). Two
+  installations become two spaces. Save paths outside the space's storage roots are skipped
   and listed.
 - **Filters.** `ImportFilter` (labels to take or leave out, tracker hosts with
   their subdomains, save-path prefixes, complete or not, paused there or not, name
@@ -1297,13 +1313,18 @@ recheck. That is the onboarding path for existing Deluge users.
   the config directory's name.
 - **One owner at a time** (`apitorrent_core::clients`). The `imported` table records each
   imported torrent's client and its config directory, that client's id for it (`source_id`, when a v2
-  or hybrid torrent's id differs), and `taken_over_at`, NULL while Deluge may still run
-  it. Nothing with `taken_over_at` NULL runs here: the import pauses in Deluge the
-  torrents it would start (`client_import::take_over_running`) or, if Deluge is running
+  or hybrid torrent's id differs), and `taken_over_at`, NULL while that client may still run
+  it. Nothing with `taken_over_at` NULL runs here: the import pauses there the
+  torrents it would start (`client_import::take_over_running`) or, if the client is running
   but won't stop them, imports everything paused with a warning; `Core::resume` of a
-  waiting torrent pauses it in Deluge first and refuses (`other_owner`, 409) if it can't;
+  waiting torrent pauses it there first and refuses (`other_owner`, 409) if it can't;
   `POST …/import/take-over` does a whole space, one call per source
-  (`GET …/import/waiting` lists them). Pausing goes through
+  (`GET …/import/waiting` lists them). A client counts as not running only when no process
+  of its uses the directory and nothing holds its lock file; when there is no telling, it
+  counts as running. A login comes with the request, goes to that one take-over, and is
+  never stored or logged. One that was refused isn't tried again by itself: qBittorrent
+  bans an address after a few. Over HTTPS the certificate is the one in the client's
+  settings (pinned), or one this machine trusts. For Deluge, pausing goes through
   `apitorrent_deluge::rpc` (port, pinned `ssl/daemon.cert`, `localclient` password from
   the config dir, read each time) and waits up to 30 s for Deluge to report the
   torrents stopped (`Paused`, or `Error`). A refused connection, or a config directory
@@ -1314,11 +1335,11 @@ recheck. That is the onboarding path for existing Deluge users.
   offline CLI import does the same before writing its rows.
 - **Asked again on every start.** After the take-over, `Core::resume` (and a move's
   restart) first runs `clients::recheck`: one status query, and torrents
-  Deluge runs again are paused there as above; failure refuses the start (`other_owner`).
+  the client runs again are paused there as above; failure refuses the start (`other_owner`).
   `restore` holds such torrents stopped and `recheck_restored` asks each source once,
   retrying every 10 s for 2 minutes (a daemon starting with the machine); one that never
-  answers puts them back to waiting (`taken_over_at` NULL, paused, shown In Deluge).
-  `imported.released_at` ends the asking: set when Deluge answers without the torrent,
+  answers puts them back to waiting (`taken_over_at` NULL, paused, shown as "In Deluge", say).
+  `imported.released_at` ends the asking: set when the client answers without the torrent,
   its config directory is gone, or the import was a leftover.
 - **In the background.** An import of thousands of torrents takes seconds, so the web UI
   never waits on a request for it: `POST …/import/{client}/jobs` and
@@ -1340,30 +1361,30 @@ recheck. That is the onboarding path for existing Deluge users.
   both ways in.
 - **`--dry-run`** opens the database read-only (or not at all) and prints a plain-text
   report made to be pasted into a chat: counts, every save path and the storage root it
-  falls in, labels, Deluge's global and per-torrent limits and where they would go, and
-  what can't be carried over and why (skipped torrents, and Deluge options with no
+  falls in, labels, the client's global and per-torrent limits and where they would go, and
+  what can't be carried over and why (skipped torrents, and options with no
   equivalent here: move-completed, upload slots, sequential download, super-seeding,
   first/last piece priority, per-label limits). Logs go to stderr, so the report copies
   cleanly.
 - **Options** (`ImportOptions` on the request; the CLI's `--no-…` flags). Each
   per-torrent option is on by default and can be left out in `client_import::plan`:
   labels (with `labelRenames`, rename or drop one), queue order (else by date added),
-  added dates, totals and seeding time, skipped files (else downloaded), Deluge's tracker
+  added dates, totals and seeding time, skipped files (else downloaded), the client's tracker
   lists (else the `.torrent`'s), per-torrent limits (with upload slots) and stop-at-ratio,
   move when complete, sequential download, first and last pieces first, and super-seeding
   (the last two in `files::FileOptions`). Files, progress
   and renamed files always come (the files are found through them). The preview carries
   what the wizard needs to show each option for the ticked torrents (per torrent: private,
   limits, stop-at-ratio, skipped and renamed files, totals, edited trackers, options with
-  no equivalent; per installation: Deluge's settings and label options).
+  no equivalent; per installation: the client's settings and label options).
 - **Settings** (`options.settings`, one switch each; `--settings` takes all, `--setting
   NAME` one): into `default`, the picked ones become the instance's; into another space,
-  its rates, connections and slots become the space's, and Deluge's global stop-at-ratio
+  its rates, connections and slots become the space's, and its global stop-at-ratio
   becomes each imported torrent's own seed limits (seed limits have no space level).
   Slow torrents and encryption are instance-wide, so only an import into `default` takes
   them. Deluge sets encryption for incoming and outgoing connections apart; apitorrent has
   one policy, so the stricter wins (forced either way is `required`), with a note. The
-  preview marks each setting changed from Deluge 2's defaults (`changed`).
+  preview marks each setting changed from the client's defaults (`changed`).
   Deluge's proxy (`proxy` in `core.conf`, libtorrent's types 1–5) comes over only into
   `default`, since it is the instance's; I2P, a proxy without a host and anonymous mode are
   listed with what can't come over, and the preview shows the proxy without its password.
@@ -1372,7 +1393,7 @@ recheck. That is the onboarding path for existing Deluge users.
   runs it. The preview flags it (`leftover`); it imports paused, dated by the file's
   modified time (the fallback for any torrent without libtorrent's `added_time`), with
   nothing to take over, and `imported.leftover` keeps the provenance, shown as
-  `TorrentSummary::leftover_from` ("Deluge leftover" in the list and detail pane).
+  `TorrentSummary::leftover_in` ("Deluge leftover" in the list and detail pane).
 - **Twice is safe.** Torrents the space already has are listed and left alone.
 
 ### One client identity
