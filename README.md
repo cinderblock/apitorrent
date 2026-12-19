@@ -72,7 +72,8 @@ Most of this is built.
   the public address that peers, DHT nodes and trackers see, and notices when another NAT
   sits in front of the router, where a port forward on the router can't help.
 - **Bad peers are banned on evidence.** Corrupt data is traced to the peer that sent it,
-  block by block, before anyone is banned. IP blocklists load from common formats.
+  block by block, before anyone is banned. IP blocklists load from a file or a URL, in the
+  common formats, and refresh on their own.
 - **A content library.** A new torrent reuses files other torrents already have (hard
   links, so no extra space), instead of downloading them again. A season pack picks up
   the single episodes you have; they keep seeding until their tracker drops them, then

@@ -14,7 +14,7 @@ use apitorrent_proxy::Proxy;
 use apitorrent_tracker::TrackerClient;
 use apitorrent_wire::PeerId;
 
-use crate::ban::{BanInfo, BanPolicy, BanReason, Blocklist, IpFilter};
+use crate::ban::{BanInfo, BanPolicy, BanReason, Blocklist, BlocklistSource, IpFilter};
 use crate::filepool::FilePool;
 use crate::limits::{Bucket, Counter, Group, GroupLimits};
 use crate::peer;
@@ -173,7 +173,8 @@ impl ProxySettings {
         self.peers || self.force
     }
 
-    fn for_trackers(&self) -> bool {
+    /// Whether trackers, and the daemon's other requests of their kind, use the proxy.
+    pub fn for_trackers(&self) -> bool {
         self.trackers || self.force
     }
 }
@@ -647,9 +648,15 @@ impl Session {
         self.shared.filter.bans()
     }
 
-    /// Replace the IP blocklist. Connections from listed addresses close within a second.
-    pub fn set_blocklist(&self, list: Blocklist) {
-        self.shared.filter.set_blocklist(list);
+    /// Replace the IP blocklist from `source`. Connections from listed addresses close
+    /// within a second.
+    pub fn set_blocklist(&self, source: BlocklistSource, list: Blocklist) {
+        self.shared.filter.set_blocklist(source, list);
+    }
+
+    /// The number of ranges in the blocklist from `source`.
+    pub fn blocklist_len(&self, source: BlocklistSource) -> usize {
+        self.shared.filter.blocklist_len(source)
     }
 
     /// Change the session-wide rates (bytes per second, 0 unlimited).

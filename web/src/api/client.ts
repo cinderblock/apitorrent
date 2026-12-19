@@ -7,6 +7,7 @@ import type { AddPasskeyFinishRequest } from "./generated/AddPasskeyFinishReques
 import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
 import type { Ban } from "./generated/Ban";
+import type { BlocklistStatus } from "./generated/BlocklistStatus";
 import type { BulkEdit } from "./generated/BulkEdit";
 import type { BulkReport } from "./generated/BulkReport";
 import type { TorrentSettings } from "./generated/TorrentSettings";
@@ -163,6 +164,10 @@ export const api = {
   bans: () => request<Ban[]>("GET", "/bans"),
   ban: (ip: string) => request<void>("POST", "/bans", { ip }),
   unban: (ip: string) => request<void>("DELETE", `/bans/${enc(ip)}`),
+  /** The blocklist in force, and how its last refresh went. */
+  blocklist: () => request<BlocklistStatus>("GET", "/blocklist"),
+  /** Load the blocklist again now (server admins). Answers at once; `blocklist` says how it went. */
+  refreshBlocklist: () => request<BlocklistStatus>("POST", "/blocklist/refresh"),
   /** Import into the page's space, or the space `slug`, waiting until it's done. */
   importClient: (client: ClientKind, req: ImportRequest, slug: string | null = null) => requestIn<ImportReport>(slug, "POST", `/import/${client}`, req),
   /** Start importing in the background (see `jobs.ts`): answers at once with the job. */

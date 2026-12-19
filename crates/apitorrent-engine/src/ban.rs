@@ -58,12 +58,22 @@ struct Entry {
     until: Instant,
 }
 
-/// The session's bans and blocklist.
+/// Where a blocklist came from. Each source has its own list, and all of them are in force.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlocklistSource {
+    /// Given at start (the daemon's `--blocklist`).
+    Fixed,
+    /// From the settings, and refreshed while running.
+    Settings,
+}
+
+/// The session's bans and blocklists.
 #[derive(Debug, Default)]
 pub struct IpFilter {
     policy: BanPolicy,
     bans: Mutex<HashMap<IpAddr, Entry>>,
-    blocklist: Mutex<Blocklist>,
+    /// One list per [`BlocklistSource`].
+    blocklists: Mutex<[Blocklist; 2]>,
 }
 
 impl IpFilter {
@@ -85,10 +95,11 @@ impl IpFilter {
             .is_some_and(|e| Instant::now() < e.until);
         banned
             || self
-                .blocklist
+                .blocklists
                 .lock()
                 .expect("blocklist poisoned")
-                .contains(ip)
+                .iter()
+                .any(|l| l.contains(ip))
     }
 
     /// Ban `ip`. Returns how long the ban lasts. Banning an address that is already banned
@@ -142,13 +153,19 @@ impl IpFilter {
         out
     }
 
-    /// Replace the blocklist.
-    pub fn set_blocklist(&self, list: Blocklist) {
-        *self.blocklist.lock().expect("blocklist poisoned") = list;
+    /// Replace the blocklist from `source`.
+    pub fn set_blocklist(&self, source: BlocklistSource, list: Blocklist) {
+        let old = {
+            let mut lists = self.blocklists.lock().expect("blocklist poisoned");
+            std::mem::replace(&mut lists[source as usize], list)
+        };
+        // Freed outside the lock: lists run to hundreds of thousands of ranges.
+        drop(old);
     }
 
-    pub fn blocklist_len(&self) -> usize {
-        self.blocklist.lock().expect("blocklist poisoned").len()
+    /// The number of ranges in the list from `source`.
+    pub fn blocklist_len(&self, source: BlocklistSource) -> usize {
+        self.blocklists.lock().expect("blocklist poisoned")[source as usize].len()
     }
 }
 
@@ -212,6 +229,20 @@ impl Blocklist {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// The ranges, first and last address. [`Blocklist::parse`] reads them back as
+    /// `first-last` lines.
+    pub fn ranges(&self) -> impl Iterator<Item = (IpAddr, IpAddr)> + '_ {
+        let v4 = self
+            .v4
+            .iter()
+            .map(|&(a, b)| (IpAddr::V4(Ipv4Addr::from(a)), IpAddr::V4(Ipv4Addr::from(b))));
+        let v6 = self
+            .v6
+            .iter()
+            .map(|&(a, b)| (IpAddr::V6(Ipv6Addr::from(a)), IpAddr::V6(Ipv6Addr::from(b))));
+        v4.chain(v6)
     }
 
     /// Parse a blocklist in any of the common formats, line by line:
@@ -288,17 +319,14 @@ mod num_step {
 
 /// One line: `Ok(None)` for an entry that allows rather than blocks (DAT access level).
 fn parse_line(line: &str) -> Result<Option<(IpAddr, IpAddr)>, String> {
-    // DAT: "first - last , level , description"
-    if line.contains(',') {
-        let mut fields = line.splitn(3, ',');
-        let range = fields.next().unwrap_or_default();
-        if let Some(level) = fields.next() {
-            let level: u32 = level.trim().parse().map_err(|_| "bad access level")?;
-            if level > 127 {
-                return Ok(None);
-            }
-        }
-        return parse_range(range).map(Some);
+    // DAT: "first - last , level , description". A comma after anything but a range is part
+    // of a P2P description ("Example, Inc.:1.2.3.0-1.2.3.255").
+    if let Some((range, rest)) = line.split_once(',')
+        && let Ok(range) = parse_range(range)
+    {
+        let level = rest.split(',').next().unwrap_or_default();
+        let level: u32 = level.trim().parse().map_err(|_| "bad access level")?;
+        return Ok((level <= 127).then_some(range));
     }
     // A bare range (IPv6 ranges contain colons, so try the whole line first), then P2P:
     // "description:first-last", where the description may contain colons too. P2P lists
@@ -423,6 +451,7 @@ Name: with: colons:5.6.7.8-5.6.7.9
 2001:db8::/32
 8.8.8.8
 garbage here
+Example, Inc.:9.9.9.0-9.9.9.255
 ";
         let (list, errors) = Blocklist::parse(text);
         assert_eq!(errors.len(), 1, "{errors:?}");
@@ -436,6 +465,7 @@ garbage here
             "2001:db8::1",
             "8.8.8.8",
             "::ffff:8.8.8.8",
+            "9.9.9.9",
         ] {
             assert!(list.contains(ip(yes)), "{yes} should be blocked");
         }
@@ -449,6 +479,28 @@ garbage here
         ] {
             assert!(!list.contains(ip(no)), "{no} should not be blocked");
         }
+    }
+
+    #[test]
+    fn ranges_read_back() {
+        use std::fmt::Write as _;
+        let (list, _) = Blocklist::parse("1.2.3.0/24\n2001:db8::/32\n8.8.8.8");
+        let mut text = String::new();
+        for (a, b) in list.ranges() {
+            writeln!(text, "{a}-{b}").unwrap();
+        }
+        assert_eq!(Blocklist::parse(&text), (list, Vec::new()));
+    }
+
+    #[test]
+    fn each_source_has_its_own_list() {
+        let f = IpFilter::default();
+        f.set_blocklist(BlocklistSource::Fixed, Blocklist::parse("1.1.1.1").0);
+        f.set_blocklist(BlocklistSource::Settings, Blocklist::parse("2.2.2.2").0);
+        assert!(f.is_blocked(ip("1.1.1.1")) && f.is_blocked(ip("2.2.2.2")));
+        f.set_blocklist(BlocklistSource::Settings, Blocklist::default());
+        assert!(f.is_blocked(ip("1.1.1.1")) && !f.is_blocked(ip("2.2.2.2")));
+        assert_eq!(f.blocklist_len(BlocklistSource::Fixed), 1);
     }
 
     #[test]

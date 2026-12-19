@@ -174,7 +174,7 @@ fn failed(message: String) -> LocatorCheck {
 }
 
 /// reqwest's top-level message hides the cause ("error sending request"); add the chain.
-fn describe(e: &dyn std::error::Error) -> String {
+pub(crate) fn describe(e: &dyn std::error::Error) -> String {
     let mut out = e.to_string();
     let mut source = e.source();
     while let Some(s) = source {

@@ -1,0 +1,50 @@
+# Daily controls
+
+Step 1 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/daily-controls`.
+
+## Goal
+
+1. Blocklist as a setting: a file or a URL, a refresh interval, and "refresh now".
+2. Announce now, for one torrent or a selection.
+3. Alternative speed limits, with a switch and a weekly schedule.
+
+All of it works from the web UI of a headless server. One commit each.
+
+## Decisions
+
+- **No database migration.** The settings are JSON in `meta`; so is the switch's state. The
+  last good blocklist is a file in the data directory.
+- **Blocklist**
+  - `Settings.blocklist`: `enabled`, `source` (an http(s) URL or a full path on the server),
+    `refreshHours` (0: only by hand).
+  - Plain text, gzip, or zip. A list with no readable range counts as a failure, so a sign-in
+    page or an empty file never replaces a good list.
+  - The last good list is cached (`blocklist.cache`) and in force before the first torrent
+    starts. A failed refresh keeps it and retries after 5 minutes, doubling up to an hour.
+  - `--blocklist` is a second list, always in force beside the setting's.
+  - The URL may carry a subscription's credentials: only server admins see its query, and the
+    log leaves it out. Errors never quote lines of the file.
+  - Goes through the proxy when trackers do (`ProxySettings::for_trackers`). Step 2 (bind to
+    an interface) has to cover `core::blocklist::fetch` too.
+- **Announce now**
+  - A tracker that asked for a minimum interval gets it. Without one: 5 minutes, or the
+    regular interval if that's shorter; never under 60 s. Same rule as libtorrent.
+  - Too soon: the next announce moves up to the first moment the tracker allows, and the UI
+    says which tracker and when.
+- **Alternative speeds**
+  - They replace the server-wide limits only; group, space, and torrent limits still apply.
+  - The switch acts at once. With a schedule, it holds until the schedule's next change.
+  - A period is days, a start, and an end; an end at or before the start is the next day.
+  - Time zone: the server's, from `jiff`, shown in the UI with the time there.
+
+## Progress
+
+- [x] Blocklist
+- [ ] Announce now
+- [ ] Alternative speeds
+- [ ] Tick step 1 in `feature-gaps.md`, deploy, remove build output
+
+## Findings
+
+- P2P lists often have commas in the description (`Example, Inc.:1.2.3.0-1.2.3.255`). The
+  parser took those for DAT lines and skipped them.
