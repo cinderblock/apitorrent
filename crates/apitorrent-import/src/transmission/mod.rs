@@ -323,6 +323,7 @@ fn torrent(dir: &Path, file: &Path, settings: &Settings) -> Result<ClientTorrent
     let Some((_, resume)) = resume else {
         // It would be checked there before anything else. Nothing says it was running.
         t.paused = true;
+        t.seed_limits = settings.seed_limits();
         t.not_carried
             .push("its state: Transmission has none saved, so it comes in paused".to_owned());
         return Ok(t);

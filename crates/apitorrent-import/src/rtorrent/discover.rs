@@ -4,7 +4,7 @@
 //! An installation is its session directory, which is wherever its configuration says. The
 //! configuration is in the user's home (`~/.rtorrent.rc` or
 //! `~/.config/rtorrent/rtorrent.rc`) or named on the command line, so it is found first, and
-//! from the session directory it is looked for nearby.
+//! from the session directory it is looked for nearby, then in every home.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -34,12 +34,17 @@ impl Install {
     /// configuration.
     #[must_use]
     pub fn locate(dir: &Path) -> Option<Self> {
+        Self::locate_in(dir, &places())
+    }
+
+    /// [`Self::locate`], with where else on the machine its configuration can be.
+    pub(super) fn locate_in(dir: &Path, places: &Places) -> Option<Self> {
         let config = config_near(dir).filter(|_| dir.is_dir());
         // A new one has nothing in it yet, and is known by its configuration.
         if config.is_some() || is_session(dir) {
             return Some(Self {
                 session: dir.to_path_buf(),
-                config,
+                config: config.or_else(|| config_elsewhere(dir, places)),
             });
         }
         config::files_in(dir)
@@ -56,7 +61,8 @@ impl Install {
                     .map(|n| dir.join(n))
                     .find(|d| is_session(d))
                     .map(|session| Self {
-                        config: config_near(&session),
+                        config: config_near(&session)
+                            .or_else(|| config_elsewhere(&session, places)),
                         session,
                     })
             })
@@ -92,18 +98,34 @@ fn is_session(dir: &Path) -> bool {
 
 /// The configuration that names this session directory, from the directories around it.
 fn config_near(session: &Path) -> Option<PathBuf> {
-    let want = system::canonical(session);
     session
         .ancestors()
         .skip(1)
         .take(4)
         .flat_map(config::files_in)
-        .find(|file| {
-            Config::read(file)
-                .ok()
-                .and_then(|c| c.session())
-                .is_some_and(|s| system::canonical(&s) == want)
-        })
+        .find(|file| names(file, session))
+}
+
+/// The configuration that names this session directory: the one its process reads, or one
+/// in somebody's home.
+fn config_elsewhere(session: &Path, places: &Places) -> Option<PathBuf> {
+    if let Running::Yes(p) = system::running(places, &RTorrent, session)
+        && let Some(file) = config::file_of(&p.run)
+    {
+        return Some(file);
+    }
+    system::homes(places)
+        .iter()
+        .flat_map(|h| config::files_in(h))
+        .find(|file| names(file, session))
+}
+
+/// Whether a configuration file has this as its session directory.
+fn names(file: &Path, session: &Path) -> bool {
+    Config::read(file)
+        .ok()
+        .and_then(|c| c.session())
+        .is_some_and(|s| system::canonical(&s) == system::canonical(session))
 }
 
 /// Whether the lock file in a session directory is of a running rTorrent, or may be.

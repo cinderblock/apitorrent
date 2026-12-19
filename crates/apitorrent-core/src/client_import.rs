@@ -1455,10 +1455,12 @@ COUNTS"
         if let Some(n) = t.limits.upload_slots {
             parts.push(format!("{n} upload slots"));
         }
-        if let Some(l) = t.seed.limits
-            && l.active()
-        {
-            parts.push(format!("stop at {}", limits_in_words(Some(l))));
+        if let Some(l) = t.seed.limits {
+            parts.push(if l.active() {
+                format!("stop at {}", limits_in_words(Some(l)))
+            } else {
+                "seeds without a limit".to_owned()
+            });
         }
         let _ = writeln!(out, "  {}: {}", t.name, parts.join(", "));
     }

@@ -385,16 +385,65 @@ fn running_with(places: &Places, client: &dyn Client, users: &Users) -> Vec<Proc
 }
 
 /// The program and the arguments after it in a command line (`deluged -c x`, or `python3
-/// /usr/bin/deluged -c x`), or `None` if it doesn't run the client.
+/// /usr/bin/deluged -c x`), or `None` if it doesn't run the client. A command that only
+/// mentions it (`man rtorrent`, `apitorrentd import rtorrent`) doesn't.
 fn after_program(command: &[String], client: &dyn Client) -> Option<(PathBuf, Vec<String>)> {
-    // The program itself, or the script an interpreter runs (within its first two args).
-    let i = command.iter().take(3).position(|a| {
-        // Under Wine it can be a Windows path.
-        a.rsplit(['/', '\\'])
-            .next()
-            .is_some_and(|n| client.is_program(n))
-    })?;
-    Some((PathBuf::from(&command[i]), command[i + 1..].to_vec()))
+    let mut i = 0;
+    loop {
+        let name = file_name(command.get(i)?);
+        if client.is_program(name) {
+            return Some((PathBuf::from(&command[i]), command[i + 1..].to_vec()));
+        }
+        if !is_interpreter(name) {
+            return None;
+        }
+        // What it runs is its first argument that isn't an option.
+        i += 1 + command[i + 1..].iter().position(|a| !a.starts_with('-'))?;
+    }
+}
+
+/// [`after_program`] for what a unit starts, which is often a terminal for the client to
+/// run in (`screen -dmS rt rtorrent`).
+fn started_by_unit(command: &[String], client: &dyn Client) -> Option<(PathBuf, Vec<String>)> {
+    after_program(command, client).or_else(|| {
+        if !matches!(file_name(command.first()?), "env" | "screen" | "tmux") {
+            return None;
+        }
+        // The last one: the session can be called the same.
+        let i = command
+            .iter()
+            .rposition(|a| client.is_program(file_name(a)))?;
+        Some((PathBuf::from(&command[i]), command[i + 1..].to_vec()))
+    })
+}
+
+/// The file name of a program, which under Wine can be a Windows path.
+fn file_name(program: &str) -> &str {
+    program.rsplit(['/', '\\']).next().unwrap_or_default()
+}
+
+/// Whether a program is one that runs others given by path.
+fn is_interpreter(name: &str) -> bool {
+    matches!(name, "sh" | "bash" | "dash" | "perl")
+        || ["python", "pypy", "wine", "ld-linux", "ld-musl"]
+            .iter()
+            .any(|p| name.starts_with(p))
+}
+
+/// Home directories on this machine, and the config directories to try.
+pub(crate) fn homes(places: &Places) -> Vec<PathBuf> {
+    let in_parents = places
+        .home_parents
+        .iter()
+        .filter_map(|p| std::fs::read_dir(p).ok())
+        .flat_map(|entries| entries.flatten().map(|e| e.path()));
+    places
+        .candidates
+        .iter()
+        .cloned()
+        .chain(in_parents)
+        .chain(users(places).by_uid.into_values().map(|(_, home)| home))
+        .collect()
 }
 
 /// A process: its command line, its user and where it runs (without its program and
@@ -602,7 +651,7 @@ fn units(
             .split_whitespace()
             .map(|a| a.trim_matches('"').to_owned())
             .collect();
-        let Some((program, args)) = after_program(&command, client) else {
+        let Some((program, args)) = started_by_unit(&command, client) else {
             continue;
         };
         // A template's (`User=%i`) names nobody until it is started.
@@ -703,6 +752,64 @@ mod tests {
         assert_eq!(get(&["-d", "--configure=/x"]), None);
         // No short form: a lone dash option isn't taken for it.
         assert_eq!(option_value(&a(&["-profile"]), None, "--profile"), None);
+    }
+
+    struct Rt;
+
+    impl Client for Rt {
+        fn kind(&self) -> ClientKind {
+            ClientKind::Rtorrent
+        }
+        fn is_program(&self, name: &str) -> bool {
+            name == "rtorrent"
+        }
+        fn uses(&self, _: &Invocation) -> Uses {
+            Uses::Unknown
+        }
+        fn in_home(&self) -> &[&str] {
+            &[]
+        }
+        fn plain_names(&self) -> &[&str] {
+            &[]
+        }
+        fn inspect(&self, _: &Path) -> Option<Found> {
+            None
+        }
+    }
+
+    #[test]
+    fn the_client_is_told_from_what_mentions_it() {
+        type Find = fn(&[String], &dyn Client) -> Option<(PathBuf, Vec<String>)>;
+        let args = |find: Find, line: &str| {
+            let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
+            find(&words, &Rt).map(|(_, args)| args.join(" "))
+        };
+        for (line, process, unit) in [
+            ("rtorrent -n", Some("-n"), Some("-n")),
+            ("/usr/bin/rtorrent", Some(""), Some("")),
+            ("/bin/sh /usr/bin/rtorrent -n", Some("-n"), Some("-n")),
+            ("python3 -O /opt/rtorrent -n", Some("-n"), Some("-n")),
+            (
+                r"/lib/wine/wine64 wine C:\a\rtorrent x",
+                Some("x"),
+                Some("x"),
+            ),
+            ("apitorrentd import rtorrent --config x", None, None),
+            ("python3 test.py rtorrent", None, None),
+            ("man rtorrent", None, None),
+            ("python3 -O", None, None),
+            // The terminal's own process isn't it. What runs in it is another.
+            (
+                "/usr/bin/screen -dmS rtorrent rtorrent -n",
+                None,
+                Some("-n"),
+            ),
+            ("/usr/bin/tmux new -d -s rt rtorrent", None, Some("")),
+        ] {
+            assert_eq!(args(after_program, line).as_deref(), process, "{line}");
+            assert_eq!(args(started_by_unit, line).as_deref(), unit, "{line}");
+        }
+        assert_eq!(after_program(&[], &Rt), None);
     }
 
     #[test]

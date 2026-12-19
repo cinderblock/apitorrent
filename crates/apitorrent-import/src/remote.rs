@@ -177,20 +177,29 @@ pub(crate) fn parse_url(address: &str) -> Result<Url, AskError> {
     Ok(url)
 }
 
-/// How to talk to a client: straight to it, without following it elsewhere. Over HTTPS
-/// only `pin` is accepted, or without one, what this machine trusts.
-pub(crate) fn http_client(pin: Option<&PinnedCert>) -> Result<reqwest::ClientBuilder, AskError> {
+/// How to talk to the client at `base`: straight to it, without following it elsewhere.
+/// Over HTTPS only `pin` is accepted, or without one, what this machine trusts.
+pub(crate) fn http_client(
+    base: &Url,
+    pin: Option<&PinnedCert>,
+) -> Result<reqwest::ClientBuilder, AskError> {
     use rustls_platform_verifier::BuilderVerifierExt as _;
-    let tls = match pin {
-        Some(pin) => crate::pin::client_config(pin),
-        None => rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+    let tls = if let Some(pin) = pin {
+        crate::pin::client_config(pin)
+    } else {
+        let tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
             rustls::crypto::ring::default_provider(),
         ))
         .with_safe_default_protocol_versions()
-        .map_err(|e| setup(&e))?
-        .with_platform_verifier()
-        .map_err(|e| setup(&e))?
-        .with_no_client_auth(),
+        .map_err(|e| setup(&e))?;
+        if base.scheme() == "https" {
+            tls.with_platform_verifier().map_err(|e| setup(&e))?
+        } else {
+            // A machine with no certificates of its own (a small container) can't make the
+            // other, and nothing here needs one: this trusts nobody.
+            tls.with_root_certificates(rustls::RootCertStore::empty())
+        }
+        .with_no_client_auth()
     };
     Ok(reqwest::Client::builder()
         .tls_backend_preconfigured(tls)
