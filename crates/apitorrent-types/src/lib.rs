@@ -82,8 +82,15 @@ pub struct TorrentSummary {
     pub upload_rate: u64,
     pub peers: u32,
     pub seeds: u32,
+    /// When the torrent was added, in ms since the Unix epoch. An imported torrent keeps
+    /// the date its other client added it (see `imported_at`).
     #[ts(type = "number")]
     pub added_at: i64,
+    /// When it was imported from another client, in ms since the Unix epoch; `None` for a
+    /// torrent added here. Daemons from before this don't send it.
+    #[ts(type = "number | null")]
+    #[serde(default)]
+    pub imported_at: Option<i64>,
     pub label: Option<String>,
     pub save_path: String,
     pub private: bool,

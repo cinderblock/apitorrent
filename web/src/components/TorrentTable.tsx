@@ -274,6 +274,13 @@ export const COLUMNS: Column[] = [
     defaultVisible: true,
     render: (t) => formatDateTime(t.addedAt),
   },
+  {
+    id: "importedAt",
+    label: "Imported",
+    width: 132,
+    defaultVisible: false,
+    render: (t) => (t.importedAt != null ? formatDateTime(t.importedAt) : ""),
+  },
 ];
 
 const BY_ID = new Map(COLUMNS.map((c) => [c.id as string, c]));

@@ -65,6 +65,7 @@ function app() {
         peers: 4,
         seeds: 3,
         addedAt: 1_762_660_000_000,
+        importedAt: null,
         label: a.label ?? null,
         savePath: joinPath(DOWNLOADS, a.savePath ?? ""),
         private: true,

@@ -73,6 +73,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
         peers: 0,
         seeds: 0,
         added_at: 1_700_000_000_000,
+        imported_at: None,
         label: None,
         save_path: "/downloads".to_owned(),
         private: false,

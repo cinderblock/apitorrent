@@ -21,6 +21,7 @@ function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: st
     peers: 3,
     seeds: 1,
     addedAt: 1700000000000,
+    importedAt: null,
     label: null,
     savePath: "/downloads",
     private: false,
