@@ -1097,7 +1097,7 @@ msgid "A slow torrent keeps running, but the next one in the queue starts. It st
 msgstr ""
 
 #: src/components/MemoryStatus.tsx
-msgid "A space counts its torrents' pieces and metadata. Connections, the DHT, the database, plugins and the program itself are in everything else."
+msgid "A space's total is its torrents' pieces and metadata in the server's memory. Everything else is the rest of the server, including connections, the DHT, the database, and plugins."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -1113,7 +1113,7 @@ msgid "A token works only in the space it was made in; new ones here work in <0>
 msgstr ""
 
 #: src/components/MemoryStatus.tsx
-msgid "A torrent in several spaces counts in each of them."
+msgid "A torrent in more than one space counts in each, but is only kept in memory once."
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -4428,12 +4428,12 @@ msgstr ""
 msgid "Memory {bytes}"
 msgstr ""
 
-#: src/components/MemoryStatus.tsx
-msgid "Memory by space"
+#: src/components/memory.ts
+msgid "Memory {bytes} ({space})"
 msgstr ""
 
-#: src/components/memory.ts
-msgid "Memory in {name} {bytes}"
+#: src/components/MemoryStatus.tsx
+msgid "Memory by space"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
