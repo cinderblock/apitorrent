@@ -151,6 +151,36 @@ async fn finished_files_get_their_names_once_taken_over() {
     core.shutdown().await.unwrap();
 }
 
+/// A completed file that is moved goes under its own name, even when it couldn't be given
+/// that where it was.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_finished_file_moves_under_its_own_name() {
+    let root = tempfile::tempdir().unwrap();
+    let save = root.path().join("torrents");
+    let (dir, id) = qbittorrent(root.path(), &save);
+    let key = Key::new(DEFAULT_SPACE, id);
+    let core = Core::start(config(root.path())).await.unwrap();
+    import_paused(&core, &dir).await;
+    let finished = root.path().join("finished");
+    let to = apitorrent_types::files::MoveCompleted {
+        enabled: true,
+        to: finished.to_string_lossy().into_owned(),
+        ..Default::default()
+    };
+    core.set_move_completed(&key, Some(to)).await.unwrap();
+    std::fs::write(save.join("Show/b.bin"), "something else").unwrap();
+
+    core.resume(&key).await.unwrap();
+    let moved = finished.join("Show");
+    until("the move", || {
+        moved.join("a.bin").exists()
+            && (moved.join("b.bin").exists() || moved.join("b.bin.!qB").exists())
+    })
+    .await;
+    assert_eq!(std::fs::read(moved.join("b.bin")).unwrap(), data(30_000, 2));
+    core.shutdown().await.unwrap();
+}
+
 /// Moving everything over starts what ran in the other client, and leaves stopped what was
 /// stopped there, when it moves: a torrent can be stopped or started there after the import.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
