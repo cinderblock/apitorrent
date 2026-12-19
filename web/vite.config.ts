@@ -1,3 +1,4 @@
+import { lingui } from "@lingui/vite-plugin";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -6,7 +7,7 @@ import react from "@vitejs/plugin-react";
 const api = process.env.APITORRENT_API ?? "http://127.0.0.1:8742";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), lingui({ macroTransform: true, failOnCompileError: true })],
   server: {
     host: "localhost",
     proxy: {

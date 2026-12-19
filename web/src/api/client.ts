@@ -79,6 +79,8 @@ export class ApiRequestError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Seconds to wait before trying again, when the server says so. */
+    readonly retryAfter: number | null = null,
   ) {
     super(message);
     this.name = "ApiRequestError";
@@ -123,7 +125,8 @@ async function requestAt<T>(apiBase: string, method: string, path: string, body?
       // Not a JSON error body (a proxy error page, say); keep the status line.
     }
     if (AUTH_LOST.has(err.code)) notifyAuthLost();
-    throw new ApiRequestError(resp.status, err.code, err.message);
+    const retryAfter = Number.parseInt(resp.headers.get("retry-after") ?? "", 10);
+    throw new ApiRequestError(resp.status, err.code, err.message, Number.isNaN(retryAfter) ? null : retryAfter);
   }
   if (resp.status === 204) return undefined as T;
   return (await resp.json()) as T;

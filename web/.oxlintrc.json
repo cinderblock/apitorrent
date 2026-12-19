@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": { "correctness": "off" },
+  "jsPlugins": ["eslint-plugin-lingui"],
+  "overrides": [
+    {
+      // Files whose text is all marked for translation. Add each one as it's converted
+      // (plans/ui-translation.md).
+      "files": ["src/auth/AuthGate.tsx", "src/auth/AuthHeader.tsx", "src/auth/LoginPage.tsx", "src/auth/flow.ts"],
+      "rules": {
+        "lingui/no-unlocalized-strings": [
+          "error",
+          {
+            "ignore": [
+              // Single tokens that don't start with a capital: ids, codes, paths, CSS classes.
+              "^(?![A-Z])\\S+$",
+              "^[A-Z][A-Za-z]+Error$",
+              "^(Edge|Firefox|Chrome|Safari|Windows|iOS|macOS|Android|Linux)$"
+            ],
+            "ignoreNames": ["className"],
+            "ignoreFunctions": ["console.*", "Error"]
+          }
+        ],
+        "lingui/t-call-in-function": "error",
+        "lingui/no-single-variables-to-translate": "error",
+        "lingui/no-expression-in-message": "error"
+      }
+    }
+  ]
+}

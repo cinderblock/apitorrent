@@ -255,6 +255,13 @@ messages, tracker responses, Deluge's pickle). With nightly and `cargo install c
 `clang_rt.asan_dynamic-x86_64.dll` directory (`VC/Tools/MSVC/<version>/bin/Hostx64/x64`)
 on `PATH` first.
 
+The UI's text is marked for translation with [Lingui](https://lingui.dev), page by page
+(`plans/ui-translation.md` has the state and the conventions). After changing text, run
+`bun run i18n:extract` in `web/` and commit the catalogs in `web/src/locales`; CI checks
+that they match, and `bun run lint` finds unmarked text in the converted files. To see what
+isn't marked, set `localStorage["apitorrent.locale"] = "en-XA"` under `bun run dev` and
+reload: marked text shows accented and lengthened.
+
 The UI's API types in `web/src/api/generated` are generated from the Rust types with
 `cargo test -p apitorrent-types`.
 

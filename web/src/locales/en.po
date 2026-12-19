@@ -1,0 +1,117 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-19 01:12-0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#. placeholder {0}: e.retryAfter
+#: src/auth/flow.ts
+msgid "{0, plural, one {Too many attempts. Try again in # second.} other {Too many attempts. Try again in # seconds.}}"
+msgstr "{0, plural, one {Too many attempts. Try again in # second.} other {Too many attempts. Try again in # seconds.}}"
+
+#: src/auth/flow.ts
+msgid "{browser} on {os}"
+msgstr "{browser} on {os}"
+
+#: src/auth/AuthGate.tsx
+msgid "Can't reach the apitorrent daemon."
+msgstr "Can't reach the apitorrent daemon."
+
+#: src/auth/LoginPage.tsx
+msgid "Cancel and sign out"
+msgstr "Cancel and sign out"
+
+#: src/auth/LoginPage.tsx
+msgid "Enter your password"
+msgstr "Enter your password"
+
+#: src/auth/AuthGate.tsx
+msgid "Loading…"
+msgstr "Loading…"
+
+#: src/auth/LoginPage.tsx
+msgid "or use your password"
+msgstr "or use your password"
+
+#: src/auth/LoginPage.tsx
+msgid "Passkeys don't work at this address."
+msgstr "Passkeys don't work at this address."
+
+#: src/auth/LoginPage.tsx
+msgid "Passkeys don't work at this address. Open <0>{url}</0> instead."
+msgstr "Passkeys don't work at this address. Open <0>{url}</0> instead."
+
+#: src/auth/LoginPage.tsx
+msgid "Password"
+msgstr "Password"
+
+#: src/auth/LoginPage.tsx
+msgid "Sign in"
+msgstr "Sign in"
+
+#: src/auth/LoginPage.tsx
+msgid "Sign in with a passkey"
+msgstr "Sign in with a passkey"
+
+#: src/auth/LoginPage.tsx
+msgid "Sign in with password"
+msgstr "Sign in with password"
+
+#: src/auth/LoginPage.tsx
+msgid "Sign in with your password"
+msgstr "Sign in with your password"
+
+#: src/auth/flow.ts
+msgid "That didn't work. Check your passkey or password and try again."
+msgstr "That didn't work. Check your passkey or password and try again."
+
+#: src/auth/flow.ts
+msgid "The browser refused: passkeys need https, or http://localhost."
+msgstr "The browser refused: passkeys need https, or http://localhost."
+
+#: src/auth/flow.ts
+msgid "The passkey request was cancelled or timed out."
+msgstr "The passkey request was cancelled or timed out."
+
+#: src/auth/flow.ts
+msgid "The setup token is wrong or has expired."
+msgstr "The setup token is wrong or has expired."
+
+#: src/auth/flow.ts
+msgid "This authenticator already has a passkey for this account."
+msgstr "This authenticator already has a passkey for this account."
+
+#: src/auth/LoginPage.tsx
+msgid "This browser doesn't support passkeys."
+msgstr "This browser doesn't support passkeys."
+
+#: src/auth/flow.ts
+msgid "This browser or authenticator doesn't support passkeys."
+msgstr "This browser or authenticator doesn't support passkeys."
+
+#: src/auth/LoginPage.tsx
+msgid "This connection isn't encrypted. Anyone on the network can read what you send, including your password. Put apitorrent behind a reverse proxy with HTTPS."
+msgstr "This connection isn't encrypted. Anyone on the network can read what you send, including your password. Put apitorrent behind a reverse proxy with HTTPS."
+
+#: src/auth/AuthGate.tsx
+msgid "Try again"
+msgstr "Try again"
+
+#: src/auth/flow.ts
+msgid "Unknown device"
+msgstr "Unknown device"
+
+#: src/auth/LoginPage.tsx
+msgid "Username"
+msgstr "Username"
+
+#: src/auth/LoginPage.tsx
+msgid "Waiting for your passkey…"
+msgstr "Waiting for your passkey…"
+
+#: src/auth/LoginPage.tsx
+msgid "Your passkey worked. This server also asks for your password."
+msgstr "Your passkey worked. This server also asks for your password."

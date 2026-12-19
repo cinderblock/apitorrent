@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useState, type FormEvent } from "react";
 
 import { authApi } from "../api/client";
@@ -16,8 +17,10 @@ export function InsecureBanner({ status }: { status: AuthStatus }) {
   if (!status.insecureTransport) return null;
   return (
     <p className="banner-warn" role="alert">
-      This connection isn't encrypted. Anyone on the network can read what you send, including your
-      password. Put apitorrent behind a reverse proxy with HTTPS.
+      <Trans>
+        This connection isn't encrypted. Anyone on the network can read what you send, including your
+        password. Put apitorrent behind a reverse proxy with HTTPS.
+      </Trans>
     </p>
   );
 }
@@ -25,23 +28,29 @@ export function InsecureBanner({ status }: { status: AuthStatus }) {
 /** Where passkeys work, when they don't work here. */
 export function PasskeyHint({ status }: { status: AuthStatus }) {
   if (status.passkeysAvailable && passkeysSupported()) return null;
+  const url = status.passkeyHint;
   if (!passkeysSupported()) {
-    return <p className="auth-note">This browser doesn't support passkeys.</p>;
+    return (
+      <p className="auth-note">
+        <Trans>This browser doesn't support passkeys.</Trans>
+      </p>
+    );
   }
   return (
     <p className="auth-note">
-      Passkeys don't work at this address.
-      {status.passkeyHint && (
-        <>
-          {" "}
-          Open <a href={status.passkeyHint}>{status.passkeyHint}</a> instead.
-        </>
+      {url ? (
+        <Trans>
+          Passkeys don't work at this address. Open <a href={url}>{url}</a> instead.
+        </Trans>
+      ) : (
+        <Trans>Passkeys don't work at this address.</Trans>
       )}
     </p>
   );
 }
 
 export function LoginPage({ status, onSignedIn }: Props) {
+  const { t } = useLingui();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -85,10 +94,15 @@ export function LoginPage({ status, onSignedIn }: Props) {
     return (
       <div className="auth-page">
         <form className="auth-card" onSubmit={withPassword}>
-          <AuthHeader title="Enter your password" lead="Your passkey worked. This server also asks for your password." />
+          <AuthHeader
+            title={t`Enter your password`}
+            lead={t`Your passkey worked. This server also asks for your password.`}
+          />
           <InsecureBanner status={status} />
           <label className="field">
-            <span>Password</span>
+            <span>
+              <Trans>Password</Trans>
+            </span>
             <input
               type="password"
               value={password}
@@ -99,10 +113,10 @@ export function LoginPage({ status, onSignedIn }: Props) {
             />
           </label>
           <button type="submit" className="primary auth-submit" disabled={busy || !password}>
-            Sign in
+            <Trans>Sign in</Trans>
           </button>
           <button type="button" className="link auth-secondary" onClick={cancelSecondFactor} disabled={busy}>
-            Cancel and sign out
+            <Trans>Cancel and sign out</Trans>
           </button>
           {error && (
             <p className="auth-error" role="alert">
@@ -117,11 +131,11 @@ export function LoginPage({ status, onSignedIn }: Props) {
   return (
     <div className="auth-page">
       <section className="auth-card">
-        <AuthHeader title="Sign in" />
+        <AuthHeader title={t`Sign in`} />
         <InsecureBanner status={status} />
         {canPasskey ? (
           <button type="button" className="primary auth-submit" onClick={withPasskey} disabled={busy}>
-            {busy ? "Waiting for your passkey…" : "Sign in with a passkey"}
+            {busy ? t`Waiting for your passkey…` : t`Sign in with a passkey`}
           </button>
         ) : (
           <PasskeyHint status={status} />
@@ -129,9 +143,11 @@ export function LoginPage({ status, onSignedIn }: Props) {
         {status.passwordMode === "fallback" && (
           <form onSubmit={withPassword}>
             <fieldset className="auth-alt">
-              <legend>{canPasskey ? "or use your password" : "Sign in with your password"}</legend>
+              <legend>{canPasskey ? t`or use your password` : t`Sign in with your password`}</legend>
               <label className="field">
-                <span>Username</span>
+                <span>
+                  <Trans>Username</Trans>
+                </span>
                 <input
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -142,7 +158,9 @@ export function LoginPage({ status, onSignedIn }: Props) {
                 />
               </label>
               <label className="field">
-                <span>Password</span>
+                <span>
+                  <Trans>Password</Trans>
+                </span>
                 <input
                   type="password"
                   value={password}
@@ -156,7 +174,7 @@ export function LoginPage({ status, onSignedIn }: Props) {
                 className={canPasskey ? "auth-submit" : "primary auth-submit"}
                 disabled={busy || !username || !password}
               >
-                Sign in with password
+                <Trans>Sign in with password</Trans>
               </button>
             </fieldset>
           </form>
