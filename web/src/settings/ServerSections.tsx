@@ -22,6 +22,7 @@ import { AmountInput, ChoiceCards, ListInput, Note, RateInput, SettingCard, Sett
 import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BindCard } from "./BindCard";
 import { ProgramsCard } from "./ProgramsCard";
+import { WatchFoldersCard } from "./WatchFoldersCard";
 
 export type DraftProps = {
   draft: Settings;
@@ -531,9 +532,11 @@ function MoveRows({ value, onChange, idPrefix }: { value: MoveCompleted; onChang
   );
 }
 
-export function FilesSection({ draft, update, serverAdmin }: DraftProps) {
+export function FilesSection(props: DraftProps) {
+  const { draft, update, serverAdmin } = props;
   return (
     <>
+      {serverAdmin && <WatchFoldersCard {...props} />}
       <SettingCard title={t`File names`} description={t`For new torrents. Torrents already added keep their names.`}>
         <ChoiceCards label={t`File names`} columns={2} value={draft.naming} options={NAMING} onChange={(naming) => update({ naming })} />
       </SettingCard>

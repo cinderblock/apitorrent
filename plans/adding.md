@@ -52,16 +52,19 @@ torrent: in the core, the API, and the pages and dialogs the web UI already has.
   Anything that may pass (a folder that can't be read, a full disk, a space that is gone) →
   the file stays, the settings page says why, and it is tried again.
 - A file that has to stay (the folder is read-only, or set to leave files) is remembered in
-  the database by path, size, and time, so it isn't added again.
+  the database by path, size, and time, so it isn't added again. One that was renamed or
+  deleted isn't: put back, it is added again.
+- A watch folder can't be a folder torrents download to: a torrent could bring other
+  `.torrent` files along and get them added.
 - `.magnet` files (one link per line) work too, as in other clients.
 
 ## Steps
 
-1. [ ] Force start: core, API, web
-2. [ ] From a URL: the guarded fetcher, core, API, the dialog
-3. [ ] Trackers for new torrents
-4. [ ] Watch folders: core, API
-5. [ ] Watch folders: web
+1. [x] Force start: core, API, web
+2. [x] From a URL: the guarded fetcher, core, API, the dialog
+3. [x] Trackers for new torrents
+4. [x] Watch folders: core, API
+5. [x] Watch folders: web
 6. [ ] Tell the two threads whose files this touched
 7. [ ] CI, deploy watched, clean up, tick step 5
 8. [ ] Gemini review of the new UI text (out of quota until 2026-12-19 1:52 PM PST)
@@ -72,6 +75,15 @@ torrent: in the core, the API, and the pages and dialogs the web UI already has.
   checkout there is two lines (a space's icon and color). The queue thread's uncommitted work
   is tooltips in `App.tsx`; it will next hide queue moves in the toolbar and the menu.
 - `import-biglybt`, `import-one-click`, and `plugin-blocklists` add no database migration.
+
+- The add dialog dropped the answer about a file or link when another one changed state
+  meanwhile (each change of the list ended the effect that waited for it), which left it at
+  "Inspecting…". The answers now count for as long as the dialog is open.
+- "Advanced options" in that dialog collapsed to a line once its content was taller than the
+  window: a grid may squash an item with `overflow: hidden` to nothing. It is `clip` now.
+- A browser run against a real daemon (2026-12-19) found that, and that "Downloading (forced)"
+  was cut off in the list. The list now has an icon for it.
+- Database migrations: 26 (`torrents.forced`) and 27 (`watched_files`).
 
 ## Things not to do
 
