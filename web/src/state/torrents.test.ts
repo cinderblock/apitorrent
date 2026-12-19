@@ -124,10 +124,12 @@ describe("applySync in parts", () => {
     if (!r.ok) throw new Error(r.reason);
     expect([...r.state.torrents.keys()]).toEqual(["a"]);
     expect(r.state.loading).toEqual({ received: 1, total: 3 });
+    expect(r.state.complete).toBe(false);
     r = applySync(r.state, { type: "snapshotPart", torrents: [t("b"), t("c")] });
     if (!r.ok) throw new Error(r.reason);
     expect([...r.state.torrents.keys()]).toEqual(["a", "b", "c"]);
     expect(r.state.loading).toBeNull();
+    expect(r.state.complete).toBe(true);
     r = applySync(r.state, { type: "patch", revision: 5, upserted: [], removed: ["b"] });
     if (!r.ok) throw new Error(r.reason);
     expect([...r.state.torrents.keys()]).toEqual(["a", "c"]);
@@ -140,6 +142,7 @@ describe("applySync in parts", () => {
     if (!r.ok) throw new Error(r.reason);
     expect([...r.state.torrents.keys()].sort()).toEqual(["a", "old"]);
     expect(r.state.torrents.get("a")?.progress).toBe(1);
+    expect(r.state.complete).toBe(true);
     r = applySync(r.state, { type: "snapshotPart", torrents: [t("new")] });
     if (!r.ok) throw new Error(r.reason);
     expect([...r.state.torrents.keys()].sort()).toEqual(["a", "new"]);
