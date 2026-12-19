@@ -88,9 +88,9 @@ behind one seam with a backend per client.
 7. [x] Interop against the real clients, in throwaway containers on the build host.
 8. [x] Windows: importer tests, process detection, and the wizard in a headless browser.
 9. [x] README, `docs/architecture.md`.
-10. [ ] Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
+10. [ ] ← Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
 11. [x] Merge `origin/master` into the branch (`edb39b8`, then up to `166838c`).
-12. [ ] ← Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
+12. [x] Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
     doesn't wait for 10.
 
 ## Next: make switching trivial and seamless
@@ -273,6 +273,10 @@ after these fixes:
 - [x] 2026-12-19: merged with master up to `166838c`: every Linux check (1,253 Rust, 257 web,
   plugins). Before its blocklist commit: the nine real-client runs, now with completion
   dates, and on Windows 403 tests and clippy.
+- [x] 2026-12-19: on master at `22e5908`, after 1,275 Rust and 269 web tests. CI passed on
+  every job, macOS included, at `83a67c6`
+  (https://github.com/cinderblock/apitorrent/actions/runs/50470455897), and the wizard
+  passed again on Windows. Still untried: a real µTorrent or BitTorrent `resume.dat`.
 
 ## Open questions
 
