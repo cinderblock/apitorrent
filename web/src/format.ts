@@ -23,11 +23,6 @@ export function stateLabel(t: Pick<TorrentSummary, "state" | "inDeluge">): strin
   return t.inDeluge ? "In Deluge" : STATE_LABEL[t.state];
 }
 
-/** The CSS class for `stateLabel`'s text. */
-export function stateClass(t: Pick<TorrentSummary, "state" | "inDeluge">): string {
-  return t.inDeluge ? "state state-deluge" : `state state-${t.state}`;
-}
-
 const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
 
 export function formatBytes(bytes: number): string {

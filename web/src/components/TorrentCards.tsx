@@ -2,9 +2,10 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useRef, type ReactNode } from "react";
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { formatBytes, formatEta, formatPercent, formatRate, stateClass, stateLabel } from "../format";
+import { formatBytes, formatEta, formatRate } from "../format";
 import { etaSeconds, type Sort, type SortKey } from "../state/torrents";
 import type { Point } from "./contextMenuModel";
+import { StatusCell } from "./StatusCell";
 import { COLUMNS } from "./TorrentTable";
 
 const CARD_HEIGHT = 84;
@@ -26,7 +27,7 @@ interface Props {
 }
 
 /**
- * The torrent list on a phone: one card per torrent with the name, a progress bar and the
+ * The torrent list on a phone: one card per torrent with the name, its status bar and the
  * numbers that matter, instead of a grid too wide for the screen. Tapping a card opens its
  * details; the checkbox adds it to the selection for the action bar.
  */
@@ -99,12 +100,8 @@ export function TorrentCards({ rows, selected, sort, onSort, onSelect, focus, on
                   )}
                   <button type="button" className="card-main" onClick={() => onOpen(t.id)}>
                     <span className="card-name">{t.name}</span>
-                    <span className={`progress progress-${t.state}`} role="progressbar" aria-valuenow={Math.round(t.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-                      <span className="progress-fill" style={{ width: `${t.progress * 100}%` }} />
-                      <span className="progress-text">{formatPercent(t.progress)}</span>
-                    </span>
+                    <StatusCell torrent={t} inline />
                     <span className="card-meta">
-                      <span className={stateClass(t)}>{stateLabel(t)}</span>
                       <span>{formatBytes(t.size)}</span>
                       {t.downloadRate > 0 && <span>↓ {formatRate(t.downloadRate)}</span>}
                       {t.uploadRate > 0 && <span>↑ {formatRate(t.uploadRate)}</span>}
