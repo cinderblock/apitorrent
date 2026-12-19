@@ -26,6 +26,8 @@ use apitorrent_types::{
 pub struct FakeApp {
     pub added: Mutex<Vec<AddTorrentRequest>>,
     pub controls: Mutex<Vec<(TorrentId, TorrentControl)>>,
+    /// What plugins switched the alternative speed limits to.
+    pub alt_speeds: Mutex<Vec<bool>>,
     pub events: broadcast::Sender<AppEvent>,
     /// Release candidates submitted, with their source.
     pub candidates: Mutex<Vec<(String, apitorrent_types::automation::ReleaseCandidate)>>,
@@ -36,6 +38,7 @@ impl FakeApp {
         Arc::new(Self {
             added: Mutex::new(Vec::new()),
             controls: Mutex::new(Vec::new()),
+            alt_speeds: Mutex::new(Vec::new()),
             events: broadcast::channel(64).0,
             candidates: Mutex::new(Vec::new()),
         })
@@ -108,6 +111,8 @@ impl AppApi for FakeApp {
             seed_limits: apitorrent_types::SeedLimits::default(),
             queue: apitorrent_types::QueueSettings::default(),
             peer_port: 6881,
+            speeds: apitorrent_plugin_api::AppSpeeds::default(),
+            unfinished: apitorrent_types::files::UnfinishedFiles::default(),
         }
     }
 
@@ -131,6 +136,11 @@ impl AppApi for FakeApp {
 
     fn control(&self, id: TorrentId, action: TorrentControl) -> BoxFuture<Result<(), AppError>> {
         self.controls.lock().unwrap().push((id, action));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn set_alt_speeds(&self, on: bool) -> BoxFuture<Result<(), AppError>> {
+        self.alt_speeds.lock().unwrap().push(on);
         Box::pin(async { Ok(()) })
     }
 

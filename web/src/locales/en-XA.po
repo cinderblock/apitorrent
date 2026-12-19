@@ -4888,6 +4888,10 @@ msgstr ""
 msgid "Move to top of queue"
 msgstr ""
 
+#: src/plugins/settingsSchema.ts
+msgid "move torrent data within the download folder, and rename files and folders"
+msgstr ""
+
 #: src/components/torrentMenuModel.tsx
 msgid "Move up"
 msgstr ""
@@ -5992,10 +5996,6 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "Pause them"
-msgstr ""
-
-#: src/plugins/settingsSchema.ts
-msgid "pause, resume and label torrents"
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
@@ -7698,6 +7698,10 @@ msgstr ""
 msgid "Start the running ones here"
 msgstr ""
 
+#: src/plugins/settingsSchema.ts
+msgid "start, pause, and recheck torrents, and change their display names, labels, tags, and limits"
+msgstr ""
+
 #: src/components/JobProgress.tsx
 #: src/components/Sidebar.tsx
 #: src/plugins/PluginsPage.tsx
@@ -8716,6 +8720,10 @@ msgstr ""
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Turn on now"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "turn the alternative speed limits on and off for the whole server"
 msgstr ""
 
 #: src/settings/model.ts
