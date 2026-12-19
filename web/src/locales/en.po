@@ -691,6 +691,14 @@ msgstr "{selectedCount} of {totalCount} files"
 msgid "{selectedCount} selected"
 msgstr "{selectedCount} selected"
 
+#: src/plugins/PluginsPage.tsx
+msgid "{service}: not sent. {problem}"
+msgstr "{service}: not sent. {problem}"
+
+#: src/plugins/PluginsPage.tsx
+msgid "{service}: sent."
+msgstr "{service}: sent."
+
 #: src/components/ImportWizardOptions.tsx
 msgid "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
 msgstr "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
@@ -4516,8 +4524,8 @@ msgid "Names that are safe on every OS, so the files can be shared over SMB or m
 msgstr "Names that are safe on every OS, so the files can be shared over SMB or moved to an exFAT drive unchanged."
 
 #: src/settings/model.ts
-msgid "naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit"
-msgstr "naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit"
+msgid "naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished"
+msgstr "naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished"
 
 #: src/components/DetailPane.tsx
 #: src/settings/ServerSections.tsx
@@ -5700,6 +5708,10 @@ msgstr "Private torrent: announces only to its trackers"
 msgid "probably closed"
 msgstr "probably closed"
 
+#: src/settings/ProgramsCard.tsx
+msgid "Programs"
+msgstr "Programs"
+
 #: src/components/DetailPane.tsx
 #: src/components/TorrentTable.tsx
 msgid "Progress"
@@ -6332,6 +6344,10 @@ msgstr "Save changes"
 msgid "Save first to use the new settings"
 msgstr "Save first to use the new settings"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Save first: a test uses the saved settings."
+msgstr "Save first: a test uses the saved settings."
+
 #: src/components/DetailPane.tsx
 msgid "save path"
 msgstr "save path"
@@ -6499,9 +6515,17 @@ msgstr "Self-signed (key pinned)"
 msgid "Self-signed (not pinned yet)"
 msgstr "Self-signed (not pinned yet)"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Send a test"
+msgstr "Send a test"
+
 #: src/settings/ServerSections.tsx
 msgid "Send peer, web seed and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
 msgstr "Send peer, web seed and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
+
+#: src/plugins/PluginsPage.tsx
+msgid "Sending…"
+msgstr "Sending…"
 
 #: src/settings/OtherSections.tsx
 msgid "Sent data that failed verification"
@@ -7289,6 +7313,10 @@ msgstr "The passwords don't match."
 msgid "The peer port and the DHT port must differ."
 msgstr "The peer port and the DHT port must differ."
 
+#: src/plugins/PluginsPage.tsx
+msgid "The plugin isn't running."
+msgstr "The plugin isn't running."
+
 #: src/settings/model.ts
 msgid "The proxy needs a host."
 msgstr "The proxy needs a host."
@@ -7368,6 +7396,10 @@ msgstr "The server reports no storage roots."
 #: src/jobs.ts
 msgid "The server restarted, so how this ended is unknown. Whatever it finished is kept."
 msgstr "The server restarted, so how this ended is unknown. Whatever it finished is kept."
+
+#: src/settings/ProgramsCard.tsx
+msgid "The server runs these for each torrent. They are set where it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed here."
+msgstr "The server runs these for each torrent. They are set where it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed here."
 
 #: src/settings/model.ts
 msgid "The server's certificate and pairing code"
@@ -7458,6 +7490,10 @@ msgstr "Then"
 #: src/settings/bind.ts
 msgid "There is no DNS server to ask through {name}, so trackers can't be found by name. Enter one above."
 msgstr "There is no DNS server to ask through {name}, so trackers can't be found by name. Enter one above."
+
+#: src/plugins/PluginsPage.tsx
+msgid "There is nowhere to send to yet. Fill in a service and save."
+msgstr "There is nowhere to send to yet. Fill in a service and save."
 
 #: src/auth/ReauthDialog.tsx
 msgid "There's no way to confirm it here."
@@ -8234,6 +8270,14 @@ msgstr "When a newer release replaces one"
 #: src/settings/ServerSections.tsx
 msgid "When a newer version is complete"
 msgstr "When a newer version is complete"
+
+#: src/settings/ProgramsCard.tsx
+msgid "When a torrent finishes"
+msgstr "When a torrent finishes"
+
+#: src/settings/ProgramsCard.tsx
+msgid "When a torrent is added"
+msgstr "When a torrent is added"
 
 #: src/settings/ServerSections.tsx
 msgid "When a tracker drops a torrent for a newer version, a plugin for that tracker can find the new one and add it. Once the new version is complete, the old torrent is handled like this."
