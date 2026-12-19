@@ -21,17 +21,18 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::AbortHandle;
 
-use apitorrent_plugin_api::network::NetworkGrants;
 use apitorrent_plugin_api::{
     AppApi, AppError, PluginApiScope, PluginCaller, PluginCapabilities, PluginError,
     PluginHttpResponse, PluginLogLevel, PluginRole, TorrentControl, VerifiedToken,
 };
-use apitorrent_types::{AddTorrentRequest, QueueMove, SeedLimits};
+use apitorrent_types::tags::TagEdit;
+use apitorrent_types::{AddSource, AddTorrentRequest, QueueMove, SeedLimits};
 
 use crate::HostConfig;
 use crate::fetch::{FetchArgs, FetchError, Fetcher};
 use crate::logs::LogRing;
 use crate::runtime::{HostMsg, RunShared};
+use crate::smtp::{Email, MailError, Mailer};
 use crate::store::{Store, now_ms};
 
 /// Longest KV key, in bytes.
@@ -50,7 +51,7 @@ pub(crate) struct PluginCtx {
     pub version: String,
     pub caps: PluginCapabilities,
     /// The manifest's grants plus those from settings; replaced when settings change.
-    pub net: Arc<std::sync::RwLock<NetworkGrants>>,
+    pub reach: Arc<std::sync::RwLock<crate::Reach>>,
     /// Settings with defaults filled in, as of the start of the run.
     pub settings: serde_json::Value,
     pub app: Arc<dyn AppApi>,
@@ -60,6 +61,7 @@ pub(crate) struct PluginCtx {
     pub store: Arc<Store>,
     pub logs: Arc<LogRing>,
     pub fetcher: Arc<Fetcher>,
+    pub mailer: Arc<Mailer>,
     pub config: Arc<HostConfig>,
     /// The plugin's own inbox, for the event and schedule tasks to post into.
     pub tx: mpsc::UnboundedSender<HostMsg>,
@@ -106,7 +108,8 @@ struct Session {
 struct Tasks {
     events: Option<AbortHandle>,
     schedules: HashMap<String, AbortHandle>,
-    fetches: HashMap<u32, AbortHandle>,
+    /// Requests and emails under way, by the id JavaScript aborts them with.
+    abortable: HashMap<u32, AbortHandle>,
 }
 
 impl Tasks {
@@ -117,11 +120,32 @@ impl Tasks {
         for (_, h) in self.schedules.drain() {
             h.abort();
         }
-        for (_, h) in self.fetches.drain() {
+        for (_, h) in self.abortable.drain() {
             h.abort();
         }
     }
 }
+
+/// The runtime's JavaScript, embedded in the binary.
+macro_rules! embedded {
+    ($($file:literal),* $(,)?) => {
+        &[$(deno_core::ExtensionFileSource::new(
+            concat!("ext:apitorrent_plugin/", $file),
+            deno_core::ascii_str_include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/js/", $file)),
+        )),*]
+    };
+}
+
+/// `extension!`'s own `esm` list isn't used: it records each file's path on the build
+/// machine and reads it when an isolate starts, so plugins would only run there.
+pub(crate) const SOURCES: &[deno_core::ExtensionFileSource] = embedded![
+    "00_util.js",
+    "01_web.js",
+    "02_fetch.js",
+    "03_console.js",
+    "04_api.js",
+    "99_main.js",
+];
 
 deno_core::extension!(
     apitorrent_plugin,
@@ -156,7 +180,8 @@ deno_core::extension!(
         op_at_torrent_remove,
         op_at_candidates_submit,
         op_at_fetch,
-        op_at_fetch_abort,
+        op_at_email_send,
+        op_at_abort,
         op_at_url_parse,
         op_at_url_set,
         op_at_encoding_name,
@@ -168,15 +193,6 @@ deno_core::extension!(
         op_at_hmac_verify,
     ],
     esm_entry_point = "ext:apitorrent_plugin/99_main.js",
-    esm = [
-        dir "src/js",
-        "00_util.js",
-        "01_web.js",
-        "02_fetch.js",
-        "03_console.js",
-        "04_api.js",
-        "99_main.js",
-    ],
     options = { ctx: PluginCtx },
     state = |state, options| {
         let mut ctx = options.ctx;
@@ -188,6 +204,7 @@ deno_core::extension!(
         state.put(Sessions::default());
         state.put(Rc::new(ctx));
     },
+    customizer = |ext: &mut deno_core::Extension| ext.esm_files = SOURCES.into(),
 );
 
 fn ctx(state: &OpState) -> Rc<PluginCtx> {
@@ -911,6 +928,12 @@ async fn op_at_torrent_add(
     let c = ctx(&state.borrow());
     require(&c, PluginApiScope::TorrentsAdd)?;
     let req: AddTorrentRequest = from_json(&req, "torrent")?;
+    if matches!(req.source, AddSource::Url { .. }) {
+        // It would reach hosts nobody granted the plugin.
+        return Err(not_capable(
+            "a plugin can't have the server download a URL: fetch it, and add the file".to_owned(),
+        ));
+    }
     if let Some(p) = &req.save_path {
         check_save_path(p)?;
     }
@@ -924,6 +947,9 @@ enum ControlArg {
     Resume,
     SetLabel {
         label: Option<String>,
+    },
+    EditTags {
+        edit: TagEdit,
     },
     SetSeedLimits {
         limits: Option<SeedLimits>,
@@ -951,6 +977,7 @@ async fn op_at_torrent_control(
         ControlArg::Pause => TorrentControl::Pause,
         ControlArg::Resume => TorrentControl::Resume,
         ControlArg::SetLabel { label } => TorrentControl::SetLabel(label),
+        ControlArg::EditTags { edit } => TorrentControl::EditTags(edit),
         ControlArg::SetSeedLimits { limits } => {
             if let Some(l) = &limits
                 && !(l.ratio.is_finite() && l.ratio >= 0.0)
@@ -1020,46 +1047,73 @@ async fn op_at_fetch(
 ) -> Result<FetchResult, JsErrorBox> {
     let c = ctx(&state.borrow());
     let args: FetchArgs = from_json(&args, "request")?;
-    let net = c.net.read().expect("grants lock poisoned").clone();
+    let net = c.reach.read().expect("grants lock poisoned").net.clone();
     let fetcher = c.fetcher.clone();
-    let task = c
-        .main
-        .spawn(async move { fetcher.fetch(&net, args, has_body.then_some(body)).await });
-    if abort_id != 0 {
-        state
-            .borrow_mut()
-            .borrow_mut::<Tasks>()
-            .fetches
-            .insert(abort_id, task.abort_handle());
-    }
-    let result = task.await;
-    if abort_id != 0 {
-        state
-            .borrow_mut()
-            .borrow_mut::<Tasks>()
-            .fetches
-            .remove(&abort_id);
-    }
-    match result {
-        Ok(Ok((meta, body))) => Ok(FetchResult {
+    let work = async move { fetcher.fetch(&net, args, has_body.then_some(body)).await };
+    match abortable(&state, abort_id, work).await? {
+        Ok((meta, body)) => Ok(FetchResult {
             meta: to_json(&meta)?,
             body: body.into(),
         }),
-        Ok(Err(FetchError::NotCapable(m))) => Err(not_capable(m)),
-        Ok(Err(FetchError::Failed(m))) => Err(type_error(format!("fetch failed: {m}"))),
-        Err(e) if e.is_cancelled() => Err(JsErrorBox::new(
-            "DOMExceptionAbortError",
-            "the request was aborted",
-        )),
-        Err(e) => Err(internal(e)),
+        Err(FetchError::NotCapable(m)) => Err(not_capable(m)),
+        Err(FetchError::Failed(m)) => Err(type_error(format!("fetch failed: {m}"))),
     }
 }
 
+/// Run something on the daemon's runtime that `op_at_abort` can stop by its id.
+async fn abortable<T: Send + 'static>(
+    state: &Rc<RefCell<OpState>>,
+    abort_id: u32,
+    work: impl Future<Output = T> + Send + 'static,
+) -> Result<T, JsErrorBox> {
+    let task = ctx(&state.borrow()).main.spawn(work);
+    state
+        .borrow_mut()
+        .borrow_mut::<Tasks>()
+        .abortable
+        .insert(abort_id, task.abort_handle());
+    let result = task.await;
+    state
+        .borrow_mut()
+        .borrow_mut::<Tasks>()
+        .abortable
+        .remove(&abort_id);
+    result.map_err(|e| {
+        if e.is_cancelled() {
+            JsErrorBox::new("DOMExceptionAbortError", "the request was aborted")
+        } else {
+            internal(e)
+        }
+    })
+}
+
 #[op2(fast)]
-fn op_at_fetch_abort(state: &mut OpState, #[smi] abort_id: u32) {
-    if let Some(h) = state.borrow_mut::<Tasks>().fetches.remove(&abort_id) {
+fn op_at_abort(state: &mut OpState, #[smi] abort_id: u32) {
+    if let Some(h) = state.borrow_mut::<Tasks>().abortable.remove(&abort_id) {
         h.abort();
     }
+}
+
+// --- Email ------------------------------------------------------------------------------
+
+#[op2]
+#[string]
+async fn op_at_email_send(
+    state: Rc<RefCell<OpState>>,
+    #[string] message: String,
+    #[smi] abort_id: u32,
+) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    let email: Email = from_json(&message, "email")?;
+    let granted = c.reach.read().expect("grants lock poisoned").mail.clone();
+    let mailer = c.mailer.clone();
+    let work = async move { mailer.send(&granted, email).await };
+    let sent = match abortable(&state, abort_id, work).await? {
+        Ok(()) => Ok(()),
+        Err(MailError::NotCapable(m)) => return Err(not_capable(m)),
+        Err(MailError::Failed { code, message }) => Err(AppError::new(code, message)),
+    };
+    to_json(&AppResult::from(sent))
 }
 
 // --- URL, encoding, crypto --------------------------------------------------------------

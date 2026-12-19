@@ -17,23 +17,25 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
      Today it is only `--blocklist` at start.
    - Announce now, for one torrent or a selection.
    - Alternative speed limits, with a switch and a weekly schedule.
-2. [ ] **Bind to a network interface** (branch `gaps/bind-interface`)
+2. [x] **Bind to a network interface** (branch `gaps/bind-interface`)
    - Listening and outgoing traffic alike: peers (TCP and uTP), DHT, trackers, web seeds.
    - Fails closed: when the interface is down, traffic stops and the UI says why. It never
      falls back to another interface.
-3. [ ] **Notifications** (branch `gaps/notifications`)
+3. [x] **Notifications** (branch `gaps/notifications`)
    - A plugin for webhook, email, ntfy, and Discord, on the plugin events that exist.
+     See [`notifications.md`](notifications.md).
    - Run a program when a torrent is added or finishes. Set by flag or config file only,
      never from the web UI or the API.
-4. [ ] **Several tags per torrent** (branch `gaps/tags`)
-   - Data model, API, filters, rules, importers, and the qBittorrent layer.
+4. [x] **Several tags per torrent** (branch `gaps/tags`)
+   - Data model, API, filters, rules, and importers ([`tags.md`](tags.md)). The qBittorrent
+     layer's tags are step 7's.
    - Starts only after `client-imports` is on master.
-5. [ ] **Adding and the queue** (branch `gaps/adding`)
-   - Add from a `.torrent` URL, watch folder, force start.
+5. [x] **Adding and the queue** (branch `gaps/adding`)
+   - Add from a `.torrent` URL, watch folder, force start. See [`adding.md`](adding.md).
    - Add trackers to every new torrent.
-6. [ ] **Files** (branch `gaps/files`)
+6. [x] **Files** (branch `gaps/files`)
    - Incomplete folder or file suffix; rename a torrent, its files, and folders; stop before
-     the disk is full.
+     the disk is full. See [`files.md`](files.md).
 7. [ ] **qBittorrent layer** (branch `gaps/qbittorrent-layer`)
    - Recheck, announce, set location, rename, and several tags, for real. See "qBittorrent
      plugin: recheck does nothing, no set location" in `ISSUES.md`. Needs steps 1, 4, and 6.

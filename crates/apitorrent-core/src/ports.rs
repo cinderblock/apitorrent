@@ -37,15 +37,17 @@ const ATTEMPTS: usize = 64;
 pub fn apply_discovery(data_dir: &Path, session: &mut SessionConfig) -> Result<(), CoreError> {
     let d = if data_dir.join("apitorrent.db").exists() {
         let db = Database::open(&data_dir.join("apitorrent.db"))?;
-        db.meta(SETTINGS_KEY)?
-            .and_then(|j| serde_json::from_str::<Settings>(&j).ok())
-            .map(|s| s.discovery)
-            .unwrap_or_default()
+        stored(&db, session)?.discovery
     } else {
         apitorrent_types::DiscoverySettings::default()
     };
     discovery_into(d, session);
     Ok(())
+}
+
+fn stored(db: &Database, session: &SessionConfig) -> Result<Settings, CoreError> {
+    settings::from_stored(db.meta(SETTINGS_KEY)?.as_deref(), session)
+        .map_err(CoreError::InvalidRequest)
 }
 
 fn discovery_into(d: apitorrent_types::DiscoverySettings, session: &mut SessionConfig) {
@@ -80,10 +82,7 @@ pub fn resolve(data_dir: &Path, session: &mut SessionConfig) -> Result<(), CoreE
     }
     std::fs::create_dir_all(data_dir)?;
     let db = Database::open(&data_dir.join("apitorrent.db"))?;
-    let mut s: Settings = db
-        .meta(SETTINGS_KEY)?
-        .and_then(|j| serde_json::from_str(&j).ok())
-        .unwrap_or_else(|| settings::defaults(session));
+    let mut s = stored(&db, session)?;
     let before = (s.peer_port, s.dht_port);
     if peer_auto {
         let ips: Vec<std::net::IpAddr> = session.listen.iter().map(SocketAddr::ip).collect();

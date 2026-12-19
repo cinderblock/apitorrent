@@ -257,6 +257,7 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/stats", get(routes::stats))
         .route("/storage", get(routes::storage))
         .route("/port-check", post(routes::check_port))
+        .route("/network/interfaces", get(routes::network_interfaces))
         .route("/roots", get(routes::roots))
         .route("/roots/{id}/locators", put(routes::set_root_locators))
         .route(
@@ -273,9 +274,13 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
             "/torrents/{id}/move-completed",
             put(routes::set_move_completed),
         )
+        .route("/torrents/{id}/name", put(routes::set_name))
+        .route("/torrents/{id}/rename", post(routes::rename))
         .route("/torrents/{id}/label", put(routes::set_label))
+        .route("/torrents/{id}/tags", put(routes::set_tags))
         .route("/torrents/{id}/trackers", put(routes::set_trackers))
         .route("/torrents/{id}/queue", post(routes::queue_move))
+        .route("/torrents/{id}/force-start", put(routes::force_start))
         .route("/import/found", get(routes::find_clients))
         .route("/import/waiting", get(routes::imports_waiting))
         .route("/import/take-over", post(routes::take_over))
@@ -294,6 +299,8 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/bans/{ip}", delete(routes::unban))
         .route("/alt-speeds", put(routes::set_alt_speeds))
         .route("/blocklist", get(routes::blocklist))
+        .route("/watch-folders", get(routes::watch_folders))
+        .route("/programs", get(routes::programs))
         .route("/blocklist/refresh", post(routes::refresh_blocklist))
         .route("/library", get(library_routes::status))
         .route("/library/dedupe", post(library_routes::dedupe))

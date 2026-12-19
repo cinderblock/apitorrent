@@ -75,13 +75,15 @@ function wantedSize(t: TorrentSummary, d: TorrentDetail | undefined): number {
  */
 export function contentPath(t: TorrentSummary, d: TorrentDetail | undefined): string {
   const files = d?.files ?? [];
-  if (files.length === 0) return joinPath(t.savePath, t.name);
-  if (files.length === 1) return joinPath(t.savePath, files[0]!.path);
+  // Until it is complete, its files may be in another folder.
+  const dir = t.unfinishedDir ?? t.savePath;
+  if (files.length === 0) return t.root === "" ? dir : joinPath(dir, t.root ?? t.name);
+  if (files.length === 1) return files[0]!.unfinishedPath ?? joinPath(dir, files[0]!.path);
   const tops = new Set(files.map((f) => f.path.split("/")[0]));
   if (tops.size === 1 && files.every((f) => f.path.includes("/"))) {
-    return joinPath(t.savePath, [...tops][0]!);
+    return joinPath(dir, [...tops][0]!);
   }
-  return t.savePath;
+  return dir;
 }
 
 function trackerUrl(d: TorrentDetail | undefined): string {
@@ -117,7 +119,7 @@ export function torrentInfo(
     content_path: contentPath(t, d),
     dl_limit: d && d.limits.downloadRate > 0 ? d.limits.downloadRate : -1,
     dlspeed: t.downloadRate,
-    download_path: "",
+    download_path: t.unfinishedDir ?? "",
     downloaded: t.downloaded,
     downloaded_session: t.downloaded,
     eta,
@@ -177,7 +179,7 @@ export function torrentProperties(t: TorrentSummary, d: TorrentDetail, now: numb
     dl_limit: info.dl_limit,
     dl_speed: t.downloadRate,
     dl_speed_avg: elapsed > 0 ? Math.round(t.downloaded / elapsed) : 0,
-    download_path: "",
+    download_path: info.download_path,
     eta: info.eta,
     hash: info.hash,
     infohash_v1: info.infohash_v1,

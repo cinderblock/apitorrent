@@ -14,9 +14,18 @@ export type RuleSpec = { name: string, enabled: boolean, match: CandidateFilter,
  */
 keepLatest: number, label: string | null, 
 /**
+ * Tags for new torrents.
+ */
+tags: Array<string>, 
+/**
  * Where new torrents go: an absolute path, or one relative to the download directory.
  */
 savePath: string | null, files: FileSelection, superseded: SupersededAction, 
+/**
+ * An older release whose torrent has any of these tags is kept as it is:
+ * `superseded` waits until the tag is gone.
+ */
+keepTagged: Array<string>, 
 /**
  * Add torrents paused.
  */

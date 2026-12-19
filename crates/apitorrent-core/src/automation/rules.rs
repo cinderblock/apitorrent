@@ -16,9 +16,9 @@ use apitorrent_types::{AddSource, AddTorrentRequest, FilePriority, TorrentSummar
 
 use super::alias::{self, PlaceError};
 use super::db::{AliasRow, ItemRow, RuleRow};
-use super::plan::{Compiled, Planned, plan};
+use super::plan::{Compiled, Planned, keep_tagged, plan};
 use super::{MAX_METAINFO, new_id, now_ms};
-use crate::{Core, CoreError, Key};
+use crate::{Core, CoreError, Key, tags};
 
 /// A failed take is tried again after this long.
 const RETRY_FAILED_MS: i64 = 10 * 60 * 1000;
@@ -36,11 +36,11 @@ struct Taken {
 }
 
 impl Core {
-    /// Check a rule before storing it.
+    /// Check a rule before storing it, and tidy its tags.
     async fn check_rule(
         &self,
         space: SpaceId,
-        spec: &RuleSpec,
+        spec: &mut RuleSpec,
         id: Option<&str>,
     ) -> Result<(), CoreError> {
         let name = spec.name.trim();
@@ -53,6 +53,8 @@ impl Core {
         if spec.label.as_ref().is_some_and(|l| l.len() > 100) {
             return Err(invalid("the label is longer than 100 characters"));
         }
+        spec.tags = tags::checked(&spec.tags)?;
+        spec.keep_tagged = tags::checked(&spec.keep_tagged)?;
         if let SupersededAction::SeedLimits { limits } = spec.superseded
             && (!limits.ratio.is_finite() || limits.ratio < 0.0)
         {
@@ -140,9 +142,13 @@ impl Core {
     }
 
     /// Store a new rule in a space; it runs straight away.
-    pub async fn create_rule(&self, space: SpaceId, spec: RuleSpec) -> Result<RuleInfo, CoreError> {
+    pub async fn create_rule(
+        &self,
+        space: SpaceId,
+        mut spec: RuleSpec,
+    ) -> Result<RuleInfo, CoreError> {
         self.space(space)?;
-        self.check_rule(space, &spec, None).await?;
+        self.check_rule(space, &mut spec, None).await?;
         let id = new_id();
         let (id2, spec2) = (id.clone(), spec.clone());
         let alias_path = self.alias_path(space, &spec);
@@ -181,10 +187,10 @@ impl Core {
         &self,
         space: SpaceId,
         id: &str,
-        spec: RuleSpec,
+        mut spec: RuleSpec,
     ) -> Result<RuleInfo, CoreError> {
         self.rule_row(space, id).await?;
-        self.check_rule(space, &spec, Some(id)).await?;
+        self.check_rule(space, &mut spec, Some(id)).await?;
         let (id2, spec2) = (id.to_owned(), spec.clone());
         let alias_path = self.alias_path(space, &spec);
         let found = self
@@ -253,7 +259,12 @@ impl Core {
             .iter()
             .filter(|c| compiled.filter.takes_source(&c.source))
             .count();
-        let planned = plan(&compiled, &candidates, &taken);
+        let mut planned = plan(&compiled, &candidates, &taken);
+        keep_tagged(
+            &compiled.spec,
+            &mut planned,
+            tags_of(&items, &self.summaries(space)),
+        );
         Ok(DryRun {
             entries: planned.iter().map(dry_entry).collect(),
             considered: u32::try_from(considered).unwrap_or(u32::MAX),
@@ -361,7 +372,8 @@ impl Core {
             }
         }
         let taken = taken_map(&items);
-        let planned = plan(&compiled, candidates, &taken);
+        let mut planned = plan(&compiled, candidates, &taken);
+        keep_tagged(&compiled.spec, &mut planned, tags_of(&items, &summaries));
         let mut by_key: HashMap<(String, String), ItemRow> = items
             .into_iter()
             .map(|r| ((r.item.source.clone(), r.item.candidate_id.clone()), r))
@@ -548,6 +560,7 @@ impl Core {
             save_path,
             paused: spec.paused,
             label: spec.label.clone().filter(|l| !l.trim().is_empty()),
+            tags: spec.tags.clone(),
             file_priorities: priorities,
             ..AddTorrentRequest::new(source)
         };
@@ -808,6 +821,26 @@ fn taken_map(items: &[ItemRow]) -> HashMap<(String, String), RuleItemState> {
             )
         })
         .collect()
+}
+
+/// Looks up the tags on the torrent a rule took for a candidate.
+fn tags_of(
+    items: &[ItemRow],
+    summaries: &HashMap<String, TorrentSummary>,
+) -> impl Fn(&StoredCandidate) -> Vec<String> {
+    let tags: HashMap<(String, String), Vec<String>> = items
+        .iter()
+        .filter_map(|r| {
+            let t = summaries.get(r.item.torrent_id.as_ref()?)?;
+            let key = (r.item.source.clone(), r.item.candidate_id.clone());
+            Some((key, t.tags.clone()))
+        })
+        .collect();
+    move |s| {
+        tags.get(&(s.source.clone(), s.candidate.id.clone()))
+            .cloned()
+            .unwrap_or_default()
+    }
 }
 
 fn dry_entry(p: &Planned<'_>) -> DryRunEntry {

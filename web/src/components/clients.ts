@@ -40,6 +40,18 @@ export const CLIENTS: readonly ClientInfo[] = [
   },
   { kind: "utorrent", name: "µTorrent", usualPlace: t`${{ path: "%APPDATA%\\uTorrent" }}, or the folder with resume.dat`, closeFirst: true },
   { kind: "bittorrent", name: "BitTorrent", usualPlace: t`${{ path: "%APPDATA%\\BitTorrent" }}, or the folder with resume.dat`, closeFirst: true },
+  {
+    kind: "biglybt",
+    name: "BiglyBT",
+    usualPlace: listOr(["~/.biglybt", "%APPDATA%\\BiglyBT"]),
+    web: { name: t`Web Remote plugin`, address: "http://localhost:9091" },
+  },
+  {
+    kind: "vuze",
+    name: "Vuze",
+    usualPlace: listOr(["~/.azureus", "%APPDATA%\\Azureus"]),
+    web: { name: t`Web Remote plugin`, address: "http://localhost:9091" },
+  },
 ];
 
 export function clientInfo(kind: ClientKind): ClientInfo {

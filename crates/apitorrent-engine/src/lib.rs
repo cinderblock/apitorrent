@@ -15,6 +15,8 @@ pub mod layout;
 pub mod limits;
 pub mod lsd;
 pub mod metadata;
+pub mod moves;
+mod online;
 pub mod partial;
 pub mod parts;
 mod peer;
@@ -29,6 +31,7 @@ pub mod verify;
 mod webseed;
 
 pub use announce::{AnnounceNow, AnnounceRefused, TrackerStatus};
+pub use apitorrent_netif as netif;
 pub use apitorrent_proxy::{Credentials, Proxy, ProxyKind};
 pub use session::{
     AddError, ProxySettings, Session, SessionConfig, listen_everywhere, peer_port_free,

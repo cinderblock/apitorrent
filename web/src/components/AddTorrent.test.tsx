@@ -64,6 +64,14 @@ describe("AddTorrent", () => {
     expect(html).not.toContain("Sequential download");
   });
 
+  test("lists a .torrent URL by its file name", () => {
+    const html = renderToStaticMarkup(
+      <AddTorrent initialFiles={[]} initialMagnet="https://releases.example/ubuntu-26.04.torrent" spaceContext={ctx} onClose={() => {}} />,
+    );
+    expect(html).toContain(">URL<");
+    expect(html).toContain("ubuntu-26.04.torrent");
+  });
+
   test("renders all advanced option groups when expanded", () => {
     const html = renderToStaticMarkup(
       <AddTorrent

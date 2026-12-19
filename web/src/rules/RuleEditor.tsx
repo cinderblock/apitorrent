@@ -14,6 +14,8 @@ import type { VersionField } from "../api/generated/VersionField";
 import type { VersionScheme } from "../api/generated/VersionScheme";
 import { describeError } from "../auth/flow";
 import { NO_SEED_LIMITS, SeedLimitsFields } from "../components/SeedLimitsFields";
+import { TagField } from "../components/TagField";
+import { withTags } from "../state/tags";
 import { rulesApi } from "./api";
 import { MATCH_MODES, SCHEMES, VERDICT_TEXT, lines, orNull, problems, textMatch } from "./ruleForm";
 
@@ -245,6 +247,14 @@ export function RuleEditor({
           <input value={rule.savePath ?? ""} onChange={(e) => setRule({ ...rule, savePath: e.target.value })} />
         </label>
       </div>
+      <div className="field">
+        <span><Trans>Tags</Trans></span>
+        <TagField
+          tags={rule.tags}
+          onAdd={(more) => setRule((r) => ({ ...r, tags: withTags(r.tags, more) }))}
+          onRemove={(tag) => setRule((r) => ({ ...r, tags: r.tags.filter((x) => x !== tag) }))}
+        />
+      </div>
       <label className="check">
         <input type="checkbox" checked={rule.paused} onChange={(e) => setRule({ ...rule, paused: e.target.checked })} />
         <Trans>Add paused</Trans>
@@ -278,6 +288,16 @@ export function RuleEditor({
         </select>
       </label>
       {rule.superseded.action === "seedLimits" && <SeedLimitsFields value={limits} onChange={setLimits} idPrefix="rule-superseded" />}
+      <div className="field">
+        <span>
+          <Trans>Leave older releases with any of these tags as they are <span className="muted">(until the tag is removed)</span></Trans>
+        </span>
+        <TagField
+          tags={rule.keepTagged}
+          onAdd={(more) => setRule((r) => ({ ...r, keepTagged: withTags(r.keepTagged, more) }))}
+          onRemove={(tag) => setRule((r) => ({ ...r, keepTagged: r.keepTagged.filter((x) => x !== tag) }))}
+        />
+      </div>
 
       <h3><Trans>Stable “latest” path</Trans></h3>
       <label className="check">

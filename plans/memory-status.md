@@ -32,6 +32,8 @@ may see.
 - [x] Web: segment, hover, tests; rendered in light and dark
 - [x] Checks: clippy, the Rust tests (Linux), web typecheck and tests; a real daemon's figure
       matches the kernel's RSS
-- [ ] Copy review by Gemini 4 Neon (out of quota until about 2026-12-19 1:50 PM PST
-      (21:50Z))
-- [ ] Push, CI green (Windows and macOS are checked only there)
+- [x] Pushed (`8ab5c46`), CI green on Linux, Windows, and macOS
+- [x] Copy review by Gemini 4 Neon (2026-12-19). Taken: "Memory 50.0 MiB (TV)", an open-ended
+      "everything else" (a closed list misleads when hidden spaces are in it), and that a
+      shared torrent is in memory once. Not taken: new screen reader labels (the disk
+      segment has the same pattern) and another title than "All of apitorrent"

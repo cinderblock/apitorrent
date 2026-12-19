@@ -139,7 +139,8 @@ fn a_seeding_torrent_comes_over_whole() {
     // What its seeding-time limit counts, not libtorrent's own seeding time.
     assert_eq!(t.seeding_secs, 90);
     assert_eq!(t.seed_limits, None);
-    assert_eq!(t.not_carried, ["tags: hd, old"]);
+    assert_eq!(t.tags, ["hd", "old"]);
+    assert_eq!(t.not_carried, Vec::<String>::new());
 }
 
 /// `paused` with `auto_managed` is only waiting its turn in the queue.
@@ -481,7 +482,7 @@ fn the_database_store() {
         );
         assert_eq!(s.torrents[0].label.as_deref(), Some("tv"));
         assert_eq!(s.torrents[0].seed_limits.map(|l| l.ratio), Some(2.5));
-        assert_eq!(s.torrents[0].not_carried, ["tags: x, y"]);
+        assert_eq!(s.torrents[0].tags, ["x", "y"]);
         let install = Install::locate(&home.dir()).unwrap();
         assert_eq!(
             saved_states(&install, &ids[..2]).unwrap(),

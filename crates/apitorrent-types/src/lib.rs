@@ -19,14 +19,18 @@ pub mod files;
 pub mod folders;
 pub mod library;
 pub mod memory;
+pub mod network;
 pub mod plugins;
+pub mod programs;
 pub mod share;
 pub mod spaces;
 pub mod speeds;
 pub mod storage;
+pub mod tags;
 pub mod tls;
 pub mod update;
 pub mod users;
+pub mod watch;
 
 /// The API version in the URL prefix.
 pub const API_VERSION: u32 = 1;
@@ -64,7 +68,22 @@ pub struct TorrentSummary {
     #[ts(type = "number")]
     #[serde(default = "spaces::default_space")]
     pub space: spaces::SpaceId,
+    /// The name it is shown under (see [`files::SetNameRequest`]).
     pub name: String,
+    /// The file or folder in `save_path` with all of its files, when that isn't `name`:
+    /// something was renamed. Empty when no one folder has them all. Daemons from before
+    /// this don't send it.
+    #[serde(default)]
+    pub root: Option<String>,
+    /// The folder its files are in until it is complete, instead of `save_path` (see
+    /// [`files::UnfinishedFiles`]). Daemons from before this don't send it.
+    #[serde(default)]
+    pub unfinished_dir: Option<String>,
+    /// The folder it downloads to, while the disk there has less free than
+    /// [`Settings::min_free_space`] and it waits for room. Daemons from before this don't
+    /// send it.
+    #[serde(default)]
+    pub low_space_on: Option<String>,
     pub info_hash_v1: Option<String>,
     pub info_hash_v2: Option<String>,
     pub state: TorrentState,
@@ -103,11 +122,18 @@ pub struct TorrentSummary {
     #[serde(default)]
     pub imported_at: Option<i64>,
     pub label: Option<String>,
+    /// Its tags, sorted (see [`tags`]). Daemons from before this don't send them.
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub save_path: String,
     pub private: bool,
     pub error: Option<String>,
     /// Position in the queue; lower runs first.
     pub queue_position: u32,
+    /// Started by force: it runs whatever the queue says (see [`ForceStartRequest`]).
+    /// Daemons from before this don't send it.
+    #[serde(default)]
+    pub forced: bool,
     /// The group whose shared limits apply, chosen by label.
     pub group: Option<String>,
     /// The torrent that replaced this one: a pack that holds all of its files, or a newer
@@ -160,8 +186,13 @@ pub struct TorrentSummary {
 #[ts(export)]
 pub struct TorrentFile {
     pub index: u32,
-    /// Path inside the save directory, joined with `/`.
+    /// Path inside the save directory, joined with `/`: the one it was renamed to, if it
+    /// was (see [`files::RenamePathRequest`]).
     pub path: String,
+    /// Its path as the torrent has it, when `path` is another. Daemons from before this
+    /// don't send it.
+    #[serde(default)]
+    pub original_path: Option<String>,
     #[ts(type = "number")]
     pub length: u64,
     /// 0 means skipped.
@@ -180,6 +211,10 @@ pub struct TorrentFile {
     /// while it is in the save directory.
     #[serde(default)]
     pub moved_to: Option<String>,
+    /// Where the file is for now, while it isn't complete or waits for the others (see
+    /// [`files::UnfinishedFiles`]); `null` when it is at its final place.
+    #[serde(default)]
+    pub unfinished_path: Option<String>,
     /// Why moving it failed, the last time it was tried.
     #[serde(default)]
     pub move_error: Option<String>,
@@ -263,6 +298,10 @@ pub struct ReleaseHeldRequest {
 #[ts(export)]
 pub struct TorrentDetail {
     pub summary: TorrentSummary,
+    /// The torrent's own name, when it is shown under another (see
+    /// [`files::SetNameRequest`]). Daemons from before this don't send it.
+    #[serde(default)]
+    pub original_name: Option<String>,
     pub files: Vec<TorrentFile>,
     pub trackers: Vec<Vec<String>>,
     pub comment: Option<String>,
@@ -396,6 +435,9 @@ pub struct SessionStats {
     /// Which server-wide speed limits are in force.
     #[serde(default)]
     pub alt_speeds: speeds::AltSpeedsStatus,
+    /// The interface torrent traffic is bound to; null when it may use any.
+    #[serde(default)]
+    pub network: Option<network::NetworkStatus>,
 }
 
 /// A torrent's own limits. 0 or null means no limit of its own.
@@ -485,6 +527,12 @@ pub struct Settings {
     /// quarter of the open files its system allows.
     #[serde(default = "default_max_open_files")]
     pub max_open_files: u32,
+    /// Bytes to keep free on every disk torrents download to. Below it, the downloads there
+    /// wait, those started by force too, and go on once there is room. Seeding goes on. 0 is
+    /// no floor.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub min_free_space: u64,
     pub queue: QueueSettings,
     pub groups: Vec<GroupSettings>,
     /// How file names are made safe for new torrents. Existing torrents keep theirs.
@@ -519,6 +567,16 @@ pub struct Settings {
     /// Moving completed files, unless their group or the torrent itself says otherwise.
     #[serde(default)]
     pub move_completed: files::MoveCompleted,
+    /// Where new torrents' files are, and what they are called, until they are complete.
+    #[serde(default)]
+    pub unfinished: files::UnfinishedFiles,
+    /// Trackers every new torrent also announces to, in tiers after its own. Never a private
+    /// torrent, nor one imported from another client. Torrents already here keep theirs.
+    #[serde(default)]
+    pub new_torrent_trackers: Vec<Vec<String>>,
+    /// Folders on the server whose `.torrent` and `.magnet` files are added.
+    #[serde(default)]
+    pub watch_folders: Vec<watch::WatchFolder>,
     /// A proxy for peer, web seed and tracker connections. Applies at once to new
     /// connections.
     #[serde(default)]
@@ -529,6 +587,12 @@ pub struct Settings {
     /// A second pair of server-wide rates, for parts of the week or at the flip of a switch.
     #[serde(default)]
     pub alt_speeds: speeds::AltSpeeds,
+    /// The network interface torrent traffic uses. Applies at once. A settings update
+    /// without it keeps the stored one, so a client that doesn't know this setting can't
+    /// send traffic out another way; the API always gives it.
+    #[serde(default)]
+    #[ts(as = "network::BindSettings")]
+    pub bind: Option<network::BindSettings>,
 }
 
 impl Settings {
@@ -542,11 +606,13 @@ impl Settings {
     }
 
     /// The settings for someone who can't change them: also without what may be a
-    /// credential in the blocklist's URL.
+    /// credential in the blocklist's URL, or in a tracker's.
     #[must_use]
     pub fn redacted_for_viewers(self) -> Self {
         let mut s = self.redacted();
         s.blocklist.source = s.blocklist.public_source();
+        s.new_torrent_trackers.clear();
+        s.watch_folders.clear();
         s
     }
 }
@@ -949,6 +1015,15 @@ pub struct SetLabelRequest {
     pub label: Option<String>,
 }
 
+/// `PUT /torrents/{id}/tags`: every tag the torrent has from now on. To change some and
+/// keep the rest, use `PATCH /torrents` (see [`tags::TagEdit`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SetTagsRequest {
+    pub tags: Vec<String>,
+}
+
 /// `PUT /torrents/{id}/trackers`: the entry's announce tiers, first tier first. Each URL
 /// (`http`, `https` or `udp`) once; empty tiers are dropped, and an empty list announces
 /// nowhere.
@@ -975,6 +1050,16 @@ pub enum QueueMove {
 #[ts(export)]
 pub struct QueueMoveRequest {
     pub to: QueueMove,
+}
+
+/// `PUT /torrents/{id}/force-start`: run the torrent whatever the queue says, starting it
+/// if it is paused. It still takes one of the queue's slots, and still stops at its seed
+/// limits. Kept across restarts, until this turns it off or the torrent is paused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ForceStartRequest {
+    pub on: bool,
 }
 
 /// Which side of the anchor a placed block lands on: before is nearer the front of the queue.
@@ -1010,6 +1095,11 @@ pub enum AddSource {
     Magnet {
         uri: String,
     },
+    /// The `http(s)` URL of a `.torrent` file, which the server downloads (from public
+    /// addresses only). It may redirect to a magnet link.
+    Url {
+        url: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -1025,6 +1115,9 @@ pub struct AddTorrentRequest {
     pub paused: bool,
     #[serde(default)]
     pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub tags: Vec<String>,
     /// One per file. Omit to download everything.
     #[serde(default)]
     pub file_priorities: Option<Vec<u8>>,
@@ -1073,6 +1166,7 @@ impl AddTorrentRequest {
             save_path: None,
             paused: false,
             label: None,
+            tags: Vec::new(),
             file_priorities: None,
             unwanted_policy: UnwantedPolicy::default(),
             limits: None,
@@ -1143,6 +1237,10 @@ pub struct TorrentPreview {
     pub already_in_spaces: Vec<spaces::SpaceId>,
     /// Best matching writable space based on `SpaceMatchRules`, if any.
     pub suggested_space: Option<spaces::SpaceSuggestion>,
+    /// For a URL: the `.torrent` file or magnet link it led to. Adding that instead saves a
+    /// second download, which a link that works once would refuse.
+    #[serde(default)]
+    pub source: Option<AddSource>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1273,6 +1371,8 @@ pub enum ClientKind {
     Rtorrent,
     Utorrent,
     Bittorrent,
+    Biglybt,
+    Vuze,
 }
 
 impl ClientKind {
@@ -1284,6 +1384,8 @@ impl ClientKind {
         Self::Rtorrent,
         Self::Utorrent,
         Self::Bittorrent,
+        Self::Biglybt,
+        Self::Vuze,
     ];
 
     /// Its name, as it writes it.
@@ -1296,6 +1398,8 @@ impl ClientKind {
             Self::Rtorrent => "rTorrent",
             Self::Utorrent => "µTorrent",
             Self::Bittorrent => "BitTorrent",
+            Self::Biglybt => "BiglyBT",
+            Self::Vuze => "Vuze",
         }
     }
 
@@ -1309,6 +1413,8 @@ impl ClientKind {
             Self::Rtorrent => "rtorrent",
             Self::Utorrent => "utorrent",
             Self::Bittorrent => "bittorrent",
+            Self::Biglybt => "biglybt",
+            Self::Vuze => "vuze",
         }
     }
 
@@ -1399,6 +1505,8 @@ pub struct ImportOptions {
     /// Labels to change on the way in: `from` (a label there, compared without regard to
     /// case) becomes `to`, or no label when `to` is null or empty.
     pub label_renames: Vec<LabelRename>,
+    /// Keep the tags, and the labels after the first from a client with several.
+    pub tags: bool,
     /// Keep the client's queue order; otherwise they queue in the order they were added.
     pub queue_order: bool,
     /// Keep when each torrent was added and completed there; otherwise it is added now,
@@ -1435,6 +1543,7 @@ impl Default for ImportOptions {
         Self {
             labels: true,
             label_renames: Vec::new(),
+            tags: true,
             queue_order: true,
             added_dates: true,
             totals: true,
@@ -1452,6 +1561,16 @@ impl Default for ImportOptions {
 }
 
 impl ImportOptions {
+    /// The tags a torrent with `tags` in the client gets here.
+    #[must_use]
+    pub fn tags_for(&self, tags: &[String]) -> Vec<String> {
+        if self.tags {
+            tags::imported(tags)
+        } else {
+            Vec::new()
+        }
+    }
+
     /// The label a torrent labelled `label` in the client gets here.
     #[must_use]
     pub fn label_for(&self, label: Option<&str>) -> Option<String> {
@@ -1643,6 +1762,9 @@ pub struct ImportPreviewTorrent {
     pub id: String,
     pub name: String,
     pub label: Option<String>,
+    /// Its tags there, and its labels after the first.
+    #[serde(default)]
+    pub tags: Vec<String>,
     /// Hosts of its trackers.
     pub trackers: Vec<String>,
     /// Where its files are (after `pathMap`).

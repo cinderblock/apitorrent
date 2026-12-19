@@ -8,6 +8,7 @@ const t = (over: Partial<ImportPreviewTorrent>): ImportPreviewTorrent => ({
   id: "a".repeat(40),
   name: "Some Linux ISO",
   label: "linux",
+  tags: [],
   trackers: ["tracker.example.org"],
   savePath: "/srv/torrents",
   size: 1,

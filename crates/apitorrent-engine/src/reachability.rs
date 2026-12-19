@@ -144,6 +144,23 @@ struct State {
     changed: [Option<Instant>; 2],
 }
 
+impl State {
+    fn new(now: Instant) -> Self {
+        Self {
+            started: now,
+            advertised: None,
+            tcp: [Proof::default(); 2],
+            utp: [Proof::default(); 2],
+            checks: [None, None],
+            utp_dialed: Contacted::new(now),
+            votes: [VecDeque::new(), VecDeque::new()],
+            tracker_ip: [None, None],
+            address: [None, None],
+            changed: [None, None],
+        }
+    }
+}
+
 /// The evidence, shared by the session's parts.
 #[derive(Debug)]
 pub(crate) struct Reachability {
@@ -153,19 +170,13 @@ pub(crate) struct Reachability {
 impl Reachability {
     pub(crate) fn new(now: Instant) -> Self {
         Self {
-            state: Mutex::new(State {
-                started: now,
-                advertised: None,
-                tcp: [Proof::default(); 2],
-                utp: [Proof::default(); 2],
-                checks: [None, None],
-                utp_dialed: Contacted::new(now),
-                votes: [VecDeque::new(), VecDeque::new()],
-                tracker_ip: [None, None],
-                address: [None, None],
-                changed: [None, None],
-            }),
+            state: Mutex::new(State::new(now)),
         }
+    }
+
+    /// We are on another network: nothing known so far holds there.
+    pub(crate) fn moved(&self, now: Instant) {
+        *self.state() = State::new(now);
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {

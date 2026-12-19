@@ -21,6 +21,10 @@ pub enum ImportCommand {
     Utorrent(ImportArgs),
     /// Import a BitTorrent installation's torrents.
     Bittorrent(ImportArgs),
+    /// Import a BiglyBT installation's torrents.
+    Biglybt(ImportArgs),
+    /// Import a Vuze (Azureus) installation's torrents.
+    Vuze(ImportArgs),
 }
 
 #[derive(Debug, Args)]
@@ -29,7 +33,8 @@ pub struct ImportArgs {
     /// `~/.config/deluge`; for qBittorrent, the one holding `qBittorrent.conf`, or its
     /// `--profile` folder; for Transmission, the one holding `settings.json` and
     /// `torrents/`; for rTorrent, its session folder or the one holding `.rtorrent.rc`;
-    /// for µTorrent and BitTorrent, the one holding `resume.dat`).
+    /// for µTorrent and BitTorrent, the one holding `resume.dat`; for BiglyBT and Vuze, the
+    /// one holding `downloads.config`).
     #[arg(long)]
     config: PathBuf,
     /// The space to import into; it is created if it doesn't exist.
@@ -127,6 +132,9 @@ struct OptionArgs {
     /// Leave the labels behind.
     #[arg(long)]
     no_labels: bool,
+    /// Leave the tags behind.
+    #[arg(long)]
+    no_tags: bool,
     /// Give torrents labelled FROM there the label TO instead (no label when TO is
     /// empty). Repeatable: `--rename-label tv=TV --rename-label junk=`.
     #[arg(long = "rename-label", value_name = "FROM=TO")]
@@ -202,6 +210,7 @@ impl ImportArgs {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(apitorrent_types::ImportOptions {
             labels: !o.no_labels,
+            tags: !o.no_tags,
             label_renames,
             queue_order: !o.no_queue_order,
             added_dates: !o.no_added_dates,
@@ -285,6 +294,8 @@ pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<
         ImportCommand::Rtorrent(a) => (apitorrent_types::ClientKind::Rtorrent, a),
         ImportCommand::Utorrent(a) => (apitorrent_types::ClientKind::Utorrent, a),
         ImportCommand::Bittorrent(a) => (apitorrent_types::ClientKind::Bittorrent, a),
+        ImportCommand::Biglybt(a) => (apitorrent_types::ClientKind::Biglybt, a),
+        ImportCommand::Vuze(a) => (apitorrent_types::ClientKind::Vuze, a),
     };
     let map = a
         .map

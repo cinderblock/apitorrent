@@ -15,12 +15,15 @@
 
 use std::fs::{File, OpenOptions};
 use std::io;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
+use crate::fileid;
 use crate::filepool::FilePool;
 use crate::layout::{Layout, Segment};
+use crate::moves;
 use crate::parts::PartFile;
 
 /// Where one file's bytes live.
@@ -65,12 +68,31 @@ pub trait Storage: Send + Sync + std::fmt::Debug {
     fn set_placement(&self, file: usize, to: Placement, keep: &[u32]) -> io::Result<()>;
 
     /// Move file `file`, which must be in the save directory, to `to`, and keep using it
-    /// there. A rename where possible; across volumes a copy, flushed, then the original
-    /// deleted. Reads and writes of the file wait while it moves.
+    /// there. Nothing may be at `to`. A rename where possible; across volumes a copy,
+    /// flushed, then the original deleted. The file is read and written as usual while it
+    /// is copied.
     fn relocate(&self, file: usize, to: &Path) -> io::Result<()> {
         let _ = (file, to);
         Err(io::ErrorKind::Unsupported.into())
     }
+
+    /// Give file `file` another name: `save` is its path in the save directory (or where it
+    /// was relocated) and `held` its path in the held area. The file moves wherever it is
+    /// now; nothing may be there.
+    fn rename(&self, file: usize, save: &Path, held: &Path) -> io::Result<()> {
+        let _ = (file, save, held);
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    /// Where file `file` is, or would be, in the held area.
+    fn held_path(&self, file: usize) -> Option<PathBuf> {
+        let _ = file;
+        None
+    }
+
+    /// Stop a copy to another volume that is under way, and start no more. For a torrent
+    /// that is stopping.
+    fn stop_moves(&self) {}
 
     /// Where file `file` is now: `None` for the part store (or storage without paths).
     fn file_path(&self, file: usize) -> Option<PathBuf> {
@@ -168,6 +190,8 @@ struct Spot {
     /// Its path at [`Placement::Save`]: under the save directory, unless it was
     /// relocated.
     save: PathBuf,
+    /// Its path at [`Placement::Held`].
+    held: PathBuf,
 }
 
 #[derive(Debug)]
@@ -187,6 +211,8 @@ struct FileSlot {
     /// Serialises writes to a linked file, so two pieces can't both unshare it and lose
     /// one write to the other's copy.
     unshare: Mutex<()>,
+    /// While the file is copied to another volume: what was written to it since.
+    written: Mutex<Option<Vec<Range<u64>>>>,
 }
 
 /// Plain files under a download directory, opened through the session's [`FilePool`].
@@ -198,11 +224,12 @@ pub struct FileStorage {
     id: u64,
     save_root: PathBuf,
     held_root: PathBuf,
-    held_paths: Vec<PathBuf>,
     files: Vec<FileSlot>,
     parts: PartFile,
-    /// Placement changes run one at a time.
+    /// Placement changes run one at a time. Only its holder changes where a file is.
     moving: Mutex<()>,
+    /// Copies to other volumes stop (see [`Storage::stop_moves`]).
+    stop_moves: AtomicBool,
 }
 
 impl FileStorage {
@@ -223,7 +250,6 @@ impl FileStorage {
             }
             long_path(&p)
         };
-        let held_paths: Vec<PathBuf> = relative.iter().map(|c| join(&paths.held, c)).collect();
         let files = (0..relative.len())
             .map(|i| FileSlot {
                 placement: RwLock::new(Spot {
@@ -231,11 +257,13 @@ impl FileStorage {
                         .and_then(|p| p.get(i).copied())
                         .unwrap_or_default(),
                     save: join(&paths.save, &relative[i]),
+                    held: join(&paths.held, &relative[i]),
                 }),
                 opening: Mutex::new(()),
                 dirty: AtomicBool::new(false),
                 linked: AtomicBool::new(false),
                 unshare: Mutex::new(()),
+                written: Mutex::new(None),
             })
             .collect();
         let parts = PartFile::open(
@@ -250,10 +278,10 @@ impl FileStorage {
             pool,
             save_root: long_path(&paths.save),
             held_root: long_path(&paths.held),
-            held_paths,
             files,
             parts,
             moving: Mutex::new(()),
+            stop_moves: AtomicBool::new(false),
         }
     }
 
@@ -270,17 +298,12 @@ impl FileStorage {
         }
     }
 
-    /// Where file `file` is at `placement`, with `spot` its current spot (`None` for the
-    /// part store).
-    fn path_at<'a>(
-        &'a self,
-        file: usize,
-        spot: &'a Spot,
-        placement: Placement,
-    ) -> Option<&'a Path> {
+    /// Where a file is at `placement`, with `spot` its current spot (`None` for the part
+    /// store).
+    fn path_at(spot: &Spot, placement: Placement) -> Option<&Path> {
         match placement {
             Placement::Save => Some(&spot.save),
-            Placement::Held => Some(&self.held_paths[file]),
+            Placement::Held => Some(&spot.held),
             Placement::Parts => None,
         }
     }
@@ -344,7 +367,126 @@ impl FileStorage {
         // After the write, so a flush that clears it can't run between the two and miss
         // the data.
         self.files[file].dirty.store(true, Ordering::Release);
+        self.note_written(file, at..at + src.len() as u64);
         result
+    }
+
+    /// Tell a copy of file `file` under way that these bytes of it changed. The caller
+    /// holds the file's placement lock.
+    fn note_written(&self, file: usize, range: Range<u64>) {
+        if let Some(w) = self.files[file]
+            .written
+            .lock()
+            .expect("written lock poisoned")
+            .as_mut()
+        {
+            w.push(range);
+        }
+    }
+
+    /// Move a file in the save directory to `to` (see [`Storage::relocate`]), and change its
+    /// path in the held area to `held`. The caller holds `moving`.
+    fn shift(&self, file: usize, to: &Path, held: Option<PathBuf>) -> io::Result<()> {
+        let slot = &self.files[file];
+        let from = slot
+            .placement
+            .read()
+            .expect("placement lock poisoned")
+            .save
+            .clone();
+        let arrive = |spot: &mut Spot| {
+            spot.save = to.to_path_buf();
+            if let Some(held) = held {
+                spot.held = held;
+            }
+        };
+        if from == to {
+            arrive(&mut slot.placement.write().expect("placement lock poisoned"));
+            return Ok(());
+        }
+        if !moves::taken(&from) {
+            // Not there (yet): only its name changes.
+            let mut spot = slot.placement.write().expect("placement lock poisoned");
+            if moves::taken(to) {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!("{} already exists", to.display()),
+                ));
+            }
+            if self.layout.files()[file].length == 0 {
+                open_or_create(to)?;
+            }
+            arrive(&mut spot);
+            return Ok(());
+        }
+        let made = moves::create_parents(to)?;
+        let result = self.shift_file(file, &from, to, arrive);
+        if result.is_ok() {
+            prune_empty_dirs(&from, &self.save_root);
+        } else {
+            moves::remove_made(&made);
+        }
+        result
+    }
+
+    fn shift_file(
+        &self,
+        file: usize,
+        from: &Path,
+        to: &Path,
+        arrive: impl FnOnce(&mut Spot),
+    ) -> io::Result<()> {
+        let slot = &self.files[file];
+        {
+            let mut spot = slot.placement.write().expect("placement lock poisoned");
+            let _one_writer = slot.unshare.lock().expect("unshare lock poisoned");
+            self.close(file);
+            if moves::rename_only(from, to)? {
+                arrive(&mut spot);
+                return Ok(());
+            }
+            // Every write from here on is noted.
+            *slot.written.lock().expect("written lock poisoned") = Some(Vec::new());
+        }
+        // Reads and writes go on meanwhile.
+        let copy = moves::Copy::start(from, to, &|| self.stop_moves.load(Ordering::Relaxed));
+        let mut spot = slot.placement.write().expect("placement lock poisoned");
+        let _one_writer = slot.unshare.lock().expect("unshare lock poisoned");
+        let written = slot
+            .written
+            .lock()
+            .expect("written lock poisoned")
+            .take()
+            .unwrap_or_default();
+        self.close(file);
+        copy?.finish(from, to, &written)?;
+        // The copy is this torrent's own; any link to another torrent's file is gone.
+        slot.linked.store(false, Ordering::Release);
+        arrive(&mut spot);
+        Ok(())
+    }
+
+    /// Move a file between the save directory and the held area. The held area is the
+    /// torrent's own, so what is in the way there is a leftover; in the save directory
+    /// nothing is replaced.
+    fn hold_or_release(&self, src: &Path, dst: &Path, to: Placement) -> io::Result<()> {
+        if !moves::taken(src) {
+            return Ok(());
+        }
+        if moves::taken(dst) {
+            let linked = matches!(
+                (fileid::identity(src), fileid::identity(dst)),
+                (Ok(a), Ok(b)) if a.same_file(&b)
+            );
+            if linked {
+                // A move that was cut short: it is at both places.
+                return std::fs::remove_file(src);
+            }
+            if to == Placement::Held {
+                std::fs::remove_file(dst)?;
+            }
+        }
+        moves::move_new(src, dst, &|| self.stop_moves.load(Ordering::Relaxed)).map(drop)
     }
 
     /// The path file `file` has in the save directory (or where it was relocated).
@@ -407,7 +549,7 @@ impl FileStorage {
             }
             flushing.push(i);
             let spot = slot.placement.read().expect("placement lock poisoned");
-            let Some(path) = self.path_at(i, &spot, spot.placement) else {
+            let Some(path) = Self::path_at(&spot, spot.placement) else {
                 continue;
             };
             match self.handle(i, path, false) {
@@ -497,7 +639,7 @@ impl Storage for FileStorage {
                 .placement
                 .read()
                 .expect("placement lock poisoned");
-            match self.path_at(file, &spot, spot.placement) {
+            match Self::path_at(&spot, spot.placement) {
                 Some(path) => match self.handle(file, path, false)? {
                     Some(f) => read_exact_at(&f, dst, file_offset)?,
                     None => {
@@ -525,7 +667,7 @@ impl Storage for FileStorage {
                 .placement
                 .read()
                 .expect("placement lock poisoned");
-            match self.path_at(seg.file, &spot, spot.placement) {
+            match Self::path_at(&spot, spot.placement) {
                 Some(path) if self.files[seg.file].linked.load(Ordering::Acquire) => {
                     self.write_linked(seg.file, path, src, seg.file_offset)?;
                 }
@@ -550,7 +692,7 @@ impl Storage for FileStorage {
                     .placement
                     .read()
                     .expect("placement lock poisoned");
-                self.path_at(i, &spot, spot.placement)
+                Self::path_at(&spot, spot.placement)
                     .and_then(|p| std::fs::metadata(p).ok())
                     .map(|m| m.len())
             })
@@ -585,13 +727,10 @@ impl Storage for FileStorage {
             return Ok(());
         }
         self.close(file);
-        match (
-            self.path_at(file, &spot, from),
-            self.path_at(file, &spot, to),
-        ) {
+        match (Self::path_at(&spot, from), Self::path_at(&spot, to)) {
             // Save <-> held: a move.
             (Some(src), Some(dst)) => {
-                move_file(src, dst)?;
+                self.hold_or_release(src, dst, to)?;
                 prune_empty_dirs(src, self.root_of(from));
             }
             // Into the part store: keep the boundary bytes, then delete the file.
@@ -667,37 +806,54 @@ impl Storage for FileStorage {
             .files
             .get(file)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such file"))?;
-        let mut spot = slot.placement.write().expect("placement lock poisoned");
-        if spot.placement != Placement::Save || self.layout.files()[file].pad {
+        let placement = slot
+            .placement
+            .read()
+            .expect("placement lock poisoned")
+            .placement;
+        if placement != Placement::Save || self.layout.files()[file].pad {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "only a file in the save directory can be relocated",
             ));
         }
-        let to = long_path(to);
-        if to == spot.save {
-            return Ok(());
+        self.shift(file, &long_path(to), None)
+    }
+
+    fn rename(&self, file: usize, save: &Path, held: &Path) -> io::Result<()> {
+        let _one_at_a_time = self.moving.lock().expect("moving lock poisoned");
+        let slot = self
+            .files
+            .get(file)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such file"))?;
+        let (save, held) = (long_path(save), long_path(held));
+        let mut spot = slot.placement.write().expect("placement lock poisoned");
+        if spot.placement == Placement::Save && !self.layout.files()[file].pad {
+            drop(spot);
+            return self.shift(file, &save, Some(held));
         }
-        if to.exists() {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                format!("{} already exists", to.display()),
-            ));
+        if spot.placement == Placement::Held && spot.held != held && moves::taken(&spot.held) {
+            self.close(file);
+            moves::move_new(&spot.held, &held, &|| false)?;
+            prune_empty_dirs(&spot.held, &self.held_root);
         }
-        let _one_writer = slot.unshare.lock().expect("unshare lock poisoned");
-        self.close(file);
-        let from = spot.save.clone();
-        if from.exists() {
-            if move_file(&from, &to)? == Moved::Copied {
-                // The copy is this torrent's own; any link to another torrent's file is gone.
-                slot.linked.store(false, Ordering::Release);
-            }
-            prune_empty_dirs(&from, &self.save_root);
-        } else if self.layout.files()[file].length == 0 {
-            open_or_create(&to)?;
-        }
-        spot.save = to;
+        spot.save = save;
+        spot.held = held;
         Ok(())
+    }
+
+    fn held_path(&self, file: usize) -> Option<PathBuf> {
+        let spot = self
+            .files
+            .get(file)?
+            .placement
+            .read()
+            .expect("placement lock poisoned");
+        Some(spot.held.clone())
+    }
+
+    fn stop_moves(&self) {
+        self.stop_moves.store(true, Ordering::Relaxed);
     }
 
     fn file_path(&self, file: usize) -> Option<PathBuf> {
@@ -707,8 +863,7 @@ impl Storage for FileStorage {
             .placement
             .read()
             .expect("placement lock poisoned");
-        self.path_at(file, &spot, spot.placement)
-            .map(Path::to_path_buf)
+        Self::path_at(&spot, spot.placement).map(Path::to_path_buf)
     }
 
     fn create_empty_files(&self) -> io::Result<()> {
@@ -720,7 +875,7 @@ impl Storage for FileStorage {
                 .placement
                 .read()
                 .expect("placement lock poisoned");
-            if let Some(path) = self.path_at(i, &spot, spot.placement)
+            if let Some(path) = Self::path_at(&spot, spot.placement)
                 && spot.placement == Placement::Save
                 && !path.exists()
             {
@@ -786,6 +941,7 @@ impl Storage for FileStorage {
         self.close(file);
         let result = swap(&spot.save);
         self.close(file);
+        self.note_written(file, 0..self.layout.files()[file].length);
         if result.is_ok() {
             slot.linked.store(true, Ordering::Release);
         }
@@ -839,11 +995,13 @@ impl Storage for FileStorage {
         self.files[file]
             .linked
             .store(done == Adopted::HardLink, Ordering::Release);
+        self.note_written(file, 0..self.layout.files()[file].length);
         drop(spot);
         Ok(done)
     }
 
     fn delete(&self, save_files: bool) -> io::Result<()> {
+        self.stop_moves();
         let _one_at_a_time = self.moving.lock().expect("moving lock poisoned");
         let mut first_error = None;
         for i in 0..self.files.len() {
@@ -853,7 +1011,7 @@ impl Storage for FileStorage {
                 .expect("placement lock poisoned");
             self.close(i);
             let save = save_files.then_some((&spot.save, &self.save_root));
-            let held = Some((&self.held_paths[i], &self.held_root));
+            let held = Some((&spot.held, &self.held_root));
             for (path, root) in [save, held].into_iter().flatten() {
                 match std::fs::remove_file(path) {
                     Ok(()) => prune_empty_dirs(path, root),
@@ -959,42 +1117,6 @@ pub(crate) fn set_sparse(f: &File) {
 
 #[cfg(not(windows))]
 pub(crate) fn set_sparse(_: &File) {}
-
-/// How [`move_file`] moved a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Moved {
-    /// There was nothing to move.
-    Nothing,
-    Renamed,
-    /// Copied, then the original deleted (across volumes).
-    Copied,
-}
-
-/// Move a file, falling back to copy and delete across volumes. A missing source is not
-/// an error: there is nothing to move. A failed copy leaves the source as it was.
-fn move_file(src: &Path, dst: &Path) -> io::Result<Moved> {
-    if !src.exists() {
-        return Ok(Moved::Nothing);
-    }
-    if let Some(dir) = dst.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    match std::fs::rename(src, dst) {
-        Ok(()) => Ok(Moved::Renamed),
-        Err(rename_error) => {
-            // Cross-volume (EXDEV, ERROR_NOT_SAME_DEVICE) or similar: copy, then delete.
-            let copied = std::fs::copy(src, dst)
-                .map_err(|_| rename_error)
-                .and_then(|_| OpenOptions::new().write(true).open(dst)?.sync_all());
-            if let Err(e) = copied {
-                let _ = std::fs::remove_file(dst);
-                return Err(e);
-            }
-            std::fs::remove_file(src)?;
-            Ok(Moved::Copied)
-        }
-    }
-}
 
 /// Remove the now-empty directories between `path` and `root` (both excluded).
 fn prune_empty_dirs(path: &Path, root: &Path) {
@@ -1371,6 +1493,138 @@ mod tests {
         assert_eq!(s.linked(), [true]);
         s.read(0, &mut buf).unwrap();
         assert_eq!(buf, [6; 16], "reads open the new file");
+    }
+
+    #[allow(clippy::cast_possible_truncation)] // a pattern
+    fn storage_of(files: &[(&str, usize)], dir: &Path) -> (FileStorage, Vec<u8>) {
+        let mut b = TorrentBuilder::new("t", Version::V1).piece_length(16 * 1024);
+        let mut all = Vec::new();
+        for (n, &(name, len)) in files.iter().enumerate() {
+            let bytes: Vec<u8> = (0..len).map(|i| (i * 7 + n) as u8 | 1).collect();
+            b = b.file(FileSource::from_bytes(&[name], bytes.clone()));
+            all.extend(bytes);
+        }
+        let t = Torrent::from_bytes(&b.build().unwrap()).unwrap();
+        let rel: Vec<Vec<String>> = t.info.files.iter().map(|f| f.path.clone()).collect();
+        let s = FileStorage::new(&paths(dir), Layout::from_info(&t.info), &rel, None, pool());
+        (s, all)
+    }
+
+    /// What is written to a file while it is copied to another volume is in the copy.
+    #[test]
+    fn writes_go_on_while_a_file_is_copied() {
+        const PIECE: usize = 16 * 1024;
+        const PIECES: usize = 512;
+        let dir = tempfile::tempdir().unwrap();
+        let (s, mut all) = storage_of(&[("big.bin", PIECES * PIECE), ("z.bin", 10)], dir.path());
+        s.write(0, &all).unwrap();
+        let places = [
+            dir.path().join("one").join("big.bin"),
+            dir.path().join("two").join("big.bin"),
+        ];
+        let done = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let writer = scope.spawn(|| {
+                let mut round = 0usize;
+                let mut written = Vec::new();
+                while !done.load(Ordering::Relaxed) {
+                    round += 1;
+                    let at = (round * 37 % PIECES) * PIECE;
+                    let byte = u8::try_from(round % 255).unwrap() + 1;
+                    s.write(at as u64, &[byte; PIECE]).unwrap();
+                    let mut back = vec![0; PIECE];
+                    s.read(at as u64, &mut back).unwrap();
+                    assert!(back == [byte; PIECE], "reads see what was written");
+                    written.push((at, byte));
+                }
+                written
+            });
+            for i in 0..12 {
+                moves::crash::copying(|| s.relocate(0, &places[i % 2])).unwrap();
+            }
+            done.store(true, Ordering::Relaxed);
+            let written = writer.join().unwrap();
+            assert!(!written.is_empty());
+            for (at, byte) in written {
+                all[at..at + PIECE].fill(byte);
+            }
+        });
+        let mut back = vec![0; all.len()];
+        s.read(0, &mut back).unwrap();
+        assert!(back == all, "nothing was lost");
+        assert!(std::fs::read(&places[1]).unwrap() == all[..PIECES * PIECE]);
+        assert!(!places[0].exists());
+    }
+
+    /// A stopped copy leaves the file where it was, and nothing else.
+    #[test]
+    fn a_stopped_copy_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (s, all) = storage_of(&[("a.bin", 40_000), ("z.bin", 10)], dir.path());
+        s.write(0, &all).unwrap();
+        let to = dir.path().join("new").join("a.bin");
+        s.stop_moves();
+        let err = moves::crash::copying(|| s.relocate(0, &to)).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::Interrupted);
+        assert!(!dir.path().join("new").exists());
+        let mut back = vec![0; all.len()];
+        s.read(0, &mut back).unwrap();
+        assert!(back == all);
+    }
+
+    /// Renaming follows the file wherever it is: in the save directory, held, or only in
+    /// the part store. A file that isn't the torrent's is never replaced.
+    #[test]
+    fn renaming_follows_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (s, all) = storage_of(&[("a.bin", 40_000), ("b.bin", 40_000)], dir.path());
+        s.write(0, &all).unwrap();
+        let read = || {
+            let mut back = vec![0; all.len()];
+            s.read(0, &mut back).map(|()| back == all)
+        };
+        let d = &dir.path().join("t");
+        let held = &dir.path().join(".held").join("t");
+        s.rename(
+            0,
+            &d.join("x").join("new.bin"),
+            &held.join("x").join("new.bin"),
+        )
+        .unwrap();
+        assert!(d.join("x/new.bin").exists() && !d.join("a.bin").exists());
+        assert!(read().unwrap());
+
+        // Held: the held copy gets the name, and comes back with it.
+        s.set_placement(0, Placement::Held, &[]).unwrap();
+        assert!(held.join("x/new.bin").exists());
+        s.rename(0, &d.join("y.bin"), &held.join("y.bin")).unwrap();
+        assert!(held.join("y.bin").exists() && !held.join("x").exists());
+        assert!(!d.join("y.bin").exists());
+        s.set_placement(0, Placement::Save, &[]).unwrap();
+        assert!(d.join("y.bin").exists());
+        assert!(read().unwrap());
+
+        // Taken, by someone else or by the torrent itself.
+        std::fs::write(d.join("theirs"), b"theirs").unwrap();
+        for to in ["theirs", "b.bin"] {
+            let err = s.rename(0, &d.join(to), &held.join("t")).unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        }
+        assert_eq!(std::fs::read(d.join("theirs")).unwrap(), b"theirs");
+        assert!(read().unwrap());
+
+        // A held file whose place someone took meanwhile stays held.
+        s.set_placement(1, Placement::Held, &[]).unwrap();
+        std::fs::write(d.join("b.bin"), b"theirs").unwrap();
+        s.set_placement(1, Placement::Save, &[]).unwrap_err();
+        assert_eq!(std::fs::read(d.join("b.bin")).unwrap(), b"theirs");
+        assert!(read().unwrap(), "read from the held area");
+
+        // Not a file at all: only the name changes.
+        s.set_placement(1, Placement::Parts, &[]).unwrap();
+        s.rename(1, &d.join("c.bin"), &held.join("c.bin")).unwrap();
+        assert_eq!(s.path(1), long_path(&d.join("c.bin")));
+        assert!(!d.join("c.bin").exists());
     }
 
     /// Adopting replaces whatever the file held. A hard-linked adoption is copy-on-write

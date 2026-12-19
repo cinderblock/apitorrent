@@ -47,8 +47,8 @@ export function runPathAction(action: PathAction, savePath: string, file?: strin
 
 interface Props {
   savePath: string;
-  /** A path inside the save directory, joined with `/` (a torrent's name or file path). */
-  file: string;
+  /** A path inside the save directory, joined with `/` (a torrent's folder or file); without it, the directory itself. */
+  file?: string;
   /** Show why the buttons aren't there (once per pane, not on every file row). */
   explain?: boolean;
 }

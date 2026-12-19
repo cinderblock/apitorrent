@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "../../test/render";
 
 import type { BlocklistStatus } from "../api/generated/BlocklistStatus";
 import type { Settings } from "../api/generated/Settings";
+import type { WatchFolder } from "../api/generated/WatchFolder";
+import type { WatchFolderStatus } from "../api/generated/WatchFolderStatus";
 import { blocklistLines } from "./blocklist";
 import {
   SECTIONS,
@@ -19,6 +21,8 @@ import {
   visibleSections,
 } from "./model";
 import { FilesSection, GroupsSection, NetworkSection, TransfersSection } from "./ServerSections";
+import { newWatchFolder } from "./watchFolders";
+import { WatchFoldersView } from "./WatchFoldersCard";
 
 const BASE: Settings = {
   downloadRate: 0,
@@ -47,6 +51,8 @@ const BASE: Settings = {
   dhtPort: 51414,
   discovery: { dht: true, lsd: true, upnp: true, natpmp: true },
   fileOrder: { by: "off" },
+  unfinished: { folder: "", ending: false },
+  minFreeSpace: 0,
   moveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
   proxy: {
     type: "none",
@@ -61,6 +67,9 @@ const BASE: Settings = {
   },
   blocklist: { enabled: false, source: "", refreshHours: 24 },
   altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
+  bind: { interface: "", dns: [] },
+  newTorrentTrackers: [],
+  watchFolders: [],
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };
@@ -96,6 +105,11 @@ describe("settings page model", () => {
       'Two groups are called "TV".',
       'Label "tv" is in two groups (TV and tv).',
     ]);
+    // An interface still to be named isn't saved as "any interface".
+    expect(draftProblems({ ...BASE, bind: { interface: " ", dns: [] } }).map((p) => p.section)).toEqual(["network"]);
+    expect(draftProblems({ ...BASE, newTorrentTrackers: [["udp://t.example:1"], ["t.example"]] })).toEqual([
+      { section: "network", message: "Trackers for new torrents: Not an http, https or udp tracker URL: t.example" },
+    ]);
     // A proxy needs a host and a port; while off, anything goes.
     expect(draftProblems({ ...BASE, proxy: { ...BASE.proxy, port: 0 } })).toEqual([]);
     expect(draftProblems({ ...BASE, proxy: { ...SOCKS5, host: " ", port: 0 } })).toEqual([
@@ -111,6 +125,28 @@ describe("settings page model", () => {
     expect(draftProblems({ ...BASE, moveCompleted: { ...moveCompleted, enabled: false } })).toHaveLength(1);
     expect(draftProblems({ ...BASE, groups: [{ ...group("TV", ["tv"]), moveCompleted }] })).toEqual([
       { section: "groups", message: "TV: The destination must be a full path: public" },
+    ]);
+  });
+
+  test("the folder for unfinished files must be a full path, and is sent trimmed", () => {
+    const on = (folder: string) => ({ ...BASE, unfinished: { folder, ending: true } });
+    expect(draftProblems(on("/srv/unfinished"))).toEqual([]);
+    expect(draftProblems(on("  "))).toEqual([]);
+    expect(draftProblems(on("unfinished"))).toEqual([{ section: "files", message: "The folder for unfinished files must be a full path: unfinished" }]);
+    expect(forSaving(on(" /srv/unfinished ")).unfinished).toEqual({ folder: "/srv/unfinished", ending: true });
+  });
+
+  test("watch folders need a full path each, and are sent trimmed", () => {
+    const on = (...paths: string[]) => draftProblems({ ...BASE, watchFolders: paths.map((path) => ({ ...newWatchFolder(1), path })) }).map((p) => p.message);
+    expect(on("/srv/watch", "D:\\watch", "\\\\nas\\watch")).toEqual([]);
+    expect(on("", "watch", "/srv/a", "/srv/a ")).toEqual([
+      "Watch folder 1 needs a path.",
+      "The watch folder must be a full path: watch",
+      "/srv/a is watched more than once.",
+    ]);
+    const f: WatchFolder = { ...newWatchFolder(1), path: " /srv/watch ", options: { savePath: " ", label: " tv ", unwantedPolicy: "hold" } };
+    expect(forSaving({ ...BASE, watchFolders: [f] }).watchFolders).toEqual([
+      { ...newWatchFolder(1), path: "/srv/watch", options: { label: "tv", unwantedPolicy: "hold" } },
     ]);
   });
 
@@ -163,6 +199,7 @@ describe("settings page model", () => {
     expect(s.groups[0]?.name).toBe("TV");
     expect(forSaving({ ...BASE, moveCompleted: { ...BASE.moveCompleted, to: " /srv/public " } }).moveCompleted.to).toBe("/srv/public");
     expect(forSaving({ ...BASE, proxy: { ...SOCKS5, host: " proxy.example " } }).proxy.host).toBe("proxy.example");
+    expect(forSaving({ ...BASE, bind: { interface: " wg0 ", dns: [] } }).bind.interface).toBe("wg0");
   });
 
   test("a proxy password typed, kept or removed marks the network section", () => {
@@ -273,6 +310,54 @@ describe("settings sections render", () => {
     );
     expect(own).toContain("Order: By name");
     expect(own).toContain("Move: To /srv/tv as each file finishes");
+  });
+
+  test("watch folders: what went wrong shows while folded, the options once open", () => {
+    const folder: WatchFolder = {
+      ...newWatchFolder(2),
+      path: "/srv/watch",
+      options: { label: "tv", tags: ["hd"], unwantedPolicy: "hold", limits: { downloadRate: 2048, uploadRate: 0, maxConnections: null, uploadSlots: null } },
+    };
+    const status: WatchFolderStatus = {
+      path: "/srv/watch",
+      checkedAt: 1,
+      problem: null,
+      files: [
+        { name: "b.torrent", state: "failed", message: "not bencoded", at: 2 },
+        { name: "a.torrent", state: "added", message: null, at: 1 },
+      ],
+    };
+    const view = (patch: Partial<Parameters<typeof WatchFoldersView>[0]>) =>
+      renderToStaticMarkup(
+        <WatchFoldersView
+          folders={[folder]}
+          saved={[folder]}
+          spaces={[
+            { id: 1, name: "Home" },
+            { id: 2, name: "Films" },
+          ]}
+          status={[status]}
+          error={null}
+          onChange={() => {}}
+          {...patch}
+        />,
+      );
+    const folded = view({});
+    expect(folded).toContain('<span class="chip">tv</span>');
+    expect(folded).toContain("→ Films");
+    expect(folded).toContain("b.torrent");
+    expect(folded).toContain("not bencoded");
+    expect(folded).not.toContain("a.torrent");
+    expect(folded).not.toContain("Remove watch folder");
+    expect(view({ status: [{ ...status, problem: "there is no such folder" }] })).toContain("there is no such folder");
+    // Nothing is said of a folder that isn't saved, or is off.
+    expect(view({ saved: [] })).not.toContain("b.torrent");
+    expect(view({ folders: [{ ...folder, enabled: false }] })).not.toContain("b.torrent");
+    const open = view({ initialOpen: [0] });
+    expect(open).toContain("a.torrent");
+    expect(open).toContain('value="/srv/watch"');
+    expect(open).toMatch(/class="s-choice picked"><input type="radio"[^>]*value="2"/);
+    expect(open).toContain("1 set");
   });
 
   test("files: download order and moving, the move fields only while it is on", () => {

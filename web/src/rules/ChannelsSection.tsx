@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { ApiRequestError } from "../api/client";
 import type { ChannelInfo } from "../api/generated/ChannelInfo";
+import type { ChannelSelector } from "../api/generated/ChannelSelector";
 import type { RuleInfo } from "../api/generated/RuleInfo";
 import type { SubscriptionInfo } from "../api/generated/SubscriptionInfo";
 import type { SubscriptionTrust } from "../api/generated/SubscriptionTrust";
@@ -67,7 +68,7 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
         <h2><Trans>Channels this server publishes</Trans></h2>
         <p className="muted">
           <Trans>
-            A channel is a signed list of torrents, chosen by a rule or a label, that other apitorrent servers can
+            A channel is a signed list of torrents, chosen by a rule, a label, or a tag, that other apitorrent servers can
             subscribe to with an API token (a read-only one is enough). Each change gets a new revision; subscribers
             check the signature against this server's channel key and run their own rules over the list.
           </Trans>
@@ -105,7 +106,9 @@ export function ChannelsSection({ rules }: { rules: RuleInfo[] }) {
                   <td>
                     {c.channel.selector.kind === "label"
                       ? t`label ${{ label: c.channel.selector.label }}`
-                      : t`rule “${{ name: rules.find((r) => c.channel.selector.kind === "rule" && r.id === c.channel.selector.ruleId)?.rule.name ?? "?" }}”`}
+                      : c.channel.selector.kind === "tag"
+                        ? t`tag ${{ tag: c.channel.selector.tag }}`
+                        : t`rule “${{ name: rules.find((r) => c.channel.selector.kind === "rule" && r.id === c.channel.selector.ruleId)?.rule.name ?? "?" }}”`}
                     <div className="muted">
                       {plural({ torrents: c.entries }, { one: "# torrent", other: "# torrents" })}, {c.channel.includeMetainfo ? t`with .torrent files` : t`magnet links only`}
                     </div>
@@ -211,8 +214,9 @@ function NewChannel({ rules, busy, act }: { rules: RuleInfo[]; busy: boolean; ac
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [kind, setKind] = useState<"label" | "rule">("label");
+  const [kind, setKind] = useState<ChannelSelector["kind"]>("label");
   const [label, setLabel] = useState("");
+  const [tag, setTag] = useState("");
   const [ruleId, setRuleId] = useState(rules[0]?.id ?? "");
   const [metainfo, setMetainfo] = useState(true);
 
@@ -230,7 +234,7 @@ function NewChannel({ rules, busy, act }: { rules: RuleInfo[]; busy: boolean; ac
         id: id.trim(),
         name: name.trim(),
         description: description.trim(),
-        selector: kind === "label" ? { kind, label: label.trim() } : { kind, ruleId },
+        selector: kind === "label" ? { kind, label: label.trim() } : kind === "tag" ? { kind, tag: tag.trim() } : { kind, ruleId },
         includeMetainfo: metainfo,
         enabled: true,
       }),
@@ -258,8 +262,9 @@ function NewChannel({ rules, busy, act }: { rules: RuleInfo[]; busy: boolean; ac
       <div className="field-row">
         <label className="field">
           <span><Trans>Publish</Trans></span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as "label" | "rule")}>
+          <select value={kind} onChange={(e) => setKind(e.target.value as ChannelSelector["kind"])}>
             <option value="label"><Trans>every torrent with a label</Trans></option>
+            <option value="tag"><Trans>every torrent with a tag</Trans></option>
             <option value="rule" disabled={rules.length === 0}>
               <Trans>what a rule keeps</Trans>
             </option>
@@ -269,6 +274,11 @@ function NewChannel({ rules, busy, act }: { rules: RuleInfo[]; busy: boolean; ac
           <label className="field grow">
             <span><Trans>Label</Trans></span>
             <input required value={label} onChange={(e) => setLabel(e.target.value)} />
+          </label>
+        ) : kind === "tag" ? (
+          <label className="field grow">
+            <span><Trans>Tag</Trans></span>
+            <input required value={tag} onChange={(e) => setTag(e.target.value)} />
           </label>
         ) : (
           <label className="field grow">

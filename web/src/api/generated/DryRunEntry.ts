@@ -7,6 +7,6 @@ export type DryRunEntry = { source: string, candidateId: string, title: string, 
  */
 rank: number | null, verdict: DryRunVerdict, 
 /**
- * Why, for `unusable`.
+ * Why, for `unusable`, and for an older release kept for its tag.
  */
 reason: string | null, };

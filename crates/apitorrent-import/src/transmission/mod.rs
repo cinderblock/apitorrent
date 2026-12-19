@@ -423,10 +423,7 @@ fn apply(t: &mut ClientTorrent, d: &Keys<'_, '_>, settings: &Settings) {
     if !labels.is_empty() {
         t.label = Some(labels.remove(0).to_owned());
     }
-    if !labels.is_empty() {
-        t.not_carried
-            .push(format!("more labels: {}", labels.join(", ")));
-    }
+    t.tags = labels.into_iter().map(str::to_owned).collect();
     if let Some(group) = d.text("group") {
         t.not_carried.push(format!("the bandwidth group {group}"));
     }

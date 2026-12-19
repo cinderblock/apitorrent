@@ -3,47 +3,51 @@ import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent } from "react";
 
 import { api, ApiRequestError, fileToBase64 } from "../api/client";
+import type { AddSource } from "../api/generated/AddSource";
 import type { SpaceContext } from "../api/generated/SpaceContext";
 import type { SpaceView } from "../api/generated/SpaceView";
 import type { TorrentPreview } from "../api/generated/TorrentPreview";
-import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { FolderInput, useLocalMode } from "../desktop/FolderInput";
 import { formatBytes } from "../format";
 import { navigate } from "../router";
 import { spacesApi } from "../spaces/api";
 import { atLeast, loadSpaceContext, refreshSpaces, useSpaceContext } from "../spaces/context";
 import { spaceInitials, spaceTone } from "../spaces/spaceSwitcherModel";
+import { AddAdvancedOptions } from "./AddAdvancedOptions";
 import {
   addTrackerToMatchRules,
   buildAddOptions,
   buildFilePrioritiesArray,
   buildFolderPresets,
   combineSpaceSuggestions,
-  countCustomizedAdvanced,
   DEFAULT_ADVANCED,
-  extractMagnetLinks,
+  extractLinks,
   formatMatchReason,
   isPathWithinRoots,
+  isWebUrl,
   normalizeTrackerHost,
   parseMagnetQuick,
   resolveEffectiveSavePath,
   selectedFilesSummary,
+  urlName,
   type AddAdvancedState,
 } from "./addTorrentModel";
-import { FILE_ORDERS, moveProblems } from "./fileSettings";
-import { IconChevronDown, IconX } from "./Icons";
-import { MoveCompletedFields } from "./MoveCompletedFields";
-import { SeedLimitsFields } from "./SeedLimitsFields";
+import { moveProblems } from "./fileSettings";
+import { withTags } from "../state/tags";
+import { IconX } from "./Icons";
+import { TagField } from "./TagField";
 import { showToast } from "./Toast";
 import "./addTorrent.css";
 
 interface Props {
   /** Files dropped on the window, to add straight away. */
   initialFiles: File[];
-  /** Magnet links to add (one per line), such as one the desktop app was opened with. */
+  /** Links to add (one per line), such as a magnet link the desktop app was opened with. */
   initialMagnet?: string;
   /** Labels already used in the current space, for autocomplete suggestions. */
   labels?: readonly string[];
+  /** Tags already used in the current space, offered while typing. */
+  tags?: readonly string[];
   /** Recent download folders in the current space, for storage quick-picks. */
   folders?: readonly string[];
   /** Test hook: supply space context directly. */
@@ -60,7 +64,11 @@ interface Outcome {
 
 interface FileEntry {
   key: string;
-  file: File;
+  name: string;
+  /** Where its bytes come from, until `base64` holds them. */
+  file: File | null;
+  /** The URL it was downloaded from, for as long as that is among the links. */
+  url: string | null;
   base64: string | null;
   preview: TorrentPreview | null;
   inspecting: boolean;
@@ -70,11 +78,20 @@ interface FileEntry {
   fileFilter: string;
 }
 
-interface MagnetInspectState {
+interface LinkState {
   preview: TorrentPreview | null;
+  /** The magnet link a URL redirected to. One that led to a file becomes a `FileEntry`. */
+  source: AddSource | null;
   inspecting: boolean;
   error: string | null;
 }
+
+/** How long the links must stay unchanged before they are looked at. A URL is asked for over
+ * the network, so not while someone types it. */
+const MAGNET_PAUSE_MS = 200;
+const URL_PAUSE_MS = 1000;
+
+const describeError = (err: unknown) => (err instanceof ApiRequestError ? err.message : String(err));
 
 const FILE_PRIORITIES: ReadonlyArray<[number, string]> = [
   [0, tr`Skip`],
@@ -88,7 +105,9 @@ let nextFileKey = 1;
 function makeFileEntry(file: File): FileEntry {
   return {
     key: `f-${nextFileKey++}`,
+    name: file.name,
     file,
+    url: null,
     base64: null,
     preview: null,
     inspecting: true,
@@ -99,10 +118,16 @@ function makeFileEntry(file: File): FileEntry {
   };
 }
 
+/** What a link itself says, before the server has looked at it. */
+function quickLook(link: string): ReturnType<typeof parseMagnetQuick> {
+  return isWebUrl(link) ? { name: urlName(link), trackers: [], totalSize: null } : parseMagnetQuick(link);
+}
+
 export function AddTorrent({
   initialFiles,
   initialMagnet = "",
   labels = [],
+  tags: knownTags = [],
   folders = [],
   spaceContext,
   initialAdvancedOpen = false,
@@ -135,8 +160,8 @@ export function AddTorrent({
   }, [spaceCtx, writableSpaces]);
 
   const [fileEntries, setFileEntries] = useState<FileEntry[]>(() => initialFiles.map(makeFileEntry));
-  const [magnetText, setMagnetText] = useState(initialMagnet);
-  const [magnetInspects, setMagnetInspects] = useState<Map<string, MagnetInspectState>>(() => new Map());
+  const [linkText, setLinkText] = useState(initialMagnet);
+  const [linkStates, setLinkStates] = useState<Map<string, LinkState>>(() => new Map());
   const [dragOver, setDragOver] = useState(false);
 
   const [spaceSlug, setSpaceSlug] = useState<string | null>(defaultSpaceSlug);
@@ -146,17 +171,27 @@ export function AddTorrent({
   const [savePath, setSavePath] = useState("");
   const [label, setLabel] = useState("");
   const [manualLabel, setManualLabel] = useState(false);
+  const [tags, setTags] = useState<string[]>([]);
   const [paused, setPaused] = useState(false);
 
-  const [advancedOpen, setAdvancedOpen] = useState(initialAdvancedOpen);
   const [advanced, setAdvanced] = useState<AddAdvancedState>(DEFAULT_ADVANCED);
 
   const [busy, setBusy] = useState(false);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
 
-  // Track which files/magnets have already kicked off inspection so we don't duplicate requests.
+  // Track which files and links have already kicked off inspection so we don't duplicate
+  // requests. A link's promise gives what to add for it.
   const inspectedFilesRef = useRef<Set<string>>(new Set());
-  const inspectedMagnetsRef = useRef<Set<string>>(new Set());
+  const lookupsRef = useRef<Map<string, Promise<AddSource>>>(new Map());
+  // Answers that come once the dialog is gone are dropped; those that come after another file
+  // or link was added are not.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     // An in-page modal dialog, not a browser prompt: it never blocks the page.
@@ -172,20 +207,20 @@ export function AddTorrent({
 
   // Inspect newly queued .torrent files.
   useEffect(() => {
-    let live = true;
     for (const entry of fileEntries) {
-      if (inspectedFilesRef.current.has(entry.key)) continue;
+      const { file } = entry;
+      if (file === null || inspectedFilesRef.current.has(entry.key)) continue;
       inspectedFilesRef.current.add(entry.key);
       void (async () => {
         try {
-          const data = await fileToBase64(entry.file);
-          if (!live) return;
+          const data = await fileToBase64(file);
+          if (!open.current) return;
           setFileEntries((prev) =>
             prev.map((e) => (e.key === entry.key ? { ...e, base64: data } : e)),
           );
           try {
             const preview = await api.inspect({ kind: "torrentFile", data });
-            if (!live) return;
+            if (!open.current) return;
             setFileEntries((prev) =>
               prev.map((e) =>
                 e.key === entry.key
@@ -194,7 +229,7 @@ export function AddTorrent({
               ),
             );
           } catch (err) {
-            if (!live) return;
+            if (!open.current) return;
             // Older daemon without /torrents/inspect: stay usable without preview.
             const unsupported = err instanceof ApiRequestError && err.status === 404;
             setFileEntries((prev) =>
@@ -203,18 +238,14 @@ export function AddTorrent({
                   ? {
                       ...e,
                       inspecting: false,
-                      inspectError: unsupported
-                        ? null
-                        : err instanceof ApiRequestError
-                          ? err.message
-                          : String(err),
+                      inspectError: unsupported ? null : describeError(err),
                     }
                   : e,
               ),
             );
           }
         } catch (err) {
-          if (!live) return;
+          if (!open.current) return;
           setFileEntries((prev) =>
             prev.map((e) =>
               e.key === entry.key
@@ -225,74 +256,76 @@ export function AddTorrent({
         }
       })();
     }
-    return () => {
-      live = false;
-    };
   }, [fileEntries]);
 
-  const magnetLinks = useMemo(() => extractMagnetLinks(magnetText), [magnetText]);
+  const links = useMemo(() => extractLinks(linkText), [linkText]);
+  // What to add: the files, with those that the links led to, and the links that haven't
+  // led to one.
+  const entries = useMemo(
+    () => fileEntries.filter((e) => e.url === null || links.includes(e.url)),
+    [fileEntries, links],
+  );
+  const openLinks = useMemo(
+    () => links.filter((link) => !fileEntries.some((e) => e.url === link)),
+    [fileEntries, links],
+  );
 
-  // Debounce-inspect magnet links as the user types or pastes them.
+  // Look at links once the user has stopped typing or has pasted them.
   useEffect(() => {
-    const uninspected = magnetLinks.filter((u) => !inspectedMagnetsRef.current.has(u));
-    if (uninspected.length === 0) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      for (const uri of uninspected) {
-        if (inspectedMagnetsRef.current.has(uri)) continue;
-        inspectedMagnetsRef.current.add(uri);
-        setMagnetInspects((prev) => {
-          const next = new Map(prev);
-          next.set(uri, { preview: null, inspecting: true, error: null });
-          return next;
-        });
-        void api
-          .inspect({ kind: "magnet", uri })
-          .then((preview) => {
-            if (!live) return;
-            setMagnetInspects((prev) => {
-              const next = new Map(prev);
-              next.set(uri, { preview, inspecting: false, error: null });
-              return next;
-            });
-          })
-          .catch((err: unknown) => {
-            if (!live) return;
-            const unsupported = err instanceof ApiRequestError && err.status === 404;
-            setMagnetInspects((prev) => {
-              const next = new Map(prev);
-              next.set(uri, {
-                preview: null,
-                inspecting: false,
-                error: unsupported
-                  ? null
-                  : err instanceof ApiRequestError
-                    ? err.message
-                    : String(err),
-              });
-              return next;
-            });
-          });
-      }
-    }, 200);
-    return () => {
-      live = false;
-      clearTimeout(timer);
+    const fresh = links.filter((link) => !lookupsRef.current.has(link));
+    if (fresh.length === 0) return;
+    const setLink = (link: string, state: LinkState) => {
+      if (open.current) setLinkStates((prev) => new Map(prev).set(link, state));
     };
-  }, [magnetLinks]);
+    const look = async (link: string): Promise<AddSource> => {
+      const asked: AddSource = isWebUrl(link) ? { kind: "url", url: link } : { kind: "magnet", uri: link };
+      setLink(link, { preview: null, source: null, inspecting: true, error: null });
+      try {
+        const preview = await api.inspect(asked);
+        const source = preview.source ?? null;
+        if (source?.kind === "torrentFile" && open.current) {
+          const entry: FileEntry = {
+            key: `f-${nextFileKey++}`,
+            name: preview.name,
+            file: null,
+            url: link,
+            base64: source.data,
+            preview,
+            inspecting: false,
+            inspectError: null,
+            priorities: new Map(),
+            filesOpen: false,
+            fileFilter: "",
+          };
+          setFileEntries((prev) => [...prev, entry]);
+        }
+        setLink(link, { preview, source, inspecting: false, error: null });
+        return source ?? asked;
+      } catch (err) {
+        // Older daemon without /torrents/inspect: stay usable without preview.
+        const unsupported = err instanceof ApiRequestError && err.status === 404;
+        setLink(link, { preview: null, source: null, inspecting: false, error: unsupported ? null : describeError(err) });
+        return asked;
+      }
+    };
+    const timers = fresh.map((link) =>
+      setTimeout(() => lookupsRef.current.set(link, look(link)), isWebUrl(link) ? URL_PAUSE_MS : MAGNET_PAUSE_MS),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [links]);
 
-  // All available previews across files and magnets.
+  // All available previews across files and links.
   const allPreviews = useMemo(() => {
     const out: TorrentPreview[] = [];
-    for (const e of fileEntries) {
+    for (const e of entries) {
       if (e.preview) out.push(e.preview);
     }
-    for (const uri of magnetLinks) {
-      const m = magnetInspects.get(uri)?.preview;
-      if (m) out.push(m);
+    for (const link of openLinks) {
+      const p = linkStates.get(link)?.preview;
+      if (p) out.push(p);
     }
     return out;
-  }, [fileEntries, magnetLinks, magnetInspects]);
+  }, [entries, openLinks, linkStates]);
 
   // Combined space auto-match suggestion across queued items.
   const suggestion = useMemo(
@@ -349,12 +382,12 @@ export function AddTorrent({
     for (const p of allPreviews) {
       if (p.trackers.length > 0) return p.trackers[0]!;
     }
-    for (const uri of magnetLinks) {
-      const q = parseMagnetQuick(uri);
-      if (q.trackers.length > 0) return q.trackers[0]!;
+    for (const link of openLinks) {
+      const { trackers } = quickLook(link);
+      if (trackers.length > 0) return trackers[0]!;
     }
     return null;
-  }, [allPreviews, magnetLinks]);
+  }, [allPreviews, openLinks]);
 
   const canEditSpaceRules = Boolean(
     selectedSpace && (spaceCtx?.serverAdmin || selectedSpace.role === "admin"),
@@ -386,28 +419,27 @@ export function AddTorrent({
     return errs;
   }, [advanced.moveMode, advanced.moveCompleted, selectedSpace]);
 
-  const customizedCount = useMemo(() => countCustomizedAdvanced(advanced), [advanced]);
 
   // Totals for footer summary.
-  const totalItemCount = fileEntries.length + magnetLinks.length;
+  const totalItemCount = entries.length + openLinks.length;
   const totalSelectedBytes = useMemo(() => {
     let bytes = 0;
     let known = false;
-    for (const e of fileEntries) {
+    for (const e of entries) {
       if (e.preview?.hasMetadata) {
         known = true;
         bytes += selectedFilesSummary(e.preview, e.priorities).selectedBytes;
       }
     }
-    for (const uri of magnetLinks) {
-      const size = magnetInspects.get(uri)?.preview?.totalSize ?? parseMagnetQuick(uri).totalSize;
+    for (const link of openLinks) {
+      const size = linkStates.get(link)?.preview?.totalSize ?? quickLook(link).totalSize;
       if (size != null) {
         known = true;
         bytes += size;
       }
     }
     return known ? bytes : null;
-  }, [fileEntries, magnetLinks, magnetInspects]);
+  }, [entries, openLinks, linkStates]);
 
   function addFiles(incoming: File[]) {
     const valid = incoming.filter((f) => f.size > 0);
@@ -425,21 +457,23 @@ export function AddTorrent({
     if (dropped.length > 0) addFiles(dropped);
   }
 
-  function removeFile(key: string) {
-    setFileEntries((prev) => prev.filter((e) => e.key !== key));
+  function removeFile(entry: FileEntry) {
+    // A URL's file stays known, in case the URL is pasted again.
+    if (entry.url !== null) removeLink(entry.url);
+    else setFileEntries((prev) => prev.filter((e) => e.key !== entry.key));
   }
 
-  function removeMagnet(uri: string) {
-    const remaining = magnetText
+  function removeLink(link: string) {
+    const remaining = linkText
       .split(/\r?\n/)
       .map((line) =>
         line
           .split(/\s+/)
-          .filter((tok) => tok.trim() !== uri)
+          .filter((tok) => tok.trim() !== link)
           .join(" "),
       )
       .filter((line) => line.trim() !== "");
-    setMagnetText(remaining.join("\n"));
+    setLinkText(remaining.join("\n"));
   }
 
   function updateFileEntry(key: string, fn: (e: FileEntry) => FileEntry) {
@@ -465,9 +499,6 @@ export function AddTorrent({
     });
   }
 
-  function setAdv<K extends keyof AddAdvancedState>(key: K, value: AddAdvancedState[K]) {
-    setAdvanced((prev) => ({ ...prev, [key]: value }));
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -486,39 +517,41 @@ export function AddTorrent({
         void loadSpaceContext();
       } catch (err) {
         showToast(
-          tr`Couldn't save routing rule: ${{ error: err instanceof ApiRequestError ? err.message : String(err) }}`,
+          tr`Couldn't save routing rule: ${{ error: describeError(err) }}`,
           "err",
         );
       }
     }
 
     const results: Outcome[] = [];
-    for (const entry of fileEntries) {
-      const displayName = entry.preview?.name ?? entry.file.name;
+    for (const entry of entries) {
+      const displayName = entry.preview?.name ?? entry.name;
       try {
-        const data = entry.base64 ?? (await fileToBase64(entry.file));
+        const data = entry.base64 ?? (await fileToBase64(entry.file!));
         const prios = buildFilePrioritiesArray(entry.preview, entry.priorities);
-        const options = buildAddOptions({ savePath, paused, label }, advanced, prios);
+        const options = buildAddOptions({ savePath, paused, label, tags }, advanced, prios);
         await api.add({ source: { kind: "torrentFile", data }, ...options }, targetSlug);
         results.push({ name: displayName, error: null });
       } catch (err) {
         results.push({
           name: displayName,
-          error: err instanceof ApiRequestError ? err.message : String(err),
+          error: describeError(err),
         });
       }
     }
 
-    const magnetOptions = buildAddOptions({ savePath, paused, label }, advanced, null);
-    for (const uri of magnetLinks) {
-      const displayName = magnetInspects.get(uri)?.preview?.name ?? parseMagnetQuick(uri).name;
+    const linkOptions = buildAddOptions({ savePath, paused, label, tags }, advanced, null);
+    for (const link of openLinks) {
+      const displayName = linkStates.get(link)?.preview?.name ?? quickLook(link).name;
       try {
-        await api.add({ source: { kind: "magnet", uri }, ...magnetOptions }, targetSlug);
+        // A URL being looked at is waited for: one that works once must not be asked twice.
+        const source: AddSource = (await lookupsRef.current.get(link)) ?? (isWebUrl(link) ? { kind: "url", url: link } : { kind: "magnet", uri: link });
+        await api.add({ source, ...linkOptions }, targetSlug);
         results.push({ name: displayName, error: null });
       } catch (err) {
         results.push({
           name: displayName,
-          error: err instanceof ApiRequestError ? err.message : String(err),
+          error: describeError(err),
         });
       }
     }
@@ -603,19 +636,19 @@ export function AddTorrent({
             </div>
 
             <label className="field add-magnet-field">
-              <span><Trans>Magnet links (one per line)</Trans></span>
+              <span><Trans>Magnet links and .torrent URLs (one per line)</Trans></span>
               <textarea
                 rows={2}
-                value={magnetText}
-                onChange={(e) => setMagnetText(e.target.value)}
-                placeholder="magnet:?xt=urn:btih:…"
+                value={linkText}
+                onChange={(e) => setLinkText(e.target.value)}
+                placeholder={["magnet:?xt=urn:btih:…", "https://example.com/file.torrent"].join("\n")}
                 spellCheck={false}
               />
             </label>
 
             {totalItemCount > 0 && (
               <ul className="add-items" aria-label={tr`Torrents to add`}>
-                {fileEntries.map((entry) => {
+                {entries.map((entry) => {
                   const p = entry.preview;
                   const fileSummary = p?.hasMetadata
                     ? selectedFilesSummary(p, entry.priorities)
@@ -647,9 +680,9 @@ export function AddTorrent({
                             <span className="add-item-kind"><Trans>Torrent</Trans></span>
                             <span
                               className="add-item-name"
-                              title={p?.name ?? entry.file.name}
+                              title={p?.name ?? entry.name}
                             >
-                              {p?.name ?? entry.file.name}
+                              {p?.name ?? entry.name}
                             </span>
                           </div>
                           <div className="add-item-meta">
@@ -709,8 +742,8 @@ export function AddTorrent({
                           <button
                             type="button"
                             className="add-item-remove"
-                            aria-label={tr`Remove ${{ name: p?.name ?? entry.file.name }}`}
-                            onClick={() => removeFile(entry.key)}
+                            aria-label={tr`Remove ${{ name: p?.name ?? entry.name }}`}
+                            onClick={() => removeFile(entry)}
                           >
                             <IconX size={14} />
                           </button>
@@ -801,10 +834,11 @@ export function AddTorrent({
                   );
                 })}
 
-                {magnetLinks.map((uri) => {
-                  const inspect = magnetInspects.get(uri);
+                {openLinks.map((link) => {
+                  const inspect = linkStates.get(link);
                   const p = inspect?.preview ?? null;
-                  const quick = parseMagnetQuick(uri);
+                  const quick = quickLook(link);
+                  const url = isWebUrl(link) && !p;
                   const displayName = p?.name ?? quick.name;
                   const trackers = p ? p.trackers : quick.trackers;
                   const size = p?.totalSize ?? quick.totalSize;
@@ -817,19 +851,19 @@ export function AddTorrent({
 
                   return (
                     <li
-                      key={uri}
+                      key={link}
                       className={`add-item ${inspect?.error ? "is-error" : ""}`}
                     >
                       <div className="add-item-head">
                         <div className="add-item-main">
                           <div className="add-item-title-row">
-                            <span className="add-item-kind"><Trans>Magnet</Trans></span>
+                            <span className="add-item-kind">{url ? <Trans>URL</Trans> : <Trans>Magnet</Trans>}</span>
                             <span className="add-item-name" title={displayName}>
                               {displayName}
                             </span>
                           </div>
                           <div className="add-item-meta">
-                            {inspect?.inspecting && <span><Trans>Inspecting…</Trans></span>}
+                            {inspect?.inspecting && <span>{url ? <Trans>The server is downloading the .torrent file…</Trans> : <Trans>Inspecting…</Trans>}</span>}
                             {inspect?.error && (
                               <span className="error-text">{inspect.error}</span>
                             )}
@@ -862,7 +896,7 @@ export function AddTorrent({
                             type="button"
                             className="add-item-remove"
                             aria-label={tr`Remove ${displayName}`}
-                            onClick={() => removeMagnet(uri)}
+                            onClick={() => removeLink(link)}
                           >
                             <IconX size={14} />
                           </button>
@@ -1083,257 +1117,36 @@ export function AddTorrent({
                   />
                   <Trans>Add paused</Trans>
                 </label>
+
+                <div className="field add-tags">
+                  <span><Trans>Tags</Trans></span>
+                  <TagField
+                    tags={tags}
+                    suggestions={knownTags}
+                    onAdd={(more) => setTags((now) => withTags(now, more))}
+                    onRemove={(tag) => setTags((now) => now.filter((t) => t !== tag))}
+                  />
+                </div>
               </div>
             </div>
           </div>
 
           {/* 3. Collapsible Advanced options */}
-          <div className="add-advanced-box">
-            <button
-              type="button"
-              className="add-advanced-toggle"
-              aria-expanded={advancedOpen}
-              aria-controls={`${idPrefix}-advanced`}
-              onClick={() => setAdvancedOpen((o) => !o)}
-            >
-              <IconChevronDown size={15} className="add-advanced-chevron" />
-              <span><Trans>Advanced options</Trans></span>
-              {customizedCount > 0 && (
-                <span className="add-pill add-pill-info"><Trans>{customizedCount} set</Trans></span>
-              )}
-              <span className="add-advanced-spacer" />
-              {customizedCount > 0 && (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  className="muted"
-                  style={{ fontSize: 12 }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setAdvanced(DEFAULT_ADVANCED);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setAdvanced(DEFAULT_ADVANCED);
-                    }
-                  }}
-                >
-                  <Trans>Reset</Trans>
-                </span>
-              )}
-            </button>
-
-            {advancedOpen && (
-              <div id={`${idPrefix}-advanced`} className="add-advanced-body">
-                <fieldset className="add-adv-group">
-                  <legend><Trans>Download behavior</Trans></legend>
-                  <div className="field-row">
-                    <label className="field grow">
-                      <span><Trans>File order</Trans></span>
-                      <select
-                        value={advanced.fileOrder}
-                        onChange={(e) =>
-                          setAdv("fileOrder", e.target.value as AddAdvancedState["fileOrder"])
-                        }
-                      >
-                        <option value="follow"><Trans>Follow group / server default</Trans></option>
-                        {FILE_ORDERS.map(([by, words]) => (
-                          <option key={by} value={by}>
-                            {words}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field grow">
-                      <span><Trans>Deselected files with data</Trans></span>
-                      <select
-                        value={advanced.unwantedPolicy}
-                        onChange={(e) =>
-                          setAdv("unwantedPolicy", e.target.value as UnwantedPolicy)
-                        }
-                      >
-                        <option value="hold"><Trans>Move to held area</Trans></option>
-                        <option value="delete"><Trans>Delete</Trans></option>
-                      </select>
-                    </label>
-                  </div>
-
-                  <div className="add-adv-checks">
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={advanced.sequential}
-                        onChange={(e) => setAdv("sequential", e.target.checked)}
-                      />
-                      <Trans>Sequential download</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={advanced.firstLast}
-                        onChange={(e) => setAdv("firstLast", e.target.checked)}
-                      />
-                      <Trans>Prioritize first &amp; last pieces</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={advanced.queueTop}
-                        onChange={(e) => setAdv("queueTop", e.target.checked)}
-                      />
-                      <Trans>Add to top of queue</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={advanced.superSeed}
-                        onChange={(e) => setAdv("superSeed", e.target.checked)}
-                      />
-                      <Trans>Super-seeding (BEP 16)</Trans>
-                    </label>
-                  </div>
-                </fieldset>
-
-                <fieldset className="add-adv-group">
-                  <legend><Trans>Transfer limits</Trans></legend>
-                  <div className="add-limits-grid">
-                    <label className="field">
-                      <span><Trans>Download (KiB/s)</Trans></span>
-                      <input
-                        type="number"
-                        min={0}
-                        inputMode="numeric"
-                        value={advanced.downloadKib}
-                        placeholder={tr`No limit`}
-                        onChange={(e) => setAdv("downloadKib", e.target.value)}
-                      />
-                    </label>
-                    <label className="field">
-                      <span><Trans>Upload (KiB/s)</Trans></span>
-                      <input
-                        type="number"
-                        min={0}
-                        inputMode="numeric"
-                        value={advanced.uploadKib}
-                        placeholder={tr`No limit`}
-                        onChange={(e) => setAdv("uploadKib", e.target.value)}
-                      />
-                    </label>
-                    <label className="field">
-                      <span><Trans>Max peers</Trans></span>
-                      <input
-                        type="number"
-                        min={1}
-                        inputMode="numeric"
-                        value={advanced.maxConnections}
-                        placeholder={tr`Default`}
-                        onChange={(e) => setAdv("maxConnections", e.target.value)}
-                      />
-                    </label>
-                    <label className="field">
-                      <span><Trans>Upload slots</Trans></span>
-                      <input
-                        type="number"
-                        min={1}
-                        inputMode="numeric"
-                        value={advanced.uploadSlots}
-                        placeholder={tr`Default`}
-                        onChange={(e) => setAdv("uploadSlots", e.target.value)}
-                      />
-                    </label>
-                  </div>
-                </fieldset>
-
-                <fieldset className="add-adv-group">
-                  <legend><Trans>Seed limits</Trans></legend>
-                  <div className="add-radio-row" role="radiogroup" aria-label={tr`Seed limits`}>
-                    <label className="check">
-                      <input
-                        type="radio"
-                        name={`${idPrefix}-seed`}
-                        checked={advanced.seedMode === "follow"}
-                        onChange={() => setAdv("seedMode", "follow")}
-                      />
-                      <Trans>Follow group / server default</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="radio"
-                        name={`${idPrefix}-seed`}
-                        checked={advanced.seedMode === "custom"}
-                        onChange={() => setAdv("seedMode", "custom")}
-                      />
-                      <Trans>Custom seed limits</Trans>
-                    </label>
-                  </div>
-                  {advanced.seedMode === "custom" && (
-                    <SeedLimitsFields
-                      idPrefix={`${idPrefix}-seed`}
-                      value={advanced.seedLimits}
-                      onChange={(v) => setAdv("seedLimits", v)}
-                    />
-                  )}
-                </fieldset>
-
-                <fieldset className="add-adv-group">
-                  <legend><Trans>Move when complete</Trans></legend>
-                  <div className="add-radio-row" role="radiogroup" aria-label={tr`Move when complete`}>
-                    <label className="check">
-                      <input
-                        type="radio"
-                        name={`${idPrefix}-move`}
-                        checked={advanced.moveMode === "follow"}
-                        onChange={() => setAdv("moveMode", "follow")}
-                      />
-                      <Trans>Follow group / server default</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="radio"
-                        name={`${idPrefix}-move`}
-                        checked={advanced.moveMode === "off"}
-                        onChange={() => setAdv("moveMode", "off")}
-                      />
-                      <Trans>Don&apos;t move</Trans>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="radio"
-                        name={`${idPrefix}-move`}
-                        checked={advanced.moveMode === "custom"}
-                        onChange={() => setAdv("moveMode", "custom")}
-                      />
-                      <Trans>Custom destination</Trans>
-                    </label>
-                  </div>
-                  {advanced.moveMode === "custom" && (
-                    <MoveCompletedFields
-                      idPrefix={`${idPrefix}-move`}
-                      value={advanced.moveCompleted}
-                      onChange={(v) => setAdv("moveCompleted", v)}
-                      note={
-                        selectedSpace && selectedSpace.storageRoots.length > 0 ? (
-                          <>
-                            <Trans>
-                              Must stay inside {ph({ name: selectedSpace.name })}&apos;s storage roots:{" "}
-                              <code>{ph({ storageRoots: selectedSpace.storageRoots.join(", ") })}</code>.
-                            </Trans>
-                          </>
-                        ) : undefined
-                      }
-                    />
-                  )}
-                  {outsideErrors.map((err) => (
-                    <p key={err} className="error-text add-hint" role="alert">
-                      {err}
-                    </p>
-                  ))}
-                </fieldset>
-              </div>
-            )}
-          </div>
+          <AddAdvancedOptions
+            idPrefix={idPrefix}
+            initialOpen={initialAdvancedOpen}
+            value={advanced}
+            onChange={setAdvanced}
+            moveErrors={outsideErrors}
+            moveNote={
+              selectedSpace && selectedSpace.storageRoots.length > 0 ? (
+                <Trans>
+                  Must stay inside {ph({ name: selectedSpace.name })}&apos;s storage roots:{" "}
+                  <code>{ph({ storageRoots: selectedSpace.storageRoots.join(", ") })}</code>.
+                </Trans>
+              ) : undefined
+            }
+          />
 
           {outcomes.some((o) => o.error) && (
             <ul className="outcomes" role="alert">

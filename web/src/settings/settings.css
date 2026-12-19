@@ -407,6 +407,17 @@ textarea.s-text,
   background: var(--bg);
 }
 
+.s-row .tag-field {
+  justify-content: flex-end;
+}
+
+.s-row .tag-field input {
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+}
+
 textarea.s-text {
   width: 100%;
   resize: vertical;
@@ -575,13 +586,13 @@ fieldset:disabled .s-amount select {
   font-style: italic;
 }
 
-/* The blocklist in force, under its settings. */
-.s-blocklist-state .s-row-text {
+/* What a setting is doing now, under it: the blocklist in force, the network interface. */
+.s-state .s-row-text {
   display: grid;
   gap: 4px;
 }
 
-.s-blocklist-state .s-row-control {
+.s-state .s-row-control {
   font-size: 12px;
 }
 
@@ -724,6 +735,52 @@ fieldset:disabled .s-amount select {
 
 .s-group .s-card-body {
   border-top: 1px solid var(--border);
+}
+
+/* Watch folders: the same folding heads, as rows of one card. */
+
+.s-watch + .s-watch {
+  border-top: 1px solid var(--border);
+}
+
+.s-group.s-watch .s-group-toggle {
+  border-radius: 0;
+}
+
+.s-watch .s-group-name {
+  overflow-wrap: anywhere;
+}
+
+.s-watch-state {
+  display: grid;
+  gap: 4px;
+  padding: 0 16px 12px calc(26px + 1em);
+  font-size: 12.5px;
+}
+
+.s-watch-state ul {
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+}
+
+.s-watch-file {
+  overflow-wrap: anywhere;
+}
+
+.s-watch-advanced {
+  padding: 12px 16px;
+}
+
+.s-watch-error {
+  margin: 0;
+  padding: 12px 16px;
+}
+
+.s-watch .server-folder-field {
+  width: 100%;
 }
 
 button.danger-outline {

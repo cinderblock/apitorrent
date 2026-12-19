@@ -103,6 +103,7 @@ fn torrent(name: &str, label: &str) -> AddTorrentRequest {
     AddTorrentRequest {
         paused: true,
         label: Some(label.into()),
+        tags: vec![format!("{label} files")],
         ..AddTorrentRequest::new(AddSource::TorrentFile {
             data: B64.encode(t),
         })
@@ -120,6 +121,8 @@ fn take_everything() -> RuleSpec {
         },
         keep_latest: 0,
         label: Some("mirrored".into()),
+        tags: Vec::new(),
+        keep_tagged: Vec::new(),
         save_path: None,
         files: apitorrent_types::automation::FileSelection::default(),
         superseded: apitorrent_types::automation::SupersededAction::default(),
@@ -186,6 +189,23 @@ async fn a_subscriber_mirrors_a_pinned_publisher() {
         .unwrap();
     assert_eq!(channel.revision, 1);
     assert_eq!(channel.entries, 1);
+    // By tag, a channel publishes the same one.
+    let tagged = publisher
+        .create_channel(
+            DEFAULT_SPACE,
+            CreateChannelRequest {
+                id: "tagged".into(),
+                channel: ChannelSpec {
+                    selector: ChannelSelector::Tag {
+                        tag: "iso files".into(),
+                    },
+                    ..channel.channel.clone()
+                },
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(tagged.entries, 1);
 
     let subscriber = core(sub_root.path()).await;
     let rule = subscriber

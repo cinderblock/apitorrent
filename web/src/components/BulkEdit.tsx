@@ -9,6 +9,8 @@ import type { TorrentSettings } from "../api/generated/TorrentSettings";
 import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { formatRate, toKiB } from "../format";
 import { buildEdit, common, describeReport, EMPTY_FORM, trackerCounts, type BulkForm, type Common } from "../state/bulkEdit";
+import { tagCounts, withTags } from "../state/tags";
+import { TagField } from "./TagField";
 import { describeSeedLimits, NO_SEED_LIMITS, SeedLimitsFields } from "./SeedLimitsFields";
 
 interface Props {
@@ -17,6 +19,8 @@ interface Props {
   names: ReadonlyMap<string, string>;
   /** Labels in use in the space, offered as suggestions. */
   labels: readonly string[];
+  /** Tags in use in the space, offered as suggestions. */
+  tags: readonly string[];
   /** Folders the space's torrents are in, offered as suggestions. */
   folders: readonly string[];
   onClose: () => void;
@@ -59,7 +63,7 @@ function numberOrNull(raw: string): number | null {
  * Change the settings of many torrents at once. Each field starts as "keep": it shows what
  * the selection has (one value, or "Mixed"), and only the fields someone changes are sent.
  */
-export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Props) {
+export function BulkEdit({ ids, names, labels, tags, folders, onClose, onSelect }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [settings, setSettings] = useState<TorrentSettings[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -92,6 +96,7 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
       seed: common(s.map((t) => t.seedLimits)),
       unwanted: common(s.map((t) => t.unwantedPolicy)),
       location: common(s.map((t) => t.savePath)),
+      tags: tagCounts(s),
       trackers: trackerCounts(s),
     };
   }, [settings]);
@@ -163,6 +168,44 @@ export function BulkEdit({ ids, names, labels, folders, onClose, onSelect }: Pro
                   <option key={l} value={l} />
                 ))}
               </datalist>
+            </fieldset>
+
+            <fieldset className="settings-section">
+              <legend><Trans>Tags</Trans></legend>
+              {now.tags.length > 0 && (
+                <ul className="bulk-trackers">
+                  {now.tags.map(({ tag, count }) => {
+                    const removing = form.removeTags.has(tag);
+                    return (
+                      <li key={tag} className={removing ? "bulk-removed" : ""}>
+                        <span className="bulk-tracker-url">{tag}</span>
+                        <span className="muted">{count === n ? tr`all ${n}` : tr`${count} of ${n}`}</span>
+                        <button
+                          type="button"
+                          className="link"
+                          onClick={() => {
+                            const removeTags = new Set(form.removeTags);
+                            if (removing) removeTags.delete(tag);
+                            else removeTags.add(tag);
+                            set({ removeTags, addTags: form.addTags.filter((t) => t !== tag) });
+                          }}
+                        >
+                          {removing ? tr`Keep` : tr`Remove`}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <div className="field">
+                <span><Trans>Add to all of them. Existing tags are kept.</Trans></span>
+                <TagField
+                  tags={form.addTags}
+                  suggestions={tags}
+                  onAdd={(more) => set({ addTags: withTags(form.addTags, more), removeTags: new Set([...form.removeTags].filter((t) => !more.includes(t))) })}
+                  onRemove={(tag) => set({ addTags: form.addTags.filter((t) => t !== tag) })}
+                />
+              </div>
             </fieldset>
 
             <fieldset className="settings-section">

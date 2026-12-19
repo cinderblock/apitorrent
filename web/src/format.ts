@@ -18,12 +18,18 @@ export const STATE_LABEL: Record<TorrentSummary["state"], string> = {
   moving: tr`Moving`,
 };
 
+/** States that say nothing of the queue's doing: a forced start isn't worth a word there. */
+const UNFORCED: ReadonlySet<TorrentSummary["state"]> = new Set(["paused", "error", "moving"]);
+
 /**
  * A torrent's status as the list shows it. One imported from a client that still has it reads
- * "In Deluge", say, not "Paused": starting it here pauses it there first.
+ * "In Deluge", say, not "Paused": starting it here pauses it there first. One that runs
+ * whatever the queue says is marked as forced.
  */
-export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn">): string {
-  return t.waitingIn ? tr`In ${{ client: clientName(t.waitingIn.client) }}` : STATE_LABEL[t.state];
+export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn" | "forced" | "lowSpaceOn">): string {
+  if (t.waitingIn) return tr`In ${{ client: clientName(t.waitingIn.client) }}`;
+  const state = t.lowSpaceOn ? tr`Low space` : STATE_LABEL[t.state];
+  return t.forced && !UNFORCED.has(t.state) ? tr`${state} (forced)` : state;
 }
 
 const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];

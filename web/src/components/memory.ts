@@ -49,7 +49,7 @@ function processText(m: MemoryUsage): string {
 /** The segment's text. The server lists the page's space first. */
 export function memoryText(m: MemoryUsage, mode: MemoryMode): string {
   const here = m.spaces[0];
-  if (effectiveMode(m, mode) === "space" && here) return t`Memory in ${{ name: here.name }} ${{ bytes: formatBytes(spaceTotal(here)) }}`;
+  if (effectiveMode(m, mode) === "space" && here) return t`Memory ${{ bytes: formatBytes(spaceTotal(here)) }} (${{ space: here.name }})`;
   return t`Memory ${{ bytes: processText(m) }}`;
 }
 

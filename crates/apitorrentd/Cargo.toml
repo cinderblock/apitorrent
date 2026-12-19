@@ -36,12 +36,18 @@ url.workspace = true
 apitorrent-metainfo.workspace = true
 apitorrent-types.workspace = true
 axum.workspace = true
+base64.workspace = true
 rcgen.workspace = true
 rustls.workspace = true
 tempfile.workspace = true
 tokio-rustls.workspace = true
 # The DNS-01 test runs Pebble.
 tokio = { workspace = true, features = ["process"] }
+
+# The interface test makes network namespaces and captures what leaves them.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { workspace = true, features = ["mount", "thread"] }
+socket2 = { workspace = true, features = ["all"] }
 
 [features]
 # Compile the built web UI into the binary (release builds). Needs `bun run build` in web/

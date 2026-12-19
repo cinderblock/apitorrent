@@ -10,6 +10,7 @@ use apitorrent_types::{ClientKind, ImportOrigin};
 
 use crate::Key;
 use crate::catch_up::ImportChoices;
+use crate::watch_folders::Stamp;
 
 mod library;
 pub use library::{FolderFile, FolderRow};
@@ -282,6 +283,34 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE imported ADD COLUMN choices TEXT;
     ",
+    // 25: a torrent's tags, as a JSON list; NULL for none. Its label stays what it was.
+    "
+    ALTER TABLE torrents ADD COLUMN tags TEXT;
+    ",
+    // 26: torrents started by force, which run whatever the queue says.
+    "
+    ALTER TABLE torrents ADD COLUMN forced INTEGER NOT NULL DEFAULT 0;
+    ",
+    // 27: files in watch folders that were dealt with and stay there, so they aren't added
+    // again.
+    "
+    CREATE TABLE watched_files (
+        folder TEXT NOT NULL,
+        name TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        modified INTEGER NOT NULL,
+        PRIMARY KEY (folder, name)
+    ) WITHOUT ROWID;
+    ",
+    // 28: files about to move (`journal::Record`, as JSON), until they have.
+    "
+    CREATE TABLE file_moves (
+        space_id INTEGER NOT NULL,
+        torrent TEXT NOT NULL,
+        record TEXT NOT NULL,
+        PRIMARY KEY (space_id, torrent)
+    ) WITHOUT ROWID;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -490,6 +519,7 @@ pub struct TorrentRow {
     pub torrent: Vec<u8>,
     pub save_path: String,
     pub label: Option<String>,
+    pub tags: Vec<String>,
     pub added_at: i64,
     pub completed: Completed,
     pub paused: bool,
@@ -627,9 +657,9 @@ impl Database {
                  label, added_at, paused, have, file_priorities, downloaded_total, uploaded_total,
                  placements, held_path, unwanted_policy, queue_position, download_rate,
                  upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                 trackers, upload_slots, completed_at)
+                 trackers, upload_slots, completed_at, tags)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)",
+                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)",
             params![
                 row.id,
                 row.info_hash_v1,
@@ -659,6 +689,7 @@ impl Database {
                 row.trackers,
                 row.upload_slots,
                 row.completed,
+                tags_json(&row.tags),
             ],
         )?;
         Ok(())
@@ -696,13 +727,15 @@ impl Database {
                     paused, have, file_priorities, downloaded_total, uploaded_total,
                     placements, held_path, unwanted_policy, queue_position, download_rate,
                     upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                    trackers, upload_slots, completed_at
+                    trackers, upload_slots, completed_at, tags
              FROM torrents ORDER BY queue_position, added_at, space_id",
         )?;
         stmt.query_map([], |r| {
+            let id: String = r.get(0)?;
             Ok(TorrentRow {
                 space: r.get(24)?,
-                id: r.get(0)?,
+                tags: tags_from(&id, r.get(28)?),
+                id,
                 info_hash_v1: r.get(1)?,
                 info_hash_v2: r.get(2)?,
                 name: r.get(3)?,
@@ -814,12 +847,33 @@ impl Database {
             .optional()
     }
 
+    /// Pausing also ends a forced start: started again, the torrent takes its turn in the
+    /// queue.
     pub fn set_paused(&self, key: &Key, paused: bool) -> rusqlite::Result<()> {
         self.conn.execute(
-            "UPDATE torrents SET paused = ?3 WHERE space_id = ?1 AND id = ?2",
+            "UPDATE torrents SET paused = ?3, forced = forced AND NOT ?3
+             WHERE space_id = ?1 AND id = ?2",
             params![key.space, key.id, paused],
         )?;
         Ok(())
+    }
+
+    /// Whether the torrent runs whatever the queue says.
+    pub fn set_forced(&self, key: &Key, forced: bool) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET forced = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, forced],
+        )?;
+        Ok(())
+    }
+
+    /// Every torrent started by force.
+    pub fn forced(&self) -> rusqlite::Result<std::collections::HashSet<Key>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT space_id, id FROM torrents WHERE forced")?;
+        stmt.query_map([], |r| Ok(Key::new(r.get(0)?, r.get::<_, String>(1)?)))?
+            .collect()
     }
 
     /// Where each of an entry's files is under its save path (JSON); `None` for the names
@@ -830,6 +884,62 @@ impl Database {
             params![key.space, key.id, json],
         )?;
         Ok(())
+    }
+
+    /// Write down which of a torrent's files are about to move (JSON, see
+    /// `journal::Record`), and flush it: the files mustn't move before it is on disk.
+    /// Nothing is written for a torrent that is gone.
+    pub fn begin_file_move(&self, key: &Key, json: &str) -> rusqlite::Result<()> {
+        self.conn.pragma_update(None, "synchronous", "FULL")?;
+        let result = self.conn.execute(
+            "INSERT OR REPLACE INTO file_moves (space_id, torrent, record)
+             SELECT space_id, id, ?3 FROM torrents WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, json],
+        );
+        self.conn.pragma_update(None, "synchronous", "NORMAL")?;
+        result.map(drop)
+    }
+
+    /// Store where a torrent's files are after a move, and forget the record of it. The
+    /// held area stays as recorded when `held_path` is `None`.
+    pub fn end_file_move(
+        &self,
+        key: &Key,
+        save_path: &str,
+        held_path: Option<&str>,
+        file_paths: Option<&str>,
+        file_options: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE torrents SET save_path = ?3, held_path = COALESCE(?4, held_path),
+                 file_paths = ?5, file_options = ?6
+             WHERE space_id = ?1 AND id = ?2",
+            params![
+                key.space,
+                key.id,
+                save_path,
+                held_path,
+                file_paths,
+                file_options
+            ],
+        )?;
+        tx.execute(
+            "DELETE FROM file_moves WHERE space_id = ?1 AND torrent = ?2",
+            params![key.space, key.id],
+        )?;
+        tx.commit()
+    }
+
+    /// Every file move that was begun and not ended.
+    pub fn file_moves(&self) -> rusqlite::Result<Vec<(Key, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT space_id, torrent, record FROM file_moves")?;
+        stmt.query_map([], |r| {
+            Ok((Key::new(r.get(0)?, r.get::<_, String>(1)?), r.get(2)?))
+        })?
+        .collect()
     }
 
     /// An entry's file options (JSON, see `files::FileOptions`); `None` clears them.
@@ -930,9 +1040,21 @@ impl Database {
         Ok(())
     }
 
+    pub fn set_tags(&self, key: &Key, tags: &[String]) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET tags = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, tags_json(tags)],
+        )?;
+        Ok(())
+    }
+
     pub fn remove_torrent(&self, key: &Key) -> rusqlite::Result<()> {
         self.conn.execute(
             "DELETE FROM torrents WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id],
+        )?;
+        self.conn.execute(
+            "DELETE FROM file_moves WHERE space_id = ?1 AND torrent = ?2",
             params![key.space, key.id],
         )?;
         self.conn.execute(
@@ -1482,9 +1604,69 @@ impl Database {
         )?;
         Ok(())
     }
+
+    /// The files in a watch folder that were dealt with and stay there (see `watch_folders`).
+    pub fn watched_files(&self, folder: &str) -> rusqlite::Result<Vec<(String, Stamp)>> {
+        self.conn
+            .prepare("SELECT name, size, modified FROM watched_files WHERE folder = ?1")?
+            .query_map([folder], |r| {
+                let stamp = Stamp {
+                    size: r.get::<_, i64>(1)?.unsigned_abs(),
+                    modified: r.get(2)?,
+                };
+                Ok((r.get(0)?, stamp))
+            })?
+            .collect()
+    }
+
+    pub fn remember_watched_file(
+        &self,
+        folder: &str,
+        name: &str,
+        stamp: Stamp,
+    ) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO watched_files (folder, name, size, modified)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![folder, name, to_i64(stamp.size), stamp.modified],
+        )?;
+        Ok(())
+    }
+
+    pub fn forget_watched_file(&self, folder: &str, name: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "DELETE FROM watched_files WHERE folder = ?1 AND name = ?2",
+            params![folder, name],
+        )?;
+        Ok(())
+    }
+
+    /// Forget the files of every watch folder but these.
+    pub fn keep_watch_folders(&self, folders: &[String]) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "DELETE FROM watched_files WHERE folder NOT IN (SELECT value FROM json_each(?1))",
+            [serde_json::to_string(folders).expect("paths serialize")],
+        )?;
+        Ok(())
+    }
 }
 
 /// SQLite integers are signed. Byte totals never get near `i64::MAX`.
+/// Tags as stored: a JSON list, or NULL for none.
+fn tags_json(tags: &[String]) -> Option<String> {
+    (!tags.is_empty()).then(|| serde_json::to_string(tags).expect("tags serialize"))
+}
+
+fn tags_from(id: &str, json: Option<String>) -> Vec<String> {
+    let Some(json) = json else {
+        return Vec::new();
+    };
+    serde_json::from_str(&json).unwrap_or_else(|e| {
+        tracing::error!(torrent = %id, error = %e, "couldn't read a torrent's tags; it comes up without any");
+        Vec::new()
+    })
+}
+
 fn to_i64(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
@@ -1507,6 +1689,7 @@ mod tests {
             torrent: vec![1, 2, 3],
             save_path: "/downloads".into(),
             label: None,
+            tags: Vec::new(),
             added_at: 1,
             completed: Completed::NotYet,
             paused: false,
@@ -1640,6 +1823,7 @@ mod tests {
         db.set_limits(&a, 1000, 2000, Some(30), Some(4)).unwrap();
         db.set_paused(&b, true).unwrap();
         db.set_label(&b, Some("linux")).unwrap();
+        db.set_tags(&b, &["hd".into(), "old".into()]).unwrap();
         let rows = db.torrents().unwrap();
         assert_eq!(rows[1].have.as_deref(), Some(&[0xff][..]));
         assert_eq!((rows[1].downloaded_total, rows[1].uploaded_total), (10, 20));
@@ -1659,6 +1843,10 @@ mod tests {
         );
         assert!(rows[0].paused);
         assert_eq!(rows[0].label.as_deref(), Some("linux"));
+        assert_eq!(rows[0].tags, ["hd", "old"]);
+        assert!(rows[1].tags.is_empty());
+        db.set_tags(&b, &[]).unwrap();
+        assert!(db.torrents().unwrap()[0].tags.is_empty());
 
         db.remove_torrent(&a).unwrap();
         assert_eq!(db.torrents().unwrap().len(), 1);
@@ -1799,6 +1987,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!((rows[0].space, rows[0].id.as_str()), (1, "a"));
         assert_eq!(rows[0].label.as_deref(), Some("linux"));
+        assert!(rows[0].tags.is_empty(), "a label stays a label");
         assert_eq!(rows[0].completed, Completed::Unknown);
         let seeding = db.seed_states().unwrap();
         assert_eq!(seeding.len(), 1);

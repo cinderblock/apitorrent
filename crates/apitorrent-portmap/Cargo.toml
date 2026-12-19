@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-netif.workspace = true
 # UPnP IGD: SSDP discovery and the WANIPConnection actions, over tokio.
 igd-next = { version = "0.18", default-features = false, features = ["aio_tokio"] }
 # The default gateway, for NAT-PMP (which talks to the gateway directly).

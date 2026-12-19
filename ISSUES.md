@@ -92,3 +92,70 @@ in the other client, where a piece it has spans that file and a wanted one. The 
 starts out in the part store here, which has nothing in it yet, so that piece looks like it
 would be dropped. Why it matters: up to two pieces per skipped file are fetched again, and a
 torrent that was seeding there downloads a little here first.
+
+## Port mapping through a VPN: no gateway to ask, and short leases
+
+Found 2026-12-19 by reading the code, not reproduced. With torrents bound to an interface,
+the port is mapped with NAT-PMP at that interface's gateway. A WireGuard route usually has no
+gateway, while some VPN providers answer NAT-PMP at a fixed address inside the tunnel (often
+10.2.0.1) and hand out a lease of 60 seconds and a port of their choosing. Why it matters: on
+those VPNs no port is forwarded, so peers can't connect in. To start: a setting for the NAT-PMP
+address, or try the interface's DNS server, and renew by the lease that was granted.
+
+## UPnP port mapping isn't available while bound to an interface
+
+Found 2026-12-19. `igd-next` opens its own HTTP connections, which can't be pinned to an
+interface, so a bound session maps ports with NAT-PMP only. Why it matters: someone who binds
+to one of two LAN interfaces, behind a router that only speaks UPnP, loses the mapping. To
+start: a UPnP client whose connections come from `apitorrent-netif`.
+
+## Running web seeds keep the earlier proxy
+
+Found 2026-12-19 by reading the code, not reproduced. Web seeds that are already running keep
+the proxy they started with after the proxy setting changes. Why it matters: requests still go
+the old way until the torrent restarts. To start: restart web seeds in the engine when the
+proxy changes, as a change of network interface does.
+
+## Bound to an interface: the last ACK of an HTTP request over IPv6 may go out elsewhere
+
+Found 2026-12-19. On Linux, a connection that the program closes first gets its last ACK over
+IPv6 from the system, routed by the machine's default route and not the socket's pin. Peer
+connections avoid it (`apitorrent_netif::Connection`); `reqwest` owns its sockets, so
+trackers, web seeds, the blocklist, and plugin fetches don't. Why it matters: when the default
+route isn't the VPN's, an empty packet shows a tracker's address to the ordinary network. To
+start: a hyper connector that returns `Connection`, in place of `reqwest`'s own.
+
+## The test for fast same-length adds can fail on a busy machine
+
+Found 2026-12-19. `same_length_torrents_add_as_fast_as_distinct_ones`
+(`crates/apitorrent-core/tests/add_many.rs`) failed once in a full `cargo test` on a machine
+with a load of about 30: "same length 1.284801302s, distinct lengths 321.060255ms". Run alone
+on the same machine it passed 6 of 6, at 0.9 to 2.8 times the distinct-length time; the limit
+is 3 times plus 200 ms. To reproduce: run it while other work keeps every core busy. Why it
+matters: a red run that says nothing about the change under test.
+
+## The Deluge take-over test can fail in a full run
+
+Found 2026-12-19. `deluge_take_over` (`crates/apitorrent-core/tests/lifecycle.rs:1404`) failed
+once in a full `cargo test`: the second `TcpListener::bind(("127.0.0.1", port))` returned an
+error. Run alone it passed 6 of 6. To reproduce: run the whole suite on a busy machine. Why it
+matters: a red run that says nothing about the change under test.
+
+## Unfinished files: an empty folder can stay after a kill (macOS)
+
+`killed_on_the_way` in `crates/apitorrent-core/tests/unfinished.rs` failed once in CI on
+macOS on 2026-12-19, in [run 50547636494](https://github.com/cinderblock/apitorrent/actions/runs/50547636494)
+at `22fe02b`. It passed on the same commit on Linux and Windows, and on macOS on the runs
+before it.
+
+```
+assertion `left == right` failed: 3 ms, other volume: false
+  left: [".../unfinished/Show [8baa83f462dc]"]
+ right: []
+```
+
+**Reproduce:** intermittent. `cargo test -p apitorrent-core --test unfinished killed_on_the_way`
+on macOS, repeated; it failed on the round that kills the server after 3 ms.
+
+**Why it matters:** the torrent's files all arrived in their final place, but its own
+folder stayed in the folder for unfinished files after a server was killed on the way.

@@ -714,10 +714,13 @@ impl Core {
             .expect("pending lock poisoned")
             .get(key)
             .map(|p| crate::PendingSnapshot {
+                imported: true,
                 held_path: held_path.clone(),
                 paused: p.paused,
+                forced: p.forced,
                 unwanted: p.unwanted,
                 label: p.label.clone(),
+                tags: p.tags.clone(),
                 added_at: p.added_at,
                 queue_position: p.queue_position,
                 limits: if p.limits == TorrentLimits::default() {
@@ -796,6 +799,7 @@ impl Core {
             file_priorities: priorities,
             unwanted: link.unwanted,
             label: link.label,
+            tags: link.tags,
             added_at: link.added_at,
             completed,
             totals: (down, up),
@@ -813,6 +817,7 @@ impl Core {
             .write()
             .expect("pending lock poisoned")
             .remove(key);
+        self.mark_forced(key, link.forced);
         self.show_imported(row);
         Ok(now.missing)
     }

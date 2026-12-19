@@ -89,6 +89,17 @@ behind one seam with a backend per client.
     Run 2026-12-19 against the real clients in containers (qBittorrent 4.6.3, Transmission
     4.0.5, rTorrent 0.9.8, and Deluge 2.1.2): each was imported halfway, downloaded more, and
     was taken over. No piece was fetched twice, and what was stopped there stayed stopped.
+25. **BiglyBT and Vuze are two clients to the user** and one reader in the code, like µTorrent
+    and BitTorrent (20). Vuze 5.7.6's files are the same with fewer keys; only the folder, the
+    settings file's name, and the program differ.
+26. **BiglyBT's category becomes the label**, and its tags become tags.
+27. **The BiglyBT Web Remote plugin** speaks Transmission's older RPC, so BiglyBT goes through
+    the same `Installation` and `Remote` as Transmission. Without the plugin, or with it off,
+    the torrents start here once BiglyBT is closed.
+28. **BiglyBT's saved "stopped" counts for nothing while it runs**: its list is saved every 5
+    minutes, so a torrent started since looks stopped there. Without the plugin it has to be
+    closed, like µTorrent (17).
+29. **Archived BiglyBT downloads** come over stopped. They are on its list, and stopped there.
 
 ## Steps
 
@@ -128,9 +139,9 @@ the data already there, so that path comes first and copies nothing.
 
 1. [x] **One-click import**: a client found on the server, brought over with the default
    choices, and the options one click away (`plans/one-click-import.md`).
-2. [ ] **BiglyBT**, and Vuze if its files turn out to be close enough for the same reader. Read
-   the formats from BiglyBT's source first. Check whether its remote-control plugin speaks
-   Transmission's protocol, so that the take-over can reuse that code.
+2. [x] **BiglyBT and Vuze**. One reader does both (decision 25), and the take-over uses the
+   Transmission code (decision 27). Tried against a real BiglyBT 4.2.0; Vuze only from its
+   source and made-up files.
 3. [ ] **Stretch: from another machine**, such as moving from one seedbox to another. Copy the
    client's state and its data directly between the machines, resumable and with a disk space
    check, then check the pieces, stop the torrent there, and start it here. Never fetch the
@@ -229,6 +240,61 @@ No official description. Read from what three independent readers agree on
 - The program's own folder is its settings folder when `settings.dat` is there; else
   `%APPDATA%\uTorrent` or `\BitTorrent`.
 
+### BiglyBT (`BiglySoftware/BiglyBT` 02c509b, read 2026-12-19) and Vuze (5.7.6.0)
+
+Vuze was read in the `svn2github/vuze` mirror at 54aa4a3, `tags/RELEASE_5760`. Every key below
+is the same there unless it says otherwise.
+
+- **One folder.** Linux `~/.biglybt`, Windows `%APPDATA%\BiglyBT`, macOS `~/Library/Application
+  Support/BiglyBT`. Vuze: `~/.azureus`, `Azureus`, and `Azureus`. The JVM property
+  `-Dazureus.config.path=` (BiglyBT also `-Dbiglybt.config.path=`) names another.
+- **Running** means `.azlock` there is locked (Java's `tryLock`: `fcntl` on Unix, and
+  `LockFileEx` on Windows, which still lets others open the file but not read it). `.lock`
+  says nothing. On Linux the process is `java … com.biglybt.ui.Main`
+  (`org.gudy.azureus2.ui.swt.Main`), with the JVM's options before the class.
+- Every file is bencoded, and has a `.bak` beside it for when it is cut short.
+- **`downloads.config`**: `downloads`, a list with `torrent_hash`, `torrent`, `save_dir` and
+  `save_file` (the torrent's folder or its only file), `maxdl` and `maxul` (bytes per second),
+  `state` (0 waiting, 70 stopped, 75 queued), `forceStart`, `position` (complete and incomplete
+  ones are counted apart), `downloaded`, `uploaded`, `secondsOnlySeeding`, `creationTime` (ms),
+  `errorType` (one with an error is saved as stopped). `file_priorities_c` maps a priority to
+  `0,3-7`: 0 is skipped, -1 normal, 1 and up high, -2 and below low. `pause_data` lists those
+  *paused*: saved as stopped, and started again when the user resumes all.
+- **Saved** every `Save Resume Interval` (5 minutes), and within seconds of a change of state.
+- **`active/<HASH>.dat`** (capitals) is the `.torrent`, with its trackers as they are there now,
+  plus `resume` → `data` → `resume data`: a byte per piece, 1 is done. `valid` 0 (it runs, or
+  crashed) makes it check the *others* again; those done stay done. `attributes` has
+  `category`, `flags` (0x200 a magnet link's stand-in, 0x2000 in order), `parameters`
+  (`max.peers`, `max.uploads`, `sr.max` in thousandths, `stats.download.completed.time`),
+  `moc.dir` (its own move when complete), and the two below.
+- **`filelinks2`**: `<index>\n<from>\n<to>`, absolute paths. Every rename, move and unfinished
+  ending (`.az!`, off by default) is one, so a file without a link is at its usual place, with
+  `"` as `'` and, on Windows, `\/:?*<>|` as `_`.
+- **`storetypes`**: L plain, C compact, R reordered, X both. Only L is the file as it is.
+- **`tag.config`**: type `3` is the user's tags, by id: `n` name, `o` the torrents (base32 of
+  the hash), `c` options (`fl.comp` move when complete, `rl.up`, `rl.down`).
+- **Not in `downloads.config`**: magnet links still without metadata
+  (`biglybt.config`, `MagnetPlugin.active.magnets`, with the link in `args`; not in Vuze), and
+  archived downloads (`dlarchive.config`, `stubs`, whose `gm` is the entry as above and whose
+  state is in `dlarchive/`).
+- **`biglybt.config`** (`azureus.config`): only what was changed is there. Built-in plugins'
+  settings are under `Plugin.<folder>.`: `Plugin.DHT.dht.enabled`,
+  `Plugin.UPnP.upnp.enable`, `Plugin.UPnP.natpmp.enable` (off by default),
+  `Plugin.azlocaltracker.Plugin.localtracker.enable`.
+- **Seeding** at `Stop Ratio` (or `sr.max`) doesn't stop a torrent: it goes to the end of the
+  queue. Pausing is the nearest there is here.
+- A hybrid torrent is known by its v1 hash, or by its v2 one cut short when
+  `azureus_private_properties` has `hybrid_hash_v2`.
+
+**BiglyBT Web Remote** (`BiglySoftware/BiglyBT-plugin-xmwebui` e3daa90): optional; in
+`plugins/xmwebui`. Transmission's older RPC at `/transmission/rpc` on port 9091.
+
+- Settings under `Plugin.xmwebui.`: `Port`, `Bind IP`, `Protocol`, `User`, `Password`,
+  `Password Enable` (it turns that on itself the first time, with a password nobody knows).
+- Ids have to be in **capitals**. Others are ignored, so it answers with no torrents.
+- `status` is 0 while a torrent is still stopping, and for one with an error. It adds
+  `status.biglybt`, BiglyBT's own state: 70 is stopped.
+
 ## Findings: from the real clients (2026-12-18)
 
 Tried in offline containers: qBittorrent 4.5.2, 4.6.3, and 5.1.4; Transmission 3.00, 4.0.5,
@@ -248,6 +314,29 @@ after these fixes:
   won't list its processes, the client counts as maybe running.
 - A qBittorrent or Transmission torrent added stopped isn't checked by the client until it is
   told to, so it comes over with nothing checked. That is right.
+
+### BiglyBT 4.2.0 with Web Remote 1.3.3 (2026-12-19)
+
+In a container without a network, as the others were: a dry run, found by a daemon, imported
+through the plugin, started by a daemon, without a login, with a wrong one and the right one,
+killed, without the plugin, and closed. All pass after these:
+
+- **Java goes by the account's home directory**, whatever `HOME` is, unless it is given
+  `-Duser.home=`. Discovery does the same.
+- **Tags, settings, and progress are saved some time after they change**, so an import within
+  seconds of a change doesn't have it. The pieces are checked at the take-over (decision 24).
+- **`Auto Adjust Transfer Defaults`** is on until someone sets a limit: it then picks the
+  connections, peers for each torrent, and upload slots by the speed of the line, and saves them
+  (400, 80, and 6 on a first run). Those count as defaults here.
+- Web Remote's `torrent-rename-path` renames the download too: `displayname` and `save_file`.
+- **Web Remote doesn't pass a stop on to a magnet link without its metadata**
+  (`getDownloads(ids, false)` leaves them out with `hide_ln`), so BiglyBT goes on fetching it
+  until it is closed. That one comes in paused, with the reason, and the others are taken over
+  (`clients::until_closed`).
+- Web Remote's `uploadLimit` is in bytes per second, and its `uploadLimited` isn't read from the
+  request, so a limit set through it isn't kept.
+- `Pairing Auto Auth` is on by default, and then a password is compared in capitals: it is meant
+  for pairing codes. Setting a password in a config file needs it off.
 
 ## Findings: merging and Windows (2026-12-18)
 

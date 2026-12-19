@@ -1,5 +1,6 @@
 //! Transmission's RPC, as far as taking torrents over needs it: stop some, and see that
-//! they have stopped.
+//! they have stopped. The plugin that BiglyBT and Vuze are controlled through speaks it too,
+//! the older protocol, and says more precisely what a torrent is doing.
 //!
 //! Where it listens comes from its settings (or its command line), or from the login the
 //! user gave. It asks for a login or it doesn't; a login is tried once.
@@ -12,7 +13,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use apitorrent_types::ClientLogin;
+use apitorrent_types::{ClientKind, ClientLogin};
 use reqwest::StatusCode;
 use reqwest::header::{CONTENT_TYPE, HeaderValue};
 use serde_json::{Value, json};
@@ -30,13 +31,17 @@ const VERSION: &str = "X-Transmission-Rpc-Version";
 const AT_ONCE: usize = 500;
 /// `TR_STATUS_STOPPED`.
 const STOPPED: i64 = 0;
+/// The plugin adds this to the status: the client's own state.
+const PLUGIN_STATE: &str = "status.biglybt";
 /// `TR_TRACKER_QUEUED`: about to announce. One more, and it is.
 const ANNOUNCE_QUEUED: i64 = 2;
 
-/// Where Transmission listens, from its settings.
+/// Where a client listens, from its settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Listens {
     Tcp {
+        /// Over HTTPS.
+        secure: bool,
         host: String,
         port: u16,
         path: String,
@@ -86,6 +91,7 @@ pub fn listens(s: &Settings, daemon: bool, run: Option<&Invocation>) -> Option<L
             path,
         },
         None => Listens::Tcp {
+            secure: false,
             host: remote::host_for(&address),
             port,
             path,
@@ -126,8 +132,9 @@ impl Protocol {
     }
 }
 
-/// A connection to one Transmission, let in.
+/// A connection to one client, let in.
 pub struct Rpc {
+    client: ClientKind,
     http: reqwest::Client,
     endpoint: Url,
     /// For messages: the endpoint of a socket says nothing.
@@ -141,6 +148,7 @@ pub struct Rpc {
 impl fmt::Debug for Rpc {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Rpc")
+            .field("client", &self.client)
             .field("address", &self.address)
             .field("protocol", &self.protocol)
             .finish_non_exhaustive()
@@ -154,24 +162,38 @@ impl Rpc {
         run: Option<&Invocation>,
         login: Option<&ClientLogin>,
     ) -> Result<Self, AskError> {
+        Self::reach(ClientKind::Transmission, login, || {
+            let install =
+                install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
+            let settings = Settings::read(&install.dir)
+                .map_err(|e| AskError::Other(format!("its settings can't be read: {e}")))?;
+            listens(&settings, is_daemon(Some(&install.dir), run), run).ok_or(AskError::Off)
+        })
+        .await
+    }
+
+    /// Reach a client at the login's address, or where it `listens`, and get in.
+    pub(crate) async fn reach(
+        client: ClientKind,
+        login: Option<&ClientLogin>,
+        listens: impl FnOnce() -> Result<Listens, AskError>,
+    ) -> Result<Self, AskError> {
         let (http, endpoint, address) = if let Some(u) = remote::given_address(login) {
             let base = from_typed(remote::parse_base(u)?);
             let address = base.as_str().trim_end_matches('/').to_owned();
             (remote::http_client(&base, None)?, base, address)
         } else {
-            let install =
-                install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
-            let settings = Settings::read(&install.dir)
-                .map_err(|e| AskError::Other(format!("its settings can't be read: {e}")))?;
-            match listens(&settings, is_daemon(Some(&install.dir), run), run)
-                .ok_or(AskError::Off)?
-            {
-                Listens::Tcp { host, port, path } => {
-                    let base = remote::parse_base(&format!(
-                        "http://{host}:{port}/{}",
-                        path.trim_start_matches('/')
-                    ))?;
-                    let address = format!("http://{host}:{port}");
+            match listens()? {
+                Listens::Tcp {
+                    secure,
+                    host,
+                    port,
+                    path,
+                } => {
+                    let scheme = if secure { "https" } else { "http" };
+                    let address = format!("{scheme}://{host}:{port}");
+                    let base =
+                        remote::parse_base(&format!("{address}/{}", path.trim_start_matches('/')))?;
                     (remote::http_client(&base, None)?, base, address)
                 }
                 Listens::Unix { socket, path } => {
@@ -186,6 +208,7 @@ impl Rpc {
             }
         };
         let mut rpc = Self {
+            client,
             http: http.build().map_err(|e| remote::setup(&e))?,
             endpoint: endpoint
                 .join("rpc")
@@ -201,7 +224,7 @@ impl Rpc {
             return Err(rpc.refusal(status));
         }
         if !rpc.has_session() {
-            return Err(rpc.unexpected("what answers isn't Transmission"));
+            return Err(rpc.unexpected(&format!("what answers isn't {client}")));
         }
         let major = version
             .as_deref()
@@ -219,13 +242,30 @@ impl Rpc {
             .is_some()
     }
 
+    /// Whether it is one whose plugin speaks this, and not Transmission.
+    fn is_plugin(&self) -> bool {
+        self.client != ClientKind::Transmission
+    }
+
+    /// Ids as it takes them. The plugin ignores one that isn't in capitals.
+    fn ids(&self, ids: &[String]) -> Vec<String> {
+        if self.is_plugin() {
+            ids.iter().map(|id| id.to_ascii_uppercase()).collect()
+        } else {
+            ids.to_vec()
+        }
+    }
+
     /// These fields of these torrents, under JSON-RPC's names.
     async fn torrents_with(&self, ids: &[String], fields: &[&str]) -> Result<Vec<Value>, AskError> {
         let mut out = Vec::new();
         for some in ids.chunks(AT_ONCE) {
             let names: Vec<String> = fields.iter().map(|f| self.protocol.field(f)).collect();
             let mut answer = self
-                .call("torrent_get", json!({ "ids": some, "fields": names }))
+                .call(
+                    "torrent_get",
+                    json!({ "ids": self.ids(some), "fields": names }),
+                )
                 .await?;
             match answer["torrents"].take() {
                 Value::Array(list) => out.extend(list),
@@ -308,9 +348,14 @@ impl Rpc {
     }
 
     fn refusal(&self, status: StatusCode) -> AskError {
+        let client = self.client;
         match status {
             StatusCode::UNAUTHORIZED if self.login.is_some() => AskError::Refused,
             StatusCode::UNAUTHORIZED => AskError::NeedsLogin,
+            StatusCode::FORBIDDEN if self.is_plugin() => self.unexpected(&format!(
+                "it doesn't accept this address: add it to the access list in the plugin's \
+                 settings in {client}"
+            )),
             StatusCode::FORBIDDEN => self.unexpected(
                 "it doesn't accept this address: add it to Transmission's whitelist, or restart \
                  Transmission if it has refused too many logins",
@@ -320,7 +365,7 @@ impl Rpc {
                  Transmission's host whitelist",
             ),
             s if s.is_redirection() || s == StatusCode::NOT_FOUND => {
-                self.unexpected("there is no Transmission at that path")
+                self.unexpected(&format!("there is no {client} at that path"))
             }
             s => self.unexpected(&format!("it answered {s}")),
         }
@@ -361,7 +406,11 @@ impl Remote for Rpc {
                         _ => "unknown",
                     }
                     .to_owned(),
-                    stopped: status == STOPPED,
+                    // The plugin says 0 for one that is still stopping too.
+                    stopped: status == STOPPED
+                        && t[PLUGIN_STATE]
+                            .as_i64()
+                            .is_none_or(|s| crate::biglybt::STOPPED.contains(&s)),
                 })
             })
             .collect()
@@ -369,7 +418,8 @@ impl Remote for Rpc {
 
     async fn stop(&self, ids: &[String]) -> Result<(), AskError> {
         for some in ids.chunks(AT_ONCE) {
-            self.call("torrent_stop", json!({ "ids": some })).await?;
+            self.call("torrent_stop", json!({ "ids": self.ids(some) }))
+                .await?;
         }
         Ok(())
     }

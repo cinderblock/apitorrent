@@ -10,6 +10,8 @@ import {
   parseSearchQuery,
   setCategoryFilter,
   setStatusFilter,
+  tags,
+  toggleTagFilter,
   toggleExcludeCategory,
   toggleExcludeStatus,
   trackers,
@@ -39,15 +41,17 @@ function t(id: string, over: Partial<TorrentSummary> = {}): TorrentSummary {
     completedAt: null,
     importedAt: null,
     label: null,
+    tags: [],
     savePath: "/d",
     private: false,
     error: null,
     queuePosition: 0,
+    forced: false,
     group: null,
     supersededBy: null,
     supersededByUpdate: false,
     waitingIn: null,
-    leftoverIn: null,
+    leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null,
     trackers: [],
     trackerSeeds: null,
     trackerLeechers: null,
@@ -246,6 +250,8 @@ describe("filter exclusions and search negation", () => {
     excludeFilters: [],
     label: null,
     excludeLabels: [],
+    tags: [],
+    excludeTags: [],
     group: null,
     excludeGroups: [],
     tracker: null,
@@ -297,6 +303,32 @@ describe("filter exclusions and search negation", () => {
 
     // Toggling the same exclusion again removes it.
     expect(toggleExcludeCategory(switched, "label", "linux").excludeLabels).toEqual([]);
+  });
+
+  test("tags combine: a torrent must have all that are asked for, and none left out", () => {
+    const tagged = new Map([...map.values()].map((x) => [x.id, { ...x, tags: { a: ["hd", "old"], b: ["hd"], c: ["old"] }[x.id] ?? [] }]));
+    const ids = (view: View) => visibleTorrents(tagged, view).map((r) => r.id);
+    const hd = setCategoryFilter(baseView, "tag", "hd");
+    expect(ids(hd)).toEqual(["b", "a"]);
+    const both = toggleTagFilter(hd, "old");
+    expect(both.tags).toEqual(["hd", "old"]);
+    expect(ids(both)).toEqual(["a"]);
+    expect(ids(toggleTagFilter(both, "hd"))).toEqual(["c", "a"]);
+    // Clicking one of them shows just that one.
+    expect(setCategoryFilter(both, "tag", "old").tags).toEqual(["old"]);
+
+    // Left out, a tag is no longer asked for, and the other way around.
+    const hdNotOld = toggleExcludeCategory(both, "tag", "old");
+    expect([hdNotOld.tags, hdNotOld.excludeTags]).toEqual([["hd"], ["old"]]);
+    expect(ids(hdNotOld)).toEqual(["b"]);
+    expect(toggleTagFilter(hdNotOld, "old")).toEqual({ ...both, excludeTags: [] });
+    expect(ids(toggleExcludeCategory(baseView, "tag", "old"))).toEqual(["d", "b"]);
+
+    expect(clearAllViewFilters(hdNotOld)).toEqual(baseView);
+    expect(ids({ ...baseView, search: "old -hd" })).toEqual(["c"]);
+    expect(tags(tagged)).toEqual([["hd", 2], ["old", 2]]);
+    const byTag = (descending: boolean) => ids({ ...baseView, sort: { key: "tags", descending } });
+    expect(byTag(false)).toEqual(["b", "a", "c", "d"]);
   });
 
   test("excludes statuses and supports combining active with concrete states", () => {

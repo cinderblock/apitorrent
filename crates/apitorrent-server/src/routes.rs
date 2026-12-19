@@ -8,11 +8,13 @@ use serde::Deserialize;
 
 use apitorrent_core::CoreError;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
+use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest, ClientKind,
     ImportReport, ImportRequest, InspectTorrentRequest, QueueMoveRequest, QueuePlaceRequest,
     ReleaseHeldRequest, ServerInfo, SessionStats, SetFilePrioritiesRequest, SetLabelRequest,
-    SetTrackersRequest, SetUnwantedPolicyRequest, Settings, TorrentDetail, TorrentLimits,
+    SetTagsRequest, SetTrackersRequest, SetUnwantedPolicyRequest, Settings, TorrentDetail,
+    TorrentLimits,
 };
 
 use crate::AppState;
@@ -47,6 +49,8 @@ impl IntoResponse for Failure {
                 StatusCode::CONFLICT
             }
             CoreError::NotFound => StatusCode::NOT_FOUND,
+            // Not 502: a reverse proxy may put its own error page in its place.
+            CoreError::Fetch(_) => StatusCode::UNPROCESSABLE_ENTITY,
             CoreError::Unsupported(_) => StatusCode::NOT_IMPLEMENTED,
             CoreError::Database(_) | CoreError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
@@ -82,8 +86,18 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "blocklist",
         // `PUT /alt-speeds`, `Settings.altSpeeds` and `SessionStats.altSpeeds`.
         "altSpeeds",
+        // `PUT /torrents/{id}/force-start` and `TorrentSummary.forced`.
+        "force-start",
+        // `AddSource` of kind `url`, and `TorrentPreview.source`.
+        "add-url",
+        // `Settings.newTorrentTrackers`.
+        "new-torrent-trackers",
+        // `GET /watch-folders` (admins) and `Settings.watchFolders`.
+        "watch-folders",
         // `POST /torrents/inspect` and `PUT /spaces/{slug}/match-rules`.
         "torrent-inspect",
+        // `PUT /torrents/{id}/name` and `POST /torrents/{id}/rename`.
+        "rename",
     ]
     .map(str::to_owned)
     .into();
@@ -308,6 +322,30 @@ pub(crate) async fn check_port(
     Ok(Json(s.core.check_port(req.service).await?))
 }
 
+/// The server's network interfaces, for the setting that binds torrent traffic to one:
+/// server admins only, who can change it.
+pub(crate) async fn network_interfaces(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    Json(s.core.network_interfaces().await).into_response()
+}
+
+/// Which programs run when torrents are added or finish. Read only, and it stays that way:
+/// whoever could set them here could run anything on the server.
+pub(crate) async fn programs(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    Json(s.core.programs()).into_response()
+}
+
 /// Secrets (the proxy password) are left out; see [`Settings::redacted`]. Those who can't
 /// change the settings also don't see what may be a credential in the blocklist's URL.
 pub(crate) async fn get_settings(
@@ -409,6 +447,30 @@ pub(crate) async fn set_move_completed(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub(crate) async fn set_name(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::files::SetNameRequest>,
+) -> ApiResult<StatusCode> {
+    s.core
+        .rename_torrent(&here.key(id), req.name.as_deref())
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn rename(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::files::RenamePathRequest>,
+) -> ApiResult<StatusCode> {
+    s.core
+        .rename_path(&here.key(id), &req.from, &req.to)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(crate) async fn set_label(
     State(s): State<AppState>,
     here: Here,
@@ -416,6 +478,18 @@ pub(crate) async fn set_label(
     Json(req): Json<SetLabelRequest>,
 ) -> ApiResult<StatusCode> {
     s.core.set_label(&here.key(id), req.label).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn set_tags(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<SetTagsRequest>,
+) -> ApiResult<StatusCode> {
+    s.core
+        .edit_tags(&here.key(id), &TagEdit::replace(req.tags))
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -456,6 +530,17 @@ pub(crate) async fn queue_move(
     Json(req): Json<QueueMoveRequest>,
 ) -> ApiResult<StatusCode> {
     s.core.queue_move(&here.key(id), req.to).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /torrents/{id}/force-start`: run it whatever the queue says, or stop doing so.
+pub(crate) async fn force_start(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::ForceStartRequest>,
+) -> ApiResult<StatusCode> {
+    s.core.force_start(&here.key(id), req.on).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -652,6 +737,18 @@ pub(crate) async fn blocklist(
     State(s): State<AppState>,
 ) -> Json<apitorrent_types::blocklist::BlocklistStatus> {
     Json(s.core.blocklist_status())
+}
+
+/// `GET /watch-folders`: how the watch folders that are on are doing. Server admins only:
+/// they are part of the settings, and say what is on the server's disks.
+pub(crate) async fn watch_folders(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    Json(s.core.watch_folder_status()).into_response()
 }
 
 /// `POST /blocklist/refresh`: load the list again now. Answers at once; `GET /blocklist`

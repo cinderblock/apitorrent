@@ -69,6 +69,7 @@ async fn failing_tracker(reason: &'static str) -> String {
 fn add_bytes(bytes: &[u8]) -> AddTorrentRequest {
     AddTorrentRequest {
         label: Some("tv".into()),
+        tags: vec!["hd".into()],
         ..AddTorrentRequest::new(AddSource::TorrentFile {
             data: base64::engine::general_purpose::STANDARD.encode(bytes),
         })
@@ -245,6 +246,7 @@ async fn a_dropped_torrent_is_linked_to_its_newer_version() {
         .find(|t| t.name == "App-2.0.7z")
         .expect("the newer version was added");
     assert_eq!(new.label.as_deref(), Some("tv"), "the old one's label");
+    assert_eq!(new.tags, ["hd"], "the old one's tags");
     for id in &olds {
         let s = core.store().get(&k(id)).expect("kept until then");
         assert_eq!(s.superseded_by.as_ref(), Some(&new.id));
@@ -355,6 +357,7 @@ async fn a_tracker_adapter_finds_the_pack_and_retires_the_singles() {
         .find(|t| t.name == "Show Season 1")
         .expect("the pack was added");
     assert_eq!(pack.label.as_deref(), Some("tv"), "the singles' label");
+    assert_eq!(pack.tags, ["hd"], "the singles' tags");
     // No peers: it can only finish from the library.
     wait_for(&core, &pack.id, TorrentState::Seeding).await;
     assert_eq!(core.store().get(&k(&pack.id)).unwrap().downloaded, 0);

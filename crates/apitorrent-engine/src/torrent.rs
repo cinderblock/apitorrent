@@ -377,6 +377,8 @@ pub struct AddTorrent {
     pub first_last: bool,
     /// Super-seeding (see [`TorrentHandle::set_super_seed`]).
     pub super_seed: bool,
+    /// Ask for no data for now (see [`TorrentHandle::hold_downloads`]).
+    pub hold_downloads: bool,
     /// The first entry's tracker sessions from the magnet link's metadata fetch
     /// ([`crate::metadata::Fetched::trackers`]), so trackers see one client from the
     /// fetch's first announce on. Without, the torrent starts its own.
@@ -411,6 +413,7 @@ impl AddTorrent {
             streams: Vec::new(),
             first_last: false,
             super_seed: false,
+            hold_downloads: false,
             tracker_session: None,
         }
     }
@@ -447,6 +450,7 @@ pub(crate) enum Command {
     Stream(usize, Option<u64>),
     FirstLast(bool),
     SuperSeed(bool),
+    HoldDownloads(bool),
     SetUnwantedPolicy(UnwantedPolicy),
     SetLimits(EntryKey, TorrentLimits),
     SetGroup(EntryKey, Option<String>),
@@ -698,6 +702,13 @@ impl TorrentHandle {
         self.command(Command::SuperSeed(on)).await;
     }
 
+    /// Ask nobody for data until told otherwise: no requests to peers or web seeds, and
+    /// offered pieces aren't taken. What was asked for before still arrives. The torrent
+    /// stays connected, announces, and uploads what it has.
+    pub async fn hold_downloads(&self, on: bool) {
+        self.command(Command::HoldDownloads(on)).await;
+    }
+
     /// Move file `file` out of the save directory to `to` and keep seeding it from there
     /// (see `Storage::relocate`). The file must be in the save directory, and nothing
     /// may exist at `to`.
@@ -706,6 +717,26 @@ impl TorrentHandle {
         tokio::task::spawn_blocking(move || storage.relocate(file, &to))
             .await
             .map_err(std::io::Error::other)?
+    }
+
+    /// Give file `file` another name and keep using it (see `Storage::rename`): `save` is
+    /// its path in the save directory (or where it was relocated), `held` its path in the
+    /// held area.
+    pub async fn rename_file(
+        &self,
+        file: usize,
+        save: PathBuf,
+        held: PathBuf,
+    ) -> std::io::Result<()> {
+        let storage = self.storage.clone();
+        tokio::task::spawn_blocking(move || storage.rename(file, &save, &held))
+            .await
+            .map_err(std::io::Error::other)?
+    }
+
+    /// Where a file is, or would be, in the held area.
+    pub fn held_path(&self, file: usize) -> Option<PathBuf> {
+        self.storage.held_path(file)
     }
 
     /// Where each file is now: `None` for files kept only in the part store.
@@ -865,6 +896,12 @@ impl TorrentHandle {
             .await
             .ok()?;
         rx.await.ok().flatten()
+    }
+
+    /// Stop a copy of one of its files to another volume that is under way, and start no
+    /// more: the torrent is about to stop. The file stays where it was.
+    pub fn stop_moves(&self) {
+        self.storage.stop_moves();
     }
 
     /// The pieces had, after flushing everything written so far, so that resume data
@@ -1089,6 +1126,8 @@ pub(crate) struct TorrentActor {
     punched: HashSet<SocketAddr>,
     /// Candidates we shouldn't dial before the given time.
     retry_at: HashMap<SocketAddr, Instant>,
+    /// The network generation the torrent last looked for peers on.
+    generation: u64,
     /// Addresses of seeds, and of peers that wanted nothing more when we had finished. They
     /// aren't dialled while we have everything we want.
     seed_addrs: HashSet<SocketAddr>,
@@ -1111,6 +1150,8 @@ pub(crate) struct TorrentActor {
     streams: Vec<(usize, u64)>,
     first_last: bool,
     super_seed: bool,
+    /// Asking for no data (see [`TorrentHandle::hold_downloads`]).
+    holding: bool,
     unwanted: UnwantedPolicy,
     /// Files whose placement change is in flight.
     moving: HashSet<usize>,
@@ -1280,6 +1321,7 @@ impl TorrentActor {
             hashes,
             storage,
             picker: None,
+            generation: shared.net.generation(),
             shared,
             rx,
             tx: tx.clone(),
@@ -1310,6 +1352,7 @@ impl TorrentActor {
             streams: params.streams,
             first_last: params.first_last,
             super_seed: params.super_seed,
+            holding: params.hold_downloads,
             unwanted: params.unwanted,
             moving: HashSet::new(),
             memory_held: memory.clone(),
@@ -1756,7 +1799,7 @@ impl TorrentActor {
 
     /// The next piece for a web seed to fetch: a whole piece of its own.
     fn webseed_pick(&mut self, key: PeerKey) -> Option<u32> {
-        if !self.running() {
+        if !self.running() || self.holding {
             return None;
         }
         let ws = self.webseeds.get(&key)?;
@@ -2257,6 +2300,7 @@ impl TorrentActor {
                     self.fill_all();
                 }
                 Command::SuperSeed(on) => self.set_super_seed(on),
+                Command::HoldDownloads(on) => self.set_holding(on),
                 Command::SetUnwantedPolicy(policy) => self.unwanted = policy,
                 Command::SetLimits(key, limits) => {
                     if let Some(e) = self.entry_mut(key) {
@@ -2422,7 +2466,8 @@ impl TorrentActor {
     }
 
     fn announce(&mut self) {
-        if self.error.is_some() || self.picker.is_none() {
+        // While the network interface is down, what is due waits for it to come back.
+        if self.error.is_some() || self.picker.is_none() || !self.shared.net.is_up() {
             return;
         }
         let now = Instant::now();
@@ -2687,7 +2732,11 @@ impl TorrentActor {
     }
 
     fn connect_more(&mut self) {
-        if !self.running() || self.picker.is_none() || self.stopping.is_some() {
+        if !self.running()
+            || self.picker.is_none()
+            || self.stopping.is_some()
+            || !self.shared.net.is_up()
+        {
             return;
         }
         let now = Instant::now();
@@ -2768,7 +2817,7 @@ impl TorrentActor {
             self.short_hash,
             self.shared.peer_id,
             self.info_hashes.get_v2().is_some(),
-            self.shared.dht.is_some(),
+            self.shared.config.dht.is_some(),
         )
     }
 
@@ -2812,6 +2861,7 @@ impl TorrentActor {
             self.max_message,
             self.peer_tx.clone(),
             throttle,
+            self.shared.net.clone(),
         ));
     }
 
@@ -3137,7 +3187,7 @@ impl TorrentActor {
                 data,
             } => self.on_piece(key, piece, offset, &data),
             Message::Port(port) => {
-                if let Some(dht) = &self.shared.dht
+                if let Some(dht) = self.shared.dht()
                     && port != 0
                     && !self.torrent.info.private
                 {
@@ -3538,7 +3588,7 @@ impl TorrentActor {
         let Some(peer) = self.peers.get_mut(&key) else {
             return;
         };
-        let interested = peer.wanted > 0;
+        let interested = peer.wanted > 0 && !self.holding;
         if interested != peer.am_interested {
             peer.am_interested = interested;
             peer.send(if interested {
@@ -3562,7 +3612,22 @@ impl TorrentActor {
         }
     }
 
+    /// Stop asking for data, or go on. A peer that isn't asked for anything is told we
+    /// aren't interested, so it can give its slot to someone else.
+    fn set_holding(&mut self, on: bool) {
+        if std::mem::replace(&mut self.holding, on) == on {
+            return;
+        }
+        let keys: Vec<PeerKey> = self.peers.keys().copied().collect();
+        for key in keys {
+            self.update_interest(key);
+        }
+    }
+
     fn fill_requests(&mut self, key: PeerKey) {
+        if self.holding {
+            return;
+        }
         let memory_limit = self.memory_limit();
         let (Some(picker), Some(peer)) = (self.picker.as_mut(), self.peers.get_mut(&key)) else {
             return;
@@ -3851,6 +3916,7 @@ impl TorrentActor {
 
     fn offer_piece(&mut self, piece: u32, data: Vec<u8>, reply: oneshot::Sender<Offered>) {
         let needed = self.error.is_none()
+            && !self.holding
             && piece < self.layout.piece_count()
             && data.len() == self.layout.piece_size(piece) as usize
             && self.hashes.can_verify(piece)
@@ -4493,8 +4559,25 @@ impl TorrentActor {
         on_grid(at)
     }
 
+    /// After a change of network, look for peers at once: trackers have our old address, and
+    /// failing to reach a peer said nothing about the peer.
+    fn follow_network(&mut self) {
+        let net = &self.shared.net;
+        if !net.is_up() || net.generation() == self.generation {
+            return;
+        }
+        self.generation = net.generation();
+        self.retry_at.clear();
+        let now = Instant::now();
+        for e in self.entries.iter_mut().filter(|e| !e.paused) {
+            e.announcer
+                .announce_now(now, |_| true, &mut AnnounceNow::default());
+        }
+    }
+
     fn on_tick(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
+        self.follow_network();
         // Finishing, more files selected, super-seeding on or off.
         self.sync_upload_only();
         for peer in self.peers.values_mut() {

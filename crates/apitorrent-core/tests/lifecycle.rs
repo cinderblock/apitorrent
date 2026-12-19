@@ -1,6 +1,7 @@
 //! A torrent's life through the core: add, check, persist, restart, restore, remove.
 
 use apitorrent_types::spaces::DEFAULT_SPACE;
+use apitorrent_types::tags::TagEdit;
 use std::time::Duration;
 
 use apitorrent_core::{Core, CoreConfig, CoreError, Key};
@@ -351,6 +352,143 @@ async fn slow_torrents_free_their_queue_slots() {
 /// A magnet link: the metadata comes from a peer, the torrent downloads, and after a
 /// restart it is an ordinary torrent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_forced_start_skips_the_queue_and_survives_a_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let mut settings = core.settings();
+    settings.queue.max_active_downloads = 1;
+    core.set_settings(settings).await.unwrap();
+
+    let a = core
+        .add(DEFAULT_SPACE, add_req(&small_torrent("a", 1), None))
+        .await
+        .unwrap();
+    let b = core
+        .add(DEFAULT_SPACE, add_req(&small_torrent("b", 2), None))
+        .await
+        .unwrap();
+    let c = core
+        .add(
+            DEFAULT_SPACE,
+            AddTorrentRequest {
+                paused: true,
+                ..add_req(&small_torrent("c", 3), None)
+            },
+        )
+        .await
+        .unwrap();
+    // A magnet link waits for its metadata outside the queue, but remembers it.
+    let magnet = format!("magnet:?xt=urn:btih:{}", "c".repeat(40));
+    let m = core
+        .add(
+            DEFAULT_SPACE,
+            AddTorrentRequest::new(AddSource::Magnet { uri: magnet }),
+        )
+        .await
+        .unwrap();
+    wait_for(&core, &a, TorrentState::Downloading).await;
+    wait_for(&core, &b, TorrentState::Queued).await;
+
+    // The queued one starts, and takes the only slot.
+    core.force_start(&k(&b), true).await.unwrap();
+    wait_for(&core, &b, TorrentState::Downloading).await;
+    wait_for(&core, &a, TorrentState::Queued).await;
+    assert!(core.store().get(&k(&b)).unwrap().forced);
+    // A paused one starts too, over the limit.
+    core.force_start(&k(&c), true).await.unwrap();
+    core.force_start(&k(&m), true).await.unwrap();
+    wait_for(&core, &c, TorrentState::Downloading).await;
+    wait_for(&core, &b, TorrentState::Downloading).await;
+    core.shutdown().await.unwrap();
+
+    let core = Core::start(cfg).await.unwrap();
+    for id in [&b, &c, &m] {
+        assert!(core.store().get(&k(id)).unwrap().forced);
+    }
+    wait_for(&core, &b, TorrentState::Downloading).await;
+    wait_for(&core, &c, TorrentState::Downloading).await;
+    wait_for(&core, &a, TorrentState::Queued).await;
+
+    // Pausing ends it: resumed, it waits its turn. So does turning it off.
+    core.pause(&k(&b)).await.unwrap();
+    core.resume(&k(&b)).await.unwrap();
+    assert!(!core.store().get(&k(&b)).unwrap().forced);
+    wait_for(&core, &b, TorrentState::Queued).await;
+    core.force_start(&k(&c), false).await.unwrap();
+    wait_for(&core, &c, TorrentState::Queued).await;
+    wait_for(&core, &a, TorrentState::Downloading).await;
+
+    assert!(matches!(
+        core.force_start(&k("nope"), true).await,
+        Err(CoreError::NotFound)
+    ));
+    core.shutdown().await.unwrap();
+}
+
+async fn tracker_tiers(core: &Core, id: &str) -> Vec<Vec<String>> {
+    core.detail(&k(id)).await.unwrap().trackers
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn new_torrents_get_the_trackers_in_the_settings_unless_private() {
+    const OWN: &str = "udp://own.invalid:1/announce";
+    const EXTRA: &str = "udp://extra.invalid:1/announce";
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let torrent = |name: &str, private| {
+        let bytes = TorrentBuilder::new(name, Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&[], name.as_bytes().to_vec()))
+            .tracker_tier(vec![OWN.into()])
+            .private(private)
+            .build()
+            .unwrap();
+        add_req(&bytes, None)
+    };
+    let before = core
+        .add(DEFAULT_SPACE, torrent("before", false))
+        .await
+        .unwrap();
+    let mut settings = core.settings();
+    settings.new_torrent_trackers = vec![vec![format!(" {EXTRA} "), OWN.into()], Vec::new()];
+    core.set_settings(settings.clone()).await.unwrap();
+    assert_eq!(
+        core.settings().new_torrent_trackers,
+        [[EXTRA.to_owned(), OWN.to_owned()]]
+    );
+
+    let public = core
+        .add(DEFAULT_SPACE, torrent("public", false))
+        .await
+        .unwrap();
+    let private = core
+        .add(DEFAULT_SPACE, torrent("private", true))
+        .await
+        .unwrap();
+    let own = vec![vec![OWN.to_owned()]];
+    let both = vec![vec![OWN.to_owned()], vec![EXTRA.to_owned()]];
+    assert_eq!(tracker_tiers(&core, &before).await, own);
+    assert_eq!(tracker_tiers(&core, &public).await, both);
+    assert_eq!(tracker_tiers(&core, &private).await, own);
+
+    settings.new_torrent_trackers = vec![vec!["ftp://no.invalid".into()]];
+    assert!(matches!(
+        core.set_settings(settings.clone()).await,
+        Err(CoreError::InvalidRequest(_))
+    ));
+    // Taking one out of the settings leaves the torrents that have it.
+    settings.new_torrent_trackers.clear();
+    core.set_settings(settings).await.unwrap();
+    core.shutdown().await.unwrap();
+    let core = Core::start(cfg).await.unwrap();
+    assert_eq!(tracker_tiers(&core, &public).await, both);
+    assert_eq!(tracker_tiers(&core, &private).await, own);
+    core.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn magnet_link_end_to_end() {
     use apitorrent_engine::{AddTorrent, Session};
 
@@ -384,6 +522,10 @@ async fn magnet_link_end_to_end() {
     seed.wait_finished().await;
 
     let core = Core::start(cfg.clone()).await.unwrap();
+    // It gets these once its metadata says it isn't private.
+    let mut settings = core.settings();
+    settings.new_torrent_trackers = vec![vec!["udp://extra.invalid:1/announce".into()]];
+    core.set_settings(settings).await.unwrap();
     let v1 = torrent.info.info_hashes().get_v1().unwrap().to_hex();
     let uri = format!(
         "magnet:?xt=urn:btih:{v1}&dn=Linux&x.pe={}",
@@ -394,12 +536,19 @@ async fn magnet_link_end_to_end() {
             DEFAULT_SPACE,
             AddTorrentRequest {
                 label: Some("iso".into()),
+                tags: vec!["linux".into()],
                 ..AddTorrentRequest::new(AddSource::Magnet { uri })
             },
         )
         .await
         .unwrap();
     assert_eq!(id, v1);
+    // A tag added while the metadata may still be on its way stays on the torrent.
+    let more = TagEdit {
+        add: vec!["big".into()],
+        ..TagEdit::default()
+    };
+    core.edit_tags(&k(&id), &more).await.unwrap();
     let s = core.store().get(&k(&id)).unwrap();
     assert!(
         matches!(
@@ -432,6 +581,7 @@ async fn magnet_link_end_to_end() {
     let s = core.store().get(&k(&id)).unwrap();
     assert_eq!(s.name, "linux.iso", "the real name replaces the magnet's");
     assert_eq!(s.label.as_deref(), Some("iso"));
+    assert_eq!(s.tags, ["big", "linux"]);
     assert_eq!(
         std::fs::read(cfg.download_dir.join("linux.iso")).unwrap(),
         data
@@ -444,6 +594,7 @@ async fn magnet_link_end_to_end() {
     let core = Core::start(cfg).await.unwrap();
     let s = core.store().get(&k(&id)).unwrap();
     assert_eq!(s.name, "linux.iso");
+    assert_eq!(s.tags, ["big", "linux"]);
     assert_eq!(s.completed_at, Some(completed_at));
     wait_for(&core, &id, TorrentState::Seeding).await;
     core.shutdown().await.unwrap();

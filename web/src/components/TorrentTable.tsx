@@ -218,6 +218,7 @@ export const COLUMNS: Column[] = [
     render: (t) => ((t.libraryBytes ?? 0) > 0 ? formatBytes(t.libraryBytes) : ""),
   },
   { id: "label", label: tr`Label`, width: 100, defaultVisible: false, render: (t) => t.label ?? "" },
+  { id: "tags", label: tr`Tags`, width: 140, defaultVisible: false, render: (t) => (t.tags ?? []).join(", ") },
   { id: "group", label: tr`Group`, width: 100, defaultVisible: false, render: (t) => t.group ?? "" },
   {
     id: "savePath",

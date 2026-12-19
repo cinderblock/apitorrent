@@ -145,6 +145,19 @@ export function ImportWizardOptions({
       </Row>
 
       <Row
+        title={t`Tags`}
+        on={o.tags}
+        set={set("tags")}
+        detail={
+          c.tags.length === 0
+            ? none
+            : o.tags
+              ? c.tags.map(([tag, n]) => `${tag} (${n})`).join(", ")
+              : t`Left behind: the torrents come over without tags.`
+        }
+      />
+
+      <Row
         title={t`Queue order`}
         on={o.queueOrder}
         set={set("queueOrder")}

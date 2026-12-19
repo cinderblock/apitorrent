@@ -4,6 +4,7 @@
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
+use apitorrent_netif::Net;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
 
@@ -32,14 +33,14 @@ pub struct UdpAssociation {
 impl Proxy {
     /// Open a UDP association. Only SOCKS5 proxies carry UDP (see
     /// [`ProxyKind::carries_udp`]); others fail with [`io::ErrorKind::Unsupported`].
-    pub async fn udp_associate(&self) -> io::Result<UdpAssociation> {
+    pub async fn udp_associate(&self, net: &Net) -> io::Result<UdpAssociation> {
         if self.kind != ProxyKind::Socks5 {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "only SOCKS5 proxies carry UDP",
             ));
         }
-        let mut control = TcpStream::connect((self.host.as_str(), self.port)).await?;
+        let mut control = net.connect_host(&self.host, self.port).await?;
         self.authenticate(&mut control).await?;
         // The client's address is not known before the first datagram (NAT may change
         // it), so ask for an association from any address, as RFC 1928 allows.
@@ -73,7 +74,7 @@ impl Proxy {
         } else {
             relay
         };
-        let socket = UdpSocket::bind(any).await?;
+        let socket = net.udp(relay.is_ipv6())?;
         socket.connect(relay).await?;
         Ok(UdpAssociation {
             _control: control,

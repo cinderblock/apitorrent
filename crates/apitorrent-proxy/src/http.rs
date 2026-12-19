@@ -12,8 +12,11 @@ use crate::{Proxy, Target};
 /// The longest response head accepted from the proxy.
 const MAX_HEAD: usize = 8 * 1024;
 
-pub(crate) async fn connect(proxy: &Proxy, target: &Target) -> io::Result<TcpStream> {
-    let mut stream = TcpStream::connect((proxy.host.as_str(), proxy.port)).await?;
+pub(crate) async fn connect(
+    mut stream: TcpStream,
+    proxy: &Proxy,
+    target: &Target,
+) -> io::Result<TcpStream> {
     stream.write_all(&request(proxy, target)).await?;
     stream.flush().await?;
     let head = read_head(&mut stream).await?;

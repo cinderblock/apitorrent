@@ -30,6 +30,9 @@ describe("ActiveFiltersBar", () => {
         total={10}
         onClearFilter={noop}
         onClearLabel={noop}
+        onClearTag={noop}
+        onRemoveExcludeTag={noop}
+        onInvertTag={noop}
         onClearGroup={noop}
         onClearTracker={noop}
         onClearSearch={noop}
@@ -49,6 +52,9 @@ describe("ActiveFiltersBar", () => {
         total={40}
         onClearFilter={noop}
         onClearLabel={noop}
+        onClearTag={noop}
+        onRemoveExcludeTag={noop}
+        onInvertTag={noop}
         onClearGroup={noop}
         onClearTracker={noop}
         onClearSearch={noop}
@@ -67,6 +73,8 @@ describe("ActiveFiltersBar", () => {
     const view: View = {
       ...DEFAULT_VIEW,
       excludeFilters: ["paused"],
+      tags: ["hd"],
+      excludeTags: ["old"],
       excludeTrackers: ["alpha.org", "beta.org"],
     };
     expect(hasActiveFilters(view)).toBe(true);
@@ -77,6 +85,9 @@ describe("ActiveFiltersBar", () => {
         total={12}
         onClearFilter={noop}
         onClearLabel={noop}
+        onClearTag={noop}
+        onRemoveExcludeTag={noop}
+        onInvertTag={noop}
         onClearGroup={noop}
         onClearTracker={noop}
         onClearSearch={noop}
@@ -89,6 +100,8 @@ describe("ActiveFiltersBar", () => {
     expect(html).toContain("filter-chip-excluded");
     expect(html).toContain("Not status:");
     expect(html).toContain("Paused");
+    expect(html).toContain("Tag:</span>hd");
+    expect(html).toContain("Not tag:</span>old");
     expect(html).toContain("Not tracker:");
     expect(html).toContain("alpha.org");
     expect(html).toContain("beta.org");
@@ -144,6 +157,7 @@ describe("ToastHost", () => {
 
 function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate = false): TorrentDetail {
   return {
+    originalName: null,
     summary: {
       id: "abc",
       space: 1,
@@ -163,8 +177,10 @@ function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate =
       seeds: 1,
       savePath: "/data",
       label: null,
+      tags: [],
       group: null,
       queuePosition: 0,
+      forced: false,
       addedAt: 0,
       completedAt: null,
       importedAt: null,
@@ -178,7 +194,7 @@ function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate =
       trackerSeeds: null,
       trackerLeechers: null,
       waitingIn: null,
-      leftoverIn: null,
+      leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null,
       supersededBy: null,
       supersededByUpdate: false,
     },

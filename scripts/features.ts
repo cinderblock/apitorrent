@@ -57,7 +57,7 @@ export function withCoverage(page: string): string {
   }
   if (covered < 0) throw new Error(`no ${COVERED} row`);
 
-  const share = (n: number, of: number) => (of === 0 ? "" : `**${Math.floor((100 * n) / of)}%** (${n}/${of})`);
+  const share = (n: number, of: number) => (of === 0 ? "" : `**${Math.floor((100 * n) / of)}%**<br>${n}/${of}`);
   const counts = [share(ours, names.size), ...clients.map((_, c) => share(shared[c]!, has[c]!))];
   lines[covered] = `| ${[COVERED, ...counts, cellsOf(lines[covered]!).at(-1)].join(" | ")} |`;
   return lines.join(page.includes("\r\n") ? "\r\n" : "\n");

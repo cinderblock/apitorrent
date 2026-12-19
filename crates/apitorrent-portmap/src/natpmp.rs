@@ -7,7 +7,7 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
-use tokio::net::UdpSocket;
+use apitorrent_netif::Net;
 
 use crate::Protocol;
 
@@ -112,8 +112,8 @@ pub(crate) fn decode_external(b: &[u8]) -> Result<Ipv4Addr, NatPmpError> {
 }
 
 /// Send `request` to `server` and return the first answer, retrying as the RFC asks.
-async fn exchange(server: SocketAddr, request: &[u8]) -> Result<Vec<u8>, NatPmpError> {
-    let socket = UdpSocket::bind(SocketAddr::from(([0, 0, 0, 0], 0))).await?;
+async fn exchange(net: &Net, server: SocketAddr, request: &[u8]) -> Result<Vec<u8>, NatPmpError> {
+    let socket = net.udp(false)?;
     socket.connect(server).await?;
     let mut wait = FIRST_WAIT;
     let mut buf = [0u8; 64];
@@ -129,26 +129,29 @@ async fn exchange(server: SocketAddr, request: &[u8]) -> Result<Vec<u8>, NatPmpE
 }
 
 /// The gateway's external address.
-pub async fn external_address(server: SocketAddr) -> Result<Ipv4Addr, NatPmpError> {
-    decode_external(&exchange(server, &[VERSION, OP_EXTERNAL]).await?)
+pub async fn external_address(net: &Net, server: SocketAddr) -> Result<Ipv4Addr, NatPmpError> {
+    decode_external(&exchange(net, server, &[VERSION, OP_EXTERNAL]).await?)
 }
 
 /// Forward `external` (a wish; the gateway may pick another) to `internal` on this
 /// machine for `lifetime` seconds. A lifetime of 0 removes the forward.
 pub async fn map(
+    net: &Net,
     server: SocketAddr,
     protocol: Protocol,
     internal: u16,
     external: u16,
     lifetime: u32,
 ) -> Result<Granted, NatPmpError> {
-    let answer = exchange(server, &encode_map(protocol, internal, external, lifetime)).await?;
+    let request = encode_map(protocol, internal, external, lifetime);
+    let answer = exchange(net, server, &request).await?;
     decode_map(&answer, protocol)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::net::UdpSocket;
 
     /// A gateway on localhost that grants every forward one port up, and answers the
     /// first request of each kind only on the second try.
@@ -186,7 +189,9 @@ mod tests {
     #[tokio::test]
     async fn maps_a_port_and_reads_the_external_address() {
         let gw = fake_gateway().await;
-        let g = map(gw, Protocol::Tcp, 40_000, 40_000, 3600).await.unwrap();
+        let g = map(&Net::unbound(), gw, Protocol::Tcp, 40_000, 40_000, 3600)
+            .await
+            .unwrap();
         assert_eq!(
             g,
             Granted {
@@ -196,7 +201,7 @@ mod tests {
             }
         );
         assert_eq!(
-            external_address(gw).await.unwrap(),
+            external_address(&Net::unbound(), gw).await.unwrap(),
             Ipv4Addr::new(203, 0, 113, 9)
         );
     }
@@ -260,7 +265,7 @@ mod tests {
         let quiet = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let addr = quiet.local_addr().unwrap();
         assert!(matches!(
-            external_address(addr).await,
+            external_address(&Net::unbound(), addr).await,
             Err(NatPmpError::NoAnswer(_))
         ));
     }

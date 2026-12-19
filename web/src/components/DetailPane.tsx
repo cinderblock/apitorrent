@@ -6,16 +6,14 @@ import { api } from "../api/client";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { PeerInfo } from "../api/generated/PeerInfo";
+import type { TagEdit } from "../api/generated/TagEdit";
 import type { TorrentDetail } from "../api/generated/TorrentDetail";
 import type { TorrentLimits } from "../api/generated/TorrentLimits";
-import type { TorrentFile } from "../api/generated/TorrentFile";
 import type { ImportOrigin } from "../api/generated/ImportOrigin";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import type { TrackerInfo } from "../api/generated/TrackerInfo";
-import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { describeError } from "../auth/flow";
-import { PathActions, runPathAction, usePathAvailable } from "../desktop/PathActions";
-import { describeReuse } from "../library";
+import { PathActions } from "../desktop/PathActions";
 import { formatBytes, formatDateTime, formatPercent, formatRate, formatRatio, formatTime, formatUtc, fromKiB, STATE_LABEL, toKiB } from "../format";
 import {
   clampDetailHeight,
@@ -24,20 +22,21 @@ import {
   peerIpFromAddress,
   saveDetailHeight,
 } from "../state/detailHeight";
-import { matchesSearch, parseSearchQuery } from "../state/torrents";
 import { announceMessage, WAITS_MS } from "./announce";
 import { clientInfo, clientName } from "./clients";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
-import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder, IconTracker } from "./Icons";
+import { FilesTreeTab } from "./FilesTreeTab";
+import { IconBan, IconCopy, IconEdit, IconTracker } from "./Icons";
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
-import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, splitMovedPath, trimMove, type FileOrderBy } from "./fileSettings";
+import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
+import { rootOf } from "./renameModel";
+import { TagField, TagList } from "./TagField";
 import { Tip } from "./Tip";
 import { copyText, showToast } from "./Toast";
-import { openWebUrl, useStorageRoots, WebLink } from "./WebLink";
-import { webUrl } from "./webLinks";
-import { badUrls, duplicateUrls, fromDrafts, moveTier, newTier, sameTiers, toDrafts, type TierDraft } from "./trackerTiers";
+import { WebLink } from "./WebLink";
+import { fromDrafts, moveTier, newTier, sameTiers, tiersProblem, toDrafts, type TierDraft } from "./trackerTiers";
 import { parseTrackerUrl, summarizeTrackers, trackerState } from "./trackerView";
 import "./detailUx.css";
 
@@ -47,18 +46,6 @@ const TRACKER_TRAILING_DATA_URL = "https://github.com/cinderblock/apitorrent/iss
 export type DetailTab = "general" | "files" | "peers" | "trackers";
 
 const TAB_NAMES: Record<DetailTab, string> = { general: tr`General`, files: tr`Files`, peers: tr`Peers`, trackers: tr`Trackers` };
-
-const PRIORITIES: Array<[number, string]> = [
-  [0, tr`Skip`],
-  [1, tr`Low`],
-  [4, tr`Normal`],
-  [7, tr`High`],
-];
-
-/** The listed priority nearest a file's own. */
-function nearestPriority(priority: number): number {
-  return PRIORITIES.reduce((best, [p]) => (Math.abs(p - priority) < Math.abs(best - priority) ? p : best), 4);
-}
 
 /** How often the Trackers tab reads its statuses: an announce doesn't change the summary. */
 const TRACKERS_MS = 3000;
@@ -166,34 +153,6 @@ function copy(text: string, what?: string) {
   void copyText(text, what);
 }
 
-/** What the location column says about a file that isn't simply in the save directory. */
-function location(f: TorrentFile): React.ReactNode {
-  if (f.movedTo !== null) {
-    return <span className="chip"><Trans>Moved</Trans></span>;
-  }
-  if (f.placement === "held") {
-    return <span className="chip chip-held"><Trans>Held</Trans></span>;
-  }
-  if (f.placement === "parts") {
-    return <span className="chip"><Trans>Not in folder</Trans></span>;
-  }
-  return null;
-}
-
-/** Where a completed file was moved; it seeds from there. */
-function MovedTo({ path }: { path: string }) {
-  const { dir, name } = splitMovedPath(path);
-  return (
-    <div className="file-note muted">
-      <Trans>Moved to <code>{path}</code>, seeding from there</Trans>
-      <PathActions savePath={dir} file={name} />
-      <WebLink savePath={dir} path={name}>
-        <Trans>Download</Trans>
-      </WebLink>
-    </div>
-  );
-}
-
 /** Names the torrent that took over this one's files. */
 function SupersededBy({ id, update }: { id: string; update: boolean }) {
   const [name, setName] = useState<string | null>(null);
@@ -206,7 +165,7 @@ function SupersededBy({ id, update }: { id: string; update: boolean }) {
   if (update) {
     return (
       <span>
-        <Trans>Its tracker dropped it for <strong>{ph({ name: name ?? id })}</strong>.</Trans>
+        <Trans>Dropped by its tracker and replaced by <strong>{ph({ name: name ?? id })}</strong>.</Trans>
       </span>
     );
   }
@@ -233,6 +192,25 @@ function LabelEditor({ id, label, readOnly }: { id: string; label: string | null
       <input aria-label={tr`Label`} value={value} placeholder={tr`none`} onChange={(e) => setValue(e.target.value)} />
       {dirty && <button type="submit"><Trans>Save</Trans></button>}
     </form>
+  );
+}
+
+/** A torrent's tags; each change is saved as it is made. */
+function TagsEditor({ id, tags, readOnly }: { id: string; tags: readonly string[]; readOnly: boolean }) {
+  if (readOnly) return tags.length > 0 ? <TagList tags={tags} /> : <span className="muted"><Trans>none</Trans></span>;
+  const edit = (change: TagEdit) => {
+    api.editTags([id], change).then(
+      (report) => {
+        const problem = report.failed[0]?.message;
+        if (problem) showToast(tr`Couldn't change the tags: ${problem}`, "err");
+      },
+      (e: unknown) => showToast(tr`Couldn't change the tags: ${{ problem: e instanceof Error ? e.message : String(e) }}`, "err"),
+    );
+  };
+  return (
+    <span className="inline-edit">
+      <TagField tags={tags} onAdd={(add) => edit({ add })} onRemove={(tag) => edit({ remove: [tag] })} />
+    </span>
   );
 }
 
@@ -689,10 +667,7 @@ function TrackersEditor({ id, tiers, onDone }: { id: string; tiers: string[][]; 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const result = fromDrafts(drafts);
-  const twice = duplicateUrls(result);
-  const bad = badUrls(result);
-  const problem =
-    twice.length > 0 ? tr`Listed twice: ${{ urls: twice.join(", ") }}` : bad.length > 0 ? tr`Not an http, https or udp tracker URL: ${{ urls: bad.join(", ") }}` : null;
+  const problem = tiersProblem(result);
   const set = (key: number, text: string) => setDrafts((ds) => ds.map((d) => (d.key === key ? { ...d, text } : d)));
 
   const save = async () => {
@@ -1012,303 +987,6 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
   );
 }
 
-function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSummary; detail: TorrentDetail; refetch: () => void; readOnly: boolean }) {
-  const held = detail.files.filter((f) => f.placement === "held");
-  const heldBytes = held.reduce((n, f) => n + f.length, 0);
-  const anyNotInFolder = detail.files.some((f) => f.placement !== "save");
-  const [error, setError] = useState<string | null>(null);
-  const [fileFilter, setFileFilter] = useState("");
-  const [fileMenu, setFileMenu] = useState<{ anchor: Point; file: TorrentFile } | null>(null);
-  const pathAvailable = usePathAvailable(summary.savePath);
-  const roots = useStorageRoots();
-
-  const needle = fileFilter.trim();
-  const fileQuery = useMemo(() => parseSearchQuery(fileFilter), [fileFilter]);
-  const visibleFiles = useMemo(
-    () => (fileQuery.include.length === 0 && fileQuery.exclude.length === 0 ? detail.files : detail.files.filter((f) => matchesSearch([f.path], fileQuery))),
-    [detail.files, fileQuery],
-  );
-
-  const setPolicy = (policy: UnwantedPolicy) => {
-    void api.setUnwantedPolicy(summary.id, policy).then(refetch);
-  };
-  const setSequential = async (f: TorrentFile, sequential: boolean) => {
-    setError(null);
-    try {
-      // From the start: a player reading the file on disk asks for its own bytes.
-      await api.setSequential(summary.id, [{ index: f.index, sequential, from: 0 }]);
-      refetch();
-    } catch (e) {
-      setError(describeError(e));
-    }
-  };
-  const setBulkPriority = async (targets: readonly TorrentFile[], priority: number, label: string) => {
-    if (targets.length === 0) return;
-    setError(null);
-    try {
-      await api.setFilePriorities(
-        summary.id,
-        targets.map((f) => ({ index: f.index, priority })),
-      );
-      refetch();
-      showToast(tr`Set ${plural({ files: targets.length }, { one: "# file", other: "# files" })} to ${label}`, "ok");
-    } catch (e) {
-      setError(describeError(e));
-    }
-  };
-
-  function fileMenuEntries(f: TorrentFile): ContextMenuEntry[] {
-    const entries: ContextMenuEntry[] = [];
-    const currentPrio = nearestPriority(f.priority);
-    if (!readOnly) {
-      entries.push({
-        kind: "submenu",
-        id: "priority",
-        label: tr`Priority`,
-        items: PRIORITIES.map(([p, name]) => ({
-          kind: "action",
-          id: `prio-${p}`,
-          label: name,
-          checked: currentPrio === p,
-          onSelect: () => {
-            void api.setFilePriorities(summary.id, [{ index: f.index, priority: p }]).then(refetch);
-          },
-        })),
-      });
-      if (f.priority > 0 && (f.progress < 1 || f.sequential)) {
-        entries.push({
-          kind: "action",
-          id: "sequential",
-          label: tr`Download in order`,
-          checked: f.sequential,
-          onSelect: () => void setSequential(f, !f.sequential),
-        });
-      }
-      entries.push({ kind: "separator" });
-    }
-    const moved = f.movedTo !== null ? splitMovedPath(f.movedTo) : null;
-    const localDir = moved ? moved.dir : summary.savePath;
-    const localFile = moved ? moved.name : f.path;
-    const canLocal = (moved !== null || f.placement === "save") && pathAvailable === null;
-    if (canLocal) {
-      entries.push(
-        {
-          kind: "action",
-          id: "file-open",
-          label: tr`Open`,
-          icon: <IconExternal size={14} />,
-          onSelect: () => runPathAction("open", localDir, localFile),
-        },
-        {
-          kind: "action",
-          id: "file-reveal",
-          label: tr`Show in folder`,
-          icon: <IconFolder size={14} />,
-          onSelect: () => runPathAction("reveal", localDir, localFile),
-        },
-      );
-    }
-    const downloadUrl =
-      moved !== null
-        ? webUrl(roots, moved.dir, moved.name, false)
-        : f.placement === "save" && f.progress >= 1
-          ? webUrl(roots, summary.savePath, f.path, false)
-          : null;
-    if (downloadUrl) {
-      entries.push({
-        kind: "action",
-        id: "file-download",
-        label: tr`Download`,
-        icon: <IconDownload size={14} />,
-        onSelect: () => openWebUrl(downloadUrl),
-      });
-    }
-    entries.push(
-      { kind: "separator" },
-      {
-        kind: "action",
-        id: "copy-file-path",
-        label: tr`Copy file path`,
-        icon: <IconCopy size={14} />,
-        onSelect: () => copy(f.movedTo ?? f.path, tr`file path`),
-      },
-    );
-    return entries;
-  }
-
-  return (
-    <>
-      <div className="files-bar">
-        {readOnly ? (
-          <span className="inline-field">
-            <span><Trans>Deselected files with data:</Trans></span> {detail.unwantedPolicy === "hold" ? tr`moved to the held area` : tr`deleted`}
-          </span>
-        ) : (
-          <label className="inline-field">
-            <span><Trans>Deselected files with data:</Trans></span>
-            <select aria-label={tr`What happens to deselected files`} value={detail.unwantedPolicy} onChange={(e) => setPolicy(e.target.value as UnwantedPolicy)}>
-              <option value="hold"><Trans>Move to the held area</Trans></option>
-              <option value="delete"><Trans>Delete</Trans></option>
-            </select>
-          </label>
-        )}
-        {!readOnly && held.length > 0 && (
-          <button type="button" onClick={() => void api.releaseHeld(summary.id).then(refetch)}>
-            <Trans>Delete held files ({ph({ heldCount: held.length })}, {ph({ heldBytes: formatBytes(heldBytes) })})</Trans>
-          </button>
-        )}
-      </div>
-      {(detail.files.length > 5 || (!readOnly && detail.files.length > 1)) && (
-        <div className="files-controls">
-          {detail.files.length > 5 && (
-            <input
-              type="search"
-              className="files-filter"
-              placeholder={tr`Filter ${{ count: detail.files.length }} files…`}
-              title={tr`Filter by path. Prefix a term with - to exclude (e.g. -sample).`}
-              aria-label={tr`Filter files`}
-              value={fileFilter}
-              onChange={(e) => setFileFilter(e.target.value)}
-            />
-          )}
-          {!readOnly && detail.files.length > 1 && (
-            <span className="files-bulk">
-              <button
-                type="button"
-                disabled={visibleFiles.length === 0}
-                onClick={() => void setBulkPriority(visibleFiles, 4, "Normal")}
-              >
-                {needle ? tr`Select matching (${{ count: visibleFiles.length }})` : tr`All normal`}
-              </button>
-              <button
-                type="button"
-                disabled={visibleFiles.length === 0}
-                onClick={() => void setBulkPriority(visibleFiles, 7, "High")}
-              >
-                {needle ? tr`High priority` : tr`All high`}
-              </button>
-              <button
-                type="button"
-                disabled={visibleFiles.length === 0}
-                onClick={() => void setBulkPriority(visibleFiles, 0, "Skip")}
-              >
-                {needle ? tr`Skip matching (${{ count: visibleFiles.length }})` : tr`Skip all`}
-              </button>
-            </span>
-          )}
-        </div>
-      )}
-      {anyNotInFolder && (
-        <p className="hint muted">
-          <Trans>
-            Deselected files are never in the save folder. <strong>Held</strong> files are kept by apitorrent and come back instantly when selected again.{" "}
-            <strong>Not in folder</strong> files keep only the bytes they share with wanted files.
-          </Trans>
-        </p>
-      )}
-      {error && <p className="error-text">{error}</p>}
-      <table className="files">
-        <thead>
-          <tr>
-            <th>
-              <Trans>File</Trans>
-              {!readOnly && (
-                <Tip label={tr`About downloading in order`}>
-                  <Trans>
-                    <strong>Download in order</strong> fetches a file front to back, so you can watch or read it while it downloads. Its first and last parts
-                    come first, since players need them. The rest of the torrent keeps downloading around it.
-                  </Trans>
-                </Tip>
-              )}
-            </th>
-            <th className="end"><Trans>Size</Trans></th>
-            <th><Trans>Progress</Trans></th>
-            <th><Trans>Location</Trans></th>
-            <th><Trans>Priority</Trans></th>
-          </tr>
-        </thead>
-        <tbody>
-          {visibleFiles.map((f) => (
-            <tr
-              key={f.index}
-              onContextMenu={(e) => {
-                if (e.shiftKey) return;
-                e.preventDefault();
-                e.stopPropagation();
-                setFileMenu({ anchor: { x: e.clientX, y: e.clientY }, file: f });
-              }}
-            >
-              <td className="cell-path">
-                {f.path}
-                {f.placement === "save" && f.movedTo === null && <PathActions savePath={summary.savePath} file={f.path} />}
-                {/* Only whole files: a partial one would download with holes. */}
-                {f.placement === "save" && f.progress >= 1 && f.movedTo === null && (
-                  <WebLink savePath={summary.savePath} path={f.path}>
-                    <Trans>Download</Trans>
-                  </WebLink>
-                )}
-                {f.reused && <div className="file-reuse muted">{describeReuse(f.reused, f.length)}</div>}
-                {f.movedTo !== null && <MovedTo path={f.movedTo} />}
-                {f.moveError && <div className="file-note error-text"><Trans>Couldn&apos;t move it: {ph({ moveError: f.moveError })}</Trans></div>}
-                {readOnly && f.sequential && <div className="file-note muted"><Trans>Downloading in order</Trans></div>}
-                {/* Only while it matters: a finished file has nothing left to fetch in order. */}
-                {!readOnly && f.priority > 0 && (f.progress < 1 || f.sequential) && (
-                  <div>
-                    <label className="file-sequential">
-                      <input type="checkbox" checked={f.sequential} onChange={(e) => void setSequential(f, e.target.checked)} />
-                      <Trans>Download in order</Trans>
-                    </label>
-                  </div>
-                )}
-              </td>
-              <td className="end">{formatBytes(f.length)}</td>
-              <td>
-                <div className="file-progress">
-                  <span className="file-progress-bar" aria-hidden="true">
-                    <span className={`file-progress-fill ${f.progress >= 1 ? "done" : ""}`} style={{ width: `${Math.min(100, f.progress * 100)}%`, display: "block" }} />
-                  </span>
-                  <span>{formatPercent(f.progress)}</span>
-                </div>
-              </td>
-              <td>{location(f)}</td>
-              <td>
-                {readOnly ? (
-                  PRIORITIES.find(([p]) => p === nearestPriority(f.priority))?.[1]
-                ) : (
-                  <select
-                    aria-label={tr`Priority of ${{ path: f.path }}`}
-                    value={nearestPriority(f.priority)}
-                    onChange={(e) => {
-                      void api.setFilePriorities(summary.id, [{ index: f.index, priority: Number(e.target.value) }]).then(refetch);
-                    }}
-                  >
-                    {PRIORITIES.map(([p, name]) => (
-                      <option key={p} value={p}>{name}</option>
-                    ))}
-                  </select>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {visibleFiles.length === 0 && needle && <p className="muted"><Trans>No files match &ldquo;{fileFilter}&rdquo;.</Trans></p>}
-      {fileMenu && (
-        <ContextMenu
-          anchor={fileMenu.anchor}
-          ariaLabel={tr`Actions for ${{ path: fileMenu.file.path }}`}
-          header={{
-            title: fileMenu.file.path.split("/").pop() || fileMenu.file.path,
-            subtitle: `${formatBytes(fileMenu.file.length)} · ${formatPercent(fileMenu.file.progress)}`,
-          }}
-          entries={fileMenuEntries(fileMenu.file)}
-          onClose={() => setFileMenu(null)}
-        />
-      )}
-    </>
-  );
-}
-
 /**
  * `sheet`: on a phone, where the details cover the screen and `onClose` goes back. Otherwise
  * `onClose` and `onPopOut` add close and open-in-a-window buttons to the tab bar. `readOnly`:
@@ -1364,6 +1042,11 @@ export function DetailPane({
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   }
+
+  const singleFileSource = useMemo(
+    () => (detail ? [{ summary, detail }] : []),
+    [summary, detail],
+  );
 
   const tabCounts: Partial<Record<DetailTab, number>> = {
     files: detail?.files.length,
@@ -1446,11 +1129,13 @@ export function DetailPane({
         {tab === "general" && (
           <dl className="facts">
             <Row label={tr`Name`} value={summary.name} />
+            {detail?.originalName && <Row label={tr`Original name`} value={detail.originalName} />}
             <Row
               label={tr`Status`}
               value={
                 summary.error ? <span className="error-text"><Trans>Error: {ph({ error: summary.error })}</Trans></span>
                 : summary.waitingIn ? tr`${{ state: STATE_LABEL[summary.state] }} here, in ${{ client: clientName(summary.waitingIn.client) }}`
+                : summary.lowSpaceOn ? tr`Waiting for free space on the disk holding ${{ folder: summary.lowSpaceOn }}`
                 : STATE_LABEL[summary.state]
               }
             />
@@ -1470,13 +1155,32 @@ export function DetailPane({
                   <WebLink savePath={summary.savePath} dir>
                     <Trans>Browse</Trans>
                   </WebLink>
-                  <PathActions savePath={summary.savePath} file={summary.name} explain />
+                  {!summary.unfinishedDir && <PathActions savePath={summary.savePath} file={rootOf(summary)} explain />}
                 </>
               }
             />
+            {summary.unfinishedDir && (
+              <Row
+                label={tr`Unfinished files`}
+                value={
+                  <>
+                    <code>{summary.unfinishedDir}</code>
+                    <PathActions savePath={summary.unfinishedDir} explain />
+                  </>
+                }
+              />
+            )}
             <Row label={tr`Label`} value={<LabelEditor id={summary.id} label={summary.label} readOnly={readOnly} />} />
+            <Row label={tr`Tags`} value={<TagsEditor key={summary.id} id={summary.id} tags={summary.tags ?? []} readOnly={readOnly} />} />
             <Row label={tr`Group`} value={summary.group ?? <span className="muted"><Trans>None (set up groups in Settings → Groups)</Trans></span>} />
-            <Row label={tr`Queue`} value={tr`Position ${{ number: summary.queuePosition + 1 }}`} />
+            <Row
+              label={tr`Queue`}
+              value={
+                summary.forced
+                  ? tr`Position ${{ number: summary.queuePosition + 1 }}, force started: it ignores the queue's limits`
+                  : tr`Position ${{ number: summary.queuePosition + 1 }}`
+              }
+            />
             {summary.supersededBy && <Row label={summary.supersededByUpdate ? tr`Newer version` : tr`Superseded`} value={<SupersededBy id={summary.supersededBy} update={summary.supersededByUpdate} />} />}
             {detail && detail.libraryBytes > 0 && (
               <Row label={tr`From the library`} value={tr`${{ libraryBytes: formatBytes(detail.libraryBytes) }} reused from other torrents, not downloaded (see Files)`} />
@@ -1590,7 +1294,9 @@ export function DetailPane({
             )}
           </p>
         )}
-        {tab === "files" && detail && summary.state !== "metadata" && <FilesTab summary={summary} detail={detail} refetch={refetch} readOnly={readOnly} />}
+        {tab === "files" && detail && summary.state !== "metadata" && (
+          <FilesTreeTab sources={singleFileSource} refetch={refetch} readOnly={readOnly} />
+        )}
         {tab === "peers" && detail && <PeersTab detail={detail} readOnly={readOnly} refetch={refetch} />}
         {tab === "trackers" && detail && (
           <TrackersTab key={`trackers-${summary.id}`} detail={detail} id={summary.id} mayEdit={!readOnly && summary.state !== "metadata"} refetch={refetch} />
