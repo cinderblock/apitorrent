@@ -1,7 +1,7 @@
 // Pure helpers for the Rules page: a new rule's defaults, list fields edited as lines, and
 // plain-language descriptions of rules, verdicts and item states.
 
-import { t as tr } from "@lingui/core/macro";
+import { plural, t as tr } from "@lingui/core/macro";
 
 import type { DryRunVerdict } from "../api/generated/DryRunVerdict";
 import type { MatchMode } from "../api/generated/MatchMode";
@@ -11,6 +11,7 @@ import type { SupersededAction } from "../api/generated/SupersededAction";
 import type { TextMatch } from "../api/generated/TextMatch";
 import type { VersionScheme } from "../api/generated/VersionScheme";
 import { describeSeedLimits } from "../components/SeedLimitsFields";
+import { listOr } from "../i18n/list";
 
 export function newRule(): RuleSpec {
   return {
@@ -20,6 +21,8 @@ export function newRule(): RuleSpec {
     order: { scheme: "semver", field: "version" },
     keepLatest: 1,
     label: null,
+    tags: [],
+    keepTagged: [],
     savePath: null,
     files: { include: [], exclude: [] },
     superseded: { action: "keepSeeding" },
@@ -92,7 +95,12 @@ export function describeRule(r: RuleSpec): string {
   const parts = [r.keepLatest === 0 ? tr`Keeps every match` : tr`Keeps the latest ${{ keepLatest: r.keepLatest }}`];
   if (r.match.sources.length) parts.push(tr`from ${{ sources: r.match.sources.join(", ") }}`);
   if (r.label) parts.push(tr`label ${{ label: r.label }}`);
-  if (r.keepLatest > 0) parts.push(tr`older ones: ${{ superseded: describeSuperseded(r.superseded) }}`);
+  const tags = r.tags.join(", ");
+  if (tags) parts.push(plural({ count: r.tags.length }, { one: `tag ${tags}`, other: `tags ${tags}` }));
+  if (r.keepLatest > 0) {
+    parts.push(tr`older ones: ${{ superseded: describeSuperseded(r.superseded) }}`);
+    if (r.keepTagged.length) parts.push(tr`except tagged ${{ tags: listOr(r.keepTagged) }}`);
+  }
   if (r.alias) parts.push(tr`latest at ${{ path: r.alias.path }}`);
   return parts.join(" · ");
 }

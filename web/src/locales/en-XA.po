@@ -206,6 +206,7 @@ msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder
 msgstr ""
 
 #: src/components/QuickLabelDialog.tsx
+#: src/components/QuickTagsDialog.tsx
 #: src/components/TorrentTable.tsx
 #: src/spaces/spaceSwitcherModel.ts
 msgid "{count, plural, one {# torrent} other {# torrents}}"
@@ -253,6 +254,10 @@ msgstr ""
 
 #: src/App.tsx
 msgid "{count, plural, one {Set label \"{label}\"} other {Set label \"{label}\" on # torrents}}"
+msgstr ""
+
+#: src/rules/ruleForm.ts
+msgid "{count, plural, one {tag {tags}} other {tags {tags}}}"
 msgstr ""
 
 #: src/components/ConfirmRemove.tsx
@@ -408,6 +413,10 @@ msgstr ""
 msgid "{h}h {minutes}m"
 msgstr ""
 
+#: src/components/torrentMenuModel.tsx
+msgid "{have} of {n}"
+msgstr ""
+
 #: src/components/reachability.ts
 msgid "{host} couldn't connect ({when})"
 msgstr ""
@@ -507,6 +516,10 @@ msgid "{n, plural, one {# tracker} other {# trackers}}"
 msgstr ""
 
 #: src/App.tsx
+msgid "{n, plural, one {Couldn't change the tags of # torrent} other {Couldn't change the tags of # torrents}}"
+msgstr ""
+
+#: src/App.tsx
 msgid "{n, plural, one {Couldn't label # torrent} other {Couldn't label # torrents}}"
 msgstr ""
 
@@ -544,6 +557,10 @@ msgstr ""
 
 #: src/components/Sidebar.tsx
 msgid "{name} — Alt+click or right-click to exclude"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "{name} — Ctrl+click to combine with others, Alt+click or right-click to exclude"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -983,7 +1000,7 @@ msgid "a certificate from ACME (renewed automatically)"
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
-msgid "A channel is a signed list of torrents, chosen by a rule or a label, that other apitorrent servers can subscribe to with an API token (a read-only one is enough). Each change gets a new revision; subscribers check the signature against this server's channel key and run their own rules over the list."
+msgid "A channel is a signed list of torrents, chosen by a rule, a label, or a tag, that other apitorrent servers can subscribe to with an API token (a read-only one is enough). Each change gets a new revision; subscribers check the signature against this server's channel key and run their own rules over the list."
 msgstr ""
 
 #: src/spaces/SpacesPage.tsx
@@ -1219,6 +1236,10 @@ msgstr ""
 msgid "Add a server"
 msgstr ""
 
+#: src/components/TagField.tsx
+msgid "Add a tag"
+msgstr ""
+
 #: src/settings/AltSpeedsCard.tsx
 msgid "Add a time"
 msgstr ""
@@ -1244,12 +1265,32 @@ msgstr ""
 msgid "Add paused"
 msgstr ""
 
+#: src/components/QuickTagsDialog.tsx
+msgid "Add tags"
+msgstr ""
+
+#: src/components/QuickTagsDialog.tsx
+msgid "Add tags to {what}"
+msgstr ""
+
+#: src/components/TagField.tsx
+msgid "Add tags, separated by commas"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Add tags…"
+msgstr ""
+
 #: src/auth/EnrollPage.tsx
 msgid "Add these spaces to <0>{displayName}</0> ({name}), the account you're signed in with. A role you already have that is higher stays."
 msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "Add tier"
+msgstr ""
+
+#: src/components/BulkEdit.tsx
+msgid "Add to all of them. The tags they have already stay."
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -1400,6 +1441,10 @@ msgstr ""
 
 #: src/components/ConfirmRemove.tsx
 msgid "Also delete the downloaded files ({sizeText})"
+msgstr ""
+
+#: src/App.tsx
+msgid "Also filter by \"{value}\""
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -1840,6 +1885,7 @@ msgstr ""
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/QuickLabelDialog.tsx
+#: src/components/QuickTagsDialog.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TrackerPasskeysSection.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -2300,6 +2346,11 @@ msgstr ""
 msgid "Couldn't ban {ip}: {error}"
 msgstr ""
 
+#: src/App.tsx
+#: src/components/DetailPane.tsx
+msgid "Couldn't change the tags: {problem}"
+msgstr ""
+
 #: src/desktop/ProfilesPanel.tsx
 msgid "Couldn't connect: {connectError}"
 msgstr ""
@@ -2415,6 +2466,10 @@ msgstr ""
 #: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "Ctrl+A"
+msgstr ""
+
+#: src/App.tsx
+msgid "Ctrl+Click"
 msgstr ""
 
 #: src/components/ShortcutsDialog.tsx
@@ -2942,6 +2997,10 @@ msgstr ""
 msgid "Enter a folder on the server."
 msgstr ""
 
+#: src/components/QuickTagsDialog.tsx
+msgid "Enter or a comma ends a tag. The tags they have already stay."
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Enter the server URL first."
 msgstr ""
@@ -2998,6 +3057,10 @@ msgstr ""
 msgid "every torrent with a label"
 msgstr ""
 
+#: src/rules/ChannelsSection.tsx
+msgid "every torrent with a tag"
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Everyone on the network must sign in; the first account is created with a one-time setup link shown here once this profile runs. This window never needs to sign in."
 msgstr ""
@@ -3022,6 +3085,10 @@ msgstr ""
 msgid "Except files matching"
 msgstr ""
 
+#: src/rules/ruleForm.ts
+msgid "except tagged {tags}"
+msgstr ""
+
 #: src/components/torrentMenuModel.tsx
 msgid "Exclude"
 msgstr ""
@@ -3040,18 +3107,6 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "Excluded title pattern"
-msgstr ""
-
-#: src/components/Sidebar.tsx
-msgid "Excluded: {g}"
-msgstr ""
-
-#: src/components/Sidebar.tsx
-msgid "Excluded: {host}"
-msgstr ""
-
-#: src/components/Sidebar.tsx
-msgid "Excluded: {l}"
 msgstr ""
 
 #: src/components/Sidebar.tsx
@@ -3153,7 +3208,7 @@ msgid "Filter by \"{value}\""
 msgstr ""
 
 #: src/App.tsx
-msgid "Filter by name, label, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
+msgid "Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -4040,6 +4095,10 @@ msgstr ""
 msgid "Latest: <0>{path}</0>"
 msgstr ""
 
+#: src/rules/RuleEditor.tsx
+msgid "Leave alone if tagged <0>(any of these, until the tag comes off)</0>"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Leave empty to keep it"
 msgstr ""
@@ -4066,6 +4125,10 @@ msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
 msgid "Left behind: the torrents come over without labels."
+msgstr ""
+
+#: src/components/ImportWizardOptions.tsx
+msgid "Left behind: the torrents come over without tags."
 msgstr ""
 
 #: src/components/BulkEdit.tsx
@@ -5001,6 +5064,10 @@ msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not status"
+msgstr ""
+
+#: src/components/ActiveFiltersBar.tsx
+msgid "Not tag"
 msgstr ""
 
 #: src/settings/BindCard.tsx
@@ -5982,6 +6049,10 @@ msgstr ""
 msgid "Remove {what}?"
 msgstr ""
 
+#: src/components/torrentMenuModel.tsx
+msgid "Remove all tags"
+msgstr ""
+
 #: src/components/ConfirmRemove.tsx
 #: src/settings/ServerSections.tsx
 msgid "Remove and delete files"
@@ -6030,6 +6101,10 @@ msgstr ""
 
 #: src/components/ShortcutsDialog.tsx
 msgid "Remove selected torrents…"
+msgstr ""
+
+#: src/components/TagField.tsx
+msgid "Remove tag {tag}"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -6406,11 +6481,11 @@ msgid "Search"
 msgstr ""
 
 #: src/App.tsx
-msgid "Search torrents"
+msgid "Search names, labels, tags… (/)"
 msgstr ""
 
 #: src/App.tsx
-msgid "Search torrents, labels, trackers… (/)"
+msgid "Search torrents"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -7185,6 +7260,32 @@ msgstr ""
 msgid "Table columns"
 msgstr ""
 
+#: src/App.tsx
+#: src/components/ActiveFiltersBar.tsx
+#: src/rules/ChannelsSection.tsx
+msgid "Tag"
+msgstr ""
+
+#: src/rules/ChannelsSection.tsx
+msgid "tag {tag}"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Tag: {tag}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+#: src/components/BulkEdit.tsx
+#: src/components/DetailPane.tsx
+#: src/components/ImportWizard.tsx
+#: src/components/ImportWizardOptions.tsx
+#: src/components/Sidebar.tsx
+#: src/components/torrentMenuModel.tsx
+#: src/components/TorrentTable.tsx
+#: src/rules/RuleEditor.tsx
+msgid "Tags"
+msgstr ""
+
 #: src/components/TakeOverSection.tsx
 msgid "Take over all {total}"
 msgstr ""
@@ -7754,7 +7855,7 @@ msgid "Torrents downloading the same file share each piece as it arrives, checke
 msgstr ""
 
 #: src/components/ImportWizard.tsx
-msgid "Torrents keep their files where {name} left them, with their progress, labels, queue order and totals. Nothing is downloaded again."
+msgid "Torrents keep their files where {name} left them, with their progress, labels, tags, queue order, and totals. Nothing is downloaded again."
 msgstr ""
 
 #: src/spaces/SpacesPage.tsx
