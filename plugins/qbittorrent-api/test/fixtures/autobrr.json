@@ -120,6 +120,58 @@
       "expect": { "status": 200 }
     },
     {
+      "name": "recheck",
+      "method": "POST",
+      "path": "/api/v2/torrents/recheck",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "a rule that moves it",
+      "method": "POST",
+      "path": "/api/v2/torrents/setLocation",
+      "form": { "hashes": "$HASH", "location": "$DOWNLOADS/moved" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "it is there",
+      "method": "GET",
+      "path": "/api/v2/torrents/info?hashes=$HASH",
+      "expect": { "status": 200, "bodyMatches": "\"save_path\":\"/data/torrents/moved\"" }
+    },
+    {
+      "name": "moving it outside the download directory is refused",
+      "method": "POST",
+      "path": "/api/v2/torrents/setLocation",
+      "form": { "hashes": "$HASH", "location": "/somewhere/else" },
+      "expect": { "status": 409 }
+    },
+    {
+      "name": "rename it",
+      "method": "POST",
+      "path": "/api/v2/torrents/rename",
+      "form": { "hash": "$HASH", "name": "Some Release" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "alternative speeds: off",
+      "method": "GET",
+      "path": "/api/v2/transfer/speedLimitsMode",
+      "expect": { "status": 200, "body": "0" }
+    },
+    {
+      "name": "switch them",
+      "method": "POST",
+      "path": "/api/v2/transfer/toggleSpeedLimitsMode",
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "alternative speeds: on",
+      "method": "GET",
+      "path": "/api/v2/transfer/speedLimitsMode",
+      "expect": { "status": 200, "body": "1" }
+    },
+    {
       "name": "tags it knows",
       "method": "GET",
       "path": "/api/v2/torrents/tags",

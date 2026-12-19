@@ -5,7 +5,9 @@ use tokio::sync::broadcast;
 use ts_rs::TS;
 
 use apitorrent_types::automation::{ReleaseCandidate, SubmitCandidatesOutcome};
+use apitorrent_types::files::UnfinishedFiles;
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
+use apitorrent_types::speeds::AltSpeedsStatus;
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     AddTorrentRequest, QueueMove, QueueSettings, SeedLimits, TorrentDetail, TorrentId,
@@ -58,6 +60,38 @@ pub enum TorrentControl {
     },
     /// Move it in the queue.
     Queue(QueueMove),
+    /// Verify its pieces on disk again.
+    Recheck,
+    /// Announce to its trackers now, or as soon as each allows.
+    Announce,
+    /// Run it whatever the queue says, or stop doing so.
+    ForceStart(bool),
+    /// The name it is shown under; `None` goes back to its own.
+    SetName(Option<String>),
+    /// Move its files to a folder relative to the download directory (empty: that directory
+    /// itself). Refused at once when it can't be done; otherwise the files move in the
+    /// background. This and `Rename` need `torrents:files`.
+    Move {
+        save_path: String,
+    },
+    /// Rename one of its files or folders: whole paths as its details show them, with `/`.
+    Rename {
+        from: String,
+        to: String,
+    },
+}
+
+/// The server's speed limits, in bytes per second; 0 means unlimited.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSpeeds {
+    /// The usual limits, in force while `alt.on` is false.
+    #[ts(type = "number")]
+    pub download_rate: u64,
+    #[ts(type = "number")]
+    pub upload_rate: u64,
+    /// The alternative limits, and whether they are in force.
+    pub alt: AltSpeedsStatus,
 }
 
 /// About this apitorrent instance, for plugins that describe it to other software (a
@@ -76,6 +110,9 @@ pub struct AppInfo {
     pub queue: QueueSettings,
     /// The port peers connect to.
     pub peer_port: u16,
+    pub speeds: AppSpeeds,
+    /// What happens to new torrents' files until they are complete.
+    pub unfinished: UnfinishedFiles,
 }
 
 /// Something that happened to a torrent. Rate and progress ticks are not events; poll
@@ -112,6 +149,17 @@ pub trait AppApi: Send + Sync + 'static {
     fn add_torrent(&self, req: AddTorrentRequest) -> BoxFuture<Result<AddOutcome, AppError>>;
     fn control(&self, id: TorrentId, action: TorrentControl) -> BoxFuture<Result<(), AppError>>;
     fn remove(&self, id: TorrentId, delete_files: bool) -> BoxFuture<Result<(), AppError>>;
+
+    /// Turn the alternative speed limits on or off, for the whole server.
+    fn set_alt_speeds(&self, _on: bool) -> BoxFuture<Result<(), AppError>> {
+        Box::pin(async {
+            Err(AppError::new(
+                "unsupported",
+                "this server has no alternative speed limits",
+            ))
+        })
+    }
+
     /// A stream of events from now on. A receiver that falls behind skips ahead (`Lagged`).
     fn events(&self) -> broadcast::Receiver<AppEvent>;
 

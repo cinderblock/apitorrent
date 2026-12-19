@@ -752,9 +752,13 @@ plugin runs. Undeclared calls throw `NotCapable`.
   start or by STARTTLS, and a server that does neither gets nothing. What arrives in
   plain text after the answer to STARTTLS is never read as SMTP. Errors have a code that
   says whether trying again can help, and never hold the password.
-- **`api`**: `torrents:read`, `torrents:add`, `torrents:control`, `torrents:remove`,
-  `events:read`, `tokens:verify`. A plugin's save path is relative to the download
-  directory; absolute paths and `..` are refused.
+- **`api`**: `torrents:read`, `torrents:add`, `torrents:control`, `torrents:files`,
+  `torrents:remove`, `events:read`, `speeds:control`, `tokens:verify`. `torrents:control`
+  changes nothing on disk; moving torrents' files and renaming them takes `torrents:files`,
+  and goes through the core's own moves. A plugin's save path is relative to the download
+  directory; absolute paths and `..` are refused. `speeds:control` switches the alternative
+  speed limits, which are the whole server's: a plugin that does it for a caller must allow
+  only server admins.
 - **`tokens:verify`** (only with the `api-compat` role): `api.auth.login(token)` checks an
   apitorrent API token a client presented (as a password, say) and returns an opaque
   session id and the caller; `api.auth.session(id)` returns the caller while the session
@@ -861,16 +865,23 @@ They prove the plugin API, and they ship in the box:
     (`tokens:verify`); the `SID` cookie is the host's session id. Unauthenticated calls
     get 403, which tells clients to sign in again. Writes need `mayWrite`.
   - **Mapping**: categories are labels (a category's folder, kept by the plugin, is a path
-    inside the download directory); tags are kept by the plugin; `hash` is the v1
+    inside the download directory); tags are tags, and the plugin keeps only a list of those
+    clients used, since in qBittorrent a tag outlives its last torrent; `hash` is the v1
     info-hash (or the truncated v2 one); states map to qBittorrent's (`stalledUP`,
-    `pausedDL`, `metaDL`, …); share limits map to seed limits (`-2` follows the instance,
-    `-1` none); `topPrio` and friends move the queue (409 without queueing, as
-    qBittorrent); save paths outside the download directory are refused.
-  - **Approximations**: `recheck` and `reannounce` succeed without doing anything,
-    force-start resumes, completion time and last activity are approximate, session
-    totals are all-time totals, and `sync/maindata` is always a full update.
+    `pausedDL`, `forcedDL`, `metaDL`, …); share limits map to seed limits (`-2` follows the
+    instance, `-1` none); `topPrio` and friends move the queue (409 without queueing, as
+    qBittorrent); `setLocation` and the renames go through the core, and paths outside the
+    download directory are refused; the speed limits mode is the alternative speed limits,
+    which only a server admin's token can switch; `temp_path` is the folder for unfinished
+    files.
+  - **Errors**: 400 for a missing parameter, 404 for an unknown endpoint or torrent, 409 with
+    the reason when apitorrent refuses. `reannounce` counts a torrent that hasn't started as
+    done, since it announces when it starts.
+  - **Approximations**: completion time and last activity are approximate, session totals are
+    all-time totals, and `sync/maindata` is always a full update.
   - Tested by replaying pinned conversations of Sonarr (shared by Radarr and Prowlarr),
-    autobrr and cross-seed, multipart layouts included, and end to end in Rust.
+    autobrr, cross-seed, qBitController (Android) and qBitControl (iPhone), multipart layouts
+    included, and end to end in Rust.
 - **`remote-add`** (built): `GET /add?key=…&url=…` fetches a `.torrent` and adds it, for
   links injected into a tracker's pages by the user's own script there, which can only
   open a URL: no `Authorization` header cross-site (no CORS preflight is ever granted) and

@@ -127,6 +127,9 @@ test("the harness enforces the manifest like the host", async () => {
     async () => host.api.http.route("GET", "/other", () => null),
     async () => host.api.events.on("torrent.added", () => {}),
     () => host.api.candidates.submit([]),
+    () => host.api.torrents.move("aa", "tv"),
+    () => host.api.torrents.rename("aa", "a", "b"),
+    () => host.api.app.setAltSpeeds(true),
   ]) {
     await attempt().then(() => denied.push(null), (e) => denied.push(e));
   }

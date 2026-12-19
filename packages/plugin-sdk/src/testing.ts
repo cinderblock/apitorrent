@@ -63,6 +63,11 @@ export interface TestHostOptions<S> {
   fetch?: (request: Request) => Response | Promise<Response>;
   /** Takes the emails the plugin sends; throw an `ApitorrentError` to refuse one. */
   email?: (message: Email) => unknown;
+  /**
+   * Sees each torrent control (`pause`, `recheck`, `move`, …) before it is recorded; throw an
+   * `ApitorrentError` to refuse one.
+   */
+  control?: (control: Control) => unknown;
   /** Who calls the plugin's routes in `request()`. */
   caller?: PluginCaller;
 }
@@ -80,7 +85,12 @@ export interface Control {
   limits?: SeedLimitsInput | null;
   download?: number;
   upload?: number;
-  to?: QueueMove;
+  /** Where in the queue, or a rename's new path. */
+  to?: string;
+  from?: string;
+  on?: boolean;
+  name?: string | null;
+  savePath?: string;
 }
 
 /** Options for `request()`: a `RequestInit`, and who calls (`null`: nobody signed in). */
@@ -146,6 +156,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const routes: { method: string; path: string; handler: RouteHandler }[] = [];
   const roles = new Map<string, unknown>();
   const handlers = new Map<string, Set<(e: AppEvent) => unknown>>();
+  let altSpeeds = false;
   let plugin: Plugin<S> | null = null;
   let realFetch: typeof globalThis.fetch | null = null;
 
@@ -153,6 +164,17 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     if (!ok) throw new NotCapable(`${what} isn't declared in the plugin's manifest`);
   };
   const scope = (s: string) => need((caps.api as string[]).includes(s), `the \`${s}\` capability`);
+
+  const checkSavePath = (p: string) => {
+    if (/^([/\\]|[A-Za-z]:)/.test(p) || /(^|[/\\])\.\.([/\\]|$)/.test(p)) {
+      throw new NotCapable(`savePath ${p} must be relative to the download directory`);
+    }
+  };
+  const control = async (c: Control, needs = "torrents:control") => {
+    scope(needs);
+    await options.control?.(c);
+    controls.push(c);
+  };
 
   const grants = () => [
     ...caps.network.map(parseGrant),
@@ -190,8 +212,28 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
             slowAfterSecs: 60,
           },
           peerPort: 6881,
+          speeds: {
+            downloadRate: 0,
+            uploadRate: 0,
+            alt: {
+              on: altSpeeds,
+              differs: false,
+              downloadRate: 0,
+              uploadRate: 0,
+              scheduled: false,
+              held: false,
+              nextChangeAt: null,
+              timeZone: "UTC",
+              utcOffsetMinutes: 0,
+            },
+          },
+          unfinished: { folder: "", ending: false },
           ...options.app,
         };
+      },
+      async setAltSpeeds(on: boolean) {
+        scope("speeds:control");
+        altSpeeds = on;
       },
     },
     auth: {
@@ -231,9 +273,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
       },
       async add(o: AddOptions): Promise<AddOutcome> {
         scope("torrents:add");
-        if (o.savePath !== undefined && (/^([/\\]|[A-Za-z]:)/.test(o.savePath) || /(^|[/\\])\.\.([/\\]|$)/.test(o.savePath))) {
-          throw new NotCapable(`savePath ${o.savePath} must be relative to the download directory`);
-        }
+        if (o.savePath !== undefined) checkSavePath(o.savePath);
         let id: string | null;
         if (typeof o.magnet === "string") id = infoHashOf(o.magnet);
         else if (o.torrent) id = await digestHex(new Uint8Array(o.torrent as ArrayBuffer));
@@ -244,34 +284,37 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         return { id, duplicate: false };
       },
       async pause(id: string) {
-        scope("torrents:control");
-        controls.push({ id, action: "pause" });
+        await control({ id, action: "pause" });
       },
       async resume(id: string) {
-        scope("torrents:control");
-        controls.push({ id, action: "resume" });
+        await control({ id, action: "resume" });
       },
       async setLabel(id: string, label: string | null) {
-        scope("torrents:control");
-        controls.push({ id, action: "setLabel", label });
+        await control({ id, action: "setLabel", label });
       },
       async editTags(id: string, edit: TagEdit) {
-        scope("torrents:control");
-        controls.push({ id, action: "editTags", edit });
+        await control({ id, action: "editTags", edit });
       },
       async setSeedLimits(id: string, limits: SeedLimitsInput | null) {
-        scope("torrents:control");
-        controls.push({ id, action: "setSeedLimits", limits });
+        await control({ id, action: "setSeedLimits", limits });
       },
       async setRateLimits(id: string, l: { download?: number; upload?: number }) {
-        scope("torrents:control");
-        controls.push({ id, action: "setRateLimits", download: l.download ?? 0, upload: l.upload ?? 0 });
+        await control({ id, action: "setRateLimits", download: l.download ?? 0, upload: l.upload ?? 0 });
       },
       async queue(id: string, to: QueueMove) {
-        scope("torrents:control");
         if (!["top", "up", "down", "bottom"].includes(to)) throw new TypeError(`bad queue move ${to}`);
-        controls.push({ id, action: "queue", to });
+        await control({ id, action: "queue", to });
       },
+      recheck: (id: string) => control({ id, action: "recheck" }),
+      announce: (id: string) => control({ id, action: "announce" }),
+      forceStart: (id: string, on = true) => control({ id, action: "forceStart", on }),
+      setName: (id: string, name: string | null) => control({ id, action: "setName", name }),
+      async move(id: string, savePath: string) {
+        checkSavePath(savePath);
+        await control({ id, action: "move", savePath }, "torrents:files");
+      },
+      rename: (id: string, from: string, to: string) =>
+        control({ id, action: "rename", from, to }, "torrents:files"),
       async remove(id: string, o?: { deleteFiles?: boolean }) {
         scope("torrents:remove");
         removed.push({ id, deleteFiles: Boolean(o?.deleteFiles) });
