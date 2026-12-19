@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use apitorrent_dht::{Dht, DhtConfig, NodeConfig, PersistedState};
+use apitorrent_netif::Net;
 use futures_util::StreamExt;
 
 const NODES: usize = 20;
@@ -24,11 +25,13 @@ fn config(bootstrap: Vec<String>, seed: u64) -> DhtConfig {
 }
 
 async fn network() -> Vec<Dht> {
-    let first = Dht::start(config(Vec::new(), 0)).await.unwrap();
+    let first = Dht::start(&Net::unbound(), config(Vec::new(), 0))
+        .await
+        .unwrap();
     let boot = first.local_addr_v4().unwrap().to_string();
     let mut nodes = vec![first];
     for i in 1..NODES {
-        let dht = Dht::start(config(vec![boot.clone()], i as u64))
+        let dht = Dht::start(&Net::unbound(), config(vec![boot.clone()], i as u64))
             .await
             .unwrap();
         nodes.push(dht);
@@ -109,7 +112,7 @@ async fn twenty_nodes_announce_and_find() {
         nodes[17].shutdown().await;
         let mut cfg = config(Vec::new(), 1717);
         cfg.state = Some(PersistedState::from_bytes(&saved).unwrap());
-        let reborn = Dht::start(cfg).await.unwrap();
+        let reborn = Dht::start(&Net::unbound(), cfg).await.unwrap();
         assert_eq!(reborn.stats().node_id, old_id);
         let found = collect(reborn.get_peers(info_hash)).await;
         assert!(found.contains(&explicit), "after restart: {found:?}");
@@ -141,7 +144,7 @@ async fn ipv6_loopback() {
             ..NodeConfig::default()
         },
     };
-    let Ok(first) = Dht::start(v6(Vec::new(), 100)).await else {
+    let Ok(first) = Dht::start(&Net::unbound(), v6(Vec::new(), 100)).await else {
         eprintln!("no IPv6 loopback here; skipping");
         return;
     };
@@ -149,7 +152,11 @@ async fn ipv6_loopback() {
         let boot = first.local_addr_v6().unwrap().to_string();
         let mut nodes = vec![first];
         for i in 0..7 {
-            nodes.push(Dht::start(v6(vec![boot.clone()], 101 + i)).await.unwrap());
+            nodes.push(
+                Dht::start(&Net::unbound(), v6(vec![boot.clone()], 101 + i))
+                    .await
+                    .unwrap(),
+            );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         for _ in 0..100 {

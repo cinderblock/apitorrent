@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
 use apitorrent_engine::ban::{Blocklist, BlocklistSource};
+use apitorrent_engine::netif::Net;
+use apitorrent_tracker::{Http, Strict};
 use apitorrent_types::blocklist::{BlocklistSettings, BlocklistStatus};
 
 use crate::{Core, CoreError, now_ms};
@@ -190,15 +192,25 @@ fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     read().map_err(|e| format!("the file couldn't be read: {e}"))
 }
 
-/// Download a list, through `proxy` if there is one.
-async fn fetch(url: &str, proxy: Option<&apitorrent_engine::Proxy>) -> Result<Vec<u8>, String> {
-    let client = apitorrent_tracker::strict_http_client_via(
-        concat!("apitorrent/", env!("CARGO_PKG_VERSION")),
-        FETCH_TIMEOUT,
-        CONNECT_TIMEOUT,
-        proxy,
-    )
-    .map_err(|e| e.to_string())?;
+/// Download a list, through `proxy` if there is one, and through the network interface
+/// torrent traffic is bound to.
+async fn fetch(
+    net: &Net,
+    url: &str,
+    proxy: Option<apitorrent_engine::Proxy>,
+) -> Result<Vec<u8>, String> {
+    let strict = Strict {
+        user_agent: concat!("apitorrent/", env!("CARGO_PKG_VERSION")),
+        timeout: FETCH_TIMEOUT,
+        connect_timeout: CONNECT_TIMEOUT,
+    };
+    let http = Http::new(net.clone(), strict, proxy).map_err(|e| e.to_string())?;
+    http.run(|client| get(client, url))
+        .await
+        .unwrap_or_else(|e| Err(format!("the download failed: {e}")))
+}
+
+async fn get(client: apitorrent_tracker::reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
     // The URL may hold a subscription's credentials: errors leave it out.
     let failed = |e: apitorrent_tracker::reqwest::Error| {
         format!(
@@ -451,7 +463,8 @@ impl Core {
                 .session
                 .proxy()
                 .filter(apitorrent_engine::ProxySettings::for_trackers);
-            Some(fetch(&source, proxy.as_ref().map(|p| &p.proxy)).await?)
+            let net = self.inner.session.net();
+            Some(fetch(net, &source, proxy.map(|p| p.proxy)).await?)
         } else {
             None
         };

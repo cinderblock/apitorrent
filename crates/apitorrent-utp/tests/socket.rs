@@ -746,3 +746,32 @@ async fn libtorrent_style_peer_with_parallel_connections() {
         .unwrap();
     assert_eq!(streams.len(), usize::from(CONNS));
 }
+
+/// Closing frees the port at once, with a transfer under way and another handle left.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_closed_socket_frees_its_port() {
+    let peer = UtpSocket::bind_with_config(localhost(), fast())
+        .await
+        .unwrap();
+    let mut socket = UtpSocket::bind_with_config(localhost(), fast())
+        .await
+        .unwrap();
+    let addr = socket.local_addr();
+    for _ in 0..50 {
+        let (mut here, mut there) = pair(&socket, &peer, peer.local_addr()).await;
+        // It never ends by itself.
+        let writer =
+            tokio::spawn(async move { while there.write_all(&[3; 4096]).await.is_ok() {} });
+        let mut start = [0; 1000];
+        here.read_exact(&mut start).await.unwrap();
+        let other = socket.clone();
+        socket.close().await;
+        socket = UtpSocket::bind_with_config(addr, fast())
+            .await
+            .expect("the port is free");
+        assert!(here.read_to_end(&mut Vec::new()).await.is_err());
+        assert!(other.send_to(b"hello", peer.local_addr()).await.is_err());
+        assert!(other.connect(peer.local_addr()).await.is_err());
+        writer.abort();
+    }
+}

@@ -1089,6 +1089,8 @@ pub(crate) struct TorrentActor {
     punched: HashSet<SocketAddr>,
     /// Candidates we shouldn't dial before the given time.
     retry_at: HashMap<SocketAddr, Instant>,
+    /// The network generation the torrent last looked for peers on.
+    generation: u64,
     /// Addresses of seeds, and of peers that wanted nothing more when we had finished. They
     /// aren't dialled while we have everything we want.
     seed_addrs: HashSet<SocketAddr>,
@@ -1280,6 +1282,7 @@ impl TorrentActor {
             hashes,
             storage,
             picker: None,
+            generation: shared.net.generation(),
             shared,
             rx,
             tx: tx.clone(),
@@ -2422,7 +2425,8 @@ impl TorrentActor {
     }
 
     fn announce(&mut self) {
-        if self.error.is_some() || self.picker.is_none() {
+        // While the network interface is down, what is due waits for it to come back.
+        if self.error.is_some() || self.picker.is_none() || !self.shared.net.is_up() {
             return;
         }
         let now = Instant::now();
@@ -2687,7 +2691,11 @@ impl TorrentActor {
     }
 
     fn connect_more(&mut self) {
-        if !self.running() || self.picker.is_none() || self.stopping.is_some() {
+        if !self.running()
+            || self.picker.is_none()
+            || self.stopping.is_some()
+            || !self.shared.net.is_up()
+        {
             return;
         }
         let now = Instant::now();
@@ -2768,7 +2776,7 @@ impl TorrentActor {
             self.short_hash,
             self.shared.peer_id,
             self.info_hashes.get_v2().is_some(),
-            self.shared.dht.is_some(),
+            self.shared.config.dht.is_some(),
         )
     }
 
@@ -2812,6 +2820,7 @@ impl TorrentActor {
             self.max_message,
             self.peer_tx.clone(),
             throttle,
+            self.shared.net.clone(),
         ));
     }
 
@@ -3137,7 +3146,7 @@ impl TorrentActor {
                 data,
             } => self.on_piece(key, piece, offset, &data),
             Message::Port(port) => {
-                if let Some(dht) = &self.shared.dht
+                if let Some(dht) = self.shared.dht()
                     && port != 0
                     && !self.torrent.info.private
                 {
@@ -4493,8 +4502,25 @@ impl TorrentActor {
         on_grid(at)
     }
 
+    /// After a change of network, look for peers at once: trackers have our old address, and
+    /// failing to reach a peer said nothing about the peer.
+    fn follow_network(&mut self) {
+        let net = &self.shared.net;
+        if !net.is_up() || net.generation() == self.generation {
+            return;
+        }
+        self.generation = net.generation();
+        self.retry_at.clear();
+        let now = Instant::now();
+        for e in self.entries.iter_mut().filter(|e| !e.paused) {
+            e.announcer
+                .announce_now(now, |_| true, &mut AnnounceNow::default());
+        }
+    }
+
     fn on_tick(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
+        self.follow_network();
         // Finishing, more files selected, super-seeding on or off.
         self.sync_upload_only();
         for peer in self.peers.values_mut() {

@@ -14,7 +14,8 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use apitorrent_tracker::reqwest;
+use apitorrent_netif::Net;
+use apitorrent_tracker::{Http, Strict, reqwest};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -31,6 +32,9 @@ pub struct FetchConfig {
     pub max_request_bytes: usize,
     pub max_response_bytes: usize,
     pub max_redirects: usize,
+    /// Where requests go: through one network interface, if the user bound to one. A granted
+    /// address on this machine or its network is reached directly all the same.
+    pub net: Net,
 }
 
 impl Default for FetchConfig {
@@ -42,6 +46,7 @@ impl Default for FetchConfig {
             max_request_bytes: 8 * 1024 * 1024,
             max_response_bytes: 32 * 1024 * 1024,
             max_redirects: 10,
+            net: Net::unbound(),
         }
     }
 }
@@ -102,21 +107,23 @@ pub(crate) enum FetchError {
 
 #[derive(Debug)]
 pub(crate) struct Fetcher {
-    client: reqwest::Client,
+    /// For public addresses.
+    http: Http,
+    /// For local ones, which a network interface the user bound to doesn't lead to.
+    local: Http,
     config: FetchConfig,
 }
 
-/// Resolves names with the system resolver, keeping only public addresses (except for
+/// Resolves names where requests go, keeping only public addresses (except for
 /// `localhost`, which only a grant naming it can reach).
-#[derive(Debug)]
-struct PublicOnly;
+struct PublicOnly(Net);
 
 impl Resolve for PublicOnly {
     fn resolve(&self, name: Name) -> Resolving {
         let host = name.as_str().to_owned();
+        let net = self.0.clone();
         Box::pin(async move {
-            let found: Vec<SocketAddr> =
-                tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
+            let found = net.resolve(&host, 0).await?;
             let kept = keep_reachable(&host, found);
             if kept.is_empty() {
                 return Err(format!(
@@ -138,6 +145,20 @@ fn keep_reachable(host: &str, addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
     addrs.into_iter().filter(|a| is_public(a.ip())).collect()
 }
 
+/// Whether a URL names an address on this machine or its network. Grants decide whether a
+/// plugin may use it.
+fn is_local(u: &Url) -> bool {
+    match u.host() {
+        Some(url::Host::Ipv4(a)) => !is_public(a.into()),
+        Some(url::Host::Ipv6(a)) => !is_public(a.into()),
+        Some(url::Host::Domain(d)) => {
+            let d = d.trim_end_matches('.');
+            d == "localhost" || d.ends_with(".localhost")
+        }
+        None => false,
+    }
+}
+
 fn origin(u: &Url) -> String {
     u.origin().ascii_serialization()
 }
@@ -148,17 +169,24 @@ fn is_redirect(status: u16) -> bool {
 
 impl Fetcher {
     pub fn new(config: FetchConfig) -> Result<Self, String> {
-        let client = apitorrent_tracker::strict_http_client_builder(
-            &config.user_agent,
-            config.timeout,
-            config.connect_timeout,
-        )
-        .map_err(|e| e.to_string())?
-        .redirect(reqwest::redirect::Policy::none())
-        .dns_resolver(std::sync::Arc::new(PublicOnly))
-        .build()
-        .map_err(|e| e.to_string())?;
-        Ok(Self { client, config })
+        let client = |net: Net| {
+            let strict = Strict {
+                user_agent: &config.user_agent,
+                timeout: config.timeout,
+                connect_timeout: config.connect_timeout,
+            };
+            Http::tightened(net.clone(), strict, move |builder, _| {
+                Ok(builder
+                    .redirect(reqwest::redirect::Policy::none())
+                    .dns_resolver(std::sync::Arc::new(PublicOnly(net.clone()))))
+            })
+            .map_err(|e| e.to_string())
+        };
+        Ok(Self {
+            http: client(config.net.clone())?,
+            local: client(Net::unbound())?,
+            config,
+        })
     }
 
     /// Run one `fetch`. The body arrives whole; responses over the size limit fail.
@@ -230,16 +258,25 @@ impl Fetcher {
                     origin(&url)
                 )));
             }
-            let mut req = self
-                .client
+            let http = if is_local(&url) {
+                &self.local
+            } else {
+                &self.http
+            };
+            let (generation, client) = http
+                .client()
+                .map_err(|e| FetchError::Failed(e.to_string()))?;
+            let mut req = client
                 .request(method.clone(), url.clone())
                 .headers(headers.clone());
             if let Some(b) = &body {
                 req = req.body(b.clone());
             }
-            let resp = req
-                .send()
+            let resp = http
+                .net()
+                .hold_from(generation, req.send())
                 .await
+                .map_err(|e| FetchError::Failed(e.to_string()))?
                 .map_err(|e| FetchError::Failed(describe(&e)))?;
             let status = resp.status().as_u16();
             let location = resp
@@ -311,7 +348,12 @@ impl Fetcher {
                 url: url.to_string(),
                 redirected,
             };
-            let body = read_capped(resp, self.config.max_response_bytes).await?;
+            let body = read_capped(resp, self.config.max_response_bytes);
+            let body = http
+                .net()
+                .hold_from(generation, body)
+                .await
+                .map_err(|e| FetchError::Failed(e.to_string()))??;
             return Ok((meta, body));
         }
     }

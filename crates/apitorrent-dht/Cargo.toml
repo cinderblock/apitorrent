@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 apitorrent-bencode.workspace = true
+apitorrent-netif.workspace = true
 futures-util.workspace = true
 rand.workspace = true
 sha1.workspace = true

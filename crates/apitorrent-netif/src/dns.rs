@@ -69,11 +69,8 @@ pub(crate) struct LinkResolver(Resolver<Provider>);
 impl LinkResolver {
     pub(crate) fn new(net: Net, link: &Link) -> io::Result<Self> {
         let servers: Vec<NameServerConfig> = link
-            .dns
-            .iter()
-            // A server in a family the interface has no address in can't be asked.
-            .filter(|s| link.source(s.is_ipv6()).is_some())
-            .map(|s| NameServerConfig::udp_and_tcp(*s))
+            .dns_servers()
+            .map(NameServerConfig::udp_and_tcp)
             .collect();
         if servers.is_empty() {
             return Err(io::Error::new(

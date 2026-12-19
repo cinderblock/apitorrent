@@ -3,20 +3,22 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
 use apitorrent_metainfo::{InfoHashes, Sha1Hash};
+use apitorrent_netif::Net;
 use apitorrent_proxy::Proxy;
-use apitorrent_tracker::TrackerClient;
+use apitorrent_tracker::{Http, Strict, TrackerClient, TrackerConfig};
 use apitorrent_wire::PeerId;
 
 use crate::ban::{BanInfo, BanPolicy, BanReason, Blocklist, BlocklistSource, IpFilter};
 use crate::filepool::FilePool;
 use crate::limits::{Bucket, Counter, Group, GroupLimits};
+use crate::online::{self, Online};
 use crate::peer;
 use crate::reachability::{Reachability, ReachabilityReport};
 use crate::torrent::{ActorMsg, AddTorrent, TorrentActor, TorrentHandle};
@@ -80,6 +82,10 @@ pub struct SessionConfig {
     /// Forward the peer port (TCP, and UDP for uTP) and the DHT's port on the router, by
     /// NAT-PMP or UPnP. Off unless set.
     pub port_mapping: Option<apitorrent_portmap::Config>,
+    /// Where all of the session's traffic goes. Bound to a network interface, the session
+    /// listens only there, connects and looks names up only through it, and has nothing
+    /// open while it is down. The binding can change while the session runs.
+    pub net: Net,
 }
 
 impl Default for SessionConfig {
@@ -106,6 +112,7 @@ impl Default for SessionConfig {
             utp_connect_timeout: std::time::Duration::from_secs(5),
             encryption: apitorrent_mse::Policy::default(),
             port_mapping: None,
+            net: Net::unbound(),
         }
     }
 }
@@ -179,9 +186,14 @@ impl ProxySettings {
     }
 }
 
-/// Timeouts of the web seed HTTP client.
-const WEB_SEED_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
-const WEB_SEED_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+/// How web seeds are asked.
+fn web_seed_client(user_agent: &str) -> Strict<'_> {
+    Strict {
+        user_agent,
+        timeout: std::time::Duration::from_secs(60),
+        connect_timeout: std::time::Duration::from_secs(15),
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum AddError {
@@ -206,13 +218,18 @@ pub(crate) struct Shared {
     pub(crate) filter: IpFilter,
     /// For web seeds: verified TLS, no proxies from the environment, and the configured
     /// proxy when peers go through one. Replaced when that changes.
-    http: std::sync::RwLock<apitorrent_tracker::reqwest::Client>,
+    http: std::sync::RwLock<Http>,
+    /// Where everything goes.
+    pub(crate) net: Net,
+    /// What is open on the network now.
+    pub(crate) online: Mutex<Online>,
+    /// What the DHT knew when its network last went away.
+    saved_dht: Mutex<Option<Vec<u8>>>,
     /// The proxy settings, as last set.
     proxy: Mutex<Option<ProxySettings>>,
     /// Set once force proxy has closed the listener and stopped the DHT and LSD. They
     /// can't start again in this session, so it stays set until a restart.
     pub(crate) forced: tokio::sync::watch::Sender<bool>,
-    pub(crate) dht: Option<apitorrent_dht::Dht>,
     pub(crate) dialer: Arc<peer::Dialer>,
     pub(crate) download: Arc<Bucket>,
     pub(crate) upload: Arc<Bucket>,
@@ -222,7 +239,8 @@ pub(crate) struct Shared {
     groups: Mutex<HashMap<String, Arc<Group>>>,
     /// Each space's shared limits, by the name the core gives it.
     spaces: Mutex<HashMap<String, Arc<Group>>>,
-    listen_port: u16,
+    /// The peer port, kept across networks. 0 until one is chosen.
+    listen_port: AtomicU16,
     next_key: AtomicU64,
     torrents: Mutex<HashMap<Sha1Hash, mpsc::Sender<ActorMsg>>>,
     /// The wire info-hashes in `torrents`, by `HASH('req2', info_hash)`: how an incoming
@@ -278,7 +296,24 @@ impl Shared {
     }
 
     pub(crate) fn listen_port(&self) -> u16 {
-        self.listen_port
+        self.listen_port.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn set_listen_port(&self, port: u16) {
+        self.listen_port.store(port, Ordering::Relaxed);
+    }
+
+    /// The DHT, while it runs.
+    pub(crate) fn dht(&self) -> Option<apitorrent_dht::Dht> {
+        self.online().dht.clone()
+    }
+
+    pub(crate) fn saved_dht(&self) -> Option<Vec<u8>> {
+        self.saved_dht.lock().expect("DHT state poisoned").clone()
+    }
+
+    pub(crate) fn save_dht(&self, state: Vec<u8>) {
+        *self.saved_dht.lock().expect("DHT state poisoned") = Some(state);
     }
 
     pub(crate) fn group(&self, name: &str) -> Option<Arc<Group>> {
@@ -314,7 +349,7 @@ impl Shared {
     }
 
     /// The web seed HTTP client.
-    pub(crate) fn http(&self) -> apitorrent_tracker::reqwest::Client {
+    pub(crate) fn http(&self) -> Http {
         self.http
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -331,10 +366,7 @@ impl Shared {
         if self.forced() {
             return None;
         }
-        let dht = self.dht.as_ref()?;
-        dht.local_addr_v4()
-            .or_else(|| dht.local_addr_v6())
-            .map(|a| a.port())
+        dht_port(&self.dht()?)
     }
 
     pub(crate) fn public_hashes(&self) -> HashSet<Sha1Hash> {
@@ -370,50 +402,28 @@ impl Shared {
 #[derive(Debug, Clone)]
 pub struct Session {
     shared: Arc<Shared>,
-    /// The TCP listeners' addresses, in the order configured.
-    listen_addrs: Vec<SocketAddr>,
-    lsd_addr: Option<SocketAddr>,
-    /// The uTP sockets' addresses.
-    utp_addrs: Vec<SocketAddr>,
-    port_mapper: Arc<Mutex<Option<apitorrent_portmap::PortMapper>>>,
     /// When each port check service was last asked.
     port_checks: Arc<crate::port_check::Cooldown>,
 }
 
 impl Session {
-    /// Bind the listen socket and start accepting peers.
+    /// Bind the listen socket and start accepting peers. Bound to a network interface that is
+    /// down (see [`SessionConfig::net`]), it starts with nothing open, and opens once the
+    /// interface is up.
     pub async fn start(config: SessionConfig) -> io::Result<Self> {
-        let (listeners, utp) = bind_peer_port(&config).await?;
-        let listen_addrs = listeners
-            .iter()
-            .map(TcpListener::local_addr)
-            .collect::<io::Result<Vec<_>>>()?;
-        let utp_addrs: Vec<SocketAddr> = utp
-            .iter()
-            .map(apitorrent_utp::UtpSocket::local_addr)
-            .collect();
-        let listen_port = listen_addrs[0].port();
-        tracing::info!(tcp = ?listen_addrs, utp = ?utp_addrs, "listening for peers");
+        check_listen(&config.listen)?;
+        let net = config.net.clone();
+        let network = net.state();
         let version = version_digits();
         let peer_id = PeerId::azureus(*b"AT", version, rand::random());
-        let tracker = TrackerClient::new().map_err(io::Error::other)?;
-        let http = apitorrent_tracker::strict_http_client(
-            &config.client_name,
-            WEB_SEED_TIMEOUT,
-            WEB_SEED_CONNECT_TIMEOUT,
-        )
-        .map_err(io::Error::other)?;
-        let dht = match config.dht.clone() {
-            Some(cfg) => Some(
-                apitorrent_dht::Dht::start(cfg)
-                    .await
-                    .map_err(io::Error::other)?,
-            ),
-            None => None,
-        };
+        let tracker =
+            TrackerClient::on(net.clone(), TrackerConfig::default()).map_err(io::Error::other)?;
+        let http = Http::new(net.clone(), web_seed_client(&config.client_name), None)
+            .map_err(io::Error::other)?;
         let reach = Arc::new(Reachability::new(std::time::Instant::now()));
         let dialer = Arc::new(peer::Dialer {
-            utp: utp.clone(),
+            utp: std::sync::RwLock::default(),
+            net: net.clone(),
             prefer_utp: config.prefer_utp,
             encryption: std::sync::Mutex::new(config.encryption),
             reach: reach.clone(),
@@ -434,6 +444,7 @@ impl Session {
             groups: Mutex::new(HashMap::new()),
             spaces: Mutex::new(HashMap::new()),
             public: Mutex::new(HashSet::new()),
+            listen_port: AtomicU16::new(config.listen_port()),
             config,
             memory,
             disk: crate::disk::DiskPool::new()?,
@@ -442,12 +453,13 @@ impl Session {
             http: std::sync::RwLock::new(http),
             proxy: Mutex::new(None),
             forced: tokio::sync::watch::channel(false).0,
-            dht,
+            net: net.clone(),
+            online: Mutex::default(),
+            saved_dht: Mutex::new(None),
             dialer,
             peer_id,
             tracker,
             announce_key: rand::random(),
-            listen_port,
             next_key: AtomicU64::new(1),
             torrents: Mutex::new(HashMap::new()),
             skeys: Mutex::new(apitorrent_mse::SkeyTable::new()),
@@ -455,62 +467,68 @@ impl Session {
             files: tokio::sync::broadcast::channel(PIECE_EVENTS).0,
             reach,
         });
-        for listener in listeners {
-            tokio::spawn(accept_loop(listener, shared.clone()));
+        let mut opened = Some(network.generation);
+        if network.link().is_ok() {
+            let opening = async {
+                let sockets = bind_peer_port(&shared)?;
+                online::open(&shared, network.generation, sockets).await
+            };
+            match opening.await {
+                Ok(()) => {}
+                // The user needs the web UI to pick another interface, so start without.
+                Err(error) if net.is_bound() => {
+                    online::failed(&shared, &error).await;
+                    opened = None;
+                }
+                Err(error) => return Err(error),
+            }
+        } else {
+            tracing::warn!(why = %network.path, "torrent traffic waits for the network interface");
         }
-        for socket in utp {
-            tokio::spawn(utp_accept_loop(socket, shared.clone()));
-        }
-        if shared.dht.is_some() {
+        if shared.config.dht.is_some() {
             tokio::spawn(dht_announcer(Arc::downgrade(&shared)));
         }
-        let lsd_addr = match shared.config.lsd.clone() {
-            Some(cfg) => Some(crate::lsd::start(&shared, cfg)?),
-            None => None,
-        };
-        let port_mapper = shared.config.port_mapping.clone().map(|cfg| {
-            use apitorrent_portmap::{PortMapper, Protocol, Request};
-            let mut requests = vec![Request {
-                protocol: Protocol::Tcp,
-                port: listen_port,
-            }];
-            if !utp_addrs.is_empty() {
-                requests.push(Request {
-                    protocol: Protocol::Udp,
-                    port: listen_port,
-                });
-            }
-            if let Some(port) = shared.dht_port() {
-                requests.push(Request {
-                    protocol: Protocol::Udp,
-                    port,
-                });
-            }
-            PortMapper::start(cfg, requests)
-        });
+        net.watch();
+        tokio::spawn(online::follow(Arc::downgrade(&shared), opened));
         Ok(Self {
             shared,
-            listen_addrs,
-            lsd_addr,
-            utp_addrs,
-            port_mapper: Arc::new(Mutex::new(port_mapper)),
             port_checks: Arc::default(),
         })
     }
 
-    /// The first peer listen address (IPv4 with the default addresses).
+    /// Where the session's traffic goes, and whether it can.
+    pub fn net(&self) -> &Net {
+        &self.shared.net
+    }
+
+    /// Why nothing is open although the network is up; `None` when all is well. The session
+    /// keeps trying.
+    pub fn network_problem(&self) -> Option<String> {
+        self.shared.online().problem.clone()
+    }
+
+    /// The peer port. It stays the same when the network changes.
+    pub fn listen_port(&self) -> u16 {
+        self.shared.listen_port()
+    }
+
+    /// The first peer listen address (IPv4 with the default addresses). While nothing is
+    /// open, the unspecified address with the port.
     pub fn listen_addr(&self) -> SocketAddr {
-        self.listen_addrs[0]
+        let first = self.shared.online().listen.first().copied();
+        first.unwrap_or_else(|| {
+            SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, self.listen_port()))
+        })
     }
 
     /// Every address the peer port takes TCP connections on.
-    pub fn listen_addrs(&self) -> &[SocketAddr] {
-        &self.listen_addrs
+    pub fn listen_addrs(&self) -> Vec<SocketAddr> {
+        self.shared.online().listen.clone()
     }
 
     /// Which families the TCP listeners take connections on: IPv4, IPv6.
     fn tcp_families(&self) -> [bool; 2] {
-        families(&self.listen_addrs)
+        families(&self.listen_addrs())
     }
 
     /// Every piece any torrent verifies from now on: downloaded, offered, or found in an
@@ -529,15 +547,15 @@ impl Session {
     }
 
     /// The uTP sockets' addresses, one per family; empty when uTP is off.
-    pub fn utp_addrs(&self) -> &[SocketAddr] {
-        &self.utp_addrs
+    pub fn utp_addrs(&self) -> Vec<SocketAddr> {
+        self.shared.online().utp.clone()
     }
 
     /// The router's port forwards, when port mapping is on.
     pub fn port_mapping(&self) -> Option<apitorrent_portmap::Status> {
-        self.port_mapper
-            .lock()
-            .expect("port mapper poisoned")
+        self.shared
+            .online()
+            .port_mapper
             .as_ref()
             .map(apitorrent_portmap::PortMapper::status)
     }
@@ -545,11 +563,12 @@ impl Session {
     /// Whether peers on the internet can connect to us, from what has happened so far, and
     /// what our public address is (see [`crate::reachability`]).
     pub fn reachability(&self) -> ReachabilityReport {
-        let dht = self.shared.dht.as_ref();
+        let dht = self.shared.dht();
+        let dht = dht.as_ref();
         let inputs = crate::reachability::Inputs {
             peer_port: self.shared.listen_port(),
             tcp_families: self.tcp_families(),
-            utp_families: families(&self.utp_addrs),
+            utp_families: families(&self.utp_addrs()),
             dht_ports: [
                 dht.and_then(apitorrent_dht::Dht::local_addr_v4)
                     .map(|a| a.port()),
@@ -590,7 +609,8 @@ impl Session {
             if !tcp_families[family] {
                 return None;
             }
-            let answer = crate::port_check::check(checker, port, family, name).await;
+            let net = &self.shared.net;
+            let answer = crate::port_check::check(net, checker, port, family, name).await;
             match &answer {
                 Ok(open) => {
                     self.shared
@@ -609,11 +629,7 @@ impl Session {
 
     /// Remove the router's port forwards, before shutting down.
     pub async fn stop_port_mapping(&self) {
-        let mapper = self
-            .port_mapper
-            .lock()
-            .expect("port mapper poisoned")
-            .take();
+        let mapper = self.shared.online().port_mapper.take();
         if let Some(m) = mapper {
             m.stop().await;
         }
@@ -621,7 +637,7 @@ impl Session {
 
     /// The LSD socket's address, when LSD is on.
     pub fn lsd_addr(&self) -> Option<SocketAddr> {
-        self.lsd_addr
+        self.shared.online().lsd
     }
 
     /// Our peer id, the same for every torrent.
@@ -703,11 +719,10 @@ impl Session {
             .as_ref()
             .filter(|p| p.for_trackers())
             .map(|p| p.proxy.clone());
-        let http = apitorrent_tracker::strict_http_client_via(
-            &shared.config.client_name,
-            WEB_SEED_TIMEOUT,
-            WEB_SEED_CONNECT_TIMEOUT,
-            peers.as_ref(),
+        let http = Http::new(
+            shared.net.clone(),
+            web_seed_client(&shared.config.client_name),
+            peers.clone(),
         )
         .map_err(io::Error::other)?;
         shared
@@ -722,15 +737,14 @@ impl Session {
         let force = settings.as_ref().is_some_and(|p| p.force);
         if force && !shared.forced() {
             shared.forced.send_replace(true);
-            if let Some(dht) = shared.dht.clone() {
+            let (dht, mapper) = {
+                let mut online = shared.online();
+                (online.dht.take(), online.port_mapper.take())
+            };
+            if let Some(dht) = dht {
                 tokio::spawn(async move { dht.shutdown().await });
             }
             // Asking the router for forwards goes around the proxy, and nothing can come in.
-            let mapper = self
-                .port_mapper
-                .lock()
-                .expect("port mapper poisoned")
-                .take();
             if let Some(m) = mapper {
                 tokio::spawn(m.stop());
             }
@@ -860,18 +874,21 @@ impl Session {
 
     /// The DHT's state, to save and pass back in [`SessionConfig::dht`] next time.
     pub async fn dht_state(&self) -> Option<Vec<u8>> {
-        self.shared.dht.as_ref()?.export_state().await.ok()
+        match self.shared.dht() {
+            Some(dht) => dht.export_state().await.ok(),
+            None => self.shared.saved_dht(),
+        }
     }
 
     /// The DHT's IPv4 socket address, when it runs.
     pub fn dht_addr(&self) -> Option<SocketAddr> {
-        let dht = self.shared.dht.as_ref()?;
+        let dht = self.shared.dht()?;
         dht.local_addr_v4().or_else(|| dht.local_addr_v6())
     }
 
     /// The DHT's routing table and store, when it runs.
     pub fn dht_stats(&self) -> Option<apitorrent_dht::DhtStats> {
-        self.shared.dht.as_ref().map(apitorrent_dht::Dht::stats)
+        self.shared.dht().map(|dht| dht.stats())
     }
 
     /// Whether connections to and from `ip` are refused.
@@ -924,6 +941,13 @@ fn version_digits() -> [u8; 4] {
     out
 }
 
+/// The port of the DHT's IPv4 socket, or its IPv6 one.
+pub(crate) fn dht_port(dht: &apitorrent_dht::Dht) -> Option<u16> {
+    dht.local_addr_v4()
+        .or_else(|| dht.local_addr_v6())
+        .map(|a| a.port())
+}
+
 /// Wait until force proxy turns off what can't go through the proxy (or the session is
 /// gone).
 pub(crate) async fn until_forced(forced: &mut tokio::sync::watch::Receiver<bool>) {
@@ -931,7 +955,8 @@ pub(crate) async fn until_forced(forced: &mut tokio::sync::watch::Receiver<bool>
     let _ = forced.wait_for(|f| *f).await.map(|_| ());
 }
 
-async fn accept_loop(listener: TcpListener, shared: Arc<Shared>) {
+/// Accept peers on a listener opened in network generation `generation`.
+pub(crate) async fn accept_loop(listener: TcpListener, generation: u64, shared: Arc<Shared>) {
     let mut forced = shared.forced.subscribe();
     loop {
         let accepted = tokio::select! {
@@ -948,15 +973,21 @@ async fn accept_loop(listener: TcpListener, shared: Arc<Shared>) {
                     tracing::debug!(%addr, "refused a blocked peer");
                     continue;
                 }
+                if let Err(e) = shared.net.accepted(&stream) {
+                    tracing::debug!(%addr, error = %e, "refused a peer: the network changed");
+                    continue;
+                }
                 let _ = stream.set_nodelay(true);
                 // We dialed our own address (trackers sometimes list us): it proves nothing
                 // about the way in from outside.
                 let from_self = stream.local_addr().is_ok_and(|l| l.ip() == addr.ip());
+                let stream = apitorrent_netif::Connection::new(&shared.net, stream);
                 tokio::spawn(route_incoming(
                     Box::new(stream),
                     false,
                     from_self,
                     addr,
+                    generation,
                     shared.clone(),
                 ));
             }
@@ -980,15 +1011,15 @@ fn families(addrs: &[SocketAddr]) -> [bool; 2] {
 /// A TCP listener on `addr`. An IPv6 one is IPv6-only, the same on every OS (Linux defaults
 /// to dual-stack), so an IPv4 listener can share its port, and IPv4 peers never show up as
 /// `::ffff:a.b.c.d`.
-fn bind_tcp(addr: SocketAddr) -> io::Result<TcpListener> {
-    let socket = peer_socket(addr, socket2::Type::STREAM)?;
+fn bind_tcp(net: &Net, addr: SocketAddr) -> io::Result<TcpListener> {
+    let socket = peer_socket(net, addr, socket2::Type::STREAM)?;
     socket.set_nonblocking(true)?;
     socket.listen(1024)?;
     TcpListener::from_std(socket.into())
 }
 
 /// A socket bound to `addr` the way the peer port binds it: an IPv6 one IPv6-only.
-fn peer_socket(addr: SocketAddr, kind: socket2::Type) -> io::Result<socket2::Socket> {
+fn peer_socket(net: &Net, addr: SocketAddr, kind: socket2::Type) -> io::Result<socket2::Socket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let protocol = if kind == Type::STREAM {
         Protocol::TCP
@@ -1005,6 +1036,7 @@ fn peer_socket(addr: SocketAddr, kind: socket2::Type) -> io::Result<socket2::Soc
     if kind == Type::STREAM {
         socket.set_reuse_address(true)?;
     }
+    net.pin(&socket, addr.is_ipv6())?;
     socket.bind(&addr.into())?;
     Ok(socket)
 }
@@ -1022,7 +1054,7 @@ pub fn peer_port_free(ips: &[std::net::IpAddr], port: u16, utp: bool) -> bool {
             &[socket2::Type::STREAM]
         };
         for &kind in kinds {
-            match peer_socket(addr, kind) {
+            match peer_socket(&Net::unbound(), addr, kind) {
                 Ok(s) => held.push(s),
                 Err(e) if e.kind() == io::ErrorKind::AddrInUse => return false,
                 // Windows refuses ports in its excluded ranges (Hyper-V reserves some) as
@@ -1036,7 +1068,7 @@ pub fn peer_port_free(ips: &[std::net::IpAddr], port: u16, utp: bool) -> bool {
 }
 
 /// The peer port's sockets: TCP listeners, and uTP sockets on the same addresses.
-type PeerSockets = (Vec<TcpListener>, Vec<apitorrent_utp::UtpSocket>);
+pub(crate) type PeerSockets = (Vec<TcpListener>, Vec<apitorrent_utp::UtpSocket>);
 
 /// Why binding the peer port failed.
 enum BindError {
@@ -1045,33 +1077,50 @@ enum BindError {
     Failed(io::Error),
 }
 
-/// Bind the peer port on every listen address: TCP, and the same port on UDP for uTP when
-/// it is on. When the configured port is 0, keep trying ports until one is free on all of
-/// them, TCP and UDP, so they all match (peers reach uTP on the port they learn for TCP).
-/// A fixed port whose UDP side is taken runs without uTP there.
-async fn bind_peer_port(config: &SessionConfig) -> io::Result<PeerSockets> {
-    const ATTEMPTS: usize = 20;
-    let port = config.listen_port();
-    if config.listen.is_empty() {
+/// Check the configured listen addresses: at least one, all on one port.
+fn check_listen(listen: &[SocketAddr]) -> io::Result<()> {
+    let Some(first) = listen.first() else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "no address to listen for peers on",
         ));
-    }
-    if config.listen.iter().any(|a| a.port() != port) {
+    };
+    if listen.iter().any(|a| a.port() != first.port()) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!(
-                "the peer listen addresses must all have the same port: {:?}",
-                config.listen
-            ),
+            format!("the peer listen addresses must all have the same port: {listen:?}"),
         ));
+    }
+    Ok(())
+}
+
+/// Bind the peer port on every listen address, or on the network interface the session is
+/// bound to: TCP, and the same port on UDP for uTP when it is on. While no port is chosen
+/// (the configured one is 0), keep trying ports until one is free on all of them, TCP and
+/// UDP, so they all match (peers reach uTP on the port they learn for TCP). A fixed port
+/// whose UDP side is taken runs without uTP there.
+pub(crate) fn bind_peer_port(shared: &Shared) -> io::Result<PeerSockets> {
+    const ATTEMPTS: usize = 20;
+    let (config, net) = (&shared.config, &shared.net);
+    let port = shared.listen_port();
+    let wanted: Vec<SocketAddr> = config
+        .listen
+        .iter()
+        .map(|a| SocketAddr::new(a.ip(), port))
+        .collect();
+    let listen = net.listen_on(&wanted)?;
+    if listen.is_empty() {
+        tracing::warn!(
+            ?wanted,
+            "not listening for peers: the network interface has none of these addresses"
+        );
+        return Ok((Vec::new(), Vec::new()));
     }
     let mut attempt = 0;
     loop {
         attempt += 1;
         let retry = port == 0 && attempt < ATTEMPTS;
-        match try_bind_peer_port(config, retry).await {
+        match try_bind_peer_port(config, net, &listen, retry) {
             Ok(sockets) => return Ok(sockets),
             Err(BindError::Taken(addr, e)) if retry => {
                 tracing::debug!(%addr, error = %e, "port taken, trying another");
@@ -1083,13 +1132,18 @@ async fn bind_peer_port(config: &SessionConfig) -> io::Result<PeerSockets> {
 
 /// One try of [`bind_peer_port`]. `retry`: a port taken on UDP is an error worth another
 /// try, rather than running without uTP there.
-async fn try_bind_peer_port(config: &SessionConfig, retry: bool) -> Result<PeerSockets, BindError> {
-    let mut port = config.listen_port();
+fn try_bind_peer_port(
+    config: &SessionConfig,
+    net: &Net,
+    listen: &[SocketAddr],
+    retry: bool,
+) -> Result<PeerSockets, BindError> {
+    let mut port = listen.first().map_or(0, SocketAddr::port);
     let mut tcp = Vec::new();
     let mut failed = None;
-    for &addr in &config.listen {
+    for addr in listen {
         let addr = SocketAddr::new(addr.ip(), port);
-        match bind_tcp(addr) {
+        match bind_tcp(net, addr) {
             Ok(listener) => {
                 if port == 0 {
                     port = listener.local_addr().map_err(BindError::Failed)?.port();
@@ -1118,7 +1172,7 @@ async fn try_bind_peer_port(config: &SessionConfig, retry: bool) -> Result<PeerS
         };
         for listener in &tcp {
             let addr = listener.local_addr().map_err(BindError::Failed)?;
-            match apitorrent_utp::UtpSocket::bind_with_config(addr, utp_config).await {
+            match apitorrent_utp::UtpSocket::bind_on(net, addr, utp_config) {
                 Ok(socket) => utp.push(socket),
                 Err(e) if retry => return Err(BindError::Taken(addr, e)),
                 Err(e) => tracing::warn!(%addr, error = %e, "uTP is off here: could not bind"),
@@ -1128,7 +1182,11 @@ async fn try_bind_peer_port(config: &SessionConfig, retry: bool) -> Result<PeerS
     Ok((tcp, utp))
 }
 
-async fn utp_accept_loop(socket: apitorrent_utp::UtpSocket, shared: Arc<Shared>) {
+pub(crate) async fn utp_accept_loop(
+    socket: apitorrent_utp::UtpSocket,
+    generation: u64,
+    shared: Arc<Shared>,
+) {
     loop {
         match socket.accept().await {
             Ok((stream, addr)) => {
@@ -1136,8 +1194,8 @@ async fn utp_accept_loop(socket: apitorrent_utp::UtpSocket, shared: Arc<Shared>)
                     tracing::debug!(%addr, "refused a blocked peer");
                     continue;
                 }
-                // The uTP socket can't be closed while it runs; under force proxy its
-                // connections are dropped as they arrive, until the next start.
+                // Connections already open keep the socket; under force proxy new ones are
+                // dropped as they arrive, until the next start.
                 if shared.forced() {
                     tracing::debug!(%addr, "refused an incoming uTP peer: force proxy");
                     continue;
@@ -1147,6 +1205,7 @@ async fn utp_accept_loop(socket: apitorrent_utp::UtpSocket, shared: Arc<Shared>)
                     true,
                     false,
                     addr,
+                    generation,
                     shared.clone(),
                 ));
             }
@@ -1174,12 +1233,29 @@ impl apitorrent_mse::SkeyLookup for SkeyIndex {
 
 /// Run the encryption handshake if the peer starts one, read its BitTorrent handshake,
 /// and hand the connection to the torrent it names. `from_self`: the connection comes from
-/// one of this machine's own addresses.
+/// one of this machine's own addresses. `generation`: the network it came over.
 async fn route_incoming(
     stream: peer::BoxIo,
     utp: bool,
     from_self: bool,
     addr: SocketAddr,
+    generation: u64,
+    shared: Arc<Shared>,
+) {
+    let net = shared.net.clone();
+    let route =
+        async move { read_incoming(stream, utp, from_self, addr, generation, shared).await };
+    if net.hold_from(generation, route).await.is_err() {
+        tracing::debug!(%addr, "incoming connection dropped: the network changed");
+    }
+}
+
+async fn read_incoming(
+    stream: peer::BoxIo,
+    utp: bool,
+    from_self: bool,
+    addr: SocketAddr,
+    generation: u64,
     shared: Arc<Shared>,
 ) {
     let policy = shared.dialer.encryption();
@@ -1192,6 +1268,7 @@ async fn route_incoming(
                 let link = peer::Link {
                     utp,
                     encrypted: s.encryption().is_rc4(),
+                    generation,
                 };
                 let named = s.info_hash();
                 (Box::new(s), link, named)
@@ -1205,6 +1282,7 @@ async fn route_incoming(
         let link = peer::Link {
             utp,
             encrypted: false,
+            generation,
         };
         (stream, link, None)
     };
@@ -1250,15 +1328,21 @@ const DHT_ANNOUNCE_EVERY: std::time::Duration = std::time::Duration::from_secs(1
 async fn dht_announcer(weak: std::sync::Weak<Shared>) {
     use futures_util::StreamExt;
     let mut last: HashMap<Sha1Hash, std::time::Instant> = HashMap::new();
+    let mut generation = None;
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(5));
     loop {
         tick.tick().await;
         let Some(shared) = weak.upgrade() else { return };
-        let Some(dht) = shared.dht.clone() else {
-            return;
-        };
         if shared.forced() {
             return;
+        }
+        // None while the network interface is down.
+        let Some(dht) = shared.dht() else {
+            continue;
+        };
+        // On another network we are at another address: announce everything again.
+        if generation.replace(shared.net.generation()) != Some(shared.net.generation()) {
+            last.clear();
         }
         // An announce made while the routing table is empty (just after start) reaches
         // nobody and would wait 15 minutes to be retried. Wait for nodes first.

@@ -12,6 +12,7 @@ repository.workspace = true
 apitorrent-bencode.workspace = true
 apitorrent-metainfo.workspace = true
 apitorrent-wire.workspace = true
+apitorrent-netif.workspace = true
 apitorrent-proxy.workspace = true
 percent-encoding.workspace = true
 rand.workspace = true
@@ -22,6 +23,12 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
+
+# For a client bound to one network interface: the system's own verifier would fetch
+# revocation lists over any of them.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+rustls-native-certs = "0.8"
+webpki-root-certs = "1"
 
 [dev-dependencies]
 apitorrent-proxy = { workspace = true, features = ["testing"] }

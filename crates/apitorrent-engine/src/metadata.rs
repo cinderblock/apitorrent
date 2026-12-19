@@ -261,6 +261,8 @@ struct Fetcher {
     pieces: Vec<Option<(Bytes, SocketAddr)>>,
     last_dht: Option<Instant>,
     last_error: Option<String>,
+    /// The network generation it looks for peers on.
+    generation: u64,
 }
 
 pub(crate) fn start(
@@ -291,6 +293,7 @@ pub(crate) fn start(
     );
     let (answers_tx, answers) = mpsc::unbounded_channel();
     let mut f = Fetcher {
+        generation: shared.net.generation(),
         hashes,
         session: Carried {
             shared: shared.clone(),
@@ -342,13 +345,31 @@ impl Fetcher {
         }
     }
 
+    /// After a change of network, start over with every peer seen: failing to reach them, or
+    /// the trackers, said nothing about them.
+    fn follow_network(&mut self) {
+        let net = &self.shared.net;
+        if !net.is_up() || net.generation() == self.generation {
+            return;
+        }
+        self.generation = net.generation();
+        self.failed.clear();
+        self.candidates = self.known.iter().copied().collect();
+        self.last_dht = None;
+        self.announcer()
+            .announce_now(Instant::now(), |_| true, &mut AnnounceNow::default());
+    }
+
     async fn run(mut self) -> Option<Fetched> {
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let (dht_tx, mut dht_rx) = mpsc::unbounded_channel::<Vec<SocketAddr>>();
         let info = loop {
-            self.connect_more();
-            self.announce();
+            self.follow_network();
+            if self.shared.net.is_up() {
+                self.connect_more();
+                self.announce();
+            }
             // Ask the DHT again sooner while nobody has been found.
             let every = if self.peers.is_empty() {
                 DHT_WHEN_ALONE
@@ -405,7 +426,7 @@ impl Fetcher {
 
     /// The DHT finds peers for magnet links without trackers.
     fn ask_dht(&self, out: &mpsc::UnboundedSender<Vec<SocketAddr>>) {
-        let Some(dht) = self.shared.dht.clone() else {
+        let Some(dht) = self.shared.dht() else {
             return;
         };
         let mut stream = dht.get_peers(*self.wire_hash().as_bytes());
@@ -475,7 +496,10 @@ impl Fetcher {
             let Some(addr) = self.candidates.pop_front() else {
                 break;
             };
-            if self.failed.contains(&addr) || self.shared.filter.is_blocked(addr.ip()) {
+            if self.failed.contains(&addr)
+                || self.shared.filter.is_blocked(addr.ip())
+                || self.peers.values().any(|p| p.addr == addr)
+            {
                 continue;
             }
             let key = self.shared.next_key();
@@ -495,7 +519,7 @@ impl Fetcher {
                 self.wire_hash(),
                 self.shared.peer_id,
                 self.hashes.get_v2().is_some(),
-                self.shared.dht.is_some(),
+                self.shared.config.dht.is_some(),
             );
             tokio::spawn(peer::run_outbound(
                 addr,

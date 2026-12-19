@@ -68,6 +68,14 @@ impl Link {
         }
     }
 
+    /// The DNS servers that can be asked: those in a family the interface has an address in.
+    pub fn dns_servers(&self) -> impl Iterator<Item = IpAddr> + '_ {
+        self.dns
+            .iter()
+            .copied()
+            .filter(|s| self.source(s.is_ipv6()).is_some())
+    }
+
     /// Whether this is the same way out as `other`: the same device and addresses.
     fn same_way(&self, other: &Link) -> bool {
         (&self.device, self.index, self.v4, self.v6)
@@ -125,10 +133,9 @@ impl State {
         match &self.path {
             Path::Any => Ok(None),
             Path::Up(l) => Ok(Some(l)),
-            down @ Path::Down { .. } => Err(io::Error::new(
-                io::ErrorKind::NetworkDown,
-                down.to_string(),
-            )),
+            down @ Path::Down { .. } => {
+                Err(io::Error::new(io::ErrorKind::NetworkDown, down.to_string()))
+            }
         }
     }
 }
@@ -320,6 +327,21 @@ impl Net {
         }
     }
 
+    /// Wait until the interface can be used. Unbound, that is always.
+    pub async fn up(&self) {
+        // The sender lives in `self`, so this only ends when it is up.
+        let _ = self
+            .subscribe()
+            .wait_for(|s| s.link().is_ok())
+            .await
+            .map(drop);
+    }
+
+    /// Whether the interface can be used now, or none is set.
+    pub fn is_up(&self) -> bool {
+        self.inner.state.borrow().link().is_ok()
+    }
+
     /// Wait until `generation` is over.
     pub async fn left(&self, generation: u64) {
         let mut state = self.subscribe();
@@ -336,6 +358,16 @@ impl Net {
             Some(l) => pin::pin(socket, v6, l),
             None => Ok(()),
         }
+    }
+
+    /// Pin a connection a listener of this network accepted. (Linux does so itself, and
+    /// refuses to have it done twice.)
+    pub fn accepted(&self, stream: &TcpStream) -> io::Result<()> {
+        if cfg!(target_os = "linux") {
+            return Ok(());
+        }
+        let v6 = stream.local_addr()?.is_ipv6();
+        self.pin(&socket2::SockRef::from(stream), v6)
     }
 
     /// The addresses to listen on, for a listener configured to use `wanted`. Bound, that
@@ -410,6 +442,12 @@ impl Net {
             None => Ipv4Addr::UNSPECIFIED.into(),
         };
         let socket = open(SocketAddr::new(local, port), Type::DGRAM, link)?;
+        UdpSocket::from_std(socket.into())
+    }
+
+    /// A UDP socket bound to `local`, an address from [`listen_on`](Self::listen_on).
+    pub fn udp_at(&self, local: SocketAddr) -> io::Result<UdpSocket> {
+        let socket = open(local, Type::DGRAM, self.state().link()?)?;
         UdpSocket::from_std(socket.into())
     }
 
