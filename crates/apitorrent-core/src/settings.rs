@@ -2,10 +2,14 @@
 //! to, and which torrents the queue lets run.
 
 use std::collections::HashSet;
+use std::net::IpAddr;
 
 use apitorrent_engine::SessionConfig;
 use apitorrent_engine::limits::GroupLimits;
+use apitorrent_engine::netif::{self, Net};
+use apitorrent_types::network::{self, BindSettings};
 use apitorrent_types::{GroupSettings, QueueSettings, Settings};
+use serde::Deserialize as _;
 
 /// The settings a fresh instance starts with, taken from the session configuration (the
 /// daemon's command line). Stored settings replace them after the first change.
@@ -39,7 +43,118 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         proxy: apitorrent_types::ProxySettings::default(),
         blocklist: apitorrent_types::blocklist::BlocklistSettings::default(),
         alt_speeds: apitorrent_types::speeds::AltSpeeds::default(),
+        bind: Some(BindSettings::default()),
     }
+}
+
+/// The settings as the database has them, or the defaults when it has none. Settings that
+/// don't parse are replaced by the defaults too, except for the network interface: losing
+/// that would send traffic out another way.
+///
+/// # Errors
+///
+/// The stored settings can't be read at all, so the interface to use isn't known.
+pub fn from_stored(stored: Option<&str>, session: &SessionConfig) -> Result<Settings, String> {
+    let Some(json) = stored else {
+        return Ok(defaults(session));
+    };
+    let error = match serde_json::from_str::<Settings>(json) {
+        Ok(mut s) => {
+            s.bind.get_or_insert_default();
+            return Ok(s);
+        }
+        Err(e) => e,
+    };
+    let unknown = |e: serde_json::Error| {
+        format!(
+            "the stored settings can't be read, so the network interface to use isn't known: {e}"
+        )
+    };
+    let raw: serde_json::Value = serde_json::from_str(json).map_err(unknown)?;
+    let bind = match raw.get("bind") {
+        None | Some(serde_json::Value::Null) => BindSettings::default(),
+        Some(b) => BindSettings::deserialize(b).map_err(unknown)?,
+    };
+    tracing::warn!(%error, "stored settings don't parse; using defaults");
+    Ok(Settings {
+        bind: Some(bind),
+        ..defaults(session)
+    })
+}
+
+/// What the engine binds to; `None` for any interface.
+pub fn binding(s: &Settings) -> Option<netif::Binding> {
+    let b = s.bind.as_ref()?;
+    let interface = b.interface.trim();
+    (!interface.is_empty()).then(|| netif::Binding {
+        interface: interface.to_owned(),
+        // Validated when they were set.
+        dns: b.dns.iter().filter_map(|d| d.trim().parse().ok()).collect(),
+    })
+}
+
+fn validate_bind(b: &BindSettings) -> Result<(), String> {
+    // An interface that isn't there now may come later, so only its form is checked.
+    // Blanks alone mustn't pass for "any".
+    let blank = !b.interface.is_empty() && b.interface.trim().is_empty();
+    if blank || b.interface.len() > 255 || b.interface.chars().any(char::is_control) {
+        return Err("that is not the name of a network interface".into());
+    }
+    if let Some(bad) = b.dns.iter().find(|d| d.trim().parse::<IpAddr>().is_err()) {
+        return Err(format!(
+            "{bad:?} is not an IP address; DNS servers are given by address"
+        ));
+    }
+    Ok(())
+}
+
+/// How the interface traffic is bound to is doing; `None` when it may use any.
+pub(crate) fn network_status(net: &Net, problem: Option<String>) -> Option<network::NetworkStatus> {
+    use network::{NetworkState, NetworkStatus};
+    Some(match net.path() {
+        netif::Path::Any => return None,
+        netif::Path::Up(l) => NetworkStatus {
+            state: NetworkState::Up,
+            ipv4: l.v4.map(|ip| ip.to_string()),
+            ipv6: l.v6.map(|ip| ip.to_string()),
+            dns: l.dns_servers().map(|ip| ip.to_string()).collect(),
+            problem,
+            interface: l.interface,
+        },
+        netif::Path::Down { interface, why } => NetworkStatus {
+            interface,
+            state: match why {
+                netif::Why::Missing => NetworkState::Missing,
+                netif::Why::Off => NetworkState::Off,
+                netif::Why::NoAddress => NetworkState::NoAddress,
+            },
+            ipv4: None,
+            ipv6: None,
+            dns: Vec::new(),
+            problem: None,
+        },
+    })
+}
+
+/// This machine's network interfaces, the ones that can be used first. Reads the system's
+/// tables.
+pub(crate) fn network_interfaces() -> Vec<network::NetworkInterface> {
+    let mut all: Vec<_> = netif::interfaces()
+        .into_iter()
+        // Nothing beyond this machine is reached through loopback.
+        .filter(|i| !i.loopback)
+        .map(|i| network::NetworkInterface {
+            addresses: i
+                .usable_addresses()
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            up: i.up,
+            name: i.name,
+        })
+        .collect();
+    all.sort_by_key(|i| (!i.up || i.addresses.is_empty(), i.name.to_lowercase()));
+    all
 }
 
 /// The engine's proxy settings; `None` when there is no proxy.
@@ -171,6 +286,9 @@ pub fn validate(s: &Settings) -> Result<(), String> {
         return Err("the peer port and the DHT port must differ".into());
     }
     validate_proxy(&s.proxy)?;
+    if let Some(b) = &s.bind {
+        validate_bind(b)?;
+    }
     crate::blocklist::validate(&s.blocklist)?;
     crate::speeds::validate(&s.alt_speeds)?;
     let mut names = HashSet::new();
@@ -275,6 +393,54 @@ mod tests {
             password: Some("secret".into()),
             ..ProxySettings::default()
         }
+    }
+
+    #[test]
+    fn unreadable_settings_keep_the_interface() {
+        let session = SessionConfig::default();
+        let read = |json: &str| from_stored(Some(json), &session);
+        assert_eq!(binding(&from_stored(None, &session).unwrap()), None);
+        // Settings from another version: they don't parse, but the interface is kept.
+        let kept = read(r#"{"bind": {"interface": "wg0", "dns": ["10.2.0.1"]}}"#).unwrap();
+        let expected = netif::Binding {
+            interface: "wg0".into(),
+            dns: vec!["10.2.0.1".parse().unwrap()],
+        };
+        assert_eq!(binding(&kept), Some(expected));
+        assert_eq!(
+            Settings {
+                bind: defaults(&session).bind,
+                ..kept
+            },
+            defaults(&session)
+        );
+        // Without one it was never set. When it can't be read, nothing may start.
+        assert_eq!(binding(&read("{}").unwrap()), None);
+        assert!(read(r#"{"bind": {"interface": 7}}"#).is_err());
+        assert!(read("{").is_err());
+        // Settings stored before there was one.
+        let mut old = serde_json::to_value(defaults(&session)).unwrap();
+        old.as_object_mut().unwrap().remove("bind");
+        assert_eq!(read(&old.to_string()).unwrap(), defaults(&session));
+    }
+
+    #[test]
+    fn interface_validation() {
+        let with = |interface: &str, dns: &[&str]| {
+            let mut s = defaults(&SessionConfig::default());
+            s.bind = Some(BindSettings {
+                interface: interface.into(),
+                dns: dns.iter().map(|d| (*d).to_owned()).collect(),
+            });
+            s
+        };
+        // One that isn't there now is fine.
+        assert_eq!(validate(&with("no such interface", &[])), Ok(()));
+        assert_eq!(validate(&with("wg0", &["10.2.0.1", "fd00::1"])), Ok(()));
+        assert!(validate(&with("wg0", &["dns.example"])).is_err());
+        assert!(validate(&with("wg\u{7}0", &[])).is_err());
+        assert!(validate(&with("  ", &[])).is_err());
+        assert_eq!(binding(&with("", &["10.2.0.1"])), None);
     }
 
     #[test]

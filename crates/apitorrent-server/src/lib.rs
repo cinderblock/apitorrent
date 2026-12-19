@@ -257,6 +257,7 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/stats", get(routes::stats))
         .route("/storage", get(routes::storage))
         .route("/port-check", post(routes::check_port))
+        .route("/network/interfaces", get(routes::network_interfaces))
         .route("/roots", get(routes::roots))
         .route("/roots/{id}/locators", put(routes::set_root_locators))
         .route(

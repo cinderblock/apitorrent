@@ -7,6 +7,7 @@ import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
 import { moveProblems, trimMove } from "../components/fileSettings";
 import { altSpeedsProblem } from "./altSpeeds";
+import { bindProblem } from "./bind";
 import { blocklistProblem } from "./blocklist";
 import { listAnd } from "../i18n/list";
 
@@ -81,9 +82,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`Ports, peer discovery, connections, encryption and proxy`,
-    keywords: t`peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
-    fields: ["peerPort", "dhtPort", "discovery", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
+    summary: t`The interface torrents use, ports, peer discovery, connections, encryption, and proxy`,
+    keywords: t`interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
+    fields: ["bind", "peerPort", "dhtPort", "discovery", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
     visible: always,
   },
   {
@@ -214,6 +215,8 @@ export function draftProblems(draft: Settings): Problem[] {
     }
   });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
+  const bind = bindProblem(draft.bind);
+  if (bind) out.push({ section: "network", message: bind });
   if (draft.proxy.type !== "none") {
     if (draft.proxy.host.trim() === "") out.push({ section: "network", message: t`The proxy needs a host.` });
     if (draft.proxy.port === 0) out.push({ section: "network", message: t`The proxy needs a port.` });
@@ -225,13 +228,14 @@ export function draftProblems(draft: Settings): Problem[] {
   return out;
 }
 
-/** The draft as it is sent: names, hosts, paths and the blocklist's source trimmed. */
+/** The draft as it is sent: names, hosts, paths, the interface and the blocklist's source trimmed. */
 export function forSaving(draft: Settings): Settings {
   return {
     ...draft,
     groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted) })),
     moveCompleted: trimMove(draft.moveCompleted),
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
+    bind: { ...draft.bind, interface: draft.bind.interface.trim() },
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
   };
 }

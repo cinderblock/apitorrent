@@ -18,12 +18,14 @@ use tower::ServiceExt;
 
 use apitorrent_auth::{
     Auth, AuthConfig, ClientMeta, CreateTokenRequest, ManualClock, PasswordCost, PasswordMode,
-    SetupToken, TokenScope,
+    Principal, SetupToken, TokenScope,
 };
 use apitorrent_core::{Core, CoreConfig};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
 use apitorrent_server::{AuthMode, ServerConfig, TrustedProxies, WebUi, router};
+use apitorrent_types::auth::Role;
+use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceRole};
 
 pub const CHEAP: PasswordCost = PasswordCost {
     memory_kib: 256,
@@ -124,6 +126,35 @@ impl AuthFixture {
             )
             .unwrap()
             .token
+    }
+
+    /// Full API tokens of a server admin and of a user who isn't one.
+    pub fn admin_and_user(&self) -> (String, String) {
+        let meta = ClientMeta::default();
+        let signed_in = |secret: &str| self.auth.authenticate_session(secret).unwrap().unwrap();
+        let token = |p: &Principal| {
+            let req = CreateTokenRequest {
+                name: "t".into(),
+                scope: TokenScope::Full,
+                expires_in_days: None,
+            };
+            self.auth.create_token(p, &req, &meta).unwrap().token
+        };
+        let s = self
+            .auth
+            .setup_with_password(&self.setup_token(), "admin", None, PASSWORD, &meta)
+            .unwrap();
+        let admin = signed_in(&s.secret);
+        let spaces = [(DEFAULT_SPACE, SpaceRole::User)];
+        let link = self
+            .auth
+            .create_invitation(&admin, Role::User, &spaces, None, None, &meta)
+            .unwrap();
+        let s = self
+            .auth
+            .enroll_with_password(&link.secret, "una", None, PASSWORD, &meta, None)
+            .unwrap();
+        (token(&admin), token(&signed_in(&s.secret)))
     }
 }
 

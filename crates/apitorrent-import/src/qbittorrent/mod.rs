@@ -769,7 +769,9 @@ fn settings_from(ini: &Ini, base: &Path) -> (ClientSettings, ShareLimits, Vec<St
         .filled(&key("InterfaceName"))
         .or_else(|| ini.filled(&key("Interface")))
     {
-        notes.push(format!("using only the network interface {name}"));
+        notes.push(format!(
+            "using only the network interface {name} (pick it in Settings → Network)"
+        ));
     }
     if let Some(address) = ini.filled(&key("InterfaceAddress")) {
         notes.push(format!("using only the address {address}"));

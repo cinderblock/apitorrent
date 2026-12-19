@@ -23,6 +23,11 @@ Most of this is built.
 - **Its own Rust engine.** BitTorrent v1, v2 and hybrid torrents, uTP, DHT, PEX, LSD,
   encryption and webseeds. The protocol core is deterministic, so it can be tested by
   simulation.
+- **On one network interface, if you like.** Pick a VPN's interface in Settings → Network, and
+  everything torrents send and receive uses it and nothing else: peers, the DHT, trackers,
+  web seeds, and DNS lookups. While the interface is down, torrents stop, the status bar says
+  why, and they go on when it comes back. The web UI stays where it is. On Linux this takes
+  kernel 5.7 or newer, or the `CAP_NET_RAW` capability.
 - **Through a proxy, if you like.** Peers, web seeds and trackers can go through a SOCKS4,
   SOCKS5 or HTTP proxy (Settings → Network → Proxy), with or without a password, with
   host names resolved by the proxy. UDP trackers go through SOCKS5 too. Force proxy turns

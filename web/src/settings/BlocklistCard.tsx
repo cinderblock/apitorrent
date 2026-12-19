@@ -82,7 +82,7 @@ function BlocklistState({ saved, unsaved, mayRefresh }: { saved: BlocklistSettin
   const { text, problem } = blocklistLines(status, saved.enabled, formatDateTime);
   if (!saved.enabled && text.length === 0) return null;
   return (
-    <div className="s-row s-blocklist-state">
+    <div className="s-row s-state">
       <div className="s-row-text" role="status">
         {problem && <div className="error-text">{problem}</div>}
         {text.map((line) => (

@@ -10,14 +10,12 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-use apitorrent_auth::{ClientMeta, PasswordMode, Principal};
+use apitorrent_auth::PasswordMode;
 use apitorrent_core::Core;
 use apitorrent_server::AuthMode;
-use apitorrent_types::auth::{CreateTokenRequest, Role, TokenScope};
 use apitorrent_types::blocklist::{BlocklistSettings, BlocklistStatus};
-use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceRole};
 
-use common::{AuthFixture, PASSWORD, Req, app, core, send};
+use common::{AuthFixture, Req, app, core, send};
 
 /// A web server answering every request with what `answer` holds: a status line and a body.
 async fn web(answer: Arc<Mutex<(&'static str, &'static str)>>) -> String {
@@ -147,41 +145,12 @@ async fn the_fixed_list_stays_beside_the_settings_list() {
     core.shutdown().await.unwrap();
 }
 
-/// Full API tokens of a server admin and of a user who isn't one.
-fn tokens(f: &AuthFixture) -> (String, String) {
-    let meta = ClientMeta::default();
-    let signed_in = |secret: &str| f.auth.authenticate_session(secret).unwrap().unwrap();
-    let token = |p: &Principal| {
-        let req = CreateTokenRequest {
-            name: "t".into(),
-            scope: TokenScope::Full,
-            expires_in_days: None,
-        };
-        f.auth.create_token(p, &req, &meta).unwrap().token
-    };
-    let s = f
-        .auth
-        .setup_with_password(&f.setup_token(), "admin", None, PASSWORD, &meta)
-        .unwrap();
-    let admin = signed_in(&s.secret);
-    let spaces = [(DEFAULT_SPACE, SpaceRole::User)];
-    let link = f
-        .auth
-        .create_invitation(&admin, Role::User, &spaces, None, None, &meta)
-        .unwrap();
-    let s = f
-        .auth
-        .enroll_with_password(&link.secret, "una", None, PASSWORD, &meta, None)
-        .unwrap();
-    (token(&admin), token(&signed_in(&s.secret)))
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn only_admins_refresh_and_see_the_whole_url() {
     let root = tempfile::tempdir().unwrap();
     let core = core(root.path()).await;
     let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
-    let (admin, user) = tokens(&f);
+    let (admin, user) = f.admin_and_user();
     let app = app(&core, AuthMode::Enabled(f.auth.clone()));
 
     let get = async |token: &str, path: &str| -> Value {

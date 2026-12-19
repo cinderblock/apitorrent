@@ -49,6 +49,7 @@ use tokio::sync::{Notify, broadcast, oneshot, watch};
 use apitorrent_engine::bitfield::Bitfield;
 use apitorrent_engine::layout::Layout;
 use apitorrent_engine::metadata::FetchStatus;
+use apitorrent_engine::netif::Net;
 use apitorrent_engine::port_check::PortChecker;
 use apitorrent_engine::storage::Placement;
 use apitorrent_engine::{
@@ -483,16 +484,15 @@ impl Core {
         roots::write_marker(&root);
         identity_removed::retire(&db)?;
         let stored = db.meta(SETTINGS_KEY)?;
-        let settings = match stored.as_deref().map(serde_json::from_str::<Settings>) {
-            Some(Ok(s)) => s,
-            Some(Err(e)) => {
-                tracing::warn!(error = %e, "stored settings don't parse; using defaults");
-                settings::defaults(&config.session)
-            }
-            None => settings::defaults(&config.session),
-        };
-        // The DHT starts from the nodes it knew last time, when there is saved state.
+        let settings = settings::from_stored(stored.as_deref(), &config.session)
+            .map_err(CoreError::InvalidRequest)?;
         let mut session_config = config.session.clone();
+        // Before the session opens anything: none of it may go out another way.
+        if let Some(binding) = settings::binding(&settings) {
+            session_config.net = tokio::task::spawn_blocking(move || Net::bound(binding))
+                .await
+                .expect("reading the network interfaces panicked");
+        }
         // Force proxy: what can't go through the proxy doesn't start at all, whatever the
         // discovery settings say (`ports::apply_discovery` only ever turns these off).
         if settings::forces_proxy(&settings) {
@@ -502,6 +502,7 @@ impl Core {
             session_config.port_mapping = None;
             tracing::info!("force proxy: starting without the DHT, LSD, uTP and port forwarding");
         }
+        // The DHT starts from the nodes it knew last time, when there is saved state.
         if let Some(dht) = session_config.dht.as_mut()
             && dht.state.is_none()
             && let Some(saved) = db.meta(DHT_STATE_KEY)?
@@ -513,7 +514,7 @@ impl Core {
             db.spaces()?.into_iter().map(|s| (s.id, s)).collect();
         let automation = automation::Automation::open(&config.data_dir)?;
         let session = Session::start(session_config).await?;
-        tracing::info!(peer_port = session.listen_addr().port(), "engine started");
+        tracing::info!(peer_port = session.listen_port(), "engine started");
         let core = Core {
             inner: Arc::new(Inner {
                 config,
@@ -587,11 +588,13 @@ impl Core {
     }
 
     /// Replace the instance settings. They are stored, and apply at once: rates,
-    /// connection limits, groups (torrents are regrouped by label), the queue, the proxy
-    /// and the blocklist. A changed speed schedule takes over from the switch.
+    /// connection limits, groups (torrents are regrouped by label), the queue, the proxy,
+    /// the network interface, and the blocklist. A changed speed schedule takes over from
+    /// the switch.
     ///
     /// The proxy password is write-only (see [`apitorrent_types::ProxySettings`]): `None`
-    /// keeps the stored one, an empty string removes it.
+    /// keeps the stored one, an empty string removes it. Settings without `bind` keep the
+    /// network interface.
     pub async fn set_settings(&self, mut new: Settings) -> Result<(), CoreError> {
         match new.proxy.password.as_deref() {
             None => new.proxy.password = self.settings().proxy.password,
@@ -599,13 +602,22 @@ impl Core {
             Some(_) => {}
         }
         new.proxy.password_set = false;
+        if new.bind.is_none() {
+            new.bind = self.settings().bind;
+        }
         settings::validate(&new).map_err(CoreError::InvalidRequest)?;
         let json = serde_json::to_string(&new).expect("settings serialize");
         self.db(move |db| db.set_meta(SETTINGS_KEY, &json)).await?;
+        let binding = settings::binding(&new);
         let old = std::mem::replace(
             &mut *self.inner.settings.write().expect("settings lock poisoned"),
             new,
         );
+        // First, so nothing the rest starts goes out the old way.
+        let net = self.net().clone();
+        tokio::task::spawn_blocking(move || net.set(binding))
+            .await
+            .expect("reading the network interfaces panicked");
         self.blocklist_settings_changed(&old.blocklist);
         self.alt_speeds_settings_changed(&old.alt_speeds).await?;
         self.apply_session_settings();
@@ -2291,7 +2303,19 @@ impl Core {
     }
 
     pub fn peer_port(&self) -> u16 {
-        self.inner.session.listen_addr().port()
+        self.inner.session.listen_port()
+    }
+
+    /// Where torrent traffic goes: any interface, or the one in the settings.
+    pub fn net(&self) -> &Net {
+        self.inner.session.net()
+    }
+
+    /// The machine's network interfaces, for the setting.
+    pub async fn network_interfaces(&self) -> Vec<apitorrent_types::network::NetworkInterface> {
+        tokio::task::spawn_blocking(settings::network_interfaces)
+            .await
+            .expect("reading the network interfaces panicked")
     }
 
     /// Addresses banned right now.
@@ -4995,7 +5019,7 @@ impl Core {
             memory_used: s.memory_used(),
             memory_limit: s.memory_limit(),
             banned: u32::try_from(s.bans().len()).unwrap_or(u32::MAX),
-            peer_port: s.listen_addr().port(),
+            peer_port: s.listen_port(),
             dht_nodes: s.dht_stats().map(|d| {
                 let n = d.ipv4.map_or(0, |t| t.nodes) + d.ipv6.map_or(0, |t| t.nodes);
                 u32::try_from(n).unwrap_or(u32::MAX)
@@ -5016,6 +5040,7 @@ impl Core {
             reachability: reachability(&s.reachability()),
             library_bytes: self.inner.reuse.total(),
             alt_speeds: self.alt_speeds_status(),
+            network: settings::network_status(s.net(), s.network_problem()),
         }
     }
 

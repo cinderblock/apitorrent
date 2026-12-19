@@ -98,6 +98,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-utp` | uTP (BEP 29) with LEDBAT congestion control: a sans-IO connection, a socket multiplexer and tokio streams. |
 | `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP or uTP, encrypted or not, and drives the DHT. |
 | `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy. Pure codecs plus a shared async client. |
+| `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to one network interface and failing while it is down. |
 | `crates/apitorrent-proxy` | Outgoing connections through SOCKS4/4a, SOCKS5 (`tokio-socks`) and HTTP `CONNECT`, and SOCKS5 UDP associations. Test proxy servers behind the `testing` feature. |
 | `crates/apitorrent-dht` | The Mainline DHT: BEP 5, 32 (IPv6), 33 (scrape), 42 (secure IDs) and 43 (read-only). A sans-IO node plus a tokio driver; persistence as opaque bytes the core stores. |
 | `crates/apitorrent-types` | Shared domain and API DTO types. Exported to TypeScript. |
@@ -225,6 +226,57 @@ says; those can't restart in a running session, so turning it off brings
 them back on the next start, and a daemon that starts with it stored starts without them.
 The password is write-only, like plugin secrets: `GET /settings` leaves it out and says
 `passwordSet`; a `PUT` without it keeps it, and `""` removes it.
+
+**Network interface.** `Settings::bind` names one interface for everything torrents send and
+receive: peers over TCP and uTP, the DHT, LSD, HTTP and UDP trackers, web seeds, port
+forwarding, the port check, the blocklist download, what plugins fetch from the internet,
+and the connection to a proxy. `apitorrent-netif` opens every such socket. `Net` is either
+unbound (the system routes), or bound to an interface that is up or down right now, and then
+each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
+`IP_UNICAST_IF`) and bound to the interface's own address, one per family.
+
+- It fails closed. While the interface is missing, off, or without an address, opening a
+  socket fails, the session has nothing open, and torrents neither announce nor dial; a
+  family the interface has no address in is refused. There is no other path to fall back to.
+  `Net` looks at the interface every 2 seconds, which decides how soon the session notices
+  and the UI says why (`SessionStats::network`). It isn't what stops a leak: the system
+  itself refuses a socket pinned to an interface that is gone.
+- Closed connections are the exception the system makes. When a program closes first, Linux
+  finishes the connection by itself, and routes the last ACK over IPv6, and resets for data
+  still on its way, as if the socket had never been pinned: empty packets from the
+  interface's address that show a peer's address to the ordinary network. Peer connections
+  therefore keep their socket until the other side has closed too
+  (`apitorrent_netif::Connection`). What stays out of a program's hands: Linux's answers to
+  packets for a port that is closed, such as a peer's after apitorrent stopped, and the last
+  ACK of an HTTP request over IPv6. They go wrong only where the machine's default route isn't
+  the interface's, and a rule for the interface's addresses ends it:
+  `ip rule add from <address> lookup <table>`, with a default route through the interface in
+  that table (and the same with `ip -6`).
+- A different device or address starts a new *generation*. Connections, requests, listeners,
+  and the DHT from an earlier one are dropped (`Net::hold_from`), and the same ports open
+  again on the new one (`apitorrent_engine::online`). Setting, changing, and clearing the
+  interface need no restart.
+- Names are looked up through the interface too, never by the system's resolver, which may
+  ask over any interface. The DNS servers are the setting's, else the ones the system has for
+  that interface, else the system's list without loopback ones. With none, lookups fail, and
+  the UI asks for a server.
+- Port forwarding is NAT-PMP only, to the interface's own gateway: the UPnP library opens its
+  own connections, which can't be bound.
+- Not bound, on purpose: the web UI and API (they keep their own address, so they can be
+  reached while the interface is down), update checks, the web UI's certificates (ACME),
+  imports from clients on this machine or network, the check of a storage root's web link,
+  and a plugin's requests to a local address it was granted.
+- Linux lets an unprivileged program pin sockets since 5.7; before that it takes
+  `CAP_NET_RAW`. Windows and macOS need nothing. On Windows, HTTP trackers and web seeds use
+  one family, IPv4 when the interface has it. On Windows and macOS, bound HTTPS requests are
+  verified with webpki against the system's trust store, because the system's own verifier
+  may fetch revocation lists over any interface.
+- Stored settings that don't parse are replaced by the defaults, except for the interface. If
+  that can't be read either, the daemon doesn't start. A `PUT /settings` without `bind` keeps
+  it, so a client that doesn't know the setting can't clear it.
+- `crates/apitorrentd/tests/interface_leak.rs` proves it on the wire, in CI on Linux: the
+  daemon runs between an ordinary network and a VPN in network namespaces, and nothing but
+  the web UI's answers may reach the ordinary one.
 
 **Alternative speeds.** `Settings::alt_speeds` holds a second pair of server-wide rates and
 a weekly schedule (`apitorrent_core::speeds`). Whichever pair is in force goes to

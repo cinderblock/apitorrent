@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import type { PortCheckService } from "../api/generated/PortCheckService";
 import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
+import { stoppedShort } from "../settings/bind";
 import { AltSpeedsSwitch } from "./AltSpeedsSwitch";
 import { IconKeyboard } from "./Icons";
 import { MemoryStatus } from "./MemoryStatus";
@@ -153,12 +154,18 @@ export function StatusBar({
     );
   }
   const reach = reachSummary(stats.reachability);
+  const stopped = stats.network && stoppedShort(stats.network);
   const hasReachDetail = reachSections(stats.reachability, Date.now()).length > 0 || stats.portForward !== null;
   return (
     <footer className="statusbar">
       {ratesHere}
       {selectionHere}
       <AltSpeedsSwitch status={stats.altSpeeds} busy={switching} onChange={serverAdmin ? switchAltSpeeds : undefined} />
+      {stopped && (
+        <span className="reach-warn" role="status">
+          {stopped}
+        </span>
+      )}
       <span>{plural({ connections: stats.connections }, { one: "# connection", other: "# connections" })}</span>
       <MemoryStatus key="memory" />
       <span>{stats.dhtNodes === null ? t`DHT off` : t`DHT ${{ dhtNodes: stats.dhtNodes }} nodes`}</span>
