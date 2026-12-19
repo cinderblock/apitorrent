@@ -154,11 +154,10 @@ impl Rpc {
         run: Option<&Invocation>,
         login: Option<&ClientLogin>,
     ) -> Result<Self, AskError> {
-        let http = remote::http_client(None)?;
         let (http, endpoint, address) = if let Some(u) = remote::given_address(login) {
             let base = from_typed(remote::parse_base(u)?);
             let address = base.as_str().trim_end_matches('/').to_owned();
-            (http, base, address)
+            (remote::http_client(&base, None)?, base, address)
         } else {
             let install =
                 install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
@@ -173,7 +172,7 @@ impl Rpc {
                         path.trim_start_matches('/')
                     ))?;
                     let address = format!("http://{host}:{port}");
-                    (http, base, address)
+                    (remote::http_client(&base, None)?, base, address)
                 }
                 Listens::Unix { socket, path } => {
                     let base = remote::parse_base(&format!(
@@ -181,6 +180,7 @@ impl Rpc {
                         path.trim_start_matches('/')
                     ))?;
                     let address = socket.display().to_string();
+                    let http = remote::http_client(&base, None)?;
                     (through(http, &socket)?, base, address)
                 }
             }

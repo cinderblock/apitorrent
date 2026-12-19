@@ -442,7 +442,7 @@ impl Config {
 }
 
 /// The file a process reads: the first of these that is there.
-fn file_of(run: &Invocation) -> Option<PathBuf> {
+pub(super) fn file_of(run: &Invocation) -> Option<PathBuf> {
     let there = |p: &PathBuf| {
         // One that can't be reached may well be there.
         !matches!(std::fs::metadata(p), Err(e) if e.kind() == std::io::ErrorKind::NotFound)

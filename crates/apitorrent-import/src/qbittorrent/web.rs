@@ -176,7 +176,7 @@ impl Web {
             (base, pin, l.api_key)
         };
         let mut web = Self {
-            http: remote::http_client(pin.as_ref())?
+            http: remote::http_client(&base, pin.as_ref())?
                 .build()
                 .map_err(|e| remote::setup(&e))?,
             base,

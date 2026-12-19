@@ -226,6 +226,8 @@ fn its_seed_limit_is_its_own_the_settings_or_none() {
                 .insert("idle_limit", 45i64),
         ),
     );
+    let unsaved = home.add("unsaved", resume());
+    std::fs::remove_file(home.dir().join(format!("resume/{unsaved}.resume"))).unwrap();
     let s = home.load();
     let t = |id: &str| s.torrents.iter().find(|t| t.id == id).unwrap();
     let at = |ratio: f64, seed_minutes: u32| {
@@ -240,6 +242,7 @@ fn its_seed_limit_is_its_own_the_settings_or_none() {
     assert_eq!(t(&at_once).seed_limits, at(0.0, 1));
     assert_eq!(t(&follows).seed_limits, at(3.0, 0));
     assert_eq!(t(&none).seed_limits, None);
+    assert_eq!(t(&unsaved).seed_limits, at(3.0, 0));
     assert_eq!(
         t(&idle).not_carried,
         ["stop after 45 minutes without activity"]

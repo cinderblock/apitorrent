@@ -133,9 +133,9 @@ impl Rpc {
                 .and_then(|c| listens(&c, install.map(|i| i.session.as_path())))
                 .ok_or_else(|| Self::unknown(install, run))?,
         };
-        let http = match at {
-            Listens::Http(_) => Some(Http {
-                client: remote::http_client(None)?
+        let http = match &at {
+            Listens::Http(url) => Some(Http {
+                client: remote::http_client(url, None)?
                     .build()
                     .map_err(|e| remote::setup(&e))?,
                 login: remote::credentials(login).map(|l| (l.username.clone(), l.password.clone())),

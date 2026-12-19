@@ -524,6 +524,34 @@ fn it_is_found_from_its_session_or_its_home() {
     assert_eq!(Install::locate(&home.root.path().join("other")), None);
 }
 
+/// A session directory on another disk, say, has nothing near it.
+#[test]
+fn its_configuration_is_found_in_a_home() {
+    let root = tempfile::tempdir().unwrap();
+    let path = |p: &str| root.path().join(p);
+    let session = path("disk/1/2/3/4/session");
+    std::fs::create_dir_all(&session).unwrap();
+    std::fs::write(session.join("rtorrent.lock"), "").unwrap();
+    for user in ["a", "b"] {
+        std::fs::create_dir_all(path(&format!("home/{user}"))).unwrap();
+    }
+    std::fs::write(path("home/a/.rtorrent.rc"), "session = ~/elsewhere\n").unwrap();
+    let config = path("home/b/.rtorrent.rc");
+    std::fs::write(&config, format!("session = {}\n", session.display())).unwrap();
+    let found = |places: &Places| Install::locate_in(&session, places).unwrap().config;
+    assert_eq!(found(&Places::default()), None);
+    let in_homes = Places {
+        home_parents: vec![path("home")],
+        ..Places::default()
+    };
+    assert_eq!(found(&in_homes), Some(config.clone()));
+    let in_one = Places {
+        candidates: vec![path("home/b")],
+        ..Places::default()
+    };
+    assert_eq!(found(&in_one), Some(config));
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn finds_the_one_that_runs() {
