@@ -162,16 +162,22 @@ async fn run(
     chunks: bool,
 ) {
     let (mut tx, mut rx) = socket.split();
+    // Watch for sign-outs before sending anything, and start with a check: one that lands
+    // while the socket opens or the snapshot goes out must still close it.
+    let mut revoked = match &s.auth {
+        AuthMode::Enabled(auth) => {
+            let mut changes = auth.revocations();
+            changes.mark_changed();
+            Some(changes)
+        }
+        AuthMode::DisabledOnLoopback => None,
+    };
     let (snapshot, mut patches) = s.core.subscribe(space);
     for msg in snapshot_messages(snapshot, chunks) {
         if tx.send(encode(&msg, gzip)).await.is_err() {
             return;
         }
     }
-    let mut revoked = match &s.auth {
-        AuthMode::Enabled(auth) => Some(auth.revocations()),
-        AuthMode::DisabledOnLoopback => None,
-    };
     let mut ping = tokio::time::interval(PING_EVERY);
     ping.tick().await;
     loop {

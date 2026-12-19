@@ -20,7 +20,23 @@ size: number, piecesHave: number, piecesTotal: number,
 /**
  * All-time totals, including previous sessions.
  */
-downloaded: number, uploaded: number, downloadRate: number, uploadRate: number, peers: number, seeds: number, addedAt: number, label: string | null, savePath: string, private: boolean, error: string | null, 
+downloaded: number, uploaded: number, downloadRate: number, uploadRate: number, peers: number, seeds: number, 
+/**
+ * When the torrent was added, in ms since the Unix epoch. An imported torrent keeps
+ * the date its other client added it (see `imported_at`).
+ */
+addedAt: number, 
+/**
+ * When it first had every file it wants, in ms since the Unix epoch; `None` until then,
+ * and for a torrent that finished without its date being recorded. An imported torrent
+ * keeps the date it finished in its other client. Daemons from before this don't send it.
+ */
+completedAt: number | null, 
+/**
+ * When it was imported from another client, in ms since the Unix epoch; `None` for a
+ * torrent added here. Daemons from before this don't send it.
+ */
+importedAt: number | null, label: string | null, savePath: string, private: boolean, error: string | null, 
 /**
  * Position in the queue; lower runs first.
  */

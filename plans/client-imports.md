@@ -88,10 +88,10 @@ behind one seam with a backend per client.
 7. [x] Interop against the real clients, in throwaway containers on the build host.
 8. [x] Windows: importer tests, process detection, and the wizard in a headless browser.
 9. [x] README, `docs/architecture.md`.
-10. [ ] ← Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
-11. [x] Merge `origin/master` (`edb39b8`) into the branch.
-12. [ ] Land on master, push, watch CI; rebuild per `apitorrent-local-builds`. Waits on 10
-    (Open question 1).
+10. [ ] Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
+11. [x] Merge `origin/master` into the branch (`edb39b8`, then `55f37b0`).
+12. [ ] ← Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
+    doesn't wait for 10.
 
 ## Findings: formats, from each client's own source (read 2026-12-18)
 
@@ -207,8 +207,14 @@ after these fixes:
 ## Findings: merging and Windows (2026-12-18)
 
 - Master's migration 20 (`superseded.is_update`) was published first, so `imported.client`
-  is **migration 21**. A database an unmerged build of this branch opened has the two
-  swapped: don't reuse one.
+  is a later one: **migration 22**, since `torrents.completed_at` then took 21. A database
+  an unmerged build of this branch opened has them swapped: don't reuse one.
+- Master's completed dates (`55f37b0`) come over from every client: libtorrent's
+  `completed_time`, Transmission's `done_date`, rTorrent's `timestamp.finished` (or
+  ruTorrent's `seedingtime`), µTorrent's `completed_on`.
+- This branch held other threads' local commits, which reached `origin/master` rebased, so a
+  plain merge conflicted with itself. Merging over a base that has those commits
+  (`git merge-tree --merge-base=<commit>`) left only the real conflicts.
 - The plugin SDK's generated `ClientKind.ts` was stale. Regenerate with `cargo test -p
   apitorrent-types -p apitorrent-plugin-api`.
 - The wizard was run in a headless browser against a Windows daemon, with Transmission's real
@@ -238,8 +244,9 @@ after these fixes:
 
 ## Open questions
 
-1. The Gemini review of the new copy can't run: the Antigravity quota is used up until about
-   2026-12-19 2:00 PM PST (22:00Z). Recommendation: merge after it, so the copy is final once.
+None. The Gemini review (step 10) can't run until the Antigravity quota resets, about
+2026-12-19 2:00 PM PST (22:00Z). The user had this pushed without waiting for it, so
+anything it changes is a follow-up commit.
 
 ## Things not to do
 

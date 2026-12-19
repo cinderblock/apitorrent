@@ -53,6 +53,7 @@ fn item(metadata: &[u8], path: &str) -> OwnedValue {
         .insert("info", hex::decode(id_of(metadata)).unwrap())
         .insert("path", path)
         .insert("added_on", 1_700_000_000i64)
+        .insert("completed_on", 1_700_000_900i64)
         .insert("downloaded", 400i64)
         .insert("uploaded", 5000i64)
         .insert("seedtime", 90i64)
@@ -153,6 +154,7 @@ fn a_seeding_torrent_comes_over_whole() {
     assert_eq!(t.label.as_deref(), Some("movies"));
     assert_eq!(t.queue, None);
     assert_eq!(t.added_at, Some(1_700_000_000));
+    assert_eq!(t.completed_at, Some(1_700_000_900));
     assert_eq!((t.total_downloaded, t.total_uploaded), (400, 5000));
     assert_eq!(t.seeding_secs, 90);
     assert_eq!((t.max_download_rate, t.max_upload_rate), (None, Some(2048)));

@@ -7,7 +7,7 @@ import { createTestHost } from "@apitorrent/plugin-sdk/testing";
 
 import plugin, { QB_VERSION, WEBAPI_VERSION } from "../src/index";
 import { readParams } from "../src/form";
-import { qbHash, qbState } from "../src/map";
+import { qbHash, qbState, torrentInfo } from "../src/map";
 import { joinPath, relativeSavePath } from "../src/paths";
 import manifestJson from "../manifest.json";
 
@@ -65,6 +65,8 @@ function app() {
         peers: 4,
         seeds: 3,
         addedAt: 1_762_660_000_000,
+        completedAt: null,
+        importedAt: null,
         label: a.label ?? null,
         savePath: joinPath(DOWNLOADS, a.savePath ?? ""),
         private: true,
@@ -390,6 +392,14 @@ describe("pieces", () => {
     expect(relativeSavePath("../up", "/data/torrents")).toBeNull();
     expect(joinPath("C:\\Downloads", "tv/a.mkv")).toBe("C:\\Downloads\\tv\\a.mkv");
     expect(joinPath("/data/", "tv")).toBe("/data/tv");
+  });
+
+  test("completion_on is when it completed, or when it was added if that is unknown", () => {
+    const t = { id: "a", name: "x", savePath: DOWNLOADS, progress: 1, size: 1, addedAt: 10_000, completedAt: 20_000 } as TorrentSummary;
+    const on = (over: Partial<TorrentSummary>) => torrentInfo({ ...t, ...over }, undefined, [], 30_000).completion_on;
+    expect(on({})).toBe(20);
+    expect(on({ completedAt: null })).toBe(10);
+    expect(on({ progress: 0.5 })).toBe(-1);
   });
 
   test("states and hashes as qBittorrent reports them", () => {

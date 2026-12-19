@@ -889,7 +889,12 @@ code {
 
 /* The status and the percentage over one bar (components/StatusCell.tsx). */
 .status-cell {
+  display: block;
   height: 20px;
+}
+
+.status-cell .progress-fill {
+  display: block;
 }
 
 /* Most rows on a seedbox: quieter, so the active ones stand out. */
@@ -941,36 +946,6 @@ code {
 .progress-error .status-cell-label,
 .progress-elsewhere .status-cell-label {
   font-weight: 600;
-}
-
-.state-downloading {
-  color: var(--accent);
-}
-
-.state-seeding {
-  color: var(--ok);
-}
-
-.state-paused,
-.state-checking,
-.state-moving,
-.state-metadata {
-  color: var(--muted);
-}
-
-.state-error {
-  color: var(--err);
-  font-weight: 600;
-}
-
-/* Imported from another client, which still has it (see format.ts `stateLabel`). */
-.state-elsewhere {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--warn) 22%, transparent);
-  color: var(--text);
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 /* Detail pane: the torrent is still the client's it came from. */
@@ -1386,15 +1361,43 @@ code {
   line-height: 1.45;
 }
 
-.statusbar-check > button {
-  padding: 0 8px;
-  font-size: 12px;
+/* The port's status is the button that checks it: text in the status's colour. Its menu
+   hangs from the whole port item, which is wider, so it stays on a phone's screen. */
+.statusbar-port {
+  position: relative;
 }
 
-/* The status bar starts at the left: open the menu rightward from the button. */
+.statusbar-port > .statusbar-check {
+  position: static;
+  display: inline-block;
+}
+
+.statusbar-check > button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.statusbar-check > button:hover:not(:disabled),
+.statusbar-check > button[aria-expanded="true"] {
+  background: none;
+  text-decoration-style: solid;
+}
+
+.statusbar-check > button:disabled {
+  text-decoration: none;
+}
+
+/* The status bar starts at the left: open the menu rightward. */
 .statusbar-check .toolbar-more-menu.menu-up {
   left: 0;
   right: auto;
+  width: max-content;
+  color: var(--text);
 }
 
 .statusbar-check-note {
@@ -1479,10 +1482,6 @@ code {
 
 .button-group button:last-child {
   border-radius: 0 6px 6px 0;
-}
-
-.state-queued {
-  color: var(--muted);
 }
 
 .inline-edit {
@@ -2206,10 +2205,6 @@ button.link.danger-text {
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   max-height: 1.4em;
-}
-
-.card .progress {
-  display: block;
 }
 
 .selection-bar {

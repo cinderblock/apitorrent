@@ -101,3 +101,12 @@ stopped in the other client. Importing with "Start the running ones here" keeps 
 paused. To reproduce: import a client with a stopped, complete torrent, all paused, then
 move them over: it seeds. Why it matters: a torrent someone stopped on purpose starts
 announcing again. The take-over (`Core::take_over`) has worked this way since Deluge's.
+
+## Deluge import: a magnet link without a `.torrent` file isn't listed
+
+Found 2026-12-18 while testing import dates. A torrent that `torrents.state` lists with a
+magnet link, but that has no `<id>.torrent` in `state/`, is missing from the preview and
+the import, with no warning or skipped entry. With an empty `<id>.torrent` beside it, it
+imports. To reproduce: copy `crates/apitorrent-deluge/tests/fixtures/magnet.state` to
+`state/torrents.state` in an empty config directory and import it: the report is empty.
+Why it matters: someone moving over could lose a waiting magnet without being told.

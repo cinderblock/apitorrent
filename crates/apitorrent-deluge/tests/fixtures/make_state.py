@@ -1,4 +1,4 @@
-"""Write tests/fixtures/torrents.state: a pickle shaped like Deluge 2's.
+"""Write tests/fixtures/torrents.state and magnet.state: pickles shaped like Deluge 2's.
 
 Deluge's TorrentManager saves a TorrentManagerState whose `torrents` list holds
 TorrentState objects (deluge/core/torrentmanager.py), with pickle protocol 2. The classes
@@ -91,7 +91,21 @@ state.torrents.append(
     )
 )
 
-out = os.path.join(os.path.dirname(__file__), "torrents.state")
-with open(out, "wb") as f:
-    pickle.dump(state, f, protocol=2)
-print("wrote", out)
+# A magnet link still waiting for its metadata.
+magnet = TorrentManagerState()
+magnet.torrents.append(
+    TorrentState(
+        torrent_id="c" * 40,
+        paused=True,
+        save_path="/srv/torrents",
+        queue=0,
+        magnet="magnet:?xt=urn:btih:" + "c" * 40 + "&dn=Waiting",
+        name="Waiting",
+    )
+)
+
+for name, content in (("torrents.state", state), ("magnet.state", magnet)):
+    out = os.path.join(os.path.dirname(__file__), name)
+    with open(out, "wb") as f:
+        pickle.dump(content, f, protocol=2)
+    print("wrote", out)

@@ -24,7 +24,7 @@ use apitorrent_types::{
     SeedLimitAction, SeedLimits, Settings, TorrentLimits,
 };
 
-use crate::db::{Database, TorrentRow};
+use crate::db::{Completed, Database, TorrentRow};
 use crate::seeding::SeedState;
 use crate::{Key, import};
 
@@ -742,6 +742,11 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
         Some(s) if o.added_dates => s.saturating_mul(1000),
         _ => now_ms(),
     };
+    // This goes with the added date: a torrent dated now can't have completed before.
+    let completed = |d: &apitorrent_import::ClientTorrent| match d.completed_at {
+        Some(s) if o.added_dates => Completed::At(s.saturating_mul(1000)),
+        _ => Completed::Unknown,
+    };
     for d in order {
         let label = o.label_for(d.label.as_deref());
         let bytes = match &d.trackers {
@@ -804,6 +809,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                     save_path: save.to_string_lossy().into_owned(),
                     label: label.clone(),
                     added_at: added_at(d),
+                    completed: Completed::NotYet,
                     paused: t.paused || d.paused,
                     have: None,
                     file_priorities: None,
@@ -901,6 +907,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
             save_path: save_path.to_string_lossy().into_owned(),
             label: label.clone(),
             added_at: added_at(d),
+            completed: completed(d),
             // A leftover never ran there; it waits here to be looked at.
             paused: t.paused || d.paused || d.leftover,
             have: have.as_ref().map(|h| h.as_bytes().to_vec()),
@@ -1917,6 +1924,7 @@ mod tests {
         a.label = Some("TV".into());
         a.queue = Some(0);
         a.added_at = Some(2_000);
+        a.completed_at = Some(2_500);
         a.file_priorities = Some(vec![4, 0]);
         a.total_downloaded = 10;
         a.total_uploaded = 20;
@@ -1966,6 +1974,7 @@ mod tests {
         let b = p.torrents.iter().find(|t| t.name == "b").unwrap();
         assert!(b.leftover && b.row.paused);
         assert_eq!(b.row.added_at, 1_000_000);
+        assert_eq!(b.row.completed, Completed::Unknown);
         let origin = ImportOrigin {
             client: ClientKind::Deluge,
             config_dir: "/deluge".into(),
@@ -1992,6 +2001,7 @@ mod tests {
         assert_eq!(a.row.queue_position, 0);
         assert_eq!(a.label.as_deref(), Some("TV"));
         assert_eq!(a.row.added_at, 2_000_000);
+        assert_eq!(a.row.completed, Completed::At(2_500_000));
         assert_eq!((a.row.downloaded_total, a.row.uploaded_total), (10, 20));
         assert_eq!(a.seed.seed_ms, 30_000);
         assert_eq!(a.row.file_priorities.as_deref(), Some(&[4, 0][..]));
@@ -2128,6 +2138,7 @@ mod tests {
         assert_eq!(a.label.as_deref(), Some("Shows"));
         assert_eq!(a.row.label.as_deref(), Some("Shows"));
         assert!(a.row.added_at > 2_000_000);
+        assert_eq!(a.row.completed, Completed::Unknown);
         assert_eq!((a.row.downloaded_total, a.row.uploaded_total), (0, 0));
         assert_eq!(a.seed.seed_ms, 0);
         assert_eq!(a.row.file_priorities.as_deref(), Some(&[4, 4][..]));

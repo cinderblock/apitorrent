@@ -50,6 +50,8 @@ pub struct ClientTorrent {
     /// Seconds since the Unix epoch: when it was added there or, without resume data, when
     /// the `.torrent` file was last modified.
     pub added_at: Option<i64>,
+    /// When it finished downloading there, in seconds since the Unix epoch.
+    pub completed_at: Option<i64>,
     /// A `.torrent` file left in the client's folder that the client doesn't list, so it
     /// never runs there.
     pub leftover: bool,
@@ -97,6 +99,7 @@ impl ClientTorrent {
             renamed: HashMap::new(),
             unfinished_ending: None,
             added_at: None,
+            completed_at: None,
             leftover: false,
             total_downloaded: 0,
             total_uploaded: 0,

@@ -270,6 +270,7 @@ impl Reader<'_, '_> {
     /// What needs no metadata.
     fn apply(&self, t: &mut ClientTorrent) {
         t.added_at = Some(self.int("added_on")).filter(|&n| n > 0);
+        t.completed_at = Some(self.int("completed_on")).filter(|&n| n > 0);
         t.total_downloaded = self.total("downloaded");
         t.total_uploaded = self.total("uploaded");
         t.seeding_secs = self.total("seedtime");
