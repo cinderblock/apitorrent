@@ -210,7 +210,7 @@ function SupersededBy({ id, update }: { id: string; update: boolean }) {
   if (update) {
     return (
       <span>
-        <Trans>Its tracker dropped it for <strong>{ph({ name: name ?? id })}</strong>.</Trans>
+        <Trans>Dropped by its tracker and replaced by <strong>{ph({ name: name ?? id })}</strong>.</Trans>
       </span>
     );
   }

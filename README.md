@@ -92,8 +92,8 @@ Most of this is built.
 - **A content library.** A new torrent reuses files other torrents already have (hard
   links, so no extra space), instead of downloading them again. A season pack picks up
   the single episodes you have; they keep seeding until their tracker drops them, then
-  retire on their own. A tracker-adapter plugin can tell what "dropped" means on its
-  tracker, and fetch the pack or the newer version that replaced a deleted torrent.
+  retire on their own. With a plugin for its tracker, apitorrent can tell when a torrent
+  was dropped, and download the pack or the newer version that replaced it.
   Torrents running at the same time share too: two downloading the same file download it
   once, and a file one finishes is linked into another still waiting for it. Each file
   shows where its bytes came from. Library folders (a media folder you already have) are candidates too, read
