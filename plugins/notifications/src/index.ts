@@ -1,13 +1,13 @@
 /**
  * Notifications: a message when a torrent is added, finishes, or has an error, through
- * ntfy, Discord, or a webhook.
+ * ntfy, email, Discord, or a webhook.
  *
  * - What happens close together becomes one message, so adding a hundred torrents doesn't
  *   ring a phone a hundred times. A webhook is for programs, and gets every event.
  * - A message that can't be delivered is tried again a few times. Messages wait in memory:
  *   what is undelivered when apitorrent stops is gone.
- * - Addresses and tokens are write-only settings. Logs and answers name the service and
- *   its host, never a URL or a key (see `send`).
+ * - Web addresses, tokens, and the mail password are write-only settings. Logs and answers
+ *   name the service and its host, never a URL or a key (see `send`).
  *
  * `POST /test` sends a test to each service that is set up and says how each went:
  * `{ "results": [{ "name": "ntfy", "ok": true }, { "name": "Discord", "ok": false,
@@ -28,7 +28,8 @@ export const timing = {
   gather: 3000,
   /** The waits before trying again. After the last, the message is dropped. */
   retries: [5_000, 30_000, 120_000],
-  timeout: 30_000,
+  /** Long enough for a mail server that checks a message before taking it. */
+  timeout: 60_000,
   /** For a test, whose sender is waiting: a plugin's route has 30 s to answer. */
   testTimeout: 15_000,
 };
@@ -38,8 +39,8 @@ export const MAX_WAITING = 1000;
 
 /** Delivers to one service, in order, one request at a time. */
 class Outbox {
+  #api: Api<Settings>;
   #service: Service;
-  #settings: () => Settings;
   #waiting: Notice[] = [];
   #dropped = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -47,13 +48,13 @@ class Outbox {
   #running = false;
   #stopped = false;
 
-  constructor(service: Service, settings: () => Settings) {
+  constructor(api: Api<Settings>, service: Service) {
+    this.#api = api;
     this.#service = service;
-    this.#settings = settings;
   }
 
   add(notice: Notice) {
-    if (this.#stopped || !this.#service.request(this.#settings(), [notice])) return;
+    if (this.#stopped || !this.#service.outgoing(this.#api.settings.get(), [notice])) return;
     this.#waiting.push(notice);
     if (this.#waiting.length > MAX_WAITING) {
       this.#waiting.shift();
@@ -92,13 +93,12 @@ class Outbox {
   }
 
   async #deliver(batch: Notice[]) {
-    const { name, request } = this.#service;
+    const { name, outgoing } = this.#service;
     for (let attempt = 0; !this.#stopped; attempt++) {
       // Read each time: a corrected setting takes effect on the next attempt.
-      const settings = this.#settings();
-      const out = request(settings, batch);
+      const out = outgoing(this.#api.settings.get(), batch);
       if (!out) return;
-      const result = await send(out, settings, timing.timeout);
+      const result = await send(this.#api, out, timing.timeout);
       if (result.ok) return;
       const wait = result.again ? timing.retries[attempt] : undefined;
       if (wait === undefined) {
@@ -117,12 +117,12 @@ export interface TestResult {
   problem?: string;
 }
 
-async function sendTest(settings: Settings): Promise<TestResult[]> {
+async function sendTest(api: Api<Settings>): Promise<TestResult[]> {
   const notice: Notice = { kind: "test", time: Date.now(), torrent: null };
-  const sent = SERVICES.map(async ({ name, request }): Promise<TestResult | null> => {
-    const out = request(settings, [notice]);
+  const sent = SERVICES.map(async ({ name, outgoing }): Promise<TestResult | null> => {
+    const out = outgoing(api.settings.get(), [notice]);
     if (!out) return null;
-    const result = await send(out, settings, timing.testTimeout);
+    const result = await send(api, out, timing.testTimeout);
     return result.ok ? { name, ok: true } : { name, ok: false, problem: result.problem };
   });
   return (await Promise.all(sent)).filter((r) => r !== null);
@@ -132,7 +132,7 @@ let outboxes: Outbox[] = [];
 
 export default definePlugin<Settings>({
   start(api: Api<Settings>) {
-    outboxes = SERVICES.map((s) => new Outbox(s, () => api.settings.get()));
+    outboxes = SERVICES.map((s) => new Outbox(api, s));
     const notify = (notice: Notice) => {
       for (const o of outboxes) o.add(notice);
     };
@@ -154,7 +154,7 @@ export default definePlugin<Settings>({
 
     api.http.route("POST", "/test", async (_request, { caller }) => {
       if (!caller?.mayWrite) return Response.json({ code: "forbidden" }, { status: 403 });
-      return { results: await sendTest(api.settings.get()) };
+      return { results: await sendTest(api) };
     });
   },
 

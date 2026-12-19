@@ -1,6 +1,7 @@
 //! End to end: the first-party `notifications` plugin, built with Bun, in the real plugin
 //! host, over the real core and HTTP server. ntfy, Discord, and the webhook are one local
-//! server that keeps what it gets; nothing leaves 127.0.0.1.
+//! server that keeps what it gets; nothing leaves 127.0.0.1. The mail server there doesn't
+//! offer encryption, so it gets no email: `apitorrent-plugins` tests sending one.
 //!
 //! Needs `bun` on the PATH.
 
@@ -26,12 +27,13 @@ use serde_json::{Value, json};
 
 const NAME: &str = "Some.Release.mkv";
 /// Each in a secret setting. None may come back out.
-const SECRETS: [&str; 5] = [
+const SECRETS: [&str; 6] = [
     "a-topic-to-keep",
     "tk_0123456789",
     "discord-key",
     "hook-key",
     "hook-token",
+    "mail-password",
 ];
 
 #[derive(Debug, Clone)]
@@ -71,6 +73,32 @@ async fn services(inbox: Inbox, broken: &'static str) -> SocketAddr {
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await });
     addr
+}
+
+/// A mail server that only speaks plain text, and what it was told.
+async fn plain_mail_server() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let heard = seen.clone();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            let heard = heard.clone();
+            tokio::spawn(async move {
+                let (read, mut write) = s.split();
+                let mut lines = BufReader::new(read).lines();
+                let _ = write.write_all(b"220 mail.test ready\r\n").await;
+                while let Ok(Some(line)) = lines.next_line().await {
+                    heard.lock().unwrap().push(line);
+                    let _ = write
+                        .write_all(b"250-mail.test\r\n250 AUTH PLAIN\r\n")
+                        .await;
+                }
+            });
+        }
+    });
+    (addr, seen)
 }
 
 /// A request on its own connection; the status and the body.
@@ -124,15 +152,21 @@ async fn a_torrent_is_announced_to_every_service() {
     )
     .unwrap();
     host.install(bundle).await.unwrap();
-    host.approve("notifications".into(), "1.0.0".into())
+    host.approve("notifications".into(), "1.1.0".into())
         .await
         .unwrap();
-    let [topic, token, discord, hook, hook_token] = SECRETS;
+    let [topic, token, discord, hook, hook_token, password] = SECRETS;
+    let (mail, mail_seen) = plain_mail_server().await;
     let settings = json!({
         "onAdded": true,
         "ntfyTopic": topic,
         "ntfyServer": format!("http://{web}"),
         "ntfyToken": token,
+        "emailTo": "you@example.org",
+        "emailServer": mail.to_string(),
+        "emailSecurity": "STARTTLS",
+        "emailUsername": "me@example.com",
+        "emailPassword": password,
         "discordWebhookUrl": format!("http://{web}/api/webhooks/1/{discord}"),
         "webhookUrl": format!("http://{web}/in?key={hook}"),
         "webhookAuthorization": format!("Bearer {hook_token}"),
@@ -180,6 +214,13 @@ async fn a_torrent_is_announced_to_every_service() {
         report["results"],
         json!([
             { "name": "ntfy", "ok": true },
+            {
+                "name": "Email",
+                "ok": false,
+                "problem": format!(
+                    "{mail}: the server doesn't offer STARTTLS, and email is never sent unencrypted"
+                ),
+            },
             {
                 "name": "Discord",
                 "ok": false,
@@ -259,5 +300,10 @@ async fn a_torrent_is_announced_to_every_service() {
             assert!(!text.contains(secret), "{secret} is in the {what}: {text}");
         }
     }
+    let said = mail_seen.lock().unwrap().join("\n");
+    assert!(
+        !said.is_empty() && said.lines().all(|l| l == "EHLO [127.0.0.1]"),
+        "{said}"
+    );
     host.shutdown().await;
 }

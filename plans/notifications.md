@@ -28,7 +28,12 @@ Discord, email), and can run a program when one is added or finishes.
   command line, where a name like `--help` would be read as an option. Batch files and
   `cmd.exe` are refused: `cmd` reads what `%NAME%` expands to as code.
 - **Imported torrents** run no "added" program and send no "added" message.
-- **Email waits for the user's answer** (below).
+- **Email needed a wider plugin API**, and the user said yes on 2026-12-19: the
+  `smtpFromSettings` permission and `api.email.send`. A plugin may only use the mail server
+  in its settings. The host connects, always over TLS, signs in, and writes the message.
+- **The plugin is now 1.1.0**, and asks to be approved again for the new permission.
+- **The mail server's errors have codes** (`sign_in_refused`, `refused`, `try_later`,
+  `unreachable`, `invalid_request`), so a plugin knows whether to try again.
 
 ## Steps
 
@@ -38,7 +43,8 @@ Discord, email), and can run a program when one is added or finishes.
 4. [x] "Send a test" in the plugin's settings
 5. [x] Docs, `features.md`, tick step 3
 6. [ ] Push and CI (green on `360af2d`), local builds, clean up
-7. [ ] Email, once answered
+7. [ ] Email: built and tested; push and CI
+8. [ ] Gemini's review of the texts
 
 ## Findings
 
@@ -72,14 +78,14 @@ Discord, email), and can run a program when one is added or finishes.
 - The macOS job of that run lost its runner after an hour in the same step. GitHub kept no log,
   so that it was the same hang is likely, not proven. Every CI job now has a time limit.
 
-## Open questions
-
-1. **Email** needs SMTP, and plugins only have HTTP. Proposed to the user on 2026-12-19: a
-   `smtpFromSettings` permission and `api.email.send(...)`; the host connects (TLS always),
-   signs in, and builds the message. Recommended: yes.
+- `lettre`'s own STARTTLS is tied to its own TLS set-up, so `smtp.rs` does that step itself and
+  gives `lettre` the encrypted connection. `lettre` waits for a greeting, which a server
+  doesn't repeat after STARTTLS, so it is given one.
+- `Message-ID` and `EHLO` would hold the machine's name. Both are set to say nothing about it.
 
 ## Things not to do
 
 - Don't send anything to a real service from a test.
-- Don't touch the approval screen or the plugin API: branch `plugin-blocklists` changes them.
+- Branch `plugin-blocklists` changes the approval screen and the plugin API too: leave its
+  parts alone.
 - Don't touch the import code: `import-biglybt` and `import-one-click` change it.
