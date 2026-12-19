@@ -24,7 +24,7 @@ export function StatusCell({ torrent: t, inline = false }: { torrent: TorrentSum
   const forced = !inline && full !== plain;
   const label = forced ? plain : full;
   const folder = t.lowSpaceOn ?? "";
-  const why = t.error ?? (folder ? tr`waiting for free space on the disk of ${folder}` : null);
+  const why = t.error ?? (folder || null);
   return (
     <span className={`progress progress-${t.waitingIn || t.lowSpaceOn ? "elsewhere" : t.state} status-cell`}>
       <span className="progress-fill" style={{ width: `${t.progress * 100}%` }} />
@@ -36,7 +36,7 @@ export function StatusCell({ torrent: t, inline = false }: { torrent: TorrentSum
         )}
         {why && !inline ? (
           <Tip label={`${label}: ${why}`} trigger={label} buttonClassName="status-cell-label">
-            {t.error ?? tr`The disk of ${folder} has less free than Settings, Files says to keep. The download goes on when there is room.`}
+            {t.error ?? tr`The disk holding ${folder} has less free space than the limit in Settings → Files. The download resumes when there is room.`}
           </Tip>
         ) : (
           <span className="status-cell-label">

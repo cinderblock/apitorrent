@@ -257,8 +257,8 @@ async fn taken_and_bad_names_change_nothing() {
 
     for (from, to, why) in [
         (A, "Show/theirs.mkv", "already exists"),
-        (A, NFO, "already has something"),
-        ("Show", "Other", "already a folder"),
+        (A, NFO, "already has a file or folder"),
+        ("Show", "Other", "already a file or folder"),
         (A, "Later/X.bin", "another torrent"),
         (A, "Show/theirs.mkv/a.mkv", ""),
         (A, "../a.mkv", "leads to another folder"),

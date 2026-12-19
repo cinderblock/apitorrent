@@ -1250,8 +1250,8 @@ msgid "Add {totalItemCount} torrents"
 msgstr "Add {totalItemCount} torrents"
 
 #: src/settings/ServerSections.tsx
-msgid "Add <0>.part</0> to names"
-msgstr "Add <0>.part</0> to names"
+msgid "Add <0>.part</0> to file names"
+msgstr "Add <0>.part</0> to file names"
 
 #: src/components/ServerFolders.tsx
 msgid "Add a folder…"
@@ -2888,8 +2888,8 @@ msgid "Downloading in order"
 msgstr "Downloading in order"
 
 #: src/settings/ServerSections.tsx
-msgid "Downloads to a disk with less free wait, even those started by force. They go on when there is room. Seeding goes on. Empty keeps nothing free."
-msgstr "Downloads to a disk with less free wait, even those started by force. They go on when there is room. Seeding goes on. Empty keeps nothing free."
+msgid "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
+msgstr "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
 
 #: src/components/DetailPane.tsx
 msgid "Drag to resize; double-click to reset height"
@@ -4043,8 +4043,8 @@ msgid "Keeps every match"
 msgstr "Keeps every match"
 
 #: src/settings/ServerSections.tsx
-msgid "Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Empty downloads straight to the save folder."
-msgstr "Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Empty downloads straight to the save folder."
+msgid "Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Leave blank to download straight to the save folder."
+msgstr "Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Leave blank to download straight to the save folder."
 
 #: src/rules/ruleForm.ts
 msgid "Keeps the latest {keepLatest}"
@@ -7031,8 +7031,8 @@ msgid "Shown when the server starts with <0>--tls-self-signed</0>, or under Sett
 msgstr "Shown when the server starts with <0>--tls-self-signed</0>, or under Settings → HTTPS."
 
 #: src/settings/ServerSections.tsx
-msgid "Shows other programs that a file isn't done yet. Each file gets its own name back when it finishes."
-msgstr "Shows other programs that a file isn't done yet. Each file gets its own name back when it finishes."
+msgid "Shows other programs that a file isn't done yet. The <0>.part</0> ending goes away when the file finishes."
+msgstr "Shows other programs that a file isn't done yet. The <0>.part</0> ending goes away when the file finishes."
 
 #: src/auth/LoginPage.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -7553,8 +7553,8 @@ msgid "The destination must be a full path: {to}"
 msgstr "The destination must be a full path: {to}"
 
 #: src/components/StatusCell.tsx
-msgid "The disk of {folder} has less free than Settings, Files says to keep. The download goes on when there is room."
-msgstr "The disk of {folder} has less free than Settings, Files says to keep. The download goes on when there is room."
+msgid "The disk holding {folder} has less free space than the limit in Settings → Files. The download resumes when there is room."
+msgstr "The disk holding {folder} has less free space than the limit in Settings → Files. The download resumes when there is room."
 
 #: src/settings/watchFolders.ts
 msgid "The download folder must be a full path: {to}"
@@ -8294,6 +8294,7 @@ msgstr "unavailable"
 msgid "Unban"
 msgstr "Unban"
 
+#: src/components/DetailPane.tsx
 #: src/settings/ServerSections.tsx
 msgid "Unfinished files"
 msgstr "Unfinished files"
@@ -8337,10 +8338,6 @@ msgstr "Unsubscribe"
 #: src/settings/OtherSections.tsx
 msgid "until {until}"
 msgstr "until {until}"
-
-#: src/components/DetailPane.tsx
-msgid "Until it's done"
-msgstr "Until it's done"
 
 #: src/components/DetailPane.tsx
 #: src/components/ServerFolders.tsx
@@ -8566,13 +8563,9 @@ msgstr "Waiting for approval"
 msgid "Waiting for approval…"
 msgstr "Waiting for approval…"
 
-#: src/components/StatusCell.tsx
-msgid "waiting for free space on the disk of {folder}"
-msgstr "waiting for free space on the disk of {folder}"
-
 #: src/components/DetailPane.tsx
-msgid "Waiting for free space on the disk of {folder}"
-msgstr "Waiting for free space on the disk of {folder}"
+msgid "Waiting for free space on the disk holding {folder}"
+msgstr "Waiting for free space on the disk holding {folder}"
 
 #: src/components/TlsSection.tsx
 msgid "Waiting for the first certificate from ACME."

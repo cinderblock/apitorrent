@@ -553,7 +553,7 @@ export function FilesSection(props: DraftProps) {
       <SettingCard title={t`Unfinished files`} description={t`For new torrents. Torrents already added stay as they are.`}>
         <SettingRow
           label={t`Folder`}
-          description={t`Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Empty downloads straight to the save folder.`}
+          description={t`Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Leave blank to download straight to the save folder.`}
           htmlFor="s-unfinished-folder"
           wide
         >
@@ -568,8 +568,8 @@ export function FilesSection(props: DraftProps) {
           />
         </SettingRow>
         <ToggleRow
-          label={<Trans>Add <code>.part</code> to names</Trans>}
-          description={t`Shows other programs that a file isn't done yet. Each file gets its own name back when it finishes.`}
+          label={<Trans>Add <code>.part</code> to file names</Trans>}
+          description={<Trans>Shows other programs that a file isn't done yet. The <code>.part</code> ending goes away when the file finishes.</Trans>}
           checked={draft.unfinished.ending}
           onChange={(ending) => update({ unfinished: { ...draft.unfinished, ending } })}
         />
@@ -577,7 +577,7 @@ export function FilesSection(props: DraftProps) {
       <SettingCard title={t`Free space`}>
         <SettingRow
           label={t`Keep free on each disk`}
-          description={t`Downloads to a disk with less free wait, even those started by force. They go on when there is room. Seeding goes on. Empty keeps nothing free.`}
+          description={t`Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off.`}
           htmlFor="s-min-free"
         >
           <AmountInput
