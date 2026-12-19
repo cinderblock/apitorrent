@@ -49,6 +49,7 @@ function Row({
  */
 export function ImportWizardOptions({
   client,
+  closeFirst,
   preview,
   ticked,
   options: o,
@@ -59,6 +60,8 @@ export function ImportWizardOptions({
 }: {
   /** The client's name. */
   client: string;
+  /** Its torrents start here only once it is closed. */
+  closeFirst: boolean;
   preview: ImportPreview;
   ticked: ImportPreviewTorrent[];
   options: ImportOptions;
@@ -296,10 +299,12 @@ export function ImportWizardOptions({
         set={(on) => setPaused(!on)}
         detail={
           paused
-            ? `All come over paused and keep running in ${client}. Resuming one here pauses it there first.`
+            ? `All come over paused and keep running in ${client}. ${closeFirst ? `Close ${client} before you resume one here.` : "Resuming one here pauses it there first."}`
             : c.running === 0
               ? `None of the ticked torrents run in ${client}: they come over paused.`
-              : `${plural(c.running, "torrent")} running in ${client} ${verb(c.running, "is", "are")} paused there, then started here. The rest come over paused.`
+              : closeFirst
+                ? `${plural(c.running, "torrent")} running in ${client} ${verb(c.running, "starts", "start")} here, once ${client} is closed. The rest come over paused.`
+                : `${plural(c.running, "torrent")} running in ${client} ${verb(c.running, "is", "are")} paused there, then started here. The rest come over paused.`
         }
       />
 
