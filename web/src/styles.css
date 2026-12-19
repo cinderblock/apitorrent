@@ -927,6 +927,24 @@ code {
   min-width: 0;
 }
 
+/* Started by force: beside the status, which then keeps the room. */
+.tip-button.status-cell-forced {
+  display: inline-flex;
+  flex: none;
+  width: auto;
+  margin-right: -3px;
+  padding: 0;
+  color: var(--accent);
+}
+
+.status-cell-text > .tip:has(.status-cell-forced) {
+  flex: none;
+}
+
+.status-cell-text > .tip:has(.status-cell-forced) + .status-cell-label {
+  flex: 1 1 auto;
+}
+
 .status-cell-label {
   min-width: 0;
   overflow: hidden;
