@@ -22,6 +22,13 @@ onboarding feature, not a pitch.
 This applies to READMEs, docs, UI copy, release notes, commit messages, and briefs for
 other agents.
 
+## Feature coverage
+
+`docs/features.md` tracks which of the features people expect from a client apitorrent
+has. When a change adds or finishes one, update its row in the same commit and run
+`bun run features`. Leave another client's cell blank when the feature isn't confirmed there;
+never mark it as missing.
+
 ## Pushing
 
 Push finished work to `master` without asking, once the checks pass (the user,
