@@ -84,3 +84,12 @@ Why it matters: the load was extreme, but CI runners are slow too, and wall-cloc
 CPU-bound work (debug-build hashing) are the likely next flakes. To start: reproduce by
 running several suites at once at idle priority, then decide whether those limits should
 scale or wait on progress instead of time.
+
+## Deluge import: a magnet link without a `.torrent` file isn't listed
+
+Found 2026-12-18 while testing import dates. A torrent that `torrents.state` lists with a
+magnet link, but that has no `<id>.torrent` in `state/`, is missing from the preview and
+the import, with no warning or skipped entry. With an empty `<id>.torrent` beside it, it
+imports. To reproduce: copy `crates/apitorrent-deluge/tests/fixtures/magnet.state` to
+`state/torrents.state` in an empty config directory and import it: the report is empty.
+Why it matters: someone moving over could lose a waiting magnet without being told.
