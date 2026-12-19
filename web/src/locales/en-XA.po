@@ -572,6 +572,10 @@ msgstr ""
 msgid "{leechers, plural, one {leecher} other {leechers}}"
 msgstr ""
 
+#: src/components/JobProgress.tsx
+msgid "{left, plural, one {# needs attention.} other {# need attention.}}"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "{libraryBytes} reused from other torrents, not downloaded (see Files)"
 msgstr ""
@@ -794,7 +798,7 @@ msgid "{percent} used"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
-msgid "{problem}. Started here, what is missing would be downloaded again."
+msgid "{problem}. If you start it here, any missing data is downloaded again."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -908,11 +912,11 @@ msgid "{torrents, plural, one {# is already here.} other {# are already here.}}"
 msgstr ""
 
 #: src/components/FoundClients.tsx
-msgid "{torrents, plural, one {# is paused here and still in {client}.} other {# are paused here and still in {client}.}}"
+msgid "{torrents, plural, one {# is paused here until it has stopped in {client}.} other {# are paused here until they have stopped in {client}.}}"
 msgstr ""
 
 #: src/components/FoundClients.tsx
-msgid "{torrents, plural, one {# is private. Its trackers will see apitorrent, and many allow only the clients they list. Check that these list it first:} other {# are private. Their trackers will see apitorrent, and many allow only the clients they list. Check that these list it first:}}"
+msgid "{torrents, plural, one {# is private. Many private trackers allow only the clients they approve. Check that these allow apitorrent first:} other {# are private. Many private trackers allow only the clients they approve. Check that these allow apitorrent first:}}"
 msgstr ""
 
 #: src/components/FoundClients.tsx
@@ -925,10 +929,6 @@ msgstr ""
 
 #: src/components/FoundClients.tsx
 msgid "{torrents, plural, one {# of its torrents is in the space {space}.} other {# of its torrents are in the space {space}.}}"
-msgstr ""
-
-#: src/components/FoundClients.tsx
-msgid "{torrents, plural, one {# starts here, as it was running there.} other {# start here, as they were running there.}}"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
@@ -997,6 +997,10 @@ msgstr ""
 #: src/components/TrackerPasskeysSection.tsx
 #: src/rules/ChannelsSection.tsx
 msgid "{torrents, plural, one {# torrent} other {# torrents}}"
+msgstr ""
+
+#: src/components/FoundClients.tsx
+msgid "{torrents, plural, one {# was running, so it starts here.} other {# were running, so they start here.}}"
 msgstr ""
 
 #: src/components/FoundClients.tsx
@@ -1797,10 +1801,6 @@ msgstr ""
 msgid "anything"
 msgstr ""
 
-#: src/components/ImportWizard.tsx
-msgid "Anything that came over before this is kept. It is safe to try again: what is already here is left alone."
-msgstr ""
-
 #: src/desktop/ProfileEditor.tsx
 msgid "API token"
 msgstr ""
@@ -2074,10 +2074,6 @@ msgstr ""
 
 #: src/settings/model.ts
 msgid "Bring in torrents from another client, and take them over"
-msgstr ""
-
-#: src/components/JobProgress.tsx
-msgid "Brought over {moved}, {left} still to look at."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -2421,11 +2417,11 @@ msgid "Close"
 msgstr ""
 
 #: src/components/FoundClients.tsx
-msgid "Close {client} first, then check again. Its torrents start here once it is closed."
+msgid "Close {client} first, then check again. You can bring its torrents over once it is closed."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
-msgid "Close {name}, then take them over: apitorrent checks that it isn't running, then starts those that ran there."
+msgid "Close {name}, then take them over. apitorrent checks that {name} is closed, then starts only the torrents that were running."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -4027,7 +4023,7 @@ msgid "Identical copies on one drive that torrents downloaded separately become 
 msgstr ""
 
 #: src/components/FoundClients.tsx
-msgid "If files are in another folder now, say where in Options."
+msgid "If the files are in another folder, set the path in Options."
 msgstr ""
 
 #: src/components/JobProgress.tsx
@@ -4932,10 +4928,6 @@ msgstr ""
 
 #: src/components/BulkEdit.tsx
 msgid "Move their files to this folder (on the server)"
-msgstr ""
-
-#: src/components/FoundClients.tsx
-msgid "Move them over…"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -8038,8 +8030,8 @@ msgstr ""
 msgid "Take over all {total}"
 msgstr ""
 
-#: src/components/ImportWizard.tsx
-msgid "Take them over now: apitorrent pauses each one in {name}, waits until it has stopped, then starts it here. Those already stopped stay stopped."
+#: src/components/FoundClients.tsx
+msgid "Take them over…"
 msgstr ""
 
 #: src/rules/RulesPage.tsx
@@ -8388,12 +8380,12 @@ msgstr ""
 msgid "These apply when the daemon next restarts. The daemon's --no-dht and --no-lsd turn those off whatever is set here."
 msgstr ""
 
-#: src/components/ImportWizard.tsx
-msgid "These are paused here until they have stopped in {name}."
-msgstr ""
-
 #: src/settings/SettingsPage.tsx
 msgid "These settings apply to every space on this server. Only a server admin can change them."
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "These stay paused here until they have stopped in {name}."
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -8621,6 +8613,10 @@ msgstr ""
 
 #: src/components/storage.ts
 msgid "torrents {size}"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "Torrents already brought over are kept. It is safe to try again: anything already here stays as it is."
 msgstr ""
 
 #: src/settings/bind.ts
@@ -9303,6 +9299,10 @@ msgstr ""
 
 #: src/components/fileSettings.ts
 msgid "When the whole torrent is done"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgid "When you take them over, apitorrent stops each running torrent in {name}, waits until it has stopped, then starts it here. Stopped torrents stay stopped."
 msgstr ""
 
 #: src/components/ImportWizard.tsx

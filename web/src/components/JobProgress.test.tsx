@@ -53,7 +53,7 @@ describe("how a job ended", () => {
       takeOver: { takenOver: 3 - 1 - skipped.length, leftStopped: 1, skipped },
     });
     expect(jobSummary(job({}, { kind: "import", report: report([]) }))).toBe("Brought over 3 torrents.");
-    expect(jobSummary(job({}, { kind: "import", report: report([{ name: "c", reason: "r" }]) }))).toBe("Brought over 2, 1 still to look at.");
+    expect(jobSummary(job({}, { kind: "import", report: report([{ name: "c", reason: "r" }]) }))).toBe("Brought over 2 torrents. 1 needs attention.");
   });
 
   test("a take-over counts those left stopped", () => {

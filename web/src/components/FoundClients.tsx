@@ -213,7 +213,7 @@ function FoundCard({ install: f, found, seed, onStart }: { install: ClientInstal
             {o.running > 0 && (
               <li>
                 {preview.reach.state === "notRunning"
-                  ? plural({ torrents: o.running }, { one: "# starts here, as it was running there.", other: "# start here, as they were running there." })
+                  ? plural({ torrents: o.running }, { one: "# was running, so it starts here.", other: "# were running, so they start here." })
                   : plural(
                       { torrents: o.running },
                       { one: `# is running: it stops in ${client}, then starts here.`, other: `# are running: they stop in ${client}, then start here.` },
@@ -232,7 +232,7 @@ function FoundCard({ install: f, found, seed, onStart }: { install: ClientInstal
         )
       )}
       {waiting > 0 && (
-        <p>{plural({ torrents: waiting }, { one: `# is paused here and still in ${client}.`, other: `# are paused here and still in ${client}.` })}</p>
+        <p>{plural({ torrents: waiting }, { one: `# is paused here until it has stopped in ${client}.`, other: `# are paused here until they have stopped in ${client}.` })}</p>
       )}
       {o.private > 0 && (
         <div className="found-card-note">
@@ -240,8 +240,8 @@ function FoundCard({ install: f, found, seed, onStart }: { install: ClientInstal
             {plural(
               { torrents: o.private },
               {
-                one: "# is private. Its trackers will see apitorrent, and many allow only the clients they list. Check that these list it first:",
-                other: "# are private. Their trackers will see apitorrent, and many allow only the clients they list. Check that these list it first:",
+                one: "# is private. Many private trackers allow only the clients they approve. Check that these allow apitorrent first:",
+                other: "# are private. Many private trackers allow only the clients they approve. Check that these allow apitorrent first:",
               },
             )}
           </p>
@@ -251,7 +251,7 @@ function FoundCard({ install: f, found, seed, onStart }: { install: ClientInstal
       {o.left.length > 0 && <Left left={byReason(o.left)} count={o.left.length} filesMissing={o.filesMissing} />}
       {o.needs === "close" && (
         <p className="found-card-note">
-          <Trans>Close {client} first, then check again. Its torrents start here once it is closed.</Trans>
+          <Trans>Close {client} first, then check again. You can bring its torrents over once it is closed.</Trans>
         </p>
       )}
       {(o.needs === "login" || o.needs === "reach") && <ClientLoginFields client={f.client} reach={preview.reach} draft={login} setDraft={setLogin} />}
@@ -259,7 +259,7 @@ function FoundCard({ install: f, found, seed, onStart }: { install: ClientInstal
       <div className="actions">
         {waiting > 0 && place.kind === "existing" && !listed && (
           <button type="button" onClick={() => navigateIn(place.slug, "/settings/import")}>
-            <Trans>Move them over…</Trans>
+            <Trans>Take them over…</Trans>
           </button>
         )}
         {count === 0 && home !== null && (
@@ -292,7 +292,7 @@ function Left({ left, count, filesMissing }: { left: { reason: string; names: st
         ))}
         {more > 0 && <li><Trans>And {more} more: Options lists them all.</Trans></li>}
       </ul>
-      {filesMissing && <p className="muted"><Trans>If files are in another folder now, say where in Options.</Trans></p>}
+      {filesMissing && <p className="muted"><Trans>If the files are in another folder, set the path in Options.</Trans></p>}
     </div>
   );
 }
