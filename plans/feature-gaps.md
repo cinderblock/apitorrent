@@ -36,9 +36,9 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 6. [x] **Files** (branch `gaps/files`)
    - Incomplete folder or file suffix; rename a torrent, its files, and folders; stop before
      the disk is full. See [`files.md`](files.md).
-7. [ ] **qBittorrent layer** (branch `gaps/qbittorrent-layer`)
-   - Recheck, announce, set location, rename, and several tags, for real. See "qBittorrent
-     plugin: recheck does nothing, no set location" in `ISSUES.md`. Needs steps 1, 4, and 6.
+7. [x] **qBittorrent-compatible API** (branch `gaps/qbittorrent-layer`)
+   - Recheck, announce, set location, rename, and several tags, for real. See
+     [`qbittorrent-layer.md`](qbittorrent-layer.md).
 8. [ ] **Create torrents** (branch `gaps/create-torrents`)
    - API and UI over `apitorrent_metainfo::TorrentBuilder`.
 
