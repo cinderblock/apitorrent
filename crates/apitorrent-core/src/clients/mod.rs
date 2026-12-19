@@ -30,10 +30,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use apitorrent_import::{
-    ClientSettings, ClientState, Found, qbittorrent as qbt, rtorrent, transmission,
+    ClientSettings, ClientState, Found, qbittorrent as qbt, rtorrent, transmission, utorrent,
 };
 use apitorrent_types::{ClientKind, ClientLogin, ClientReach, ImportOrigin};
 
+mod closed;
 mod deluge;
 mod remote;
 
@@ -67,6 +68,9 @@ pub fn load(origin: &ImportOrigin) -> Result<ClientState, String> {
         ClientKind::Qbittorrent => qbt::load(dir).map_err(|e| e.to_string()),
         ClientKind::Transmission => transmission::load(dir).map_err(|e| e.to_string()),
         ClientKind::Rtorrent => rtorrent::load(dir).map_err(|e| e.to_string()),
+        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
+            utorrent::load(kind, dir).map_err(|e| e.to_string())
+        }
     }
 }
 
@@ -78,6 +82,7 @@ pub fn default_settings(client: ClientKind) -> ClientSettings {
         ClientKind::Qbittorrent => qbt::default_settings(),
         ClientKind::Transmission => transmission::default_settings(),
         ClientKind::Rtorrent => rtorrent::default_settings(),
+        ClientKind::Utorrent | ClientKind::Bittorrent => utorrent::default_settings(),
     }
 }
 
@@ -100,6 +105,10 @@ pub fn discover() -> Vec<Found> {
                 use rtorrent::discover::{discover, places};
                 discover(&places())
             }
+            &kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
+                use utorrent::discover::{discover, places};
+                discover(kind, &places(kind))
+            }
         })
         .collect();
     // Stable: each client's own order stands, in `ClientKind::ALL`'s order.
@@ -116,6 +125,7 @@ pub async fn probe(origin: &ImportOrigin) -> ClientReach {
         ClientKind::Qbittorrent => remote::probe::<qbt::Install>(dir).await,
         ClientKind::Transmission => remote::probe::<transmission::Install>(dir).await,
         ClientKind::Rtorrent => remote::probe::<rtorrent::Install>(dir).await,
+        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => closed::probe(kind, dir),
     }
 }
 
@@ -138,6 +148,9 @@ pub async fn pause(
         ClientKind::Qbittorrent => remote::pause::<qbt::Install>(dir, ids, login).await,
         ClientKind::Transmission => remote::pause::<transmission::Install>(dir, ids, login).await,
         ClientKind::Rtorrent => remote::pause::<rtorrent::Install>(dir, ids, login).await,
+        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
+            closed::pause(kind, dir, ids).await
+        }
     }
 }
 
@@ -159,5 +172,8 @@ pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Vec<String
         ClientKind::Qbittorrent => remote::recheck::<qbt::Install>(dir, ids).await,
         ClientKind::Transmission => remote::recheck::<transmission::Install>(dir, ids).await,
         ClientKind::Rtorrent => remote::recheck::<rtorrent::Install>(dir, ids).await,
+        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
+            closed::recheck(kind, dir, ids).await
+        }
     }
 }

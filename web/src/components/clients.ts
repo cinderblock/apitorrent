@@ -33,6 +33,8 @@ export const CLIENTS: readonly ClientInfo[] = [
     usualPlace: "its session folder, or the one with .rtorrent.rc",
     web: { name: "remote control", address: "scgi://localhost:5000" },
   },
+  { kind: "utorrent", name: "µTorrent", usualPlace: "%APPDATA%\\uTorrent, or the folder with resume.dat" },
+  { kind: "bittorrent", name: "BitTorrent", usualPlace: "%APPDATA%\\BitTorrent, or the folder with resume.dat" },
 ];
 
 export function clientInfo(kind: ClientKind): ClientInfo {

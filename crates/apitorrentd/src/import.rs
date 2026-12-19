@@ -17,6 +17,10 @@ pub enum ImportCommand {
     Transmission(ImportArgs),
     /// Import an rTorrent installation's torrents, with ruTorrent's labels.
     Rtorrent(ImportArgs),
+    /// Import a µTorrent installation's torrents.
+    Utorrent(ImportArgs),
+    /// Import a BitTorrent installation's torrents.
+    Bittorrent(ImportArgs),
 }
 
 #[derive(Debug, Args)]
@@ -24,7 +28,8 @@ pub struct ImportArgs {
     /// The client's config directory (for Deluge, the one holding `state/`:
     /// `~/.config/deluge`; for qBittorrent, the one holding `qBittorrent.conf`, or its
     /// `--profile` folder; for Transmission, the one holding `settings.json` and
-    /// `torrents/`; for rTorrent, its session folder or the one holding `.rtorrent.rc`).
+    /// `torrents/`; for rTorrent, its session folder or the one holding `.rtorrent.rc`;
+    /// for µTorrent and BitTorrent, the one holding `resume.dat`).
     #[arg(long)]
     config: PathBuf,
     /// The space to import into; it is created if it doesn't exist.
@@ -278,6 +283,8 @@ pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<
         ImportCommand::Qbittorrent(a) => (apitorrent_types::ClientKind::Qbittorrent, a),
         ImportCommand::Transmission(a) => (apitorrent_types::ClientKind::Transmission, a),
         ImportCommand::Rtorrent(a) => (apitorrent_types::ClientKind::Rtorrent, a),
+        ImportCommand::Utorrent(a) => (apitorrent_types::ClientKind::Utorrent, a),
+        ImportCommand::Bittorrent(a) => (apitorrent_types::ClientKind::Bittorrent, a),
     };
     let map = a
         .map
