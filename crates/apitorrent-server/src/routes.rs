@@ -76,6 +76,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "bulk-edit",
         // `POST /torrents/{id}/recheck`.
         "recheck",
+        // `POST /torrents/{id}/announce` and `POST /torrents/announce`.
+        "announce",
         // `GET /blocklist`, `POST /blocklist/refresh` and `Settings.blocklist`.
         "blocklist",
         // `POST /torrents/inspect` and `PUT /spaces/{slug}/match-rules`.
@@ -227,6 +229,25 @@ pub(crate) async fn recheck(
 ) -> ApiResult<StatusCode> {
     s.core.recheck(&here.key(id)).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /torrents/{id}/announce`: announce to its trackers now, or as soon as each allows.
+pub(crate) async fn announce(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+) -> ApiResult<Json<apitorrent_types::announce::TorrentAnnounce>> {
+    Ok(Json(s.core.announce_now(&here.key(id)).await?))
+}
+
+/// `POST /torrents/announce`: the same for several of the space's torrents. Answers per
+/// torrent; ones that can't announce don't fail the request.
+pub(crate) async fn announce_many(
+    State(s): State<AppState>,
+    here: Here,
+    Json(req): Json<apitorrent_types::announce::AnnounceRequest>,
+) -> Json<apitorrent_types::announce::AnnounceReport> {
+    Json(s.core.announce_many(here.id(), &req.ids).await)
 }
 
 pub(crate) async fn set_priorities(

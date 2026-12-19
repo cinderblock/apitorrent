@@ -221,6 +221,7 @@ describe("TrackersTab", () => {
           error: "tracker reported failure: torrent not on whitelist",
           warning: null,
           notes: [],
+          nextAnnounceAt: null,
         },
         {
           url: "udp://backup.example.org:6969/announce",
@@ -231,6 +232,7 @@ describe("TrackersTab", () => {
           error: null,
           warning: "slow announce",
           notes: [],
+          nextAnnounceAt: Date.UTC(2026, 11, 19, 21, 51),
         },
       ],
       true,
@@ -242,6 +244,7 @@ describe("TrackersTab", () => {
     expect(html).toContain("2 tiers");
     expect(html).toContain("1 working");
     expect(html).toContain("1 error");
+    expect(html).toContain("2026-12-19 21:51Z");
     expect(html).toContain("Private");
     expect(html).toContain("tracker.example.org");
     expect(html).toContain("backup.example.org");

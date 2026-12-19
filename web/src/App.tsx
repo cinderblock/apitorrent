@@ -10,6 +10,7 @@ import { SyncClient } from "./api/sync";
 import { describeError } from "./auth/flow";
 import { ActiveFiltersBar, hasActiveFilters } from "./components/ActiveFiltersBar";
 import { AddTorrent } from "./components/AddTorrent";
+import { announceMessage, WAITS_MS } from "./components/announce";
 import { BulkEdit, BulkResult } from "./components/BulkEdit";
 import { ConfirmRemove } from "./components/ConfirmRemove";
 import { ContextMenu } from "./components/ContextMenu";
@@ -52,7 +53,7 @@ import { DesktopMenu } from "./desktop/DesktopGate";
 import { isDesktop } from "./desktop/bridge";
 import { useIncomingLinks } from "./desktop/links";
 import { runPathAction } from "./desktop/PathActions";
-import { formatRate } from "./format";
+import { formatRate, formatTime } from "./format";
 import { navigate } from "./router";
 import { openDelugeImport } from "./settings/SettingsPage";
 import { SpaceSwitcher } from "./spaces/SpaceSwitcher";
@@ -261,6 +262,20 @@ export function App({ status: auth }: { status: AuthStatus }) {
     });
   }, []);
 
+  /** Ask for announces in one request; a tracker that wants more time is named, with when. */
+  const announce = useCallback((ids: string[]) => {
+    const failed = (title: string, report: BulkReport) => setFailures({ title, report });
+    const title = (n: number) => `Couldn't announce ${n === 1 ? "1 torrent" : `${n} torrents`}`;
+    api.announce(ids).then(
+      (report) => {
+        const said = announceMessage(report, formatTime);
+        if (said) showToast(said.text, "info", said.waits ? WAITS_MS : undefined);
+        if (report.failed.length > 0) failed(title(report.failed.length), { updated: report.torrents.map((t) => t.id), failed: report.failed });
+      },
+      (e: unknown) => showToast(`Couldn't announce: ${describeError(e)}`, "err"),
+    );
+  }, []);
+
   const pauseOrResume = useCallback(
     (ids: string[]) => {
       const anyRunning = ids.some((id) => state.torrents.get(id)?.state !== "paused");
@@ -413,6 +428,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onResume: (ids: string[]) => runOnEach("resume", ids, api.resume),
       onPause: (ids: string[]) => runOnEach("pause", ids, api.pause),
       onRecheck: (ids: string[]) => runOnEach("recheck", ids, api.recheck),
+      onAnnounce: announce,
       onOpenWindow: openTorrentWindow,
       onInspectTab: (id: string, tab: DetailTab) => {
         setSelected(new Set([id]));
@@ -982,6 +998,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
             up
             items={[
               { label: "Recheck files", onSelect: () => runOnEach("recheck", selection, api.recheck) },
+              { label: "Announce now", onSelect: () => announce(selection) },
               { label: "Move up the queue", onSelect: () => queueMove("up") },
               { label: "Move down the queue", onSelect: () => queueMove("down") },
             ]}

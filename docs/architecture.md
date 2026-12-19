@@ -1521,6 +1521,14 @@ drawing from its space's and group's buckets), pause state and transfer counts.
   id, schedule, an announce under way), so a tracker that stays never sees `stopped` and
   `started` again; a started tier whose trackers are all gone is told `stopped`. A
   magnet still fetching its metadata can't be edited yet.
+- **Announce now** (`POST /torrents/{id}/announce`, `POST /torrents/announce {ids}`; the
+  torrent menu and the Trackers tab). Each tier's tracker is announced to at once when its
+  `min interval` since the last announce has passed (without one: 5 minutes, or its
+  regular interval if that's shorter, but at least a minute; 10 seconds after a failed
+  announce). Otherwise the next announce moves up to the moment it has, and the answer
+  names the tracker and that time (`waiting`), which the UI shows. Paused, queued and
+  checking torrents answer with why they can't. A magnet link fetching its metadata
+  announces too, and asks the DHT again.
 - **Tracker passkeys** (`GET /tracker-passkeys`, `POST /tracker-passkeys/replace
   {id, newPasskey}`, the space's admins; Settings → Tracker passkeys).
   `apitorrent_tracker::passkey::find` locates the token in an announce URL without

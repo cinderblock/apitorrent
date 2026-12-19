@@ -15,7 +15,7 @@ the "Covered" row again.
 
 | Feature | apitorrent | qBittorrent | qBittorrent + qui | Transmission | Deluge | rTorrent + ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **47%** (41/86) | **44%** (28/63) | **44%** (30/68) | **47%** (21/44) | **50%** (27/54) | **38%** (19/49) | **46%** (28/60) |  |
+| **Covered** | **48%** (42/86) | **46%** (29/63) | **45%** (31/68) | **50%** (22/44) | **51%** (28/54) | **40%** (20/49) | **48%** (29/60) |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -66,7 +66,7 @@ the "Covered" row again.
 | Plugins limited to approved permissions | ✅ | 🟡 | 🟡 |  |  |  |  | TypeScript, each in its own sandbox. |
 | Add from a `.torrent` URL | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Files and magnet links for now. |
 | Watch folder | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
-| Announce now | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
+| Announce now | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
 | Run a program when added or finished | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ |  |  |
 | Email, chat, or push notifications | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ |  | Desktop notifications from the app. |
 | Built-in torrent search | ⬜ | ✅ | ✅ |  |  | ✅ | ✅ |  |
