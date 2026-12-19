@@ -27,6 +27,14 @@ msgstr "· not signed in"
 msgid "· used <0>{usedAt}</0> ({utc})"
 msgstr "· used <0>{usedAt}</0> ({utc})"
 
+#: src/components/MultiDetailPane.tsx
+msgid "({min} – {max})"
+msgstr "({min} – {max})"
+
+#: src/components/MultiDetailPane.tsx
+msgid "(+{more} more)"
+msgstr "(+{more} more)"
+
 #: src/components/ColumnChooser.tsx
 msgid "(always shown)"
 msgstr "(always shown)"
@@ -141,6 +149,10 @@ msgstr "{available} free of {total}"
 msgid "{banned} banned"
 msgstr "{banned} banned"
 
+#: src/components/multiDetailModel.ts
+msgid "{base} (forced)"
+msgstr "{base} (forced)"
+
 #: src/auth/flow.ts
 msgid "{browser} on {os}"
 msgstr "{browser} on {os}"
@@ -148,6 +160,10 @@ msgstr "{browser} on {os}"
 #: src/components/DetailPane.tsx
 msgid "{bytes, plural, one {Ignored # extra byte after its reply.} other {Ignored # extra bytes after its reply.}}"
 msgstr "{bytes, plural, one {Ignored # extra byte after its reply.} other {Ignored # extra bytes after its reply.}}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "{bytes} from library"
+msgstr "{bytes} from library"
 
 #: src/components/BulkEdit.tsx
 msgid "{bytes} KiB/s ({rate})"
@@ -194,6 +210,10 @@ msgstr "{copies} in {sets}: merging them will free {size}."
 msgid "{copies} in {sets}: merging them would free {size}."
 msgstr "{copies} in {sets}: merging them would free {size}."
 
+#: src/components/MultiDetailPane.tsx
+msgid "{count, plural, one {# error} other {# errors}}"
+msgstr "{count, plural, one {# error} other {# errors}}"
+
 #: src/components/AddTorrent.tsx
 msgid "{count, plural, one {# file (metadata on server)} other {# files (metadata on server)}}"
 msgstr "{count, plural, one {# file (metadata on server)} other {# files (metadata on server)}}"
@@ -206,16 +226,33 @@ msgstr "{count, plural, one {# file} other {# files}}"
 msgid "{count, plural, one {# more identical copy is on another drive, or linked from somewhere apitorrent doesn't manage, so merging it wouldn't free space.} other {# more identical copies are on another drive, or linked from somewhere apitorrent doesn't manage, so merging them wouldn't free space.}}"
 msgstr "{count, plural, one {# more identical copy is on another drive, or linked from somewhere apitorrent doesn't manage, so merging it wouldn't free space.} other {# more identical copies are on another drive, or linked from somewhere apitorrent doesn't manage, so merging them wouldn't free space.}}"
 
+#: src/components/MultiDetailPane.tsx
+msgid "{count, plural, one {# selected} other {# selected}}"
+msgstr "{count, plural, one {# selected} other {# selected}}"
+
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
 msgstr "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
 
+#: src/components/MultiDetailPane.tsx
+msgid "{count, plural, one {# torrent is still fetching metadata.} other {# torrents are still fetching metadata.}}"
+msgstr "{count, plural, one {# torrent is still fetching metadata.} other {# torrents are still fetching metadata.}}"
+
+#: src/components/MultiDetailPane.tsx
 #: src/components/QuickLabelDialog.tsx
 #: src/components/QuickTagsDialog.tsx
 #: src/components/TorrentTable.tsx
 #: src/spaces/spaceSwitcherModel.ts
 msgid "{count, plural, one {# torrent} other {# torrents}}"
 msgstr "{count, plural, one {# torrent} other {# torrents}}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "{count, plural, one {# tracker} other {# trackers}}"
+msgstr "{count, plural, one {# tracker} other {# trackers}}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "{count, plural, one {# unique peer} other {# unique peers}}"
+msgstr "{count, plural, one {# unique peer} other {# unique peers}}"
 
 #: src/components/clients.ts
 msgid "{count, plural, one {# was stopped there and stays stopped here.} other {# were stopped there and stay stopped here.}}"
@@ -281,6 +318,10 @@ msgstr "{count, plural, one {What comes over, for the # ticked torrent} other {W
 msgid "{count} downloading"
 msgstr "{count} downloading"
 
+#: src/components/MultiDetailPane.tsx
+msgid "{count} error"
+msgstr "{count} error"
+
 #: src/components/TlsSection.tsx
 msgid "{count} failures in a row"
 msgstr "{count} failures in a row"
@@ -293,6 +334,14 @@ msgstr "{count} imported into other spaces"
 msgid "{count} imported into this space"
 msgstr "{count} imported into this space"
 
+#: src/components/MultiDetailPane.tsx
+msgid "{count} in another client"
+msgstr "{count} in another client"
+
+#: src/components/MultiDetailPane.tsx
+msgid "{count} low space"
+msgstr "{count} low space"
+
 #: src/components/memory.ts
 msgid "{count} more spaces"
 msgstr "{count} more spaces"
@@ -301,6 +350,26 @@ msgstr "{count} more spaces"
 msgid "{count} of {n}"
 msgstr "{count} of {n}"
 
+#: src/components/MultiDetailPane.tsx
+msgid "{count} of {total}"
+msgstr "{count} of {total}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "{count} of {total} torrents"
+msgstr "{count} of {total} torrents"
+
+#: src/components/MultiDetailPane.tsx
+msgid "{count} on all {total}"
+msgstr "{count} on all {total}"
+
+#: src/components/multiDetailModel.ts
+msgid "{count} peers"
+msgstr "{count} peers"
+
+#: src/components/MultiDetailPane.tsx
+msgid "{count} pending"
+msgstr "{count} pending"
+
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{count} seeding"
 msgstr "{count} seeding"
@@ -308,6 +377,10 @@ msgstr "{count} seeding"
 #: src/App.tsx
 msgid "{count} selected"
 msgstr "{count} selected"
+
+#: src/components/multiDetailModel.ts
+msgid "{count} slots"
+msgstr "{count} slots"
 
 #: src/components/ImportWizard.tsx
 msgid "{count} stayed paused here:"
@@ -324,6 +397,14 @@ msgstr "{count} times"
 #: src/components/torrentMenuModel.tsx
 msgid "{count} torrents selected"
 msgstr "{count} torrents selected"
+
+#: src/components/MultiDetailPane.tsx
+msgid "{count} torrents selected — showing the grouped summary table (side-by-side compare supports up to {max})."
+msgstr "{count} torrents selected — showing the grouped summary table (side-by-side compare supports up to {max})."
+
+#: src/components/MultiDetailPane.tsx
+msgid "{count} working"
+msgstr "{count} working"
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "{customizedCount} set"
@@ -349,6 +430,10 @@ msgstr "{days} days ago"
 msgid "{done} of {total}"
 msgstr "{done} of {total}"
 
+#: src/components/MultiDetailPane.tsx
+msgid "{done} of {total} · "
+msgstr "{done} of {total} · "
+
 #: src/components/ImportWizardOptions.tsx
 msgid "{downloaded} downloaded and {uploaded} uploaded in all, and the time spent seeding. Ratios and seed limits count from these."
 msgstr "{downloaded} downloaded and {uploaded} uploaded in all, and the time spent seeding. Ratios and seed limits count from these."
@@ -373,6 +458,10 @@ msgstr "{file} isn't a plugin bundle (not JSON)"
 #: src/components/ImportWizardOptions.tsx
 msgid "{files, plural, one {# file {client} skips is downloaded here.} other {# files {client} skips are downloaded here.}}"
 msgstr "{files, plural, one {# file {client} skips is downloaded here.} other {# files {client} skips are downloaded here.}}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "{files, plural, one {# file} other {# files}}"
+msgstr "{files, plural, one {# file} other {# files}}"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "{files, plural, one {# file} other {# files}} {client} doesn't download (in {torrents, plural, one {# torrent} other {# torrents}}) {files, plural, one {stays} other {stay}} skipped."
@@ -471,6 +560,7 @@ msgid "{label} username"
 msgstr "{label} username"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "{leechers, plural, one {leecher} other {leechers}}"
 msgstr "{leechers, plural, one {leecher} other {leechers}}"
 
@@ -674,14 +764,20 @@ msgid "{peers, plural, one {# peer} other {# peers}}"
 msgstr "{peers, plural, one {# peer} other {# peers}}"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "{peers, plural, one {peer} other {peers}}"
 msgstr "{peers, plural, one {peer} other {peers}}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "{peers} ({seeds} seeds)"
+msgstr "{peers} ({seeds} seeds)"
 
 #: src/components/DetailPane.tsx
 msgid "{peers} connected ({seedCount, plural, one {# seed} other {# seeds}})"
 msgstr "{peers} connected ({seedCount, plural, one {# seed} other {# seeds}})"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "{peers} connected, {seeds} of them seeds"
 msgstr "{peers} connected, {seeds} of them seeds"
 
@@ -714,6 +810,7 @@ msgid "{s}s"
 msgstr "{s}s"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "{seeders, plural, one {seed} other {seeds}}"
 msgstr "{seeders, plural, one {seed} other {seeds}}"
 
@@ -733,6 +830,10 @@ msgstr "{service}: not sent. {problem}"
 msgid "{service}: sent."
 msgstr "{service}: sent."
 
+#: src/components/FilesTreeTab.tsx
+msgid "{shared, plural, one {# file shared across selected torrents} other {# files shared across selected torrents}}"
+msgstr "{shared, plural, one {# file shared across selected torrents} other {# files shared across selected torrents}}"
+
 #: src/components/ImportWizardOptions.tsx
 msgid "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
 msgstr "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
@@ -750,6 +851,7 @@ msgid "{state} (forced)"
 msgstr "{state} (forced)"
 
 #: src/components/DetailPane.tsx
+#: src/components/multiDetailModel.ts
 msgid "{state} here, in {client}"
 msgstr "{state} here, in {client}"
 
@@ -845,6 +947,7 @@ msgstr "{torrents, plural, one {# torrent seeds as usual, showing peers every pi
 msgid "{torrents, plural, one {# torrent shows peers a piece or two at a time, to get a new torrent's first copy out with less upload.} other {# torrents show peers a piece or two at a time, to get a new torrent's first copy out with less upload.}}"
 msgstr "{torrents, plural, one {# torrent shows peers a piece or two at a time, to get a new torrent's first copy out with less upload.} other {# torrents show peers a piece or two at a time, to get a new torrent's first copy out with less upload.}}"
 
+#: src/components/FilesTreeTab.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/TakeOverSection.tsx
 #: src/components/TrackerPasskeysSection.tsx
@@ -904,6 +1007,10 @@ msgstr "\\\\nas\\torrents or /mnt/torrents"
 msgid "# (queue position)"
 msgstr "# (queue position)"
 
+#: src/components/MultiDetailPane.tsx
+msgid "#{n} (forced)"
+msgstr "#{n} (forced)"
+
 #: src/components/DetailPane.tsx
 msgid "← Back"
 msgstr "← Back"
@@ -945,9 +1052,21 @@ msgstr "+ Add watch folder"
 msgid "+ Metadata condition"
 msgstr "+ Metadata condition"
 
+#: src/components/MultiDetailPane.tsx
+msgid "+{count} more"
+msgstr "+{count} more"
+
 #: src/components/DetailPane.tsx
 msgid "<0>{client} leftover</0> A .torrent file left in <1>{configDir}</1>. {client} didn't list it and never ran it."
 msgstr "<0>{client} leftover</0> A .torrent file left in <1>{configDir}</1>. {client} didn't list it and never ran it."
+
+#: src/components/MultiDetailPane.tsx
+msgid "<0>{count} torrents selected.</0> File lists load automatically for up to {cap} torrents so large selections stay quick."
+msgstr "<0>{count} torrents selected.</0> File lists load automatically for up to {cap} torrents so large selections stay quick."
+
+#: src/components/MultiDetailPane.tsx
+msgid "<0>{count} torrents selected.</0> Peer lists load automatically for up to {cap} torrents so large selections stay quick."
+msgstr "<0>{count} torrents selected.</0> Peer lists load automatically for up to {cap} torrents so large selections stay quick."
 
 #: src/auth/DevicesSection.tsx
 msgid "<0>{name}</0> <1>({platform})</1> asks to sign in as you from <2>{ip}</2>, showing the code <3>{userCode}</3>."
@@ -965,7 +1084,7 @@ msgstr "<0>{name}</0> invited you."
 msgid "<0>apitorrent {version}</0> is available. This server runs {currentVersion}."
 msgstr "<0>apitorrent {version}</0> is available. This server runs {currentVersion}."
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "<0>Download in order</0> fetches a file front to back, so you can watch or read it while it downloads. Its first and last parts come first, since players need them. The rest of the torrent keeps downloading around it."
 msgstr "<0>Download in order</0> fetches a file front to back, so you can watch or read it while it downloads. Its first and last parts come first, since players need them. The rest of the torrent keeps downloading around it."
 
@@ -1148,7 +1267,7 @@ msgstr "About “{label}”"
 msgid "About download order"
 msgstr "About download order"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "About downloading in order"
 msgstr "About downloading in order"
 
@@ -1202,11 +1321,16 @@ msgstr "Actions for {count} torrents"
 msgid "Actions for {name}"
 msgstr "Actions for {name}"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Actions for {path}"
 msgstr "Actions for {path}"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Actions for folder {name}"
+msgstr "Actions for folder {name}"
+
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Actions for peer {address}"
 msgstr "Actions for peer {address}"
 
@@ -1362,6 +1486,7 @@ msgstr "added"
 
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 #: src/settings/watchFolders.ts
 msgid "Added"
@@ -1381,6 +1506,7 @@ msgstr "Adding…"
 
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Address"
 msgstr "Address"
 
@@ -1425,10 +1551,18 @@ msgstr "After you change your passkey on a tracker's site, put the new one here:
 msgid "Again"
 msgstr "Again"
 
+#: src/components/MultiDetailPane.tsx
+msgid "all"
+msgstr "all"
+
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
 msgid "All"
 msgstr "All"
+
+#: src/components/MultiDetailPane.tsx
+msgid "all {count}"
+msgstr "all {count}"
 
 #: src/components/BulkEdit.tsx
 msgid "all {n}"
@@ -1442,7 +1576,7 @@ msgstr "All come over paused and keep running in {client}. Close {client} before
 msgid "All come over paused and keep running in {client}. Resuming one here pauses it there first."
 msgstr "All come over paused and keep running in {client}. Resuming one here pauses it there first."
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "All high"
 msgstr "All high"
 
@@ -1450,7 +1584,7 @@ msgstr "All high"
 msgid "all its spaces"
 msgstr "all its spaces"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "All normal"
 msgstr "All normal"
 
@@ -1469,6 +1603,10 @@ msgstr "all of it"
 #: src/components/DetailPane.tsx
 msgid "All of its files are in <0>{name}</0>. It keeps seeding until its tracker drops it."
 msgstr "All of its files are in <0>{name}</0>. It keeps seeding until its tracker drops it."
+
+#: src/components/MultiDetailPane.tsx
+msgid "All shown properties match across these {count} torrents."
+msgstr "All shown properties match across these {count} torrents."
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Allow plain HTTP without a proxy"
@@ -1783,6 +1921,7 @@ msgid "Background work"
 msgstr "Background work"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/settings/OtherSections.tsx
 msgid "Ban"
 msgstr "Ban"
@@ -1792,6 +1931,7 @@ msgid "Ban {address}"
 msgstr "Ban {address}"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Ban {ip}"
 msgstr "Ban {ip}"
 
@@ -1804,6 +1944,7 @@ msgid "bandwidth download upload rate speed limit queue active slow torrents alt
 msgstr "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Banned {ip}"
 msgstr "Banned {ip}"
 
@@ -1943,6 +2084,7 @@ msgstr "Can't use"
 #: src/components/ConfirmRemove.tsx
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/QuickLabelDialog.tsx
 #: src/components/QuickTagsDialog.tsx
 #: src/components/RenameEditor.tsx
@@ -1975,6 +2117,7 @@ msgid "Certificate: {summary}"
 msgstr "Certificate: {summary}"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Change"
 msgstr "Change"
 
@@ -2128,6 +2271,7 @@ msgstr "Choose columns"
 msgid "Choose columns…"
 msgstr "Choose columns…"
 
+#: src/components/MultiDetailPane.tsx
 #: src/components/StatusBar.tsx
 #: src/plugins/SchemaForm.tsx
 msgid "Clear"
@@ -2154,6 +2298,10 @@ msgstr "Clear label"
 msgid "Clear selection"
 msgstr "Clear selection"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Cleared label on {count, plural, one {# torrent} other {# torrents}}"
+msgstr "Cleared label on {count, plural, one {# torrent} other {# torrents}}"
+
 #: src/settings/OtherSections.tsx
 msgid "Click a torrent to show its details below the list. Double-click still opens a window."
 msgstr "Click a torrent to show its details below the list. Double-click still opens a window."
@@ -2173,6 +2321,7 @@ msgstr "Click to switch server"
 
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Client"
 msgstr "Client"
 
@@ -2192,6 +2341,7 @@ msgid "Close {name}, then move them over: apitorrent checks that it isn't runnin
 msgstr "Close {name}, then move them over: apitorrent checks that it isn't running, then starts those that ran there."
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Close details"
 msgstr "Close details"
 
@@ -2206,6 +2356,18 @@ msgstr "closed"
 #: src/auth/DevicesSection.tsx
 msgid "Code from the app (ABCD-EFGH)"
 msgstr "Code from the app (ABCD-EFGH)"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Collapse {name}"
+msgstr "Collapse {name}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Collapse all"
+msgstr "Collapse all"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Collapse folder"
+msgstr "Collapse folder"
 
 #: src/components/ThemePicker.tsx
 msgid "Colour theme"
@@ -2223,9 +2385,14 @@ msgstr "Columns"
 msgid "Comment"
 msgstr "Comment"
 
+#: src/components/MultiDetailPane.tsx
 #: src/rules/RuleEditor.tsx
 msgid "Compare"
 msgstr "Compare"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Compare selected torrents side by side"
+msgstr "Compare selected torrents side by side"
 
 #: src/plugins/PluginsPage.tsx
 msgid "Compared with version {version}, it asks to:"
@@ -2236,6 +2403,7 @@ msgid "Complete"
 msgstr "Complete"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 msgid "Completed"
 msgstr "Completed"
@@ -2342,6 +2510,7 @@ msgstr "copy"
 
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/ProfilesPanel.tsx
 #: src/plugins/SchemaForm.tsx
@@ -2350,26 +2519,34 @@ msgid "Copy"
 msgstr "Copy"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Copy address"
 msgstr "Copy address"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Copy announce URL"
 msgstr "Copy announce URL"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Copy announce URL for {host}"
 msgstr "Copy announce URL for {host}"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Copy file path"
 msgstr "Copy file path"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Copy folder path"
+msgstr "Copy folder path"
 
 #: src/components/DetailPane.tsx
 msgid "Copy host ({host})"
 msgstr "Copy host ({host})"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Copy IP ({ip})"
 msgstr "Copy IP ({ip})"
 
@@ -2408,6 +2585,7 @@ msgid "Couldn't announce: {message}"
 msgstr "Couldn't announce: {message}"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Couldn't ban {ip}: {error}"
 msgstr "Couldn't ban {ip}: {error}"
 
@@ -2437,7 +2615,7 @@ msgstr "Couldn't load magnet link: {error}"
 msgid "Couldn't move {n, plural, one {# torrent} other {# torrents}}"
 msgstr "Couldn't move {n, plural, one {# torrent} other {# torrents}}"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Couldn't move it: {moveError}"
 msgstr "Couldn't move it: {moveError}"
 
@@ -2616,7 +2794,8 @@ msgstr "Del"
 
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/users/UsersPage.tsx
 msgid "Delete"
@@ -2626,7 +2805,7 @@ msgstr "Delete"
 msgid "Delete {name}, with their passkeys, tokens and memberships?"
 msgstr "Delete {name}, with their passkeys, tokens and memberships?"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Delete held files ({heldCount}, {heldBytes})"
 msgstr "Delete held files ({heldCount}, {heldBytes})"
 
@@ -2649,7 +2828,7 @@ msgid "Delete…"
 msgstr "Delete…"
 
 #: src/components/BulkEdit.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "deleted"
 msgstr "deleted"
 
@@ -2658,7 +2837,11 @@ msgstr "deleted"
 msgid "Description"
 msgstr "Description"
 
-#: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
+msgid "Deselected files"
+msgstr "Deselected files"
+
+#: src/components/FilesTreeTab.tsx
 msgid "Deselected files are never in the save folder. <0>Held</0> files are kept by apitorrent and come back instantly when selected again. <1>Not in folder</1> files keep only the bytes they share with wanted files."
 msgstr "Deselected files are never in the save folder. <0>Held</0> files are kept by apitorrent and come back instantly when selected again. <1>Not in folder</1> files keep only the bytes they share with wanted files."
 
@@ -2667,7 +2850,7 @@ msgstr "Deselected files are never in the save folder. <0>Held</0> files are kep
 msgid "Deselected files with data"
 msgstr "Deselected files with data"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Deselected files with data:"
 msgstr "Deselected files with data:"
 
@@ -2682,6 +2865,10 @@ msgstr "Detail"
 #: src/components/DetailPane.tsx
 msgid "Details"
 msgstr "Details"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Details of {count} selected torrents"
+msgstr "Details of {count} selected torrents"
 
 #: src/components/DetailPane.tsx
 msgid "Details of {name}"
@@ -2715,6 +2902,14 @@ msgstr "DHT off"
 #: src/settings/ServerSections.tsx
 msgid "DHT port"
 msgstr "DHT port"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Differences only ({count})"
+msgstr "Differences only ({count})"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Differs across selection"
+msgstr "Differs across selection"
 
 #: src/plugins/PluginsPage.tsx
 #: src/users/UsersPage.tsx
@@ -2797,9 +2992,18 @@ msgid "Done"
 msgstr "Done"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 msgid "Down"
 msgstr "Down"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Down {downloaded}"
+msgstr "Down {downloaded}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Down / Up"
+msgstr "Down / Up"
 
 #: src/components/TorrentTable.tsx
 msgid "Down limit"
@@ -2809,7 +3013,7 @@ msgstr "Down limit"
 msgid "Down now"
 msgstr "Down now"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "Download"
@@ -2839,7 +3043,7 @@ msgstr "Download folder"
 msgid "Download folder <0>(empty: Downloads\\apitorrent)</0>"
 msgstr "Download folder <0>(empty: Downloads\\apitorrent)</0>"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Download in order"
 msgstr "Download in order"
 
@@ -2848,6 +3052,7 @@ msgid "Download limit (KiB/s)"
 msgstr "Download limit (KiB/s)"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Download limit in KiB/s"
 msgstr "Download limit in KiB/s"
 
@@ -2899,7 +3104,7 @@ msgstr "Downloading and verifying…"
 msgid "Downloading at once"
 msgstr "Downloading at once"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Downloading in order"
 msgstr "Downloading in order"
 
@@ -2908,6 +3113,7 @@ msgid "Downloads to a disk with less free space wait until there is room, even f
 msgstr "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Drag to resize; double-click to reset height"
 msgstr "Drag to resize; double-click to reset height"
 
@@ -2987,6 +3193,10 @@ msgstr "Edit {name}"
 msgid "Edit {what}"
 msgstr "Edit {what}"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Edit all…"
+msgstr "Edit all…"
+
 #: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "Edit selected torrents"
@@ -3001,6 +3211,7 @@ msgid "Edit trackers"
 msgstr "Edit trackers"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Edit trackers…"
 msgstr "Edit trackers…"
 
@@ -3096,12 +3307,14 @@ msgid "Entries from a subscribed channel become candidates from <0>channel:<id><
 msgstr "Entries from a subscribed channel become candidates from <0>channel:<id></0>; your rules decide which to take. TLS is always verified: trust the publisher's certificate through this computer, a private CA, or its pairing code (pinned)."
 
 #: src/components/DetailPane.tsx
+#: src/components/multiDetailModel.ts
 #: src/components/TorrentTable.tsx
 #: src/format.ts
 msgid "Error"
 msgstr "Error"
 
 #: src/components/DetailPane.tsx
+#: src/components/multiDetailModel.ts
 msgid "Error: {error}"
 msgstr "Error: {error}"
 
@@ -3191,6 +3404,18 @@ msgstr "Excluded: {name}"
 msgid "Excluded: {name} — click to include, Alt+click to remove"
 msgstr "Excluded: {name} — click to include, Alt+click to remove"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Expand {name}"
+msgstr "Expand {name}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Expand all"
+msgstr "Expand all"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Expand folder"
+msgstr "Expand folder"
+
 #: src/users/format.ts
 msgid "expired"
 msgstr "expired"
@@ -3226,7 +3451,7 @@ msgstr "Fetching metadata"
 msgid "field (flavor)"
 msgstr "field (flavor)"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "File"
 msgstr "File"
 
@@ -3243,7 +3468,7 @@ msgstr "File or URL"
 msgid "File order"
 msgstr "File order"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "file path"
 msgstr "file path"
 
@@ -3253,6 +3478,7 @@ msgstr "File types (extensions)"
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/settings/model.ts
 msgid "Files"
@@ -3262,6 +3488,10 @@ msgstr "Files"
 msgid "Files and progress"
 msgstr "Files and progress"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Files layout"
+msgstr "Files layout"
+
 #: src/settings/ServerSections.tsx
 msgid "Files open at once"
 msgstr "Files open at once"
@@ -3270,7 +3500,7 @@ msgstr "Files open at once"
 msgid "Filter"
 msgstr "Filter"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Filter {count} files…"
 msgstr "Filter {count} files…"
 
@@ -3286,12 +3516,12 @@ msgstr "Filter by \"{value}\""
 msgid "Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
 msgstr "Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Filter by path. Prefix a term with - to exclude (e.g. -sample)."
 msgstr "Filter by path. Prefix a term with - to exclude (e.g. -sample)."
 
 #: src/components/AddTorrent.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Filter files"
 msgstr "Filter files"
 
@@ -3337,12 +3567,17 @@ msgid "Fix before saving:"
 msgstr "Fix before saving:"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Flags"
 msgstr "Flags"
 
 #: src/components/DetailPane.tsx
 msgid "Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole pieces only), U over uTP, E encrypted."
 msgstr "Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole pieces only), U over uTP, E encrypted."
+
+#: src/components/FilesTreeTab.tsx
+msgid "Flat"
+msgstr "Flat"
 
 #: src/components/ShortcutsDialog.tsx
 msgid "Focus torrent search (prefix with - to exclude)"
@@ -3373,6 +3608,10 @@ msgstr "Folder on the server"
 #: src/desktop/ProfileEditor.tsx
 msgid "Folder on this computer"
 msgstr "Folder on this computer"
+
+#: src/components/FilesTreeTab.tsx
+msgid "folder path"
+msgstr "folder path"
 
 #: src/spaces/form.ts
 msgid "Folder rules are \"label = folder\": {l}"
@@ -3523,6 +3762,10 @@ msgstr "from {sources}"
 msgid "From {start} to {end}"
 msgstr "From {start} to {end}"
 
+#: src/components/multiDetailModel.ts
+msgid "From group or settings"
+msgstr "From group or settings"
+
 #: src/components/DetailPane.tsx
 msgid "from its group or the settings"
 msgstr "from its group or the settings"
@@ -3542,6 +3785,7 @@ msgid "Full access"
 msgstr "Full access"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "General"
 msgstr "General"
@@ -3565,6 +3809,7 @@ msgstr "Go to {title}"
 #: src/App.tsx
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 msgid "Group"
 msgstr "Group"
@@ -3599,7 +3844,7 @@ msgstr "hard link"
 msgid "Hard-linked when they're on the same drive, so they take no extra space."
 msgstr "Hard-linked when they're on the same drive, so they take no extra space."
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Held"
 msgstr "Held"
 
@@ -3624,11 +3869,11 @@ msgid "Hides BitTorrent traffic from network inspection and ISP throttling. It d
 msgstr "Hides BitTorrent traffic from network inspection and ISP throttling. It doesn't prove who a peer is; your data is safe either way, since every piece is checked against the torrent's hashes. New connections use a change."
 
 #: src/components/AddTorrent.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "High"
 msgstr "High"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "High priority"
 msgstr "High priority"
 
@@ -3751,6 +3996,7 @@ msgid "Importing"
 msgstr "Importing"
 
 #: src/components/ImportWizardOptions.tsx
+#: src/components/multiDetailModel.ts
 #: src/format.ts
 msgid "In {client}"
 msgstr "In {client}"
@@ -3818,6 +4064,10 @@ msgstr "Info-hashes ({count})"
 #: src/components/torrentMenuModel.tsx
 msgid "Inspect"
 msgstr "Inspect"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Inspect only \"{name}\""
+msgstr "Inspect only \"{name}\""
 
 #: src/components/AddTorrent.tsx
 msgid "Inspecting…"
@@ -3981,6 +4231,10 @@ msgstr "Jump to first or last torrent"
 msgid "just now"
 msgstr "just now"
 
+#: src/components/MultiDetailPane.tsx
+msgid "keep"
+msgstr "keep"
+
 #: src/components/BulkEdit.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
@@ -4001,6 +4255,10 @@ msgstr "Keep as is"
 #: src/components/BulkEdit.tsx
 msgid "Keep as is ({now})"
 msgstr "Keep as is ({now})"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Keep as is (Mixed)"
+msgstr "Keep as is (Mixed)"
 
 #: src/components/BulkEdit.tsx
 msgid "Keep as is <0>({seedNow})</0>"
@@ -4079,12 +4337,17 @@ msgstr "Keyboard shortcuts"
 msgid "Keywords (in torrent name or file paths)"
 msgstr "Keywords (in torrent name or file paths)"
 
+#: src/components/MultiDetailPane.tsx
+msgid "KiB/s; empty keeps each torrent's own, 0 removes limit."
+msgstr "KiB/s; empty keeps each torrent's own, 0 removes limit."
+
 #: src/App.tsx
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/RuleEditor.tsx
@@ -4120,6 +4383,10 @@ msgstr "Label <0>{label}</0> saves to <1>{path}</1>"
 #: src/components/ImportWizardOptions.tsx
 msgid "Label for {client}'s {label}"
 msgstr "Label for {client}'s {label}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Label for selected torrents"
+msgstr "Label for selected torrents"
 
 #: src/components/torrentMenuModel.tsx
 msgid "Label: {l}"
@@ -4295,6 +4562,7 @@ msgid "Like its group or the settings ({order})"
 msgstr "Like its group or the settings ({order})"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Limits"
 msgstr "Limits"
 
@@ -4310,6 +4578,18 @@ msgstr "Listen on"
 msgid "Live"
 msgstr "Live"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Load all {count}"
+msgstr "Load all {count}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Load first {cap}"
+msgstr "Load first {cap}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Load status (first {cap})"
+msgstr "Load status (first {cap})"
+
 #: src/components/EmptyStart.tsx
 msgid "Loading {percent}%"
 msgstr "Loading {percent}%"
@@ -4317,6 +4597,18 @@ msgstr "Loading {percent}%"
 #: src/components/EmptyStart.tsx
 msgid "Loading {received} of {total} torrents…"
 msgstr "Loading {received} of {total} torrents…"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Loading files ({done} of {total} torrents)…"
+msgstr "Loading files ({done} of {total} torrents)…"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Loading live status ({done}/{total})…"
+msgstr "Loading live status ({done}/{total})…"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Loading peers ({done} of {total} torrents)…"
+msgstr "Loading peers ({done} of {total} torrents)…"
 
 #: src/settings/blocklist.ts
 msgid "Loading the list for the first time."
@@ -4343,7 +4635,7 @@ msgid "Local peer discovery"
 msgstr "Local peer discovery"
 
 #: src/components/BulkEdit.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Location"
 msgstr "Location"
 
@@ -4368,13 +4660,17 @@ msgid "Looking for files…"
 msgstr "Looking for files…"
 
 #: src/components/AddTorrent.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Low"
 msgstr "Low"
 
 #: src/format.ts
 msgid "Low space"
 msgstr "Low space"
+
+#: src/components/multiDetailModel.ts
+msgid "Low space ({folder})"
+msgstr "Low space ({folder})"
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -4456,6 +4752,15 @@ msgstr "Metadata field"
 msgid "Metadata pattern"
 msgstr "Metadata pattern"
 
+#: src/components/FilesTreeTab.tsx
+#: src/components/MultiDetailPane.tsx
+msgid "Mixed"
+msgstr "Mixed"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Mixed ({count})"
+msgstr "Mixed ({count})"
+
 #: src/components/BulkEdit.tsx
 msgid "Mixed ({distinct} values)"
 msgstr "Mixed ({distinct} values)"
@@ -4485,6 +4790,7 @@ msgid "More folders than shown: type the path above."
 msgstr "More folders than shown: type the path above."
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Most peers"
 msgstr "Most peers"
 
@@ -4565,7 +4871,8 @@ msgid "Move to the bottom of the queue"
 msgstr "Move to the bottom of the queue"
 
 #: src/components/BulkEdit.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Move to the held area"
 msgstr "Move to the held area"
 
@@ -4598,7 +4905,7 @@ msgstr "Move when complete"
 msgid "Move: {move}"
 msgstr "Move: {move}"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Moved"
 msgstr "Moved"
 
@@ -4610,12 +4917,12 @@ msgstr "Moved over {moved}, {skipped} stayed paused."
 msgid "Moved over {moved}."
 msgstr "Moved over {moved}."
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Moved to <0>{path}</0>, seeding from there"
 msgstr "Moved to <0>{path}</0>, seeding from there"
 
 #: src/components/BulkEdit.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "moved to the held area"
 msgstr "moved to the held area"
 
@@ -4638,6 +4945,10 @@ msgstr "Moving in from another torrent client?"
 #: src/components/JobProgress.tsx
 msgid "Moving torrents over"
 msgstr "Moving torrents over"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Multi-torrent layout"
+msgstr "Multi-torrent layout"
 
 #: src/components/AddTorrent.tsx
 msgid "Must be inside {name}'s storage roots: {storageRoots}"
@@ -4852,6 +5163,14 @@ msgstr "Next attempt"
 msgid "Next refresh: {next}."
 msgstr "Next refresh: {next}."
 
+#: src/components/MultiDetailPane.tsx
+msgid "No"
+msgstr "No"
+
+#: src/components/MultiDetailPane.tsx
+msgid "No (public)"
+msgstr "No (public)"
+
 #: src/components/reachability.ts
 msgid "no answer"
 msgstr "no answer"
@@ -4868,7 +5187,11 @@ msgstr "No channels yet."
 msgid "no credentials"
 msgstr "no credentials"
 
-#: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
+msgid "No files available yet."
+msgstr "No files available yet."
+
+#: src/components/FilesTreeTab.tsx
 msgid "No files match “{fileFilter}”."
 msgstr "No files match “{fileFilter}”."
 
@@ -4975,6 +5298,10 @@ msgstr "No paired devices."
 msgid "No passkeys."
 msgstr "No passkeys."
 
+#: src/components/MultiDetailPane.tsx
+msgid "No peers connected across these torrents."
+msgstr "No peers connected across these torrents."
+
 #: src/components/DetailPane.tsx
 msgid "No peers connected."
 msgstr "No peers connected."
@@ -5058,6 +5385,7 @@ msgstr "Nobody is banned."
 #: src/components/AddTorrent.tsx
 #: src/components/clientImport.ts
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/TlsSection.tsx
 #: src/rules/RuleEditor.tsx
 #: src/settings/ServerSections.tsx
@@ -5066,6 +5394,8 @@ msgid "none"
 msgstr "none"
 
 #: src/components/BulkEdit.tsx
+#: src/components/multiDetailModel.ts
+#: src/components/MultiDetailPane.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "None"
 msgstr "None"
@@ -5081,6 +5411,10 @@ msgstr "None of its own"
 #: src/state/bulkEdit.ts
 msgid "None of the {total} {noun} changed."
 msgstr "None of the {total} {noun} changed."
+
+#: src/components/MultiDetailPane.tsx
+msgid "None of the selected torrents lists a tracker."
+msgstr "None of the selected torrents lists a tracker."
 
 #: src/components/ImportWizardOptions.tsx
 msgid "None of the ticked torrents are private. Public trackers see apitorrent."
@@ -5115,7 +5449,7 @@ msgid "None yet."
 msgstr "None yet."
 
 #: src/components/AddTorrent.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Normal"
 msgstr "Normal"
 
@@ -5165,7 +5499,7 @@ msgstr "Not group"
 msgid "Not in {name}'s list"
 msgstr "Not in {name}'s list"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Not in folder"
 msgstr "Not in folder"
 
@@ -5419,7 +5753,7 @@ msgstr "Only what you change is applied. Everything else stays as each torrent h
 msgid "open"
 msgstr "open"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/PathActions.tsx
 #: src/spaces/SpacesPage.tsx
@@ -5519,7 +5853,7 @@ msgstr "Order: {order}"
 msgid "Original name"
 msgstr "Original name"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Originally {path}"
 msgstr "Originally {path}"
 
@@ -5688,6 +6022,7 @@ msgid "Pausing in {client}…"
 msgstr "Pausing in {client}…"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "peer address"
 msgstr "peer address"
 
@@ -5700,6 +6035,7 @@ msgid "Peer discovery and port forwarding"
 msgstr "Peer discovery and port forwarding"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "peer IP"
 msgstr "peer IP"
 
@@ -5728,6 +6064,7 @@ msgid "peers"
 msgstr "peers"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Peers"
 msgstr "Peers"
@@ -5889,7 +6226,7 @@ msgstr "Previews"
 msgid "Prioritize first & last pieces"
 msgstr "Prioritize first & last pieces"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Priority"
 msgstr "Priority"
 
@@ -5897,9 +6234,17 @@ msgstr "Priority"
 msgid "Priority for {path}"
 msgstr "Priority for {path}"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
+msgid "Priority for folder"
+msgstr "Priority for folder"
+
+#: src/components/FilesTreeTab.tsx
 msgid "Priority of {path}"
 msgstr "Priority of {path}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Priority of folder {name}"
+msgstr "Priority of folder {name}"
 
 #: src/components/TorrentTable.tsx
 msgid "Privacy"
@@ -5907,6 +6252,7 @@ msgstr "Privacy"
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 msgid "Private"
 msgstr "Private"
@@ -5940,9 +6286,15 @@ msgid "Programs"
 msgstr "Programs"
 
 #: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 msgid "Progress"
 msgstr "Progress"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Property"
+msgstr "Property"
 
 #: src/components/ReachabilityTip.tsx
 msgid "Protocol"
@@ -5995,6 +6347,7 @@ msgstr "Publishes"
 
 #: src/App.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/settings/ServerSections.tsx
 msgid "Queue"
@@ -6315,19 +6668,27 @@ msgid "Removed: not taken again"
 msgstr "Removed: not taken again"
 
 #: src/auth/AccountPage.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 #: src/components/RenameEditor.tsx
 #: src/components/RenameTorrentDialog.tsx
 msgid "Rename"
 msgstr "Rename"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Rename {path}"
 msgstr "Rename {path}"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Rename folder"
 msgstr "Rename folder"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Rename folder {path}"
+msgstr "Rename folder {path}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Rename folder…"
+msgstr "Rename folder…"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Rename the file"
@@ -6341,7 +6702,7 @@ msgstr "Rename the selected torrent"
 msgid "Rename torrent"
 msgstr "Rename torrent"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Rename…"
 msgstr "Rename…"
@@ -6370,6 +6731,10 @@ msgstr "Replace the extra copies with links to one."
 msgid "Report only"
 msgstr "Report only"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Request failed"
+msgstr "Request failed"
+
 #: src/components/clientImport.ts
 msgid "required"
 msgstr "required"
@@ -6395,6 +6760,7 @@ msgid "Reset to defaults"
 msgstr "Reset to defaults"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Resize details panel"
 msgstr "Resize details panel"
 
@@ -6490,6 +6856,7 @@ msgid "Right-click"
 msgstr "Right-click"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Right-click a peer for actions"
 msgstr "Right-click a peer for actions"
 
@@ -6500,6 +6867,10 @@ msgstr "Role"
 #: src/users/Invitations.tsx
 msgid "Role in {name}"
 msgstr "Role in {name}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Root: <0>{root}</0>"
+msgstr "Root: <0>{root}</0>"
 
 #: src/components/ReachabilityTip.tsx
 msgid "Router forward"
@@ -6588,6 +6959,7 @@ msgstr "Saturday"
 
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/RuleEditor.tsx
@@ -6619,6 +6991,7 @@ msgstr "Save first to use the new settings"
 msgid "Save first: a test uses the saved settings."
 msgstr "Save first: a test uses the saved settings."
 
+#: src/components/MultiDetailPane.tsx
 #: src/settings/ServerSections.tsx
 msgid "Save folder"
 msgstr "Save folder"
@@ -6628,6 +7001,7 @@ msgid "save path"
 msgstr "save path"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentTable.tsx
 msgid "Save path"
@@ -6730,6 +7104,7 @@ msgid "Seeding hours <0>(0 is none)</0>"
 msgstr "Seeding hours <0>(0 is none)</0>"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Seeding limits"
 msgstr "Seeding limits"
 
@@ -6741,6 +7116,18 @@ msgstr "Seeding time"
 #: src/components/TorrentTable.tsx
 msgid "Seeds"
 msgstr "Seeds"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Select {count, plural, one {# torrent} other {# torrents}}"
+msgstr "Select {count, plural, one {# torrent} other {# torrents}}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Select {count, plural, one {# torrent} other {# torrents}} using {host}"
+msgstr "Select {count, plural, one {# torrent} other {# torrents}} using {host}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Select {count, plural, one {# torrent} other {# torrents}} with \"{value}\""
+msgstr "Select {count, plural, one {# torrent} other {# torrents}} with \"{value}\""
 
 #: src/components/TorrentCards.tsx
 #: src/components/TorrentTable.tsx
@@ -6761,7 +7148,7 @@ msgstr "Select all ({count})"
 msgid "Select all visible torrents"
 msgstr "Select all visible torrents"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Select matching ({count})"
 msgstr "Select matching ({count})"
 
@@ -6769,6 +7156,10 @@ msgstr "Select matching ({count})"
 #: src/components/TorrentTable.tsx
 msgid "Select none"
 msgstr "Select none"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Select only these {count, plural, one {# torrent} other {# torrents}}: {value}"
+msgstr "Select only these {count, plural, one {# torrent} other {# torrents}}: {value}"
 
 #: src/components/BulkEdit.tsx
 msgid "Select the failed ones"
@@ -6909,7 +7300,7 @@ msgstr "Session bandwidth"
 msgid "set"
 msgstr "set"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Set {files, plural, one {# file} other {# files}} to {label}"
 msgstr "Set {files, plural, one {# file} other {# files}} to {label}"
 
@@ -6920,6 +7311,10 @@ msgstr "Set a new password"
 #: src/components/torrentMenuModel.tsx
 msgid "Set label"
 msgstr "Set label"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Set label \"{label}\" on {count, plural, one {# torrent} other {# torrents}}"
+msgstr "Set label \"{label}\" on {count, plural, one {# torrent} other {# torrents}}"
 
 #: src/components/QuickLabelDialog.tsx
 msgid "Set label for {what}"
@@ -7008,11 +7403,15 @@ msgstr "Show all statuses"
 msgid "Show details"
 msgstr "Show details"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Show fewer"
+msgstr "Show fewer"
+
 #: src/settings/ServerSections.tsx
 msgid "Show how much space it would free."
 msgstr "Show how much space it would free."
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/PathActions.tsx
 msgid "Show in folder"
@@ -7034,6 +7433,14 @@ msgstr "Show or hide keyboard shortcuts"
 msgid "Showing {shown} of {total}"
 msgstr "Showing {shown} of {total}"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Showing files for the first {shown} of {total} selected torrents."
+msgstr "Showing files for the first {shown} of {total} selected torrents."
+
+#: src/components/MultiDetailPane.tsx
+msgid "Showing peers for the first {shown} of {total} selected torrents."
+msgstr "Showing peers for the first {shown} of {total} selected torrents."
+
 #: src/components/ColumnChooser.tsx
 msgid "Shown columns, left to right. Right-click the header to open this, drag a header to reorder, or drag its right edge to resize."
 msgstr "Shown columns, left to right. Right-click the header to open this, drag a header to reorder, or drag its right edge to resize."
@@ -7045,6 +7452,10 @@ msgstr "Shown when the server starts with <0>--tls-self-signed</0>, or under Set
 #: src/settings/ServerSections.tsx
 msgid "Shows other programs that a file isn't done yet. The <0>.part</0> ending goes away when the file finishes."
 msgstr "Shows other programs that a file isn't done yet. The <0>.part</0> ending goes away when the file finishes."
+
+#: src/components/MultiDetailPane.tsx
+msgid "Side-by-side compare is available for up to {max} torrents"
+msgstr "Side-by-side compare is available for up to {max} torrents"
 
 #: src/auth/LoginPage.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -7104,22 +7515,24 @@ msgid "Signed in with an API token."
 msgstr "Signed in with an API token."
 
 #: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 #: src/components/ImportWizard.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/StorageStatus.tsx
 #: src/components/TorrentTable.tsx
 msgid "Size"
 msgstr "Size"
 
 #: src/components/AddTorrent.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Skip"
 msgstr "Skip"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Skip all"
 msgstr "Skip all"
 
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Skip matching ({count})"
 msgstr "Skip matching ({count})"
 
@@ -7130,6 +7543,10 @@ msgstr "skipped {count}"
 #: src/components/ImportWizardOptions.tsx
 msgid "Skipped files"
 msgstr "Skipped files"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Slots"
+msgstr "Slots"
 
 #: src/components/clientImport.ts
 msgid "Slow torrents"
@@ -7248,6 +7665,7 @@ msgstr "Spaces, their members and invitations"
 msgid "Spaces<0>{spacesCount}</0>"
 msgstr "Spaces<0>{spacesCount}</0>"
 
+#: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 msgid "Speed"
 msgstr "Speed"
@@ -7308,11 +7726,16 @@ msgstr "State"
 #: src/App.tsx
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/ReachabilityTip.tsx
 #: src/components/Sidebar.tsx
 #: src/components/TorrentTable.tsx
 msgid "Status"
 msgstr "Status"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Status not loaded"
+msgstr "Status not loaded"
 
 #: src/components/TakeOverSection.tsx
 msgid "Still in another client"
@@ -7411,6 +7834,10 @@ msgstr "Suggested folders"
 msgid "Suggested: <0>{name}</0> ({reasons})"
 msgstr "Suggested: <0>{name}</0> ({reasons})"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Summary"
+msgstr "Summary"
+
 #: src/settings/altSpeeds.ts
 msgid "Sun"
 msgstr "Sun"
@@ -7438,6 +7865,7 @@ msgid "Superseded"
 msgstr "Superseded"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Swarm"
 msgstr "Swarm"
 
@@ -7492,6 +7920,7 @@ msgstr "Tag: {tag}"
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/ImportWizardOptions.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/Sidebar.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentTable.tsx
@@ -8072,6 +8501,7 @@ msgstr "Torrent list actions"
 msgid "Torrent traffic uses {name}, from {addresses}."
 msgstr "Torrent traffic uses {name}, from {addresses}."
 
+#: src/components/MultiDetailPane.tsx
 #: src/components/StorageStatus.tsx
 msgid "Torrents"
 msgstr "Torrents"
@@ -8120,6 +8550,10 @@ msgstr "Torrents with any of these labels are in the group. Separate them with c
 msgid "torrents' size"
 msgstr "torrents' size"
 
+#: src/components/MultiDetailPane.tsx
+msgid "total"
+msgstr "total"
+
 #: src/components/MemoryStatus.tsx
 msgid "Total"
 msgstr "Total"
@@ -8140,6 +8574,7 @@ msgstr "tracker"
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
 msgid "Tracker"
 msgstr "Tracker"
@@ -8157,6 +8592,7 @@ msgid "tracker {rule}"
 msgstr "tracker {rule}"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Tracker actions"
 msgstr "Tracker actions"
 
@@ -8181,6 +8617,7 @@ msgid "tracker trackers announce list add default new torrents tier interface bi
 msgstr "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "tracker URL"
 msgstr "tracker URL"
 
@@ -8198,6 +8635,7 @@ msgstr "trackers"
 
 #: src/components/BulkEdit.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/Sidebar.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/settings/ServerSections.tsx
@@ -8213,6 +8651,10 @@ msgstr "Trackers (hostnames, domains, or announce URLs — passkeys are stripped
 msgid "Trackers for new torrents"
 msgstr "Trackers for new torrents"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Transfer"
+msgstr "Transfer"
+
 #: src/components/Sidebar.tsx
 msgid "Transfer and connection activity"
 msgstr "Transfer and connection activity"
@@ -8225,6 +8667,10 @@ msgstr "Transfer limits"
 #: src/settings/model.ts
 msgid "Transfers"
 msgstr "Transfers"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Tree"
+msgstr "Tree"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Trust its certificate"
@@ -8298,7 +8744,12 @@ msgstr "unavailable"
 msgid "Unban"
 msgstr "Unban"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Unfinished"
+msgstr "Unfinished"
+
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/settings/ServerSections.tsx
 msgid "Unfinished files"
 msgstr "Unfinished files"
@@ -8308,10 +8759,12 @@ msgid "Unit"
 msgstr "Unit"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "unknown"
 msgstr "unknown"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Unknown client"
 msgstr "Unknown client"
 
@@ -8344,10 +8797,15 @@ msgid "until {until}"
 msgstr "until {until}"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TorrentTable.tsx
 msgid "Up"
 msgstr "Up"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Up {uploaded} (ratio {ratio})"
+msgstr "Up {uploaded} (ratio {ratio})"
 
 #: src/components/TorrentTable.tsx
 msgid "Up limit"
@@ -8373,6 +8831,10 @@ msgstr "Update to {version}"
 msgid "update upgrade version release install automatic"
 msgstr "update upgrade version release install automatic"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Updated {ok} of {total}; {failed} failed"
+msgstr "Updated {ok} of {total}; {failed} failed"
+
 #: src/state/bulkEdit.ts
 msgid "Updated {total} {noun}."
 msgstr "Updated {total} {noun}."
@@ -8380,6 +8842,14 @@ msgstr "Updated {total} {noun}."
 #: src/state/bulkEdit.ts
 msgid "Updated {updatedCount} of {total} {noun}; {failedCount} failed."
 msgstr "Updated {updatedCount} of {total} {noun}; {failedCount} failed."
+
+#: src/components/MultiDetailPane.tsx
+msgid "Updated deselected files policy on {count, plural, one {# torrent} other {# torrents}}"
+msgstr "Updated deselected files policy on {count, plural, one {# torrent} other {# torrents}}"
+
+#: src/components/MultiDetailPane.tsx
+msgid "Updated limits on {count, plural, one {# torrent} other {# torrents}}"
+msgstr "Updated limits on {count, plural, one {# torrent} other {# torrents}}"
 
 #: src/settings/model.ts
 msgid "Updates"
@@ -8399,6 +8869,7 @@ msgid "Upload limit (KiB/s)"
 msgstr "Upload limit (KiB/s)"
 
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Upload limit in KiB/s"
 msgstr "Upload limit in KiB/s"
 
@@ -8409,6 +8880,7 @@ msgstr "Upload rate"
 
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Upload slots"
 msgstr "Upload slots"
 
@@ -8512,6 +8984,10 @@ msgstr "Users"
 msgid "Valid until"
 msgstr "Valid until"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Value / Differences"
+msgstr "Value / Differences"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Verified"
 msgstr "Verified"
@@ -8568,6 +9044,7 @@ msgid "Waiting for approval…"
 msgstr "Waiting for approval…"
 
 #: src/components/DetailPane.tsx
+#: src/components/multiDetailModel.ts
 msgid "Waiting for free space on the disk holding {folder}"
 msgstr "Waiting for free space on the disk holding {folder}"
 
@@ -8645,7 +9122,8 @@ msgid "What happens"
 msgstr "What happens"
 
 #: src/components/BulkEdit.tsx
-#: src/components/DetailPane.tsx
+#: src/components/FilesTreeTab.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "What happens to deselected files"
 msgstr "What happens to deselected files"
 
@@ -8814,7 +9292,12 @@ msgstr "Would supersede"
 msgid "Would take"
 msgstr "Would take"
 
+#: src/components/MultiDetailPane.tsx
+msgid "Yes"
+msgstr "Yes"
+
 #: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
 msgid "Yes: trackers only"
 msgstr "Yes: trackers only"
 
