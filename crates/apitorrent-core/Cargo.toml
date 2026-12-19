@@ -25,6 +25,8 @@ base64.workspace = true
 # Blocklists come gzipped and zipped.
 flate2 = "1"
 fs4.workspace = true
+# The speed schedule's time zone.
+jiff = "0.2"
 memory-stats.workspace = true
 rand.workspace = true
 regex.workspace = true

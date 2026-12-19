@@ -226,6 +226,17 @@ them back on the next start, and a daemon that starts with it stored starts with
 The password is write-only, like plugin secrets: `GET /settings` leaves it out and says
 `passwordSet`; a `PUT` without it keeps it, and `""` removes it.
 
+**Alternative speeds.** `Settings::alt_speeds` holds a second pair of server-wide rates and
+a weekly schedule (`apitorrent_core::speeds`). Whichever pair is in force goes to
+`Session::set_rate_limits`; the limits of spaces, groups and torrents apply either way. A
+period is days, a start and an end, in minutes after midnight by the server's clock (`TZ`,
+else the system's zone; UTC when it has none), and one that ends at or before its start runs
+into the next day. The daemon looks every second, so clocks that change and a moved system
+clock need nothing more. The switch (`PUT /alt-speeds {on}`, server admins; the status bar
+and Settings → Transfers) is kept in `meta`. With a schedule it holds until the schedule's
+next change; changing the schedule clears it. `SessionStats::alt_speeds` says which pair is
+in force, until when, and in which time zone.
+
 ### Engine API
 
 The core talks to the engine through a Rust API: commands (`add`, `pause`,

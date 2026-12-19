@@ -53,7 +53,8 @@ Most of this is built.
   `*.mkv`; it keeps seeding from where it went. Set for everything, a group, or one
   torrent.
 - **Limits that nest.** Rates, connections and memory are capped for the whole session,
-  for groups of torrents (chosen by label), and per torrent. A Deluge-style queue limits
+  for groups of torrents (chosen by label), and per torrent. A second pair of speed limits
+  takes over on a weekly schedule or at the flip of a switch. A Deluge-style queue limits
   how many torrents download and seed at once, and can let slow torrents stop holding a
   slot. Seeding stops at a ratio or a seeding time (for everything, a group or one
   torrent), then pauses or removes the torrent. A torrent can have its own number of

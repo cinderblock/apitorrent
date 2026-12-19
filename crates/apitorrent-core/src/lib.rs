@@ -29,6 +29,7 @@ pub mod seeding;
 pub mod settings;
 mod share;
 pub mod spaces;
+mod speeds;
 pub mod storage;
 pub mod store;
 pub mod takeover;
@@ -406,6 +407,8 @@ struct Inner {
     move_lock: tokio::sync::Mutex<()>,
     /// The blocklist from the settings (see `blocklist`).
     blocklist: blocklist::BlocklistState,
+    /// The alternative speed limits' switch (see `speeds`).
+    alt_speeds: speeds::AltSpeedsState,
 }
 
 pub(crate) const SETTINGS_KEY: &str = "settings";
@@ -502,8 +505,10 @@ impl Core {
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
                 blocklist: blocklist::BlocklistState::default(),
+                alt_speeds: speeds::AltSpeedsState::default(),
             }),
         };
+        core.restore_alt_speeds().await?;
         core.apply_session_settings();
         // Before any torrent starts, so a listed peer is refused from the first connection.
         core.restore_blocklist().await;
@@ -543,7 +548,7 @@ impl Core {
 
     /// Replace the instance settings. They are stored, and apply at once: rates,
     /// connection limits, groups (torrents are regrouped by label), the queue, the proxy
-    /// and the blocklist.
+    /// and the blocklist. A changed speed schedule takes over from the switch.
     ///
     /// The proxy password is write-only (see [`apitorrent_types::ProxySettings`]): `None`
     /// keeps the stored one, an empty string removes it.
@@ -562,6 +567,7 @@ impl Core {
             new,
         );
         self.blocklist_settings_changed(&old.blocklist);
+        self.alt_speeds_settings_changed(&old.alt_speeds).await?;
         self.apply_session_settings();
         self.regroup().await;
         self.apply_queue().await;
@@ -574,7 +580,7 @@ impl Core {
     fn apply_session_settings(&self) {
         let s = self.settings();
         let session = &self.inner.session;
-        session.set_rate_limits(s.download_rate, s.upload_rate);
+        self.apply_speeds();
         session.set_encryption(settings::encryption_policy(s.encryption));
         if let Err(e) = session.set_proxy(settings::proxy_settings(&s.proxy)) {
             // Only stored settings from another version could get here; new ones are
@@ -4817,6 +4823,7 @@ impl Core {
                 }),
             reachability: reachability(&s.reachability()),
             library_bytes: self.inner.reuse.total(),
+            alt_speeds: self.alt_speeds_status(),
         }
     }
 
@@ -5085,6 +5092,7 @@ impl Core {
         loop {
             tokio::select! {
                 _ = refresh.tick() => {
+                    self.follow_speed_schedule();
                     // Torrents that finish move from the download limit to the seed limit.
                     self.apply_queue().await;
                     self.settle_supersedes().await;

@@ -15,7 +15,7 @@ the "Covered" row again.
 
 | Feature | apitorrent | qBittorrent | qBittorrent + qui | Transmission | Deluge | rTorrent + ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **48%** (42/86) | **46%** (29/63) | **45%** (31/68) | **50%** (22/44) | **51%** (28/54) | **40%** (20/49) | **48%** (29/60) |  |
+| **Covered** | **50%** (43/86) | **47%** (30/63) | **47%** (32/68) | **52%** (23/44) | **53%** (29/54) | **42%** (21/49) | **50%** (30/60) |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -51,7 +51,7 @@ the "Covered" row again.
 | Limits for a group of torrents | ✅ |  | 🟡 | ✅ | ✅ | ✅ | ✅ |  |
 | Queue that skips slow torrents | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ |  |
 | Stop at a ratio or seeding time | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ |  |
-| Alternative speeds and a weekly schedule | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
+| Alternative speeds and a weekly schedule | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
 | Force start (skip the queue) | ⬜ | ✅ | ✅ | ✅ |  |  | ✅ |  |
 | Stop after idle seeding | ⬜ | ✅ | ✅ | ✅ |  |  |  |  |
 | **Organising** |  |  |  |  |  |  |  |  |

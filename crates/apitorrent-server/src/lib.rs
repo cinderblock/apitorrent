@@ -295,6 +295,7 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         )
         .route("/bans", get(routes::bans).post(routes::ban))
         .route("/bans/{ip}", delete(routes::unban))
+        .route("/alt-speeds", put(routes::set_alt_speeds))
         .route("/blocklist", get(routes::blocklist))
         .route("/blocklist/refresh", post(routes::refresh_blocklist))
         .route("/library", get(library_routes::status))

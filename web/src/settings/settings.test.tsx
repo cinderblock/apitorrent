@@ -60,6 +60,7 @@ const BASE: Settings = {
     force: false,
   },
   blocklist: { enabled: false, source: "", refreshHours: 24 },
+  altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };
@@ -111,6 +112,11 @@ describe("settings page model", () => {
     expect(draftProblems({ ...BASE, groups: [{ ...group("TV", ["tv"]), moveCompleted }] })).toEqual([
       { section: "groups", message: "TV: The destination must be a full path: public" },
     ]);
+  });
+
+  test("each time in the speed schedule needs a day", () => {
+    const altSpeeds = { ...BASE.altSpeeds, schedule: { enabled: true, periods: [{ days: [], start: 0, end: 60 }] } };
+    expect(draftProblems({ ...BASE, altSpeeds })).toEqual([{ section: "transfers", message: "Each time in the speed schedule needs a day." }]);
   });
 
   test("a blocklist needs a URL or a full path, once it's on", () => {
