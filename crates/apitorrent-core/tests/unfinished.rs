@@ -86,7 +86,7 @@ async fn tracker_with_peer(peer: std::net::SocketAddr) -> String {
 
 /// Someone who has the whole torrent.
 struct Seed {
-    _session: Session,
+    session: Session,
     _dir: tempfile::TempDir,
     torrent: Vec<u8>,
     handle: TorrentHandle,
@@ -120,11 +120,17 @@ impl Seed {
             .unwrap();
         handle.wait_finished().await;
         Self {
-            _session: session,
+            session,
             _dir: dir,
             torrent,
             handle,
         }
+    }
+
+    /// Send the rest as fast as it goes. A test that looks at a torrent on the way starts
+    /// with a slow one, so that a busy machine isn't done before it looks.
+    fn hurry(&self) {
+        self.session.set_rate_limits(0, 0);
     }
 
     fn request(&self, paused: bool) -> AddTorrentRequest {
@@ -202,6 +208,14 @@ fn finished(s: &TorrentSummary) -> bool {
     s.state == TorrentState::Seeding && s.completed_at.is_some()
 }
 
+/// No file is at its final place before all of them are complete. (The details take the places
+/// before the progress, so this holds at any moment.)
+fn none_early(d: &TorrentDetail) {
+    if d.files.iter().any(|f| f.unfinished_path.is_none()) {
+        assert!(d.files.iter().all(|f| f.progress >= 1.0), "{:?}", d.files);
+    }
+}
+
 fn db(cfg: &CoreConfig) -> rusqlite::Connection {
     rusqlite::Connection::open(cfg.data_dir.join("apitorrent.db")).unwrap()
 }
@@ -218,12 +232,16 @@ async fn files_are_in_the_folder_until_all_are_complete() {
     let cfg = config(root.path());
     let folder = root.path().join("unfinished");
     let files = show(600_000);
-    let seed = Seed::new(&files, 400_000).await;
+    let seed = Seed::new(&files, 100_000).await;
     let core = Core::start(cfg.clone()).await.unwrap();
     set(&core, &folder, true).await;
     let id = core.add(DEFAULT_SPACE, seed.request(false)).await.unwrap();
 
-    let d = wait(&core, &id, "some of it", |s, _| s.downloaded > 50_000).await;
+    let d = wait(&core, &id, "some of it", |s, d| {
+        none_early(d);
+        s.downloaded > 50_000
+    })
+    .await;
     assert_eq!(d.summary.completed_at, None);
     for (f, (path, _)) in d.files.iter().zip(&files) {
         assert_eq!(f.path, *path, "shown without the ending");
@@ -239,7 +257,12 @@ async fn files_are_in_the_folder_until_all_are_complete() {
 
     // Renamed on the way, it arrives under the new name.
     core.rename_path(&k(&id), A, "Show/b.mkv").await.unwrap();
-    let d = wait(&core, &id, "the end", |s, _| finished(s)).await;
+    seed.hurry();
+    let d = wait(&core, &id, "the end", |s, d| {
+        none_early(d);
+        finished(s)
+    })
+    .await;
     let mut renamed = files.clone();
     renamed[0].0 = "Show/b.mkv";
     // Finished is when they are there, not before.
@@ -263,12 +286,13 @@ async fn the_ending_alone() {
     let root = tempfile::tempdir().unwrap();
     let cfg = config(root.path());
     let files = show(600_000);
-    let seed = Seed::new(&files, 400_000).await;
+    let seed = Seed::new(&files, 100_000).await;
     let core = Core::start(cfg.clone()).await.unwrap();
     set(&core, Path::new(""), true).await;
     let id = core.add(DEFAULT_SPACE, seed.request(false)).await.unwrap();
     wait(&core, &id, "some of it", |s, _| s.downloaded > 50_000).await;
     assert!(!cfg.download_dir.join(A).exists());
+    seed.hurry();
     wait(&core, &id, "the end", |s, _| finished(s)).await;
     assert_there(&cfg.download_dir, &files);
     let there = data_files(&cfg.download_dir);
