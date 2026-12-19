@@ -65,8 +65,8 @@ torrent: in the core, the API, and the pages and dialogs the web UI already has.
 3. [x] Trackers for new torrents
 4. [x] Watch folders: core, API
 5. [x] Watch folders: web
-6. [ ] Tell the two threads whose files this touched
-7. [ ] CI, deploy watched, clean up, tick step 5
+6. [x] Tell the two threads whose files this touched
+7. [x] CI, deploy watched, clean up, tick step 5
 8. [ ] Gemini review of the new UI text (out of quota until 2026-12-19 1:52 PM PST)
 
 ## Findings
@@ -83,6 +83,8 @@ torrent: in the core, the API, and the pages and dialogs the web UI already has.
   window: a grid may squash an item with `overflow: hidden` to nothing. It is `clip` now.
 - A browser run against a real daemon (2026-12-19) found that, and that "Downloading (forced)"
   was cut off in the list. The list now has an icon for it.
+- `bun run i18n:extract` belongs after the last text change, not before it: CI failed on
+  `e514650` because the forced start's tip came later (fixed in `bb47270`).
 - Database migrations: 26 (`torrents.forced`) and 27 (`watched_files`).
 
 ## Things not to do
