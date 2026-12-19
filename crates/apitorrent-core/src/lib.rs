@@ -17,6 +17,7 @@ pub mod import;
 mod jobs;
 pub mod library;
 mod library_index;
+mod memory;
 pub mod passkeys;
 pub mod plugin_api;
 pub mod ports;
@@ -166,6 +167,8 @@ impl CoreError {
 
 struct Entry {
     torrent: Arc<Torrent>,
+    /// What `torrent` takes up in memory (see `memory`).
+    metadata_bytes: u64,
     /// The swarm's engine torrent, shared with the torrent's entries in other spaces.
     handle: TorrentHandle,
     save_path: PathBuf,
@@ -3095,6 +3098,7 @@ impl Core {
             .insert(
                 key.clone(),
                 Entry {
+                    metadata_bytes: torrent.memory_size() as u64,
                     torrent,
                     stats_seen: Mutex::new(handle.watch()),
                     saved_seen: Mutex::new(handle.watch()),

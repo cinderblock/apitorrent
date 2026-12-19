@@ -1450,6 +1450,13 @@ works as before, and the UI hides the switcher.
   mapped drives and shares count and an unused hung NFS mount is never touched. Folders
   group by device id on Unix (the mount point is the topmost folder on the same device;
   Linux adds device and type from `/proc/self/mountinfo`), by drive or share on Windows.
+- **Its memory**: `GET /api/v1/memory` gives the process's physical memory and, for each
+  space the caller may use, what its torrents hold of it: pieces being downloaded (each
+  torrent's share of the session's memory budget) and metadata (sized when the torrent is
+  added). Everything else is one number, `other`, which also covers spaces the caller can't
+  see, without naming them. A torrent in several spaces counts in each, and once in `other`.
+  On Linux the process's memory comes from `/proc/self/statm`, since reading `smaps` walks
+  every mapping.
 - **Network identity is shared** (decided 2026-11-09): one peer port, one DHT node, one
   peer id.
 

@@ -23,6 +23,7 @@ apitorrent-tracker.workspace = true
 apitorrent-types.workspace = true
 base64.workspace = true
 fs4.workspace = true
+memory-stats.workspace = true
 rand.workspace = true
 regex.workspace = true
 ring.workspace = true
@@ -37,8 +38,6 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
-# The scale example's memory report.
-memory-stats = "1"
 tempfile.workspace = true
 tracing-subscriber.workspace = true
 

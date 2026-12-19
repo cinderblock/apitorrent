@@ -16,6 +16,7 @@ pub mod bulk;
 pub mod files;
 pub mod folders;
 pub mod library;
+pub mod memory;
 pub mod plugins;
 pub mod share;
 pub mod spaces;

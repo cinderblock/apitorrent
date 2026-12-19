@@ -16,6 +16,7 @@ import type { LocatorCheck } from "./generated/LocatorCheck";
 import type { SeedLimits } from "./generated/SeedLimits";
 import type { TlsStatus } from "./generated/TlsStatus";
 import type { SessionStats } from "./generated/SessionStats";
+import type { MemoryUsage } from "./generated/MemoryUsage";
 import type { PortCheckResponse } from "./generated/PortCheckResponse";
 import type { PortCheckService } from "./generated/PortCheckService";
 import type { AddTorrentResponse } from "./generated/AddTorrentResponse";
@@ -150,6 +151,8 @@ export const api = {
   storage: () => request<StorageVolume[]>("GET", "/storage"),
   /** The folders inside `path` on the server, or where to start without one (server admins). */
   folders: (path?: string) => request<FolderListing>("GET", path ? `/folders?path=${enc(path)}` : "/folders"),
+  /** The whole process's memory, and what each space the caller may use holds of it. */
+  memory: () => request<MemoryUsage>("GET", "/memory"),
   /** Replace a root's share locators (server admins); answers with the normalised root. */
   setRootLocators: (id: string, locators: string[]) => request<StorageRoot>("PUT", `/roots/${enc(id)}/locators`, { locators }),
   /** Have the daemon fetch a web locator's marker file (server admins). Advisory. */

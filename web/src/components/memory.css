@@ -1,0 +1,62 @@
+/* The status bar's memory segment and its hover (MemoryStatus). */
+
+.tip-button.memory-seg {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tip-button.memory-seg:hover,
+.tip-button.memory-seg:focus-visible {
+  color: var(--text);
+}
+
+.tip-bubble.memory-tip {
+  max-width: min(440px, calc(100vw - 16px));
+}
+
+.memory-detail {
+  display: grid;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.memory-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-weight: 600;
+}
+
+.memory-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 2px 14px;
+}
+
+.memory-row {
+  display: contents;
+}
+
+.memory-row > span:not(:first-child) {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.memory-head > span,
+.memory-other > span {
+  color: var(--muted);
+}
+
+.memory-here > span {
+  font-weight: 500;
+}
+
+.memory-name {
+  overflow-wrap: anywhere;
+}
+
+.memory-hint {
+  font-size: 12px;
+}
