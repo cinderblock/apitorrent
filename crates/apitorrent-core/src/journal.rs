@@ -30,6 +30,8 @@ pub(crate) enum Place {
     Home,
     /// Where its move-when-complete setting sends it.
     Moved,
+    /// Its place in the folder for unfinished files.
+    Unfinished,
 }
 
 /// One file's move.
@@ -89,8 +91,15 @@ impl FileMove {
             slot.clone_from(name);
         }
         match self.place {
-            Place::Home => options.moved.retain(|(f, _)| *f != self.file),
-            Place::Moved => options.set_moved(file, self.to.to_string_lossy().into_owned()),
+            Place::Home => {
+                options.moved.retain(|(f, _)| *f != self.file);
+                options.set_unfinished(file, None);
+            }
+            Place::Moved => {
+                options.set_moved(file, self.to.to_string_lossy().into_owned());
+                options.set_unfinished(file, None);
+            }
+            Place::Unfinished => options.set_unfinished(file, Some(&self.to)),
         }
         options.set_stray(file, at);
     }
@@ -206,10 +215,12 @@ impl Core {
                 tracing::warn!(torrent = %key, error = %e, "could not write down which files are about to move, so they stay");
                 return changed;
             }
+            let left: Vec<PathBuf> = batch.iter().map(|j| j.from.clone()).collect();
             for job in batch {
                 changed |= self.move_one(key, handle, &job, what).await;
             }
             self.forget_ending(key);
+            self.prune_unfinished(key, left).await;
             match self.end_move(key, None).await {
                 Ok(()) | Err(CoreError::NotFound) => {}
                 // The record stays, and the next start settles it.
@@ -225,6 +236,25 @@ impl Core {
             self.refresh();
         }
         changed
+    }
+
+    /// Remove what moved files left empty in the folder for unfinished files, and forget the
+    /// torrent's own folder there once none of its files belongs in it.
+    async fn prune_unfinished(&self, key: &Key, left: Vec<PathBuf>) {
+        let dir = {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            let Some(e) = torrents.get_mut(key) else {
+                return;
+            };
+            let Some(dir) = e.files.unfinished_dir.clone() else {
+                return;
+            };
+            if e.files.unfinished.is_empty() && e.files.strays.is_empty() {
+                e.files.unfinished_dir = None;
+            }
+            PathBuf::from(dir)
+        };
+        let _ = tokio::task::spawn_blocking(move || crate::unfinished::prune(&dir, &left)).await;
     }
 
     async fn move_one(&self, key: &Key, handle: &TorrentHandle, job: &Job, what: &str) -> bool {
@@ -318,6 +348,11 @@ impl Core {
             .await
             .expect("settling a file move panicked");
             let own = options.entry(key.clone()).or_default();
+            if let Some(dir) = own.unfinished_dir.clone().map(PathBuf::from) {
+                let left: Vec<PathBuf> = record.files.iter().map(|f| f.from.clone()).collect();
+                let _ = tokio::task::spawn_blocking(move || crate::unfinished::prune(&dir, &left))
+                    .await;
+            }
             let mut names: Option<Vec<Vec<String>>> = row
                 .file_paths
                 .as_deref()
@@ -327,6 +362,9 @@ impl Core {
                 let stayed = *s == Settled::Stayed;
                 left += usize::from(stayed);
                 f.apply(own, &mut names, stayed.then_some(f.from.as_path()));
+            }
+            if own.unfinished.is_empty() && own.strays.is_empty() {
+                own.unfinished_dir = None;
             }
             if let Some(save) = &record.save_path {
                 row.save_path = save.to_string_lossy().into_owned();

@@ -12,6 +12,7 @@ import type { NamingPolicy } from "./NamingPolicy";
 import type { ProxySettings } from "./ProxySettings";
 import type { QueueSettings } from "./QueueSettings";
 import type { SeedLimits } from "./SeedLimits";
+import type { UnfinishedFiles } from "./UnfinishedFiles";
 import type { WatchFolder } from "./WatchFolder";
 
 /**
@@ -74,6 +75,10 @@ fileOrder: FileOrder,
  * Moving completed files, unless their group or the torrent itself says otherwise.
  */
 moveCompleted: MoveCompleted, 
+/**
+ * Where new torrents' files are, and what they are called, until they are complete.
+ */
+unfinished: UnfinishedFiles, 
 /**
  * Trackers every new torrent also announces to, in tiers after its own. Never a private
  * torrent, nor one imported from another client. Torrents already here keep theirs.

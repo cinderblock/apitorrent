@@ -127,6 +127,20 @@ pub struct SetSuperSeedRequest {
     pub on: bool,
 }
 
+/// What happens to files until they are complete. Both parts apply to torrents added from
+/// then on: those already here, and those imported from another client, stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct UnfinishedFiles {
+    /// A folder on the server unfinished files are in; empty for none. Each torrent has its
+    /// own folder in there. Its files go to their final place together, once every wanted
+    /// one is complete, or on their own where move-when-complete sends them one by one.
+    pub folder: String,
+    /// Unfinished files' names end in `.part`.
+    pub ending: bool,
+}
+
 /// `PUT /torrents/{id}/name`: show the torrent under another name. `null` (or nothing but
 /// spaces) goes back to its own. Its files keep their names, and peers and trackers see no
 /// difference.

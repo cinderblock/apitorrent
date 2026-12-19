@@ -75,6 +75,10 @@ pub struct TorrentSummary {
     /// this don't send it.
     #[serde(default)]
     pub root: Option<String>,
+    /// The folder its files are in until it is complete, instead of `save_path` (see
+    /// [`files::UnfinishedFiles`]). Daemons from before this don't send it.
+    #[serde(default)]
+    pub unfinished_dir: Option<String>,
     pub info_hash_v1: Option<String>,
     pub info_hash_v2: Option<String>,
     pub state: TorrentState,
@@ -202,6 +206,10 @@ pub struct TorrentFile {
     /// while it is in the save directory.
     #[serde(default)]
     pub moved_to: Option<String>,
+    /// Where the file is for now, while it isn't complete or waits for the others (see
+    /// [`files::UnfinishedFiles`]); `null` when it is at its final place.
+    #[serde(default)]
+    pub unfinished_path: Option<String>,
     /// Why moving it failed, the last time it was tried.
     #[serde(default)]
     pub move_error: Option<String>,
@@ -548,6 +556,9 @@ pub struct Settings {
     /// Moving completed files, unless their group or the torrent itself says otherwise.
     #[serde(default)]
     pub move_completed: files::MoveCompleted,
+    /// Where new torrents' files are, and what they are called, until they are complete.
+    #[serde(default)]
+    pub unfinished: files::UnfinishedFiles,
     /// Trackers every new torrent also announces to, in tiers after its own. Never a private
     /// torrent, nor one imported from another client. Torrents already here keep theirs.
     #[serde(default)]

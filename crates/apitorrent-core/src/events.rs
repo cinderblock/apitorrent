@@ -250,6 +250,7 @@ pub(crate) mod tests {
             waiting_in: None,
             leftover_in: None,
             root: None,
+            unfinished_dir: None,
             trackers: Vec::new(),
             tracker_seeds: None,
             tracker_leechers: None,

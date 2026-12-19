@@ -486,8 +486,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
           setTabRequest({ tab, seq: ++tabSeq.current });
         }
       },
-      onOpenLocal: (t: TorrentSummary) => runPathAction("open", t.savePath, rootOf(t)),
-      onRevealLocal: (t: TorrentSummary) => runPathAction("reveal", t.savePath, rootOf(t)),
+      onOpenLocal: (t: TorrentSummary) => (t.unfinishedDir ? runPathAction("open", t.unfinishedDir) : runPathAction("open", t.savePath, rootOf(t))),
+      onRevealLocal: (t: TorrentSummary) => (t.unfinishedDir ? runPathAction("reveal", t.unfinishedDir) : runPathAction("reveal", t.savePath, rootOf(t))),
       onBrowseWeb: openWebUrl,
       onEdit: (ids: string[]) => setEditing(ids),
       onRename: (id: string) => setRenaming(id),

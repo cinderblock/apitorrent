@@ -7,6 +7,7 @@ import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { MoveRule } from "../api/generated/MoveRule";
 import type { MoveWhen } from "../api/generated/MoveWhen";
+import type { UnfinishedFiles } from "../api/generated/UnfinishedFiles";
 
 export type FileOrderBy = FileOrder["by"];
 
@@ -93,6 +94,18 @@ export function moveRule(rules: MoveRule[], index: number, by: -1 | 1): MoveRule
   const out = [...rules];
   out.splice(to, 0, ...out.splice(index, 1));
   return out;
+}
+
+/** The folder and name to open a file by: where it is now, which isn't always the save folder. */
+export function placeOf(f: { path: string; movedTo: string | null; unfinishedPath?: string | null }, savePath: string): { dir: string; name: string } {
+  const elsewhere = f.movedTo ?? f.unfinishedPath;
+  return elsewhere ? splitMovedPath(elsewhere) : { dir: savePath, name: f.path };
+}
+
+/** What the daemon would refuse in the setting for unfinished files; empty is no folder. */
+export function unfinishedProblem(u: UnfinishedFiles): string | null {
+  const folder = u.folder.trim();
+  return folder !== "" && !isFullPath(folder) ? t`The folder for unfinished files must be a full path: ${folder}` : null;
 }
 
 /** A moved file's folder and name, for the links that open it where it now is. */

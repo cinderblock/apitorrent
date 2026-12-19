@@ -40,6 +40,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         },
         file_order: apitorrent_types::files::FileOrder::default(),
         move_completed: apitorrent_types::files::MoveCompleted::default(),
+        unfinished: apitorrent_types::files::UnfinishedFiles::default(),
         new_torrent_trackers: Vec::new(),
         watch_folders: Vec::new(),
         proxy: apitorrent_types::ProxySettings::default(),
@@ -284,6 +285,7 @@ pub fn validate(s: &Settings) -> Result<(), String> {
             crate::files::validate_move(m).map_err(|e| format!("group {}: {e}", g.name))?;
         }
     }
+    crate::unfinished::validate(&s.unfinished)?;
     if s.peer_port != 0 && s.peer_port == s.dht_port {
         return Err("the peer port and the DHT port must differ".into());
     }

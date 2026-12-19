@@ -1249,6 +1249,10 @@ msgstr ""
 msgid "Add {totalItemCount} torrents"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Add <0>.part</0> to names"
+msgstr ""
+
 #: src/components/ServerFolders.tsx
 msgid "Add a folder…"
 msgstr ""
@@ -3337,6 +3341,7 @@ msgid "Focus torrent search (prefix with - to exclude)"
 msgstr ""
 
 #: src/components/ServerFolders.tsx
+#: src/settings/ServerSections.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "Folder"
 msgstr ""
@@ -3415,6 +3420,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "For new torrents. Torrents already added keep their names."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "For new torrents. Torrents already added stay as they are."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -4027,6 +4036,10 @@ msgstr ""
 
 #: src/rules/ruleForm.ts
 msgid "Keeps every match"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Empty downloads straight to the save folder."
 msgstr ""
 
 #: src/rules/ruleForm.ts
@@ -6586,6 +6599,10 @@ msgstr ""
 msgid "Save first: a test uses the saved settings."
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Save folder"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "save path"
 msgstr ""
@@ -6999,6 +7016,10 @@ msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Shown when the server starts with <0>--tls-self-signed</0>, or under Settings → HTTPS."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Shows other programs that a file isn't done yet. Each file gets its own name back when it finishes."
 msgstr ""
 
 #: src/auth/LoginPage.tsx
@@ -7533,6 +7554,10 @@ msgstr ""
 
 #: src/rules/ChannelsSection.tsx
 msgid "The first feed's key will be pinned."
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "The folder for unfinished files must be a full path: {folder}"
 msgstr ""
 
 #: src/components/clientImport.ts
@@ -8249,6 +8274,10 @@ msgstr ""
 msgid "Unban"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Unfinished files"
+msgstr ""
+
 #: src/settings/controls.tsx
 msgid "Unit"
 msgstr ""
@@ -8287,6 +8316,10 @@ msgstr ""
 
 #: src/settings/OtherSections.tsx
 msgid "until {until}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Until it's done"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -8547,7 +8580,7 @@ msgid "Watch folder {number} needs a folder."
 msgstr ""
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -8555,7 +8588,7 @@ msgid "Watch folders"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "Watch folders, file names, download order, moving finished files, and where other computers find downloads"
+msgid "Watch folders, file names, download order, unfinished files, moving finished files, and where other computers find downloads"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx

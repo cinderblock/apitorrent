@@ -36,6 +36,11 @@ sequential: boolean,
  */
 movedTo: string | null, 
 /**
+ * Where the file is for now, while it isn't complete or waits for the others (see
+ * [`files::UnfinishedFiles`]); `null` when it is at its final place.
+ */
+unfinishedPath: string | null, 
+/**
  * Why moving it failed, the last time it was tried.
  */
 moveError: string | null, };

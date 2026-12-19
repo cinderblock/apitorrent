@@ -32,7 +32,7 @@ import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
 import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder, IconTracker } from "./Icons";
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
-import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, splitMovedPath, trimMove, type FileOrderBy } from "./fileSettings";
+import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, placeOf, splitMovedPath, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
 import { RenameEditor } from "./RenameEditor";
 import { foldersAbove, rootOf } from "./renameModel";
@@ -1127,10 +1127,8 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
       });
       entries.push({ kind: "separator" });
     }
-    const moved = f.movedTo !== null ? splitMovedPath(f.movedTo) : null;
-    const localDir = moved ? moved.dir : summary.savePath;
-    const localFile = moved ? moved.name : f.path;
-    const canLocal = (moved !== null || f.placement === "save") && pathAvailable === null;
+    const { dir: localDir, name: localFile } = placeOf(f, summary.savePath);
+    const canLocal = (f.movedTo !== null || f.placement === "save") && pathAvailable === null;
     if (canLocal) {
       entries.push(
         {
@@ -1149,12 +1147,7 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
         },
       );
     }
-    const downloadUrl =
-      moved !== null
-        ? webUrl(roots, moved.dir, moved.name, false)
-        : f.placement === "save" && f.progress >= 1
-          ? webUrl(roots, summary.savePath, f.path, false)
-          : null;
+    const downloadUrl = f.movedTo !== null || (f.placement === "save" && f.progress >= 1) ? webUrl(roots, localDir, localFile, false) : null;
     if (downloadUrl) {
       entries.push({
         kind: "action",
@@ -1171,7 +1164,7 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
         id: "copy-file-path",
         label: tr`Copy file path`,
         icon: <IconCopy size={14} />,
-        onSelect: () => copy(f.movedTo ?? f.path, tr`file path`),
+        onSelect: () => copy(f.movedTo ?? f.unfinishedPath ?? f.path, tr`file path`),
       },
     );
     return entries;
@@ -1294,10 +1287,10 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
                 ) : (
                   f.path
                 )}
-                {f.placement === "save" && f.movedTo === null && <PathActions savePath={summary.savePath} file={f.path} />}
+                {f.placement === "save" && f.movedTo === null && <PathActions savePath={placeOf(f, summary.savePath).dir} file={placeOf(f, summary.savePath).name} />}
                 {/* Only whole files: a partial one would download with holes. */}
                 {f.placement === "save" && f.progress >= 1 && f.movedTo === null && (
-                  <WebLink savePath={summary.savePath} path={f.path}>
+                  <WebLink savePath={placeOf(f, summary.savePath).dir} path={placeOf(f, summary.savePath).name}>
                     <Trans>Download</Trans>
                   </WebLink>
                 )}
@@ -1536,10 +1529,21 @@ export function DetailPane({
                   <WebLink savePath={summary.savePath} dir>
                     <Trans>Browse</Trans>
                   </WebLink>
-                  <PathActions savePath={summary.savePath} file={rootOf(summary)} explain />
+                  {!summary.unfinishedDir && <PathActions savePath={summary.savePath} file={rootOf(summary)} explain />}
                 </>
               }
             />
+            {summary.unfinishedDir && (
+              <Row
+                label={tr`Until it's done`}
+                value={
+                  <>
+                    <code>{summary.unfinishedDir}</code>
+                    <PathActions savePath={summary.unfinishedDir} explain />
+                  </>
+                }
+              />
+            )}
             <Row label={tr`Label`} value={<LabelEditor id={summary.id} label={summary.label} readOnly={readOnly} />} />
             <Row label={tr`Tags`} value={<TagsEditor key={summary.id} id={summary.id} tags={summary.tags ?? []} readOnly={readOnly} />} />
             <Row label={tr`Group`} value={summary.group ?? <span className="muted"><Trans>None (set up groups in Settings → Groups)</Trans></span>} />
