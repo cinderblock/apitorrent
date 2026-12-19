@@ -4477,6 +4477,10 @@ impl Core {
         let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
         for k in entries {
             if let Some(e) = torrents.get_mut(k) {
+                // The new swarm counts from zero.
+                let counted = entry_stats(&e.handle.stats(), k);
+                e.downloaded_base += counted.downloaded;
+                e.uploaded_base += counted.uploaded;
                 e.handle = handle.clone();
                 e.stats_seen = Mutex::new(handle.watch());
                 e.saved_seen = Mutex::new(handle.watch());
