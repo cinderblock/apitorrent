@@ -9,6 +9,10 @@ function text(over: Partial<TorrentSummary>): string {
   return renderToStaticMarkup(<StatusCell torrent={torrent} />).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
 }
 
+function inlineText(torrent: TorrentSummary): string {
+  return renderToStaticMarkup(<StatusCell torrent={torrent} inline />).replace(/<[^>]+>/g, "");
+}
+
 describe("StatusCell", () => {
   test("shows the status with how far along it is", () => {
     expect(text({ progress: 0.4521 })).toBe("|Downloading|45.2%|");
@@ -36,15 +40,14 @@ describe("StatusCell", () => {
     const cell = renderToStaticMarkup(<StatusCell torrent={torrent} />);
     expect(cell).toContain('aria-label="Low space: waiting for free space on the disk of /srv/dl"');
     expect(cell).toContain("progress-elsewhere");
-    expect(renderToStaticMarkup(<StatusCell torrent={torrent} inline />)).toContain(">Low space: waiting for free space on the disk of /srv/dl<");
+    expect(inlineText(torrent)).toBe("Low space: waiting for free space on the disk of /srv/dl50.0%");
   });
 
   test("an error's message is on its label", () => {
     const torrent = { state: "error", progress: 0.5, error: "disk full", waitingIn: null } as TorrentSummary;
     expect(renderToStaticMarkup(<StatusCell torrent={torrent} />)).toContain('aria-label="Error: disk full"');
     // Inline, it's plain text: a card is itself a button.
-    const inline = renderToStaticMarkup(<StatusCell torrent={torrent} inline />);
-    expect(inline).toContain(">Error: disk full<");
-    expect(inline).not.toContain("<button");
+    expect(inlineText(torrent)).toBe("Error: disk full50.0%");
+    expect(renderToStaticMarkup(<StatusCell torrent={torrent} inline />)).not.toContain("<button");
   });
 });

@@ -920,6 +920,7 @@ code {
   gap: 6px;
   padding: 0 6px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .status-cell .tip {
@@ -964,6 +965,11 @@ code {
 .progress-error .status-cell-label,
 .progress-elsewhere .status-cell-label {
   font-weight: 600;
+}
+
+/* The message after the status, in a card's bar. */
+.status-cell-why {
+  font-weight: 400;
 }
 
 /* Detail pane: the torrent is still the client's it came from. */
@@ -2197,9 +2203,9 @@ button.link.danger-text {
   left: 0;
   right: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
-  padding: 8px 16px;
+  padding: 0 16px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
 }
 
@@ -2208,16 +2214,19 @@ button.link.danger-text {
 }
 
 .card-check {
-  margin-top: 4px;
+  margin: 0;
   width: 20px;
   height: 20px;
   flex-shrink: 0;
 }
 
+/* As tall as the card, so a tap anywhere on it counts. */
 .card-main {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
   display: grid;
+  align-content: center;
   gap: 5px;
   border: none;
   background: none;

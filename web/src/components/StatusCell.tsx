@@ -39,7 +39,10 @@ export function StatusCell({ torrent: t, inline = false }: { torrent: TorrentSum
             {t.error ?? tr`The disk of ${folder} has less free than Settings, Files says to keep. The download goes on when there is room.`}
           </Tip>
         ) : (
-          <span className="status-cell-label">{why ? `${label}: ${why}` : label}</span>
+          <span className="status-cell-label">
+            {label}
+            {why && <span className="status-cell-why">{`: ${why}`}</span>}
+          </span>
         )}
         {showsPercent(t) && <span>{formatPercent(t.progress)}</span>}
       </span>
