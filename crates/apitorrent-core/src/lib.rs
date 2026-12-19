@@ -36,6 +36,7 @@ pub mod spaces;
 mod speeds;
 pub mod storage;
 pub mod store;
+mod tags;
 
 pub use jobs::Progress;
 
@@ -62,6 +63,7 @@ use apitorrent_metainfo::sanitize::Naming;
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkReport, TorrentSettings};
 use apitorrent_types::spaces::{DEFAULT_SPACE, Space, SpaceId};
+use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     AddSource, AddTorrentRequest, ClientKind, FilePlacement, FilePriority, ImportOrigin,
     PreviewFile, QueueMove, QueuePlaceRequest, Settings, TorrentDetail, TorrentFile, TorrentId,
@@ -186,6 +188,7 @@ struct Entry {
     /// Placing a file failed; not tried again before then.
     place_retry: Option<std::time::Instant>,
     label: Option<String>,
+    tags: Vec<String>,
     added_at: i64,
     /// When it first had every file it wants (see [`Core::note_completed`]).
     completed: Completed,
@@ -289,6 +292,7 @@ struct PendingSnapshot {
     paused: bool,
     unwanted: UnwantedPolicy,
     label: Option<String>,
+    tags: Vec<String>,
     added_at: i64,
     queue_position: u32,
     limits: TorrentLimits,
@@ -302,6 +306,7 @@ struct Pending {
     save_path: PathBuf,
     held_path: PathBuf,
     label: Option<String>,
+    tags: Vec<String>,
     added_at: i64,
     /// When it was imported from another client; `None` if it was added here.
     imported_at: Option<i64>,
@@ -346,6 +351,7 @@ struct Spawn {
     file_priorities: Vec<u8>,
     unwanted: UnwantedPolicy,
     label: Option<String>,
+    tags: Vec<String>,
     added_at: i64,
     completed: Completed,
     totals: (u64, u64),
@@ -417,6 +423,8 @@ struct Inner {
     /// Held while a torrent is taken over from another client (see `catch_up`). Moves take
     /// torrents over while they hold `move_lock`, so that is never waited for under this.
     catching_up: tokio::sync::Mutex<()>,
+    /// Held while a torrent's tags are read, changed, and stored (see `tags`).
+    tagging: tokio::sync::Mutex<()>,
     /// The blocklist from the settings (see `blocklist`).
     blocklist: blocklist::BlocklistState,
     /// The alternative speed limits' switch (see `speeds`).
@@ -549,6 +557,7 @@ impl Core {
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
                 catching_up: tokio::sync::Mutex::new(()),
+                tagging: tokio::sync::Mutex::new(()),
                 blocklist: blocklist::BlocklistState::default(),
                 alt_speeds: speeds::AltSpeedsState::default(),
                 programs: std::sync::OnceLock::new(),
@@ -1032,6 +1041,9 @@ impl Core {
             self.store_label(key, Some(label.clone())).await?;
             *relabelled = true;
         }
+        if let Some(tags) = edit.tags.as_ref().filter(|t| !t.is_empty()) {
+            self.store_tags(key, tags).await?;
+        }
         if let Some(limits) = &edit.limits {
             let current = self
                 .inner
@@ -1085,6 +1097,7 @@ impl Core {
                 id: key.id.clone(),
                 save_path: summary.save_path,
                 label: summary.label,
+                tags: summary.tags,
                 limits: TorrentLimits::default(),
                 seed_limits: None,
                 trackers: p.magnet.trackers.iter().map(|t| vec![t.clone()]).collect(),
@@ -1100,6 +1113,7 @@ impl Core {
             id: key.id.clone(),
             save_path: summary.save_path,
             label: summary.label,
+            tags: summary.tags,
             limits,
             seed_limits: self.seed_state(key).limits,
             trackers,
@@ -1762,6 +1776,7 @@ impl Core {
                     id: s.id,
                     name: s.name,
                     label: s.label,
+                    tags: s.tags,
                     trackers: s.hosts,
                     save_path: s.save_path.to_string_lossy().into_owned(),
                     size: s.size,
@@ -2033,6 +2048,7 @@ impl Core {
                         save_path: Some(m.row.save_path.clone()),
                         paused: m.row.paused,
                         label: m.row.label.clone(),
+                        tags: m.row.tags.clone(),
                         ..AddTorrentRequest::new(AddSource::Magnet { uri: m.uri.clone() })
                     },
                 )
@@ -2139,6 +2155,7 @@ impl Core {
                         file_priorities: t.row.file_priorities.clone().unwrap_or_default(),
                         unwanted: UnwantedPolicy::Hold,
                         label: t.label.clone(),
+                        tags: t.row.tags.clone(),
                         added_at,
                         completed: t.row.completed,
                         totals: (t.row.downloaded_total, t.row.uploaded_total),
@@ -2522,6 +2539,7 @@ impl Core {
                     file_priorities: prios,
                     unwanted: policy_from_byte(row.unwanted_policy),
                     label: row.label,
+                    tags: row.tags,
                     added_at: row.added_at,
                     completed: row.completed,
                     totals: (row.downloaded_total, row.uploaded_total),
@@ -2614,6 +2632,7 @@ impl Core {
                     save_path,
                     held_path,
                     label: row.label,
+                    tags: row.tags,
                     added_at: row.added_at,
                     imported_at,
                     paused: row.paused,
@@ -2723,6 +2742,7 @@ impl Core {
                 paused: p.paused,
                 unwanted: p.unwanted,
                 label: p.label.clone(),
+                tags: p.tags.clone(),
                 added_at: p.added_at,
                 queue_position: p.queue_position,
                 limits: p.limits,
@@ -2753,6 +2773,7 @@ impl Core {
             file_priorities: prios,
             unwanted: snapshot.unwanted,
             label: snapshot.label.clone(),
+            tags: snapshot.tags.clone(),
             added_at: snapshot.added_at,
             completed: Completed::NotYet,
             totals: (0, 0),
@@ -2785,6 +2806,9 @@ impl Core {
                 }
                 if p.label != snapshot.label {
                     self.set_label(key, p.label).await?;
+                }
+                if p.tags != snapshot.tags {
+                    self.edit_tags(key, &TagEdit::replace(p.tags)).await?;
                 }
                 // Read again: it may have been taken over while it waited.
                 if p.imported_at.is_some() {
@@ -3031,6 +3055,7 @@ impl Core {
                 .await;
         }
         self.validate_add_options(space, &req, None)?;
+        let tags = tags::checked(&req.tags)?;
         let save_path =
             self.resolve_save_path(space, req.save_path.as_deref(), req.label.as_deref())?;
         let held_path = {
@@ -3065,6 +3090,7 @@ impl Core {
             torrent: Vec::new(),
             save_path: save_path.to_string_lossy().into_owned(),
             label: req.label.clone(),
+            tags: tags.clone(),
             added_at: now_ms(),
             completed: Completed::NotYet,
             paused: req.paused,
@@ -3107,6 +3133,7 @@ impl Core {
                     save_path,
                     held_path,
                     label: req.label,
+                    tags,
                     added_at,
                     imported_at: None,
                     paused: req.paused,
@@ -3148,6 +3175,7 @@ impl Core {
             file_priorities,
             unwanted,
             label,
+            tags,
             added_at,
             completed,
             totals: (downloaded_base, uploaded_base),
@@ -3243,6 +3271,7 @@ impl Core {
                     placed: vec![false; files],
                     place_retry: None,
                     label,
+                    tags,
                     added_at,
                     completed,
                     paused,
@@ -3343,6 +3372,7 @@ impl Core {
         }
         let files = torrent.info.files.len();
         self.validate_add_options(space, &req, Some(files))?;
+        let tags = tags::checked(&req.tags)?;
         let prios = match req.file_priorities {
             Some(p) if p.len() == files => p,
             Some(p) => {
@@ -3387,6 +3417,7 @@ impl Core {
             torrent: bytes,
             save_path: save_path.to_string_lossy().into_owned(),
             label: req.label.clone(),
+            tags: tags.clone(),
             added_at: now_ms(),
             completed: Completed::NotYet,
             paused: req.paused,
@@ -3441,6 +3472,7 @@ impl Core {
                 file_priorities: prios,
                 unwanted: req.unwanted_policy,
                 label: req.label,
+                tags,
                 added_at,
                 completed: Completed::NotYet,
                 totals: (0, 0),
@@ -5476,6 +5508,7 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         completed_at: e.completed.at(),
         imported_at: e.imported_at,
         label: e.label.clone(),
+        tags: e.tags.clone(),
         save_path: e.save_path.to_string_lossy().into_owned(),
         private: info.private,
         error: stats.error.or_else(|| e.move_error.clone()),
@@ -5532,6 +5565,7 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         completed_at: None,
         imported_at: p.imported_at,
         label: p.label.clone(),
+        tags: p.tags.clone(),
         save_path: p.save_path.to_string_lossy().into_owned(),
         private: false,
         error: status.last_error,

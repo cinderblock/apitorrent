@@ -238,6 +238,7 @@ pub(crate) mod tests {
             completed_at,
             imported_at: None,
             label: None,
+            tags: Vec::new(),
             save_path: String::new(),
             private: false,
             error: None,

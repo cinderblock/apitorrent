@@ -26,6 +26,7 @@ pub mod share;
 pub mod spaces;
 pub mod speeds;
 pub mod storage;
+pub mod tags;
 pub mod tls;
 pub mod update;
 pub mod users;
@@ -105,6 +106,9 @@ pub struct TorrentSummary {
     #[serde(default)]
     pub imported_at: Option<i64>,
     pub label: Option<String>,
+    /// Its tags, sorted (see [`tags`]). Daemons from before this don't send them.
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub save_path: String,
     pub private: bool,
     pub error: Option<String>,
@@ -960,6 +964,15 @@ pub struct SetLabelRequest {
     pub label: Option<String>,
 }
 
+/// `PUT /torrents/{id}/tags`: every tag the torrent has from now on. To change some and
+/// keep the rest, use `PATCH /torrents` (see [`tags::TagEdit`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SetTagsRequest {
+    pub tags: Vec<String>,
+}
+
 /// `PUT /torrents/{id}/trackers`: the entry's announce tiers, first tier first. Each URL
 /// (`http`, `https` or `udp`) once; empty tiers are dropped, and an empty list announces
 /// nowhere.
@@ -1036,6 +1049,9 @@ pub struct AddTorrentRequest {
     pub paused: bool,
     #[serde(default)]
     pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub tags: Vec<String>,
     /// One per file. Omit to download everything.
     #[serde(default)]
     pub file_priorities: Option<Vec<u8>>,
@@ -1084,6 +1100,7 @@ impl AddTorrentRequest {
             save_path: None,
             paused: false,
             label: None,
+            tags: Vec::new(),
             file_priorities: None,
             unwanted_policy: UnwantedPolicy::default(),
             limits: None,
@@ -1405,6 +1422,8 @@ pub struct ImportOptions {
     /// Labels to change on the way in: `from` (a label there, compared without regard to
     /// case) becomes `to`, or no label when `to` is null or empty.
     pub label_renames: Vec<LabelRename>,
+    /// Keep the tags, and the labels after the first from a client with several.
+    pub tags: bool,
     /// Keep the client's queue order; otherwise they queue in the order they were added.
     pub queue_order: bool,
     /// Keep when each torrent was added and completed there; otherwise it is added now,
@@ -1441,6 +1460,7 @@ impl Default for ImportOptions {
         Self {
             labels: true,
             label_renames: Vec::new(),
+            tags: true,
             queue_order: true,
             added_dates: true,
             totals: true,
@@ -1458,6 +1478,16 @@ impl Default for ImportOptions {
 }
 
 impl ImportOptions {
+    /// The tags a torrent with `tags` in the client gets here.
+    #[must_use]
+    pub fn tags_for(&self, tags: &[String]) -> Vec<String> {
+        if self.tags {
+            tags::imported(tags)
+        } else {
+            Vec::new()
+        }
+    }
+
     /// The label a torrent labelled `label` in the client gets here.
     #[must_use]
     pub fn label_for(&self, label: Option<&str>) -> Option<String> {
@@ -1649,6 +1679,9 @@ pub struct ImportPreviewTorrent {
     pub id: String,
     pub name: String,
     pub label: Option<String>,
+    /// Its tags there, and its labels after the first.
+    #[serde(default)]
+    pub tags: Vec<String>,
     /// Hosts of its trackers.
     pub trackers: Vec<String>,
     /// Where its files are (after `pathMap`).

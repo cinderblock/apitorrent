@@ -126,6 +126,74 @@ async fn bulk_edit_changes_each_torrent_and_reports_failures() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tags_are_edited_one_by_one_and_replaced() {
+    let root = tempfile::tempdir().unwrap();
+    let core = core(root.path()).await;
+    let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
+    let token = f.admin_token();
+    let app = app(&core, AuthMode::Enabled(f.auth.clone()));
+    let resp = send(
+        &app,
+        Req::post("/api/v1/torrents")
+            .bearer(&token)
+            .raw_json(torrent_json_named("t.txt")),
+    )
+    .await;
+    let id = resp.json()["id"].as_str().unwrap().to_owned();
+    let patch = |edit: serde_json::Value| {
+        send(
+            &app,
+            Req::new("PATCH", "/api/v1/torrents")
+                .bearer(&token)
+                .json(&json!({ "ids": [id], "tags": edit })),
+        )
+    };
+    let tags = async || -> Vec<String> {
+        let path = format!("/api/v1/torrents/{id}");
+        let resp = send(&app, Req::get(path).bearer(&token)).await;
+        let d: apitorrent_types::TorrentDetail = resp.typed();
+        d.summary.tags
+    };
+    let put = |id: &str, tags: serde_json::Value| {
+        send(
+            &app,
+            Req::new("PUT", format!("/api/v1/torrents/{id}/tags"))
+                .bearer(&token)
+                .json(&json!({ "tags": tags })),
+        )
+    };
+
+    // Two edits at once: neither loses the other's tag.
+    let (a, b) = tokio::join!(
+        patch(json!({ "add": ["old", " hd "] })),
+        patch(json!({ "add": ["Old"] }))
+    );
+    for report in [a.typed::<BulkReport>(), b.typed()] {
+        assert!(report.failed.is_empty(), "{report:?}");
+    }
+    assert_eq!(tags().await, ["Old", "hd", "old"]);
+    patch(json!({ "add": ["new"], "remove": ["old", "none"] })).await;
+    assert_eq!(tags().await, ["Old", "hd", "new"]);
+
+    // A tag that can't be one changes nothing.
+    let report: BulkReport = patch(json!({ "add": ["a,b"], "remove": ["hd"] }))
+        .await
+        .typed();
+    assert_eq!(report.failed[0].code, "invalid_request");
+    assert_eq!(tags().await, ["Old", "hd", "new"]);
+
+    assert_eq!(put(&id, json!(["b", "a", "b"])).await.status, 204);
+    assert_eq!(tags().await, ["a", "b"]);
+    assert_eq!(put(&id, json!(["c\n"])).await.status, 204, "trimmed");
+    assert_eq!(put(&id, json!(["a", "b,c"])).await.status, 400);
+    assert_eq!(tags().await, ["c"]);
+    assert_eq!(put("nope", json!(["a"])).await.status, 404);
+    assert_eq!(put(&id, json!([])).await.status, 204);
+    assert!(tags().await.is_empty());
+    core.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn recheck_verifies_again() {
     let root = tempfile::tempdir().unwrap();
     let core = core(root.path()).await;

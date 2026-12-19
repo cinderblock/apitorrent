@@ -199,6 +199,7 @@ export const api = Object.freeze({
         source,
         savePath: options.savePath ?? null,
         label: options.label ?? null,
+        tags: Array.from(options.tags ?? [], String),
         paused: Boolean(options.paused),
         filePriorities: options.filePriorities ?? null,
       };
@@ -207,6 +208,7 @@ export const api = Object.freeze({
     pause: (id) => control(id, { action: "pause" }),
     resume: (id) => control(id, { action: "resume" }),
     setLabel: (id, label) => control(id, { action: "setLabel", label: label ?? null }),
+    editTags: (id, edit) => control(id, { action: "editTags", edit: edit ?? {} }),
     setSeedLimits(id, limits) {
       if (limits == null) return control(id, { action: "setSeedLimits", limits: null });
       const ratio = Number(limits.ratio ?? 0);

@@ -1,6 +1,7 @@
 //! A torrent's life through the core: add, check, persist, restart, restore, remove.
 
 use apitorrent_types::spaces::DEFAULT_SPACE;
+use apitorrent_types::tags::TagEdit;
 use std::time::Duration;
 
 use apitorrent_core::{Core, CoreConfig, CoreError, Key};
@@ -394,12 +395,19 @@ async fn magnet_link_end_to_end() {
             DEFAULT_SPACE,
             AddTorrentRequest {
                 label: Some("iso".into()),
+                tags: vec!["linux".into()],
                 ..AddTorrentRequest::new(AddSource::Magnet { uri })
             },
         )
         .await
         .unwrap();
     assert_eq!(id, v1);
+    // A tag added while the metadata may still be on its way stays on the torrent.
+    let more = TagEdit {
+        add: vec!["big".into()],
+        ..TagEdit::default()
+    };
+    core.edit_tags(&k(&id), &more).await.unwrap();
     let s = core.store().get(&k(&id)).unwrap();
     assert!(
         matches!(
@@ -432,6 +440,7 @@ async fn magnet_link_end_to_end() {
     let s = core.store().get(&k(&id)).unwrap();
     assert_eq!(s.name, "linux.iso", "the real name replaces the magnet's");
     assert_eq!(s.label.as_deref(), Some("iso"));
+    assert_eq!(s.tags, ["big", "linux"]);
     assert_eq!(
         std::fs::read(cfg.download_dir.join("linux.iso")).unwrap(),
         data
@@ -444,6 +453,7 @@ async fn magnet_link_end_to_end() {
     let core = Core::start(cfg).await.unwrap();
     let s = core.store().get(&k(&id)).unwrap();
     assert_eq!(s.name, "linux.iso");
+    assert_eq!(s.tags, ["big", "linux"]);
     assert_eq!(s.completed_at, Some(completed_at));
     wait_for(&core, &id, TorrentState::Seeding).await;
     core.shutdown().await.unwrap();

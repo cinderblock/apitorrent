@@ -718,6 +718,7 @@ impl Core {
                 paused: p.paused,
                 unwanted: p.unwanted,
                 label: p.label.clone(),
+                tags: p.tags.clone(),
                 added_at: p.added_at,
                 queue_position: p.queue_position,
                 limits: if p.limits == TorrentLimits::default() {
@@ -796,6 +797,7 @@ impl Core {
             file_priorities: priorities,
             unwanted: link.unwanted,
             label: link.label,
+            tags: link.tags,
             added_at: link.added_at,
             completed,
             totals: (down, up),

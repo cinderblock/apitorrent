@@ -58,6 +58,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
     TorrentSummary {
         id: id.to_owned(),
         space: 1,
+        tags: Vec::new(),
         name: format!("torrent {id}"),
         info_hash_v1: Some(id.to_owned()),
         info_hash_v2: None,

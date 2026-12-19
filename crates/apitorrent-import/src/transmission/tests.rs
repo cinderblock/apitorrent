@@ -154,10 +154,10 @@ fn a_seeding_torrent_comes_over_whole() {
     assert_eq!((t.total_downloaded, t.total_uploaded), (400, 5000));
     assert_eq!(t.seeding_secs, 90);
     assert_eq!(t.seed_limits, None);
+    assert_eq!(t.tags, ["hd", "old"], "its other labels");
     assert_eq!(
         t.not_carried,
         [
-            "more labels: hd, old",
             "the bandwidth group slow",
             "high bandwidth priority",
             "going over the global speed limits",

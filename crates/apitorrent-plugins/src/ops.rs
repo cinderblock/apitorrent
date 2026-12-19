@@ -26,6 +26,7 @@ use apitorrent_plugin_api::{
     AppApi, AppError, PluginApiScope, PluginCaller, PluginCapabilities, PluginError,
     PluginHttpResponse, PluginLogLevel, PluginRole, TorrentControl, VerifiedToken,
 };
+use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{AddTorrentRequest, QueueMove, SeedLimits};
 
 use crate::HostConfig;
@@ -938,6 +939,9 @@ enum ControlArg {
     SetLabel {
         label: Option<String>,
     },
+    EditTags {
+        edit: TagEdit,
+    },
     SetSeedLimits {
         limits: Option<SeedLimits>,
     },
@@ -964,6 +968,7 @@ async fn op_at_torrent_control(
         ControlArg::Pause => TorrentControl::Pause,
         ControlArg::Resume => TorrentControl::Resume,
         ControlArg::SetLabel { label } => TorrentControl::SetLabel(label),
+        ControlArg::EditTags { edit } => TorrentControl::EditTags(edit),
         ControlArg::SetSeedLimits { limits } => {
             if let Some(l) = &limits
                 && !(l.ratio.is_finite() && l.ratio >= 0.0)

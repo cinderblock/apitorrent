@@ -141,6 +141,7 @@ impl AppApi for CorePluginApi {
                 TorrentControl::Pause => core.pause(&id).await?,
                 TorrentControl::Resume => core.resume(&id).await?,
                 TorrentControl::SetLabel(label) => core.set_label(&id, label).await?,
+                TorrentControl::EditTags(edit) => core.edit_tags(&id, &edit).await?,
                 TorrentControl::SetSeedLimits(limits) => core.set_seed_limits(&id, limits).await?,
                 TorrentControl::SetRateLimits { download, upload } => {
                     let current = core.detail(&id).await?.limits;

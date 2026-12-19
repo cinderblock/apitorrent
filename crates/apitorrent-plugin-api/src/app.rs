@@ -6,6 +6,7 @@ use ts_rs::TS;
 
 use apitorrent_types::automation::{ReleaseCandidate, SubmitCandidatesOutcome};
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
+use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     AddTorrentRequest, QueueMove, QueueSettings, SeedLimits, TorrentDetail, TorrentId,
     TorrentState, TorrentSummary,
@@ -46,6 +47,7 @@ pub enum TorrentControl {
     Pause,
     Resume,
     SetLabel(Option<String>),
+    EditTags(TagEdit),
     /// The torrent's own seed limits; `None` follows its group's or the instance's.
     SetSeedLimits(Option<SeedLimits>),
     /// The torrent's own rate limits in bytes per second (0: none of its own). Its

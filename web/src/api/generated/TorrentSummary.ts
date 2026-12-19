@@ -36,7 +36,11 @@ completedAt: number | null,
  * When it was imported from another client, in ms since the Unix epoch; `None` for a
  * torrent added here. Daemons from before this don't send it.
  */
-importedAt: number | null, label: string | null, savePath: string, private: boolean, error: string | null, 
+importedAt: number | null, label: string | null, 
+/**
+ * Its tags, sorted (see [`tags`]). Daemons from before this don't send them.
+ */
+tags: Array<string>, savePath: string, private: boolean, error: string | null, 
 /**
  * Position in the queue; lower runs first.
  */

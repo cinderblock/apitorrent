@@ -2,6 +2,7 @@
 import type { BulkLimits } from "./BulkLimits";
 import type { BulkTrackers } from "./BulkTrackers";
 import type { SetSeedLimitsRequest } from "./SetSeedLimitsRequest";
+import type { TagEdit } from "./TagEdit";
 import type { UnwantedPolicy } from "./UnwantedPolicy";
 
 /**
@@ -15,7 +16,11 @@ ids: Array<string>,
 /**
  * The new label; an empty string removes the label.
  */
-label?: string, limits?: BulkLimits, 
+label?: string, 
+/**
+ * Tags to put on and take off; each torrent keeps its others.
+ */
+tags?: TagEdit, limits?: BulkLimits, 
 /**
  * The torrents' own seed limits; `{ "limits": null }` makes them follow their group's
  * or the instance's again.

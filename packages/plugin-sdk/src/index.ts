@@ -55,9 +55,18 @@ export interface AddOptions {
   /** A folder relative to the download directory; never an absolute path or `..`. */
   savePath?: string;
   label?: string;
+  /** Any number of tags, next to the one label. */
+  tags?: string[];
   paused?: boolean;
   /** One per file (0 skips it). */
   filePriorities?: number[];
+}
+
+/** A change to a torrent's tags: `set` replaces them all, then `remove` and `add` apply. */
+export interface TagEdit {
+  set?: string[];
+  add?: string[];
+  remove?: string[];
 }
 
 /** A torrent's own seed limits. 0 means no limit of that kind. */
@@ -81,6 +90,8 @@ export interface Torrents {
   pause(id: string): Promise<void>;
   resume(id: string): Promise<void>;
   setLabel(id: string, label: string | null): Promise<void>;
+  /** Change its tags. Tags the edit doesn't name stay, unless it has `set`. */
+  editTags(id: string, edit: TagEdit): Promise<void>;
   /** The torrent's own seed limits; `null` follows its group's or the instance's. */
   setSeedLimits(id: string, limits: SeedLimitsInput | null): Promise<void>;
   /** The torrent's own rate limits in bytes per second (0: none of its own). */

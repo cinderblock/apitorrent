@@ -68,6 +68,7 @@ async fn add(core: &Core, root: &Path, name: &str) -> String {
         .unwrap();
     let req = AddTorrentRequest {
         label: Some("tv".into()),
+        tags: vec!["new".into(), "hd".into()],
         ..AddTorrentRequest::new(AddSource::TorrentFile {
             data: base64::engine::general_purpose::STANDARD.encode(torrent),
         })
@@ -119,6 +120,7 @@ async fn it_runs_for_new_and_finished_torrents() {
         assert_eq!(told["APITORRENT_TORRENT_NAME"], NAME);
         assert_eq!(told["APITORRENT_TORRENT_ID"], id);
         assert_eq!(told["APITORRENT_TORRENT_LABEL"], "tv");
+        assert_eq!(told["APITORRENT_TORRENT_TAGS"], "hd,new");
         assert_eq!(told["APITORRENT_SPACE"], "default");
         assert_eq!(
             told["APITORRENT_TORRENT_SIZE"],

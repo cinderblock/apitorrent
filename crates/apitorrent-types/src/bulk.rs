@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::tags::TagEdit;
 use crate::{SeedLimits, TorrentLimits, UnwantedPolicy};
 
 /// `PATCH /torrents`: change settings on several torrents of the space.
@@ -20,6 +21,10 @@ pub struct BulkEdit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub label: Option<String>,
+    /// Tags to put on and take off; each torrent keeps its others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tags: Option<TagEdit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub limits: Option<BulkLimits>,
@@ -196,6 +201,8 @@ pub struct TorrentSettingsRequest {
 pub struct TorrentSettings {
     pub id: String,
     pub label: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     /// The folder its files are saved in.
     pub save_path: String,
     pub limits: TorrentLimits,

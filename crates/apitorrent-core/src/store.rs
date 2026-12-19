@@ -214,6 +214,7 @@ mod tests {
             completed_at: None,
             imported_at: None,
             label: None,
+            tags: Vec::new(),
             save_path: String::new(),
             private: false,
             error: None,
