@@ -140,9 +140,9 @@ describe("settings page model", () => {
     const on = (...paths: string[]) => draftProblems({ ...BASE, watchFolders: paths.map((path) => ({ ...newWatchFolder(1), path })) }).map((p) => p.message);
     expect(on("/srv/watch", "D:\\watch", "\\\\nas\\watch")).toEqual([]);
     expect(on("", "watch", "/srv/a", "/srv/a ")).toEqual([
-      "Watch folder 1 needs a folder.",
+      "Watch folder 1 needs a path.",
       "The watch folder must be a full path: watch",
-      "/srv/a is watched twice.",
+      "/srv/a is watched more than once.",
     ]);
     const f: WatchFolder = { ...newWatchFolder(1), path: " /srv/watch ", options: { savePath: " ", label: " tv ", unwantedPolicy: "hold" } };
     expect(forSaving({ ...BASE, watchFolders: [f] }).watchFolders).toEqual([

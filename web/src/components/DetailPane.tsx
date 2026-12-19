@@ -1552,7 +1552,7 @@ export function DetailPane({
               label={tr`Queue`}
               value={
                 summary.forced
-                  ? tr`Position ${{ number: summary.queuePosition + 1 }}, force started: it runs whatever the queue's limits`
+                  ? tr`Position ${{ number: summary.queuePosition + 1 }}, force started: it ignores the queue's limits`
                   : tr`Position ${{ number: summary.queuePosition + 1 }}`
               }
             />

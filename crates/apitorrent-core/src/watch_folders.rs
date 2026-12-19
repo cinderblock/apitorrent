@@ -99,7 +99,7 @@ pub(crate) fn clean(folders: &mut [WatchFolder]) -> Result<(), String> {
         }
         // Comparing by components ignores a trailing slash.
         if !seen.insert(path.components().collect::<PathBuf>()) {
-            return Err(format!("{} is watched twice", f.path));
+            return Err(format!("{} is watched more than once", f.path));
         }
     }
     Ok(())

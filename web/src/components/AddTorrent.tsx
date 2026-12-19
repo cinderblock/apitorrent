@@ -863,7 +863,7 @@ export function AddTorrent({
                             </span>
                           </div>
                           <div className="add-item-meta">
-                            {inspect?.inspecting && <span>{url ? <Trans>The server is downloading it…</Trans> : <Trans>Inspecting…</Trans>}</span>}
+                            {inspect?.inspecting && <span>{url ? <Trans>The server is downloading the .torrent file…</Trans> : <Trans>Inspecting…</Trans>}</span>}
                             {inspect?.error && (
                               <span className="error-text">{inspect.error}</span>
                             )}
