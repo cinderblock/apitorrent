@@ -123,7 +123,9 @@ struct Args {
     )]
     peer_listen: Vec<SocketAddr>,
 
-    /// An IP blocklist to load (P2P, DAT or CIDR lines).
+    /// An IP blocklist to load at start (P2P, DAT or CIDR lines; plain, gzipped or zipped).
+    /// It stays in force beside the one in the settings, which can also be a URL and is
+    /// refreshed while running.
     #[arg(long, env = "APITORRENT_BLOCKLIST")]
     blocklist: Option<PathBuf>,
 
@@ -495,23 +497,11 @@ async fn main() -> ExitCode {
         }
     };
 
-    if let Some(path) = &args.blocklist {
-        match std::fs::read_to_string(path) {
-            Ok(text) => {
-                let (list, errors) = apitorrent_engine::ban::Blocklist::parse(&text);
-                for e in errors.iter().take(5) {
-                    tracing::warn!(path = %path.display(), error = %e, "skipped a blocklist line");
-                }
-                if errors.len() > 5 {
-                    tracing::warn!(more = errors.len() - 5, "more blocklist lines skipped");
-                }
-                core.set_blocklist(list);
-            }
-            Err(e) => {
-                tracing::error!(path = %path.display(), error = %e, "could not read the blocklist");
-                return ExitCode::FAILURE;
-            }
-        }
+    if let Some(path) = &args.blocklist
+        && let Err(e) = core.load_fixed_blocklist(path).await
+    {
+        tracing::error!(path = %path.display(), error = %e, "could not read the blocklist");
+        return ExitCode::FAILURE;
     }
 
     let web_ui = match args.web_root {

@@ -23,6 +23,8 @@ apitorrent-plugin-api.workspace = true
 apitorrent-tracker.workspace = true
 apitorrent-types.workspace = true
 base64.workspace = true
+# Blocklists come gzipped and zipped.
+flate2 = "1"
 fs4.workspace = true
 memory-stats.workspace = true
 rand.workspace = true
@@ -37,6 +39,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 tempfile.workspace = true

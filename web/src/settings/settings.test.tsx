@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { BlocklistStatus } from "../api/generated/BlocklistStatus";
 import type { Settings } from "../api/generated/Settings";
+import { blocklistLines } from "./blocklist";
 import {
   SECTIONS,
   dirtySections,
@@ -57,6 +59,7 @@ const BASE: Settings = {
     proxyTrackers: true,
     force: false,
   },
+  blocklist: { enabled: false, source: "", refreshHours: 24 },
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };
@@ -108,6 +111,42 @@ describe("settings page model", () => {
     expect(draftProblems({ ...BASE, groups: [{ ...group("TV", ["tv"]), moveCompleted }] })).toEqual([
       { section: "groups", message: "TV: The destination must be a full path: public" },
     ]);
+  });
+
+  test("a blocklist needs a URL or a full path, once it's on", () => {
+    const on = (source: string) => draftProblems({ ...BASE, blocklist: { enabled: true, source, refreshHours: 24 } });
+    for (const good of ["https://list.example/a.gz?pin=1", "/srv/list.p2p", "C:\\lists\\a.dat", "\\\\nas\\lists\\a.dat"]) expect(on(good)).toEqual([]);
+    for (const bad of ["", " ", "lists/a.p2p", "ftp://list.example/a", "https://"]) expect(on(bad).map((p) => p.section)).toEqual(["bans"]);
+    expect(draftProblems({ ...BASE, blocklist: { enabled: false, source: "junk", refreshHours: 24 } })).toEqual([]);
+    expect(forSaving({ ...BASE, blocklist: { ...BASE.blocklist, source: " /srv/a " } }).blocklist.source).toBe("/srv/a");
+  });
+
+  test("the blocklist's status says what's blocked and what went wrong", () => {
+    const status: BlocklistStatus = {
+      ranges: 2,
+      fixedRanges: 0,
+      skipped: 1,
+      updatedAt: 1,
+      fromEarlierSource: false,
+      refreshing: false,
+      error: null,
+      failedAt: null,
+      nextRefreshAt: 5,
+    };
+    const lines = (patch: Partial<BlocklistStatus>, enabled = true) => blocklistLines({ ...status, ...patch }, enabled, (ms) => `T${ms}`);
+    expect(lines({})).toEqual({
+      text: ["Blocking 2 address ranges, updated T1. 1 line couldn't be read and was left out.", "Next refresh: T5."],
+      problem: null,
+    });
+    const failed = { error: "the server answered HTTP 503", failedAt: 3 };
+    expect(lines(failed).problem).toBe("The refresh at T3 failed: the server answered HTTP 503. Still using the last good list.");
+    expect(lines(failed).text[1]).toBe("Trying again: T5.");
+    expect(lines({ ...failed, fromEarlierSource: true }).problem).toEndWith("Still using the list from the earlier source.");
+    const never = lines({ ...failed, updatedAt: null, ranges: 0, skipped: 0 });
+    expect(never.problem).toBe("The refresh at T3 failed: the server answered HTTP 503.");
+    expect(never.text[0]).toBe("No list loaded yet, so nothing is blocked.");
+    // Off, with a list from the command line.
+    expect(lines({ ranges: 0, fixedRanges: 1 }, false)).toEqual({ text: ["Blocking 1 address range from the server's --blocklist option."], problem: null });
   });
 
   test("saving trims group names, paths and hosts", () => {

@@ -15,7 +15,7 @@ the "Covered" row again.
 
 | Feature | apitorrent | qBittorrent | qBittorrent + qui | Transmission | Deluge | rTorrent + ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **46%** (40/86) | **42%** (27/63) | **42%** (29/68) | **45%** (20/44) | **48%** (26/54) | **36%** (18/49) | **45%** (27/60) |  |
+| **Covered** | **47%** (41/86) | **44%** (28/63) | **44%** (30/68) | **47%** (21/44) | **50%** (27/54) | **38%** (19/49) | **46%** (28/60) |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -28,7 +28,7 @@ the "Covered" row again.
 | UPnP and NAT-PMP port forwarding | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
 | SOCKS5 or HTTP proxy for peers | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ |  |
 | Bind to a network interface (VPN) | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | A listening address, by flag. To do: outgoing connections, and stopping when the interface is down. |
-| IP blocklist | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | A file read at start, by flag. To do: a setting, a URL, and automatic refresh. |
+| IP blocklist | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | From a file or a URL, refreshed on its own. The last good list stays when a refresh fails. |
 | I2P | ⬜ | ✅ | ✅ |  | ✅ |  | 🧩 |  |
 | WebTorrent peers | ⬜ | 🟡 | 🟡 |  |  |  | 🧩 | In qBittorrent, depends on the build. |
 | SSL torrents | ⬜ | ✅ | ✅ |  | ✅ |  |  |  |
