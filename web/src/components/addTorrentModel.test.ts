@@ -10,14 +10,16 @@ import {
   combineSpaceSuggestions,
   countCustomizedAdvanced,
   DEFAULT_ADVANCED,
-  extractMagnetLinks,
+  extractLinks,
   formatMatchReason,
   isPathWithinRoots,
+  isWebUrl,
   normalizeTrackerHost,
   parseMagnetQuick,
   parseRuleList,
   resolveEffectiveSavePath,
   selectedFilesSummary,
+  urlName,
 } from "./addTorrentModel";
 
 function makeSpace(overrides: Partial<SpaceView> & Pick<SpaceView, "id" | "slug" | "name">): SpaceView {
@@ -40,12 +42,27 @@ describe("addTorrentModel", () => {
       magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Ubuntu+26.04&xl=2048000&tr=https%3A%2F%2Ftorrent.ubuntu.com%3A443%2Fannounce&tr=udp%3A%2F%2Ftracker.example.org%3A6969
       magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Ubuntu+26.04&xl=2048000&tr=https%3A%2F%2Ftorrent.ubuntu.com%3A443%2Fannounce&tr=udp%3A%2F%2Ftracker.example.org%3A6969
     `;
-    const links = extractMagnetLinks(raw);
+    const links = extractLinks(raw);
     expect(links).toHaveLength(1);
     const parsed = parseMagnetQuick(links[0]!);
     expect(parsed.name).toBe("Ubuntu 26.04");
     expect(parsed.totalSize).toBe(2048000);
     expect(parsed.trackers).toEqual(["torrent.ubuntu.com", "tracker.example.org"]);
+  });
+
+  test("finds URLs among the links, in order and once each", () => {
+    const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+    const links = extractLinks(
+      `https://a.example/x.torrent\n${magnet} HTTP://b.example/?id=1\nhttps://a.example/x.torrent ftp://c.example/y https:// http https://[bad`,
+    );
+    expect(links).toEqual(["https://a.example/x.torrent", magnet, "HTTP://b.example/?id=1"]);
+    expect(links.map(isWebUrl)).toEqual([true, false, true]);
+  });
+
+  test("names a URL by its file, or its host", () => {
+    expect(urlName("https://a.example/get/Ubuntu%2026.04.torrent?passkey=x")).toBe("Ubuntu 26.04.torrent");
+    expect(urlName("https://a.example/?id=1")).toBe("a.example");
+    expect(urlName("https://a.example/100%.torrent")).toBe("100%.torrent");
   });
 
   test("normalizes tracker hosts and rule lists", () => {
@@ -67,6 +84,7 @@ describe("addTorrentModel", () => {
       comment: null,
       hasMetadata: true,
       alreadyInSpaces: [],
+      source: null,
     };
     const previews: TorrentPreview[] = [
       {
@@ -237,6 +255,7 @@ describe("addTorrentModel", () => {
       comment: null,
       hasMetadata: true,
       alreadyInSpaces: [],
+      source: null,
       suggestedSpace: null,
     };
     expect(buildFilePrioritiesArray(preview, new Map())).toBeNull();

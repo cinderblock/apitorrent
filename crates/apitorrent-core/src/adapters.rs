@@ -389,5 +389,7 @@ fn is_torrent(source: &AddSource, hash: &str) -> bool {
                 hashes.get_v1().is_some_and(|h| h.to_hex() == hash)
                     || hashes.get_v2().is_some_and(|h| h.to_hex() == hash)
             }),
+        // Adapters hand over the torrent itself.
+        AddSource::Url { .. } => false,
     }
 }

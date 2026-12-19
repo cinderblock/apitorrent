@@ -33,7 +33,9 @@ use tokio_rustls::rustls::ClientConfig;
 use tokio_rustls::rustls::pki_types::ServerName;
 use url::Host;
 
-use crate::fetch::{FetchConfig, is_local_host, keep_reachable};
+use apitorrent_tracker::guarded::{is_local_host, keep_reachable};
+
+use crate::fetch::FetchConfig;
 
 /// The longest one message may take, from the first lookup until the server has it.
 const TIMEOUT: Duration = Duration::from_secs(60);

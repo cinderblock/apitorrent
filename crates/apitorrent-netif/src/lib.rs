@@ -13,6 +13,7 @@
 //! A change of interface or address starts a new *generation*. Work from an earlier one is
 //! abandoned ([`Net::hold`]), so a connection made before the change doesn't outlive it.
 
+mod address;
 mod connection;
 mod dns;
 mod interface;
@@ -29,6 +30,7 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::{TcpSocket, TcpStream, UdpSocket};
 use tokio::sync::watch;
 
+pub use address::is_public;
 pub use connection::Connection;
 pub use interface::{Interface, V6, interfaces};
 

@@ -143,7 +143,7 @@ export const api = {
   /** Add a torrent into the page's space, or into space `slug`. */
   add: (req: AddTorrentRequest, slug: string | null = null) =>
     requestIn<AddTorrentResponse>(slug, "POST", "/torrents", req),
-  /** Inspect a `.torrent` file or magnet link before adding it. */
+  /** Inspect a `.torrent` file, magnet link, or URL before adding it. */
   inspect: (source: AddSource) => request<TorrentPreview>("POST", "/torrents/inspect", { source }),
   pause: (id: string) => request<void>("POST", `/torrents/${enc(id)}/pause`),
   resume: (id: string) => request<void>("POST", `/torrents/${enc(id)}/resume`),

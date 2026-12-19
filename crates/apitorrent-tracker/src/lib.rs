@@ -15,7 +15,8 @@
 //! picked up from the environment.
 //!
 //! [`TrackerClient::on`] gives the [`Net`](apitorrent_netif::Net) requests go through: one
-//! network interface, if the user bound to one. [`Http`] is the same for other downloads.
+//! network interface, if the user bound to one. [`Http`] is the same for other downloads,
+//! and [`guarded`] for URLs that someone else chose.
 //!
 //! Not yet supported: BEP 41 UDP URL options (the path and query of a `udp://` URL are
 //! ignored).
@@ -28,6 +29,7 @@
 
 mod client;
 mod error;
+pub mod guarded;
 pub mod http;
 pub mod passkey;
 mod strict;

@@ -561,7 +561,7 @@ impl Settings {
     }
 
     /// The settings for someone who can't change them: also without what may be a
-    /// credential in the blocklist's URL.
+    /// credential in the blocklist's URL, or in a tracker's.
     #[must_use]
     pub fn redacted_for_viewers(self) -> Self {
         let mut s = self.redacted();
@@ -1048,6 +1048,11 @@ pub enum AddSource {
     Magnet {
         uri: String,
     },
+    /// The `http(s)` URL of a `.torrent` file, which the server downloads (from public
+    /// addresses only). It may redirect to a magnet link.
+    Url {
+        url: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -1185,6 +1190,10 @@ pub struct TorrentPreview {
     pub already_in_spaces: Vec<spaces::SpaceId>,
     /// Best matching writable space based on `SpaceMatchRules`, if any.
     pub suggested_space: Option<spaces::SpaceSuggestion>,
+    /// For a URL: the `.torrent` file or magnet link it led to. Adding that instead saves a
+    /// second download, which a link that works once would refuse.
+    #[serde(default)]
+    pub source: Option<AddSource>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

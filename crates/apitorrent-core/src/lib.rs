@@ -16,6 +16,7 @@ mod events;
 pub mod files;
 pub mod fingerprint;
 pub mod folders;
+mod from_url;
 mod identity_removed;
 pub mod import;
 mod jobs;
@@ -151,6 +152,9 @@ pub enum CoreError {
     /// The same work is already running (an import into the space, say).
     #[error("{0}")]
     Busy(String),
+    /// A URL didn't lead to a torrent.
+    #[error("couldn't download the torrent: {0}")]
+    Fetch(String),
     #[error("database error: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("I/O error: {0}")]
@@ -168,6 +172,7 @@ impl CoreError {
             CoreError::InvalidRequest(_) => "invalid_request",
             CoreError::OtherOwner(_) => "other_owner",
             CoreError::Busy(_) => "busy",
+            CoreError::Fetch(_) => "fetch_failed",
             CoreError::Database(_) | CoreError::Io(_) => "internal",
         }
     }
@@ -2941,6 +2946,31 @@ impl Core {
         visible_spaces: &[SpaceId],
         writable_spaces: &[SpaceId],
     ) -> Result<TorrentPreview, CoreError> {
+        let AddSource::Url { url } = source else {
+            return self
+                .inspect_source(source, visible_spaces, writable_spaces)
+                .await;
+        };
+        if writable_spaces.is_empty() {
+            return Err(CoreError::InvalidRequest(
+                "only those who can add torrents can have the server download one".into(),
+            ));
+        }
+        let led_to = self.fetch_source(url).await?;
+        let mut preview = self
+            .inspect_source(&led_to, visible_spaces, writable_spaces)
+            .await?;
+        preview.source = Some(led_to);
+        Ok(preview)
+    }
+
+    /// [`Self::inspect`], for what a URL led to or any other source.
+    async fn inspect_source(
+        &self,
+        source: &AddSource,
+        visible_spaces: &[SpaceId],
+        writable_spaces: &[SpaceId],
+    ) -> Result<TorrentPreview, CoreError> {
         let writable: Vec<Space> = self
             .spaces()
             .into_iter()
@@ -2998,6 +3028,7 @@ impl Core {
                     comment: torrent.comment.clone(),
                     has_metadata: true,
                     suggested_space,
+                    source: None,
                 }
             };
 
@@ -3039,8 +3070,10 @@ impl Core {
                     comment: None,
                     has_metadata: false,
                     suggested_space,
+                    source: None,
                 })
             }
+            AddSource::Url { .. } => Err(CoreError::Fetch("it leads to another URL".into())),
         }
     }
 
@@ -3373,9 +3406,12 @@ impl Core {
     pub async fn add(
         &self,
         space: SpaceId,
-        req: AddTorrentRequest,
+        mut req: AddTorrentRequest,
     ) -> Result<TorrentId, CoreError> {
         self.space(space)?;
+        if let AddSource::Url { url } = &req.source {
+            req.source = self.fetch_source(url).await?;
+        }
         let bytes = match &req.source {
             AddSource::TorrentFile { data } => base64::engine::general_purpose::STANDARD
                 .decode(data.trim())
@@ -3383,6 +3419,9 @@ impl Core {
             AddSource::Magnet { uri } => {
                 let uri = uri.clone();
                 return self.add_magnet(space, &uri, req).await;
+            }
+            AddSource::Url { .. } => {
+                return Err(CoreError::Fetch("it leads to another URL".into()));
             }
         };
         self.add_bytes(space, bytes, req).await

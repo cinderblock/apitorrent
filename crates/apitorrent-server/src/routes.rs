@@ -49,6 +49,8 @@ impl IntoResponse for Failure {
                 StatusCode::CONFLICT
             }
             CoreError::NotFound => StatusCode::NOT_FOUND,
+            // Not 502: a reverse proxy may put its own error page in its place.
+            CoreError::Fetch(_) => StatusCode::UNPROCESSABLE_ENTITY,
             CoreError::Unsupported(_) => StatusCode::NOT_IMPLEMENTED,
             CoreError::Database(_) | CoreError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
@@ -86,6 +88,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "altSpeeds",
         // `PUT /torrents/{id}/force-start` and `TorrentSummary.forced`.
         "force-start",
+        // `AddSource` of kind `url`, and `TorrentPreview.source`.
+        "add-url",
         // `POST /torrents/inspect` and `PUT /spaces/{slug}/match-rules`.
         "torrent-inspect",
     ]
