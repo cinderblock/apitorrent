@@ -54,6 +54,21 @@ Discord, email), and can run a program when one is added or finishes.
 - Five wrong values for `--on-finished` were tried on the daemon: each stops it at start, with
   the reason.
 
+- CI run 50490559481 hung on Ubuntu in a uTP test from step 2,
+  `a_closed_socket_frees_its_port`, about 1 run in 300. Nothing ran away: every thread was
+  asleep. It was a bug in `apitorrent-utp`, not in the test. A peer that restarts on the same
+  port can pick connection ids the other side still holds:
+  - Its SYN was taken for a repeat of the old connection's and ignored, so `connect` timed out
+    and `accept` waited for ever. A SYN with another sequence number now replaces the old
+    connection.
+  - A reset may carry either of a connection's two ids, so one meant for the old connection
+    could end its new neighbour. A reset now has to name a packet the connection sent, and
+    ours name the packet they answer, as libutp's do.
+- The same test took its port from the range the system hands out from, so another process could
+  get it while it was closed (`AddrInUse`, seen once). It now uses one below that range.
+- The macOS job of that run lost its runner after an hour in the same step. GitHub kept no log,
+  so that it was the same hang is likely, not proven. Every CI job now has a time limit.
+
 ## Open questions
 
 1. **Email** needs SMTP, and plugins only have HTTP. Proposed to the user on 2026-12-19: a
