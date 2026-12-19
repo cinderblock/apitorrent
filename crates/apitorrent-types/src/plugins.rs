@@ -99,15 +99,22 @@ pub enum PluginApiScope {
     /// Add torrents and magnet links.
     #[serde(rename = "torrents:add")]
     TorrentsAdd,
-    /// Pause, resume and label torrents.
+    /// Start, pause, check, and announce torrents, and change their names, labels, tags, and
+    /// limits. Nothing on disk changes.
     #[serde(rename = "torrents:control")]
     TorrentsControl,
+    /// Move torrents' files within the download directory, and rename them.
+    #[serde(rename = "torrents:files")]
+    TorrentsFiles,
     /// Remove torrents, optionally with their data.
     #[serde(rename = "torrents:remove")]
     TorrentsRemove,
     /// Receive torrent events (added, removed, state changes, finished).
     #[serde(rename = "events:read")]
     EventsRead,
+    /// Turn the alternative speed limits, which are the whole server's, on and off.
+    #[serde(rename = "speeds:control")]
+    SpeedsControl,
     /// Check apitorrent API tokens that clients present (as a password, say), and learn
     /// whose they are. For compatibility layers whose clients sign in their own way.
     #[serde(rename = "tokens:verify")]

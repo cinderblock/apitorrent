@@ -169,6 +169,7 @@ deno_core::extension!(
         op_at_events,
         op_at_route,
         op_at_role,
+        op_at_alt_speeds,
         op_at_app_info,
         op_at_auth_login,
         op_at_auth_session,
@@ -761,6 +762,15 @@ fn op_at_app_info(state: &OpState) -> Result<String, JsErrorBox> {
     to_json(&c.app.info())
 }
 
+/// Turn the alternative speed limits on or off.
+#[op2]
+#[string]
+async fn op_at_alt_speeds(state: Rc<RefCell<OpState>>, on: bool) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::SpeedsControl)?;
+    on_main(&c.main, c.app.set_alt_speeds(on)).await
+}
+
 /// An unguessable session id: 32 random bytes, in hex.
 fn session_id() -> String {
     use rand::Rng as _;
@@ -962,6 +972,32 @@ enum ControlArg {
     Queue {
         to: QueueMove,
     },
+    Recheck,
+    Announce,
+    ForceStart {
+        on: bool,
+    },
+    SetName {
+        name: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Move {
+        save_path: String,
+    },
+    Rename {
+        from: String,
+        to: String,
+    },
+}
+
+impl ControlArg {
+    /// What it takes: touching files on disk is more than control.
+    fn scope(&self) -> PluginApiScope {
+        match self {
+            ControlArg::Move { .. } | ControlArg::Rename { .. } => PluginApiScope::TorrentsFiles,
+            _ => PluginApiScope::TorrentsControl,
+        }
+    }
 }
 
 #[op2]
@@ -972,8 +1008,9 @@ async fn op_at_torrent_control(
     #[string] action: String,
 ) -> Result<String, JsErrorBox> {
     let c = ctx(&state.borrow());
-    require(&c, PluginApiScope::TorrentsControl)?;
-    let action = match from_json::<ControlArg>(&action, "action")? {
+    let action = from_json::<ControlArg>(&action, "action")?;
+    require(&c, action.scope())?;
+    let action = match action {
         ControlArg::Pause => TorrentControl::Pause,
         ControlArg::Resume => TorrentControl::Resume,
         ControlArg::SetLabel { label } => TorrentControl::SetLabel(label),
@@ -990,6 +1027,18 @@ async fn op_at_torrent_control(
             TorrentControl::SetRateLimits { download, upload }
         }
         ControlArg::Queue { to } => TorrentControl::Queue(to),
+        ControlArg::Recheck => TorrentControl::Recheck,
+        ControlArg::Announce => TorrentControl::Announce,
+        ControlArg::ForceStart { on } => TorrentControl::ForceStart(on),
+        ControlArg::SetName { name } => TorrentControl::SetName(name),
+        ControlArg::Move { save_path } => {
+            // Empty is the download directory itself.
+            if !save_path.is_empty() {
+                check_save_path(&save_path)?;
+            }
+            TorrentControl::Move { save_path }
+        }
+        ControlArg::Rename { from, to } => TorrentControl::Rename { from, to },
     };
     on_main(&c.main, c.app.control(id, action)).await
 }

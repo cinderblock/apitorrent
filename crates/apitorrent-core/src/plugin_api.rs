@@ -17,7 +17,7 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 
 use apitorrent_plugin_api::{
-    AddOutcome, AppApi, AppError, AppEvent, AppInfo, BoxFuture, TorrentControl,
+    AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, BoxFuture, TorrentControl,
 };
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::{
@@ -102,6 +102,12 @@ impl AppApi for CorePluginApi {
             seed_limits: settings.seed_limits,
             queue: settings.queue,
             peer_port: self.core.peer_port(),
+            speeds: AppSpeeds {
+                download_rate: settings.download_rate,
+                upload_rate: settings.upload_rate,
+                alt: self.core.alt_speeds_status(),
+            },
+            unfinished: settings.unfinished,
         }
     }
 
@@ -156,6 +162,22 @@ impl AppApi for CorePluginApi {
                     .await?;
                 }
                 TorrentControl::Queue(to) => core.queue_move(&id, to).await?,
+                TorrentControl::Recheck => core.recheck(&id).await?,
+                TorrentControl::Announce => {
+                    core.announce_now(&id).await?;
+                }
+                TorrentControl::ForceStart(on) => core.force_start(&id, on).await?,
+                TorrentControl::SetName(name) => core.rename_torrent(&id, name.as_deref()).await?,
+                TorrentControl::Move { save_path } => {
+                    let dir = core.download_dir(id.space);
+                    let to = if save_path.is_empty() {
+                        dir.to_string_lossy().into_owned()
+                    } else {
+                        plugin_save_path(&dir, &save_path)?
+                    };
+                    core.move_storage(&id, &to).await?;
+                }
+                TorrentControl::Rename { from, to } => core.rename_path(&id, &from, &to).await?,
             }
             Ok(())
         })
@@ -164,6 +186,14 @@ impl AppApi for CorePluginApi {
     fn remove(&self, id: TorrentId, delete_files: bool) -> BoxFuture<Result<(), AppError>> {
         let (core, key) = (self.core.clone(), self.key(id));
         Box::pin(async move { Ok(core.remove(&key, delete_files).await?) })
+    }
+
+    fn set_alt_speeds(&self, on: bool) -> BoxFuture<Result<(), AppError>> {
+        let core = self.core.clone();
+        Box::pin(async move {
+            core.set_alt_speeds(on).await?;
+            Ok(())
+        })
     }
 
     fn space(&self) -> SpaceId {

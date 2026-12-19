@@ -97,6 +97,28 @@ export interface Torrents {
   /** The torrent's own rate limits in bytes per second (0: none of its own). */
   setRateLimits(id: string, limits: { download?: number; upload?: number }): Promise<void>;
   queue(id: string, to: QueueMove): Promise<void>;
+  /** Verify its pieces on disk again. */
+  recheck(id: string): Promise<void>;
+  /**
+   * Announce to its trackers now; one that asked for more time hears as soon as it allows.
+   * Throws an `ApitorrentError` when the torrent isn't running or has no trackers.
+   */
+  announce(id: string): Promise<void>;
+  /** Run it whatever the queue says, starting it if it is paused; `false` ends that. */
+  forceStart(id: string, on?: boolean): Promise<void>;
+  /** The name it is shown under; `null` goes back to its own. Its files keep theirs. */
+  setName(id: string, name: string | null): Promise<void>;
+  /**
+   * Move its files to a folder relative to the download directory (`""`: that directory
+   * itself). Needs `torrents:files`. Throws when it can't be done; otherwise the files move
+   * in the background, and the torrent's state is `moving` until they are there.
+   */
+  move(id: string, savePath: string): Promise<void>;
+  /**
+   * Rename one of its files or folders. Needs `torrents:files`. Both are whole paths as
+   * `get()` lists them, with `/`, so a file can also go to another folder of the torrent.
+   */
+  rename(id: string, from: string, to: string): Promise<void>;
   /** Needs `torrents:remove`. */
   remove(id: string, options?: { deleteFiles?: boolean }): Promise<void>;
 }
@@ -160,6 +182,12 @@ export interface RouteContext {
 /** About this apitorrent instance. Needs `torrents:read`. */
 export interface App {
   info(): Promise<AppInfo>;
+  /**
+   * Turn the alternative speed limits on or off, for the whole server. Needs
+   * `speeds:control`. When a caller asks for it, allow only server admins
+   * (`caller.role === "admin"`), as apitorrent's own API does.
+   */
+  setAltSpeeds(on: boolean): Promise<void>;
 }
 
 export interface LoginResult {
