@@ -115,6 +115,8 @@ pub(crate) async fn retire_superseded(core: &Core) {
         .read()
         .expect("torrents lock poisoned")
         .iter()
+        // The client these came from may still run them, with the same files.
+        .filter(|(_, e)| e.waiting_in.is_none())
         .map(|(id, e)| Candidate {
             id: id.clone(),
             name: e.torrent.info.name.clone(),

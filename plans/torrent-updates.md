@@ -15,8 +15,7 @@ can't be found by library matching and needs its own link.
 - What happens to the old version is a setting. *(user, 2026-12-18)*
 - Adapters for niche trackers stay out of this repo for now; the hook here is generic.
   *(user, 2026-12-18)*
-- The default is to remove the old torrent and keep its files: nothing is deleted unless
-  someone chooses it. *(mine)*
+- The default is to keep the old torrent, linked to the newer version. *(user, 2026-12-19)*
 - Finding and fetching are two calls, so a version that is already here is linked without
   downloading anything or signing in to the tracker. *(mine)*
 
@@ -27,7 +26,7 @@ can't be found by library matching and needs its own link.
 - The core asks about a torrent its adapter calls unregistered, that nothing supersedes and
   that `findPack` has no pack for, at most every six hours.
 - The link is stored in `superseded` with `is_update = 1` (migration 20).
-- `library.updatedVersions`: `keepSeeding`, `removeKeepFiles` (default), `removeDeleteFiles`.
+- `library.updatedVersions`: `keepSeeding` (default), `removeKeepFiles`, `removeDeleteFiles`.
   It acts only once the new version is complete and checked, in the same space. Files are
   kept if any other torrent uses one of the same paths.
 - `library.retireSuperseded` still only governs packs.
@@ -39,7 +38,7 @@ can't be found by library matching and needs its own link.
 - [x] Setting and detail pane
 - [x] Docs
 - [ ] Review of the new UI text and the README line
-- [ ] Pushed, CI passed
+- [x] Pushed, CI passed
 - [ ] Proven on a real library
 
 ## Things not to do
