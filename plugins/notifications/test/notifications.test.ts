@@ -35,6 +35,7 @@ const torrent = (over: Partial<TorrentSummary> = {}): TorrentSummary =>
     size: 1_400_000_000,
     importedAt: null,
     label: "linux",
+    tags: ["iso", "lts"],
     savePath: "/downloads",
     error: null,
     ...over,
@@ -123,7 +124,7 @@ test("a finished torrent reaches every service that is set up", async () => {
   expect(hook.body).toMatchObject({
     event: "finished",
     message: "ubuntu-26.04.iso (1.4 GB)",
-    torrent: { id: "t1", name: "ubuntu-26.04.iso", label: "linux", savePath: "/downloads", error: null },
+    torrent: { id: "t1", name: "ubuntu-26.04.iso", label: "linux", tags: ["iso", "lts"], savePath: "/downloads", error: null },
   });
   expect(new Date(hook.body.time).getTime()).toBeGreaterThan(Date.now() - 60_000);
 });

@@ -247,11 +247,12 @@ async fn granted_api_calls_reach_the_app() {
             caps,
             &format!(
                 r"
-                const first = await api.torrents.add({{ magnet: '{magnet}', label: 'tv', savePath: 'tv/shows' }});
+                const first = await api.torrents.add({{ magnet: '{magnet}', label: 'tv', tags: ['hd'], savePath: 'tv/shows' }});
                 const again = await api.torrents.add({{ magnet: '{magnet}' }});
                 const escape = await (async () => {{ {} }})();
                 const list = await api.torrents.list();
                 await api.torrents.setLabel('aa', 'done');
+                await api.torrents.editTags('aa', {{ add: ['seen'], remove: ['new'] }});
                 let missing = null;
                 try {{ await api.torrents.get('nope'); }} catch (e) {{ missing = [e.name, e.code]; }}
                 return {{ first, again, escape, size: list[0].size, missing }};
@@ -271,8 +272,13 @@ async fn granted_api_calls_reach_the_app() {
     assert_eq!(app.magnets(), [magnet]);
     let added = app.added.lock().unwrap()[0].clone();
     assert_eq!(added.label.as_deref(), Some("tv"));
+    assert_eq!(added.tags, ["hd"]);
     assert_eq!(added.save_path.as_deref(), Some("tv/shows"));
-    assert_eq!(app.controls.lock().unwrap().len(), 1);
+    let controls = format!("{:?}", app.controls.lock().unwrap());
+    assert!(
+        controls.contains(r#"EditTags(TagEdit { set: None, remove: ["new"], add: ["seen"] })"#),
+        "{controls}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

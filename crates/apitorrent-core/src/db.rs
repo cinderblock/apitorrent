@@ -282,6 +282,10 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE imported ADD COLUMN choices TEXT;
     ",
+    // 25: a torrent's tags, as a JSON list; NULL for none. Its label stays what it was.
+    "
+    ALTER TABLE torrents ADD COLUMN tags TEXT;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -490,6 +494,7 @@ pub struct TorrentRow {
     pub torrent: Vec<u8>,
     pub save_path: String,
     pub label: Option<String>,
+    pub tags: Vec<String>,
     pub added_at: i64,
     pub completed: Completed,
     pub paused: bool,
@@ -627,9 +632,9 @@ impl Database {
                  label, added_at, paused, have, file_priorities, downloaded_total, uploaded_total,
                  placements, held_path, unwanted_policy, queue_position, download_rate,
                  upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                 trackers, upload_slots, completed_at)
+                 trackers, upload_slots, completed_at, tags)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)",
+                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)",
             params![
                 row.id,
                 row.info_hash_v1,
@@ -659,6 +664,7 @@ impl Database {
                 row.trackers,
                 row.upload_slots,
                 row.completed,
+                tags_json(&row.tags),
             ],
         )?;
         Ok(())
@@ -696,13 +702,15 @@ impl Database {
                     paused, have, file_priorities, downloaded_total, uploaded_total,
                     placements, held_path, unwanted_policy, queue_position, download_rate,
                     upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                    trackers, upload_slots, completed_at
+                    trackers, upload_slots, completed_at, tags
              FROM torrents ORDER BY queue_position, added_at, space_id",
         )?;
         stmt.query_map([], |r| {
+            let id: String = r.get(0)?;
             Ok(TorrentRow {
                 space: r.get(24)?,
-                id: r.get(0)?,
+                tags: tags_from(&id, r.get(28)?),
+                id,
                 info_hash_v1: r.get(1)?,
                 info_hash_v2: r.get(2)?,
                 name: r.get(3)?,
@@ -926,6 +934,14 @@ impl Database {
         self.conn.execute(
             "UPDATE torrents SET label = ?3 WHERE space_id = ?1 AND id = ?2",
             params![key.space, key.id, label],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_tags(&self, key: &Key, tags: &[String]) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET tags = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, tags_json(tags)],
         )?;
         Ok(())
     }
@@ -1485,6 +1501,21 @@ impl Database {
 }
 
 /// SQLite integers are signed. Byte totals never get near `i64::MAX`.
+/// Tags as stored: a JSON list, or NULL for none.
+fn tags_json(tags: &[String]) -> Option<String> {
+    (!tags.is_empty()).then(|| serde_json::to_string(tags).expect("tags serialize"))
+}
+
+fn tags_from(id: &str, json: Option<String>) -> Vec<String> {
+    let Some(json) = json else {
+        return Vec::new();
+    };
+    serde_json::from_str(&json).unwrap_or_else(|e| {
+        tracing::error!(torrent = %id, error = %e, "couldn't read a torrent's tags; it comes up without any");
+        Vec::new()
+    })
+}
+
 fn to_i64(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
@@ -1507,6 +1538,7 @@ mod tests {
             torrent: vec![1, 2, 3],
             save_path: "/downloads".into(),
             label: None,
+            tags: Vec::new(),
             added_at: 1,
             completed: Completed::NotYet,
             paused: false,
@@ -1640,6 +1672,7 @@ mod tests {
         db.set_limits(&a, 1000, 2000, Some(30), Some(4)).unwrap();
         db.set_paused(&b, true).unwrap();
         db.set_label(&b, Some("linux")).unwrap();
+        db.set_tags(&b, &["hd".into(), "old".into()]).unwrap();
         let rows = db.torrents().unwrap();
         assert_eq!(rows[1].have.as_deref(), Some(&[0xff][..]));
         assert_eq!((rows[1].downloaded_total, rows[1].uploaded_total), (10, 20));
@@ -1659,6 +1692,10 @@ mod tests {
         );
         assert!(rows[0].paused);
         assert_eq!(rows[0].label.as_deref(), Some("linux"));
+        assert_eq!(rows[0].tags, ["hd", "old"]);
+        assert!(rows[1].tags.is_empty());
+        db.set_tags(&b, &[]).unwrap();
+        assert!(db.torrents().unwrap()[0].tags.is_empty());
 
         db.remove_torrent(&a).unwrap();
         assert_eq!(db.torrents().unwrap().len(), 1);
@@ -1799,6 +1836,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!((rows[0].space, rows[0].id.as_str()), (1, "a"));
         assert_eq!(rows[0].label.as_deref(), Some("linux"));
+        assert!(rows[0].tags.is_empty(), "a label stays a label");
         assert_eq!(rows[0].completed, Completed::Unknown);
         let seeding = db.seed_states().unwrap();
         assert_eq!(seeding.len(), 1);

@@ -356,10 +356,7 @@ impl Reader<'_, '_> {
         if !labels.is_empty() {
             t.label = Some(labels.remove(0));
         }
-        if !labels.is_empty() {
-            t.not_carried
-                .push(format!("more labels: {}", labels.join(", ")));
-        }
+        t.tags = labels;
 
         let goal = if self.int("override_seedsettings") == 0 {
             self.settings.goal()

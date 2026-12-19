@@ -8,11 +8,13 @@ use serde::Deserialize;
 
 use apitorrent_core::CoreError;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
+use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest, ClientKind,
     ImportReport, ImportRequest, InspectTorrentRequest, QueueMoveRequest, QueuePlaceRequest,
     ReleaseHeldRequest, ServerInfo, SessionStats, SetFilePrioritiesRequest, SetLabelRequest,
-    SetTrackersRequest, SetUnwantedPolicyRequest, Settings, TorrentDetail, TorrentLimits,
+    SetTagsRequest, SetTrackersRequest, SetUnwantedPolicyRequest, Settings, TorrentDetail,
+    TorrentLimits,
 };
 
 use crate::AppState;
@@ -440,6 +442,18 @@ pub(crate) async fn set_label(
     Json(req): Json<SetLabelRequest>,
 ) -> ApiResult<StatusCode> {
     s.core.set_label(&here.key(id), req.label).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn set_tags(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<SetTagsRequest>,
+) -> ApiResult<StatusCode> {
+    s.core
+        .edit_tags(&here.key(id), &TagEdit::replace(req.tags))
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

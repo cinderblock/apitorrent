@@ -162,11 +162,11 @@ fn a_seeding_torrent_comes_over_whole() {
     assert_eq!((t.max_connections, t.max_upload_slots), (None, Some(9)));
     assert!(t.super_seed);
     assert_eq!(t.seed_limits, None);
+    assert_eq!(t.tags, ["hd", "old"], "its other labels");
     assert_eq!(
         t.not_carried,
         [
             "started outside the queue (apitorrent's queue manages every torrent)",
-            "more labels: hd, old",
             "a program it runs when it finishes",
         ]
     );

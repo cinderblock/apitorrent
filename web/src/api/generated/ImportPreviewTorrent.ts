@@ -11,6 +11,10 @@ export type ImportPreviewTorrent = {
  */
 id: string, name: string, label: string | null, 
 /**
+ * Its tags there, and its labels after the first.
+ */
+tags: Array<string>, 
+/**
  * Hosts of its trackers.
  */
 trackers: Array<string>, 

@@ -208,9 +208,11 @@ test("the harness signs clients in with tokens and keeps ordinary routes signed-
   expect((await host.request("GET", "/plain")).status).toBe(200);
 
   await host.api.torrents.setSeedLimits("aa", { ratio: 2 });
+  await host.api.torrents.editTags("aa", { add: ["hd"] });
   await host.api.torrents.queue("aa", "top");
   expect(host.controls).toEqual([
     { id: "aa", action: "setSeedLimits", limits: { ratio: 2 } },
+    { id: "aa", action: "editTags", edit: { add: ["hd"] } },
     { id: "aa", action: "queue", to: "top" },
   ]);
   await host.stop();

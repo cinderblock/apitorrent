@@ -53,7 +53,10 @@ pub struct ClientTorrent {
     pub torrent: Vec<u8>,
     pub save_path: Option<String>,
     pub paused: bool,
+    /// Its one label, category, or primary label there.
     pub label: Option<String>,
+    /// Its tags there, or its labels after the first.
+    pub tags: Vec<String>,
     /// Its queue position (0 first); `None` for torrents outside the queue.
     pub queue: Option<u32>,
     /// libtorrent priorities, 0 to 7 (0 skips), one per file.
@@ -115,6 +118,7 @@ impl ClientTorrent {
             save_path: None,
             paused: false,
             label: None,
+            tags: Vec::new(),
             queue: None,
             file_priorities: None,
             pieces: None,

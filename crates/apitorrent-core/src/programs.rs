@@ -118,7 +118,7 @@ pub struct Programs {
 }
 
 /// What a program learns about the torrent.
-fn variables(event: &str, space: String, t: &TorrentSummary) -> [(&'static str, String); 9] {
+fn variables(event: &str, space: String, t: &TorrentSummary) -> [(&'static str, String); 10] {
     // Systems can't pass a NUL in a variable.
     let clean = |s: &str| s.replace('\0', "");
     let mut name = clean(&t.name);
@@ -134,6 +134,7 @@ fn variables(event: &str, space: String, t: &TorrentSummary) -> [(&'static str, 
         ("APITORRENT_TORRENT_NAME", name),
         ("APITORRENT_TORRENT_SAVE_PATH", clean(&t.save_path)),
         ("APITORRENT_TORRENT_LABEL", or_empty(&t.label)),
+        ("APITORRENT_TORRENT_TAGS", clean(&t.tags.join(","))),
         ("APITORRENT_TORRENT_SIZE", t.size.to_string()),
         ("APITORRENT_TORRENT_INFO_HASH_V1", or_empty(&t.info_hash_v1)),
         ("APITORRENT_TORRENT_INFO_HASH_V2", or_empty(&t.info_hash_v2)),

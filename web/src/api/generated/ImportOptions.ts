@@ -17,6 +17,10 @@ labels: boolean,
  */
 labelRenames: Array<LabelRename>, 
 /**
+ * Keep the tags, and the labels after the first from a client with several.
+ */
+tags: boolean, 
+/**
  * Keep the client's queue order; otherwise they queue in the order they were added.
  */
 queueOrder: boolean, 

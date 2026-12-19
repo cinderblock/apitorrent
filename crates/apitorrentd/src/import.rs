@@ -127,6 +127,9 @@ struct OptionArgs {
     /// Leave the labels behind.
     #[arg(long)]
     no_labels: bool,
+    /// Leave the tags behind.
+    #[arg(long)]
+    no_tags: bool,
     /// Give torrents labelled FROM there the label TO instead (no label when TO is
     /// empty). Repeatable: `--rename-label tv=TV --rename-label junk=`.
     #[arg(long = "rename-label", value_name = "FROM=TO")]
@@ -202,6 +205,7 @@ impl ImportArgs {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(apitorrent_types::ImportOptions {
             labels: !o.no_labels,
+            tags: !o.no_tags,
             label_renames,
             queue_order: !o.no_queue_order,
             added_dates: !o.no_added_dates,

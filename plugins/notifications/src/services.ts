@@ -133,6 +133,7 @@ const webhook: Service = {
           infoHashV2: t.infoHashV2,
           size: t.size,
           label: t.label,
+          tags: t.tags,
           savePath: t.savePath,
           error: t.error === null ? null : withoutAddresses(t.error),
         },

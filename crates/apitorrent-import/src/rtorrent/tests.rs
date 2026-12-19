@@ -125,7 +125,7 @@ fn a_seeding_torrent_comes_over_whole() {
     let id = home.add(
         metadata("film"),
         state()
-            .insert("custom1", "Movies%20%26%20more")
+            .insert("custom1", "Movies%20%26%20more,hd")
             .insert("custom2", "VRS24mrkerfrom%20a%20friend")
             .insert(
                 "custom",
@@ -156,6 +156,7 @@ fn a_seeding_torrent_comes_over_whole() {
     assert_eq!(t.save_path.as_deref(), Some("/data"));
     assert_eq!(t.renamed, HashMap::new());
     assert_eq!(t.label.as_deref(), Some("Movies & more"));
+    assert_eq!(t.tags, ["hd"], "its other labels");
     assert_eq!(t.file_priorities, Some(vec![7, 0]));
     // The second file isn't there.
     assert_eq!(t.pieces, Some(vec![1, 1, 0]));

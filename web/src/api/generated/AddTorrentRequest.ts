@@ -10,7 +10,7 @@ export type AddTorrentRequest = { source: AddSource,
 /**
  * Defaults to the server's download directory.
  */
-savePath: string | null, paused: boolean, label: string | null, 
+savePath: string | null, paused: boolean, label: string | null, tags?: Array<string>, 
 /**
  * One per file. Omit to download everything.
  */

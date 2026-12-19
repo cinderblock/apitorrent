@@ -447,6 +447,7 @@ pub struct Summary {
     pub client_id: String,
     pub name: String,
     pub label: Option<String>,
+    pub tags: Vec<String>,
     /// Its trackers' hosts, lowercase, without duplicates.
     pub hosts: Vec<String>,
     /// Where its files are, after the path mapping.
@@ -548,6 +549,7 @@ pub fn summarize(
                 client_id: d.id.to_ascii_lowercase(),
                 name: d.id.clone(),
                 label: d.label.clone(),
+                tags: apitorrent_types::tags::imported(&d.tags),
                 hosts: d
                     .trackers
                     .as_ref()
@@ -766,6 +768,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
     };
     for d in order {
         let label = o.label_for(d.label.as_deref());
+        let tags = o.tags_for(&d.tags);
         let bytes = match &d.trackers {
             Some(tiers) if o.trackers => {
                 import::with_trackers(&d.torrent, tiers).unwrap_or_else(|| d.torrent.clone())
@@ -825,6 +828,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                     torrent: Vec::new(),
                     save_path: save.to_string_lossy().into_owned(),
                     label: label.clone(),
+                    tags,
                     added_at: added_at(d),
                     completed: Completed::NotYet,
                     paused: t.paused || d.paused,
@@ -924,6 +928,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
             torrent: bytes,
             save_path: save_path.to_string_lossy().into_owned(),
             label: label.clone(),
+            tags,
             added_at: added_at(d),
             completed: completed(d),
             // A leftover never ran there; it waits here to be looked at.
@@ -1463,6 +1468,20 @@ COUNTS"
     for (label, n) in &labels {
         let _ = writeln!(out, "  {label}: {n}");
     }
+    let mut tags: BTreeMap<&str, usize> = BTreeMap::new();
+    let rows = plan.torrents.iter().map(|t| &t.row);
+    for tag in rows
+        .chain(plan.magnets.iter().map(|m| &m.row))
+        .flat_map(|r| &r.tags)
+    {
+        *tags.entry(tag).or_default() += 1;
+    }
+    if !tags.is_empty() {
+        let _ = writeln!(out, "\nTAGS ({})", tags.len());
+        for (tag, n) in &tags {
+            let _ = writeln!(out, "  {tag}: {n}");
+        }
+    }
 
     let d = &state.settings;
     let _ = writeln!(out, "\nGLOBAL LIMITS ({client})");
@@ -1551,6 +1570,7 @@ COUNTS"
         String::new()
     };
     let _ = writeln!(out, "  labels:            {}{renamed}", keep(o.labels));
+    let _ = writeln!(out, "  tags:              {}", keep(o.tags));
     let _ = writeln!(
         out,
         "  queue order:       {}",
@@ -1881,6 +1901,7 @@ mod tests {
             client_id: "aa".into(),
             name: "Some.Show.S01E02.1080p".into(),
             label: Some("TV".into()),
+            tags: Vec::new(),
             hosts: vec!["tracker.example.org".into(), "udp.other.net".into()],
             save_path: PathBuf::from("/srv/torrents/tv"),
             size: 10,
@@ -2215,6 +2236,25 @@ mod tests {
         assert!(!a.files.first_last && !a.files.super_seed);
     }
 
+    /// Tags come over as tags, a comma in one as a space, unless left out.
+    #[test]
+    fn tags_come_over() {
+        let mut state = two_torrents();
+        state.torrents[0].tags = vec!["old".into(), "a, b".into(), "old".into()];
+        let p = plan_with(&state, &ImportOptions::default());
+        let a = p.torrents.iter().find(|t| t.name == "a").unwrap();
+        assert_eq!(a.label.as_deref(), Some("TV"));
+        assert_eq!(a.row.tags, ["a b", "old"]);
+        assert_eq!(summarize(&state, &[], Path::new("/dl"))[0].tags, a.row.tags);
+
+        let off = ImportOptions {
+            tags: false,
+            ..ImportOptions::default()
+        };
+        let p = plan_with(&state, &off);
+        assert!(p.torrents.iter().all(|t| t.row.tags.is_empty()));
+    }
+
     /// Deluge's "move completed" becomes a whole-torrent move, and its sequential download
     /// the torrent's file order with every file front to back. A destination outside the
     /// space's storage roots stays behind, and says so.
@@ -2280,6 +2320,7 @@ mod tests {
         let state = two_torrents();
         let o = ImportOptions {
             labels: true,
+            tags: false,
             label_renames: vec![apitorrent_types::LabelRename {
                 from: "tv".into(),
                 to: Some("Shows".into()),

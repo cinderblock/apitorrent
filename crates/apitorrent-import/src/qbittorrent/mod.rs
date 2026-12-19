@@ -552,9 +552,7 @@ fn torrent(
     if effective != *global {
         t.not_carried.extend(notes);
     }
-    if !s.tags.is_empty() {
-        t.not_carried.push(format!("tags: {}", s.tags.join(", ")));
-    }
+    t.tags.clone_from(&s.tags);
     if s.forced && queued {
         t.not_carried.push(
             "started outside the queue (apitorrent's queue manages every torrent)".to_owned(),

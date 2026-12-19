@@ -39,6 +39,7 @@ import type {
   RoleImpls,
   RouteHandler,
   SeedLimitsInput,
+  TagEdit,
   TorrentDetail,
   TorrentSummary,
 } from "./index";
@@ -72,6 +73,7 @@ export interface Control {
   id: string;
   action: string;
   label?: string | null;
+  edit?: TagEdit;
   limits?: SeedLimitsInput | null;
   download?: number;
   upload?: number;
@@ -247,6 +249,10 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
       async setLabel(id: string, label: string | null) {
         scope("torrents:control");
         controls.push({ id, action: "setLabel", label });
+      },
+      async editTags(id: string, edit: TagEdit) {
+        scope("torrents:control");
+        controls.push({ id, action: "editTags", edit });
       },
       async setSeedLimits(id: string, limits: SeedLimitsInput | null) {
         scope("torrents:control");
