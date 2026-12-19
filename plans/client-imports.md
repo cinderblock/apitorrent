@@ -86,10 +86,12 @@ behind one seam with a backend per client.
 5. [x] µTorrent/BitTorrent: reader, take-over only once it is closed.
 6. [x] Wizard: client choice, login fields, wording per client.
 7. [x] Interop against the real clients, in throwaway containers on the build host.
-8. [ ] ← Windows: importer tests, process detection, and the wizard in a headless browser.
+8. [x] Windows: importer tests, process detection, and the wizard in a headless browser.
 9. [x] README, `docs/architecture.md`.
-10. [ ] Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
-11. [ ] Merge to master, push, watch CI; rebuild per `apitorrent-local-builds`.
+10. [ ] ← Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
+11. [x] Merge `origin/master` (`edb39b8`) into the branch.
+12. [ ] Land on master, push, watch CI; rebuild per `apitorrent-local-builds`. Waits on 10
+    (Open question 1).
 
 ## Findings: formats, from each client's own source (read 2026-12-18)
 
@@ -202,6 +204,19 @@ after these fixes:
 - A qBittorrent or Transmission torrent added stopped isn't checked by the client until it is
   told to, so it comes over with nothing checked. That is right.
 
+## Findings: merging and Windows (2026-12-18)
+
+- Master's migration 20 (`superseded.is_update`) was published first, so `imported.client`
+  is **migration 21**. A database an unmerged build of this branch opened has the two
+  swapped: don't reuse one.
+- The plugin SDK's generated `ClientKind.ts` was stale. Regenerate with `cargo test -p
+  apitorrent-types -p apitorrent-plugin-api`.
+- The wizard was run in a headless browser against a Windows daemon, with Transmission's real
+  folder and a made-up µTorrent one, and a stand-in `uTorrent.exe`: nothing starts while it
+  runs, and all start once it is closed.
+- A Transmission rename made in its last 6 minutes isn't in its files yet, so that file
+  comes over under its old name and is checked again.
+
 ## Progress
 
 - [x] 2026-12-18: formats read, plan written.
@@ -217,6 +232,9 @@ after these fixes:
 - [x] 2026-12-18: µTorrent and BitTorrent, tested on files made to the layout above. No real
   `resume.dat` has been read yet.
 - [x] 2026-12-18: real qBittorrent, Transmission, and rTorrent, as above.
+- [x] 2026-12-18: merged with master at `eb283a6`: every Linux check (1,232 Rust, 245 web,
+  plugins), the nine real-client runs, and on Windows 398 tests, clippy, and the wizard.
+  Not run: macOS (CI does), and the desktop app's own build.
 
 ## Open questions
 
