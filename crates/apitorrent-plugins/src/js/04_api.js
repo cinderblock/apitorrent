@@ -122,7 +122,7 @@ function describeRole(impl) {
 
 /** Role results that carry bytes travel as base64. */
 function roleResult(role, method, result) {
-  if (role === "tracker-adapter" && method === "findPack" && result && result.torrent !== undefined) {
+  if (role === "tracker-adapter" && (method === "findPack" || method === "fetchUpdate") && result && result.torrent !== undefined) {
     return { torrent: bytesToBase64(viewBytes(result.torrent, "torrent")) };
   }
   return result;

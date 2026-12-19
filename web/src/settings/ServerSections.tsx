@@ -588,6 +588,12 @@ const DEDUPE: readonly Choice<Settings["library"]["dedupe"]>[] = [
   { value: "off", label: "Off" },
 ];
 
+const UPDATED: readonly Choice<Settings["library"]["updatedVersions"]>[] = [
+  { value: "keepSeeding", label: "Keep it", description: "Only link it to the newer version." },
+  { value: "removeKeepFiles", label: "Remove, keep files", description: "Its files stay on disk." },
+  { value: "removeDeleteFiles", label: "Remove and delete files", description: "Except files another torrent uses." },
+];
+
 export function LibrarySection({ draft, update, saved, serverAdmin }: DraftProps) {
   const lib = draft.library;
   const set = (patch: Partial<Settings["library"]>) => update({ library: { ...lib, ...patch } });
@@ -613,6 +619,19 @@ export function LibrarySection({ draft, update, saved, serverAdmin }: DraftProps
           description="Once their tracker drops them. Their files stay."
           checked={lib.retireSuperseded}
           onChange={(retireSuperseded) => set({ retireSuperseded })}
+        />
+      </SettingCard>
+
+      <SettingCard
+        title="Newer versions"
+        description="When a tracker drops a torrent for a newer version, a plugin for that tracker can find the new one and add it. Once the new version is complete, the old torrent is handled like this."
+      >
+        <ChoiceCards
+          label="When a newer version is complete"
+          columns={3}
+          value={lib.updatedVersions}
+          options={UPDATED}
+          onChange={(updatedVersions) => set({ updatedVersions })}
         />
       </SettingCard>
 

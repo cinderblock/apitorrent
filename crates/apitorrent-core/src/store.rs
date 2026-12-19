@@ -217,6 +217,7 @@ mod tests {
             queue_position: 0,
             group: None,
             superseded_by: None,
+            superseded_by_update: false,
             waiting_in: None,
             leftover_in: None,
             trackers: Vec::new(),

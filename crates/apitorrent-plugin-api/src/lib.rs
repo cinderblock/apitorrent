@@ -34,7 +34,9 @@ pub use app::{AddOutcome, AppApi, AppError, AppEvent, AppInfo, TorrentControl};
 pub use credentials::{Credentials, VerifiedToken};
 pub use service::{PluginError, PluginHttpRequest, PluginHttpResponse, PluginService};
 pub use sources::SourceFetcher;
-pub use tracker::{PackFile, PackQuery, TrackerAdapters, UnregisteredQuery};
+pub use tracker::{
+    PackFile, PackQuery, TorrentUpdate, TrackerAdapters, UnregisteredQuery, UpdateFetch,
+};
 
 use std::future::Future;
 use std::pin::Pin;
@@ -60,6 +62,8 @@ mod export {
             crate::AddOutcome::export_all(&cfg),
             crate::AppInfo::export_all(&cfg),
             crate::PackQuery::export_all(&cfg),
+            crate::TorrentUpdate::export_all(&cfg),
+            crate::UpdateFetch::export_all(&cfg),
             crate::UnregisteredQuery::export_all(&cfg),
             crate::PluginRouteAuth::export_all(&cfg),
             apitorrent_types::TorrentDetail::export_all(&cfg),

@@ -34,6 +34,7 @@ const BASE: Settings = {
     partialReuse: false,
     fingerprintRate: 0,
     retireSuperseded: false,
+    updatedVersions: "removeKeepFiles",
     dedupe: "report",
     folderRescanHours: 24,
     shareRate: 0,
