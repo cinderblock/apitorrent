@@ -30,8 +30,8 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
    - Data model, API, filters, rules, and importers ([`tags.md`](tags.md)). The qBittorrent
      layer's tags are step 7's.
    - Starts only after `client-imports` is on master.
-5. [ ] **Adding and the queue** (branch `gaps/adding`)
-   - Add from a `.torrent` URL, watch folder, force start.
+5. [x] **Adding and the queue** (branch `gaps/adding`)
+   - Add from a `.torrent` URL, watch folder, force start. See [`adding.md`](adding.md).
    - Add trackers to every new torrent.
 6. [ ] **Files** (branch `gaps/files`)
    - Incomplete folder or file suffix; rename a torrent, its files, and folders; stop before
