@@ -108,6 +108,13 @@
       "expect": { "status": 409 }
     },
     {
+      "name": "set up to add with \"Force start\"",
+      "method": "POST",
+      "path": "/api/v2/torrents/setForceStart",
+      "form": { "hashes": "$HASH", "value": "true" },
+      "expect": { "status": 200 }
+    },
+    {
       "name": "the queue: its category's torrents",
       "method": "GET",
       "path": "/api/v2/torrents/info?category=tv-sonarr",
@@ -158,6 +165,12 @@
       "path": "/api/v2/torrents/addTags",
       "form": { "hashes": "$HASH", "tags": "imported" },
       "expect": { "status": 200 }
+    },
+    {
+      "name": "its tags, and that it is force started",
+      "method": "GET",
+      "path": "/api/v2/torrents/info?hashes=$HASH",
+      "expect": { "status": 200, "bodyMatches": "\"force_start\":true.*\"state\":\"forcedDL\".*\"tags\":\"imported\"" }
     },
     {
       "name": "remove it with its data once imported and seeded",

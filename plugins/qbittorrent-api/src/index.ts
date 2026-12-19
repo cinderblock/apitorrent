@@ -15,8 +15,13 @@
  * apitorrent itself (a bearer token, or a loopback request with authentication off) needs
  * no login.
  *
- * **Categories are labels.** A category's save path, and tags, are kept by this plugin.
- * Save paths must be inside apitorrent's download directory.
+ * **Categories are labels, and tags are tags.** This plugin keeps only what apitorrent has
+ * no place for: a category's save path, and tags no torrent has. Torrents' files stay inside
+ * apitorrent's download directory.
+ *
+ * **Errors.** What can't be done answers with an error that says why: 400 for a missing or
+ * unreadable parameter, 404 for an unknown endpoint or torrent, 409 when apitorrent refuses.
+ * As in qBittorrent, hashes it doesn't know are skipped where a request may name several.
  *
  * It reports itself as qBittorrent 4.6.7 with Web API 2.9.3, so clients use the 4.x names
  * (`pause`/`resume`, `pausedUP`); the 5.x names (`stop`/`start`) work too.
@@ -36,6 +41,7 @@ import { bool, cookie, num, readParams, type Params } from "./form";
 import {
   hashMatches,
   preferences,
+  rateLimits,
   qbHash,
   torrentFiles,
   torrentInfo,
@@ -43,7 +49,7 @@ import {
   torrentTrackers,
   type TorrentInfo,
 } from "./map";
-import { relativeSavePath } from "./paths";
+import { cleanPath, isAbsolute, relativeSavePath } from "./paths";
 
 export const QB_VERSION = "v4.6.7";
 export const WEBAPI_VERSION = "2.9.3";
@@ -59,8 +65,10 @@ interface Category {
 }
 
 const CATEGORIES = "categories";
+/** Every tag a client has used, so a tag stays listed when its last torrent loses it. */
 const TAGS = "tags";
-const tagKey = (id: string) => `torrent-tags:${id}`;
+/** Before 1.2.0 this plugin kept torrents' tags itself, under `torrent-tags:<id>`. */
+const OLD_TORRENT_TAGS = "torrent-tags:";
 
 type Api_ = Api<Settings>;
 
@@ -80,6 +88,25 @@ const json = (value: unknown) => Response.json(value);
 const ok = () => text("Ok.");
 const forbidden = () => text("Forbidden", 403);
 const notFound = () => text("Not Found", 404);
+
+/** A request that can't be done: what to answer. */
+class Refused extends Error {
+  constructor(message: string, readonly status = 409) {
+    super(message);
+  }
+}
+
+/** Why apitorrent refused a call; `undefined` for anything else that went wrong. */
+function refusal(e: unknown): string | undefined {
+  return isApitorrentError(e) && e.code !== "internal" ? e.message : undefined;
+}
+
+/** A parameter qBittorrent requires: it may be empty, but not missing. */
+function need(params: Params, name: string): string {
+  const v = params.get(name);
+  if (v === undefined) throw new Refused(`Missing required parameter: ${name}`, 400);
+  return v;
+}
 
 // --- Stored categories and tags -------------------------------------------------------
 
@@ -123,12 +150,25 @@ async function knownTags(api: Api_): Promise<string[]> {
   return (await api.kv.get<string[]>(TAGS)) ?? [];
 }
 
-async function torrentTags(api: Api_, id: string): Promise<string[]> {
-  return (await api.kv.get<string[]>(tagKey(id))) ?? [];
+/** The tags there are: those torrents have, and those clients made or used. */
+async function allTags(api: Api_, torrents: TorrentSummary[]): Promise<string[]> {
+  return [...new Set([...(await knownTags(api)), ...torrents.flatMap((t) => t.tags)])].sort();
 }
 
 function splitTags(v: string | undefined): string[] {
   return [...new Set((v ?? "").split(",").map((t) => t.trim()).filter((t) => t !== ""))];
+}
+
+/** Tags to put on torrents, or to make: apitorrent's rules, checked before anything changes. */
+function newTags(v: string | undefined): string[] {
+  const tags = splitTags(v);
+  for (const t of tags) {
+    if ([...t].length > 100 || /\p{Cc}/u.test(t)) {
+      throw new Refused("A tag can have up to 100 characters, and no control characters (such as line breaks)");
+    }
+  }
+  if (tags.length > 100) throw new Refused("A torrent can have up to 100 tags");
+  return tags;
 }
 
 async function addKnownTags(api: Api_, tags: string[]) {
@@ -137,9 +177,29 @@ async function addKnownTags(api: Api_, tags: string[]) {
   if (more.length) await api.kv.set(TAGS, [...known, ...more].sort());
 }
 
-async function setTorrentTags(api: Api_, id: string, tags: string[]) {
-  if (tags.length) await api.kv.set(tagKey(id), [...new Set(tags)].sort());
-  else await api.kv.delete(tagKey(id));
+/** Put the tags this plugin kept before 1.2.0 on their torrents. */
+async function adoptOldTags(api: Api_) {
+  const torrents = new Set((await api.torrents.list()).map((t) => t.id));
+  for (;;) {
+    const keys = await api.kv.list(OLD_TORRENT_TAGS, { limit: 500 });
+    let settled = 0;
+    for (const key of keys) {
+      const id = key.slice(OLD_TORRENT_TAGS.length);
+      if (torrents.has(id)) {
+        try {
+          const tags = (await api.kv.get<string[]>(key)) ?? [];
+          await api.torrents.editTags(id, { add: newTags(tags.join(",")) });
+        } catch (e) {
+          // They stay stored, for the next start.
+          console.warn(`could not put the tags of torrent ${id} on it: ${e}`);
+          continue;
+        }
+      }
+      await api.kv.delete(key);
+      settled++;
+    }
+    if (settled === 0) return;
+  }
 }
 
 // --- Torrents in qBittorrent's shapes -------------------------------------------------
@@ -164,7 +224,7 @@ async function detail(api: Api_, t: TorrentSummary): Promise<TorrentDetail | und
 async function infos(api: Api_, torrents: TorrentSummary[]): Promise<TorrentInfo[]> {
   const now = Date.now();
   return await Promise.all(
-    torrents.map(async (t) => torrentInfo(t, await detail(api, t), await torrentTags(api, t.id), now)),
+    torrents.map(async (t) => torrentInfo(t, await detail(api, t), now)),
   );
 }
 
@@ -184,7 +244,7 @@ const FILTERS: Record<string, (i: TorrentInfo) => boolean> = {
   stalled_uploading: (i) => i.state === "stalledUP",
   stalled_downloading: (i) => i.state === "stalledDL",
   checking: (i) => i.state.startsWith("checking"),
-  moving: () => false,
+  moving: (i) => i.state === "moving",
   errored: (i) => i.state === "error" || i.state === "missingFiles",
 };
 
@@ -215,6 +275,14 @@ async function info({ api, params }: Call): Promise<Response> {
   const limit = num(params.get("limit"), 0);
   list = list.slice(start, limit > 0 ? start + limit : undefined);
   return json(list);
+}
+
+/** The torrent a required `hash` names. */
+async function named(api: Api_, params: Params): Promise<TorrentSummary> {
+  need(params, "hash");
+  const t = await one(api, params);
+  if (!t) throw new Refused("Not Found", 404);
+  return t;
 }
 
 async function one(api: Api_, params: Params): Promise<TorrentSummary | undefined> {
@@ -277,10 +345,11 @@ async function add({ api, params }: Call): Promise<Response> {
     // qBittorrent creates a category an add names.
     await api.kv.set(CATEGORIES, { ...known, [category]: { savePath: "" } });
   }
-  const tags = splitTags(params.get("tags"));
+  const tags = newTags(params.get("tags"));
   const paused = bool(params.get("paused")) || bool(params.get("stopped"));
   const base = {
     label: category || undefined,
+    tags,
     paused,
     savePath: savePath || undefined,
   };
@@ -360,9 +429,16 @@ async function download(url: string): Promise<{ torrent: Uint8Array } | { magnet
 
 /** Options of an add that apply once the torrent exists. */
 async function afterAdd(api: Api_, id: string, params: Params, tags: string[]) {
-  if (tags.length) {
-    await addKnownTags(api, tags);
-    await setTorrentTags(api, id, tags);
+  await addKnownTags(api, tags);
+  const name = torrentName(params.get("rename"));
+  if (name !== "") {
+    try {
+      await api.torrents.setName(id, name);
+    } catch (e) {
+      const why = refusal(e);
+      if (why === undefined) throw e;
+      console.warn(`added a torrent under its own name, not the one asked for: ${why}`);
+    }
   }
   const ratioLimit = num(params.get("ratioLimit"), -2);
   const seedingTimeLimit = num(params.get("seedingTimeLimit"), -2);
@@ -394,20 +470,114 @@ async function setShareLimitsFor(api: Api_, id: string, ratioLimit: number, seed
 
 // --- Changing torrents ----------------------------------------------------------------
 
-async function each(api: Api_, params: Params, f: (t: TorrentSummary) => Promise<unknown>) {
-  for (const t of select(await api.torrents.list(), params.get("hashes"))) await f(t);
+/**
+ * Do `f` to each torrent `hashes` names. One that apitorrent refuses doesn't keep the others
+ * from it, but the answer is then an error that says what was refused.
+ */
+async function each(
+  api: Api_,
+  params: Params,
+  f: (t: TorrentSummary) => Promise<unknown>,
+  hashes = need(params, "hashes"),
+) {
+  const refused: string[] = [];
+  for (const t of select(await api.torrents.list(), hashes)) {
+    try {
+      await f(t);
+    } catch (e) {
+      const why = refusal(e);
+      if (why === undefined) throw e;
+      refused.push(`${t.name}: ${why}`);
+    }
+  }
+  if (refused.length) throw new Refused(refused.join("\n"));
   return ok();
 }
 
 const pause: Handler = ({ api, params }) => each(api, params, (t) => api.torrents.pause(t.id));
-const resume: Handler = ({ api, params }) => each(api, params, (t) => api.torrents.resume(t.id));
+
+/** Resuming also ends a force start, as it does in qBittorrent. */
+async function resumeOne(api: Api_, t: TorrentSummary) {
+  if (t.forced) await api.torrents.forceStart(t.id, false);
+  await api.torrents.resume(t.id);
+}
+
+const resume: Handler = ({ api, params }) => each(api, params, (t) => resumeOne(api, t));
+
+/** Recheck. A magnet link without its metadata has nothing to check, so it is skipped. */
+const recheck: Handler = ({ api, params }) =>
+  each(api, params, async (t) => {
+    if (t.piecesTotal > 0) await api.torrents.recheck(t.id);
+  });
+
+/** States a torrent leaves by starting, and it announces when it starts. */
+const ANNOUNCES_SOON = new Set(["metadata", "queued", "checking", "moving"]);
+
+async function reannounce({ api, params }: Call): Promise<Response> {
+  let fine = 0;
+  const refused: string[] = [];
+  for (const t of select(await api.torrents.list(), need(params, "hashes"))) {
+    try {
+      await api.torrents.announce(t.id);
+      fine++;
+    } catch (e) {
+      const why = refusal(e);
+      if (why === undefined) throw e;
+      if (ANNOUNCES_SOON.has(t.state)) fine++;
+      else refused.push(`${t.name}: ${why}`);
+    }
+  }
+  // "All" includes paused torrents, which is no reason to call it failed.
+  if (refused.length && fine === 0) throw new Refused(refused.join("\n"));
+  return ok();
+}
+
+// --- Where files are, and names -------------------------------------------------------
+
+/** Move torrents. apitorrent checks that each can go there, then moves it in the background. */
+async function moveTo({ api, params }: Call, hashes: string, location: string): Promise<Response> {
+  if (location.trim() === "") throw new Refused("Save path cannot be empty", 400);
+  const { downloadDir } = await api.app.info();
+  const rel = relativeSavePath(location, downloadDir);
+  if (rel === null) {
+    throw new Refused(`Save path must be inside apitorrent's download directory (${downloadDir})`);
+  }
+  return await each(api, params, (t) => api.torrents.move(t.id, rel), hashes);
+}
+
+/** A torrent's name as qBittorrent takes it: one line, without spaces around it. */
+function torrentName(v: string | undefined): string {
+  return (v ?? "").trim().replace(/\r?\n|\r/g, " ");
+}
+
+async function rename({ api, params }: Call): Promise<Response> {
+  const name = torrentName(need(params, "name"));
+  if (name === "") throw new Refused("Incorrect torrent name");
+  const t = await named(api, params);
+  await api.torrents.setName(t.id, name);
+  return ok();
+}
+
+/** Rename a file or a folder of a torrent: whole paths, as `torrents/files` lists them. */
+async function renamePath({ api, params }: Call, what: "file" | "folder"): Promise<Response> {
+  const from = cleanPath(need(params, "oldPath"));
+  const to = cleanPath(need(params, "newPath"));
+  const t = await named(api, params);
+  if (from === "") throw new Refused("The old path is empty");
+  if (to === "") throw new Refused("The new path is empty");
+  if (isAbsolute(to)) throw new Refused(`Absolute path isn't allowed: '${to}'`);
+  const { files } = await api.torrents.get(t.id);
+  const there = what === "file"
+    ? files.some((f) => f.path === from)
+    : files.some((f) => f.path.startsWith(`${from}/`));
+  if (!there) throw new Refused(`No such ${what}: '${from}'`);
+  await api.torrents.rename(t.id, from, to);
+  return ok();
+}
 
 async function remove({ api, params }: Call): Promise<Response> {
   const deleteFiles = bool(params.get("deleteFiles"));
-  return await each(api, params, async (t) => {
-    await api.torrents.remove(t.id, { deleteFiles });
-    await api.kv.delete(tagKey(t.id));
-  });
+  return await each(api, params, (t) => api.torrents.remove(t.id, { deleteFiles }));
 }
 
 async function setCategory({ api, params }: Call): Promise<Response> {
@@ -454,36 +624,42 @@ async function removeCategories({ api, params }: Call): Promise<Response> {
 }
 
 async function tagList({ api }: Call): Promise<Response> {
-  return json(await knownTags(api));
+  return json(await allTags(api, await api.torrents.list()));
 }
 
 async function createTags({ api, params }: Call): Promise<Response> {
-  await addKnownTags(api, splitTags(params.get("tags")));
+  await addKnownTags(api, newTags(need(params, "tags")));
   return ok();
 }
 
 async function deleteTags({ api, params }: Call): Promise<Response> {
-  const gone = splitTags(params.get("tags"));
+  const gone = splitTags(need(params, "tags"));
   await api.kv.set(TAGS, (await knownTags(api)).filter((t) => !gone.includes(t)));
   for (const t of await api.torrents.list()) {
-    const have = await torrentTags(api, t.id);
-    if (have.some((x) => gone.includes(x))) await setTorrentTags(api, t.id, have.filter((x) => !gone.includes(x)));
+    if (t.tags.some((x) => gone.includes(x))) await api.torrents.editTags(t.id, { remove: gone });
   }
   return ok();
 }
 
 async function addTags({ api, params }: Call): Promise<Response> {
-  const tags = splitTags(params.get("tags"));
-  await addKnownTags(api, tags);
-  return await each(api, params, async (t) => setTorrentTags(api, t.id, [...(await torrentTags(api, t.id)), ...tags]));
+  const hashes = need(params, "hashes");
+  const add = newTags(need(params, "tags"));
+  await addKnownTags(api, add);
+  if (add.length === 0) return ok();
+  return await each(api, params, (t) => api.torrents.editTags(t.id, { add }), hashes);
 }
 
+/** Without `tags`, every tag comes off. */
 async function removeTags({ api, params }: Call): Promise<Response> {
-  const tags = splitTags(params.get("tags"));
-  return await each(api, params, async (t) => {
-    const have = await torrentTags(api, t.id);
-    await setTorrentTags(api, t.id, tags.length ? have.filter((x) => !tags.includes(x)) : []);
-  });
+  const remove = splitTags(params.get("tags"));
+  return await each(api, params, (t) => api.torrents.editTags(t.id, remove.length ? { remove } : { set: [] }));
+}
+
+async function setTags({ api, params }: Call): Promise<Response> {
+  const hashes = need(params, "hashes");
+  const set = newTags(need(params, "tags"));
+  await addKnownTags(api, set);
+  return await each(api, params, (t) => api.torrents.editTags(t.id, { set }), hashes);
 }
 
 async function setShareLimits({ api, params }: Call): Promise<Response> {
@@ -511,26 +687,42 @@ async function setLimit({ api, params }: Call, which: "download" | "upload"): Pr
   });
 }
 
-/** Force start: apitorrent has no queue bypass; it resumes the torrent. */
+/** Both start a paused torrent: past the queue, or in its turn. */
 async function setForceStart({ api, params }: Call): Promise<Response> {
-  if (!bool(params.get("value"))) return ok();
-  return await each(api, params, (t) => api.torrents.resume(t.id));
+  const force = bool(need(params, "value"));
+  return await each(api, params, (t) => (force ? api.torrents.forceStart(t.id, true) : resumeOne(api, t)));
 }
 
 // --- App, transfer, sync --------------------------------------------------------------
 
 async function transferInfo(api: Api_) {
   const torrents = await api.torrents.list();
+  const limits = rateLimits(await api.app.info());
   return {
     connection_status: "connected",
     dht_nodes: 0,
     dl_info_data: torrents.reduce((n, t) => n + t.downloaded, 0),
     dl_info_speed: torrents.reduce((n, t) => n + t.downloadRate, 0),
-    dl_rate_limit: 0,
+    dl_rate_limit: limits.download,
     up_info_data: torrents.reduce((n, t) => n + t.uploaded, 0),
     up_info_speed: torrents.reduce((n, t) => n + t.uploadRate, 0),
-    up_rate_limit: 0,
+    up_rate_limit: limits.upload,
   };
+}
+
+/** The alternative limits are the whole server's, so switching them takes a server admin. */
+async function setAltSpeeds({ api, caller }: Call, on: boolean): Promise<Response> {
+  if (caller.role !== "admin") {
+    throw new Refused("Only a server admin can turn the alternative speed limits on or off", 403);
+  }
+  await api.app.setAltSpeeds(on);
+  return ok();
+}
+
+async function setSpeedLimitsMode(c: Call): Promise<Response> {
+  const mode = need(c.params, "mode").trim();
+  if (!/^[+-]?\d+$/.test(mode)) throw new Refused("'mode': invalid argument", 400);
+  return await setAltSpeeds(c, Number(mode) !== 0);
 }
 
 /** `sync/maindata`, always as a full update: correct for every client, if not minimal. */
@@ -548,10 +740,10 @@ async function maindata({ api, params }: Call): Promise<Response> {
       alltime_dl: server.dl_info_data,
       alltime_ul: server.up_info_data,
       queueing: preferences(app).queueing_enabled,
-      use_alt_speed_limits: false,
+      use_alt_speed_limits: app.speeds.alt.on,
       refresh_interval: 1500,
     },
-    tags: await knownTags(api),
+    tags: await allTags(api, torrents),
     torrents: Object.fromEntries(list.map((i) => [i.hash, i])),
     trackers: {},
   });
@@ -578,6 +770,7 @@ const READS: Record<string, Handler> = {
   "app/preferences": async ({ api }) => json(preferences(await api.app.info())),
   "app/defaultSavePath": async ({ api }) => text((await api.app.info()).downloadDir),
   "transfer/info": async ({ api }) => json(await transferInfo(api)),
+  "transfer/speedLimitsMode": async ({ api }) => text((await api.app.info()).speeds.alt.on ? "1" : "0"),
   "sync/maindata": maindata,
   "torrents/info": info,
   "torrents/properties": properties,
@@ -602,6 +795,7 @@ const WRITES: Record<string, Handler> = {
   "torrents/deleteTags": deleteTags,
   "torrents/addTags": addTags,
   "torrents/removeTags": removeTags,
+  "torrents/setTags": setTags,
   "torrents/setShareLimits": setShareLimits,
   "torrents/topPrio": (c) => queue(c, "top"),
   "torrents/bottomPrio": (c) => queue(c, "bottom"),
@@ -610,10 +804,15 @@ const WRITES: Record<string, Handler> = {
   "torrents/setDownloadLimit": (c) => setLimit(c, "download"),
   "torrents/setUploadLimit": (c) => setLimit(c, "upload"),
   "torrents/setForceStart": setForceStart,
-  // apitorrent checks data when a torrent is added and announces on its own schedule;
-  // these succeed without doing anything.
-  "torrents/recheck": async () => ok(),
-  "torrents/reannounce": async () => ok(),
+  "torrents/recheck": recheck,
+  "torrents/reannounce": reannounce,
+  "torrents/setLocation": (c) => moveTo(c, need(c.params, "hashes"), need(c.params, "location")),
+  "torrents/setSavePath": (c) => moveTo(c, need(c.params, "id"), need(c.params, "path")),
+  "torrents/rename": rename,
+  "torrents/renameFile": (c) => renamePath(c, "file"),
+  "torrents/renameFolder": (c) => renamePath(c, "folder"),
+  "transfer/toggleSpeedLimitsMode": async (c) => setAltSpeeds(c, !(await c.api.app.info()).speeds.alt.on),
+  "transfer/setSpeedLimitsMode": setSpeedLimitsMode,
 };
 
 /** Who a request is: apitorrent's own sign-in, or our session cookie. */
@@ -676,13 +875,27 @@ export async function handle(api: Api_, request: Request, caller: PluginCaller |
     }
   }
   const params = await readParams(request);
-  return await (read ?? write)!({ api, request, params, caller: user });
+  try {
+    return await (read ?? write)!({ api, request, params, caller: user });
+  } catch (e) {
+    if (e instanceof Refused) {
+      console.info(`refused ${endpoint}: ${e.message}`);
+      return text(e.message, e.status);
+    }
+    const why = refusal(e);
+    if (why === undefined) throw e;
+    console.info(`refused ${endpoint}: ${why}`);
+    return text(why, isApitorrentError(e) && e.code === "not_found" ? 404 : 409);
+  }
 }
 
 export default definePlugin<Settings>({
   start(api) {
-    const serve = (request: Request, ctx: { caller: PluginCaller | null; path: string }) =>
-      handle(api, request, ctx.caller, ctx.path);
+    const ready = adoptOldTags(api).catch((e) => console.error(`could not move the tags kept here: ${e}`));
+    const serve = async (request: Request, ctx: { caller: PluginCaller | null; path: string }) => {
+      await ready;
+      return await handle(api, request, ctx.caller, ctx.path);
+    };
     api.http.route("GET", "/api/v2/*", serve);
     api.http.route("POST", "/api/v2/*", serve);
     api.roles.provide("api-compat", {});

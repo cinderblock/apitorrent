@@ -13,7 +13,7 @@ BiglyBT 4.2.
 
 | Feature | apitorrent | qBittorrent | qBittorrent<br>+ qui | Transmission | Deluge | rTorrent<br>+ ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **62%**<br>60/96 | **64%**<br>46/71 | **62%**<br>48/77 | **73%**<br>36/49 | **66%**<br>39/59 | **60%**<br>33/55 | **66%**<br>48/72 |  |
+| **Covered** | **63%**<br>61/96 | **66%**<br>47/71 | **63%**<br>49/77 | **75%**<br>37/49 | **67%**<br>40/59 | **61%**<br>34/55 | **66%**<br>48/72 |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -64,7 +64,7 @@ BiglyBT 4.2.
 | Download folder for each label or category | ✅ | ✅ | ✅ |  | ✅ | ✅ | ✅ |  |
 | Filter by state, label, and tracker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Exclusions too. |
 | Edit many torrents at once | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
-| Several tags per torrent | ✅ | ✅ | ✅ | ✅ |  |  | ✅ | Next to the one label. The qBittorrent layer still keeps its clients' tags apart. |
+| Several tags per torrent | ✅ | ✅ | ✅ | ✅ |  |  | ✅ | Next to the one label. |
 | Saved filters or a query language | ⬜ |  | ✅ |  |  |  | ✅ |  |
 | **Adding and automation** |  |  |  |  |  |  |  |  |
 | RSS with download rules | ✅ | ✅ | ✅ |  | 🧩 | ✅ | ✅ |  |
@@ -82,7 +82,7 @@ BiglyBT 4.2.
 | Add trackers to every new torrent | ✅ | ✅ | ✅ | ✅ |  | ✅ | ✅ |  |
 | Clean up by rules | 🟡 | 🟡 | ✅ | 🟡 | 🟡 | ✅ | ✅ | Seeding limits, and rules that retire old releases. |
 | Unpack archives | ⬜ |  |  |  | ✅ | ✅ |  |  |
-| Cross-seed search | 🟡 |  | ✅ |  |  |  |  | Through cross-seed, using the qBittorrent layer. |
+| Cross-seed search | 🟡 |  | ✅ |  |  |  |  | Through cross-seed, using the qBittorrent-compatible API. |
 | Import from other clients | ✅ |  | ✅ |  |  |  |  | Deluge, qBittorrent, Transmission, rTorrent, BiglyBT, Vuze, µTorrent, and BitTorrent. |
 | **Remote use** |  |  |  |  |  |  |  |  |
 | Headless daemon | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 |  |
@@ -94,8 +94,8 @@ BiglyBT 4.2.
 | HTTPS built in | ✅ | ✅ | 🟡 |  | ✅ |  |  | With automatic certificates (ACME). qui is made to run behind an HTTPS proxy. |
 | API tokens | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🧩 |  |
 | Web UI that fits a phone | ✅ |  | ✅ | ✅ |  | ✅ | 🧩 |  |
-| Sonarr, Radarr, and autobrr | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |  | Through the qBittorrent layer. To do: recheck, announce, rename, and move. |
-| Phone apps | ⬜ | 🧩 | 🧩 | 🧩 | 🧩 | 🧩 | ✅ | Untested through the qBittorrent layer. |
+| Sonarr, Radarr, and autobrr | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  | Through the qBittorrent-compatible API. |
+| Phone apps | ⬜ | 🧩 | 🧩 | 🧩 | 🧩 | 🧩 | ✅ | Through the qBittorrent-compatible API. Not yet tested with phone apps. |
 | Command line or terminal control | ⬜ |  | 🟡 | ✅ | ✅ | ✅ | ✅ | The command line imports, updates, and pairs desktop apps. To do: control torrents. |
 | Works under a URL sub-path | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ |  |  |
 | API reference | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | Described in [`architecture.md`](architecture.md). To do: an OpenAPI document. |
