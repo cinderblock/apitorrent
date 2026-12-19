@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use apitorrent_auth::{ClientMeta, CreateTokenRequest, PasswordMode, TokenScope};
 use apitorrent_server::AuthMode;
 use apitorrent_types::TorrentSummary;
+use apitorrent_types::memory::MemoryUsage;
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceContext};
 
 use common::{AuthFixture, PASSWORD, Req, app, core, send, torrent_json};
@@ -120,6 +121,22 @@ async fn requests_land_in_their_space() {
         .await,
     );
     assert_eq!(all.len(), 2);
+
+    // Memory: the admin's session sees each space, the request's first; a token its own.
+    let r = send(&app, Req::get("/s/tv/api/v1/memory").cookie(&cookie)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let m: MemoryUsage = r.typed();
+    let ids: Vec<i64> = m.spaces.iter().map(|s| s.id).collect();
+    assert_eq!(ids, [tv, DEFAULT_SPACE]);
+    assert!(m.spaces.iter().all(|s| s.metadata > 0), "{m:?}");
+    assert!(m.process.unwrap() > m.other.unwrap(), "{m:?}");
+    let r = send(&app, Req::get("/api/v1/memory").bearer(&tv_token)).await;
+    let m: MemoryUsage = r.typed();
+    let ids: Vec<i64> = m.spaces.iter().map(|s| s.id).collect();
+    assert_eq!(ids, [tv]);
+    assert!(!m.shared);
+    let r = send(&app, Req::get("/api/v1/memory")).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 
     // A browser session moves between spaces by prefix; an unknown one is a 404.
     let r = send(&app, Req::get("/s/tv/api/v1/space").cookie(&cookie)).await;

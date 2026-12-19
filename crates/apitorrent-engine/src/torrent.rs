@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -530,9 +531,17 @@ pub struct TorrentHandle {
     /// The pieces the starting check (or the validated resume data) found.
     pub(crate) checked: watch::Receiver<Option<Bitfield>>,
     pub(crate) storage: Arc<dyn Storage>,
+    /// Bytes of piece data the torrent holds in memory.
+    pub(crate) memory: Arc<AtomicU64>,
 }
 
 impl TorrentHandle {
+    /// Bytes of piece data this torrent holds in memory right now: its share of
+    /// [`crate::Session::memory_used`].
+    pub fn memory_used(&self) -> u64 {
+        self.memory.load(Ordering::Relaxed)
+    }
+
     pub fn info_hashes(&self) -> InfoHashes {
         self.info_hashes
     }
@@ -1088,8 +1097,9 @@ pub(crate) struct TorrentActor {
     unwanted: UnwantedPolicy,
     /// Files whose placement change is in flight.
     moving: HashSet<usize>,
-    /// Bytes this torrent has counted against the session's memory budget.
-    memory_held: u64,
+    /// Bytes this torrent has counted against the session's memory budget. Only the actor
+    /// writes it; the handles read it.
+    memory_held: Arc<AtomicU64>,
     /// Pieces verified and being written.
     writing: usize,
     /// Set by a shutdown, which finishes once the writes under way are done.
@@ -1244,6 +1254,7 @@ impl TorrentActor {
             }
         }
         let flusher = spawn_flusher(storage.clone(), shared.files.clone(), info_hashes);
+        let memory = Arc::new(AtomicU64::new(0));
         let mut actor = TorrentActor {
             info_hashes,
             short_hash: info_hashes.primary_short(),
@@ -1284,7 +1295,7 @@ impl TorrentActor {
             super_seed: params.super_seed,
             unwanted: params.unwanted,
             moving: HashSet::new(),
-            memory_held: 0,
+            memory_held: memory.clone(),
             writing: 0,
             stopping: None,
             started_path: partial::path_for(&paths.parts),
@@ -1347,6 +1358,7 @@ impl TorrentActor {
                 stats: stats_rx,
                 checked: checked_rx,
                 storage,
+                memory,
             },
             keys,
         )
@@ -2099,7 +2111,9 @@ impl TorrentActor {
                 }
             }
         }
-        self.shared.memory.sub(self.memory_held);
+        self.shared
+            .memory
+            .sub(self.memory_held.swap(0, Ordering::Relaxed));
         self.shared.unregister(&self.info_hashes);
     }
 
@@ -3530,12 +3544,12 @@ impl TorrentActor {
     fn sync_memory(&mut self) {
         let pieces = self.picker.as_ref().map_or(0, Picker::pieces_in_progress) as u64;
         let want = pieces * self.layout.piece_length();
-        if want > self.memory_held {
-            self.shared.memory.add(want - self.memory_held);
+        let held = self.memory_held.swap(want, Ordering::Relaxed);
+        if want > held {
+            self.shared.memory.add(want - held);
         } else {
-            self.shared.memory.sub(self.memory_held - want);
+            self.shared.memory.sub(held - want);
         }
-        self.memory_held = want;
     }
 
     /// Ask every unchoked peer for more blocks: memory freed up, or pieces became wanted.
