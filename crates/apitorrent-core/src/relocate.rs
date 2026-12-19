@@ -153,15 +153,19 @@ pub(crate) fn prune_renamed(from: &Path, to: &Path) {
     prune_empty_dirs(&[from.to_path_buf()], &both);
 }
 
-/// Remove the folders left empty above each of `paths`, up to (not including) `root`.
+/// Remove the folders left empty above each of `paths`, up to (not including) `root`. One
+/// that is gone already was removed before a stop halfway: those above it may be left.
 pub(crate) fn prune_empty_dirs(paths: &[PathBuf], root: &Path) {
     for p in paths {
         let mut dir = p.parent();
         while let Some(d) = dir {
-            if d == root || !d.starts_with(root) || std::fs::remove_dir(d).is_err() {
+            if d == root || !d.starts_with(root) {
                 break;
             }
-            dir = d.parent();
+            match std::fs::remove_dir(d) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => break,
+                _ => dir = d.parent(),
+            }
         }
     }
 }
@@ -169,6 +173,22 @@ pub(crate) fn prune_empty_dirs(paths: &[PathBuf], root: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_folders_go_even_when_some_are_gone_already() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("root");
+        std::fs::create_dir_all(root.join("outer")).unwrap();
+        prune_empty_dirs(&[root.join("outer/inner/a")], &root);
+        assert!(!root.join("outer").exists());
+        assert!(root.exists());
+
+        // One with a file in it stays, and so do those above it.
+        std::fs::create_dir_all(root.join("outer/kept")).unwrap();
+        std::fs::write(root.join("outer/kept/theirs"), b"theirs").unwrap();
+        prune_empty_dirs(&[root.join("outer/kept/gone/a")], &root);
+        assert!(root.join("outer/kept/theirs").exists());
+    }
 
     #[test]
     fn moves_files_and_trees_and_skips_missing_ones() {

@@ -141,22 +141,3 @@ Found 2026-12-19. `deluge_take_over` (`crates/apitorrent-core/tests/lifecycle.rs
 once in a full `cargo test`: the second `TcpListener::bind(("127.0.0.1", port))` returned an
 error. Run alone it passed 6 of 6. To reproduce: run the whole suite on a busy machine. Why it
 matters: a red run that says nothing about the change under test.
-
-## Unfinished files: an empty folder can stay after a kill (macOS)
-
-`killed_on_the_way` in `crates/apitorrent-core/tests/unfinished.rs` failed once in CI on
-macOS on 2026-12-19, in [run 50547636494](https://github.com/cinderblock/apitorrent/actions/runs/50547636494)
-at `22fe02b`. It passed on the same commit on Linux and Windows, and on macOS on the runs
-before it.
-
-```
-assertion `left == right` failed: 3 ms, other volume: false
-  left: [".../unfinished/Show [8baa83f462dc]"]
- right: []
-```
-
-**Reproduce:** intermittent. `cargo test -p apitorrent-core --test unfinished killed_on_the_way`
-on macOS, repeated; it failed on the round that kills the server after 3 ms.
-
-**Why it matters:** the torrent's files all arrived in their final place, but its own
-folder stayed in the folder for unfinished files after a server was killed on the way.
