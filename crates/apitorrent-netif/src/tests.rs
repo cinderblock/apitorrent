@@ -110,10 +110,7 @@ async fn a_family_without_an_address_is_refused() {
     assert!(e.to_string().contains("no IPv6 address"), "{e}");
     assert!(n.udp(true).is_err());
     assert!(n.resolve("2001:db8::1", 80).await.is_err());
-    let e = n
-        .connect("127.0.0.1:1".parse().unwrap())
-        .await
-        .unwrap_err();
+    let e = n.connect("127.0.0.1:1".parse().unwrap()).await.unwrap_err();
     assert!(e.to_string().contains("this machine"), "{e}");
 }
 
@@ -154,8 +151,10 @@ async fn a_bound_socket_uses_the_interface_and_no_other() {
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let (stream, accepted) = tokio::join!(n.connect_host("127.0.0.1", port), listener.accept());
-    assert_eq!(stream.unwrap().local_addr().unwrap(), accepted.unwrap().1);
+    // The system takes the connection before it is accepted here.
+    let stream = n.connect_host("127.0.0.1", port).await.unwrap();
+    let (_, from) = listener.accept().await.unwrap();
+    assert_eq!(stream.local_addr().unwrap(), from);
     let udp = n.udp(false).unwrap();
     assert_eq!(udp.local_addr().unwrap().ip(), Ipv4Addr::LOCALHOST);
 

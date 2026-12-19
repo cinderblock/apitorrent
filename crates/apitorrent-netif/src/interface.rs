@@ -42,30 +42,43 @@ impl Interface {
         }
     }
 
+    /// The addresses that can be used, IPv4 first.
+    pub fn usable_addresses(&self) -> Vec<IpAddr> {
+        let v4 = self.ipv4.iter().copied().filter(|a| usable_v4(*a));
+        let v6 = self.ipv6.iter().filter(|a| usable_v6(a));
+        v4.map(IpAddr::V4)
+            .chain(v6.map(|a| IpAddr::V6(a.addr)))
+            .collect()
+    }
+
     /// The IPv4 address to use: `current` while the interface still has it, else the first.
     pub fn pick_v4(&self, current: Option<Ipv4Addr>) -> Option<Ipv4Addr> {
-        let usable = |a: &Ipv4Addr| !a.is_link_local() && !a.is_unspecified();
         current
-            .filter(|c| self.ipv4.contains(c) && usable(c))
-            .or_else(|| self.ipv4.iter().copied().find(usable))
+            .filter(|c| self.ipv4.contains(c) && usable_v4(*c))
+            .or_else(|| self.ipv4.iter().copied().find(|a| usable_v4(*a)))
     }
 
     /// The IPv6 address to use: `current` while the interface still has it, else the best:
     /// public before private (ULA), and lasting before temporary.
     pub fn pick_v6(&self, current: Option<Ipv6Addr>) -> Option<Ipv6Addr> {
-        let usable =
-            |a: &&V6| !a.unusable && !a.addr.is_unicast_link_local() && !a.addr.is_unspecified();
+        let usable = || self.ipv6.iter().filter(|a| usable_v6(a));
         if let Some(c) = current
-            && self.ipv6.iter().filter(usable).any(|a| a.addr == c)
+            && usable().any(|a| a.addr == c)
         {
             return current;
         }
-        self.ipv6
-            .iter()
-            .filter(usable)
+        usable()
             .min_by_key(|a| (a.addr.is_unique_local(), a.temporary))
             .map(|a| a.addr)
     }
+}
+
+fn usable_v4(a: Ipv4Addr) -> bool {
+    !a.is_link_local() && !a.is_unspecified()
+}
+
+fn usable_v6(a: &V6) -> bool {
+    !a.unusable && !a.addr.is_unicast_link_local() && !a.addr.is_unspecified()
 }
 
 /// Every interface on this machine. Reads the system's tables, so call it off the async

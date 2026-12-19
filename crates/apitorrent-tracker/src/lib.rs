@@ -14,6 +14,9 @@
 //! through any kind, UDP trackers through a SOCKS5 UDP association. Proxies are never
 //! picked up from the environment.
 //!
+//! [`TrackerClient::on`] gives the [`Net`](apitorrent_netif::Net) requests go through: one
+//! network interface, if the user bound to one. [`Http`] is the same for other downloads.
+//!
 //! Not yet supported: BEP 41 UDP URL options (the path and query of a `udp://` URL are
 //! ignored).
 //!
@@ -27,17 +30,16 @@ mod client;
 mod error;
 pub mod http;
 pub mod passkey;
+mod strict;
 mod tls;
 mod types;
 pub mod udp;
 
-pub use client::{
-    TrackerClient, TrackerConfig, strict_http_client, strict_http_client_builder,
-    strict_http_client_via,
-};
+pub use client::{TrackerClient, TrackerConfig};
 pub use error::TrackerError;
-/// Re-exported so users of [`strict_http_client`] share the exact same version.
+/// Re-exported so users of [`Http`] share the exact same version.
 pub use reqwest;
+pub use strict::{Http, Strict, unbound_http_client};
 pub use types::{
     AnnounceEvent, AnnounceRequest, AnnounceResponse, MAX_PEERS, MAX_SCRAPE_HASHES, ResponseQuirk,
     ScrapeResponse, ScrapeStats,

@@ -6,13 +6,14 @@ use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
+use apitorrent_netif::Net;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::UdpSocket;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::config::Config;
 use crate::conn::{Connection, State, Stats};
@@ -54,6 +55,24 @@ impl Transport for UdpSocket {
     }
 }
 
+/// A socket of our own. Its port is free once `_open` is gone, which [`UtpSocket::close`]
+/// waits for: fields are dropped in order, so the socket is closed by then.
+struct OwnSocket {
+    udp: UdpSocket,
+    _open: watch::Sender<()>,
+}
+
+impl Transport for OwnSocket {
+    fn poll_send_to(
+        &self,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+        target: SocketAddr,
+    ) -> Poll<io::Result<usize>> {
+        self.udp.poll_send_to(cx, buf, target)
+    }
+}
+
 type Key = (SocketAddr, u16);
 
 /// Datagrams with their sources.
@@ -64,6 +83,7 @@ enum Control {
     Connect(SocketAddr, oneshot::Sender<io::Result<UtpStream>>),
     /// A stream has something for the driver: data to send, a window update, a close.
     Wake(Key),
+    Abort,
 }
 
 /// A connection's state, shared between the driver and the stream.
@@ -99,8 +119,15 @@ struct SocketInner {
     control: mpsc::UnboundedSender<Control>,
     datagrams: mpsc::Sender<(Vec<u8>, SocketAddr)>,
     accept: tokio::sync::Mutex<mpsc::Receiver<(UtpStream, SocketAddr)>>,
-    udp: Option<Arc<UdpSocket>>,
+    own: Option<Own>,
     unrecognized: Mutex<Option<DatagramRx>>,
+}
+
+/// The socket we bound, as the handles know it: the driver and the receive loop own it, so a
+/// handle somewhere doesn't keep the port taken after [`UtpSocket::close`].
+struct Own {
+    socket: Weak<OwnSocket>,
+    open: watch::Receiver<()>,
 }
 
 impl fmt::Debug for UtpSocket {
@@ -124,10 +151,22 @@ impl UtpSocket {
     /// sends on the same socket.
     #[allow(clippy::unused_async, clippy::unused_async_trait_impl)] // async like tokio's bind, and free to await later
     pub async fn bind_with_config(addr: SocketAddr, config: Config) -> io::Result<Self> {
-        let udp = Arc::new(bind_udp(addr)?);
+        Self::bind_on(&Net::unbound(), addr, config)
+    }
+
+    /// [`bind_with_config`](Self::bind_with_config) on the network interface `net` is bound
+    /// to, if it is.
+    pub fn bind_on(net: &Net, addr: SocketAddr, config: Config) -> io::Result<Self> {
+        let udp = bind_udp(net, addr)?;
         let local_addr = udp.local_addr()?;
         let (other_tx, other_rx) = mpsc::channel(UNRECOGNIZED_QUEUE);
-        let socket = Self::start(udp.clone(), local_addr, config, Some(udp.clone()));
+        let (opened, open) = watch::channel(());
+        let udp = Arc::new(OwnSocket { udp, _open: opened });
+        let own = Own {
+            socket: Arc::downgrade(&udp),
+            open,
+        };
+        let socket = Self::start(udp.clone(), local_addr, config, Some(own));
         *socket
             .inner
             .unrecognized
@@ -151,7 +190,7 @@ impl UtpSocket {
         transport: Arc<dyn Transport>,
         local_addr: SocketAddr,
         config: Config,
-        udp: Option<Arc<UdpSocket>>,
+        own: Option<Own>,
     ) -> Self {
         let config = config.sanitized();
         let (control_tx, control_rx) = mpsc::unbounded_channel();
@@ -170,6 +209,7 @@ impl UtpSocket {
             scheduled: HashMap::new(),
             touched: Vec::new(),
             outbox: Vec::new(),
+            aborted: false,
         };
         tokio::spawn(driver.run(control_rx, dgram_rx));
         Self {
@@ -178,7 +218,7 @@ impl UtpSocket {
                 control: control_tx,
                 datagrams: dgram_tx,
                 accept: tokio::sync::Mutex::new(accept_rx),
-                udp,
+                own,
                 unrecognized: Mutex::new(None),
             }),
         }
@@ -196,6 +236,17 @@ impl UtpSocket {
             .send(Control::Connect(addr, tx))
             .map_err(|_| shut_down())?;
         rx.await.map_err(|_| shut_down())?
+    }
+
+    /// Stop at once, for when the network under the socket is gone. Open streams fail. The
+    /// port of a bound socket is free when this returns, even if other handles are left.
+    pub async fn close(&self) {
+        let _ = self.inner.control.send(Control::Abort);
+        if let Some(own) = &self.inner.own {
+            let mut open = own.open.clone();
+            // Nothing is ever sent, so this ends when the socket is gone.
+            while open.changed().await.is_ok() {}
+        }
     }
 
     /// Wait for an incoming connection.
@@ -232,8 +283,11 @@ impl UtpSocket {
 
     /// Send a datagram on a bound socket, for another protocol sharing the port.
     pub async fn send_to(&self, buf: &[u8], target: SocketAddr) -> io::Result<usize> {
-        match &self.inner.udp {
-            Some(udp) => udp.send_to(buf, target).await,
+        match &self.inner.own {
+            Some(own) => match own.socket.upgrade() {
+                Some(socket) => socket.udp.send_to(buf, target).await,
+                None => Err(shut_down()),
+            },
             None => Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "the socket is owned by its transport",
@@ -246,32 +300,27 @@ fn shut_down() -> io::Error {
     io::Error::new(io::ErrorKind::NotConnected, "the uTP socket has shut down")
 }
 
-fn bind_udp(addr: SocketAddr) -> io::Result<UdpSocket> {
-    use socket2::{Domain, Protocol, Socket, Type};
-    let socket = Socket::new(Domain::for_address(addr), Type::DGRAM, Some(Protocol::UDP))?;
-    // IPv6 only, the same on every OS (Linux defaults to dual-stack), so an IPv4 socket can
-    // share the port. A dual-stack socket would also see IPv4 peers as `::ffff:a.b.c.d`.
-    if addr.is_ipv6() {
-        socket.set_only_v6(true)?;
-    }
+/// IPv6 sockets are IPv6-only, so an IPv4 socket can share the port. A dual-stack one would
+/// also see IPv4 peers as `::ffff:a.b.c.d`.
+fn bind_udp(net: &Net, addr: SocketAddr) -> io::Result<UdpSocket> {
+    let udp = net.udp_at(addr)?;
     // Bulk transfers need more than the default buffers (64 KiB on Windows). The OS may
     // grant less; that only costs throughput.
+    let socket = socket2::SockRef::from(&udp);
     let _ = socket.set_recv_buffer_size(SOCKET_BUFFER);
     let _ = socket.set_send_buffer_size(SOCKET_BUFFER);
-    socket.set_nonblocking(true)?;
-    socket.bind(&addr.into())?;
-    UdpSocket::from_std(socket.into())
+    Ok(udp)
 }
 
 async fn recv_loop(
-    udp: Arc<UdpSocket>,
+    own: Arc<OwnSocket>,
     utp: mpsc::Sender<(Vec<u8>, SocketAddr)>,
     other: mpsc::Sender<(Vec<u8>, SocketAddr)>,
 ) {
     let mut buf = vec![0u8; MAX_DATAGRAM];
     loop {
         let r = tokio::select! {
-            r = udp.recv_from(&mut buf) => r,
+            r = own.udp.recv_from(&mut buf) => r,
             () = utp.closed() => return,
         };
         match r {
@@ -308,6 +357,7 @@ struct Driver {
     scheduled: HashMap<Key, Instant>,
     touched: Vec<Key>,
     outbox: Vec<(Vec<u8>, SocketAddr)>,
+    aborted: bool,
 }
 
 impl Driver {
@@ -345,12 +395,34 @@ impl Driver {
                 },
                 () = sleep_until(deadline) => self.on_timers(),
             }
+            if self.aborted {
+                return;
+            }
             self.flush().await;
         }
     }
 
     fn on_control(&mut self, c: Control) {
         match c {
+            Control::Abort => {
+                self.aborted = true;
+                let now = Instant::now();
+                for s in self.conns.values() {
+                    let mut s = lock(s);
+                    // Nothing is sent: the peer notices by itself.
+                    let _ = s.conn.reset(now);
+                    for waker in [
+                        s.read_waker.take(),
+                        s.write_waker.take(),
+                        s.shutdown_waker.take(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        waker.wake();
+                    }
+                }
+            }
             Control::Wake(key) => {
                 if let Some(s) = self.conns.get(&key) {
                     lock(s).notified = false;

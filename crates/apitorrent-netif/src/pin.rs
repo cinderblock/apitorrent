@@ -12,7 +12,22 @@ pub(crate) fn pin(socket: &Socket, _v6: bool, link: &Link) -> io::Result<()> {
     // `SO_BINDTODEVICE`: routing looks only at this device, and a listener takes only
     // what arrives on it. The socket holds the device's index, so a device that comes
     // back under the same name isn't the same one to it.
-    socket.bind_device(Some(link.device.as_bytes()))
+    socket
+        .bind_device(Some(link.device.as_bytes()))
+        .map_err(|e| {
+            if e.kind() == io::ErrorKind::PermissionDenied {
+                io::Error::new(
+                    e.kind(),
+                    format!(
+                        "the system doesn't let apitorrent bind to {}: that takes Linux 5.7 or \
+                         newer, or the CAP_NET_RAW capability",
+                        link.interface
+                    ),
+                )
+            } else {
+                e
+            }
+        })
 }
 
 /// Pin `socket` to the link's interface. `v6`: an IPv6 socket.
@@ -25,12 +40,22 @@ pub(crate) fn pin(socket: &Socket, v6: bool, link: &Link) -> io::Result<()> {
     }
     if v6 {
         socket.bind_device_by_index_v6(index)?;
-        socket.set_multicast_if_v6(link.index)
     } else {
         socket.bind_device_by_index_v4(index)?;
-        if let Some(a) = link.v4 {
-            socket.set_multicast_if_v4(&a)?;
-        }
+    }
+    multicast(socket, v6, link)
+}
+
+/// Send multicast through the interface too. Only datagram sockets can be told.
+#[cfg(any(target_os = "macos", windows))]
+fn multicast(socket: &Socket, v6: bool, link: &Link) -> io::Result<()> {
+    if socket.r#type()? != socket2::Type::DGRAM {
+        Ok(())
+    } else if v6 {
+        socket.set_multicast_if_v6(link.index)
+    } else if let Some(a) = link.v4 {
+        socket.set_multicast_if_v4(&a)
+    } else {
         Ok(())
     }
 }
@@ -64,13 +89,7 @@ pub(crate) fn pin(socket: &Socket, v6: bool, link: &Link) -> io::Result<()> {
     if failed != 0 {
         return Err(io::Error::last_os_error());
     }
-    if v6 {
-        socket.set_multicast_if_v6(link.index)
-    } else if let Some(a) = link.v4 {
-        socket.set_multicast_if_v4(&a)
-    } else {
-        Ok(())
-    }
+    multicast(socket, v6, link)
 }
 
 /// Other systems have no way to pin a socket here, so nothing is sent at all.

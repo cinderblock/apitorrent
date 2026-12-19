@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use apitorrent_engine::bitfield::Bitfield;
+use apitorrent_engine::netif::{Binding, Net};
 use apitorrent_engine::{AddTorrent, Session, SessionConfig, TorrentState};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 
@@ -81,10 +82,10 @@ fn dual_stack_config() -> SessionConfig {
 
 /// The seeder's IPv6 listen address.
 fn ipv6_addr(session: &Session) -> std::net::SocketAddr {
-    *session
+    session
         .listen_addrs()
-        .iter()
-        .find(|a| a.is_ipv6())
+        .into_iter()
+        .find(std::net::SocketAddr::is_ipv6)
         .expect("an IPv6 listener")
 }
 
@@ -895,6 +896,96 @@ async fn upload_rate_limit_holds() {
     );
 }
 
+/// A session bound to an interface listens only there and downloads through it. When the
+/// interface goes, the session closes its ports and drops its peers; when it comes back, the
+/// same port opens and the download goes on by itself.
+async fn stops_and_resumes_with_its_interface(utp: bool) {
+    let to = |interface: &str| Binding {
+        interface: interface.into(),
+        dns: Vec::new(),
+    };
+    let loopback = apitorrent_engine::netif::interfaces()
+        .into_iter()
+        .find(|i| i.loopback && i.up)
+        .expect("a loopback interface")
+        .name;
+    let fx = fixture(Version::V1);
+    let seed_dir = tempfile::tempdir().unwrap();
+    let leech_dir = tempfile::tempdir().unwrap();
+    let (seeder, _seed) = seed_fixture(&fx, seed_dir.path()).await;
+    let leecher = Session::start(SessionConfig {
+        // Every address, as by default: bound, that is the interface's own.
+        listen: vec!["0.0.0.0:0".parse().unwrap()],
+        net: Net::bound(to(&loopback)),
+        utp,
+        ..local_config()
+    })
+    .await
+    .unwrap();
+    let port = leecher.listen_port();
+    let own: std::net::SocketAddr = ([127, 0, 0, 1], port).into();
+    assert_ne!(port, 0);
+    assert_eq!(leecher.listen_addrs(), [own]);
+
+    let pieces = u32::try_from(fx.torrent.info.piece_count()).unwrap();
+    let leech = leecher
+        .add_torrent(AddTorrent {
+            have: Some(Bitfield::new(pieces)),
+            peers: vec![seeder.listen_addr()],
+            limits: apitorrent_engine::limits::TorrentLimits {
+                download_rate: 500_000,
+                ..Default::default()
+            },
+            ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
+        })
+        .unwrap();
+    wait_for("some of the download", || leech.stats().pieces_have > 2).await;
+
+    leecher.net().set(Some(to("apitorrent-no-such-interface")));
+    wait_for("the peers to go", || leech.stats().peers == 0).await;
+    wait_for("the port to close", || leecher.listen_addrs().is_empty()).await;
+    if !utp {
+        // TCP connections are closed; uTP ones can only fall silent.
+        wait_for("the seeder to notice", || seeder.connections() == 0).await;
+    }
+    let stopped = leech.stats();
+    assert!(!stopped.finished, "too fast to test anything");
+    assert_eq!(leecher.listen_port(), port);
+    // Longer than it takes to try a peer again.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(leech.stats().pieces_have, stopped.pieces_have);
+    assert!(utp || seeder.connections() == 0);
+
+    leecher.net().set(Some(to(&loopback)));
+    wait_for("the port to open again", || leecher.listen_addrs() == [own]).await;
+    tokio::time::timeout(Duration::from_secs(60), leech.wait_finished())
+        .await
+        .expect("the download did not resume");
+    assert_files(leech_dir.path(), &fx);
+
+    // From one network straight to another, the port is taken by nothing of our own.
+    let any: std::net::SocketAddr = ([0, 0, 0, 0], port).into();
+    for n in 0..20 {
+        let (binding, at) = match n % 2 {
+            0 => (None, any),
+            _ => (Some(to(&loopback)), own),
+        };
+        leecher.net().set(binding);
+        wait_for("the port to move", || leecher.listen_addrs() == [at]).await;
+        assert_eq!(leecher.utp_addrs(), if utp { vec![at] } else { vec![] });
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bound_session_stops_and_resumes_over_tcp() {
+    stops_and_resumes_with_its_interface(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bound_session_stops_and_resumes_over_utp() {
+    stops_and_resumes_with_its_interface(true).await;
+}
+
 /// With a session limit of one connection, two seeders are never connected at once, and
 /// the download still completes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1418,7 +1509,9 @@ async fn magnet_found_through_the_dht() {
         },
     };
     // A plain DHT node that both sides bootstrap from, and that stores the announce.
-    let boot = Dht::start(dht_config(Vec::new())).await.unwrap();
+    let boot = Dht::start(&Net::unbound(), dht_config(Vec::new()))
+        .await
+        .unwrap();
     let boot_addr = boot.local_addr_v4().unwrap().to_string();
 
     let fx = fixture(Version::V1);

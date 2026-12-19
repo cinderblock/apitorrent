@@ -23,17 +23,45 @@ use crate::error::TrackerError;
 ///
 /// The crypto provider is passed in explicitly (ring), so this neither depends on nor
 /// changes rustls's process-wide default provider.
-pub(crate) fn client_config() -> Result<ClientConfig, TrackerError> {
+///
+/// `bound`: for a client that keeps to one network interface. Windows and macOS may fetch
+/// certificates and revocation lists while they verify, over whatever interface they like,
+/// and so tell others which tracker is in use from the wrong address. There the check is
+/// webpki's, as it always is on Linux, with the OS's trusted roots.
+pub(crate) fn client_config(bound: bool) -> Result<ClientConfig, TrackerError> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut config = ClientConfig::builder_with_provider(provider)
+    let builder = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
-        .map_err(TrackerError::network)?
-        .with_platform_verifier()
-        .map_err(TrackerError::network)?
-        .with_no_client_auth();
+        .map_err(TrackerError::network)?;
+    let builder = match offline_roots(bound) {
+        Some(roots) => builder.with_root_certificates(roots),
+        None => builder
+            .with_platform_verifier()
+            .map_err(TrackerError::network)?,
+    };
+    let mut config = builder.with_no_client_auth();
     // reqwest is built without HTTP/2; announce and scrape are single small GETs.
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(config)
+}
+
+/// The roots to check with when the system's verifier mustn't be used.
+#[cfg(any(windows, target_os = "macos"))]
+fn offline_roots(bound: bool) -> Option<rustls::RootCertStore> {
+    bound.then(|| {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+        // Windows installs a root when something first needs it, so its store alone misses
+        // common ones. Mozilla's list fills the gap.
+        roots.add_parsable_certificates(webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().cloned());
+        roots
+    })
+}
+
+/// On Linux the verifier asks nobody, so it serves both.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn offline_roots(_bound: bool) -> Option<rustls::RootCertStore> {
+    None
 }
 
 #[cfg(test)]
@@ -41,11 +69,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builds_with_platform_verifier() {
-        let config = client_config().expect("platform verifier is available");
-        // SNI is needed for the server to pick the certificate the verifier then checks
-        // against the hostname.
-        assert!(config.enable_sni);
-        assert_eq!(config.alpn_protocols, [b"http/1.1".to_vec()]);
+    fn builds_with_either_verifier() {
+        for bound in [false, true] {
+            let config = client_config(bound).expect("a verifier is available");
+            // SNI is needed for the server to pick the certificate the verifier then checks
+            // against the hostname.
+            assert!(config.enable_sni);
+            assert_eq!(config.alpn_protocols, [b"http/1.1".to_vec()]);
+        }
     }
 }
