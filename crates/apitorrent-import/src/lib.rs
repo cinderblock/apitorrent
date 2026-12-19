@@ -9,6 +9,7 @@ pub mod libtorrent;
 pub mod pin;
 pub mod qbittorrent;
 pub mod remote;
+pub mod rtorrent;
 pub mod system;
 pub mod transmission;
 

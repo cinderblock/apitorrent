@@ -29,7 +29,9 @@
 use std::path::Path;
 use std::time::Duration;
 
-use apitorrent_import::{ClientSettings, ClientState, Found, qbittorrent as qbt, transmission};
+use apitorrent_import::{
+    ClientSettings, ClientState, Found, qbittorrent as qbt, rtorrent, transmission,
+};
 use apitorrent_types::{ClientKind, ClientLogin, ClientReach, ImportOrigin};
 
 mod deluge;
@@ -64,6 +66,7 @@ pub fn load(origin: &ImportOrigin) -> Result<ClientState, String> {
         ClientKind::Deluge => apitorrent_deluge::load(dir).map_err(|e| e.to_string()),
         ClientKind::Qbittorrent => qbt::load(dir).map_err(|e| e.to_string()),
         ClientKind::Transmission => transmission::load(dir).map_err(|e| e.to_string()),
+        ClientKind::Rtorrent => rtorrent::load(dir).map_err(|e| e.to_string()),
     }
 }
 
@@ -74,6 +77,7 @@ pub fn default_settings(client: ClientKind) -> ClientSettings {
         ClientKind::Deluge => apitorrent_deluge::default_settings(),
         ClientKind::Qbittorrent => qbt::default_settings(),
         ClientKind::Transmission => transmission::default_settings(),
+        ClientKind::Rtorrent => rtorrent::default_settings(),
     }
 }
 
@@ -92,6 +96,10 @@ pub fn discover() -> Vec<Found> {
                 use transmission::discover::{discover, places};
                 discover(&places())
             }
+            ClientKind::Rtorrent => {
+                use rtorrent::discover::{discover, places};
+                discover(&places())
+            }
         })
         .collect();
     // Stable: each client's own order stands, in `ClientKind::ALL`'s order.
@@ -107,6 +115,7 @@ pub async fn probe(origin: &ImportOrigin) -> ClientReach {
         ClientKind::Deluge => deluge::probe(dir).await,
         ClientKind::Qbittorrent => remote::probe::<qbt::Install>(dir).await,
         ClientKind::Transmission => remote::probe::<transmission::Install>(dir).await,
+        ClientKind::Rtorrent => remote::probe::<rtorrent::Install>(dir).await,
     }
 }
 
@@ -128,6 +137,7 @@ pub async fn pause(
         ClientKind::Deluge => deluge::pause(dir, ids).await,
         ClientKind::Qbittorrent => remote::pause::<qbt::Install>(dir, ids, login).await,
         ClientKind::Transmission => remote::pause::<transmission::Install>(dir, ids, login).await,
+        ClientKind::Rtorrent => remote::pause::<rtorrent::Install>(dir, ids, login).await,
     }
 }
 
@@ -148,5 +158,6 @@ pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Vec<String
         ClientKind::Deluge => deluge::recheck(dir, ids).await,
         ClientKind::Qbittorrent => remote::recheck::<qbt::Install>(dir, ids).await,
         ClientKind::Transmission => remote::recheck::<transmission::Install>(dir, ids).await,
+        ClientKind::Rtorrent => remote::recheck::<rtorrent::Install>(dir, ids).await,
     }
 }

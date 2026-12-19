@@ -58,6 +58,15 @@ behind one seam with a backend per client.
     old: a stop is saved at once, but a start only within its 6-minute save interval.
 16. **Transmission's RPC**: JSON-RPC 2.0 where it speaks it (RPC version 6, 4.1 on), else the
     older protocol.
+17. **rTorrent's files never say a torrent is stopped.** It saves them all every 20 minutes,
+    so a start can be missing from files that look new. While it runs, only its remote
+    control counts. Files do say which torrents it has: it removes theirs at once.
+18. **An rTorrent installation is its session folder.** Its `rtorrent.rc` is found from the
+    process, the home folder, or the folders around the session, and read without running
+    anything. `rtorrent.lock` naming a process that is gone on this machine is stale; naming
+    another host (a container), it counts as running.
+19. **rTorrent's remote control** is asked over SCGI (port or socket), or over HTTP at an
+    address the user gives, with a login. Torrents are stopped and closed, as ruTorrent does.
 
 ## Steps
 
@@ -66,8 +75,8 @@ behind one seam with a backend per client.
    - [x] Drop another client's unfinished-file ending (`.!qB`, `.part`, `.!ut`) once a
      file is complete here.
 3. [x] Transmission: reader, settings, discovery, RPC take-over.
-4. [ ] ← rTorrent: reader, discovery, SCGI take-over.
-5. [ ] µTorrent/BitTorrent: reader, take-over only once it is closed.
+4. [x] rTorrent: reader, discovery, SCGI take-over.
+5. [ ] ← µTorrent/BitTorrent: reader, take-over only once it is closed.
 6. [ ] Wizard: client choice, login fields, wording per client; public-facing review.
 7. [ ] Interop against the real clients, in throwaway containers on the build host.
 8. [ ] README, `docs/architecture.md`; merge to master; rebuild per `apitorrent-local-builds`.
@@ -160,6 +169,8 @@ behind one seam with a backend per client.
   after an import into a running daemon.
 - [x] 2026-12-18: Transmission, tested against a fake of both its protocols. Not yet tried
   against a real one (step 7).
+- [x] 2026-12-18: rTorrent, tested against a fake over SCGI (port and socket) and HTTP. Not yet
+  tried against a real one (step 7).
 
 ## Open questions
 

@@ -352,6 +352,7 @@ dependencies = [
  "apitorrent-types",
  "hex",
  "percent-encoding",
+ "quick-xml",
  "reqwest",
  "rusqlite",
  "rustix 1.1.6",

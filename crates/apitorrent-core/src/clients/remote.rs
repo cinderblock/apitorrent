@@ -342,7 +342,11 @@ async fn stopped_by_its_files<I: Installation>(
 fn cannot_ask<I: Installation>(dir: &Path, why: &AskError) -> String {
     let (client, remote) = (I::KIND, I::REMOTE);
     let runs = format!("{client} runs with {}", dir.display());
-    let otherwise = format!("stop them in {client} yourself, or close it");
+    let otherwise = if I::SAVES_STOPS {
+        format!("stop them in {client} yourself, or close it")
+    } else {
+        format!("or close {client}")
+    };
     match why {
         AskError::Off => format!(
             "{runs}, and its {remote}, which apitorrent stops them through, is off. Turn it on \

@@ -17,9 +17,9 @@ use url::Url;
 use crate::pin::PinnedCert;
 use crate::system::{Invocation, Places, Running};
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// One answer: a list of thousands of torrents takes a client a while.
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// One installation of a client that can be asked to stop torrents while it runs.
 pub trait Installation: Clone + Send + Sync + 'static {
@@ -29,6 +29,10 @@ pub trait Installation: Clone + Send + Sync + 'static {
 
     /// What the client calls its remote control (`Web UI`).
     const REMOTE: &'static str;
+
+    /// Whether its files say soon enough that the user stopped a torrent there, so they can
+    /// be told to.
+    const SAVES_STOPS: bool = true;
 
     /// Where to look for it on this machine.
     fn places() -> Places;
@@ -141,9 +145,18 @@ pub fn host_for(address: &str) -> String {
     }
 }
 
-/// An address as a base to put paths on: `http://` when it has no scheme, and always with a
-/// last `/`.
+/// An address as a base to put paths on: always with a last `/`.
 pub(crate) fn parse_base(address: &str) -> Result<Url, AskError> {
+    let mut url = parse_url(address)?;
+    if !url.path().ends_with('/') {
+        let path = format!("{}/", url.path());
+        url.set_path(&path);
+    }
+    Ok(url)
+}
+
+/// An address as it was typed, with `http://` when it has no scheme.
+pub(crate) fn parse_url(address: &str) -> Result<Url, AskError> {
     let wrong = |why: &str| AskError::Other(format!("{address} can't be used: {why}"));
     let with_scheme = if address.contains("://") {
         address.to_owned()
@@ -161,10 +174,6 @@ pub(crate) fn parse_base(address: &str) -> Result<Url, AskError> {
     }
     url.set_query(None);
     url.set_fragment(None);
-    if !url.path().ends_with('/') {
-        let path = format!("{}/", url.path());
-        url.set_path(&path);
-    }
     Ok(url)
 }
 
