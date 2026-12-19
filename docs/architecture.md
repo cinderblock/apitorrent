@@ -1043,7 +1043,7 @@ a tracker adapter does:
    it, and it is added next to the old one with its label. A torrent whose info-hash isn't
    the one named is refused.
 3. Once the newer version is complete and checked, `library.updatedVersions` decides:
-   `keepSeeding` leaves the old torrent linked, `removeKeepFiles` (the default) removes it
+   `keepSeeding` (the default) leaves the old torrent linked, `removeKeepFiles` removes it
    and keeps its files, and `removeDeleteFiles` deletes them too, unless another torrent
    uses one of them.
 

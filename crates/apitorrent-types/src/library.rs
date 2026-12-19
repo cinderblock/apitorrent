@@ -29,9 +29,9 @@ pub enum DedupeMode {
 #[ts(export)]
 pub enum UpdatedVersions {
     /// Nothing: it stays, linked to the newer version.
+    #[default]
     KeepSeeding,
     /// Remove the torrent and keep its files.
-    #[default]
     RemoveKeepFiles,
     /// Remove the torrent and delete its files, unless another torrent uses them.
     RemoveDeleteFiles,
