@@ -24,9 +24,9 @@ import { newWatchFolder, WATCHED_WORDS } from "./watchFolders";
 const STATUS_MS = 5000;
 
 const AFTER: readonly Choice<AfterAdding>[] = [
-  { value: "rename", label: t`Rename it`, description: t`Its name then ends in .added.` },
-  { value: "delete", label: t`Delete it`, description: t`The torrent itself stays here.` },
-  { value: "leave", label: t`Leave it`, description: t`It is added again only if it changes.` },
+  { value: "rename", label: t`Rename the file`, description: t`Adds .added to its name.` },
+  { value: "delete", label: t`Delete the file`, description: t`Only the file in the watch folder. The torrent stays in apitorrent.` },
+  { value: "leave", label: t`Keep the file`, description: t`It is added again only if it changes.` },
 ];
 
 type SpaceName = { id: number; name: string };
@@ -96,7 +96,7 @@ export function WatchFoldersView({
       description={
         <Trans>
           The server adds the <code>.torrent</code> and <code>.magnet</code> files put in these folders, each folder with its own options. A <code>.magnet</code>{" "}
-          file holds magnet links, one per line. A file that isn&apos;t a torrent is renamed to end in <code>.failed</code>.
+          file holds magnet links, one per line. One that isn&apos;t valid is renamed to end in <code>.failed</code>; other files are left alone.
         </Trans>
       }
       footer={
@@ -191,7 +191,7 @@ function WatchFolderEditor({
       {open && (
         <div className="s-card-body" id={`${p}-body`}>
           <ToggleRow label={t`Watch this folder`} checked={f.enabled} onChange={(enabled) => onChange({ enabled })} />
-          <SettingRow label={t`Folder`} description={t`On the server. The folders in it aren't watched.`} htmlFor={`${p}-path`} wide>
+          <SettingRow label={t`Folder`} description={t`A folder on the server. Its subfolders aren't watched.`} htmlFor={`${p}-path`} wide>
             <ServerFolderField
               id={`${p}-path`}
               className="s-text mono"
@@ -204,7 +204,7 @@ function WatchFolderEditor({
             />
           </SettingRow>
           {(spaces.length > 1 || !space) && (
-            <SettingRow label={t`Space`} description={t`Where its torrents go`} htmlFor={spaces.length > 5 ? `${p}-space` : undefined} wide={spaces.length <= 5}>
+            <SettingRow label={t`Space`} description={t`Where torrents from this folder are added`} htmlFor={spaces.length > 5 ? `${p}-space` : undefined} wide={spaces.length <= 5}>
               {spaces.length > 5 ? (
                 <select id={`${p}-space`} value={f.space} onChange={(e) => onChange({ space: Number(e.target.value) })}>
                   {!space && <option value={f.space}>{t`Choose a space`}</option>}
@@ -225,8 +225,8 @@ function WatchFolderEditor({
               )}
             </SettingRow>
           )}
-          <SettingRow label={t`Once a torrent is added, its file`} wide>
-            <ChoiceCards label={t`Once a torrent is added, its file`} columns={3} value={f.after} options={AFTER} onChange={(after) => onChange({ after })} />
+          <SettingRow label={t`After a torrent is added`} wide>
+            <ChoiceCards label={t`After a torrent is added`} columns={3} value={f.after} options={AFTER} onChange={(after) => onChange({ after })} />
           </SettingRow>
           <SettingRow label={t`Label`} htmlFor={`${p}-label`}>
             <input id={`${p}-label`} className="s-text" value={label ?? ""} placeholder={t`None`} onChange={(e) => setOptions({ label: e.target.value })} />
@@ -238,7 +238,7 @@ function WatchFolderEditor({
               onRemove={(tag) => setOptions({ tags: tags.filter((x) => x !== tag) })}
             />
           </SettingRow>
-          <SettingRow label={t`Download to`} description={t`Empty: the folder for its label, or the space's own`} htmlFor={`${p}-save`} wide>
+          <SettingRow label={t`Download to`} description={t`Leave empty for the label's folder, or the space's default folder.`} htmlFor={`${p}-save`} wide>
             <ServerFolderField
               id={`${p}-save`}
               className="s-text mono"
@@ -271,7 +271,7 @@ function WatchState({ status, all }: { status: WatchFolderStatus; all: boolean }
   const last = status.files.find((f) => f.state === "added");
   return (
     <div className="s-watch-state" role="status">
-      {status.problem && <div className="error-text">{t`Can't look through it: ${{ problem: status.problem }}`}</div>}
+      {status.problem && <div className="error-text">{t`Can't read this folder: ${{ problem: status.problem }}`}</div>}
       {!status.problem && status.checkedAt !== null && !all && waiting.length === 0 && (
         <div className="s-row-desc">
           {last ? t`Last added: ${{ name: last.name }}, ${{ when: formatDateTime(last.at) }}` : t`Watching. Nothing added since the server started.`}
@@ -283,7 +283,7 @@ function WatchState({ status, all }: { status: WatchFolderStatus; all: boolean }
             <li key={f.name}>
               <span className="s-watch-file">{f.name}</span>{" "}
               <span className={f.state === "added" || f.state === "alreadyHere" ? "muted" : "error-text"}>
-                {WATCHED_WORDS[f.state]}, {formatDateTime(f.at)}
+                {t`${{ status: WATCHED_WORDS[f.state] }}, ${{ when: formatDateTime(f.at) }}`}
               </span>
               {f.message && <div className="s-row-desc">{f.message}</div>}
             </li>
@@ -291,7 +291,7 @@ function WatchState({ status, all }: { status: WatchFolderStatus; all: boolean }
         </ul>
       )}
       {!all && waiting.length > 3 && (
-        <div className="s-row-desc">{plural(waiting.length - 3, { one: "and # more file", other: "and # more files" })}</div>
+        <div className="s-row-desc">{plural(waiting.length - 3, { one: "# more file", other: "# more files" })}</div>
       )}
     </div>
   );

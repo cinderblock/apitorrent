@@ -52,10 +52,10 @@ impl Core {
                     let page = bytes.trim_ascii_start().first() == Some(&b'<');
                     return Err(CoreError::Fetch(
                         if page {
-                            "the URL leads to a web page, not a .torrent file. The site may \
-                             want you signed in: download the file in your browser and add that"
+                            "the URL leads to a web page, not a .torrent file. You may need \
+                             to sign in there: download the file in your browser and add it here"
                         } else {
-                            "what the URL leads to isn't a .torrent file"
+                            "the URL doesn't lead to a .torrent file"
                         }
                         .into(),
                     ));

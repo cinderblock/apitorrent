@@ -107,7 +107,7 @@ async fn a_url_is_looked_up_and_added() {
             "only public addresses",
         ),
         ("http://router.lan/x", "only public addresses"),
-        ("file:///etc/passwd", "only http and https"),
+        ("file:///etc/passwd", "only HTTP and HTTPS"),
         ("nonsense", "isn't a URL"),
     ] {
         for path in ["/torrents/inspect", "/torrents"] {

@@ -76,6 +76,11 @@ msgstr ""
 msgid "{0, plural, one {# line couldn't be read and was left out.} other {# lines couldn't be read and were left out.}}"
 msgstr ""
 
+#. placeholder {0}: waiting.length - 3
+#: src/settings/WatchFoldersCard.tsx
+msgid "{0, plural, one {# more file} other {# more files}}"
+msgstr ""
+
 #. placeholder {0}: m.rules.length
 #: src/components/fileSettings.ts
 msgid "{0, plural, one {# rule} other {# rules}}"
@@ -84,11 +89,6 @@ msgstr ""
 #. placeholder {0}: s.groups
 #: src/components/library.ts
 msgid "{0, plural, one {# set} other {# sets}}"
-msgstr ""
-
-#. placeholder {0}: waiting.length - 3
-#: src/settings/WatchFoldersCard.tsx
-msgid "{0, plural, one {and # more file} other {and # more files}}"
 msgstr ""
 
 #. placeholder {0}: e.retryAfter
@@ -541,10 +541,6 @@ msgid "{n, plural, one {Couldn't pause # torrent} other {Couldn't pause # torren
 msgstr ""
 
 #: src/App.tsx
-msgid "{n, plural, one {Couldn't put # torrent back in the queue} other {Couldn't put # torrents back in the queue}}"
-msgstr ""
-
-#: src/App.tsx
 msgid "{n, plural, one {Couldn't recheck # torrent} other {Couldn't recheck # torrents}}"
 msgstr ""
 
@@ -554,6 +550,10 @@ msgstr ""
 
 #: src/App.tsx
 msgid "{n, plural, one {Couldn't resume # torrent} other {Couldn't resume # torrents}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{n, plural, one {Couldn't turn off force start for # torrent} other {Couldn't turn off force start for # torrents}}"
 msgstr ""
 
 #: src/components/JobProgress.tsx
@@ -653,7 +653,7 @@ msgid "{path} is outside {name}'s storage roots"
 msgstr ""
 
 #: src/settings/watchFolders.ts
-msgid "{path} is watched twice."
+msgid "{path} is watched more than once."
 msgstr ""
 
 #: src/components/clients.ts
@@ -751,6 +751,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "{state} here, in {client}"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "{status}, {when}"
 msgstr ""
 
 #: src/components/MemoryStatus.tsx
@@ -1034,6 +1038,10 @@ msgstr ""
 
 #: src/spaces/SpacesPage.tsx
 msgid "A folder for a label"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "A folder on the server. Its subfolders aren't watched."
 msgstr ""
 
 #: src/settings/altSpeeds.ts
@@ -1380,6 +1388,10 @@ msgstr ""
 msgid "Address to ban"
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "Adds .added to its name."
+msgstr ""
+
 #: src/users/format.ts
 msgid "admin"
 msgstr ""
@@ -1399,6 +1411,10 @@ msgstr ""
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Advanced options"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "After a torrent is added"
 msgstr ""
 
 #: src/components/TrackerPasskeysSection.tsx
@@ -1459,7 +1475,7 @@ msgid "Allow plain HTTP without a proxy"
 msgstr ""
 
 #: src/settings/watchFolders.ts
-msgid "Already here"
+msgid "Already added"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -1900,10 +1916,6 @@ msgstr ""
 msgid "Can't come over"
 msgstr ""
 
-#: src/settings/WatchFoldersCard.tsx
-msgid "Can't look through it: {problem}"
-msgstr ""
-
 #: src/auth/AuthGate.tsx
 msgid "Can't reach the apitorrent daemon."
 msgstr ""
@@ -1914,6 +1926,10 @@ msgstr ""
 
 #: src/components/storage.ts
 msgid "Can't read this disk: {error}"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Can't read this folder: {problem}"
 msgstr ""
 
 #: src/rules/ruleForm.ts
@@ -2615,7 +2631,7 @@ msgid "Delete held files ({heldCount}, {heldBytes})"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
-msgid "Delete it"
+msgid "Delete the file"
 msgstr ""
 
 #: src/rules/RulesPage.tsx
@@ -3016,10 +3032,6 @@ msgstr ""
 msgid "Empty: only when you press Rescan"
 msgstr ""
 
-#: src/settings/WatchFoldersCard.tsx
-msgid "Empty: the folder for its label, or the space's own"
-msgstr ""
-
 #: src/plugins/PluginsPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Enable"
@@ -3125,10 +3137,6 @@ msgstr ""
 
 #: src/rules/ChannelsSection.tsx
 msgid "every torrent with a tag"
-msgstr ""
-
-#: src/settings/ServerSections.tsx
-msgid "Every torrent you add also announces to these, after its own trackers. Never a private torrent: only its own trackers may know who has it. Torrents already here, and imported ones, keep their trackers."
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -3448,6 +3456,10 @@ msgstr ""
 
 #: src/components/torrentMenuModel.tsx
 msgid "Force start"
+msgstr ""
+
+#: src/components/StatusCell.tsx
+msgid "Force started: it ignores the queue's limits."
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -3917,10 +3929,6 @@ msgstr ""
 msgid "Its files stay on disk."
 msgstr ""
 
-#: src/settings/WatchFoldersCard.tsx
-msgid "Its name then ends in .added."
-msgstr ""
-
 #: src/components/DetailPane.tsx
 msgid "its own"
 msgstr ""
@@ -4020,6 +4028,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "Keep seeding"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Keep the file"
 msgstr ""
 
 #: src/rules/RuleEditor.tsx
@@ -4189,6 +4201,10 @@ msgstr ""
 msgid "Latest: <0>{path}</0>"
 msgstr ""
 
+#: src/settings/WatchFoldersCard.tsx
+msgid "Leave empty for the label's folder, or the space's default folder."
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Leave empty to keep it"
 msgstr ""
@@ -4203,10 +4219,6 @@ msgstr ""
 
 #: src/components/MoveCompletedFields.tsx
 msgid "Leave in place"
-msgstr ""
-
-#: src/settings/WatchFoldersCard.tsx
-msgid "Leave it"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -4812,6 +4824,10 @@ msgstr ""
 msgid "New space…"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "New torrents also use these trackers, after their own. Private torrents never do. Existing and imported torrents keep the trackers they have."
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "Newer version"
 msgstr ""
@@ -5104,7 +5120,7 @@ msgid "Normal"
 msgstr ""
 
 #: src/settings/watchFolders.ts
-msgid "Not a torrent"
+msgid "Not a valid torrent or magnet link"
 msgstr ""
 
 #: src/settings/watchFolders.ts
@@ -5303,10 +5319,6 @@ msgstr ""
 msgid "On the server"
 msgstr ""
 
-#: src/settings/WatchFoldersCard.tsx
-msgid "On the server. The folders in it aren't watched."
-msgstr ""
-
 #: src/desktop/ProfileEditor.tsx
 msgid "On this computer"
 msgstr ""
@@ -5321,10 +5333,6 @@ msgstr ""
 
 #: src/components/fileSettings.ts
 msgid "On, but no destination is set"
-msgstr ""
-
-#: src/settings/WatchFoldersCard.tsx
-msgid "Once a torrent is added, its file"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -5344,7 +5352,7 @@ msgid "One that isn't there now, such as a VPN that isn't connected. Type its na
 msgstr ""
 
 #: src/settings/ServerSections.tsx
-msgid "One URL per line. A blank line starts a new tier, which is asked once the tiers above it fail."
+msgid "One URL per line. A blank line starts a new tier, tried when the tiers above it fail."
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -5393,6 +5401,10 @@ msgstr ""
 
 #: src/components/Updates.tsx
 msgid "Only releases signed with apitorrent's update key install, and never an older version. Otherwise install from here, or with <0>apitorrentd update</0>. These save at once."
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Only the file in the watch folder. The torrent stays in apitorrent."
 msgstr ""
 
 #: src/components/memory.ts
@@ -5862,7 +5874,7 @@ msgid "Position {number}"
 msgstr ""
 
 #: src/components/DetailPane.tsx
-msgid "Position {number}, force started: it runs whatever the queue's limits"
+msgid "Position {number}, force started: it ignores the queue's limits"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -6318,7 +6330,7 @@ msgid "Rename folder"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
-msgid "Rename it"
+msgid "Rename the file"
 msgstr ""
 
 #: src/components/ShortcutsDialog.tsx
@@ -7268,10 +7280,6 @@ msgstr ""
 msgid "Start the running ones here"
 msgstr ""
 
-#: src/components/StatusCell.tsx
-msgid "Started by force: it runs whatever the queue says."
-msgstr ""
-
 #: src/components/JobProgress.tsx
 #: src/components/Sidebar.tsx
 #: src/plugins/PluginsPage.tsx
@@ -7693,7 +7701,7 @@ msgid "The schedule turns them on {at} <0>({utc})</0>."
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
-msgid "The server adds the <0>.torrent</0> and <1>.magnet</1> files put in these folders, each folder with its own options. A <2>.magnet</2> file holds magnet links, one per line. A file that isn't a torrent is renamed to end in <3>.failed</3>."
+msgid "The server adds the <0>.torrent</0> and <1>.magnet</1> files put in these folders, each folder with its own options. A <2>.magnet</2> file holds magnet links, one per line. One that isn't valid is renamed to end in <3>.failed</3>; other files are left alone."
 msgstr ""
 
 #: src/desktop/DesktopProblem.tsx
@@ -7713,7 +7721,7 @@ msgid "The server is asking for a password, which the desktop app doesn't use. O
 msgstr ""
 
 #: src/components/AddTorrent.tsx
-msgid "The server is downloading it…"
+msgid "The server is downloading the .torrent file…"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -7770,10 +7778,6 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "the title"
-msgstr ""
-
-#: src/settings/WatchFoldersCard.tsx
-msgid "The torrent itself stays here."
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -8597,7 +8601,7 @@ msgid "Watch folder {number}"
 msgstr ""
 
 #: src/settings/watchFolders.ts
-msgid "Watch folder {number} needs a folder."
+msgid "Watch folder {number} needs a path."
 msgstr ""
 
 #: src/settings/model.ts
@@ -8713,10 +8717,6 @@ msgstr ""
 msgid "Where a torrent's details show on a wide screen. Torrent windows stay open after the list's window closes. Only for this browser or app."
 msgstr ""
 
-#: src/settings/WatchFoldersCard.tsx
-msgid "Where its torrents go"
-msgstr ""
-
 #: src/settings/ServerSections.tsx
 msgid "Where other computers reach each download folder over the network: <0>\\\\nas\\torrents</0>, <1>smb://</1> or <2>nfs://</2> (the desktop app suggests its folder mappings from these), or a web server listing its files, such as <3>https://files.example.com/downloads/</3> (files get download links; the first web address is used). Every user can see these, so don't put passwords here. Each folder saves on its own."
 msgstr ""
@@ -8727,6 +8727,10 @@ msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Where this computer reaches {remote}"
+msgstr ""
+
+#: src/settings/WatchFoldersCard.tsx
+msgid "Where torrents from this folder are added"
 msgstr ""
 
 #: src/rules/RuleEditor.tsx

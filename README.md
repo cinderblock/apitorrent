@@ -61,15 +61,16 @@ Most of this is built.
   for groups of torrents (chosen by label), and per torrent. A second pair of speed limits
   takes over on a weekly schedule or at the flip of a switch. A Deluge-style queue limits
   how many torrents download and seed at once, and can let slow torrents stop holding a
-  slot; "Force start" runs a torrent whatever the queue says. Seeding stops at a ratio or a seeding time (for everything, a group or one
-  torrent), then pauses or removes the torrent. A torrent can have its own number of
-  upload slots, and the first seed of a new torrent can super-seed (BEP 16): peers see a
-  piece or two at a time, so the first full copy gets out with less upload.
-- **Add from anywhere.** Drop `.torrent` files, or paste magnet links and `.torrent` URLs,
-  which the server downloads. Watch folders on the server add the `.torrent` and `.magnet`
-  files put in them, each folder with its own label, tags, folder, and other options, on
-  network drives too. A list of trackers can go to every new torrent; private ones never get
-  it.
+  slot. "Force start" runs a torrent even when the queue's limits would make it wait.
+  Seeding stops at a ratio or a seeding time (for everything, a group or one torrent), then
+  pauses or removes the torrent. A torrent can have its own number of upload slots, and the
+  first seed of a new torrent can super-seed (BEP 16): peers see a piece or two at a time,
+  so the first full copy gets out with less upload.
+- **Add from anywhere.** Drop `.torrent` files, or paste magnet links and `.torrent` URLs
+  for the server to download. Watch folders on the server, network drives included, add the
+  `.torrent` and `.magnet` files put in them, each with its own label, tags, download
+  folder, and other options. You can also add a list of trackers to every new torrent;
+  private torrents never get it.
 - **A label and any number of tags.** A torrent's label sets its group and the folder for
   new torrents. Tags only describe a torrent, so it can have many. Filter the list by label
   and tags: click a tag in the sidebar, Ctrl+click another to require both, or Alt+click to

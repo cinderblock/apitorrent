@@ -59,7 +59,7 @@ impl Resolve for PublicOnly {
             let kept = keep_reachable(&host, found);
             if kept.is_empty() {
                 return Err(
-                    format!("{host} resolves only to local or private addresses{advice}").into(),
+                    format!("{host} points only to local or private addresses{advice}").into(),
                 );
             }
             Ok(Box::new(kept.into_iter()) as Addrs)
@@ -120,14 +120,14 @@ pub fn next_hop(url: &Url, location: &str) -> Result<Url, String> {
         .join(location)
         .map_err(|e| format!("bad redirect location: {e}"))?;
     if url.scheme() == "https" && next.scheme() == "http" {
-        return Err("refusing a redirect from HTTPS to plain HTTP".to_owned());
+        return Err("it redirects from HTTPS to unencrypted HTTP".to_owned());
     }
     Ok(next)
 }
 
 /// A response's whole body, unless it is over `max` bytes. The error is worded for the user.
 pub async fn read_capped(mut resp: reqwest::Response, max: usize) -> Result<Vec<u8>, String> {
-    let over = || format!("the response is over the {max}-byte limit");
+    let over = || format!("the download is over the limit of {max} bytes");
     if resp
         .content_length()
         .is_some_and(|n| usize::try_from(n).unwrap_or(usize::MAX) > max)
@@ -205,7 +205,12 @@ impl PublicFetch {
     pub async fn get(&self, url: &str, max: usize) -> Result<Fetched, String> {
         tokio::time::timeout(self.timeout, self.follow(url, max))
             .await
-            .map_err(|_| format!("it took longer than {} s", self.timeout.as_secs()))?
+            .map_err(|_| {
+                format!(
+                    "the download took longer than {} seconds",
+                    self.timeout.as_secs()
+                )
+            })?
     }
 
     async fn follow(&self, url: &str, max: usize) -> Result<Fetched, String> {
@@ -229,7 +234,7 @@ impl PublicFetch {
                     return next_hop(&url, location).map(Err);
                 }
                 if !resp.status().is_success() {
-                    return Err(format!("the server answered HTTP {}", resp.status()));
+                    return Err(format!("the website answered HTTP {}", resp.status()));
                 }
                 read_capped(resp, max).await.map(Ok)
             };
@@ -254,7 +259,7 @@ impl PublicFetch {
     fn check(&self, url: &Url) -> Result<(), String> {
         if !matches!(url.scheme(), "http" | "https") {
             return Err(format!(
-                "only http and https URLs can be downloaded, not {}",
+                "only HTTP and HTTPS URLs work, not {}",
                 url.scheme()
             ));
         }
@@ -266,8 +271,8 @@ impl PublicFetch {
             });
         if local {
             return Err(format!(
-                "{host} is an address on the server or its network, and only public addresses \
-                 can be downloaded from"
+                "{host} is an address on the server or its network; only public addresses \
+                 are allowed"
             ));
         }
         Ok(())
@@ -373,7 +378,7 @@ mod tests {
         }
         for url in ["ftp://example.com/a", "file:///etc/passwd"] {
             let e = direct.get(url, 1000).await.unwrap_err();
-            assert!(e.contains("only http and https"), "{url}: {e}");
+            assert!(e.contains("only HTTP and HTTPS"), "{url}: {e}");
         }
     }
 
@@ -406,8 +411,8 @@ mod tests {
             ("lan", "only public addresses"),
             ("name", "only public addresses"),
             ("loop", "too many redirects"),
-            ("big", "over the 100-byte limit"),
-            ("endless", "over the 100-byte limit"),
+            ("big", "over the limit of 100 bytes"),
+            ("endless", "over the limit of 100 bytes"),
             ("gone?passkey=secret", "HTTP 404"),
         ] {
             let e = get(path).await.unwrap_err();

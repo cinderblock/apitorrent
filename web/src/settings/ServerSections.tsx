@@ -358,9 +358,9 @@ export function NetworkSection(props: DraftProps) {
 
       <SettingCard
         title={t`Trackers for new torrents`}
-        description={t`Every torrent you add also announces to these, after its own trackers. Never a private torrent: only its own trackers may know who has it. Torrents already here, and imported ones, keep their trackers.`}
+        description={t`New torrents also use these trackers, after their own. Private torrents never do. Existing and imported torrents keep the trackers they have.`}
       >
-        <SettingRow label={t`Trackers`} description={t`One URL per line. A blank line starts a new tier, which is asked once the tiers above it fail.`} htmlFor="s-new-trackers" wide>
+        <SettingRow label={t`Trackers`} description={t`One URL per line. A blank line starts a new tier, tried when the tiers above it fail.`} htmlFor="s-new-trackers" wide>
           <TiersInput id="s-new-trackers" value={draft.newTorrentTrackers} onChange={(newTorrentTrackers) => update({ newTorrentTrackers })} />
         </SettingRow>
       </SettingCard>

@@ -67,7 +67,7 @@ torrent: in the core, the API, and the pages and dialogs the web UI already has.
 5. [x] Watch folders: web
 6. [x] Tell the two threads whose files this touched
 7. [x] CI, deploy watched, clean up, tick step 5
-8. [ ] Gemini review of the new UI text (out of quota until 2026-12-19 1:52 PM PST)
+8. [x] Gemini review of the new UI text (2026-12-19)
 
 ## Findings
 

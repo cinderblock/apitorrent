@@ -31,7 +31,7 @@ export function StatusCell({ torrent: t, inline = false }: { torrent: TorrentSum
       <span className="status-cell-text">
         {forced && (
           <Tip label={full} trigger={<IconForceStart size={11} />} buttonClassName="status-cell-forced">
-            {tr`Started by force: it runs whatever the queue says.`}
+            {tr`Force started: it ignores the queue's limits.`}
           </Tip>
         )}
         {why && !inline ? (
