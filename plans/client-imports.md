@@ -126,8 +126,8 @@ Known bugs in the way (details in `ISSUES.md`), first:
 Approved by the user 2026-12-19, in this order. The usual switch is on the same machine, with
 the data already there, so that path comes first and copies nothing.
 
-1. [ ] **One-click import**: a client found on the server, brought over with the default
-   choices, and the options one click away. Today every import goes through the whole wizard.
+1. [x] **One-click import**: a client found on the server, brought over with the default
+   choices, and the options one click away (`plans/one-click-import.md`).
 2. [ ] **BiglyBT**, and Vuze if its files turn out to be close enough for the same reader. Read
    the formats from BiglyBT's source first. Check whether its remote-control plugin speaks
    Transmission's protocol, so that the take-over can reuse that code.

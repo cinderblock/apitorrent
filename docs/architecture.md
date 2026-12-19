@@ -1347,6 +1347,21 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   as the target space would see them (already there, outside its storage roots,
   unreadable), with the labels and tracker hosts to filter by and a slug suggested from
   the config directory's name.
+- **In one click** (`web/src/components/FoundClients.tsx`, with what it decides in
+  `oneClick.ts`). A card per installation from `GET …/import/found`, in the empty torrent
+  list, the new-space form, and Settings → Import. Each asks for the preview its space would
+  give, and says from it what a click does. The click creates the space if it needs one and
+  starts one import job with `takeOver: true` and the default options: the server adds
+  everything paused, then takes over just those torrents as `take-over` does, so it goes on
+  without the page. The report's `takeOver` has what moved and what didn't; the rest
+  wait like any other import, and "Take over all" tries them again. The space is the one that
+  already has some of the installation's torrents, else the page's if it is empty and no other
+  client has torrents, else one of its own (named after the client when two clients'
+  installations share a name).
+- **Files that aren't there.** The preview looks on the disk for the files of every torrent
+  (`client_import::files_problems`): those the client has pieces of must exist, be long
+  enough, and be readable, else `filesProblem` says why. Started here, such a torrent would
+  download them again, so one click leaves it out, and the wizard leaves it unticked.
 - **One owner at a time** (`apitorrent_core::clients`). The `imported` table records each
   imported torrent's client and its config directory, that client's id for it (`source_id`, when a v2
   or hybrid torrent's id differs), and `taken_over_at`, NULL while that client may still run

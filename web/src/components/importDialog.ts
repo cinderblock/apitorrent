@@ -4,7 +4,9 @@
 
 import { useSyncExternalStore } from "react";
 
+import type { ClientKind } from "../api/generated/ClientKind";
 import type { SpaceSettings } from "../api/generated/SpaceSettings";
+import type { Place } from "./oneClick";
 
 /** A job the dialog follows instead of starting at the first step. */
 export interface JobRef {
@@ -23,8 +25,15 @@ export interface NewSpaceSeed {
   settings: SpaceSettings;
 }
 
+/** A found installation to start from, and the space chosen for it. */
+export interface ImportPick {
+  client: ClientKind;
+  configDir: string;
+  place: Place;
+}
+
 /** `null`: closed. */
-type DialogState = { job: JobRef | null; newSpace: NewSpaceSeed | null } | null;
+type DialogState = { job: JobRef | null; newSpace: NewSpaceSeed | null; pick: ImportPick | null } | null;
 
 let state: DialogState = null;
 const listeners = new Set<() => void>();
@@ -33,8 +42,8 @@ function emit() {
   for (const l of listeners) l();
 }
 
-export function showImport(job: JobRef | null = null, newSpace: NewSpaceSeed | null = null): void {
-  state = { job, newSpace };
+export function showImport(job: JobRef | null = null, newSpace: NewSpaceSeed | null = null, pick: ImportPick | null = null): void {
+  state = { job, newSpace, pick };
   emit();
 }
 

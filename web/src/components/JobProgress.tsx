@@ -19,6 +19,12 @@ export function jobSummary(job: Job): string {
       const r = o.report;
       const n = r.imported.length;
       const skipped = r.skipped.length;
+      if (r.takeOver) {
+        const moved = r.takeOver.takenOver + r.takeOver.leftStopped;
+        const behind = r.takeOver.skipped.length;
+        if (behind > 0 || skipped > 0) return t`Brought over ${moved}, ${{ left: behind + skipped }} still to look at.`;
+        return plural({ torrents: moved }, { one: "Brought over # torrent.", other: "Brought over # torrents." });
+      }
       return skipped > 0
         ? plural(n, { one: `Imported # torrent, skipped ${skipped}.`, other: `Imported # torrents, skipped ${skipped}.` })
         : plural(n, { one: "Imported # torrent.", other: "Imported # torrents." });

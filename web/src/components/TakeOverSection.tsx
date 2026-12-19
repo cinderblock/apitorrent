@@ -4,9 +4,9 @@
 
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
-import { ApiRequestError, api, request } from "../api/client";
+import { ApiRequestError, api } from "../api/client";
 import type { ImportSource } from "../api/generated/ImportSource";
 import { trackJob, useJob } from "../jobs";
 import { Empty, SettingCard } from "../settings/controls";
@@ -25,6 +25,19 @@ const keyOf = (w: ImportSource) => `${w.client}:${w.configDir}`;
 
 /** This space's admins. */
 export function TakeOverSection() {
+  const slug = useSpaceContext()?.current.slug ?? null;
+  return (
+    <SettingCard
+      title={t`Still in another client`}
+      description={t`Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts here those that were running; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it.`}
+    >
+      <TakeOverList slug={slug} empty={<Empty><Trans>No imported torrent is waiting on another client.</Trans></Empty>} />
+    </SettingCard>
+  );
+}
+
+/** The space's torrents still waiting on another client, and the button that moves them over. `empty`: what to show with none; `hint`: what to say above them. */
+export function TakeOverList({ slug, empty = null, hint = null }: { slug: string | null; empty?: ReactNode; hint?: ReactNode }) {
   const [waiting, setWaiting] = useState<ImportSource[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,14 +45,13 @@ export function TakeOverSection() {
   const [logins, setLogins] = useState<Record<string, LoginDraft>>({});
   // The take-over started here: it runs in the background (the jobs tray shows it too).
   const [jobRef, setJobRef] = useState<JobRef | null>(null);
-  const slug = useSpaceContext()?.current.slug ?? null;
   const tracked = useJob(jobRef?.slug ?? null, jobRef?.id ?? null);
   const outcome = tracked?.job.outcome ?? null;
   const report = outcome?.kind === "takeOver" ? outcome.report : null;
   const running = tracked !== undefined && outcome === null;
   const load = useCallback(() => {
-    request<ImportSource[]>("GET", "/import/waiting").then(setWaiting, (e: unknown) => setError(message(e)));
-  }, []);
+    api.importsWaiting(slug).then(setWaiting, (e: unknown) => setError(message(e)));
+  }, [slug]);
   useEffect(load, [load]);
   // What's still waiting changes once the take-over ends.
   useEffect(() => {
@@ -66,11 +78,9 @@ export function TakeOverSection() {
 
   const total = waiting?.reduce((n, w) => n + w.torrents, 0) ?? 0;
   return (
-    <SettingCard
-      title={t`Still in another client`}
-      description={t`Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts here those that were running; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it.`}
-    >
-      {waiting?.length === 0 && !report && <Empty><Trans>No imported torrent is waiting on another client.</Trans></Empty>}
+    <>
+      {waiting?.length === 0 && !report && empty}
+      {total > 0 && !running && hint}
       {waiting && waiting.length > 0 && (
         <ul className="outcomes">
           {waiting.map((w) => (
@@ -104,6 +114,6 @@ export function TakeOverSection() {
       )}
       {report && <SkippedList skipped={report.skipped} />}
       {error && <p className="error-text">{error}</p>}
-    </SettingCard>
+    </>
   );
 }

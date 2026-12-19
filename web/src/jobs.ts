@@ -12,8 +12,6 @@ import type { Job } from "./api/generated/Job";
 export interface TrackedJob {
   slug: string | null;
   job: Job;
-  /** Whether the import added its torrents paused (so they can be moved over after). */
-  paused?: boolean;
 }
 
 /** How often a running job's progress is read. */
@@ -43,9 +41,9 @@ function same(a: TrackedJob, slug: string | null, id: number) {
 }
 
 /** Follow `job` (just started, or found running) until it ends. */
-export function trackJob(slug: string | null, job: Job, extra: Omit<TrackedJob, "slug" | "job"> = {}): void {
+export function trackJob(slug: string | null, job: Job): void {
   const others = jobs.filter((t) => !same(t, slug, job.id));
-  set([...others, { slug, job, ...extra }]);
+  set([...others, { slug, job }]);
 }
 
 /** Stop showing a finished job. */
@@ -75,7 +73,7 @@ export function currentJobs(): TrackedJob[] {
 }
 
 export function useJobs(): TrackedJob[] {
-  return useSyncExternalStore(subscribe, currentJobs);
+  return useSyncExternalStore(subscribe, currentJobs, currentJobs);
 }
 
 /** One followed job, or `undefined`. */

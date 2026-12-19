@@ -1,4 +1,4 @@
-import { plural, t as tr } from "@lingui/core/macro";
+import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -10,20 +10,21 @@ import type { ImportPreview } from "../api/generated/ImportPreview";
 import type { PathMapping } from "../api/generated/PathMapping";
 import type { TakeOverReport } from "../api/generated/TakeOverReport";
 import { formatBytes, formatPercent } from "../format";
-import { navigate } from "../router";
+import { navigateIn } from "../router";
 import { spacesApi } from "../spaces/api";
 import { loadSpaceContext, useSpaceContext } from "../spaces/context";
-import { spaceHome } from "../spaces/prefix";
 import { trackJob, useJob } from "../jobs";
 import { ClientLoginFields, NO_LOGIN, loginOf, type LoginDraft } from "./ClientLoginFields";
 import { CLIENTS, clientInfo, clientName, leftStopped } from "./clients";
-import type { JobRef, NewSpaceSeed } from "./importDialog";
+import type { ImportPick, JobRef, NewSpaceSeed } from "./importDialog";
 import { ImportWizardOptions } from "./ImportWizardOptions";
 import { JobProgress } from "./JobProgress";
+import { ownSpace } from "./oneClick";
 import { SkippedList } from "./SkippedList";
+import { TakeOverList } from "./TakeOverSection";
 import { ServerFolderField, ServerFolderList } from "./ServerFolders";
 import { Tip } from "./Tip";
-import { DEFAULT_OPTIONS, NO_FILTER, importable, matches, rootsFor, validSlug, within, type WizardFilter } from "./clientImport";
+import { DEFAULT_OPTIONS, NO_FILTER, importable, matches, newSpaceFor, rootsOf, validSlug, type WizardFilter } from "./clientImport";
 
 /** The space to import into: one that exists (by slug), or a new one. */
 type Target = { kind: "existing"; slug: string } | { kind: "new" };
@@ -39,30 +40,36 @@ function message(err: unknown): string {
  * installation and the space, look at what it holds, tick what to take, import. The import
  * and the move-over run on the server as background jobs: this shows their progress, and
  * closing it leaves them running (the jobs tray keeps them in view). With `job`, it opens on
- * that job. With `newSpace` (from the space editor), it starts with that new space chosen.
+ * that job. With `newSpace` (from the space editor), it starts with that new space chosen. With
+ * `pick` (from a found client's card), it starts with that installation and space.
  */
 export function ImportWizard({
   onClose,
   job: openOn = null,
   newSpace: seed = null,
+  pick = null,
 }: {
   onClose: () => void;
   job?: JobRef | null;
   newSpace?: NewSpaceSeed | null;
+  pick?: ImportPick | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const ctx = useSpaceContext();
-  const [client, setClient] = useState<ClientKind>(CLIENTS[0]!.kind);
-  const [configDir, setConfigDir] = useState("");
+  const [client, setClient] = useState<ClientKind>(pick?.client ?? CLIENTS[0]!.kind);
+  const [configDir, setConfigDir] = useState(pick?.configDir ?? "");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   // Which path box's explanation is showing.
-  const [target, setTarget] = useState<Target | null>(seed ? { kind: "new" } : null);
+  const picked = pick?.place ?? null;
+  const [target, setTarget] = useState<Target | null>(
+    seed || picked?.kind === "new" ? { kind: "new" } : picked && picked.slug !== null ? { kind: "existing", slug: picked.slug } : null,
+  );
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [filter, setFilter] = useState<WizardFilter>(NO_FILTER);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [newSlug, setNewSlug] = useState(seed?.slug ?? "");
-  const [newName, setNewName] = useState(seed?.name ?? "");
+  const [newSlug, setNewSlug] = useState(seed?.slug || (picked?.kind === "new" ? picked.slug : ""));
+  const [newName, setNewName] = useState(seed?.name || (picked?.kind === "new" ? picked.name : ""));
   const [newRoots, setNewRoots] = useState(seed?.settings.storageRoots.join("\n") ?? "");
   // A space made by an earlier attempt that then failed to import: not made again.
   const [created, setCreated] = useState<string | null>(null);
@@ -74,20 +81,16 @@ export function ImportWizard({
   const [error, setError] = useState<string | null>(null);
   // The import job this shows, once started (or the job it was opened on).
   const [jobRef, setJobRef] = useState<JobRef | null>(openOn);
-  // The move-over job started from here.
-  const [moveRef, setMoveRef] = useState<JobRef | null>(null);
   // The installations the server found; `null` until it answers (or if it can't).
   const [found, setFound] = useState<ClientInstall[] | null>(null);
 
   const opened = useJob(jobRef?.slug ?? null, jobRef?.id ?? null);
   const importJob = opened?.job.kind === "import" ? opened : undefined;
-  const moveJob = useJob(moveRef?.slug ?? null, moveRef?.id ?? null) ?? (opened?.job.kind === "takeOver" ? opened : undefined);
+  const moveJob = opened?.job.kind === "takeOver" ? opened : undefined;
   const importOutcome = importJob?.job.outcome ?? null;
   const report = importOutcome?.kind === "import" ? importOutcome.report : null;
   const moveOutcome = moveJob?.job.outcome ?? null;
   const takeOver = moveOutcome?.kind === "takeOver" ? moveOutcome.report : null;
-  // Whether the import added its torrents paused (so there is something to move over).
-  const addedPaused = importJob?.paused ?? paused;
   // The client the import job reads, else the one chosen here.
   const { name, closeFirst = false } = clientInfo(importJob?.job.client ?? client);
   // The space the job works in.
@@ -111,22 +114,23 @@ export function ImportWizard({
 
   /** Pick a found installation: its folder, and its own space (made if needed). */
   function choose(f: ClientInstall) {
+    const own = ownSpace(f, found ?? []);
     setClient(f.client);
     setConfigDir(f.configDir);
     setError(null);
     // Opened for a new space: it stays the target, named after the installation if unnamed.
     if (seed && chosen.kind === "new") {
-      if (newSlug === "") setNewSlug(f.suggestedSlug);
-      if (newName.trim() === "") setNewName(f.name);
+      if (newSlug === "") setNewSlug(own.slug);
+      if (newName.trim() === "") setNewName(own.name);
       return;
     }
-    const existing = spaces.find((s) => s.slug === f.suggestedSlug);
+    const existing = spaces.find((s) => s.slug === own.slug);
     if (existing) {
       setTarget({ kind: "existing", slug: existing.slug });
     } else if (canCreate) {
       setTarget({ kind: "new" });
-      setNewSlug(f.suggestedSlug);
-      setNewName(f.name);
+      setNewSlug(own.slug);
+      setNewName(own.name);
       setNewRoots("");
     }
   }
@@ -142,7 +146,6 @@ export function ImportWizard({
   /** Back to the start, for the next installation. */
   function again() {
     setJobRef(null);
-    setMoveRef(null);
     setPreview(null);
     setConfigDir("");
     setTarget(null);
@@ -153,21 +156,6 @@ export function ImportWizard({
     setTicked(new Set());
     setError(null);
     findInstalls();
-  }
-
-  async function moveOver() {
-    setBusy(true);
-    setError(null);
-    try {
-      const given = loginOf(login);
-      const job = await api.startTakeOver(jobSlug, given ? [{ client, configDir: configDir.trim(), login: given }] : []);
-      trackJob(jobSlug, job);
-      setMoveRef({ slug: jobSlug, id: job.id });
-    } catch (err) {
-      setError(message(err));
-    } finally {
-      setBusy(false);
-    }
   }
 
   const pathMap = (): PathMapping[] => (from.trim() && to.trim() ? [{ from: from.trim(), to: to.trim() }] : []);
@@ -183,15 +171,12 @@ export function ImportWizard({
       setLogin(NO_LOGIN);
       setFilter(NO_FILTER);
       setOptions(DEFAULT_OPTIONS);
-      setTicked(new Set(p.torrents.filter(importable).map((t) => t.id)));
+      // One whose files weren't found would download them again: only if it's ticked by hand.
+      setTicked(new Set(p.torrents.filter((t) => importable(t) && t.filesProblem === null).map((t) => t.id)));
       if (chosen.kind === "new") {
         if (!newSlug) setNewSlug(p.suggestedSlug);
         if (!newName) setNewName(p.suggestedSlug);
-        if (!newRoots) {
-          const paths = p.torrents.map((t) => t.savePath);
-          if (p.downloadLocation) paths.push(p.downloadLocation);
-          setNewRoots(rootsFor(paths).join("\n"));
-        }
+        if (!newRoots) setNewRoots(rootsOf(p).join("\n"));
       }
     } catch (err) {
       setError(message(err));
@@ -248,26 +233,10 @@ export function ImportWizard({
             .split(/\r?\n/)
             .map((l) => l.trim())
             .filter((l) => l !== "");
-          const download = preview.downloadLocation;
-          const space = await spacesApi.create({
-            slug: newSlug,
-            name: newName.trim(),
-            description: seed?.description || tr`Imported from ${name} (${{ folder: configDir.trim() }})`,
-            settings: {
-              folderRules: [],
-              matchRules: { trackers: [], keywords: [], fileTypes: [], defaultLabel: null },
-              downloadRate: 0,
-              uploadRate: 0,
-              maxConnections: 0,
-              maxActive: 0,
-              maxActiveDownloads: 0,
-              maxActiveSeeds: 0,
-              // What the space editor had, when it opened this.
-              ...seed?.settings,
-              storageRoots: roots,
-              downloadDir: seed?.settings.downloadDir ?? (download !== null && within(download, roots) ? download : null),
-            },
-          });
+          const { downloadLocation } = preview;
+          const space = await spacesApi.create(
+            newSpaceFor({ client: name, configDir: configDir.trim(), slug: newSlug, name: newName.trim(), roots, downloadLocation }, seed),
+          );
           slug = space.slug;
           setCreated(slug);
           await loadSpaceContext();
@@ -276,8 +245,8 @@ export function ImportWizard({
       const filter = { labels: [], excludeLabels: [], trackers: [], savePaths: [], complete: null, paused: null, name: null, ids: [...ticked] };
       // Name the space even when it's the page's, so the job stays tied to it if the page moves on.
       const where = slug ?? ctx?.current.slug ?? null;
-      const job = await api.startImport(client, { configDir: configDir.trim(), pathMap: pathMap(), paused, filter, options, login: paused ? null : loginOf(login) }, where);
-      trackJob(where, job, { paused });
+      const job = await api.startImport(client, { configDir: configDir.trim(), pathMap: pathMap(), paused, filter, options, login: paused ? null : loginOf(login), takeOver: false }, where);
+      trackJob(where, job);
       setJobRef({ slug: where, id: job.id });
     } catch (err) {
       setError(message(err));
@@ -291,8 +260,6 @@ export function ImportWizard({
   const importFailed = importOutcome?.kind === "failed" ? importOutcome.message : null;
   const moveFailed = moveOutcome?.kind === "failed" ? moveOutcome.message : null;
   const moving = moveJob !== undefined && moveOutcome === null;
-  // Torrents imported paused that a move-over can still take: all of them, then those the last one left.
-  const toMove = !addedPaused || moving ? 0 : (takeOver?.skipped.length ?? report?.imported.length ?? 0);
 
   return (
     <dialog ref={dialog} className="dialog wide" onClose={onClose} aria-labelledby="import-title">
@@ -305,6 +272,8 @@ export function ImportWizard({
           failed={importJob ? importFailed : moveFailed}
           progress={importJob ? <JobProgress job={importJob.job} /> : moveJob ? <JobProgress job={moveJob.job} /> : null}
           done={takeOver && <TakeOverResult report={takeOver} />}
+          // What was written before it failed stays, and is left alone the next time.
+          note={importFailed !== null ? tr`Anything that came over before this is kept. It is safe to try again: what is already here is left alone.` : null}
           onClose={onClose}
         />
       ) : report ? (
@@ -327,26 +296,21 @@ export function ImportWizard({
               ))}
             </ul>
           )}
-          {toMove > 0 && !moveJob && (
-            <p className="hint">
-              <Trans>They are paused here, and {name} still has them.</Trans>{" "}
-              {closeFirst
-                ? tr`Close ${name}, then move them over: apitorrent checks that it isn't running, then starts those that ran there.`
-                : tr`Move them over now: apitorrent pauses each one in ${name}, waits until it has stopped, then starts it here. Those already stopped stay stopped.`}{" "}
-              <Trans>Or do it later, from Settings → Import, or by resuming one torrent at a time.</Trans>
-            </p>
-          )}
-          {moveJob && moveOutcome === null && <JobProgress job={moveJob.job} />}
-          {takeOver && <TakeOverResult report={takeOver} />}
-          {moveFailed && <p className="error-text">{moveFailed}</p>}
-          {toMove > 0 && preview && <ClientLoginFields client={client} reach={preview.reach} draft={login} setDraft={setLogin} />}
+          {report.takeOver && <TakeOverResult report={report.takeOver} />}
+          <TakeOverList
+            slug={jobSlug}
+            hint={
+              <p className="hint">
+                <Trans>These are paused here until they have stopped in {name}.</Trans>{" "}
+                {closeFirst
+                  ? tr`Close ${name}, then take them over: apitorrent checks that it isn't running, then starts those that ran there.`
+                  : tr`Take them over now: apitorrent pauses each one in ${name}, waits until it has stopped, then starts it here. Those already stopped stay stopped.`}{" "}
+                <Trans>Or do it later, from Settings → Import, or by resuming one torrent at a time.</Trans>
+              </p>
+            }
+          />
           {error && <p className="error-text">{error}</p>}
           <div className="actions">
-            {toMove > 0 && (
-              <button type="button" className="actions-start" disabled={busy} onClick={() => void moveOver()}>
-                {busy ? tr`Starting…` : tr`Move ${toMove} over from ${name} now`}
-              </button>
-            )}
             {found !== null && found.length > 1 && (
               <button type="button" disabled={busy} onClick={again}>
                 <Trans>Import another installation</Trans>
@@ -357,14 +321,14 @@ export function ImportWizard({
                 type="button"
                 onClick={() => {
                   onClose();
-                  navigate(spaceHome(elsewhere));
+                  navigateIn(elsewhere, "/");
                 }}
               >
                 <Trans>Open space {elsewhere}</Trans>
               </button>
             )}
             <button type="button" className="primary" onClick={onClose}>
-              {moving ? tr`Keep working` : tr`Done`}
+              <Trans>Done</Trans>
             </button>
           </div>
         </>
@@ -600,6 +564,9 @@ export function ImportWizard({
                           </div>
                         )}
                         {why && <div className="import-why">{why}</div>}
+                        {!why && t.filesProblem && (
+                          <div className="import-why"><Trans>{ph({ problem: t.filesProblem })}. Started here, what is missing would be downloaded again.</Trans></div>
+                        )}
                       </td>
                       <td>{t.label ?? ""}</td>
                       <td>{formatBytes(t.size)}</td>
@@ -673,6 +640,7 @@ function JobView({
   failed,
   progress,
   done,
+  note,
   onClose,
 }: {
   title: string;
@@ -680,6 +648,7 @@ function JobView({
   failed: string | null;
   progress: ReactNode;
   done: ReactNode;
+  note: string | null;
   onClose: () => void;
 }) {
   return (
@@ -688,6 +657,7 @@ function JobView({
       {running && progress}
       {running && <p className="hint muted"><Trans>This runs on the server: close this and keep working. Its progress stays in the corner of the page.</Trans></p>}
       {failed && <p className="error-text">{failed}</p>}
+      {note && <p className="hint">{note}</p>}
       {!running && done}
       <div className="actions">
         <button type="button" className="primary" onClick={onClose}>

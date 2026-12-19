@@ -46,7 +46,7 @@ const tick = () => new Promise((r) => setTimeout(r, 650));
 
 test("a tracked job is polled in its own space until it ends", async () => {
   server.set(7, job(7, 4));
-  trackJob("tv", job(7, 0), { paused: true });
+  trackJob("tv", job(7, 0));
   expect(read()[0]!.job.progress.done).toBe(0);
   await tick();
   expect(read()[0]!.job.progress.done).toBe(4);
@@ -54,7 +54,6 @@ test("a tracked job is polled in its own space until it ends", async () => {
   server.set(7, job(7, 10, { kind: "failed", message: "boom" }));
   await tick();
   expect(running(read()[0]!)).toBe(false);
-  expect(read()[0]!.paused).toBe(true);
   // Ended: no more polling.
   const before = requested.length;
   await tick();
