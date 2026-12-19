@@ -45,9 +45,10 @@ that traffic stops, the UI says why, and it resumes by itself.
 3. [x] Engine: bring the network side up and down while running
 4. [x] Core, types, API: the setting, its status, the list of interfaces
 5. [x] Web: the card in Settings → Network, the status bar
-6. [ ] **Now:** leak test in network namespaces (`crates/apitorrentd/tests/interface_leak.rs`): Linux CI, and a container on the build host
-7. [ ] Docs, `features.md`, tick step 2
-8. [ ] Push, CI, local builds, clean up
+6. [x] Leak test in network namespaces (`crates/apitorrentd/tests/interface_leak.rs`): Linux CI, and a container on the build host
+7. [x] Docs, `features.md`, tick step 2
+8. [ ] **Now:** push, CI, local builds, clean up
+9. [ ] Gemini review of the new UI text and the README bullet (out of quota on 2026-12-19)
 
 ## Findings
 
@@ -61,6 +62,22 @@ that traffic stops, the UI says why, and it resumes by itself.
   interface is now saved from them, and without it the daemon refuses to start.
 - A `PUT /settings` from a client that doesn't know `bind` would have cleared it, so a missing
   one keeps what is stored.
+- The leak test counts only what apitorrent sends. The system's own refusals from the ordinary
+  address (a TCP reset, ICMP "unreachable") aren't a leak, and `refusal()` in
+  `interface_leak/wire.rs` leaves them out.
+- A branch can be tested before it lands: push it, then
+  `gh workflow run ci.yml --ref <branch>`. That is how the checks ran while the build host's disk
+  was too full for `rbuild` (exit 73).
+- CI's first run of the leak test failed with "never seen: PeerUtp/IPv4": after the switch, the
+  old uTP socket still held the port, so the log said "uTP is off here: could not bind ...
+  Address already in use", and uTP stayed off. `UtpSocket::close` now waits until its socket
+  is gone.
+- The leak test does fail without the pin: with `SO_BINDTODEVICE` taken out, on a throwaway
+  branch, the VPN saw almost none of the traffic.
+- The leak test then failed in 7 of 18 runs: ACKs without data from the VPN's address, on the
+  ordinary network, answering a peer's FIN again and again. Linux answers for a socket the
+  program has closed (FIN_WAIT2, TIME_WAIT), and over IPv6 it takes the bound interface only as
+  a preference. `Connection` keeps the socket until the peer closes.
 - On Linux an accepted socket is already pinned, and pinning it again is refused (`EPERM`).
 
 ## Things not to do

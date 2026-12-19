@@ -17,7 +17,7 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
      Today it is only `--blocklist` at start.
    - Announce now, for one torrent or a selection.
    - Alternative speed limits, with a switch and a weekly schedule.
-2. [ ] **Bind to a network interface** (branch `gaps/bind-interface`)
+2. [x] **Bind to a network interface** (branch `gaps/bind-interface`)
    - Listening and outgoing traffic alike: peers (TCP and uTP), DHT, trackers, web seeds.
    - Fails closed: when the interface is down, traffic stops and the UI says why. It never
      falls back to another interface.
