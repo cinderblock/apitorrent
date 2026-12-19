@@ -1234,6 +1234,22 @@ exFAT or FAT mounted on Linux, or SMB). The torrent path to disk path mapping is
 stored, so renames are reversible. Seeding and library matching use torrent paths and
 hashes, never disk names.
 
+### Renaming
+
+- `PUT /torrents/{id}/name` changes the name a torrent is shown under, and nothing else. Its
+  magnet link and everything peers and trackers see keep the torrent's own name.
+- `POST /torrents/{id}/rename` renames a file or a folder on disk while the torrent seeds.
+  `TorrentFile.path` is the new path, and `originalPath` the torrent's own.
+  `TorrentSummary.root` is the file or folder on disk when it isn't the shown name.
+- New names must work on every system whatever the root's naming policy, and must be free: in
+  the torrent, among other torrents' files, and on disk. Names a torrent already has may stay.
+- Only the torrent's own files are renamed, one by one, through the journal that moves use. If
+  one fails, the others get their old names back. A file someone else put in a renamed folder
+  stays where it is.
+- Move-when-complete rules match the torrent's own names, so a rename never sends a file to
+  another place.
+- In several spaces, each entry has its own names for its own files.
+
 ## Remote file access (thin client)
 
 - Each storage root on the daemon has an optional set of **share locators**: a UNC path

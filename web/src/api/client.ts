@@ -49,9 +49,11 @@ import type { ImportReport } from "./generated/ImportReport";
 import type { Job } from "./generated/Job";
 import type { QueueMove } from "./generated/QueueMove";
 import type { QueuePlaceRequest } from "./generated/QueuePlaceRequest";
+import type { RenamePathRequest } from "./generated/RenamePathRequest";
 import type { ReplacePasskeyReport } from "./generated/ReplacePasskeyReport";
 import type { ReplacePasskeyRequest } from "./generated/ReplacePasskeyRequest";
 import type { TrackerPasskey } from "./generated/TrackerPasskey";
+import type { SetNameRequest } from "./generated/SetNameRequest";
 import type { Settings } from "./generated/Settings";
 import type { StorageVolume } from "./generated/StorageVolume";
 import type { StorageRoot } from "./generated/StorageRoot";
@@ -209,6 +211,11 @@ export const api = {
   saveSettings: (s: Settings) => request<void>("PUT", "/settings", s),
   setLimits: (id: string, limits: TorrentLimits) => request<void>("PUT", `/torrents/${enc(id)}/limits`, limits),
   setLabel: (id: string, label: string | null) => request<void>("PUT", `/torrents/${enc(id)}/label`, { label }),
+  /** Show the torrent under another name; null goes back to its own. Its files keep theirs. */
+  setName: (id: string, name: string | null) => request<void>("PUT", `/torrents/${enc(id)}/name`, { name } satisfies SetNameRequest),
+  /** Rename one of the torrent's files or folders on disk: whole paths, as in `TorrentFile.path`. */
+  renamePath: (id: string, from: string, to: string) =>
+    request<void>("POST", `/torrents/${enc(id)}/rename`, { from, to } satisfies RenamePathRequest),
   /** This space's announce tiers for the torrent (each URL once). */
   setTrackers: (id: string, tiers: string[][]) => request<void>("PUT", `/torrents/${enc(id)}/trackers`, { tiers }),
   /** The server's HTTPS: certificate, pairing code, ACME progress. */

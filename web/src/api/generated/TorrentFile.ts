@@ -4,9 +4,15 @@ import type { FileReuse } from "./FileReuse";
 
 export type TorrentFile = { index: number, 
 /**
- * Path inside the save directory, joined with `/`.
+ * Path inside the save directory, joined with `/`: the one it was renamed to, if it
+ * was (see [`files::RenamePathRequest`]).
  */
-path: string, length: number, 
+path: string, 
+/**
+ * Its path as the torrent has it, when `path` is another. Daemons from before this
+ * don't send it.
+ */
+originalPath: string | null, length: number, 
 /**
  * 0 means skipped.
  */

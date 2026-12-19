@@ -274,6 +274,8 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
             "/torrents/{id}/move-completed",
             put(routes::set_move_completed),
         )
+        .route("/torrents/{id}/name", put(routes::set_name))
+        .route("/torrents/{id}/rename", post(routes::rename))
         .route("/torrents/{id}/label", put(routes::set_label))
         .route("/torrents/{id}/tags", put(routes::set_tags))
         .route("/torrents/{id}/trackers", put(routes::set_trackers))

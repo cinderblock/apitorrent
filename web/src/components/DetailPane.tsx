@@ -34,6 +34,8 @@ import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder, Ic
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
 import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, splitMovedPath, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
+import { RenameEditor } from "./RenameEditor";
+import { foldersAbove, rootOf } from "./renameModel";
 import { TagField, TagList } from "./TagField";
 import { Tip } from "./Tip";
 import { copyText, showToast } from "./Toast";
@@ -1037,6 +1039,8 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
   const [error, setError] = useState<string | null>(null);
   const [fileFilter, setFileFilter] = useState("");
   const [fileMenu, setFileMenu] = useState<{ anchor: Point; file: TorrentFile } | null>(null);
+  /** The file whose row shows the editor, and what it renames: the file's path, or a folder's above it. */
+  const [renaming, setRenaming] = useState<{ index: number; path: string } | null>(null);
   const pathAvailable = usePathAvailable(summary.savePath);
   const roots = useStorageRoots();
 
@@ -1102,6 +1106,25 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
           onSelect: () => void setSequential(f, !f.sequential),
         });
       }
+      entries.push({
+        kind: "action",
+        id: "rename",
+        label: tr`Rename…`,
+        icon: <IconEdit size={14} />,
+        onSelect: () => setRenaming({ index: f.index, path: f.path }),
+      });
+      entries.push({
+        kind: "submenu",
+        id: "rename-folder",
+        label: tr`Rename folder`,
+        icon: <IconFolder size={14} />,
+        items: foldersAbove(f.path).map((path) => ({
+          kind: "action",
+          id: `rename-${path}`,
+          label: path,
+          onSelect: () => setRenaming({ index: f.index, path }),
+        })),
+      });
       entries.push({ kind: "separator" });
     }
     const moved = f.movedTo !== null ? splitMovedPath(f.movedTo) : null;
@@ -1257,7 +1280,20 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
               }}
             >
               <td className="cell-path">
-                {f.path}
+                {renaming?.index === f.index ? (
+                  <RenameEditor
+                    key={renaming.path}
+                    torrentId={summary.id}
+                    path={renaming.path}
+                    folder={renaming.path !== f.path}
+                    onDone={(path) => {
+                      setRenaming(null);
+                      if (path !== null) refetch();
+                    }}
+                  />
+                ) : (
+                  f.path
+                )}
                 {f.placement === "save" && f.movedTo === null && <PathActions savePath={summary.savePath} file={f.path} />}
                 {/* Only whole files: a partial one would download with holes. */}
                 {f.placement === "save" && f.progress >= 1 && f.movedTo === null && (
@@ -1265,6 +1301,17 @@ function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSumm
                     <Trans>Download</Trans>
                   </WebLink>
                 )}
+                {!readOnly && renaming?.index !== f.index && (
+                  <button
+                    type="button"
+                    className="link file-rename"
+                    aria-label={tr`Rename ${{ path: f.path }}`}
+                    onClick={() => setRenaming({ index: f.index, path: f.path })}
+                  >
+                    <Trans>Rename</Trans>
+                  </button>
+                )}
+                {f.originalPath && <div className="file-note muted"><Trans>Originally {ph({ path: f.originalPath })}</Trans></div>}
                 {f.reused && <div className="file-reuse muted">{describeReuse(f.reused, f.length)}</div>}
                 {f.movedTo !== null && <MovedTo path={f.movedTo} />}
                 {f.moveError && <div className="file-note error-text"><Trans>Couldn&apos;t move it: {ph({ moveError: f.moveError })}</Trans></div>}
@@ -1464,6 +1511,7 @@ export function DetailPane({
         {tab === "general" && (
           <dl className="facts">
             <Row label={tr`Name`} value={summary.name} />
+            {detail?.originalName && <Row label={tr`Original name`} value={detail.originalName} />}
             <Row
               label={tr`Status`}
               value={
@@ -1488,7 +1536,7 @@ export function DetailPane({
                   <WebLink savePath={summary.savePath} dir>
                     <Trans>Browse</Trans>
                   </WebLink>
-                  <PathActions savePath={summary.savePath} file={summary.name} explain />
+                  <PathActions savePath={summary.savePath} file={rootOf(summary)} explain />
                 </>
               }
             />

@@ -91,6 +91,7 @@ export interface TorrentMenuActions {
   onRevealLocal: (torrent: TorrentSummary) => void;
   onBrowseWeb: (url: string) => void;
   onEdit: (ids: string[]) => void;
+  onRename: (id: string) => void;
   onSetLabel: (ids: string[], label: string | null) => void;
   onNewLabel: (ids: string[]) => void;
   onEditTags: (ids: string[], edit: TagEdit) => void;
@@ -263,6 +264,16 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       shortcut: "E",
       onSelect: () => actions.onEdit(ids),
     });
+    if (single) {
+      entries.push({
+        kind: "action",
+        id: "rename",
+        label: tr`Rename…`,
+        icon: <IconEdit size={14} />,
+        shortcut: tr`F2`,
+        onSelect: () => actions.onRename(single.id),
+      });
+    }
 
     // Label submenu: 1-click assignment to existing space labels, clear, or new.
     const uniqueLabels = new Set(torrents.map((t) => t.label));

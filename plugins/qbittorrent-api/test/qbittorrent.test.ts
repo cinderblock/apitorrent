@@ -77,7 +77,7 @@ function app() {
         supersededBy: null,
         supersededByUpdate: false,
         waitingIn: null,
-        leftoverIn: null,
+        leftoverIn: null, root: null,
       };
       host.torrents.push(summary);
       details[a.id] = {

@@ -151,6 +151,12 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     })
 }
 
+/// Whether both paths name one directory entry: they differ in case only, where names
+/// ignore it.
+pub fn same_entry(a: &Path, b: &Path) -> bool {
+    alias(&long_path(a), &long_path(b)) != Alias::No
+}
+
 /// How two paths can name one directory entry, where names ignore case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Alias {

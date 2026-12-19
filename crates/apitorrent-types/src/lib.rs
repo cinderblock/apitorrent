@@ -68,7 +68,13 @@ pub struct TorrentSummary {
     #[ts(type = "number")]
     #[serde(default = "spaces::default_space")]
     pub space: spaces::SpaceId,
+    /// The name it is shown under (see [`files::SetNameRequest`]).
     pub name: String,
+    /// The file or folder in `save_path` with all of its files, when that isn't `name`:
+    /// something was renamed. Empty when no one folder has them all. Daemons from before
+    /// this don't send it.
+    #[serde(default)]
+    pub root: Option<String>,
     pub info_hash_v1: Option<String>,
     pub info_hash_v2: Option<String>,
     pub state: TorrentState,
@@ -171,8 +177,13 @@ pub struct TorrentSummary {
 #[ts(export)]
 pub struct TorrentFile {
     pub index: u32,
-    /// Path inside the save directory, joined with `/`.
+    /// Path inside the save directory, joined with `/`: the one it was renamed to, if it
+    /// was (see [`files::RenamePathRequest`]).
     pub path: String,
+    /// Its path as the torrent has it, when `path` is another. Daemons from before this
+    /// don't send it.
+    #[serde(default)]
+    pub original_path: Option<String>,
     #[ts(type = "number")]
     pub length: u64,
     /// 0 means skipped.
@@ -274,6 +285,10 @@ pub struct ReleaseHeldRequest {
 #[ts(export)]
 pub struct TorrentDetail {
     pub summary: TorrentSummary,
+    /// The torrent's own name, when it is shown under another (see
+    /// [`files::SetNameRequest`]). Daemons from before this don't send it.
+    #[serde(default)]
+    pub original_name: Option<String>,
     pub files: Vec<TorrentFile>,
     pub trackers: Vec<Vec<String>>,
     pub comment: Option<String>,

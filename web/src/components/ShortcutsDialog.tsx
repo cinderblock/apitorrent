@@ -25,6 +25,7 @@ const SHORTCUTS: ShortcutRow[] = [
   { keys: [t`Right-click`, t`Shift+F10`], description: t`Open torrent or sidebar filter menu` },
   { keys: [t`Space`], description: t`Pause or resume selected torrents`, writeOnly: true },
   { keys: [t`E`], description: t`Edit selected torrents`, writeOnly: true },
+  { keys: [t`F2`], description: t`Rename the selected torrent`, writeOnly: true },
   { keys: [t`Del`], description: t`Remove selected torrents…`, writeOnly: true },
   { keys: [t`Esc`], description: t`Close menu, clear search, or clear selection` },
   { keys: ["?"], description: t`Show or hide keyboard shortcuts` },

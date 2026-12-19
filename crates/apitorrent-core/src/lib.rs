@@ -30,6 +30,7 @@ pub mod ports;
 pub mod programs;
 mod queue_order;
 mod relocate;
+mod rename;
 mod roots;
 pub mod seeding;
 pub mod settings;
@@ -249,6 +250,35 @@ struct Entry {
 }
 
 impl Entry {
+    /// The name it is shown under.
+    fn name(&self) -> &str {
+        self.files.name.as_ref().unwrap_or(&self.torrent.info.name)
+    }
+
+    /// See `TorrentSummary::root`.
+    fn root(&self) -> Option<String> {
+        if self.files.name.is_none() && self.file_paths.is_none() {
+            return None;
+        }
+        let root = self.file_paths.as_ref().map_or_else(
+            || self.torrent.info.name.as_str(),
+            |paths| {
+                let mut firsts = paths
+                    .iter()
+                    .zip(&self.torrent.info.files)
+                    .filter(|(_, f)| !f.is_pad())
+                    .filter_map(|(p, _)| p.first());
+                let first = firsts.next().map_or("", String::as_str);
+                if firsts.all(|p| p == first) {
+                    first
+                } else {
+                    ""
+                }
+            },
+        );
+        (root != self.name()).then(|| root.to_owned())
+    }
+
     /// Show where an imported torrent came from, and when.
     fn set_imported(&mut self, r: &db::ImportedRow) {
         self.imported_at = Some(r.imported_at);
@@ -439,6 +469,8 @@ struct Inner {
     /// Held while files move (to another save path, or completed files where their
     /// setting sends them), so moves run one at a time and never overlap.
     move_lock: tokio::sync::Mutex<()>,
+    /// Held while one torrent's files move or get other names (see `Core::files_lock`).
+    files_locks: Mutex<HashMap<TorrentId, Arc<tokio::sync::Mutex<()>>>>,
     /// Held while a torrent is taken over from another client (see `catch_up`). Moves take
     /// torrents over while they hold `move_lock`, so that is never waited for under this.
     catching_up: tokio::sync::Mutex<()>,
@@ -577,6 +609,7 @@ impl Core {
                 jobs: Arc::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
+                files_locks: Mutex::new(HashMap::new()),
                 catching_up: tokio::sync::Mutex::new(()),
                 tagging: tokio::sync::Mutex::new(()),
                 blocklist: blocklist::BlocklistState::default(),
@@ -930,7 +963,7 @@ impl Core {
                 .filter_map(|(k, e)| {
                     let key = passkeys::key_of(&e.trackers, &req.id)?;
                     old.get_or_insert_with(|| key.to_owned());
-                    Some((k.clone(), e.torrent.info.name.clone(), e.trackers.clone()))
+                    Some((k.clone(), e.name().to_owned(), e.trackers.clone()))
                 })
                 .collect()
         };
@@ -956,11 +989,7 @@ impl Core {
                             .is_some()
                 })
                 .map(|(k, p)| apitorrent_types::ImportSkip {
-                    name: p
-                        .magnet
-                        .display_name
-                        .clone()
-                        .unwrap_or_else(|| k.id.clone()),
+                    name: p.name(&k.id).to_owned(),
                     reason: "still fetching its metadata; change it once that arrives".into(),
                 }),
         );
@@ -1280,7 +1309,7 @@ impl Core {
             return Vec::new();
         }
         let targets = Self::disk_paths(torrent, save_path, naming);
-        let (new, prios) = (torrent.clone(), priorities.to_vec());
+        let (core, new, prios) = (self.clone(), torrent.clone(), priorities.to_vec());
         let linked = tokio::task::spawn_blocking(move || {
             let mut matches =
                 library::find_matches(&new, &targets, &prios, &sources, lib.partial_reuse);
@@ -1320,7 +1349,7 @@ impl Core {
                                         format!("library folder file {}", n.to_string_lossy())
                                     })
                                 },
-                                |s| s.torrent.info.name.clone(),
+                                |s| core.name_of(&s.id, &s.torrent),
                             ),
                             source_id: m.source_id.clone(),
                             how,
@@ -3182,6 +3211,7 @@ impl Core {
             sequential_all: req.sequential,
             unfinished_ending: None,
             strays: Vec::new(),
+            name: None,
         };
         let row = TorrentRow {
             space,
@@ -3517,6 +3547,7 @@ impl Core {
             sequential_all: req.sequential,
             unfinished_ending: None,
             strays: Vec::new(),
+            name: None,
         };
         file_options.expand_sequential_all(&torrent, &prios);
         let trackers = self.trackers_for_new(&torrent);
@@ -3926,7 +3957,7 @@ impl Core {
                 .read()
                 .expect("torrents lock poisoned")
                 .get(key)
-                .map_or_else(|| key.id.clone(), |e| e.torrent.info.name.clone())
+                .map_or_else(|| key.id.clone(), |e| e.name().to_owned())
         };
         let mut report = apitorrent_types::TakeOverReport::default();
         let total = u32::try_from(groups.values().map(Vec::len).sum::<usize>()).unwrap_or(u32::MAX);
@@ -4112,6 +4143,8 @@ impl Core {
         self.ensure_taken_over(key)
             .await
             .map_err(|e| e.to_string())?;
+        let lock = self.files_lock(&key.id);
+        let _files = lock.lock().await;
         let primary = self.is_primary(key);
         let (old, handle, from, to, moved_files, others) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
@@ -4167,6 +4200,7 @@ impl Core {
                 },
                 name: None,
                 mark: None,
+                held: None,
             })
             .collect();
         let held_move =
@@ -4879,6 +4913,11 @@ impl Core {
                 .collect()
         };
         for (key, primary, handle, todo) in work {
+            // The next pass has those whose files are moving now.
+            let lock = self.files_lock(&key.id);
+            let Ok(_files) = lock.try_lock() else {
+                continue;
+            };
             let Some(have) = handle.have().await else {
                 continue;
             };
@@ -4959,9 +4998,12 @@ impl Core {
                     p.naming,
                     p.limits,
                     p.files.clone(),
+                    p.own_name(&key.id).to_owned(),
                 )
             });
-        if let Some((uri, trackers, unwanted_policy, naming, limits, file_options)) = pending {
+        if let Some((uri, trackers, unwanted_policy, naming, limits, file_options, own_name)) =
+            pending
+        {
             let summary = self.inner.store.get(key).ok_or(CoreError::NotFound)?;
             let settings = self.settings();
             let seed_state = self
@@ -4985,6 +5027,7 @@ impl Core {
                 file_options.move_completed.as_ref(),
             );
             return Ok(TorrentDetail {
+                original_name: file_options.name.is_some().then_some(own_name),
                 summary,
                 files: Vec::new(),
                 trackers: trackers.into_iter().map(|t| vec![t]).collect(),
@@ -5024,10 +5067,10 @@ impl Core {
                 e.trackers.clone(),
             )
         };
-        let (file_options, move_errors) = {
+        let (file_options, move_errors, names) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(key).ok_or(CoreError::NotFound)?;
-            (e.files.clone(), e.move_errors.clone())
+            (e.files.clone(), e.move_errors.clone(), Self::shown_paths(e))
         };
         let primary = self.is_primary(key);
         let placements = {
@@ -5057,7 +5100,8 @@ impl Core {
                 let priority = prios.get(i).copied().unwrap_or(4);
                 TorrentFile {
                     index: u32::try_from(i).expect("fits"),
-                    path: f.display_path(),
+                    path: names.now[i].clone(),
+                    original_path: names.original(i),
                     length: f.length,
                     priority,
                     progress: if total == 0 { 1.0 } else { ratio(done, total) },
@@ -5098,6 +5142,10 @@ impl Core {
         );
         let entry = key.engine();
         Ok(TorrentDetail {
+            original_name: file_options
+                .name
+                .is_some()
+                .then(|| torrent.info.name.clone()),
             file_order: file_options.order.clone(),
             effective_file_order,
             move_completed: file_options.move_completed.clone(),
@@ -5699,7 +5747,8 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
     TorrentSummary {
         id: key.id.clone(),
         space: key.space,
-        name: info.name.clone(),
+        name: e.name().to_owned(),
+        root: e.root(),
         info_hash_v1: hashes.get_v1().map(|h| h.to_hex()),
         info_hash_v2: hashes.get_v2().map(|h| h.to_hex()),
         state: if e.moving {
@@ -5761,11 +5810,8 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
     TorrentSummary {
         id: id.to_owned(),
         space: key.space,
-        name: p
-            .magnet
-            .display_name
-            .clone()
-            .unwrap_or_else(|| id.to_owned()),
+        name: p.name(id).to_owned(),
+        root: None,
         info_hash_v1: hashes.get_v1().map(|h| h.to_hex()),
         info_hash_v2: hashes.get_v2().map(|h| h.to_hex()),
         state: if p.paused {

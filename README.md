@@ -424,6 +424,7 @@ The program reads about the torrent from environment variables:
 | `APITORRENT_TORRENT_ID` | Its id in the API |
 | `APITORRENT_TORRENT_NAME` | Its name |
 | `APITORRENT_TORRENT_SAVE_PATH` | The folder it is saved in |
+| `APITORRENT_TORRENT_PATH` | Its own file or folder in there, by the name it has on disk |
 | `APITORRENT_TORRENT_LABEL` | Its label, or empty |
 | `APITORRENT_TORRENT_TAGS` | Its tags with commas between them, or empty |
 | `APITORRENT_TORRENT_SIZE` | Its size in bytes |

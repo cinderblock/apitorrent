@@ -1925,6 +1925,8 @@ msgstr ""
 #: src/components/ImportWizard.tsx
 #: src/components/QuickLabelDialog.tsx
 #: src/components/QuickTagsDialog.tsx
+#: src/components/RenameEditor.tsx
+#: src/components/RenameTorrentDialog.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TrackerPasskeysSection.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -3191,6 +3193,11 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 msgid "Expires: {label}"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "F2"
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -4620,6 +4627,10 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
+#: src/components/RenameTorrentDialog.tsx
+msgid "Name (leave blank for the original)"
+msgstr ""
+
 #: src/auth/AccountPage.tsx
 msgid "Name (phone, security key…)"
 msgstr ""
@@ -4730,6 +4741,14 @@ msgstr ""
 
 #: src/components/torrentMenuModel.tsx
 msgid "New label…"
+msgstr ""
+
+#: src/components/RenameEditor.tsx
+msgid "New name for {name}"
+msgstr ""
+
+#: src/components/RenameEditor.tsx
+msgid "New name for the folder {name}"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -5465,6 +5484,14 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Order: {order}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Original name"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Originally {path}"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -6255,11 +6282,39 @@ msgid "Removed: not taken again"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
+#: src/components/DetailPane.tsx
+#: src/components/RenameEditor.tsx
+#: src/components/RenameTorrentDialog.tsx
 msgid "Rename"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Rename {path}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Rename folder"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Rename it"
+msgstr ""
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Rename the selected torrent"
+msgstr ""
+
+#: src/components/RenameTorrentDialog.tsx
+msgid "Rename torrent"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Rename…"
+msgstr ""
+
+#: src/components/RenameEditor.tsx
+msgid "Renaming…"
 msgstr ""
 
 #: src/components/BulkEdit.tsx
@@ -7807,6 +7862,10 @@ msgstr ""
 msgid "This invitation makes a server admin, so it can only create a new account."
 msgstr ""
 
+#: src/components/RenameTorrentDialog.tsx
+msgid "This is the name shown in apitorrent. To rename files and folders on disk, use the Files tab."
+msgstr ""
+
 #: src/auth/EnrollPage.tsx
 msgid "This link doesn't work: it was already used, was revoked, or has expired. Ask whoever sent it for a new one."
 msgstr ""
@@ -8347,6 +8406,10 @@ msgstr ""
 
 #: src/components/library.ts
 msgid "Use the folder's full path on the server."
+msgstr ""
+
+#: src/components/RenameTorrentDialog.tsx
+msgid "Use the original name"
 msgstr ""
 
 #: src/settings/AltSpeedsCard.tsx

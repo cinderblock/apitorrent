@@ -75,7 +75,7 @@ function wantedSize(t: TorrentSummary, d: TorrentDetail | undefined): number {
  */
 export function contentPath(t: TorrentSummary, d: TorrentDetail | undefined): string {
   const files = d?.files ?? [];
-  if (files.length === 0) return joinPath(t.savePath, t.name);
+  if (files.length === 0) return t.root === "" ? t.savePath : joinPath(t.savePath, t.root ?? t.name);
   if (files.length === 1) return joinPath(t.savePath, files[0]!.path);
   const tops = new Set(files.map((f) => f.path.split("/")[0]));
   if (tops.size === 1 && files.every((f) => f.path.includes("/"))) {

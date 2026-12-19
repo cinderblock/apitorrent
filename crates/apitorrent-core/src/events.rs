@@ -249,6 +249,7 @@ pub(crate) mod tests {
             superseded_by_update: false,
             waiting_in: None,
             leftover_in: None,
+            root: None,
             trackers: Vec::new(),
             tracker_seeds: None,
             tracker_leechers: None,

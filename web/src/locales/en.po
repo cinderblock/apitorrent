@@ -1925,6 +1925,8 @@ msgstr "Can't use"
 #: src/components/ImportWizard.tsx
 #: src/components/QuickLabelDialog.tsx
 #: src/components/QuickTagsDialog.tsx
+#: src/components/RenameEditor.tsx
+#: src/components/RenameTorrentDialog.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TrackerPasskeysSection.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -3192,6 +3194,11 @@ msgstr "Expires"
 #: src/auth/AccountPage.tsx
 msgid "Expires: {label}"
 msgstr "Expires: {label}"
+
+#: src/components/ShortcutsDialog.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "F2"
+msgstr "F2"
 
 #: src/rules/ChannelsSection.tsx
 msgid "Feed"
@@ -4620,6 +4627,10 @@ msgstr "Must stay inside {name}'s storage roots: <0>{storageRoots}</0>."
 msgid "Name"
 msgstr "Name"
 
+#: src/components/RenameTorrentDialog.tsx
+msgid "Name (leave blank for the original)"
+msgstr "Name (leave blank for the original)"
+
 #: src/auth/AccountPage.tsx
 msgid "Name (phone, security key…)"
 msgstr "Name (phone, security key…)"
@@ -4731,6 +4742,14 @@ msgstr "New invitation"
 #: src/components/torrentMenuModel.tsx
 msgid "New label…"
 msgstr "New label…"
+
+#: src/components/RenameEditor.tsx
+msgid "New name for {name}"
+msgstr "New name for {name}"
+
+#: src/components/RenameEditor.tsx
+msgid "New name for the folder {name}"
+msgstr "New name for the folder {name}"
 
 #: src/auth/AccountPage.tsx
 msgid "New passkey name"
@@ -5466,6 +5485,14 @@ msgstr "Order"
 #: src/settings/ServerSections.tsx
 msgid "Order: {order}"
 msgstr "Order: {order}"
+
+#: src/components/DetailPane.tsx
+msgid "Original name"
+msgstr "Original name"
+
+#: src/components/DetailPane.tsx
+msgid "Originally {path}"
+msgstr "Originally {path}"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Other apps pin this certificate using the code shown once it runs. Browsers warn about the certificate once, and sign in with a password (passkeys need a trusted certificate: use a reverse proxy with a public URL for those)."
@@ -6255,12 +6282,40 @@ msgid "Removed: not taken again"
 msgstr "Removed: not taken again"
 
 #: src/auth/AccountPage.tsx
+#: src/components/DetailPane.tsx
+#: src/components/RenameEditor.tsx
+#: src/components/RenameTorrentDialog.tsx
 msgid "Rename"
 msgstr "Rename"
+
+#: src/components/DetailPane.tsx
+msgid "Rename {path}"
+msgstr "Rename {path}"
+
+#: src/components/DetailPane.tsx
+msgid "Rename folder"
+msgstr "Rename folder"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Rename it"
 msgstr "Rename it"
+
+#: src/components/ShortcutsDialog.tsx
+msgid "Rename the selected torrent"
+msgstr "Rename the selected torrent"
+
+#: src/components/RenameTorrentDialog.tsx
+msgid "Rename torrent"
+msgstr "Rename torrent"
+
+#: src/components/DetailPane.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Rename…"
+msgstr "Rename…"
+
+#: src/components/RenameEditor.tsx
+msgid "Renaming…"
+msgstr "Renaming…"
 
 #: src/components/BulkEdit.tsx
 msgid "Replace"
@@ -7807,6 +7862,10 @@ msgstr "This instance asks for your password after your passkey, if you set one.
 msgid "This invitation makes a server admin, so it can only create a new account."
 msgstr "This invitation makes a server admin, so it can only create a new account."
 
+#: src/components/RenameTorrentDialog.tsx
+msgid "This is the name shown in apitorrent. To rename files and folders on disk, use the Files tab."
+msgstr "This is the name shown in apitorrent. To rename files and folders on disk, use the Files tab."
+
 #: src/auth/EnrollPage.tsx
 msgid "This link doesn't work: it was already used, was revoked, or has expired. Ask whoever sent it for a new one."
 msgstr "This link doesn't work: it was already used, was revoked, or has expired. Ask whoever sent it for a new one."
@@ -8348,6 +8407,10 @@ msgstr "Use https:// (or http://localhost for an SSH tunnel)."
 #: src/components/library.ts
 msgid "Use the folder's full path on the server."
 msgstr "Use the folder's full path on the server."
+
+#: src/components/RenameTorrentDialog.tsx
+msgid "Use the original name"
+msgstr "Use the original name"
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Use them on a schedule"
