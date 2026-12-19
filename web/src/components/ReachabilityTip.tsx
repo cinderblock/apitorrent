@@ -83,8 +83,8 @@ export function ReachabilityTip({
       )}
       <span className="reach-footnote">
         An incoming connection proves a port open. Until one comes, apitorrent can&apos;t tell a closed port from a quiet
-        swarm, unless you check the port: the service you pick connects back to this port at the daemon&apos;s public
-        address.
+        swarm, unless you check the port (click its status): the service you pick connects back to this port at the
+        daemon&apos;s public address.
       </span>
     </span>
   );
