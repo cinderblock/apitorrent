@@ -2,6 +2,7 @@
 // the daemon, and in production the daemon serves this UI itself. The session cookie is
 // HttpOnly and SameSite=Strict, so the browser attaches it and scripts never see it.
 
+import type { AnnounceReport } from "./generated/AnnounceReport";
 import type { AddPasskeyFinishRequest } from "./generated/AddPasskeyFinishRequest";
 import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
@@ -138,6 +139,8 @@ export const api = {
   resume: (id: string) => request<void>("POST", `/torrents/${enc(id)}/resume`),
   /** Verify its pieces on disk again; it shows as checking meanwhile. */
   recheck: (id: string) => request<void>("POST", `/torrents/${enc(id)}/recheck`),
+  /** Announce these to their trackers now, or as soon as each tracker allows. */
+  announce: (ids: string[]) => request<AnnounceReport>("POST", "/torrents/announce", { ids }),
   remove: (id: string, deleteFiles: boolean) =>
     request<void>("DELETE", `/torrents/${enc(id)}?deleteFiles=${deleteFiles}`),
   setFilePriorities: (id: string, priorities: FilePriority[]) =>

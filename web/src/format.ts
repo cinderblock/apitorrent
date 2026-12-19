@@ -76,6 +76,11 @@ export function formatDateTime(ms: number): string {
   });
 }
 
+/** A local time of day, in the user's own locale and time zone. */
+export function formatTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, { timeStyle: "short" });
+}
+
 /** The same instant in UTC, for tooltips. */
 export function formatUtc(ms: number): string {
   return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")}Z`;

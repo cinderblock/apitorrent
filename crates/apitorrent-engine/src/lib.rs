@@ -28,7 +28,7 @@ mod torrent;
 pub mod verify;
 mod webseed;
 
-pub use announce::TrackerStatus;
+pub use announce::{AnnounceNow, AnnounceRefused, TrackerStatus};
 pub use apitorrent_proxy::{Credentials, Proxy, ProxyKind};
 pub use session::{
     AddError, ProxySettings, Session, SessionConfig, listen_everywhere, peer_port_free,

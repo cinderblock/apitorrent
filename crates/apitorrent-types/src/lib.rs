@@ -10,6 +10,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+pub mod announce;
 pub mod auth;
 pub mod automation;
 pub mod blocklist;
@@ -350,6 +351,11 @@ pub struct TrackerInfo {
     pub warning: Option<String>,
     /// What's wrong with the tracker's responses that apitorrent works around.
     pub notes: Vec<TrackerNote>,
+    /// When the next announce to it goes (Unix milliseconds); null while one is under way,
+    /// while the torrent isn't running, and for a tracker its tier isn't using.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub next_announce_at: Option<i64>,
 }
 
 /// Something wrong with a tracker's responses that apitorrent works around.

@@ -305,6 +305,8 @@ struct Pending {
     files: crate::files::FileOptions,
     /// Progress of the fetch, and a way to cancel it; `None` while paused.
     fetch: Option<(watch::Receiver<FetchStatus>, oneshot::Sender<()>)>,
+    /// For asking the fetch to announce; `None` before the first one.
+    announce: Option<apitorrent_engine::metadata::FetchAnnounce>,
 }
 
 /// A torrent as the library sees it: id, metainfo, where each file is, handle.
@@ -2505,6 +2507,7 @@ impl Core {
                     },
                     files,
                     fetch: None,
+                    announce: None,
                 },
             );
         if !row.paused {
@@ -2522,6 +2525,7 @@ impl Core {
         let mut fetch = self.inner.session.fetch_metadata(&p.magnet);
         let (cancel_tx, cancel_rx) = oneshot::channel();
         p.fetch = Some((fetch.watch(), cancel_tx));
+        p.announce = Some(fetch.announce_handle());
         let core = self.clone();
         let key = key.clone();
         tokio::spawn(async move {
@@ -2989,6 +2993,7 @@ impl Core {
                     limits,
                     files: file_options,
                     fetch: None,
+                    announce: None,
                 },
             );
         if req.queue_top {
@@ -3887,6 +3892,61 @@ impl Core {
         Ok(())
     }
 
+    /// Announce to the torrent's trackers now. A tracker that asked for more time since the
+    /// last announce gets it: its next one goes as soon as it allows.
+    pub async fn announce_now(
+        &self,
+        key: &Key,
+    ) -> Result<apitorrent_types::announce::TorrentAnnounce, CoreError> {
+        let fetch = self
+            .inner
+            .pending
+            .read()
+            .expect("pending lock poisoned")
+            .get(key)
+            .map(|p| p.announce.clone());
+        let done = match fetch {
+            Some(Some(fetch)) => fetch.announce_now().await,
+            Some(None) => Err(apitorrent_engine::AnnounceRefused::NotRunning),
+            None => self.handle(key)?.announce_now(key.engine()).await,
+        }
+        .map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+        Ok(apitorrent_types::announce::TorrentAnnounce {
+            id: key.id.clone(),
+            announcing: u32::try_from(done.announcing.len()).unwrap_or(u32::MAX),
+            waiting: done
+                .waiting
+                .iter()
+                .map(|(url, at)| apitorrent_types::announce::AnnounceWait {
+                    tracker: tracker_hosts(std::iter::once(url.as_str()))
+                        .pop()
+                        .unwrap_or_default(),
+                    at: unix_ms(*at),
+                })
+                .collect(),
+        })
+    }
+
+    /// [`Self::announce_now`] for several of a space's torrents.
+    pub async fn announce_many(
+        &self,
+        space: SpaceId,
+        ids: &[String],
+    ) -> apitorrent_types::announce::AnnounceReport {
+        let mut report = apitorrent_types::announce::AnnounceReport::default();
+        for id in ids {
+            match self.announce_now(&Key::new(space, id.as_str())).await {
+                Ok(t) => report.torrents.push(t),
+                Err(e) => report.failed.push(BulkFailure {
+                    id: id.clone(),
+                    code: e.code().to_owned(),
+                    message: e.to_string(),
+                }),
+            }
+        }
+        report
+    }
+
     async fn set_paused(&self, key: &Key, paused: bool) -> Result<(), CoreError> {
         if !paused {
             self.ensure_taken_over(key).await?;
@@ -4601,6 +4661,7 @@ impl Core {
                     error: t.error,
                     warning: t.warning,
                     notes: t.quirks.iter().copied().map(tracker_note).collect(),
+                    next_announce_at: t.next.map(unix_ms),
                 })
                 .collect(),
         })
@@ -5373,6 +5434,15 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The wall-clock time of an instant, in Unix milliseconds.
+fn unix_ms(at: std::time::Instant) -> i64 {
+    let now = std::time::Instant::now();
+    let ahead = at.saturating_duration_since(now).as_millis();
+    let ago = now.saturating_duration_since(at).as_millis();
+    let ms = |v: u128| i64::try_from(v).unwrap_or(i64::MAX);
+    now_ms().saturating_add(ms(ahead)).saturating_sub(ms(ago))
 }
 
 fn pack_indices(indices: &[usize]) -> Vec<u8> {
