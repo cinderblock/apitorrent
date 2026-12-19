@@ -29,6 +29,7 @@ const torrent = (over: Partial<ImportPreviewTorrent> = {}) =>
     id: String(n++),
     name: "iso",
     label: null,
+    tags: [],
     trackers: [],
     savePath: "/srv/torrents",
     size: 1,
