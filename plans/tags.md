@@ -70,7 +70,7 @@ the API, the filter sidebar, bulk edit, rules, and the importers.
   1:50 PM PST (21:50Z). The text to review is the diff of `web/src/locales/en.po` and
   `README.md` in this branch's commits.
 - [x] Trial merges with `import-biglybt`, `import-one-click`, and `plugin-blocklists`
-- [ ] On master, CI green, deployed; step 4 ticked
+- [x] On master, CI green, deployed; step 4 ticked
 
 ## Findings
 
