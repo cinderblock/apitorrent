@@ -18,7 +18,7 @@ describe("feature coverage", () => {
         "| D | ✅ |  |  |  |",
       ),
     );
-    expect(page).toContain("| **Covered** | **50%** (2/4) | **33%** (1/3) | **100%** (1/1) |  |");
+    expect(page).toContain("| **Covered** | **50%**<br>2/4 | **33%**<br>1/3 | **100%**<br>1/1 |  |");
   });
 
   test("refuses rows it can't read", () => {
