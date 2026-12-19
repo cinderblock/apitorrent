@@ -1,11 +1,14 @@
 // The Settings page's model: its sections, which of them have unsaved changes, what's wrong
 // with a draft before it is saved, the nav filter, and rate units. No React here.
 
+import { t } from "@lingui/core/macro";
+
 import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
 import { moveProblems, trimMove } from "../components/fileSettings";
 import { altSpeedsProblem } from "./altSpeeds";
 import { blocklistProblem } from "./blocklist";
+import { listAnd } from "../i18n/list";
 
 export type SectionId =
   | "transfers"
@@ -49,64 +52,64 @@ const always = () => true;
 export const SECTIONS: readonly Section[] = [
   {
     id: "transfers",
-    title: "Transfers",
+    title: t`Transfers`,
     group: "server",
-    summary: "Speed limits, their schedule, and how many torrents run at once",
-    keywords: "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week",
+    summary: t`Speed limits, their schedule, and how many torrents run at once`,
+    keywords: t`bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week`,
     fields: ["downloadRate", "uploadRate", "altSpeeds", "queue"],
     visible: always,
   },
   {
     id: "seeding",
-    title: "Seeding",
+    title: t`Seeding`,
     group: "server",
-    summary: "When a finished torrent has shared enough",
-    keywords: "ratio seed time hours pause remove limits",
+    summary: t`When a finished torrent has shared enough`,
+    keywords: t`ratio seed time hours pause remove limits`,
     fields: ["seedLimits"],
     visible: always,
   },
   {
     id: "groups",
-    title: "Groups",
+    title: t`Groups`,
     group: "server",
-    summary: "Shared limits for torrents by label",
-    keywords: "labels group limits bandwidth connections seeding ratio",
+    summary: t`Shared limits for torrents by label`,
+    keywords: t`labels group limits bandwidth connections seeding ratio`,
     fields: ["groups"],
     visible: always,
   },
   {
     id: "network",
-    title: "Network",
+    title: t`Network`,
     group: "server",
-    summary: "Ports, peer discovery, connections, encryption and proxy",
-    keywords: "peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force",
+    summary: t`Ports, peer discovery, connections, encryption and proxy`,
+    keywords: t`peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
     fields: ["peerPort", "dhtPort", "discovery", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
     visible: always,
   },
   {
     id: "bans",
-    title: "Blocked peers",
+    title: t`Blocked peers`,
     group: "server",
-    summary: "A blocklist of addresses, and peers banned for bad data or by hand",
-    keywords: "ban block ip address unban blocklist ipfilter ip filter p2p dat cidr list refresh url",
+    summary: t`A blocklist of addresses, and peers banned for bad data or by hand`,
+    keywords: t`ban block ip address unban blocklist ipfilter ip filter p2p dat cidr list refresh url`,
     fields: ["blocklist"],
     visible: always,
   },
   {
     id: "files",
-    title: "Files",
+    title: t`Files`,
     group: "server",
-    summary: "File names, download order, moving finished files, and where other computers find downloads",
-    keywords: "naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit",
+    summary: t`File names, download order, moving finished files, and where other computers find downloads`,
+    keywords: t`naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit`,
     fields: ["naming", "fileOrder", "moveCompleted", "maxOpenFiles"],
     visible: always,
   },
   {
     id: "library",
-    title: "Library",
+    title: t`Library`,
     group: "server",
-    summary: "Reuse, share and deduplicate files across torrents",
-    keywords: "reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial",
+    summary: t`Reuse, share and deduplicate files across torrents`,
+    keywords: t`reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial`,
     fields: ["library"],
     visible: always,
   },
@@ -114,44 +117,44 @@ export const SECTIONS: readonly Section[] = [
     id: "https",
     title: "HTTPS",
     group: "server",
-    summary: "The server's certificate and pairing code",
-    keywords: "tls certificate acme pairing code ssl",
+    summary: t`The server's certificate and pairing code`,
+    keywords: t`tls certificate acme pairing code ssl`,
     fields: [],
     visible: always,
   },
   {
     id: "updates",
-    title: "Updates",
+    title: t`Updates`,
     group: "server",
-    summary: "New releases of apitorrent",
-    keywords: "update upgrade version release install automatic",
+    summary: t`New releases of apitorrent`,
+    keywords: t`update upgrade version release install automatic`,
     fields: [],
     visible: (a) => a.serverAdmin,
   },
   {
     id: "passkeys",
-    title: "Tracker passkeys",
+    title: t`Tracker passkeys`,
     group: "space",
-    summary: "Change a private tracker's passkey on every torrent",
-    keywords: "passkey private tracker announce token",
+    summary: t`Change a private tracker's passkey on every torrent`,
+    keywords: t`passkey private tracker announce token`,
     fields: [],
     visible: (a) => a.spaceAdmin,
   },
   {
     id: "import",
-    title: "Import",
+    title: t`Import`,
     group: "space",
-    summary: "Bring in torrents from another client, and take them over",
-    keywords: `import migrate take over client ${CLIENTS.map((c) => c.name).join(" ")}`.toLowerCase(),
+    summary: t`Bring in torrents from another client, and take them over`,
+    keywords: `${t`import migrate take over client`} ${CLIENTS.map((c) => c.name).join(" ")}`,
     fields: [],
     visible: (a) => a.spaceAdmin,
   },
   {
     id: "appearance",
-    title: "Appearance",
+    title: t`Appearance`,
     group: "device",
-    summary: "Light or dark, where details open, and how selection shows, on this device",
-    keywords: "theme dark light mode colour color details panel window popup select selection checkbox checkboxes bulk multiple",
+    summary: t`Light or dark, where details open, and how selection shows, on this device`,
+    keywords: t`theme dark light mode colour color details panel window popup select selection checkbox checkboxes bulk multiple`,
     fields: [],
     visible: always,
   },
@@ -191,28 +194,29 @@ export type Problem = { section: SectionId; message: string };
 export function draftProblems(draft: Settings): Problem[] {
   const out: Problem[] = [];
   if (draft.peerPort !== 0 && draft.peerPort === draft.dhtPort) {
-    out.push({ section: "network", message: "The peer port and the DHT port must differ." });
+    out.push({ section: "network", message: t`The peer port and the DHT port must differ.` });
   }
   const names = new Set<string>();
   const labels = new Map<string, string>();
   draft.groups.forEach((g, i) => {
     const name = g.name.trim();
-    if (name === "") out.push({ section: "groups", message: `Group ${i + 1} needs a name.` });
-    else if (names.has(name)) out.push({ section: "groups", message: `Two groups are called "${name}".` });
+    if (name === "") out.push({ section: "groups", message: t`Group ${{ number: i + 1 }} needs a name.` });
+    else if (names.has(name)) out.push({ section: "groups", message: t`Two groups are called "${name}".` });
     names.add(name);
     if (g.moveCompleted) {
-      for (const p of moveProblems(g.moveCompleted)) out.push({ section: "groups", message: `${name || `Group ${i + 1}`}: ${p}` });
+      for (const p of moveProblems(g.moveCompleted)) out.push({ section: "groups", message: `${name || t`Group ${{ number: i + 1 }}`}: ${p}` });
     }
     for (const l of g.labels) {
       const other = labels.get(l);
-      if (other !== undefined) out.push({ section: "groups", message: `Label "${l}" is in two groups (${other} and ${name || `group ${i + 1}`}).` });
-      else labels.set(l, name || `group ${i + 1}`);
+      const group = name || t`group ${{ number: i + 1 }}`;
+      if (other !== undefined) out.push({ section: "groups", message: t`Label "${{ label: l }}" is in two groups (${other} and ${group}).` });
+      else labels.set(l, group);
     }
   });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
   if (draft.proxy.type !== "none") {
-    if (draft.proxy.host.trim() === "") out.push({ section: "network", message: "The proxy needs a host." });
-    if (draft.proxy.port === 0) out.push({ section: "network", message: "The proxy needs a port." });
+    if (draft.proxy.host.trim() === "") out.push({ section: "network", message: t`The proxy needs a host.` });
+    if (draft.proxy.port === 0) out.push({ section: "network", message: t`The proxy needs a port.` });
   }
   const altSpeeds = altSpeedsProblem(draft.altSpeeds);
   if (altSpeeds) out.push({ section: "transfers", message: altSpeeds });
@@ -232,11 +236,9 @@ export function forSaving(draft: Settings): Settings {
   };
 }
 
-/** "Transfers and Network", "Transfers, Seeding and Network". */
+/** "Transfers and Network", "Transfers, Seeding, and Network". */
 export function listTitles(ids: readonly SectionId[]): string {
-  const titles = ids.map((id) => sectionById(id)?.title ?? id);
-  if (titles.length <= 1) return titles.join("");
-  return `${titles.slice(0, -1).join(", ")} and ${titles[titles.length - 1]}`;
+  return listAnd(ids.map((id) => sectionById(id)?.title ?? id));
 }
 
 // Rates

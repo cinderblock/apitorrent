@@ -320,6 +320,25 @@ fn a_magnet_still_fetching_its_metadata() {
     assert!(s.torrents[0].torrent.is_empty());
 }
 
+/// Old versions keep the link, and no info-hash of its own.
+#[test]
+fn a_magnet_kept_as_its_link() {
+    let home = Home::new("");
+    let id = "ab".repeat(20);
+    let uri = format!("magnet:?xt=urn:btih:{id}&dn=film");
+    std::fs::write(
+        home.dir().join(format!("BT_backup/{id}.fastresume")),
+        OwnedValue::dict()
+            .insert("qBt-magnetUri", uri.as_str())
+            .insert("qBt-savePath", "/data")
+            .to_bytes(),
+    )
+    .unwrap();
+    let s = home.load();
+    assert_eq!(s.torrents.len(), 1, "{:?}", s.warnings);
+    assert_eq!(s.torrents[0].magnet.as_deref(), Some(uri.as_str()));
+}
+
 #[test]
 fn what_cannot_be_read_is_told_and_the_rest_comes() {
     let home = Home::new("");

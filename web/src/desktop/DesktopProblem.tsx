@@ -1,6 +1,8 @@
 // What the desktop window shows instead of the browser's sign-in and setup pages: the app
 // signs in with the profile's API token, so those pages can't help here.
 
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
 import { authApi } from "../api/client";
@@ -10,11 +12,11 @@ import { ProfilesDialog } from "./DesktopGate";
 import { describe } from "./util";
 
 const EXPLAIN: Record<Exclude<AuthView, "app" | "loading">, string> = {
-  unreachable: "apitorrent couldn't reach the server.",
-  login: "The server didn't accept this connection's sign-in, or none is saved. Open Connections to edit this server and sign in.",
+  unreachable: t`apitorrent couldn't reach the server.`,
+  login: t`The server didn't accept this connection's sign-in, or none is saved. Open Connections to edit this server and sign in.`,
   secondFactor:
-    "The server is asking for a password, which the desktop app doesn't use. Open Connections, edit this server, and sign in as a device.",
-  setup: "The server has no accounts yet. Open Connections to register with its startup token, or open the setup link it printed in a browser first.",
+    t`The server is asking for a password, which the desktop app doesn't use. Open Connections, edit this server, and sign in as a device.`,
+  setup: t`The server has no accounts yet. Open Connections to register with its startup token, or open the setup link it printed in a browser first.`,
 };
 
 export function DesktopProblem({ view, retry }: { view: AuthView; retry: () => void }) {
@@ -37,10 +39,10 @@ export function DesktopProblem({ view, retry }: { view: AuthView; retry: () => v
         {detail && <p className="error-text">{detail}</p>}
         <div className="actions">
           <button type="button" onClick={() => setProfiles(true)}>
-            Connections
+            <Trans>Connections</Trans>
           </button>
           <button type="button" className="primary" onClick={retry}>
-            Try again
+            <Trans>Try again</Trans>
           </button>
         </div>
       </section>

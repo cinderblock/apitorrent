@@ -2,6 +2,7 @@
 // tab follows each one it started, or found running, until it ends and is dismissed. Any
 // page shows them (see JobsTray), so starting one never ties up the UI.
 
+import { t as tr } from "@lingui/core/macro";
 import { useSyncExternalStore } from "react";
 
 import { ApiRequestError, requestIn } from "./api/client";
@@ -103,7 +104,7 @@ async function poll() {
       } catch (e) {
         // Gone: the server restarted (jobs live in its memory) or the space went away.
         if (e instanceof ApiRequestError && e.status === 404) {
-          const message = "The server restarted, so how this ended is unknown. Whatever it finished is kept.";
+          const message = tr`The server restarted, so how this ended is unknown. Whatever it finished is kept.`;
           return { ...t, job: { ...t.job, finishedAt: Date.now(), outcome: { kind: "failed", message } } };
         }
         // Can't reach the server for now: try again next time.

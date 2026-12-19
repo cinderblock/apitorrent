@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { BlocklistStatus } from "../api/generated/BlocklistStatus";
 import type { Settings } from "../api/generated/Settings";
@@ -80,7 +80,7 @@ describe("settings page model", () => {
     expect(dirtySections(BASE, draft)).toEqual(["transfers", "network"]);
     expect(listTitles(["transfers"])).toBe("Transfers");
     expect(listTitles(["transfers", "network"])).toBe("Transfers and Network");
-    expect(listTitles(["transfers", "seeding", "network"])).toBe("Transfers, Seeding and Network");
+    expect(listTitles(["transfers", "seeding", "network"])).toBe("Transfers, Seeding, and Network");
   });
 
   test("problems match the daemon's checks and point at their section", () => {
@@ -271,8 +271,8 @@ describe("settings sections render", () => {
     const own = renderToStaticMarkup(
       <GroupsSection {...props} draft={{ ...BASE, groups: [{ ...group("TV", ["tv"]), fileOrder: { by: "name" }, moveCompleted: { ...BASE.moveCompleted, enabled: true, to: "/srv/tv" } }] }} />,
     );
-    expect(own).toContain("order: by name");
-    expect(own).toContain("move: to /srv/tv as each file finishes");
+    expect(own).toContain("Order: By name");
+    expect(own).toContain("Move: To /srv/tv as each file finishes");
   });
 
   test("files: download order and moving, the move fields only while it is on", () => {

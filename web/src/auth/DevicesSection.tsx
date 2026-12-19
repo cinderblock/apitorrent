@@ -1,6 +1,8 @@
 // Account → Paired devices: approve an app that asks to pair (by the code it shows), and
 // list or remove the devices already paired. The desktop app opens `/pair#code=…` here.
 
+import { ph, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { authApi } from "../api/client";
@@ -43,7 +45,7 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
   const [outcome, setOutcome] = useState<string | null>(null);
   const space = useSpaceContext();
   const spaces = space && space.spaces.length > 1 ? space.spaces : null;
-  const spaceName = (id: number) => spaces?.find((s) => s.id === id)?.name ?? `space ${id}`;
+  const spaceName = (id: number) => spaces?.find((s) => s.id === id)?.name ?? t`space ${id}`;
 
   function lookUp(e?: FormEvent) {
     e?.preventDefault();
@@ -68,8 +70,8 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
       else await authApi.deviceDeny(request.userCode);
       setOutcome(
         approve
-          ? `${request.name} is paired. It finishes signing in by itself within a few seconds.`
-          : `${request.name} was refused.`,
+          ? t`${{ name: request.name }} is paired. It finishes signing in by itself within a few seconds.`
+          : t`${{ name: request.name }} was refused.`,
       );
       setRequest(null);
       setCode("");
@@ -78,10 +80,12 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
 
   return (
     <section className="account-section">
-      <h3>Paired devices</h3>
+      <h3><Trans>Paired devices</Trans></h3>
       <p className="muted">
-        Apps that sign in as you, such as the apitorrent desktop app. To pair one, start pairing in the app, then enter the code it shows here (or open the link
-        it offers). Each device can be removed on its own. Devices can&apos;t manage passkeys, passwords, tokens or other devices.
+        <Trans>
+          Apps that sign in as you, such as the apitorrent desktop app. To pair one, start pairing in the app, then enter the code it shows here (or open the link
+          it offers). Each device can be removed on its own. Devices can&apos;t manage passkeys, passwords, tokens or other devices.
+        </Trans>
       </p>
       <form className="inline-form" onSubmit={lookUp}>
         <input
@@ -90,57 +94,60 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
             setCode(e.target.value);
             setRequest(null);
           }}
-          placeholder="Code from the app (ABCD-EFGH)"
-          aria-label="Pairing code from the app"
+          placeholder={t`Code from the app (ABCD-EFGH)`}
+          aria-label={t`Pairing code from the app`}
           className="pairing-code"
           spellCheck={false}
           autoComplete="off"
         />
         <button type="submit" disabled={busy || code.trim() === ""}>
-          Look up
+          <Trans>Look up</Trans>
         </button>
       </form>
       {request && (
-        <div className="device-request" role="group" aria-label="Pairing request">
+        <div className="device-request" role="group" aria-label={t`Pairing request`}>
           <p>
-            <strong>{request.name}</strong> <span className="muted">({request.platform})</span> asks to sign in as you
-            {request.ip && (
-              <>
-                {" "}
-                from <code>{request.ip}</code>
-              </>
+            {request.ip ? (
+              <Trans>
+                <strong>{ph({ name: request.name })}</strong> <span className="muted">({ph({ platform: request.platform })})</span> asks to sign in as you from{" "}
+                <code>{ph({ ip: request.ip })}</code>, showing the code <code className="key">{ph({ userCode: request.userCode })}</code>.
+              </Trans>
+            ) : (
+              <Trans>
+                <strong>{ph({ name: request.name })}</strong> <span className="muted">({ph({ platform: request.platform })})</span> asks to sign in as you, showing
+                the code <code className="key">{ph({ userCode: request.userCode })}</code>.
+              </Trans>
             )}
-            , showing the code <code className="key">{request.userCode}</code>.
           </p>
           <p className="banner-warn">
-            Approve only if your own app shows this code right now. Someone who sends you a code is asking to use your account.
+            <Trans>Approve only if your own app shows this code right now. Someone who sends you a code is asking to use your account.</Trans>
           </p>
           {request.serverKeyCode ? (
             <p className="hint muted">
-              It will be bound to this server&apos;s key <code className="key">{request.serverKeyCode}</code>: if the server&apos;s key changes, pair it again.
+              <Trans>It will be bound to this server&apos;s key <code className="key">{ph({ serverKeyCode: request.serverKeyCode })}</code>: if the server&apos;s key changes, pair it again.</Trans>
             </p>
           ) : (
-            <p className="hint muted">It isn&apos;t bound to a server key (it trusts the server through a certificate authority).</p>
+            <p className="hint muted"><Trans>It isn&apos;t bound to a server key (it trusts the server through a certificate authority).</Trans></p>
           )}
           <div className="inline-form">
-            <select value={scope} onChange={(e) => setScope(e.target.value as TokenScope)} aria-label="Access">
-              <option value="full">Full access</option>
-              <option value="read">Read only</option>
+            <select value={scope} onChange={(e) => setScope(e.target.value as TokenScope)} aria-label={t`Access`}>
+              <option value="full"><Trans>Full access</Trans></option>
+              <option value="read"><Trans>Read only</Trans></option>
             </select>
             <label className="check">
               <input type="checkbox" checked={account && scope === "full"} disabled={scope !== "full"} onChange={(e) => setAccount(e.target.checked)} />
-              Also manage this account (open the web UI signed in, make API tokens)
+              <Trans>Also manage this account (open the web UI signed in, make API tokens)</Trans>
             </label>
             <button type="button" className="primary" disabled={busy} onClick={() => decide(true)}>
-              Approve
+              <Trans>Approve</Trans>
             </button>
             <button type="button" disabled={busy} onClick={() => decide(false)}>
-              Refuse
+              <Trans>Refuse</Trans>
             </button>
           </div>
           {spaces && space && (
             <p className="hint muted">
-              It will work in <strong>{space.current.name}</strong>, as tokens made here do.
+              <Trans>It will work in <strong>{ph({ name: space.current.name })}</strong>, as tokens made here do.</Trans>
             </p>
           )}
         </div>
@@ -153,12 +160,12 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
       <table className="list">
         <thead>
           <tr>
-            <th>Device</th>
-            {spaces && <th>Space</th>}
-            <th>Access</th>
-            <th>Server key</th>
-            <th>Paired</th>
-            <th>Last used</th>
+            <th><Trans>Device</Trans></th>
+            {spaces && <th><Trans>Space</Trans></th>}
+            <th><Trans>Access</Trans></th>
+            <th><Trans>Server key</Trans></th>
+            <th><Trans>Paired</Trans></th>
+            <th><Trans>Last used</Trans></th>
             <th />
           </tr>
         </thead>
@@ -168,22 +175,22 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
               <td>
                 {d.name} <small className="muted">{d.platform}</small>
               </td>
-              {spaces && <td>{d.space === null ? <span className="muted">all its spaces</span> : spaceName(d.space)}</td>}
+              {spaces && <td>{d.space === null ? <span className="muted"><Trans>all its spaces</Trans></span> : spaceName(d.space)}</td>}
               <td>
-                {d.scope === "full" ? "Full" : "Read only"}
-                {d.account && <small className="muted"> and account</small>}
+                {d.scope === "full" ? t`Full` : t`Read only`}
+                {d.account && <small className="muted"> <Trans>and account</Trans></small>}
               </td>
-              <td>{d.serverKeyCode ? <code className="key">{d.serverKeyCode}</code> : <span className="muted">not bound</span>}</td>
+              <td>{d.serverKeyCode ? <code className="key">{d.serverKeyCode}</code> : <span className="muted"><Trans>not bound</Trans></span>}</td>
               <td>
                 <When ms={d.createdAt} />
               </td>
               <td>
-                <When ms={d.lastUsedAt} empty="never" />
-                {d.lastIp && <small className="muted"> from {d.lastIp}</small>}
+                <When ms={d.lastUsedAt} empty={t`never`} />
+                {d.lastIp && <small className="muted"> <Trans>from {ph({ address: d.lastIp })}</Trans></small>}
               </td>
               <td className="end">
                 <button type="button" className="link danger-text" disabled={busy} onClick={() => void change(() => authApi.removeDevice(d.id))}>
-                  Remove
+                  <Trans>Remove</Trans>
                 </button>
               </td>
             </tr>
@@ -191,7 +198,7 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
           {devices.length === 0 && (
             <tr>
               <td colSpan={spaces ? 7 : 6} className="muted">
-                No paired devices.
+                <Trans>No paired devices.</Trans>
               </td>
             </tr>
           )}

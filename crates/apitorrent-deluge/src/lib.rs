@@ -2,13 +2,14 @@
 //!
 //! What Deluge keeps, in its config directory (`~/.config/deluge`, `%APPDATA%\deluge`):
 //!
-//! - `state/<info-hash>.torrent`: each torrent's metainfo.
+//! - `state/<info-hash>.torrent`: each torrent's metainfo. A magnet link has none until its
+//!   metadata arrives.
 //! - `state/torrents.fastresume`: a bencoded dictionary from info-hash to libtorrent's
 //!   resume data (itself bencoded): save path, file priorities, which pieces are done,
 //!   totals, renamed files.
 //! - `state/torrents.state`: a Python pickle of Deluge's own per-torrent settings: queue
-//!   order, paused, speed and connection limits, the name. Read with [`pickle`], which never
-//!   runs anything.
+//!   order, paused, speed and connection limits, the name, the magnet link. Read with
+//!   [`pickle`], which never runs anything.
 //! - `label.conf`: the Label plugin's torrent-to-label map.
 //! - `core.conf`: Deluge's settings (download location, limits).
 //!
@@ -24,12 +25,13 @@ pub mod discover;
 pub mod pickle;
 pub mod rpc;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use apitorrent_bencode::Value as Bencode;
 use apitorrent_import::{
     ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings, ClientState, ClientTorrent,
+    Which,
 };
 use apitorrent_types::{ClientKind, SeedLimitAction, SeedLimits};
 
@@ -67,6 +69,15 @@ pub fn default_settings() -> ClientSettings {
 
 /// Read a Deluge config directory.
 pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
+    load_some(config_dir, Which::All)
+}
+
+/// [`load`], with only some of its torrents.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_some(config_dir: &Path, which: Which<'_>) -> Result<ClientState, DelugeError> {
     let state_dir = config_dir.join("state");
     if !state_dir.is_dir() {
         return Err(DelugeError::NotDeluge(config_dir.to_path_buf()));
@@ -74,7 +85,9 @@ pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
     let mut out = ClientState::new(ClientKind::Deluge);
 
     let mut resume: HashMap<String, Vec<u8>> = HashMap::new();
-    match std::fs::read(state_dir.join("torrents.fastresume")) {
+    let resume_path = state_dir.join("torrents.fastresume");
+    let saved_at = apitorrent_import::written_at(&resume_path);
+    match std::fs::read(&resume_path) {
         Ok(bytes) => match parse_fastresume(&bytes) {
             Ok(r) => resume = r,
             Err(e) => out.warnings.push(format!("torrents.fastresume: {e}")),
@@ -82,24 +95,10 @@ pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
         Err(e) => out.warnings.push(format!("torrents.fastresume: {e}")),
     }
 
-    let mut deluge: HashMap<String, pickle::Value> = HashMap::new();
-    match std::fs::read(state_dir.join("torrents.state")) {
-        Ok(bytes) => match pickle::load(&bytes) {
-            Ok(v) => {
-                for t in v
-                    .get("torrents")
-                    .and_then(pickle::Value::as_list)
-                    .unwrap_or_default()
-                {
-                    if let Some(id) = t.get("torrent_id").and_then(pickle::Value::as_str) {
-                        deluge.insert(id.to_ascii_lowercase(), t.clone());
-                    }
-                }
-            }
-            Err(e) => out.warnings.push(format!("torrents.state: {e}")),
-        },
-        Err(e) => out.warnings.push(format!("torrents.state: {e}")),
-    }
+    let deluge = read_state(&state_dir).unwrap_or_else(|e| {
+        out.warnings.push(format!("torrents.state: {e}"));
+        HashMap::new()
+    });
 
     let label_conf = read_config(&config_dir.join("label.conf")).ok();
     let labels = label_conf
@@ -128,22 +127,14 @@ pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
         out.label_options.extend(notes);
     }
 
-    // Every .torrent in the state directory is a torrent Deluge has.
-    let mut ids: Vec<String> = std::fs::read_dir(&state_dir)
-        .map_err(|source| DelugeError::Io {
-            path: state_dir.clone(),
-            source,
-        })?
-        .filter_map(Result::ok)
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            name.strip_suffix(".torrent").map(str::to_ascii_lowercase)
-        })
-        .filter(|id| id.len() == 40 && id.chars().all(|c| c.is_ascii_hexdigit()))
-        .collect();
-    ids.sort();
-
-    for id in ids {
+    let files = torrent_files(&state_dir).map_err(|source| DelugeError::Io {
+        path: state_dir.clone(),
+        source,
+    })?;
+    // Every .torrent in the state directory is a torrent Deluge has, and so is every one it
+    // lists: a magnet link gets its .torrent only once its metadata is there.
+    let ids: BTreeSet<&String> = files.iter().chain(deluge.keys()).collect();
+    for id in ids.into_iter().filter(|id| which.has(id)) {
         let path = state_dir.join(format!("{id}.torrent"));
         // When Deluge saved it there: the added time of last resort.
         let modified = std::fs::metadata(&path)
@@ -153,6 +144,7 @@ pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
             .and_then(|d| i64::try_from(d.as_secs()).ok());
         let torrent = match std::fs::read(&path) {
             Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !files.contains(id) => Vec::new(),
             Err(e) => {
                 out.warnings.push(format!("{}: {e}", path.display()));
                 continue;
@@ -160,17 +152,18 @@ pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
         };
         let mut t = ClientTorrent::new(id.clone(), torrent);
         t.label = labels
-            .get(&id)
+            .get(id)
             .and_then(|v| v.as_str())
             .filter(|l| !l.is_empty())
             .map(str::to_owned);
-        t.leftover = !resume.contains_key(&id) && !deluge.contains_key(&id);
-        if let Some(r) = resume.get(&id)
+        t.leftover = !resume.contains_key(id) && !deluge.contains_key(id);
+        t.saved_at = saved_at;
+        if let Some(r) = resume.get(id)
             && let Err(e) = apply_resume(&mut t, r)
         {
             out.warnings.push(format!("{id}: resume data: {e}"));
         }
-        if let Some(d) = deluge.get(&id) {
+        if let Some(d) = deluge.get(id) {
             apply_deluge_state(&mut t, d);
         }
         if t.added_at.is_none() {
@@ -182,6 +175,40 @@ pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
     out.torrents
         .sort_by_key(|t| (t.queue.is_none(), t.queue.unwrap_or(0), t.id.clone()));
     Ok(out)
+}
+
+/// What Deluge keeps for each torrent it has, by its id.
+fn read_state(state_dir: &Path) -> Result<HashMap<String, pickle::Value>, String> {
+    let bytes = std::fs::read(state_dir.join("torrents.state")).map_err(|e| e.to_string())?;
+    let v = pickle::load(&bytes).map_err(|e| e.to_string())?;
+    Ok(v.get("torrents")
+        .and_then(pickle::Value::as_list)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|t| {
+            let id = t.get("torrent_id").and_then(pickle::Value::as_str)?;
+            Some((id.to_ascii_lowercase(), t.clone()))
+        })
+        .collect())
+}
+
+/// The ids of the torrents Deluge keeps a `.torrent` file for.
+fn torrent_files(state_dir: &Path) -> std::io::Result<BTreeSet<String>> {
+    Ok(std::fs::read_dir(state_dir)?
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.strip_suffix(".torrent").map(str::to_ascii_lowercase)
+        })
+        .filter(|id| id.len() == 40 && id.chars().all(|c| c.is_ascii_hexdigit()))
+        .collect())
+}
+
+/// How many torrents Deluge has, those still without their metadata too.
+pub(crate) fn count(state_dir: &Path) -> std::io::Result<usize> {
+    let mut ids = torrent_files(state_dir)?;
+    ids.extend(read_state(state_dir).unwrap_or_default().into_keys());
+    Ok(ids.len())
 }
 
 /// When each torrent finished downloading in Deluge, in seconds since the Unix epoch, by

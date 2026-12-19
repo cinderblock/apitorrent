@@ -74,6 +74,21 @@ behind one seam with a backend per client.
     since it is saved only now and then.
 22. **Seeding goals that need several things at once** are listed as not carried, like
     qBittorrent's "match all" (13).
+23. **What a take-over starts here is what ran there when it happens**, queued torrents too.
+    The client is asked before it is told to stop anything (its files are, when it isn't
+    running), so a torrent stopped or started there after the import goes by that. The ones
+    it is told to stop are recorded first (`imported.there`): a second try after a failed
+    one finds them stopped, and that wasn't the user. One that can't be told (imported
+    before this was recorded, and its client's folder is gone) stays stopped. Resuming one
+    by hand always starts it. A torrent the client stopped for an error isn't running.
+24. **What the client did since the import comes over at the take-over**, read after it
+    confirmed the stop. Its saved state can be old, so it is trusted for the pieces it has,
+    and the missing ones are hashed from disk when the client ran the torrent until then or
+    wrote its files since. Complete torrents are never checked. One whose files can't be found
+    keeps waiting, with the reason, in "Take over all"; resuming it by hand starts it.
+    Run 2026-12-19 against the real clients in containers (qBittorrent 4.6.3, Transmission
+    4.0.5, rTorrent 0.9.8, and Deluge 2.1.2): each was imported halfway, downloaded more, and
+    was taken over. No piece was fetched twice, and what was stopped there stayed stopped.
 
 ## Steps
 
@@ -88,9 +103,9 @@ behind one seam with a backend per client.
 7. [x] Interop against the real clients, in throwaway containers on sentinel.
 8. [x] Windows: importer tests, process detection, and the wizard in a headless browser.
 9. [x] README, `docs/architecture.md`.
-10. [ ] Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
+10. [ ] ← Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
 11. [x] Merge `origin/master` into the branch (`edb39b8`, then up to `166838c`).
-12. [ ] ← Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
+12. [x] Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
     doesn't wait for 10.
 
 ## Next: make switching trivial and seamless
@@ -102,10 +117,11 @@ where it was, with nothing lost, downloaded again, or started that they had stop
 
 Known bugs in the way (details in `ISSUES.md`), first:
 
-- [ ] "Move over" starts torrents that were stopped in the other client.
-- [ ] Progress made in the other client between the import and the take-over isn't picked up.
-- [ ] A Deluge magnet without a `.torrent` file is left out without a word. Check what the
-      other readers do with theirs.
+- [x] "Move over" starts torrents that were stopped in the other client.
+- [x] Progress made in the other client between the import and the take-over isn't picked up.
+- [x] A Deluge magnet without a `.torrent` file is left out without a word. µTorrent's
+      entries without an id were too, and qBittorrent's old way of keeping a magnet link was
+      listed as unreadable. Transmission's and rTorrent's magnets came over already.
 
 Approved by the user 2026-12-19, in this order. The usual switch is on the same machine, with
 the data already there, so that path comes first and copies nothing.
@@ -273,6 +289,10 @@ after these fixes:
 - [x] 2026-12-19: merged with master up to `166838c`: every Linux check (1,253 Rust, 257 web,
   plugins). Before its blocklist commit: the nine real-client runs, now with completion
   dates, and on Windows 403 tests and clippy.
+- [x] 2026-12-19: on master at `22e5908`, after 1,275 Rust and 269 web tests. CI passed on
+  every job, macOS included, at `83a67c6`
+  (https://github.com/cinderblock/apitorrent/actions/runs/50470455897), and the wizard
+  passed again on Windows. Still untried: a real µTorrent or BitTorrent `resume.dat`.
 
 ## Open questions
 

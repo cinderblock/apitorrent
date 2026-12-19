@@ -24,7 +24,8 @@ use apitorrent_types::{
     SeedLimitAction, SeedLimits, Settings, TorrentLimits,
 };
 
-use crate::db::{Completed, Database, TorrentRow};
+use crate::catch_up::{ImportChoices, paths_in, written_since};
+use crate::db::{Completed, Database, There, TorrentRow};
 use crate::seeding::SeedState;
 use crate::{Key, import};
 
@@ -62,6 +63,10 @@ pub struct PlannedTorrent {
     pub torrent: Arc<Torrent>,
     pub row: TorrentRow,
     pub have: Option<Bitfield>,
+    /// There may be more of it on disk than `have` says: the missing pieces are checked.
+    pub check_missing: bool,
+    /// When the client saved which pieces it has, where that is known.
+    pub saved_at: Option<std::time::SystemTime>,
     pub file_paths: Option<Vec<Vec<String>>>,
     pub limits: TorrentLimits,
     pub seed: SeedState,
@@ -74,6 +79,8 @@ pub struct PlannedTorrent {
     pub leftover: bool,
     /// File order, sequential files and moving completed files.
     pub files: crate::files::FileOptions,
+    /// What the client does with it: one waiting in its queue counts as running.
+    pub there: There,
 }
 
 /// A magnet link the client never got the metadata for.
@@ -83,6 +90,7 @@ pub struct PlannedMagnet {
     pub client_id: String,
     pub uri: String,
     pub row: TorrentRow,
+    pub there: There,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -416,7 +424,7 @@ fn file_options(
 
 /// The storage root a path is in: `Some(root)`, `Some("")` when the space has none (any
 /// path), `None` when it is outside all of them.
-fn root_of<'r>(roots: &'r [String], path: &Path) -> Option<&'r str> {
+pub(crate) fn root_of<'r>(roots: &'r [String], path: &Path) -> Option<&'r str> {
     if roots.is_empty() {
         return Some("");
     }
@@ -616,7 +624,7 @@ pub fn summarize(
                         }
                         out.progress = Some(0.0);
                     }
-                    _ => out.error = Some(format!("unreadable .torrent: {e}")),
+                    _ => out.error = Some(unreadable(d, &e)),
                 },
             }
             out
@@ -727,6 +735,15 @@ pub fn suggested_slug(client: ClientKind, config_dir: &Path) -> String {
     }
 }
 
+/// Why a torrent with no magnet link to go by can't be imported.
+fn unreadable(d: &apitorrent_import::ClientTorrent, e: &dyn std::fmt::Display) -> String {
+    if d.torrent.is_empty() && d.magnet.is_none() {
+        "it has neither a .torrent file nor a magnet link there".to_owned()
+    } else {
+        format!("unreadable .torrent: {e}")
+    }
+}
+
 /// Plan importing what the client has into `t`'s space.
 pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
     let o = t.options;
@@ -762,7 +779,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                 let Some(uri) = &d.magnet else {
                     out.skipped.push(ImportSkip {
                         name: d.id.clone(),
-                        reason: format!("unreadable .torrent: {e}"),
+                        reason: unreadable(d, &e),
                     });
                     continue;
                 };
@@ -835,6 +852,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                     client_id: d.id.to_ascii_lowercase(),
                     uri: uri.clone(),
                     row,
+                    there: There::running(!d.paused),
                 });
                 continue;
             }
@@ -946,6 +964,8 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
             torrent,
             row,
             have,
+            check_missing: false,
+            saved_at: d.saved_at,
             file_paths,
             limits,
             seed: SeedState {
@@ -957,6 +977,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
             not_carried,
             leftover: d.leftover,
             files: files_options,
+            there: There::running(!d.paused && !d.leftover),
         });
     }
     out
@@ -971,11 +992,20 @@ pub fn write(
     plan: &Plan,
     origin: &ImportOrigin,
     taken_over_at: Option<i64>,
+    choices: &ImportChoices,
 ) -> (usize, Vec<ImportSkip>) {
     let mut written = 0;
     let mut failed = Vec::new();
-    let imported = |db: &Database, row: &TorrentRow, client_id: &str, leftover: bool| {
-        let r = imported_row(row, client_id, origin, taken_over_at, leftover);
+    let imported = |db: &Database, row: &TorrentRow, client_id: &str, leftover, there| {
+        let r = imported_row(
+            row,
+            client_id,
+            origin,
+            taken_over_at,
+            leftover,
+            there,
+            choices,
+        );
         if let Err(e) = db.set_imported(&r) {
             tracing::warn!(torrent = %row.name, error = %e, "could not record it as imported");
         }
@@ -993,7 +1023,7 @@ pub fn write(
                 if let Err(e) = db.save_seed_states(&[(key, t.seed)]) {
                     tracing::warn!(torrent = %t.name, error = %e, "could not store seeding time");
                 }
-                imported(db, &t.row, &t.client_id, t.leftover);
+                imported(db, &t.row, &t.client_id, t.leftover, t.there);
                 written += 1;
             }
             Err(e) => failed.push(ImportSkip {
@@ -1005,7 +1035,7 @@ pub fn write(
     for m in &plan.magnets {
         match db.insert_torrent(&m.row) {
             Ok(()) => {
-                imported(db, &m.row, &m.client_id, false);
+                imported(db, &m.row, &m.client_id, false, m.there);
                 written += 1;
             }
             Err(e) => failed.push(ImportSkip {
@@ -1019,15 +1049,25 @@ pub fn write(
 
 /// The record of one imported torrent: taken over at `taken_over_at` if it starts running,
 /// waiting to be if it is added paused. A `leftover` (a `.torrent` file the client doesn't
-/// list) has nothing to take over, so it counts as taken over at once.
+/// list) has nothing to take over, so it counts as taken over at once. `there` says whether
+/// the client runs it, and `choices` what the import was told.
 pub fn imported_row(
     row: &TorrentRow,
     client_id: &str,
     origin: &ImportOrigin,
     taken_over_at: Option<i64>,
     leftover: bool,
+    there: There,
+    choices: &ImportChoices,
 ) -> crate::db::ImportedRow {
     let now = now_ms();
+    let skipped = row.file_priorities.iter().flatten().zip(0..);
+    let choices = ImportChoices {
+        skipped: skipped
+            .filter_map(|(&p, i)| (p == 0).then_some(i))
+            .collect(),
+        ..choices.clone()
+    };
     crate::db::ImportedRow {
         key: Key::new(row.space, row.id.clone()),
         origin: origin.clone(),
@@ -1043,6 +1083,8 @@ pub fn imported_row(
         leftover,
         // The client doesn't list a leftover: there is nothing to ask it about later.
         released_at: leftover.then_some(now),
+        there,
+        choices: Some(serde_json::to_string(&choices).expect("choices serialize")),
     }
 }
 
@@ -1075,26 +1117,42 @@ pub fn private_tracker_hosts(plan: &Plan) -> Vec<String> {
 }
 
 /// Before an import starts any torrent here, pause the client's copies (see `clients`).
-/// Returns when they were taken over (`None` when nothing starts). If it runs but can't be
-/// made to stop them, everything is imported paused instead, with a warning.
+/// `None` when nothing starts. Those it turns out to have stopped come in paused. If it runs
+/// but can't be made to stop them, everything is imported paused instead, with a warning.
 pub async fn take_over_running(
     plan: &mut Plan,
     origin: &ImportOrigin,
     login: Option<&apitorrent_types::ClientLogin>,
     warnings: &mut Vec<String>,
-) -> Option<i64> {
+) -> Option<Stopped> {
     let running = running_ids(plan);
     if running.is_empty() {
         return None;
     }
-    match crate::clients::pause(origin, &running, login).await {
-        Ok(_) => Some(now_ms()),
-        Err(e) => {
-            for t in &mut plan.torrents {
-                t.row.paused = true;
+    let mut asked = HashSet::new();
+    let done = async {
+        let seen = crate::clients::look(origin, &running, login).await?;
+        for t in planned(plan) {
+            if !*t.paused && seen.get(t.client_id) == Some(&false) {
+                *t.paused = true;
+                *t.there = There::Stopped;
             }
-            for m in &mut plan.magnets {
-                m.row.paused = true;
+        }
+        asked.extend(seen.into_iter().filter_map(|(id, runs)| runs.then_some(id)));
+        crate::clients::pause(origin, &running_ids(plan), login).await
+    }
+    .await;
+    match done {
+        Ok(_) => Some(Stopped {
+            at: now_ms(),
+            ran: !asked.is_empty(),
+        }),
+        Err(e) => {
+            for t in planned(plan) {
+                *t.paused = true;
+                if asked.contains(t.client_id) {
+                    *t.there = There::AskedToStop;
+                }
             }
             warnings.push(format!(
                 "{e}. Everything was imported paused; resuming a torrent here tries again to \
@@ -1103,6 +1161,97 @@ pub async fn take_over_running(
             ));
             None
         }
+    }
+}
+
+/// What both kinds of planned torrent have.
+struct PlannedMut<'a> {
+    client_id: &'a str,
+    paused: &'a mut bool,
+    there: &'a mut There,
+}
+
+fn planned(plan: &mut Plan) -> impl Iterator<Item = PlannedMut<'_>> {
+    let torrents = plan.torrents.iter_mut().map(|t| PlannedMut {
+        client_id: &t.client_id,
+        paused: &mut t.row.paused,
+        there: &mut t.there,
+    });
+    let magnets = plan.magnets.iter_mut().map(|m| PlannedMut {
+        client_id: &m.client_id,
+        paused: &mut m.row.paused,
+        there: &mut m.there,
+    });
+    torrents.chain(magnets)
+}
+
+/// The client has stopped the torrents that start here.
+#[derive(Debug, Clone, Copy)]
+pub struct Stopped {
+    pub at: i64,
+    /// It was running some of them until it was asked to stop them.
+    pub ran: bool,
+}
+
+impl Stopped {
+    /// Plan again with what the client saved as it stopped them: it may have downloaded more
+    /// since its files were first read. `state` is what `plan` was made from, by `planner`.
+    pub fn catch_up(
+        self,
+        state: &mut ClientState,
+        origin: &ImportOrigin,
+        plan: Plan,
+        planner: &dyn Fn(&ClientState) -> Plan,
+    ) -> Plan {
+        let mut plan = plan;
+        if self.ran {
+            let running: HashSet<String> = running_ids(&plan).into_iter().collect();
+            let which = apitorrent_import::Which::These(&running);
+            match crate::clients::load_some(origin, which) {
+                Ok(fresh) => {
+                    let mut fresh: std::collections::HashMap<_, _> = fresh
+                        .torrents
+                        .into_iter()
+                        .map(|t| (t.id.to_ascii_lowercase(), t))
+                        .collect();
+                    for t in &mut state.torrents {
+                        let id = t.id.to_ascii_lowercase();
+                        if let Some(now) = fresh.remove(&id) {
+                            *t = now;
+                        }
+                        t.paused = !running.contains(&id);
+                    }
+                    plan = planner(state);
+                }
+                Err(e) => {
+                    tracing::warn!(client = %origin.client, error = %e, "couldn't read again what it saved");
+                }
+            }
+        }
+        for t in plan.torrents.iter_mut().filter(|t| !t.row.paused) {
+            let Some(have) = t.have.as_ref().filter(|h| !h.is_full()) else {
+                continue;
+            };
+            let files = || {
+                let own = || {
+                    t.torrent
+                        .info
+                        .files
+                        .iter()
+                        .map(|f| f.path.clone())
+                        .collect()
+                };
+                let names: Vec<Vec<String>> = t.file_paths.clone().unwrap_or_else(own);
+                paths_in(Path::new(&t.row.save_path), &names)
+            };
+            if self.ran || written_since(t.saved_at, &files()) {
+                tracing::debug!(torrent = %t.name, saved = have.count_ones(), "checking for more than was saved");
+                t.check_missing = true;
+                // Until that is done, the next start checks all of it.
+                t.row.have = None;
+            }
+        }
+        plan
     }
 }
 
@@ -1676,15 +1825,24 @@ pub fn run_offline(
     };
     let mut state = state;
     let not_selected = select(&mut state, &req.filter, &req.map, &download_dir);
-    let mut plan = plan(&state, &target);
+    let planner = |state: &ClientState| plan(state, &target);
+    let mut plan = planner(&state);
     let (written, failed) = if let (Some(db), false) = (&mut db, req.dry_run) {
-        let taken_over_at = block_on(take_over_running(
+        let stopped = block_on(take_over_running(
             &mut plan,
             &origin,
             req.login.as_ref(),
             &mut warnings,
         ));
-        let (n, failed) = write(db, &plan, &origin, taken_over_at);
+        if let Some(stopped) = stopped {
+            plan = stopped.catch_up(&mut state, &origin, plan, &planner);
+        }
+        let choices = ImportChoices {
+            path_map: req.map.clone(),
+            options: req.options.clone(),
+            skipped: Vec::new(),
+        };
+        let (n, failed) = write(db, &plan, &origin, stopped.map(|s| s.at), &choices);
         (Some(n), failed)
     } else {
         let n = running_ids(&plan).len();
@@ -1979,7 +2137,8 @@ mod tests {
             client: ClientKind::Deluge,
             config_dir: "/deluge".into(),
         };
-        let r = imported_row(&b.row, &b.client_id, &origin, None, true);
+        let choices = ImportChoices::default();
+        let r = imported_row(&b.row, &b.client_id, &origin, None, true, b.there, &choices);
         assert!(r.leftover);
         assert!(
             r.taken_over_at.is_some(),
@@ -1988,8 +2147,18 @@ mod tests {
 
         let a = p.torrents.iter().find(|t| t.name == "a").unwrap();
         assert!(!a.leftover && !a.row.paused);
-        let r = imported_row(&a.row, &a.client_id, &origin, None, false);
+        let r = imported_row(
+            &a.row,
+            &a.client_id,
+            &origin,
+            None,
+            false,
+            a.there,
+            &choices,
+        );
+        assert_eq!(r.choices().skipped, [1], "b.bin");
         assert!(!r.leftover && r.taken_over_at.is_none());
+        assert_eq!(r.there, There::Running);
     }
 
     #[test]

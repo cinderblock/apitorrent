@@ -1,10 +1,14 @@
 // The login of another client's web interface, asked for only where apitorrent can't stop torrents
 // there without it. It goes with one request, and lives no longer than the form.
 
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+
 import type { ClientKind } from "../api/generated/ClientKind";
 import type { ClientLogin } from "../api/generated/ClientLogin";
 import type { ClientReach } from "../api/generated/ClientReach";
 import { clientInfo } from "./clients";
+import { capitalized } from "../i18n/list";
 
 export interface LoginDraft {
   url: string;
@@ -41,9 +45,9 @@ export function ClientLoginFields({
   const { name, web } = clientInfo(client);
   if (!isBlocked(reach)) return null;
   // It starts each field's label.
-  const label = web && web.name.charAt(0).toUpperCase() + web.name.slice(1);
+  const label = web && capitalized(web.name);
   const why =
-    reach.state === "unreachable" ? `${reach.message}.` : `apitorrent stops torrents in ${name} through its ${web?.name ?? "remote control"}, which asks for a login.`;
+    reach.state === "unreachable" ? `${reach.message}.` : t`apitorrent stops torrents in ${name} through its ${{ interface: web?.name ?? t`remote control` }}, which asks for a login.`;
   return (
     <div className="client-login">
       <p className="hint">{why}</p>
@@ -51,19 +55,19 @@ export function ClientLoginFields({
         <>
           <div className="field-row">
             <label className="field grow">
-              <span>{label} username</span>
+              <span><Trans>{label} username</Trans></span>
               <input value={draft.username} autoComplete="off" spellCheck={false} onChange={(e) => setDraft({ ...draft, username: e.target.value })} />
             </label>
             <label className="field grow">
-              <span>{label} password</span>
+              <span><Trans>{label} password</Trans></span>
               <input type="password" value={draft.password} autoComplete="off" onChange={(e) => setDraft({ ...draft, password: e.target.value })} />
             </label>
           </div>
           <label className="field">
-            <span>{label} address (optional; empty for the one in its settings)</span>
+            <span><Trans>{label} address (optional; empty for the one in its settings)</Trans></span>
             <input value={draft.url} placeholder={web.address} spellCheck={false} onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
           </label>
-          <p className="hint muted">Used once, to stop them. apitorrent doesn&apos;t save it.</p>
+          <p className="hint muted"><Trans>Used once, to stop them. apitorrent doesn&apos;t save it.</Trans></p>
         </>
       )}
     </div>

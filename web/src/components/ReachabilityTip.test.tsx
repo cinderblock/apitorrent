@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { FamilyReachability } from "../api/generated/FamilyReachability";
 import type { PortReachability } from "../api/generated/PortReachability";

@@ -200,7 +200,7 @@ pub struct FileOptions {
 
 /// `name` without the ending a client marks unfinished files with; `None` when it doesn't
 /// have it.
-fn finished_name<'a>(name: &'a str, ending: &str) -> Option<&'a str> {
+pub(crate) fn finished_name<'a>(name: &'a str, ending: &str) -> Option<&'a str> {
     name.strip_suffix(ending).filter(|n| !n.is_empty())
 }
 
@@ -732,7 +732,7 @@ impl Core {
                 .iter()
                 .zip(&display)
                 .map(|(p, shown)| {
-                    p.strip_prefix(&e.save_path).map_or_else(
+                    let mut path = p.strip_prefix(&e.save_path).map_or_else(
                         |_| shown.clone(),
                         |r| {
                             r.components()
@@ -740,7 +740,15 @@ impl Core {
                                 .collect::<Vec<_>>()
                                 .join("/")
                         },
-                    )
+                    );
+                    // The last file to complete moves the others of a whole torrent too,
+                    // which may not have got their own names yet.
+                    if let Some(ending) = &e.files.unfinished_ending
+                        && let Some(own) = finished_name(&path, ending).map(str::len)
+                    {
+                        path.truncate(own);
+                    }
+                    path
                 })
                 .collect();
             let errors: Vec<usize> = if retry_errors {
@@ -830,6 +838,16 @@ impl Core {
             {
                 match result {
                     Ok(()) => {
+                        if let Some(ending) = &e.files.unfinished_ending
+                            && let Some(name) = e
+                                .file_paths
+                                .as_mut()
+                                .and_then(|p| p.get_mut(i))
+                                .and_then(|p| p.last_mut())
+                            && let Some(own) = finished_name(name, ending).map(str::len)
+                        {
+                            name.truncate(own);
+                        }
                         e.files.set_moved(i, to.to_string_lossy().into_owned());
                         e.move_errors.remove(&i);
                     }
@@ -841,7 +859,7 @@ impl Core {
             changed = true;
         }
         if changed {
-            if let Err(e) = self.save_file_options(key).await {
+            if let Err(e) = self.save_names(key).await {
                 tracing::warn!(torrent = %key, error = %e, "could not save where files moved");
             }
             self.refresh();

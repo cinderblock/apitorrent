@@ -41,12 +41,14 @@ export function applyTheme(theme: ThemePreference, doc: Document = document): vo
 
   doc
     .querySelector('meta[name="color-scheme"]')
+    // oxlint-disable-next-line lingui/no-unlocalized-strings -- CSS
     ?.setAttribute("content", theme === "system" ? "light dark" : theme);
 
   for (const meta of doc.querySelectorAll('meta[name="theme-color"][data-scheme]')) {
     const scheme = meta.getAttribute("data-scheme");
     meta.setAttribute(
       "media",
+      // oxlint-disable-next-line lingui/no-unlocalized-strings -- CSS
       theme === "system" ? `(prefers-color-scheme: ${scheme})` : scheme === theme ? "all" : "not all",
     );
   }

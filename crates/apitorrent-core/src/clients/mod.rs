@@ -25,12 +25,18 @@
 //! "Not running" needs two things: nothing answers, *and* no process of that client uses
 //! that config directory. A client that runs but can't be reached is an error, never a
 //! take-over.
+//!
+//! # Running there, running here
+//!
+//! What a take-over starts here is what the client was running: [`look`] says which, before
+//! anything is stopped.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
 use apitorrent_import::{
-    ClientSettings, ClientState, Found, qbittorrent as qbt, rtorrent, transmission, utorrent,
+    ClientSettings, ClientState, Found, Which, qbittorrent as qbt, rtorrent, transmission, utorrent,
 };
 use apitorrent_types::{ClientKind, ClientLogin, ClientReach, ImportOrigin};
 
@@ -62,14 +68,23 @@ pub enum TakeOver {
 ///
 /// A message for the user: the directory isn't that client's, or can't be read.
 pub fn load(origin: &ImportOrigin) -> Result<ClientState, String> {
+    load_some(origin, Which::All)
+}
+
+/// [`load`], with only some of its torrents.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_some(origin: &ImportOrigin, which: Which<'_>) -> Result<ClientState, String> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
-        ClientKind::Deluge => apitorrent_deluge::load(dir).map_err(|e| e.to_string()),
-        ClientKind::Qbittorrent => qbt::load(dir).map_err(|e| e.to_string()),
-        ClientKind::Transmission => transmission::load(dir).map_err(|e| e.to_string()),
-        ClientKind::Rtorrent => rtorrent::load(dir).map_err(|e| e.to_string()),
+        ClientKind::Deluge => apitorrent_deluge::load_some(dir, which).map_err(|e| e.to_string()),
+        ClientKind::Qbittorrent => qbt::load_some(dir, which).map_err(|e| e.to_string()),
+        ClientKind::Transmission => transmission::load_some(dir, which).map_err(|e| e.to_string()),
+        ClientKind::Rtorrent => rtorrent::load_some(dir, which).map_err(|e| e.to_string()),
         kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
-            utorrent::load(kind, dir).map_err(|e| e.to_string())
+            utorrent::load_some(kind, dir, which).map_err(|e| e.to_string())
         }
     }
 }
@@ -129,6 +144,31 @@ pub async fn probe(origin: &ImportOrigin) -> ClientReach {
     }
 }
 
+/// Which of `ids` (the client's own ids) the client that owns `origin` runs now, queued ones
+/// too, and which it has stopped. Those it doesn't have aren't in the answer, and none are
+/// when it isn't running: then its files say ([`load_some`]). Changes nothing there.
+///
+/// # Errors
+///
+/// As [`pause`], which can't stop them then either.
+pub async fn look(
+    origin: &ImportOrigin,
+    ids: &[String],
+    login: Option<&ClientLogin>,
+) -> Result<HashMap<String, bool>, String> {
+    let dir = Path::new(&origin.config_dir);
+    match origin.client {
+        ClientKind::Deluge => deluge::look(dir, ids).await,
+        ClientKind::Qbittorrent => remote::look::<qbt::Install>(dir, ids, login).await,
+        ClientKind::Transmission => remote::look::<transmission::Install>(dir, ids, login).await,
+        ClientKind::Rtorrent => remote::look::<rtorrent::Install>(dir, ids, login).await,
+        // Closed, or it has none of them.
+        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
+            closed::pause(kind, dir, ids).await.map(|_| HashMap::new())
+        }
+    }
+}
+
 /// Pause `ids` (the client's own ids) in the client that owns `origin`, and wait until they
 /// have stopped. `login` is for the clients that ask for one; it is used here and forgotten.
 ///
@@ -154,26 +194,43 @@ pub async fn pause(
     }
 }
 
+/// What [`recheck`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rechecked {
+    /// The ids the client has let go of for good: those it no longer has, or all of them when
+    /// its config directory is gone. A client that isn't running releases nothing: it may
+    /// start again.
+    pub released: Vec<String>,
+    /// Those it was running again, and has stopped now.
+    pub stopped: Vec<String>,
+}
+
+impl Rechecked {
+    /// It let go of these, and ran none.
+    fn released(ids: Vec<String>) -> Self {
+        Self {
+            released: ids,
+            stopped: Vec::new(),
+        }
+    }
+}
+
 /// Before a torrent taken over earlier starts here again: make sure the client that owns
 /// `origin` isn't running any of `ids` (its own ids), pausing those it is, as [`pause`]
 /// does. Torrents it already has stopped cost one question.
 ///
-/// Returns the ids the client has let go of for good: those it no longer has, or all of
-/// them when its config directory is gone. A client that isn't running releases nothing: it
-/// may start again.
-///
 /// # Errors
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
-pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Vec<String>, String> {
+pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Rechecked, String> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
         ClientKind::Deluge => deluge::recheck(dir, ids).await,
         ClientKind::Qbittorrent => remote::recheck::<qbt::Install>(dir, ids).await,
         ClientKind::Transmission => remote::recheck::<transmission::Install>(dir, ids).await,
         ClientKind::Rtorrent => remote::recheck::<rtorrent::Install>(dir, ids).await,
-        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
-            closed::recheck(kind, dir, ids).await
-        }
+        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => closed::recheck(kind, dir, ids)
+            .await
+            .map(Rechecked::released),
     }
 }

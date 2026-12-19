@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+
 import type { MemoryUsage } from "../api/generated/MemoryUsage";
 import type { SpaceMemory } from "../api/generated/SpaceMemory";
 import { formatBytes } from "../format";
@@ -41,19 +43,19 @@ export function spaceTotal(s: SpaceMemory): number {
 }
 
 function processText(m: MemoryUsage): string {
-  return m.process === null ? "unavailable" : formatBytes(m.process);
+  return m.process === null ? t`unavailable` : formatBytes(m.process);
 }
 
 /** The segment's text. The server lists the page's space first. */
 export function memoryText(m: MemoryUsage, mode: MemoryMode): string {
   const here = m.spaces[0];
-  if (effectiveMode(m, mode) === "space" && here) return `Memory in ${here.name} ${formatBytes(spaceTotal(here))}`;
-  return `Memory ${processText(m)}`;
+  if (effectiveMode(m, mode) === "space" && here) return t`Memory in ${{ name: here.name }} ${{ bytes: formatBytes(spaceTotal(here)) }}`;
+  return t`Memory ${{ bytes: processText(m) }}`;
 }
 
 /** What a click switches to, in words. */
 export function otherModeName(m: MemoryUsage, mode: MemoryMode): string {
-  return mode === "all" ? `only ${m.spaces[0]?.name ?? "this space"}` : "all of apitorrent";
+  return mode === "all" ? m.spaces[0] ? t`only ${{ space: m.spaces[0].name }}` : t`only this space` : t`all of apitorrent`;
 }
 
 export type MemoryRow = {
@@ -79,7 +81,7 @@ export function memoryRows(spaces: SpaceMemory[]): MemoryRow[] {
   if (rest.length > 0) {
     rows.push({
       key: "rest",
-      name: `${rest.length} more spaces`,
+      name: t`${{ count: rest.length }} more spaces`,
       pieces: rest.reduce((n, s) => n + s.pieces, 0),
       metadata: rest.reduce((n, s) => n + s.metadata, 0),
       here: false,

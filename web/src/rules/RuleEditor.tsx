@@ -1,6 +1,8 @@
 // Creating or changing a rule, with a dry run of what it would take from the current
 // candidates.
 
+import { ph, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState, type FormEvent } from "react";
 
 import type { DryRun } from "../api/generated/DryRun";
@@ -112,26 +114,26 @@ export function RuleEditor({
 
   return (
     <form className="account-section rule-editor" onSubmit={(e) => void save(e)}>
-      <h2>{id ? `Change “${initial.name}”` : "New rule"}</h2>
+      <h2>{id ? t`Change “${{ name: initial.name }}”` : t`New rule`}</h2>
       <label className="field">
-        <span>Name</span>
+        <span><Trans>Name</Trans></span>
         <input value={rule.name} required maxLength={200} onChange={(e) => setRule({ ...rule, name: e.target.value })} />
       </label>
       <label className="check">
         <input type="checkbox" checked={rule.enabled} onChange={(e) => setRule({ ...rule, enabled: e.target.checked })} />
-        Enabled
+        <Trans>Enabled</Trans>
       </label>
 
-      <h3>Which releases</h3>
+      <h3><Trans>Which releases</Trans></h3>
       <label className="field">
         <span>
-          Sources, one per line <span className="muted">(empty: every source)</span>
+          <Trans>Sources, one per line <span className="muted">(empty: every source)</span></Trans>
         </span>
         <textarea rows={2} value={sourcesText} onChange={(e) => setSourcesText(e.target.value)} />
       </label>
       {sources.length > 0 && (
         <p className="muted rule-hint">
-          Sources with candidates now:{" "}
+          <Trans>Sources with candidates now:</Trans>{" "}
           {sources.map((s, i) => (
             <span key={s}>
               {i > 0 && ", "}
@@ -147,62 +149,64 @@ export function RuleEditor({
         </p>
       )}
       <div className="field-row rule-match">
-        <span className="rule-match-label">Title</span>
-        <ModeSelect label="How the title is matched" value={titleMode} onChange={setTitleMode} />
-        <input aria-label="Title pattern" placeholder="anything" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <span className="rule-match-label"><Trans>Title</Trans></span>
+        <ModeSelect label={t`How the title is matched`} value={titleMode} onChange={setTitleMode} />
+        <input aria-label={t`Title pattern`} placeholder={t`anything`} value={title} onChange={(e) => setTitle(e.target.value)} />
       </div>
       <div className="field-row rule-match">
-        <span className="rule-match-label">But not if it</span>
-        <ModeSelect label="How excluded titles are matched" value={excludeMode} onChange={setExcludeMode} />
-        <input aria-label="Excluded title pattern" placeholder="nothing" value={exclude} onChange={(e) => setExclude(e.target.value)} />
+        <span className="rule-match-label"><Trans>But not if it</Trans></span>
+        <ModeSelect label={t`How excluded titles are matched`} value={excludeMode} onChange={setExcludeMode} />
+        <input aria-label={t`Excluded title pattern`} placeholder={t`nothing`} value={exclude} onChange={(e) => setExclude(e.target.value)} />
       </div>
       {metadata.map((m, i) => (
         <div className="field-row rule-match" key={i}>
           <input
-            aria-label="Metadata field"
+            aria-label={t`Metadata field`}
             className="rule-field-name"
-            placeholder="field (flavor)"
+            placeholder={t`field (flavor)`}
             value={m.field}
             onChange={(e) => setMetadata(metadata.map((x, j) => (j === i ? { ...x, field: e.target.value } : x)))}
           />
           <ModeSelect
-            label="How the field is matched"
+            label={t`How the field is matched`}
             value={m.mode}
             onChange={(mode) => setMetadata(metadata.map((x, j) => (j === i ? { ...x, mode } : x)))}
           />
           <input
-            aria-label="Metadata pattern"
+            aria-label={t`Metadata pattern`}
             value={m.pattern}
             onChange={(e) => setMetadata(metadata.map((x, j) => (j === i ? { ...x, pattern: e.target.value } : x)))}
           />
-          <button type="button" aria-label="Remove this condition" onClick={() => setMetadata(metadata.filter((_, j) => j !== i))}>
+          <button type="button" aria-label={t`Remove this condition`} onClick={() => setMetadata(metadata.filter((_, j) => j !== i))}>
             ✕
           </button>
         </div>
       ))}
       <button type="button" className="link" onClick={() => setMetadata([...metadata, { field: "", mode: "equals", pattern: "" }])}>
-        + Metadata condition
+        <Trans>+ Metadata condition</Trans>
       </button>
 
-      <h3>Which are newest</h3>
+      <h3><Trans>Which are newest</Trans></h3>
       <p className="muted rule-hint">
-        Releases whose version doesn't read under the chosen scheme are left out (the dry run says why). Feed items
-        usually have no version: compare their publication dates, or their titles as text.
+        <Trans>
+          Releases whose version doesn't read under the chosen scheme are left out (the dry run says why). Feed items
+          usually have no version: compare their publication dates, or their titles as text.
+        </Trans>
       </p>
       <div className="field-row">
         <label className="field grow">
-          <span>Compare</span>
+          <span><Trans>Compare</Trans></span>
           <select
             value={rule.order.field}
             onChange={(e) => setRule({ ...rule, order: { ...rule.order, field: e.target.value as VersionField } })}
           >
-            <option value="version">the version</option>
-            <option value="title">the title</option>
-            <option value="published">the publication date</option>
+            <option value="version"><Trans>the version</Trans></option>
+            <option value="title"><Trans>the title</Trans></option>
+            <option value="published"><Trans>the publication date</Trans></option>
           </select>
         </label>
         <label className="field grow">
-          <span>As</span>
+          <span><Trans>As</Trans></span>
           <select
             value={rule.order.scheme}
             onChange={(e) => setRule({ ...rule, order: { ...rule.order, scheme: e.target.value as VersionScheme } })}
@@ -216,7 +220,7 @@ export function RuleEditor({
         </label>
         <label className="field">
           <span>
-            Keep the latest <span className="muted">(0: all)</span>
+            <Trans>Keep the latest <span className="muted">(0: all)</span></Trans>
           </span>
           <input
             type="number"
@@ -228,39 +232,39 @@ export function RuleEditor({
         </label>
       </div>
 
-      <h3>Where they go</h3>
+      <h3><Trans>Where they go</Trans></h3>
       <div className="field-row">
         <label className="field grow">
-          <span>Label</span>
+          <span><Trans>Label</Trans></span>
           <input value={rule.label ?? ""} maxLength={100} onChange={(e) => setRule({ ...rule, label: e.target.value })} />
         </label>
         <label className="field grow">
           <span>
-            Folder <span className="muted">(absolute, or inside the download directory)</span>
+            <Trans>Folder <span className="muted">(absolute, or inside the download directory)</span></Trans>
           </span>
           <input value={rule.savePath ?? ""} onChange={(e) => setRule({ ...rule, savePath: e.target.value })} />
         </label>
       </div>
       <label className="check">
         <input type="checkbox" checked={rule.paused} onChange={(e) => setRule({ ...rule, paused: e.target.checked })} />
-        Add paused
+        <Trans>Add paused</Trans>
       </label>
       <div className="field-row">
         <label className="field grow">
           <span>
-            Download only files matching, one glob per line <span className="muted">(empty: all; *.iso matches the name in any folder)</span>
+            <Trans>Download only files matching, one glob per line <span className="muted">(empty: all; *.iso matches the name in any folder)</span></Trans>
           </span>
           <textarea rows={2} value={include} onChange={(e) => setInclude(e.target.value)} />
         </label>
         <label className="field grow">
-          <span>Except files matching</span>
+          <span><Trans>Except files matching</Trans></span>
           <textarea rows={2} value={excludeFiles} onChange={(e) => setExcludeFiles(e.target.value)} />
         </label>
       </div>
 
-      <h3>When a newer release replaces one</h3>
+      <h3><Trans>When a newer release replaces one</Trans></h3>
       <label className="field">
-        <span>Older releases</span>
+        <span><Trans>Older releases</Trans></span>
         <select
           value={rule.superseded.action}
           onChange={(e) => {
@@ -268,27 +272,27 @@ export function RuleEditor({
             setRule({ ...rule, superseded: action === "seedLimits" ? { action, limits } : { action } });
           }}
         >
-          <option value="keepSeeding">Keep seeding</option>
-          <option value="stop">Pause them</option>
-          <option value="seedLimits">Seed until a ratio or a time, then…</option>
+          <option value="keepSeeding"><Trans>Keep seeding</Trans></option>
+          <option value="stop"><Trans>Pause them</Trans></option>
+          <option value="seedLimits"><Trans>Seed until a ratio or a time, then…</Trans></option>
         </select>
       </label>
       {rule.superseded.action === "seedLimits" && <SeedLimitsFields value={limits} onChange={setLimits} idPrefix="rule-superseded" />}
 
-      <h3>Stable “latest” path</h3>
+      <h3><Trans>Stable “latest” path</Trans></h3>
       <label className="check">
         <input type="checkbox" checked={aliasOn} onChange={(e) => setAliasOn(e.target.checked)} />
-        Keep a path that always names the newest completed release
+        <Trans>Keep a path that always names the newest completed release</Trans>
       </label>
       {aliasOn && (
         <div className="field-row">
           <label className="field grow">
-            <span>Path inside the download directory</span>
+            <span><Trans>Path inside the download directory</Trans></span>
             <input placeholder="library/ubuntu/latest-desktop-amd64.iso" value={aliasPath} onChange={(e) => setAliasPath(e.target.value)} />
           </label>
           <label className="field grow">
             <span>
-              Which file <span className="muted">(a glob; the largest match; empty: the largest file)</span>
+              <Trans>Which file <span className="muted">(a glob; the largest match; empty: the largest file)</span></Trans>
             </span>
             <input placeholder="*.iso" value={aliasFile} onChange={(e) => setAliasFile(e.target.value)} />
           </label>
@@ -296,8 +300,10 @@ export function RuleEditor({
       )}
       {aliasOn && (
         <p className="muted rule-hint">
-          A hard link to the file (a copy if it's on another drive), replaced in one step when a newer release
-          finishes. It stays valid after the old torrent is removed.
+          <Trans>
+            A hard link to the file (a copy if it's on another drive), replaced in one step when a newer release
+            finishes. It stays valid after the old torrent is removed.
+          </Trans>
         </p>
       )}
 
@@ -308,13 +314,13 @@ export function RuleEditor({
       )}
       <div className="actions start">
         <button type="submit" className="primary" disabled={busy}>
-          {id ? "Save" : "Create"}
+          {id ? t`Save` : t`Create`}
         </button>
         <button type="button" disabled={busy} onClick={() => void dryRun()}>
-          Dry run
+          <Trans>Dry run</Trans>
         </button>
         <button type="button" onClick={onCancel}>
-          Cancel
+          <Trans>Cancel</Trans>
         </button>
       </div>
       {dry && <DryRunTable dry={dry} keep={spec().keepLatest} />}
@@ -325,19 +331,27 @@ export function RuleEditor({
 function DryRunTable({ dry, keep }: { dry: DryRun; keep: number }) {
   return (
     <div className="dry-run" aria-live="polite">
-      <h3>Dry run</h3>
+      <h3><Trans>Dry run</Trans></h3>
       <p className="muted">
-        {dry.entries.length} of {dry.considered} candidates match; {keep === 0 ? "every one is kept" : `the latest ${keep} are kept`}.
-        Nothing was changed.
+        {keep === 0 ? (
+          <Trans>
+            {ph({ matching: dry.entries.length })} of {ph({ considered: dry.considered })} candidates match; every one is kept.
+          </Trans>
+        ) : (
+          <Trans>
+            {ph({ matching: dry.entries.length })} of {ph({ considered: dry.considered })} candidates match; the latest {keep} are kept.
+          </Trans>
+        )}{" "}
+        <Trans>Nothing was changed.</Trans>
       </p>
       {dry.entries.length > 0 && (
         <table className="list">
           <thead>
             <tr>
               <th>#</th>
-              <th>Release</th>
-              <th>Version</th>
-              <th>What happens</th>
+              <th><Trans>Release</Trans></th>
+              <th><Trans>Version</Trans></th>
+              <th><Trans>What happens</Trans></th>
             </tr>
           </thead>
           <tbody>
@@ -348,7 +362,7 @@ function DryRunTable({ dry, keep }: { dry: DryRun; keep: number }) {
                   {e.title}
                   <div className="muted rule-source">{e.source}</div>
                 </td>
-                <td>{e.version ?? <span className="muted">none</span>}</td>
+                <td>{e.version ?? <span className="muted"><Trans>none</Trans></span>}</td>
                 <td>
                   {VERDICT_TEXT[e.verdict]}
                   {e.reason && <div className="muted">{e.reason}</div>}

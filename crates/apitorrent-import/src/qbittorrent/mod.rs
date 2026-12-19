@@ -29,7 +29,7 @@ use apitorrent_types::{ClientKind, SeedLimitAction, SeedLimits};
 use crate::ini::Ini;
 use crate::{
     ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings, ClientState, ClientTorrent,
-    libtorrent,
+    Which, libtorrent,
 };
 pub use discover::Install;
 
@@ -74,6 +74,8 @@ struct Stored {
     id: String,
     /// libtorrent's resume data.
     resume: Vec<u8>,
+    /// When it was saved, where that is known.
+    saved_at: Option<std::time::SystemTime>,
     /// The `.torrent`; `None` while it is still fetching metadata.
     metadata: Option<Vec<u8>>,
     category: String,
@@ -251,6 +253,15 @@ pub fn default_settings() -> ClientSettings {
 
 /// Read a qBittorrent installation, from any folder of its (see [`Install::locate`]).
 pub fn load(dir: &Path) -> Result<ClientState, Error> {
+    load_some(dir, Which::All)
+}
+
+/// [`load`], with only some of its torrents.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
     let install = Install::locate(dir).ok_or_else(|| Error::NotQbittorrent(dir.to_path_buf()))?;
     let data = install
         .data
@@ -294,10 +305,13 @@ pub fn load(dir: &Path) -> Result<ClientState, Error> {
             database::ReadError::Database(source) => Error::Database { path, source },
         })?
     } else {
-        read_backup(&data.join("BT_backup"), &mut out.warnings)?
+        read_backup(&data.join("BT_backup"), which, &mut out.warnings)?
     };
     let queued = ini.flag("BitTorrent/Session/QueueingSystemEnabled") == Some(true);
     for s in stored {
+        if !which.has(&s.id) {
+            continue;
+        }
         let id = s.id.clone();
         match torrent(s, &install.base, &folders, &global, queued) {
             Ok(t) => out.torrents.push(t),
@@ -365,7 +379,11 @@ fn is_id(id: &str) -> bool {
 }
 
 /// The torrents in a `BT_backup` directory.
-fn read_backup(dir: &Path, warnings: &mut Vec<String>) -> Result<Vec<Stored>, Error> {
+fn read_backup(
+    dir: &Path,
+    which: Which<'_>,
+    warnings: &mut Vec<String>,
+) -> Result<Vec<Stored>, Error> {
     let entries = std::fs::read_dir(dir).map_err(|source| Error::Io {
         path: dir.to_path_buf(),
         source,
@@ -376,7 +394,7 @@ fn read_backup(dir: &Path, warnings: &mut Vec<String>) -> Result<Vec<Stored>, Er
             let name = e.file_name().to_string_lossy().into_owned();
             name.strip_suffix(".fastresume").map(str::to_owned)
         })
-        .filter(|id| is_id(id))
+        .filter(|id| is_id(id) && which.has(&id.to_ascii_lowercase()))
         .collect();
     ids.sort();
     let queue: HashMap<String, u32> = std::fs::read_to_string(dir.join("queue"))
@@ -389,7 +407,9 @@ fn read_backup(dir: &Path, warnings: &mut Vec<String>) -> Result<Vec<Stored>, Er
         .collect();
     let mut out = Vec::new();
     for id in ids {
-        let resume = match std::fs::read(dir.join(format!("{id}.fastresume"))) {
+        let path = dir.join(format!("{id}.fastresume"));
+        let saved_at = crate::written_at(&path);
+        let resume = match std::fs::read(&path) {
             Ok(b) => b,
             Err(e) => {
                 warnings.push(format!("{id}.fastresume: {e}"));
@@ -407,6 +427,7 @@ fn read_backup(dir: &Path, warnings: &mut Vec<String>) -> Result<Vec<Stored>, Er
         match from_fastresume(&id, resume, metadata) {
             Ok(mut s) => {
                 s.queue = queue.get(&s.id).copied();
+                s.saved_at = saved_at;
                 out.push(s);
             }
             Err(e) => warnings.push(format!("{id}.fastresume: {e}")),
@@ -458,6 +479,7 @@ fn from_fastresume(id: &str, resume: Vec<u8>, metadata: Option<Vec<u8>>) -> Resu
         own_certificate: filled(b"qBt-sslCertificate").is_some(),
         metadata,
         resume: Vec::new(),
+        saved_at: None,
     };
     Ok(Stored { resume, ..out })
 }
@@ -495,6 +517,7 @@ fn torrent(
     libtorrent::apply(&mut t, d);
     libtorrent::apply_options(&mut t, d);
     t.magnet = magnet;
+    t.saved_at = s.saved_at;
     t.paused = s.stopped;
     t.queue = s.queue;
     t.label = Some(s.category.clone()).filter(|c| !c.is_empty());
@@ -565,7 +588,11 @@ fn magnet(d: &Dict<'_>) -> Option<String> {
         xt.push(format!("xt=urn:btmh:1220{v2}"));
     }
     if xt.is_empty() {
-        return None;
+        // Old versions keep the link itself instead.
+        return d
+            .get_str(b"qBt-magnetUri")
+            .filter(|m| !m.is_empty())
+            .map(str::to_owned);
     }
     let enc = |s: &str| {
         percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()

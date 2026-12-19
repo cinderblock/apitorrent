@@ -7,6 +7,11 @@ export type TakeOverReport = {
  */
 takenOver: number, 
 /**
+ * Torrents that were stopped in the client they came from. They are apitorrent's now,
+ * and stopped here too.
+ */
+leftStopped: number, 
+/**
  * Torrents left as they were, and why (the client couldn't be reached, say).
  */
 skipped: Array<ImportSkip>, };

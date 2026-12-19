@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useMemo } from "react";
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
@@ -43,7 +44,7 @@ export function TorrentContextMenu({ anchor, torrents, actions, onClose }: Props
   return (
     <ContextMenu
       anchor={anchor}
-      ariaLabel={single ? `Actions for ${single.name}` : `Actions for ${torrents.length} torrents`}
+      ariaLabel={single ? t`Actions for ${{ name: single.name }}` : t`Actions for ${{ count: torrents.length }} torrents`}
       header={header}
       entries={entries}
       onClose={onClose}

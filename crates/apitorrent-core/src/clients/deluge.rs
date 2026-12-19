@@ -12,16 +12,40 @@
 //! config directory. A daemon that runs but can't be reached is an error, never a
 //! take-over.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
-use super::{ANNOUNCE_WAIT, STOP_TIMEOUT, TakeOver};
+use super::{ANNOUNCE_WAIT, Rechecked, STOP_TIMEOUT, TakeOver};
 use apitorrent_deluge::discover::{self, Places};
 use apitorrent_deluge::rpc::{AuthFileError, CertError, ConnectOptions, DelugeClient, RpcError};
 use apitorrent_types::ClientReach;
 
 /// How long a torrent that never showed an announce in flight is watched for one.
 const ANNOUNCE_SETTLE: Duration = Duration::from_secs(2);
+
+/// Which of `ids` (Deluge's ids) the Deluge daemon that owns `config_dir` runs, and which it
+/// has stopped. None when it isn't running.
+///
+/// # Errors
+///
+/// As [`pause`], which can't stop them then either.
+pub async fn look(config_dir: &Path, ids: &[String]) -> Result<HashMap<String, bool>, String> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let Some(mut client) = reach(&discover::places(), config_dir).await? else {
+        return Ok(HashMap::new());
+    };
+    let have = client
+        .torrents(Some(ids))
+        .await
+        .map_err(|e| format!("couldn't ask Deluge what it runs: {e}"))?;
+    Ok(have
+        .into_iter()
+        .map(|t| (t.id.clone(), !t.is_stopped()))
+        .collect())
+}
 
 /// Pause `ids` (Deluge's ids) in the Deluge daemon that owns `config_dir`, and wait until
 /// they have stopped.
@@ -63,14 +87,10 @@ pub async fn probe(config_dir: &Path) -> ClientReach {
 /// `config_dir` isn't running any of `ids` (Deluge's ids), pausing those it is, as
 /// [`pause`] does. Torrents Deluge already has stopped cost one question.
 ///
-/// Returns the ids Deluge has let go of for good: those it no longer has, or all of them
-/// when its config directory is gone. A daemon that isn't running releases nothing: it may
-/// start again.
-///
 /// # Errors
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
-pub async fn recheck(config_dir: &Path, ids: &[String]) -> Result<Vec<String>, String> {
+pub async fn recheck(config_dir: &Path, ids: &[String]) -> Result<Rechecked, String> {
     recheck_on(&discover::places(), config_dir, ids).await
 }
 
@@ -78,16 +98,20 @@ async fn recheck_on(
     places: &Places,
     config_dir: &Path,
     ids: &[String],
-) -> Result<Vec<String>, String> {
+) -> Result<Rechecked, String> {
     if ids.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Rechecked::default());
     }
     let gone = matches!(
         std::fs::metadata(config_dir),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound
     );
     let Some(mut client) = reach(places, config_dir).await? else {
-        return Ok(if gone { ids.to_vec() } else { Vec::new() });
+        return Ok(Rechecked::released(if gone {
+            ids.to_vec()
+        } else {
+            Vec::new()
+        }));
     };
     let have = client
         .torrents(Some(ids))
@@ -106,11 +130,14 @@ async fn recheck_on(
         );
         pause_and_wait(&mut client, config_dir, &running).await?;
     }
-    Ok(ids
-        .iter()
-        .filter(|id| !have.iter().any(|t| &t.id == *id))
-        .cloned()
-        .collect())
+    Ok(Rechecked {
+        released: ids
+            .iter()
+            .filter(|id| !have.iter().any(|t| &t.id == *id))
+            .cloned()
+            .collect(),
+        stopped: running,
+    })
 }
 
 /// A logged-in client for the daemon that owns `config_dir`, or `None` when no daemon
@@ -325,11 +352,20 @@ mod tests {
         let none = places(machine.path(), &[]);
         let ids = ["aa".repeat(20)];
         let gone = machine.path().join("deluge");
-        assert_eq!(recheck_on(&none, &gone, &ids).await, Ok(ids.to_vec()));
+        assert_eq!(
+            recheck_on(&none, &gone, &ids).await,
+            Ok(Rechecked::released(ids.to_vec()))
+        );
         // Not running, but it may start again: keep asking.
         let dir = closed_port_dir();
-        assert_eq!(recheck_on(&none, dir.path(), &ids).await, Ok(Vec::new()));
-        assert_eq!(recheck_on(&none, dir.path(), &[]).await, Ok(Vec::new()));
+        assert_eq!(
+            recheck_on(&none, dir.path(), &ids).await,
+            Ok(Rechecked::default())
+        );
+        assert_eq!(
+            recheck_on(&none, dir.path(), &[]).await,
+            Ok(Rechecked::default())
+        );
     }
 
     #[tokio::test]

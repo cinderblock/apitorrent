@@ -1,3 +1,5 @@
+import { plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { api } from "../api/client";
@@ -76,7 +78,7 @@ export function StorageStatus() {
         return (
           <Tip
             key={v.mountPoint}
-            label={`Disk ${labels[i] ?? v.mountPoint}: ${text}. Details; press to show ${STORAGE_MODE_NAMES[next]}`}
+            label={t`Disk ${{ disk: labels[i] ?? v.mountPoint }}: ${text}. Details; press to show ${{ next: STORAGE_MODE_NAMES[next] }}`}
             className="storage-tip"
             buttonClassName={`storage-seg storage-${tone}`}
             onPress={() => press(v.mountPoint)}
@@ -130,29 +132,29 @@ export function VolumeDetail({
   const rows: [string, ReactNode][] =
     v.error === null
       ? [
-          ["Size", num(formatBytes(v.total), "freeOfTotal")],
+          [t`Size`, num(formatBytes(v.total), "freeOfTotal")],
           [
-            "Used",
+            t`Used`,
             <>
               {formatBytes(v.total - v.free)} ({num(percentUsed(v), "used")})
             </>,
           ],
           [
-            "Free",
+            t`Free`,
             <>
               {ownAvailable ? formatBytes(v.free) : num(formatBytes(v.free), "free", "freeOfTotal")} ({percentFree(v)})
             </>,
           ],
           ...(ownAvailable
-            ? [["Available here", num(formatBytes(v.available), "free", "freeOfTotal")] as [string, ReactNode]]
+            ? [[t`Available here`, num(formatBytes(v.available), "free", "freeOfTotal")] as [string, ReactNode]]
             : []),
           // With no torrents there's no size row: their count stands in for it.
-          ["Torrents", v.torrents > 0 ? `${v.torrents}` : num("0", "torrents")],
+          [t`Torrents`, v.torrents > 0 ? `${v.torrents}` : num("0", "torrents")],
           ...(v.torrents > 0
             ? ([
-                ["Their size", num(formatBytes(v.torrentsSize), "torrents")],
-                ["On disk", formatBytes(v.torrentsHave)],
-                ["Still to download", formatBytes(v.torrentsLeft)],
+                [t`Their size`, num(formatBytes(v.torrentsSize), "torrents")],
+                [t`On disk`, formatBytes(v.torrentsHave)],
+                [t`Still to download`, formatBytes(v.torrentsLeft)],
               ] as [string, ReactNode][])
             : []),
         ]
@@ -165,7 +167,7 @@ export function VolumeDetail({
       )}
       {problem && <span className={`storage-problem storage-${volumeTone(v)}`}>{problem}</span>}
       {rows.length > 0 && (
-        <span className="storage-rows" role="table" aria-label={`Disk ${v.mountPoint}`}>
+        <span className="storage-rows" role="table" aria-label={t`Disk ${{ mountPoint: v.mountPoint }}`}>
           {rows.map(([k, val]) => (
             <span key={k} className="storage-row" role="row">
               <span role="rowheader">{k}</span>
@@ -176,7 +178,7 @@ export function VolumeDetail({
       )}
       {v.locations.length > 0 && (
         <span className="storage-locations">
-          <span className="muted">{v.locations.length === 1 ? "Folder" : "Folders"} here</span>
+          <span className="muted">{plural({ folders: v.locations.length }, { one: "Folder here", other: "Folders here" })}</span>
           {v.locations.map((l) => (
             <span key={l} className="storage-path">
               {l}
@@ -184,7 +186,7 @@ export function VolumeDetail({
           ))}
         </span>
       )}
-      <span className="muted storage-hint">Click to show {nextName}.</span>
+      <span className="muted storage-hint"><Trans>Click to show {nextName}.</Trans></span>
     </span>
   );
 }

@@ -3,29 +3,37 @@
   "plugins": [],
   "categories": { "correctness": "off" },
   "jsPlugins": ["eslint-plugin-lingui"],
-  "overrides": [
-    {
-      // Files whose text is all marked for translation. Add each one as it's converted
-      // (plans/ui-translation.md).
-      "files": ["src/auth/AuthGate.tsx", "src/auth/AuthHeader.tsx", "src/auth/LoginPage.tsx", "src/auth/flow.ts"],
-      "rules": {
-        "lingui/no-unlocalized-strings": [
-          "error",
-          {
-            "ignore": [
-              // Single tokens that don't start with a capital: ids, codes, paths, CSS classes.
-              "^(?![A-Z])\\S+$",
-              "^[A-Z][A-Za-z]+Error$",
-              "^(Edge|Firefox|Chrome|Safari|Windows|iOS|macOS|Android|Linux)$"
-            ],
-            "ignoreNames": ["className"],
-            "ignoreFunctions": ["console.*", "Error"]
-          }
+  "ignorePatterns": ["src/api/generated/**", "**/*.test.ts", "**/*.test.tsx"],
+  "rules": {
+    // All text people read is marked for translation (plans/ui-translation.md). `t` is fine outside
+    // a function here, because main.tsx loads the app after the language.
+    "lingui/no-unlocalized-strings": [
+      "error",
+      {
+        "ignore": [
+          // Single tokens that don't start with a capital: ids, codes, paths, CSS classes.
+          "^(?![A-Z])\\S+$",
+          "^[A-Z][A-Za-z]+Error$",
+          "^GET$",
+          "^minmax\\(",
+          // Names that are the same in every language.
+          "^(Edge|Firefox|Chrome|Safari|Windows|iOS|macOS|Android|Linux|English)$",
+          "^(Deluge|qBittorrent|Transmission|rTorrent|BitTorrent)$",
+          "^(HTTP|HTTPS|SOCKS4|SOCKS5|UTC|UDP|TCP|DHT|IPv4|IPv6|UPnP|NAT-PMP)$",
+          "^(0 )?([KMGTP]i)?B(/s)?$",
+          // Media queries, a Windows path, a device code, a PEM header, and a lone letter (a key, the T of
+          // an ISO date).
+          "^\\([a-z-]+: ",
+          "^[A-Z]:\\\\",
+          "^ABCD-",
+          "^-----BEGIN ",
+          "^[A-Z]$"
         ],
-        "lingui/t-call-in-function": "error",
-        "lingui/no-single-variables-to-translate": "error",
-        "lingui/no-expression-in-message": "error"
+        "ignoreNames": ["className", "buttonClassName"],
+        "ignoreFunctions": ["console.*", "Error", "TypeError", "request", "requestIn", "*.querySelector", "*.closest", "*.types.includes"]
       }
-    }
-  ]
+    ],
+    "lingui/no-single-variables-to-translate": "error",
+    "lingui/no-expression-in-message": "error"
+  }
 }

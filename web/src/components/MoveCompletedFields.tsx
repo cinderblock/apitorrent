@@ -1,6 +1,8 @@
 // Where completed files move: a destination, when, and rules by pattern. The same fields for
 // the settings' default, a group's and a torrent's own; whether it is on is the caller's.
 
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
@@ -28,12 +30,12 @@ export function MoveCompletedFields({
     <div className="move-fields">
       <div className="field-row">
         <label className="field grow" htmlFor={`${idPrefix}-to`}>
-          <span>Move to</span>
+          <span><Trans>Move to</Trans></span>
           <input
             id={`${idPrefix}-to`}
             className="mono"
             value={value.to}
-            placeholder="Leave in place"
+            placeholder={t`Leave in place`}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -41,7 +43,7 @@ export function MoveCompletedFields({
           />
         </label>
         <label className="field" htmlFor={`${idPrefix}-when`}>
-          <span>When</span>
+          <span><Trans>When</Trans></span>
           <select id={`${idPrefix}-when`} value={value.when} onChange={(e) => onChange({ ...value, when: e.target.value as MoveWhen })}>
             {MOVE_WHEN.map(([w, words]) => (
               <option key={w} value={w}>
@@ -52,16 +54,18 @@ export function MoveCompletedFields({
         </label>
       </div>
       <p className="hint muted">
-        A full path on the server. Files keep their folders from the torrent under it, and keep seeding from there. Empty: only the rules move files.
+        <Trans>A full path on the server. Files keep their folders from the torrent under it, and keep seeding from there. Empty: only the rules move files.</Trans>
         {note && <> {note}</>}
       </p>
       <div className="move-rules">
         <div className="move-rules-head">
-          <span>Rules</span>
-          <Tip label="How move rules match">
-            Each file goes where the first matching rule says. A pattern without a <code>/</code> matches the file name in any folder (<code>*.mkv</code>);
-            with one, it matches the path inside the torrent (<code>Extras/**</code>). <code>*</code> stays within a name, <code>**</code> crosses folders,{" "}
-            <code>?</code> is one character, and case doesn&apos;t matter. A rule with no destination keeps its files where they are.
+          <span><Trans>Rules</Trans></span>
+          <Tip label={t`How move rules match`}>
+            <Trans>
+              Each file goes where the first matching rule says. A pattern without a <code>/</code> matches the file name in any folder (<code>*.mkv</code>);
+              with one, it matches the path inside the torrent (<code>Extras/**</code>). <code>*</code> stays within a name, <code>**</code> crosses folders,{" "}
+              <code>?</code> is one character, and case doesn&apos;t matter. A rule with no destination keeps its files where they are.
+            </Trans>
           </Tip>
         </div>
         {value.rules.length > 0 && (
@@ -70,7 +74,7 @@ export function MoveCompletedFields({
               <li key={i} className="move-rule">
                 <input
                   className="mono"
-                  aria-label={`Rule ${i + 1} pattern`}
+                  aria-label={t`Rule ${{ number: i + 1 }} pattern`}
                   value={r.pattern}
                   placeholder="*.mkv"
                   spellCheck={false}
@@ -83,28 +87,28 @@ export function MoveCompletedFields({
                 </span>
                 <input
                   className="mono"
-                  aria-label={`Rule ${i + 1} destination`}
+                  aria-label={t`Rule ${{ number: i + 1 }} destination`}
                   value={r.to}
-                  placeholder="Leave in place"
+                  placeholder={t`Leave in place`}
                   spellCheck={false}
                   autoCapitalize="off"
                   autoCorrect="off"
                   onChange={(e) => setRule(i, { to: e.target.value })}
                 />
                 <span className="move-rule-actions">
-                  <button type="button" aria-label={`Move rule ${i + 1} up`} disabled={i === 0} onClick={() => setRules(moveRule(value.rules, i, -1))}>
+                  <button type="button" aria-label={t`Move rule ${{ number: i + 1 }} up`} disabled={i === 0} onClick={() => setRules(moveRule(value.rules, i, -1))}>
                     ↑
                   </button>
                   <button
                     type="button"
-                    aria-label={`Move rule ${i + 1} down`}
+                    aria-label={t`Move rule ${{ number: i + 1 }} down`}
                     disabled={i === value.rules.length - 1}
                     onClick={() => setRules(moveRule(value.rules, i, 1))}
                   >
                     ↓
                   </button>
-                  <button type="button" aria-label={`Remove rule ${i + 1}`} onClick={() => setRules(value.rules.filter((_, j) => j !== i))}>
-                    Remove
+                  <button type="button" aria-label={t`Remove rule ${{ number: i + 1 }}`} onClick={() => setRules(value.rules.filter((_, j) => j !== i))}>
+                    <Trans>Remove</Trans>
                   </button>
                 </span>
               </li>
@@ -113,7 +117,7 @@ export function MoveCompletedFields({
         )}
         <div>
           <button type="button" onClick={() => setRules([...value.rules, { pattern: "", to: "" }])}>
-            + Add rule
+            <Trans>+ Add rule</Trans>
           </button>
         </div>
       </div>

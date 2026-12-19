@@ -2,6 +2,8 @@
 // subset the server validates, see apitorrent_plugin_api::schema), making values for new
 // array items, and describing capabilities in words.
 
+import { t } from "@lingui/core/macro";
+
 import type { PluginCapabilities } from "../api/generated/PluginCapabilities";
 
 export interface JsonSchema {
@@ -119,19 +121,19 @@ export function parseNumber(text: string, integer: boolean): number | undefined 
 }
 
 const SCOPES: Record<string, string> = {
-  "torrents:read": "see all torrents and their details",
-  "torrents:add": "add torrents and magnet links",
-  "torrents:control": "pause, resume and label torrents",
-  "torrents:remove": "remove torrents, and delete their data",
-  "events:read": "be told when torrents are added, change state or finish",
-  "tokens:verify": "check the apitorrent API tokens its clients sign in with, and learn whose they are",
+  "torrents:read": t`see all torrents and their details`,
+  "torrents:add": t`add torrents and magnet links`,
+  "torrents:control": t`pause, resume and label torrents`,
+  "torrents:remove": t`remove torrents, and delete their data`,
+  "events:read": t`be told when torrents are added, change state or finish`,
+  "tokens:verify": t`check the apitorrent API tokens its clients sign in with, and learn whose they are`,
 };
 
 const ROLES: Record<string, string> = {
-  source: "act as a release source",
-  "api-compat": "act as another client's API (compatibility layer)",
-  "dns-provider": "publish DNS records for certificates (DNS provider)",
-  "tracker-adapter": "adapt behaviour to specific trackers",
+  source: t`act as a release source`,
+  "api-compat": t`act as another client's API (compatibility layer)`,
+  "dns-provider": t`publish DNS records for certificates (DNS provider)`,
+  "tracker-adapter": t`adapt behaviour to specific trackers`,
 };
 
 function grantText(g: string): string {
@@ -142,20 +144,20 @@ function grantText(g: string): string {
 /** Everything a set of capabilities allows, in words (the server's wording for approvals). */
 export function describeCapabilities(c: PluginCapabilities): string[] {
   const out: string[] = [];
-  for (const g of c.network ?? []) out.push(`connect to ${grantText(g)}`);
-  for (const p of c.networkFromSettings ?? []) out.push(`connect to the hosts you enter in its \`${p}\` setting`);
+  for (const g of c.network ?? []) out.push(t`connect to ${{ g: grantText(g) }}`);
+  for (const p of c.networkFromSettings ?? []) out.push(t`connect to the hosts you enter in its \`${p}\` setting`);
   for (const s of c.api ?? []) out.push(SCOPES[s] ?? s);
   for (const r of c.routes ?? []) {
     for (const m of r.methods) {
       out.push(
         r.auth === "plugin"
-          ? `serve ${m} ${r.path} under its API path to clients that haven't signed in to apitorrent (it checks their credentials itself, and may set cookies there)`
-          : `serve ${m} ${r.path} under its API path`,
+          ? t`serve ${m} ${{ path: r.path }} under its API path to clients that haven't signed in to apitorrent (it checks their credentials itself, and may set cookies there)`
+          : t`serve ${m} ${{ path: r.path }} under its API path`,
       );
     }
   }
-  if (c.kv) out.push("store its own data");
-  if (c.schedule) out.push("run jobs on a schedule");
+  if (c.kv) out.push(t`store its own data`);
+  if (c.schedule) out.push(t`run jobs on a schedule`);
   for (const r of c.roles ?? []) out.push(ROLES[r] ?? r);
   return out;
 }

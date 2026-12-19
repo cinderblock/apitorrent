@@ -1,3 +1,5 @@
+import { plural, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ApiRequestError, api } from "../api/client";
@@ -14,7 +16,7 @@ import { loadSpaceContext, useSpaceContext } from "../spaces/context";
 import { spaceHome } from "../spaces/prefix";
 import { trackJob, useJob } from "../jobs";
 import { ClientLoginFields, NO_LOGIN, loginOf, type LoginDraft } from "./ClientLoginFields";
-import { CLIENTS, clientInfo, clientName } from "./clients";
+import { CLIENTS, clientInfo, clientName, leftStopped } from "./clients";
 import type { JobRef, NewSpaceSeed } from "./importDialog";
 import { ImportWizardOptions } from "./ImportWizardOptions";
 import { JobProgress } from "./JobProgress";
@@ -228,9 +230,9 @@ export function ImportWizard({
     chosen.kind !== "new" || created
       ? null
       : !validSlug(newSlug)
-        ? "The space's short name takes lowercase letters, digits and hyphens."
+        ? tr`The space's short name takes lowercase letters, digits and hyphens.`
         : newName.trim() === ""
-          ? "The space needs a name."
+          ? tr`The space needs a name.`
           : null;
 
   async function runImport() {
@@ -250,7 +252,7 @@ export function ImportWizard({
           const space = await spacesApi.create({
             slug: newSlug,
             name: newName.trim(),
-            description: seed?.description || `Imported from ${name} (${configDir.trim()})`,
+            description: seed?.description || tr`Imported from ${name} (${{ folder: configDir.trim() }})`,
             settings: {
               folderRules: [],
               matchRules: { trackers: [], keywords: [], fileTypes: [], defaultLabel: null },
@@ -294,11 +296,11 @@ export function ImportWizard({
 
   return (
     <dialog ref={dialog} className="dialog wide" onClose={onClose} aria-labelledby="import-title">
-      <h2 id="import-title">{importJob || preview ? `Import from ${name}` : "Import from another client"}</h2>
+      <h2 id="import-title">{importJob || preview ? tr`Import from ${name}` : tr`Import from another client`}</h2>
       {(importJob && !report) || (moveJob && !importJob) ? (
         // Running, failed, or a move-over opened from the jobs tray.
         <JobView
-          title={importJob ? "Importing" : "Moving torrents over"}
+          title={importJob ? tr`Importing` : tr`Moving torrents over`}
           running={importJob ? importOutcome === null : moving}
           failed={importJob ? importFailed : moveFailed}
           progress={importJob ? <JobProgress job={importJob.job} /> : moveJob ? <JobProgress job={moveJob.job} /> : null}
@@ -308,9 +310,14 @@ export function ImportWizard({
       ) : report ? (
         <>
           <p>
-            Imported {report.imported.length} torrent{report.imported.length === 1 ? "" : "s"}
-            {report.skipped.length > 0 && `, skipped ${report.skipped.length}`}
-            {report.notSelected > 0 && `, left out ${report.notSelected}`}.
+            {[
+              plural({ count: report.imported.length }, { one: "Imported # torrent", other: "Imported # torrents" }),
+              report.skipped.length > 0 && tr`skipped ${{ count: report.skipped.length }}`,
+              report.notSelected > 0 && tr`left out ${{ count: report.notSelected }}`,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            .
           </p>
           <SkippedList skipped={report.skipped} />
           {report.warnings.length > 0 && (
@@ -322,11 +329,11 @@ export function ImportWizard({
           )}
           {toMove > 0 && !moveJob && (
             <p className="hint">
-              They are paused here, and {name} still has them.{" "}
+              <Trans>They are paused here, and {name} still has them.</Trans>{" "}
               {closeFirst
-                ? `Close ${name}, then move them over: apitorrent checks that it isn't running, then starts them here.`
-                : `Move them over now: apitorrent pauses each one in ${name}, waits until it has stopped, then starts it here.`}{" "}
-              Or do it later, from Settings → Import, or by resuming one torrent at a time.
+                ? tr`Close ${name}, then move them over: apitorrent checks that it isn't running, then starts those that ran there.`
+                : tr`Move them over now: apitorrent pauses each one in ${name}, waits until it has stopped, then starts it here. Those already stopped stay stopped.`}{" "}
+              <Trans>Or do it later, from Settings → Import, or by resuming one torrent at a time.</Trans>
             </p>
           )}
           {moveJob && moveOutcome === null && <JobProgress job={moveJob.job} />}
@@ -337,12 +344,12 @@ export function ImportWizard({
           <div className="actions">
             {toMove > 0 && (
               <button type="button" className="actions-start" disabled={busy} onClick={() => void moveOver()}>
-                {busy ? "Starting…" : `Move ${toMove} over from ${name} now`}
+                {busy ? tr`Starting…` : tr`Move ${toMove} over from ${name} now`}
               </button>
             )}
             {found !== null && found.length > 1 && (
               <button type="button" disabled={busy} onClick={again}>
-                Import another installation
+                <Trans>Import another installation</Trans>
               </button>
             )}
             {elsewhere && (
@@ -353,26 +360,26 @@ export function ImportWizard({
                   navigate(spaceHome(elsewhere));
                 }}
               >
-                Open space {elsewhere}
+                <Trans>Open space {elsewhere}</Trans>
               </button>
             )}
             <button type="button" className="primary" onClick={onClose}>
-              {moving ? "Keep working" : "Done"}
+              {moving ? tr`Keep working` : tr`Done`}
             </button>
           </div>
         </>
       ) : !preview ? (
         <form onSubmit={look}>
           <p className="hint muted">
-            Torrents keep their files where {name} left them, with their progress, labels, queue order and totals. Nothing is downloaded again.{" "}
+            <Trans>Torrents keep their files where {name} left them, with their progress, labels, queue order and totals. Nothing is downloaded again.</Trans>{" "}
             {closeFirst
-              ? `A torrent starts here only once ${name} is closed, so only one client runs it at a time.`
-              : `${name} can keep running: a torrent starts here only once it is paused there (the import does that for the ones it starts), so only one client runs it at a time.`}{" "}
-            Each installation can go into a space of its own.
+              ? tr`A torrent starts here only once ${name} is closed, so only one client runs it at a time.`
+              : tr`${name} can keep running: a torrent starts here only once it is paused there (the import does that for the ones it starts), so only one client runs it at a time.`}{" "}
+            <Trans>Each installation can go into a space of its own.</Trans>
           </p>
           {found !== null && found.length > 0 && (
             <fieldset className="found-clients">
-              <legend>Found on this server</legend>
+              <legend><Trans>Found on this server</Trans></legend>
               {found.map((f) => {
                 const picked = client === f.client && configDir.trim() === f.configDir;
                 return (
@@ -387,11 +394,11 @@ export function ImportWizard({
                     <strong>{f.name}</strong>
                     <span className="muted">
                       {clientName(f.client)} ·{" "}
-                      {f.torrents === null ? "" : `${f.torrents} torrent${f.torrents === 1 ? "" : "s"} · `}
-                      {f.running ? "running" : "not running"}
-                      {f.controlPort !== null && `, control port ${f.controlPort}`}
-                      {f.importedHere > 0 && ` · ${f.importedHere} imported into this space`}
-                      {f.importedElsewhere > 0 && ` · ${f.importedElsewhere} imported into other spaces`}
+                      {f.torrents === null ? "" : `${plural({ torrents: f.torrents }, { one: "# torrent", other: "# torrents" })} · `}
+                      {f.running ? tr`running` : tr`not running`}
+                      {f.controlPort !== null && `, ${tr`control port ${{ port: f.controlPort }}`}`}
+                      {f.importedHere > 0 && ` · ${tr`${{ count: f.importedHere }} imported into this space`}`}
+                      {f.importedElsewhere > 0 && ` · ${tr`${{ count: f.importedElsewhere }} imported into other spaces`}`}
                     </span>
                     <code>{f.configDir}</code>
                     {f.problem && <span className="error-text">{f.problem}</span>}
@@ -402,7 +409,7 @@ export function ImportWizard({
           )}
           {CLIENTS.length > 1 && (
             <div className="field">
-              <span id="import-client">Client</span>
+              <span id="import-client"><Trans>Client</Trans></span>
               <div className="segmented" role="radiogroup" aria-labelledby="import-client">
                 {CLIENTS.map((c) => (
                   <button key={c.kind} type="button" role="radio" aria-checked={client === c.kind} onClick={() => pickClient(c.kind)}>
@@ -413,13 +420,13 @@ export function ImportWizard({
             </div>
           )}
           <label className="field">
-            <span>{name}&apos;s config directory, on the machine running apitorrent</span>
+            <span><Trans>{name}&apos;s config directory, on the machine running apitorrent</Trans></span>
             {canCreate ? (
               <ServerFolderField
                 value={configDir}
                 required
                 placeholder={clientInfo(client).usualPlace}
-                pickerTitle={`${name}'s config directory`}
+                pickerTitle={tr`${name}'s config directory`}
                 onChange={setConfigDir}
               />
             ) : (
@@ -429,21 +436,25 @@ export function ImportWizard({
           <div className="field-row">
             <label className="field grow">
               <span>
-                {name} saved under (optional){" "}
-                <Tip label={`What is "${name} saved under"?`}>
-                  Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk
-                  is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <code>/srv/torrents</code>. When apitorrent runs on the same
-                  machine as {name}, leave both boxes empty.
+                <Trans>{name} saved under (optional)</Trans>{" "}
+                <Tip label={tr`What is "${name} saved under"?`}>
+                  <Trans>
+                    Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk
+                    is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <code>/srv/torrents</code>. When apitorrent runs on the same
+                    machine as {name}, leave both boxes empty.
+                  </Trans>
                 </Tip>
               </span>
               <input value={from} placeholder="/srv/torrents" onChange={(e) => setFrom(e.target.value)} />
             </label>
             <label className="field grow">
               <span>
-                which is now{" "}
-                <Tip label='What is "which is now"?'>
-                  The same folder, as apitorrent sees it now. Every save path that starts with the first box starts with this instead:{" "}
-                  <code>/srv/torrents/tv</code> becomes <code>D:\torrents\tv</code>. The files themselves aren&apos;t moved.
+                <Trans>Which is now</Trans>{" "}
+                <Tip label={tr`What is "Which is now"?`}>
+                  <Trans>
+                    The same folder, as apitorrent sees it now. Every save path that starts with the first box starts with this instead:{" "}
+                    <code>/srv/torrents/tv</code> becomes <code>D:\torrents\tv</code>. The files themselves aren&apos;t moved.
+                  </Trans>
                 </Tip>
               </span>
               <input value={to} placeholder="D:\torrents" onChange={(e) => setTo(e.target.value)} />
@@ -451,7 +462,7 @@ export function ImportWizard({
           </div>
           {(spaces.length > 1 || canCreate) && (
             <label className="field">
-              <span>Into the space</span>
+              <span><Trans>Into the space</Trans></span>
               <select
                 value={chosen.kind === "new" ? "" : chosen.slug}
                 onChange={(e) => setTarget(e.target.value === "" ? { kind: "new" } : { kind: "existing", slug: e.target.value })}
@@ -461,25 +472,25 @@ export function ImportWizard({
                     {s.name} ({s.slug})
                   </option>
                 ))}
-                {canCreate && <option value="">A new space…</option>}
+                {canCreate && <option value=""><Trans>A new space…</Trans></option>}
               </select>
             </label>
           )}
           {error && <p className="error-text">{error}</p>}
           <div className="actions">
             <button type="button" onClick={onClose}>
-              Cancel
+              <Trans>Cancel</Trans>
             </button>
             <button type="submit" className="primary" disabled={busy || configDir.trim() === ""}>
-              {busy ? "Reading…" : "Next"}
+              {busy ? tr`Reading…` : tr`Next`}
             </button>
           </div>
         </form>
       ) : (
         <div>
           <p className="hint muted">
-            {preview.torrents.length} torrent{preview.torrents.length === 1 ? "" : "s"} in {configDir.trim()}.{" "}
-            {preview.torrents.some((t) => !importable(t)) && "Ones already in the space, or that can't be imported, can't be ticked."}
+            {plural({ count: preview.torrents.length }, { one: `# torrent in ${{ folder: configDir.trim() }}.`, other: `# torrents in ${{ folder: configDir.trim() }}.` })}{" "}
+            {preview.torrents.some((t) => !importable(t)) && tr`Ones already in the space, or that can't be imported, can't be ticked.`}
           </p>
           {preview.warnings.length > 0 && (
             <ul className="outcomes muted">
@@ -490,13 +501,13 @@ export function ImportWizard({
           )}
           <div className="field-row">
             <label className="field grow">
-              <span>Label</span>
+              <span><Trans>Label</Trans></span>
               <select
                 value={filter.labels.length === 0 ? ANY : filter.labels[0]}
                 onChange={(e) => setFilter({ ...filter, labels: e.target.value === ANY ? [] : [e.target.value] })}
               >
-                <option value={ANY}>Any</option>
-                <option value="">No label</option>
+                <option value={ANY}><Trans>Any</Trans></option>
+                <option value=""><Trans>No label</Trans></option>
                 {preview.labels.map((l) => (
                   <option key={l} value={l}>
                     {l}
@@ -505,9 +516,9 @@ export function ImportWizard({
               </select>
             </label>
             <label className="field grow">
-              <span>Tracker</span>
+              <span><Trans>Tracker</Trans></span>
               <select value={filter.tracker} onChange={(e) => setFilter({ ...filter, tracker: e.target.value })}>
-                <option value="">Any</option>
+                <option value=""><Trans>Any</Trans></option>
                 {preview.trackers.map((h) => (
                   <option key={h} value={h}>
                     {h}
@@ -516,24 +527,24 @@ export function ImportWizard({
               </select>
             </label>
             <label className="field grow">
-              <span>Done</span>
+              <span><Trans>Done</Trans></span>
               <select value={filter.state} onChange={(e) => setFilter({ ...filter, state: e.target.value as WizardFilter["state"] })}>
-                <option value="any">Any</option>
-                <option value="complete">Complete</option>
-                <option value="incomplete">Incomplete</option>
+                <option value="any"><Trans>Any</Trans></option>
+                <option value="complete"><Trans>Complete</Trans></option>
+                <option value="incomplete"><Trans>Incomplete</Trans></option>
               </select>
             </label>
             <label className="field grow">
-              <span>In {name}</span>
+              <span><Trans>In {name}</Trans></span>
               <select value={filter.there} onChange={(e) => setFilter({ ...filter, there: e.target.value as WizardFilter["there"] })}>
-                <option value="any">Any</option>
-                <option value="running">Running</option>
-                <option value="paused">Paused</option>
+                <option value="any"><Trans>Any</Trans></option>
+                <option value="running"><Trans>Running</Trans></option>
+                <option value="paused"><Trans>Paused</Trans></option>
               </select>
             </label>
           </div>
           <label className="field">
-            <span>Name contains</span>
+            <span><Trans>Name contains</Trans></span>
             <input value={filter.name} onChange={(e) => setFilter({ ...filter, name: e.target.value })} />
           </label>
           <div className="import-list">
@@ -543,27 +554,27 @@ export function ImportWizard({
                   <th className="import-tick">
                     <input
                       type="checkbox"
-                      aria-label="Tick every torrent shown"
+                      aria-label={tr`Tick every torrent shown`}
                       checked={allShownTicked}
                       disabled={shownImportable.length === 0}
                       onChange={(e) => tickShown(e.target.checked)}
                     />
                   </th>
-                  <th>Name</th>
-                  <th>Label</th>
-                  <th>Size</th>
-                  <th>Done</th>
+                  <th><Trans>Name</Trans></th>
+                  <th><Trans>Label</Trans></th>
+                  <th><Trans>Size</Trans></th>
+                  <th><Trans>Done</Trans></th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((t) => {
-                  const why = t.present ? "Already in the space" : t.problem;
+                  const why = t.present ? tr`Already in the space` : t.problem;
                   return (
                     <tr key={t.id} className={why ? "muted" : undefined}>
                       <td className="import-tick">
                         <input
                           type="checkbox"
-                          aria-label={`Import ${t.name}`}
+                          aria-label={tr`Import ${{ name: t.name }}`}
                           checked={ticked.has(t.id)}
                           disabled={why !== null}
                           onChange={(e) => tick(t.id, e.target.checked)}
@@ -572,17 +583,19 @@ export function ImportWizard({
                       <td>
                         <div className="import-name-row">
                           <span className="import-name">{t.name}</span>
-                          <Tip label={`Where ${t.name} is`}>
+                          <Tip label={tr`Where ${{ name: t.name }} is`}>
                             <code>{t.savePath}</code>
                             {t.trackers.length > 0 && <> · {t.trackers.join(", ")}</>}
                           </Tip>
                         </div>
                         {t.leftover && (
                           <div className="import-why">
-                            <span className="chip chip-leftover">Not in {name}&apos;s list</span>{" "}
-                            <Tip label="What is a leftover .torrent file?">
-                              Only its .torrent file is in {name}&apos;s folder: {name} doesn&apos;t list it and never ran it. It comes over paused, dated when that file
-                              was written, and marked as a leftover.
+                            <span className="chip chip-leftover"><Trans>Not in {name}&apos;s list</Trans></span>{" "}
+                            <Tip label={tr`What is a leftover .torrent file?`}>
+                              <Trans>
+                                Only its .torrent file is in {name}&apos;s folder: {name} doesn&apos;t list it and never ran it. It comes over paused, dated when that file
+                                was written, and marked as a leftover.
+                              </Trans>
                             </Tip>
                           </div>
                         )}
@@ -592,31 +605,31 @@ export function ImportWizard({
                       <td>{formatBytes(t.size)}</td>
                       <td>
                         {t.progress === null ? "?" : formatPercent(t.progress)}
-                        {t.paused && " (paused)"}
+                        {t.paused && <> <Trans>(paused)</Trans></>}
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-            {shown.length === 0 && <p className="muted">No torrent matches.</p>}
+            {shown.length === 0 && <p className="muted"><Trans>No torrent matches.</Trans></p>}
           </div>
           {chosen.kind === "new" && !created && (
             <fieldset className="settings-section">
-              <legend>The new space</legend>
+              <legend><Trans>The new space</Trans></legend>
               <div className="field-row">
                 <label className="field grow">
-                  <span>Name</span>
+                  <span><Trans>Name</Trans></span>
                   <input value={newName} onChange={(e) => setNewName(e.target.value)} />
                 </label>
                 <label className="field grow">
-                  <span>Short name (in its address)</span>
+                  <span><Trans>Short name (in its address)</Trans></span>
                   <input value={newSlug} onChange={(e) => setNewSlug(e.target.value.toLowerCase())} />
                 </label>
               </div>
               <label className="field">
-                <span>Storage roots, one per line: the space may save only in these. Empty: anywhere.</span>
-                <ServerFolderList rows={3} value={newRoots} onChange={setNewRoots} pickerTitle="A storage root for the new space" />
+                <span><Trans>Storage roots, one per line: the space may save only in these. Empty: anywhere.</Trans></span>
+                <ServerFolderList rows={3} value={newRoots} onChange={setNewRoots} pickerTitle={tr`A storage root for the new space`} />
               </label>
             </fieldset>
           )}
@@ -638,13 +651,13 @@ export function ImportWizard({
           {error && <p className="error-text">{error}</p>}
           <div className="actions">
             <button type="button" className="actions-start" disabled={busy || created !== null} onClick={() => setPreview(null)}>
-              Back
+              <Trans>Back</Trans>
             </button>
             <button type="button" onClick={onClose}>
-              Cancel
+              <Trans>Cancel</Trans>
             </button>
             <button type="button" className="primary" disabled={busy || ticked.size === 0 || newSpaceProblem !== null} onClick={() => void runImport()}>
-              {busy ? "Starting…" : `Import ${ticked.size} (${formatBytes(tickedSize)})`}
+              {busy ? tr`Starting…` : tr`Import ${{ count: ticked.size }} (${{ size: formatBytes(tickedSize) }})`}
             </button>
           </div>
         </div>
@@ -673,12 +686,12 @@ function JobView({
     <>
       <p>{title}</p>
       {running && progress}
-      {running && <p className="hint muted">This runs on the server: close this and keep working. Its progress stays in the corner of the page.</p>}
+      {running && <p className="hint muted"><Trans>This runs on the server: close this and keep working. Its progress stays in the corner of the page.</Trans></p>}
       {failed && <p className="error-text">{failed}</p>}
       {!running && done}
       <div className="actions">
         <button type="button" className="primary" onClick={onClose}>
-          {running ? "Keep working" : "Done"}
+          {running ? tr`Keep working` : tr`Done`}
         </button>
       </div>
     </>
@@ -689,9 +702,17 @@ function TakeOverResult({ report }: { report: TakeOverReport }) {
   return (
     <>
       <p className={report.skipped.length > 0 ? "error-text" : "ok-text"}>
-        {report.takenOver > 0 && `Moved over ${report.takenOver} torrent${report.takenOver === 1 ? "" : "s"}: running here now, and stopped in the other client. `}
-        {report.skipped.length > 0 && `${report.skipped.length} stayed paused here:`}
-        {report.takenOver === 0 && report.skipped.length === 0 && "Nothing was left to move over."}
+        {report.takenOver > 0 &&
+          plural(
+            { torrents: report.takenOver },
+            {
+              one: "Moved over # torrent: running here now, and stopped in the other client.",
+              other: "Moved over # torrents: running here now, and stopped in the other client.",
+            },
+          )}{" "}
+        {report.leftStopped > 0 && `${leftStopped(report.leftStopped)} `}
+        {report.skipped.length > 0 && tr`${{ count: report.skipped.length }} stayed paused here:`}
+        {report.takenOver === 0 && report.leftStopped === 0 && report.skipped.length === 0 && tr`Nothing was left to move over.`}
       </p>
       <SkippedList skipped={report.skipped} />
     </>

@@ -1,16 +1,18 @@
 // What the toast says after asking torrents to announce. No React here.
 
+import { plural, t as tr } from "@lingui/core/macro";
+
 import type { AnnounceReport } from "../api/generated/AnnounceReport";
 
 /** How long the toast stays when a tracker wants more time: there's a time to read. */
 export const WAITS_MS = 8000;
 
 function trackers(n: number): string {
-  return n === 1 ? "1 tracker" : `${n} trackers`;
+  return plural(n, { one: "# tracker", other: "# trackers" });
 }
 
 function torrents(n: number): string {
-  return n === 1 ? "1 torrent" : `${n} torrents`;
+  return plural(n, { one: "# torrent", other: "# torrents" });
 }
 
 /**
@@ -23,18 +25,18 @@ export function announceMessage(report: AnnounceReport, time: (ms: number) => st
   if (asked.length === 0) return null;
   const now = asked.reduce((n, t) => n + t.announcing, 0);
   const waits = asked.flatMap((t) => t.waiting);
-  const of = asked.length > 1 ? ` for ${torrents(asked.length)}` : "";
   const parts: string[] = [];
-  if (now > 0) parts.push(asked.length > 1 ? `Announcing${of}.` : `Announcing to ${trackers(now)}.`);
+  if (now > 0) parts.push(asked.length > 1 ? tr`Announcing for ${{ torrents: torrents(asked.length) }}.` : tr`Announcing to ${{ trackers: trackers(now) }}.`);
   if (waits.length > 0) {
     const hosts = [...new Set(waits.map((w) => w.tracker))];
     const who = hosts.length === 1 ? hosts[0]! : trackers(hosts.length);
-    const asks = hosts.length === 1 ? "asks" : "ask";
     const first = Math.min(...waits.map((w) => w.at));
     const last = Math.max(...waits.map((w) => w.at));
-    const when = time(first) === time(last) ? `at ${time(first)}` : `between ${time(first)} and ${time(last)}`;
-    parts.push(`${who} ${asks} for more time between announces, so the next ${waits.length === 1 ? "one goes" : "ones go"} ${when}.`);
+    const when = time(first) === time(last) ? tr`at ${{ time: time(first) }}` : tr`between ${{ first: time(first) }} and ${{ last: time(last) }}`;
+    parts.push(
+      tr`${who} ${plural({ trackers: hosts.length }, { one: "asks", other: "ask" })} for more time between announces, so the next ${plural({ announces: waits.length }, { one: "one goes", other: "ones go" })} ${when}.`,
+    );
   }
-  if (parts.length === 0) parts.push("Nothing to announce yet.");
+  if (parts.length === 0) parts.push(tr`Nothing to announce yet.`);
   return { text: parts.join(" "), waits: waits.length > 0 };
 }
