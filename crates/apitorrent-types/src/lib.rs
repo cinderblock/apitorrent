@@ -12,6 +12,7 @@ use ts_rs::TS;
 
 pub mod auth;
 pub mod automation;
+pub mod blocklist;
 pub mod bulk;
 pub mod files;
 pub mod folders;
@@ -513,6 +514,9 @@ pub struct Settings {
     /// connections.
     #[serde(default)]
     pub proxy: ProxySettings,
+    /// A blocklist kept up to date from a file or a URL.
+    #[serde(default)]
+    pub blocklist: blocklist::BlocklistSettings,
 }
 
 impl Settings {
@@ -523,6 +527,15 @@ impl Settings {
         self.proxy.password_set = self.proxy.password.as_ref().is_some_and(|p| !p.is_empty());
         self.proxy.password = None;
         self
+    }
+
+    /// The settings for someone who can't change them: also without what may be a
+    /// credential in the blocklist's URL.
+    #[must_use]
+    pub fn redacted_for_viewers(self) -> Self {
+        let mut s = self.redacted();
+        s.blocklist.source = s.blocklist.public_source();
+        s
     }
 }
 

@@ -796,7 +796,7 @@ async fn blocklisted_peers_are_refused() {
     let leecher = Session::start(local_config()).await.unwrap();
     let (list, errors) = apitorrent_engine::ban::Blocklist::parse("test:127.0.0.3-127.0.0.3");
     assert!(errors.is_empty());
-    leecher.set_blocklist(list);
+    leecher.set_blocklist(apitorrent_engine::ban::BlocklistSource::Settings, list);
     let pieces = u32::try_from(fx.torrent.info.piece_count()).unwrap();
     let leech = leecher
         .add_torrent(AddTorrent {

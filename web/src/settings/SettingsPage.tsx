@@ -21,6 +21,7 @@ import { useWindowTitle } from "../windowTitle";
 import { useSpaceContext } from "../spaces/context";
 import { withPrefix } from "../spaces/prefix";
 import { useNarrow } from "../useNarrow";
+import { BlocklistCard } from "./BlocklistCard";
 import { dirtySections, draftProblems, filterSections, forSaving, listTitles, sectionById, visibleSections, type Section, type SectionGroup, type SectionId } from "./model";
 import { AppearanceSection, BansSection, DelugeSection } from "./OtherSections";
 import { FilesSection, GroupsSection, LibrarySection, NetworkSection, SeedingSection, TransfersSection, type DraftProps } from "./ServerSections";
@@ -413,8 +414,6 @@ function SectionBody({
 }) {
   // Sections that don't need the instance's settings.
   switch (section.id) {
-    case "bans":
-      return <BansSection mayChange={serverAdmin} />;
     case "https":
       return <TlsSection />;
     case "updates":
@@ -440,6 +439,12 @@ function SectionBody({
       {section.id === "network" && <NetworkSection {...props} />}
       {section.id === "files" && <FilesSection {...props} />}
       {section.id === "library" && <LibrarySection {...props} />}
+      {section.id === "bans" && (
+        <>
+          <BlocklistCard {...props} />
+          <BansSection mayChange={serverAdmin} />
+        </>
+      )}
     </fieldset>
   );
 }

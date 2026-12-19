@@ -6,6 +6,7 @@
 
 pub mod adapters;
 pub mod automation;
+mod blocklist;
 pub mod db;
 pub mod dedupe;
 pub mod deluge_import;
@@ -401,6 +402,8 @@ struct Inner {
     /// Held while files move (to another save path, or completed files where their
     /// setting sends them), so moves run one at a time and never overlap.
     move_lock: tokio::sync::Mutex<()>,
+    /// The blocklist from the settings (see `blocklist`).
+    blocklist: blocklist::BlocklistState,
 }
 
 pub(crate) const SETTINGS_KEY: &str = "settings";
@@ -496,9 +499,12 @@ impl Core {
                 jobs: Arc::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
+                blocklist: blocklist::BlocklistState::default(),
             }),
         };
         core.apply_session_settings();
+        // Before any torrent starts, so a listed peer is refused from the first connection.
+        core.restore_blocklist().await;
         core.restore().await?;
         core.load_fingerprints().await;
         match core.db(|db| db.seed_states()).await {
@@ -520,6 +526,7 @@ impl Core {
         tokio::spawn(core.clone().sharer());
         tokio::spawn(core.clone().automation_loop());
         tokio::spawn(core.clone().mover());
+        tokio::spawn(core.clone().blocklist_loop());
         core.start_library().await;
         Ok(core)
     }
@@ -533,8 +540,8 @@ impl Core {
     }
 
     /// Replace the instance settings. They are stored, and apply at once: rates,
-    /// connection limits, groups (torrents are regrouped by label), the queue and the
-    /// proxy.
+    /// connection limits, groups (torrents are regrouped by label), the queue, the proxy
+    /// and the blocklist.
     ///
     /// The proxy password is write-only (see [`apitorrent_types::ProxySettings`]): `None`
     /// keeps the stored one, an empty string removes it.
@@ -548,7 +555,11 @@ impl Core {
         settings::validate(&new).map_err(CoreError::InvalidRequest)?;
         let json = serde_json::to_string(&new).expect("settings serialize");
         self.db(move |db| db.set_meta(SETTINGS_KEY, &json)).await?;
-        *self.inner.settings.write().expect("settings lock poisoned") = new;
+        let old = std::mem::replace(
+            &mut *self.inner.settings.write().expect("settings lock poisoned"),
+            new,
+        );
+        self.blocklist_settings_changed(&old.blocklist);
         self.apply_session_settings();
         self.regroup().await;
         self.apply_queue().await;
@@ -2236,12 +2247,6 @@ impl Core {
         } else {
             Err(CoreError::NotFound)
         }
-    }
-
-    /// Replace the IP blocklist.
-    pub fn set_blocklist(&self, list: apitorrent_engine::ban::Blocklist) {
-        tracing::info!(ranges = list.len(), "blocklist loaded");
-        self.inner.session.set_blocklist(list);
     }
 
     /// A snapshot of one space's torrents (or every space's, for `None`) and the patches
