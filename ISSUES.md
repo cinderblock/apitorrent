@@ -124,3 +124,12 @@ connections avoid it (`apitorrent_netif::Connection`); `reqwest` owns its socket
 trackers, web seeds, the blocklist, and plugin fetches don't. Why it matters: when the default
 route isn't the VPN's, an empty packet shows a tracker's address to the ordinary network. To
 start: a hyper connector that returns `Connection`, in place of `reqwest`'s own.
+
+## The test for fast same-length adds can fail on a busy machine
+
+Found 2026-12-19. `same_length_torrents_add_as_fast_as_distinct_ones`
+(`crates/apitorrent-core/tests/add_many.rs`) failed once in a full `cargo test` on a machine
+with a load of about 30: "same length 1.284801302s, distinct lengths 321.060255ms". Run alone
+on the same machine it passed 6 of 6, at 0.9 to 2.8 times the distinct-length time; the limit
+is 3 times plus 200 ms. To reproduce: run it while other work keeps every core busy. Why it
+matters: a red run that says nothing about the change under test.
