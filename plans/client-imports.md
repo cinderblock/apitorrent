@@ -107,13 +107,20 @@ Known bugs in the way (details in `ISSUES.md`), first:
 - [ ] A Deluge magnet without a `.torrent` file is left out without a word. Check what the
       other readers do with theirs.
 
-Proposed, not approved yet:
+Approved by the user 2026-12-19, in this order. The usual switch is on the same machine, with
+the data already there, so that path comes first and copies nothing.
 
-- [ ] A one-click path: a client found on the server, brought over with the default choices,
-      and the options one click away. Today every import goes through the whole wizard.
-- [ ] Clients on another computer than the server. The import reads folders on the server, so
-      a client on someone's own computer needs its folder copied there first.
-- [ ] More clients, by demand: BiglyBT (and Vuze), then Tixati.
+1. [ ] **One-click import**: a client found on the server, brought over with the default
+   choices, and the options one click away. Today every import goes through the whole wizard.
+2. [ ] **BiglyBT**, and Vuze if its files turn out to be close enough for the same reader. Read
+   the formats from BiglyBT's source first. Check whether its remote-control plugin speaks
+   Transmission's protocol, so that the take-over can reuse that code.
+3. [ ] **Stretch: from another machine**, such as moving from one seedbox to another. Copy the
+   client's state and its data directly between the machines, resumable and with a disk space
+   check, then check the pieces, stop the torrent there, and start it here. Never fetch the
+   data over BitTorrent unless the user chooses that.
+
+No importers for more closed-source clients (the user, 2026-12-19), so no Tixati.
 
 ## Findings: formats, from each client's own source (read 2026-12-18)
 
