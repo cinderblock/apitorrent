@@ -21,6 +21,16 @@ describe("StatusCell", () => {
     expect(text({ state: "metadata" })).toBe("|Fetching metadata|");
   });
 
+  test("a forced start is an icon in the list, and words inline", () => {
+    const torrent = { state: "downloading", progress: 0, error: null, waitingIn: null, forced: true } as TorrentSummary;
+    const cell = renderToStaticMarkup(<StatusCell torrent={torrent} />);
+    expect(cell).toContain('aria-label="Downloading (forced)"');
+    expect(cell).toContain(">Downloading<");
+    expect(renderToStaticMarkup(<StatusCell torrent={torrent} inline />)).toContain(">Downloading (forced)<");
+    // Paused, it isn't running by force.
+    expect(renderToStaticMarkup(<StatusCell torrent={{ ...torrent, state: "paused" }} />)).not.toContain("status-cell-forced");
+  });
+
   test("an error's message is on its label", () => {
     const torrent = { state: "error", progress: 0.5, error: "disk full", waitingIn: null } as TorrentSummary;
     expect(renderToStaticMarkup(<StatusCell torrent={torrent} />)).toContain('aria-label="Error: disk full"');
