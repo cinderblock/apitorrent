@@ -210,6 +210,7 @@ mod tests {
             peers,
             seeds: 0,
             added_at: 0,
+            imported_at: None,
             label: None,
             save_path: String::new(),
             private: false,

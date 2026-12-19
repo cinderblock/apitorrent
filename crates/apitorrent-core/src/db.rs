@@ -847,6 +847,15 @@ impl Database {
         Ok(())
     }
 
+    /// Change when a torrent was added.
+    pub fn set_added_at(&self, key: &Key, at: i64) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET added_at = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, at],
+        )?;
+        Ok(())
+    }
+
     /// Mark an imported torrent as taken over by apitorrent at `at`.
     pub fn set_taken_over(&self, key: &Key, at: i64) -> rusqlite::Result<()> {
         self.conn.execute(

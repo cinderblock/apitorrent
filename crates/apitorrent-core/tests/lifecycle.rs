@@ -1055,6 +1055,7 @@ async fn deluge_import() {
         .unwrap();
     assert!(none.imported.is_empty(), "{none:?}");
     assert_eq!(none.not_selected, 1);
+    let before_import = now_ms();
     let report = core
         .import_deluge(
             DEFAULT_SPACE,
@@ -1071,6 +1072,7 @@ async fn deluge_import() {
         )
         .await
         .unwrap();
+    let after_import = now_ms();
     assert_eq!(report.imported, ["album"], "{report:?}");
     assert!(report.skipped.is_empty(), "{report:?}");
 
@@ -1080,6 +1082,8 @@ async fn deluge_import() {
     assert_eq!(s.downloaded, 90_000);
     assert_eq!(s.uploaded, 12_345);
     assert_eq!(s.added_at, 1_600_000_000_000);
+    let imported_at = s.imported_at.expect("imported");
+    assert!((before_import..=after_import).contains(&imported_at));
     assert_eq!(
         s.pieces_have, s.pieces_total,
         "progress came from Deluge, not a download"
@@ -1104,9 +1108,12 @@ async fn deluge_import() {
     core.shutdown().await.unwrap();
     drop(core);
 
-    // The renamed layout survives a restart.
+    // The renamed layout and both dates survive a restart.
     let core = Core::start(cfg).await.unwrap();
     wait_for(&core, &id, TorrentState::Seeding).await;
+    let s = core.store().get(&k(&id)).unwrap();
+    assert_eq!(s.added_at, 1_600_000_000_000);
+    assert_eq!(s.imported_at, Some(imported_at));
     core.shutdown().await.unwrap();
 }
 
@@ -1319,6 +1326,7 @@ async fn deluge_leftover_import() {
     wait_for(&core, &id, TorrentState::Paused).await;
     let check = |s: apitorrent_types::TorrentSummary| {
         assert_eq!(s.added_at, 1_778_744_594_000);
+        assert!(s.imported_at.is_some_and(|at| at > s.added_at));
         assert_eq!(s.leftover_from.as_deref(), Some(dir.as_str()));
         assert_eq!(s.in_deluge, None, "Deluge never had it");
     };
@@ -1335,6 +1343,95 @@ async fn deluge_leftover_import() {
     wait_for(&core, &id, TorrentState::Paused).await;
     check(core.store().get(&k(&id)).unwrap());
     core.shutdown().await.unwrap();
+}
+
+/// A magnet link Deluge never got the metadata for keeps the date Deluge added it, beside
+/// its import date, also after a restart. One added here has no import date.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn imported_magnets_keep_both_dates() {
+    use apitorrent_bencode::OwnedValue;
+
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let deluge = root.path().join("deluge");
+    let state = deluge.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::copy(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../apitorrent-deluge/tests/fixtures/magnet.state"
+        ),
+        state.join("torrents.state"),
+    )
+    .unwrap();
+    let id = "c".repeat(40);
+    // No metadata: a .torrent file with nothing to read in it.
+    std::fs::write(state.join(format!("{id}.torrent")), b"").unwrap();
+    let resume = OwnedValue::dict()
+        .insert("added_time", 1_600_000_000i64)
+        .to_bytes();
+    std::fs::write(
+        state.join("torrents.fastresume"),
+        OwnedValue::dict().insert(id.as_str(), resume).to_bytes(),
+    )
+    .unwrap();
+
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let before = now_ms();
+    let report = core
+        .import_deluge(
+            DEFAULT_SPACE,
+            apitorrent_types::ImportDelugeRequest {
+                config_dir: deluge.to_string_lossy().into_owned(),
+                path_map: vec![apitorrent_types::PathMapping {
+                    from: "/srv/torrents".into(),
+                    to: cfg.download_dir.to_string_lossy().into_owned(),
+                }],
+                options: apitorrent_types::DelugeImportOptions::default(),
+                paused: false,
+                filter: apitorrent_types::DelugeImportFilter::default(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.imported, ["Waiting"], "{report:?}");
+    let s = core.store().get(&k(&id)).unwrap();
+    assert_eq!(s.added_at, 1_600_000_000_000);
+    let imported_at = s.imported_at.expect("imported");
+    assert!((before..=now_ms()).contains(&imported_at));
+
+    let here = core
+        .add(
+            DEFAULT_SPACE,
+            AddTorrentRequest {
+                source: AddSource::Magnet {
+                    uri: format!("magnet:?xt=urn:btih:{}", "d".repeat(40)),
+                },
+                save_path: None,
+                paused: true,
+                label: None,
+                file_priorities: None,
+                unwanted_policy: UnwantedPolicy::Hold,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(core.store().get(&k(&here)).unwrap().imported_at, None);
+    core.shutdown().await.unwrap();
+    drop(core);
+
+    let core = Core::start(cfg).await.unwrap();
+    let s = core.store().get(&k(&id)).unwrap();
+    assert_eq!(s.added_at, 1_600_000_000_000);
+    assert_eq!(s.imported_at, Some(imported_at));
+    core.shutdown().await.unwrap();
+}
+
+fn now_ms() -> i64 {
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    i64::try_from(since.as_millis()).unwrap()
 }
 
 /// A torrent in the default space.

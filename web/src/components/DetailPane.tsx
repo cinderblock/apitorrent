@@ -1362,6 +1362,7 @@ export function DetailPane({
                 </>
               }
             />
+            {summary.importedAt != null && <Row label="Imported" value={<When ms={summary.importedAt} />} />}
             {summary.leftoverFrom && (
               <Row
                 label="Imported from"

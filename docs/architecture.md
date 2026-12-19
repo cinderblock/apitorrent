@@ -1393,6 +1393,11 @@ recheck. That is the onboarding path for existing Deluge users.
   modified time (the fallback for any torrent without libtorrent's `added_time`), with
   nothing to take over, and `imported.leftover` keeps the provenance, shown as
   `TorrentSummary::leftover_from` ("Deluge leftover" in the list and detail pane).
+- **Two dates.** `added_at` is when Deluge added the torrent (unless added dates are left
+  out), and `TorrentSummary::imported_at`, from `imported.imported_at`, is when it came
+  over (`None` for a torrent added here). The list has a column for each ("Imported" is
+  off by default), and the detail pane shows both. Magnet links still waiting for their
+  metadata keep both too.
 - **Twice is safe.** Torrents the space already has are listed and left alone.
 
 ### One client identity

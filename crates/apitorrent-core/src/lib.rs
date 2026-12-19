@@ -192,6 +192,8 @@ struct Entry {
     naming: u8,
     /// The pack or newer version that replaced it (see `adapters`).
     superseded: adapters::Link,
+    /// When it was imported from another client; `None` if it was added here.
+    imported_at: Option<i64>,
     /// Imported from Deluge and not taken over yet: the Deluge config directory.
     in_deluge: Option<String>,
     /// Imported from a `.torrent` file Deluge left but didn't list: its config directory.
@@ -214,6 +216,15 @@ struct Entry {
     /// The same, as `save_resume` last saw them: resume state (pieces, placements, totals)
     /// changes only with them, or through a write to the torrents map.
     saved_seen: Mutex<watch::Receiver<apitorrent_engine::TorrentStats>>,
+}
+
+impl Entry {
+    /// Show where an imported torrent came from, and when.
+    fn set_imported(&mut self, r: &db::ImportedRow) {
+        self.imported_at = Some(r.imported_at);
+        self.in_deluge = r.taken_over_at.is_none().then(|| r.source.clone());
+        self.leftover_from = r.leftover.then(|| r.source.clone());
+    }
 }
 
 /// The torrents map, counting write locks. An entry changes only under one, so a summary
@@ -274,6 +285,8 @@ struct Pending {
     held_path: PathBuf,
     label: Option<String>,
     added_at: i64,
+    /// When it was imported from another client; `None` if it was added here.
+    imported_at: Option<i64>,
     paused: bool,
     unwanted: UnwantedPolicy,
     queue_position: u32,
@@ -1483,17 +1496,55 @@ impl Core {
     }
 
     /// Remember that a torrent came from another client (whose config directory is
-    /// `source`), so dedupe leaves its files to an admin. Logged, not fatal, on failure.
-    async fn record_imported(&self, row: db::ImportedRow) {
-        let (key, waiting) = (
-            row.key.clone(),
-            row.taken_over_at.is_none().then(|| row.source.clone()),
-        );
-        if let Err(e) = self.db(move |db| db.set_imported(&row)).await {
+    /// `source`), so dedupe leaves its files to an admin, and that it was added at
+    /// `added_at`. Logged, not fatal, on failure.
+    async fn record_imported(&self, row: db::ImportedRow, added_at: i64) {
+        let stored = row.clone();
+        let written = self
+            .db(move |db| {
+                db.set_imported(&stored)?;
+                db.set_added_at(&stored.key, added_at)
+            })
+            .await;
+        if let Err(e) = written {
             tracing::warn!(error = %e, "could not record an imported torrent");
             return;
         }
-        self.set_in_deluge(&key, waiting);
+        if let Some(p) = self
+            .inner
+            .pending
+            .write()
+            .expect("pending lock poisoned")
+            .get_mut(&row.key)
+        {
+            p.added_at = added_at;
+            p.imported_at = Some(row.imported_at);
+        }
+        if let Some(e) = self
+            .inner
+            .torrents
+            .write()
+            .expect("torrents lock poisoned")
+            .get_mut(&row.key)
+        {
+            e.added_at = added_at;
+        }
+        self.show_imported(&row);
+    }
+
+    /// Show a torrent as imported (`TorrentSummary::imported_at`, `in_deluge` and
+    /// `leftover_from`).
+    fn show_imported(&self, row: &db::ImportedRow) {
+        if let Some(e) = self
+            .inner
+            .torrents
+            .write()
+            .expect("torrents lock poisoned")
+            .get_mut(&row.key)
+        {
+            e.set_imported(row);
+        }
+        self.refresh_one(&row.key);
     }
 
     /// Mark an imported torrent as taken over (Deluge has stopped it) at `at`.
@@ -1514,21 +1565,6 @@ impl Core {
             .get_mut(key)
         {
             e.in_deluge = config_dir;
-        }
-        self.refresh_one(key);
-    }
-
-    /// Show a torrent as imported from a `.torrent` file Deluge left but didn't list
-    /// (`TorrentSummary::leftover_from`).
-    fn set_leftover_from(&self, key: &Key, config_dir: String) {
-        if let Some(e) = self
-            .inner
-            .torrents
-            .write()
-            .expect("torrents lock poisoned")
-            .get_mut(key)
-        {
-            e.leftover_from = Some(config_dir);
         }
         self.refresh_one(key);
     }
@@ -1851,14 +1887,14 @@ impl Core {
                 Ok(id) => {
                     let mut row = m.row.clone();
                     row.id = id;
-                    self.record_imported(deluge_import::imported_row(
+                    let imported = deluge_import::imported_row(
                         &row,
                         &m.deluge_id,
                         &req.config_dir,
                         taken_over_at,
                         false,
-                    ))
-                    .await;
+                    );
+                    self.record_imported(imported, row.added_at).await;
                     report.imported.push(m.name);
                 }
                 Err(e) => report.skipped.push(ImportSkip {
@@ -1915,8 +1951,9 @@ impl Core {
                     )
                 })
                 .collect();
+            let imported: Vec<db::ImportedRow> = rows.iter().map(|(_, _, i)| i.clone()).collect();
             let written = self.db(move |db| db.insert_imported(&rows)).await?;
-            for (t, stored) in batch.into_iter().zip(written) {
+            for ((t, imported), stored) in batch.into_iter().zip(imported).zip(written) {
                 if let Err(e) = stored {
                     report.skipped.push(ImportSkip {
                         name: t.name,
@@ -1962,14 +1999,7 @@ impl Core {
                             .lock()
                             .expect("seeding lock poisoned")
                             .insert(key.clone(), t.seed);
-                        // Still Deluge's until taken over (as `record_imported` shows it);
-                        // a leftover never was.
-                        let waiting = (!t.leftover && (paused || taken_over_at.is_none()))
-                            .then(|| req.config_dir.clone());
-                        self.set_in_deluge(&key, waiting);
-                        if t.leftover {
-                            self.set_leftover_from(&key, req.config_dir.clone());
-                        }
+                        self.show_imported(&imported);
                         report.imported.push(t.name);
                     }
                     Err(e) => {
@@ -2211,6 +2241,8 @@ impl Core {
             .filter(|r| r.taken_over_at.is_some() && r.released_at.is_none())
             .map(|r| (r.key.clone(), r.clone()))
             .collect();
+        let imported: HashMap<Key, db::ImportedRow> =
+            imported.into_iter().map(|r| (r.key.clone(), r)).collect();
         let mut held = Vec::new();
         for mut row in rows {
             let key = Key::new(row.space, row.id.clone());
@@ -2221,7 +2253,7 @@ impl Core {
                 held.push(r);
             }
             if row.torrent.is_empty() {
-                self.restore_pending(row);
+                self.restore_pending(row, imported.get(&key).map(|r| r.imported_at));
                 continue;
             }
             let torrent = match Torrent::from_bytes(&row.torrent) {
@@ -2311,14 +2343,9 @@ impl Core {
                     };
                 }
             }
-            for r in imported {
-                if let Some(e) = torrents.get_mut(&r.key) {
-                    if r.leftover {
-                        e.leftover_from = Some(r.source.clone());
-                    }
-                    if r.taken_over_at.is_none() {
-                        e.in_deluge = Some(r.source);
-                    }
+            for (key, r) in &imported {
+                if let Some(e) = torrents.get_mut(key) {
+                    e.set_imported(r);
                 }
             }
         }
@@ -2332,7 +2359,7 @@ impl Core {
     }
 
     /// Bring back a magnet link that was still waiting for metadata.
-    fn restore_pending(&self, row: TorrentRow) {
+    fn restore_pending(&self, row: TorrentRow, imported_at: Option<i64>) {
         let key = Key::new(row.space, row.id.clone());
         let Some(uri) = row.magnet else {
             tracing::error!(torrent = %key, "stored torrent has neither metadata nor a magnet link");
@@ -2363,6 +2390,7 @@ impl Core {
                     held_path,
                     label: row.label,
                     added_at: row.added_at,
+                    imported_at,
                     paused: row.paused,
                     unwanted: policy_from_byte(row.unwanted_policy),
                     queue_position: row.queue_position,
@@ -2513,6 +2541,13 @@ impl Core {
                 if p.label != snapshot.label {
                     self.set_label(key, p.label).await?;
                 }
+                // Read again: it may have been taken over while it waited.
+                if p.imported_at.is_some() {
+                    let k = key.clone();
+                    if let Some(r) = self.db(move |db| db.imported_one(&k)).await? {
+                        self.show_imported(&r);
+                    }
+                }
             }
         }
         self.apply_queue().await;
@@ -2643,6 +2678,7 @@ impl Core {
                     held_path,
                     label: req.label,
                     added_at,
+                    imported_at: None,
                     paused: req.paused,
                     unwanted: req.unwanted_policy,
                     queue_position,
@@ -2780,6 +2816,7 @@ impl Core {
                     group,
                     naming,
                     superseded: adapters::Link::None,
+                    imported_at: None,
                     in_deluge: None,
                     leftover_from: None,
                     file_paths: custom_paths,
@@ -4734,6 +4771,7 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         peers: mine.peers,
         seeds: mine.seeds,
         added_at: e.added_at,
+        imported_at: e.imported_at,
         label: e.label.clone(),
         save_path: e.save_path.to_string_lossy().into_owned(),
         private: info.private,
@@ -4788,6 +4826,7 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         peers: status.peers,
         seeds: 0,
         added_at: p.added_at,
+        imported_at: p.imported_at,
         label: p.label.clone(),
         save_path: p.save_path.to_string_lossy().into_owned(),
         private: false,
