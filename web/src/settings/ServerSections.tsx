@@ -21,6 +21,7 @@ import { StorageRoots } from "../components/StorageRootsSection";
 import { AmountInput, ChoiceCards, ListInput, Note, RateInput, SettingCard, SettingRow, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BindCard } from "./BindCard";
+import { ProgramsCard } from "./ProgramsCard";
 
 export type DraftProps = {
   draft: Settings;
@@ -570,6 +571,7 @@ export function FilesSection({ draft, update, serverAdmin }: DraftProps) {
           <StorageRoots />
         </SettingCard>
       )}
+      {serverAdmin && <ProgramsCard />}
     </>
   );
 }

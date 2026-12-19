@@ -25,6 +25,7 @@ mod memory;
 pub mod passkeys;
 pub mod plugin_api;
 pub mod ports;
+pub mod programs;
 mod queue_order;
 mod relocate;
 mod roots;
@@ -420,6 +421,8 @@ struct Inner {
     blocklist: blocklist::BlocklistState,
     /// The alternative speed limits' switch (see `speeds`).
     alt_speeds: speeds::AltSpeedsState,
+    /// The programs run when torrents are added or finish (see `programs`), once set.
+    programs: std::sync::OnceLock<programs::Programs>,
 }
 
 pub(crate) const SETTINGS_KEY: &str = "settings";
@@ -548,6 +551,7 @@ impl Core {
                 catching_up: tokio::sync::Mutex::new(()),
                 blocklist: blocklist::BlocklistState::default(),
                 alt_speeds: speeds::AltSpeedsState::default(),
+                programs: std::sync::OnceLock::new(),
             }),
         };
         core.restore_alt_speeds().await?;

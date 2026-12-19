@@ -320,6 +320,18 @@ pub(crate) async fn network_interfaces(
     Json(s.core.network_interfaces().await).into_response()
 }
 
+/// Which programs run when torrents are added or finish. Read only, and it stays that way:
+/// whoever could set them here could run anything on the server.
+pub(crate) async fn programs(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    Json(s.core.programs()).into_response()
+}
+
 /// Secrets (the proxy password) are left out; see [`Settings::redacted`]. Those who can't
 /// change the settings also don't see what may be a credential in the blocklist's URL.
 pub(crate) async fn get_settings(
