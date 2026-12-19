@@ -103,7 +103,7 @@ export function DesktopMenu({ status, loadingLabel }: { status?: "connecting" | 
   const target = useDesktopTarget();
   const label = target?.name ?? "Connections";
   const statusText =
-    status === "live" ? (loadingLabel ? `Loading ${loadingLabel}` : "Connected") : status === "connecting" ? "Connecting…" : status === "reconnecting" ? "Reconnecting…" : null;
+    status === "live" ? (loadingLabel ?? "Connected") : status === "connecting" ? "Connecting…" : status === "reconnecting" ? "Reconnecting…" : null;
   const titleParts = [target?.detail ? `${label} (${target.detail})` : label, statusText, "Click to switch server"].filter(Boolean);
   return (
     <>

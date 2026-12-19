@@ -8,6 +8,11 @@
 //! A client that asks with `?chunks=1` gets the snapshot in parts instead, newest-added
 //! first: a small first part so the list shows at once, then larger ones.
 //!
+//! The store's revision counts changes in every space, but a socket usually watches one, so
+//! each socket numbers its own patches: one up from the snapshot, then from each other. A
+//! client may take a gap for a lost patch and start over, so changes elsewhere must not
+//! leave one.
+//!
 //! The upgrade is authenticated like any other request. Because the socket can stay open
 //! for days, its credential is checked again whenever any session or token is revoked
 //! (sign-out, revocation, rotation on sign-in) and on every ping, which catches expiry. A
@@ -138,11 +143,17 @@ fn still_valid(s: &AppState, principal: Option<&Principal>) -> bool {
     }
 }
 
-/// The patch as one socket sees it: its space's part, or (`None`) everything.
-fn patch_message(p: &apitorrent_core::Patch, space: Option<SpaceId>) -> Option<SyncMessage> {
+/// The patch as one socket sees it: its space's part, or (`None`) everything. A patch with
+/// something for the socket takes the next of the socket's own revisions.
+fn patch_message(
+    p: &apitorrent_core::Patch,
+    space: Option<SpaceId>,
+    revision: &mut u64,
+) -> Option<SyncMessage> {
     let p = p.for_space(space)?;
+    *revision += 1;
     Some(SyncMessage::Patch {
-        revision: p.revision,
+        revision: *revision,
         upserted: p.upserted,
         removed: p.removed.iter().map(|k| k.id.clone()).collect(),
         removed_spaces: if space.is_none() {
@@ -173,6 +184,7 @@ async fn run(
         AuthMode::DisabledOnLoopback => None,
     };
     let (snapshot, mut patches) = s.core.subscribe(space);
+    let mut revision = snapshot.revision;
     for msg in snapshot_messages(snapshot, chunks) {
         if tx.send(encode(&msg, gzip)).await.is_err() {
             return;
@@ -184,7 +196,7 @@ async fn run(
         let recheck = tokio::select! {
             patch = patches.recv() => {
                 let msgs = match patch {
-                    Ok(p) => match patch_message(&p, space) {
+                    Ok(p) => match patch_message(&p, space, &mut revision) {
                         Some(m) => vec![m],
                         None => continue,
                     },
@@ -192,6 +204,7 @@ async fn run(
                         // Too far behind to catch up with patches; start over from a snapshot.
                         let (snapshot, fresh) = s.core.subscribe(space);
                         patches = fresh;
+                        revision = snapshot.revision;
                         snapshot_messages(snapshot, chunks)
                     }
                     Err(RecvError::Closed) => break,
@@ -277,6 +290,37 @@ mod tests {
             revision: 9,
             torrents: summaries(n),
         }
+    }
+
+    #[test]
+    fn changes_in_other_spaces_leave_no_gap_in_revisions() {
+        let in_space = |space, revision| apitorrent_core::Patch {
+            revision,
+            upserted: summaries(1)
+                .into_iter()
+                .map(|t| apitorrent_types::TorrentSummary { space, ..t })
+                .collect(),
+            removed: Vec::new(),
+        };
+        let patches = [
+            in_space(1, 10),
+            in_space(2, 11),
+            in_space(2, 12),
+            in_space(1, 13),
+        ];
+        let seen = |space| {
+            let mut revision = 9;
+            patches
+                .iter()
+                .filter_map(|p| patch_message(p, space, &mut revision))
+                .map(|m| match m {
+                    SyncMessage::Patch { revision, .. } => revision,
+                    other => panic!("expected a patch: {other:?}"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(seen(Some(1)), [10, 11]);
+        assert_eq!(seen(None), [10, 11, 12, 13]);
     }
 
     #[test]

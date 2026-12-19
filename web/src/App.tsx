@@ -196,11 +196,12 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const rows = useMemo(() => visibleTorrents(state.torrents, view), [state.torrents, view]);
 
   // What the list shows with no rows: why, and how to add some. "No torrents" only once a
-  // complete, current snapshot says so; until then it's loading.
+  // complete, current snapshot says so; until then it's loading. A filtered list is settled
+  // once the whole list has come: a later resync loads over it without a word here.
   const loading = state.loading ? loadingText(state.loading) : null;
   const empty =
     state.torrents.size > 0 ? (
-      <>{loading ? `No torrents match this view yet. ${loading}` : "No torrents match this view."}</>
+      <>{loading && !state.complete ? `No torrents match this view yet. ${loading}` : "No torrents match this view."}</>
     ) : loading ? (
       <>{loading}</>
     ) : status === "reconnecting" ? (
@@ -340,7 +341,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const pauseResumeLabel = selectionWaiting.length > 0 && !selectionRunning ? resumeTooltip : "Pause / Resume";
   const loadingShort = state.loading ? loadingCount(state.loading) : null;
   const connLabel =
-    status === "live" ? (loadingShort ? `Loading ${loadingShort}` : "Live") : status === "connecting" ? "Connecting…" : "Reconnecting…";
+    status === "live" ? (loadingShort ?? "Live") : status === "connecting" ? "Connecting…" : "Reconnecting…";
 
   const selectedSize = useMemo(
     () => selection.reduce((sum, id) => sum + (state.torrents.get(id)?.size ?? 0), 0),

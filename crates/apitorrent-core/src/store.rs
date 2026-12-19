@@ -3,7 +3,8 @@
 //! Every change bumps the revision by one and is broadcast as a patch. A subscriber gets a
 //! snapshot and a receiver atomically, so it sees every patch after its snapshot and no
 //! patch twice. Summaries are keyed by space and torrent id; a subscriber watching one
-//! space filters the patches (see [`Patch::for_space`]), so it may see revisions skip.
+//! space filters the patches (see [`Patch::for_space`]), so it may see revisions skip; the
+//! sync socket numbers its patches itself for that reason.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, RwLock};
