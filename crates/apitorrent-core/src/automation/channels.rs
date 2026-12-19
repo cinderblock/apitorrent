@@ -1,7 +1,7 @@
 //! Distribution channels: publishing a signed, revisioned list of torrents, and
 //! subscribing to another instance's.
 //!
-//! **Publishing.** A channel selects torrents by rule (the ones it keeps) or by label. Its
+//! **Publishing.** A channel selects torrents by rule (the ones it keeps), by label, or by tag. Its
 //! revision moves only when the entries change, and never goes backwards; each feed is
 //! signed with the instance's Ed25519 key ([`super::channel`]).
 //!
@@ -16,12 +16,12 @@ use base64::Engine as _;
 
 use apitorrent_client::{Remote, SpkiHash, Token, Trust};
 use apitorrent_metainfo::{Magnet, Torrent};
-use apitorrent_types::ApiError;
 use apitorrent_types::automation::{
     CHANNEL_FORMAT, CandidateLinks, ChannelDocument, ChannelEntry, ChannelInfo, ChannelSelector,
     ChannelSpec, CreateChannelRequest, ReleaseCandidate, RuleItemState, SignedChannel,
     SubscriptionInfo, SubscriptionSpec, SubscriptionTrust,
 };
+use apitorrent_types::{ApiError, TorrentSummary};
 
 use apitorrent_types::spaces::SpaceId;
 
@@ -57,6 +57,9 @@ impl Core {
             return Err(invalid("the description is longer than 2000 characters"));
         }
         match &spec.selector {
+            ChannelSelector::Tag { tag } if tag.trim().is_empty() => {
+                Err(invalid("name the tag to publish"))
+            }
             ChannelSelector::Label { label } if label.trim().is_empty() => {
                 Err(invalid("name the label to publish"))
             }
@@ -246,12 +249,14 @@ impl Core {
                     })
                     .collect()
             }
-            ChannelSelector::Label { label } => {
-                let mut list: Vec<_> = self
-                    .list(Some(space))
-                    .into_iter()
-                    .filter(|t| t.label.as_deref() == Some(label.as_str()))
-                    .collect();
+            ChannelSelector::Label { .. } | ChannelSelector::Tag { .. } => {
+                let picked = |t: &TorrentSummary| match &spec.selector {
+                    ChannelSelector::Label { label } => t.label.as_ref() == Some(label),
+                    ChannelSelector::Tag { tag } => t.tags.contains(tag),
+                    ChannelSelector::Rule { .. } => false,
+                };
+                let mut list = self.list(Some(space));
+                list.retain(picked);
                 list.sort_by(|a, b| a.id.cmp(&b.id));
                 list.into_iter()
                     .map(|t| {

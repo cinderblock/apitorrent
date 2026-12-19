@@ -7,6 +7,7 @@ import type { AuthStatus } from "./api/generated/AuthStatus";
 import type { BulkReport } from "./api/generated/BulkReport";
 import type { QueuePlaceRequest } from "./api/generated/QueuePlaceRequest";
 import type { SessionStats } from "./api/generated/SessionStats";
+import type { TagEdit } from "./api/generated/TagEdit";
 import type { TorrentSummary } from "./api/generated/TorrentSummary";
 import { SyncClient } from "./api/sync";
 import { describeError } from "./auth/flow";
@@ -19,6 +20,7 @@ import { ConfirmRemove } from "./components/ConfirmRemove";
 import { ContextMenu } from "./components/ContextMenu";
 import { shouldAllowNativeContextMenu, type ContextMenuEntry, type Point } from "./components/contextMenuModel";
 import { DetailPane, type DetailTab } from "./components/DetailPane";
+import { MultiDetailPane } from "./components/MultiDetailPane";
 import { EmptyStart, loadingCount, loadingText } from "./components/EmptyStart";
 import {
   IconBan,
@@ -40,6 +42,9 @@ import {
   IconX,
 } from "./components/Icons";
 import { QuickLabelDialog } from "./components/QuickLabelDialog";
+import { rootOf } from "./components/renameModel";
+import { RenameTorrentDialog } from "./components/RenameTorrentDialog";
+import { QuickTagsDialog } from "./components/QuickTagsDialog";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
@@ -69,17 +74,22 @@ import {
   clearAllViewFilters,
   countByFilter,
   groups as groupCounts,
+  categoryFilter,
+  hasCategory,
   labels as labelCounts,
   matchesFilter,
   setCategoryFilter,
   setStatusFilter,
   toggleExcludeCategory,
   toggleExcludeStatus,
+  tags as tagCounts,
+  toggleTagFilter,
   trackers as trackerCounts,
   visibleTorrents,
   type ExcludeStateFilter,
   type SortKey,
   type View,
+  type CategoryFilterKind,
 } from "./state/torrents";
 import { useNarrow } from "./useNarrow";
 import { useWindowTitle } from "./windowTitle";
@@ -112,12 +122,17 @@ const DESCENDING_FIRST: ReadonlySet<SortKey> = new Set([
   "importedAt",
 ]);
 
+const CATEGORY_NAME: Record<CategoryFilterKind, string> = { label: tr`Label`, tag: tr`Tag`, group: tr`Group`, tracker: tr`Tracker` };
+
 /** The title over the torrents an action failed on. */
 const FAILED = {
   pause: (n: number) => plural(n, { one: "Couldn't pause # torrent", other: "Couldn't pause # torrents" }),
   resume: (n: number) => plural(n, { one: "Couldn't resume # torrent", other: "Couldn't resume # torrents" }),
+  force: (n: number) => plural(n, { one: "Couldn't force start # torrent", other: "Couldn't force start # torrents" }),
+  unforce: (n: number) => plural(n, { one: "Couldn't turn off force start for # torrent", other: "Couldn't turn off force start for # torrents" }),
   move: (n: number) => plural(n, { one: "Couldn't move # torrent", other: "Couldn't move # torrents" }),
   label: (n: number) => plural(n, { one: "Couldn't label # torrent", other: "Couldn't label # torrents" }),
+  tags: (n: number) => plural(n, { one: "Couldn't change the tags of # torrent", other: "Couldn't change the tags of # torrents" }),
   recheck: (n: number) => plural(n, { one: "Couldn't recheck # torrent", other: "Couldn't recheck # torrents" }),
   remove: (n: number) => plural(n, { one: "Couldn't remove # torrent", other: "Couldn't remove # torrents" }),
 };
@@ -144,6 +159,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
     excludeFilters: [],
     label: null,
     excludeLabels: [],
+    tags: [],
+    excludeTags: [],
     tracker: null,
     excludeTrackers: [],
     group: null,
@@ -158,6 +175,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [removing, setRemoving] = useState<string[] | null>(null);
   const [editing, setEditing] = useState<string[] | null>(null);
   const [labeling, setLabeling] = useState<string[] | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [tagging, setTagging] = useState<string[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tabRequest, setTabRequest] = useState<{ tab: DetailTab; seq: number } | null>(null);
   const tabSeq = useRef(0);
@@ -165,7 +184,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [menu, setMenu] = useState<
     | { kind: "torrents"; anchor: Point; ids: string[] }
     | { kind: "empty"; anchor: Point; openColumns: () => void }
-    | { kind: "category"; anchor: Point; category: "label" | "group" | "tracker"; value: string }
+    | { kind: "category"; anchor: Point; category: CategoryFilterKind; value: string }
     | { kind: "status"; anchor: Point; status: ExcludeStateFilter; label: string }
     | null
   >(null);
@@ -226,6 +245,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
     );
   const counts = useMemo(() => countByFilter(state.torrents), [state.torrents]);
   const labels = useMemo(() => labelCounts(state.torrents), [state.torrents]);
+  const tags = useMemo(() => tagCounts(state.torrents), [state.torrents]);
   const trackers = useMemo(() => trackerCounts(state.torrents), [state.torrents]);
   const groups = useMemo(() => groupCounts(state.torrents), [state.torrents]);
   const names = useMemo(() => new Map([...state.torrents.values()].map((t) => [t.id, t.name])), [state.torrents]);
@@ -256,9 +276,32 @@ export function App({ status: auth }: { status: AuthStatus }) {
 
   const focused = focus ? state.torrents.get(focus) : undefined;
   const selection = [...selected];
-  // The bottom panel shows the focused torrent while it's selected, unless details open in
-  // windows only. A phone shows it as a sheet, opened by tapping the card.
-  const detailShown = narrow ? focused : detailsMode === "panel" && focus && selected.has(focus) ? focused : undefined;
+  const selectedTorrents = useMemo(() => {
+    if (selected.size === 0) return [];
+    const out: TorrentSummary[] = [];
+    const seen = new Set<string>();
+    for (const r of rows) {
+      if (selected.has(r.id)) {
+        out.push(r);
+        seen.add(r.id);
+      }
+    }
+    for (const id of selected) {
+      if (!seen.has(id)) {
+        const t = state.torrents.get(id);
+        if (t) out.push(t);
+      }
+    }
+    return out;
+  }, [rows, selected, state.torrents]);
+  // The bottom panel shows the single selected torrent, or the multi-torrent comparison panel
+  // when 2+ are selected, unless details open in windows only. A phone shows the focused card as a sheet.
+  const singleDetail = narrow
+    ? focused
+    : detailsMode === "panel" && selectedTorrents.length === 1
+      ? selectedTorrents[0]
+      : undefined;
+  const multiDetails = !narrow && detailsMode === "panel" && selectedTorrents.length > 1 ? selectedTorrents : undefined;
 
   function clearSelection() {
     setSelected(new Set());
@@ -337,6 +380,15 @@ export function App({ status: auth }: { status: AuthStatus }) {
     },
     [runOnEach],
   );
+
+  const applyTags = useCallback((ids: string[], edit: TagEdit) => {
+    api.editTags(ids, edit).then(
+      (report) => {
+        if (report.failed.length > 0) setFailures({ title: FAILED.tags(report.failed.length), report });
+      },
+      (e: unknown) => showToast(tr`Couldn't change the tags: ${{ problem: describeError(e) ?? "" }}`, "err"),
+    );
+  }, []);
 
   const openTorrentMenu = useCallback(
     (anchor: Point, clickedId: string) => {
@@ -429,17 +481,23 @@ export function App({ status: auth }: { status: AuthStatus }) {
     } else if ((e.key === "e" || e.key === "E") && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       setEditing(selection);
+    } else if (e.key === "F2" && selection.length === 1) {
+      e.preventDefault();
+      setRenaming(selection[0]!);
     }
   }
 
   const labelNames = useMemo(() => labels.map(([l]) => l), [labels]);
+  const tagNames = useMemo(() => tags.map(([t]) => t), [tags]);
 
   const torrentMenuActions = useMemo(
     () => ({
       mayWrite,
       labels: labelNames,
+      tags: tagNames,
       onResume: (ids: string[]) => runOnEach("resume", ids, api.resume),
       onPause: (ids: string[]) => runOnEach("pause", ids, api.pause),
+      onForceStart: (ids: string[], on: boolean) => runOnEach(on ? "force" : "unforce", ids, (id) => api.forceStart(id, on)),
       onRecheck: (ids: string[]) => runOnEach("recheck", ids, api.recheck),
       onAnnounce: announce,
       onOpenWindow: openTorrentWindow,
@@ -452,12 +510,15 @@ export function App({ status: auth }: { status: AuthStatus }) {
           setTabRequest({ tab, seq: ++tabSeq.current });
         }
       },
-      onOpenLocal: (t: TorrentSummary) => runPathAction("open", t.savePath, t.name),
-      onRevealLocal: (t: TorrentSummary) => runPathAction("reveal", t.savePath, t.name),
+      onOpenLocal: (t: TorrentSummary) => (t.unfinishedDir ? runPathAction("open", t.unfinishedDir) : runPathAction("open", t.savePath, rootOf(t))),
+      onRevealLocal: (t: TorrentSummary) => (t.unfinishedDir ? runPathAction("reveal", t.unfinishedDir) : runPathAction("reveal", t.savePath, rootOf(t))),
       onBrowseWeb: openWebUrl,
       onEdit: (ids: string[]) => setEditing(ids),
+      onRename: (id: string) => setRenaming(id),
       onSetLabel: applyLabel,
       onNewLabel: (ids: string[]) => setLabeling(ids),
+      onEditTags: applyTags,
+      onNewTags: (ids: string[]) => setTagging(ids),
       onQueueMove: queueMoveIds,
       onCopyNames: (ts: TorrentSummary[]) => {
         void copyText(ts.map((t) => t.name).join("\n"), plural({ count: ts.length }, { one: "name", other: "# names" }));
@@ -481,14 +542,16 @@ export function App({ status: auth }: { status: AuthStatus }) {
         void copyText(tracker, tr`tracker`);
       },
       onFilterLabel: (l: string) => setView((v) => setCategoryFilter(v, "label", l)),
+      onFilterTag: (t: string) => setView((v) => setCategoryFilter(v, "tag", t)),
       onFilterGroup: (g: string) => setView((v) => setCategoryFilter(v, "group", g)),
       onFilterTracker: (t: string) => setView((v) => setCategoryFilter(v, "tracker", t)),
       onExcludeLabel: (l: string) => setView((v) => toggleExcludeCategory(v, "label", l)),
+      onExcludeTag: (t: string) => setView((v) => toggleExcludeCategory(v, "tag", t)),
       onExcludeGroup: (g: string) => setView((v) => toggleExcludeCategory(v, "group", g)),
       onExcludeTracker: (t: string) => setView((v) => toggleExcludeCategory(v, "tracker", t)),
       onRemove: (ids: string[]) => setRemoving(ids),
     }),
-    [mayWrite, labelNames, runOnEach, narrow, detailsMode, applyLabel, queueMoveIds],
+    [mayWrite, labelNames, tagNames, runOnEach, narrow, detailsMode, applyLabel, applyTags, queueMoveIds],
   );
 
   function buildEmptyMenuEntries(openColumns: () => void): ContextMenuEntry[] {
@@ -547,21 +610,31 @@ export function App({ status: auth }: { status: AuthStatus }) {
     return entries;
   }
 
-  function buildCategoryMenuEntries(category: "label" | "group" | "tracker", value: string): ContextMenuEntry[] {
-    const matching = [...state.torrents.values()].filter((t) =>
-      category === "label" ? t.label === value : category === "group" ? t.group === value : (t.trackers?.includes(value) ?? false),
-    );
+  function buildCategoryMenuEntries(category: CategoryFilterKind, value: string): ContextMenuEntry[] {
+    const matching = [...state.torrents.values()].filter((t) => hasCategory(t, category, value));
     const matchingIds = matching.map((t) => t.id);
     const pausedIds = matching.filter((t) => t.state === "paused").map((t) => t.id);
     const runningIds = matching.filter((t) => t.state !== "paused").map((t) => t.id);
-    const isIncluded =
-      category === "label" ? view.label === value : category === "group" ? view.group === value : view.tracker === value;
-    const isExcluded =
-      category === "label"
-        ? (view.excludeLabels?.includes(value) ?? false)
-        : category === "group"
-          ? (view.excludeGroups?.includes(value) ?? false)
-          : (view.excludeTrackers?.includes(value) ?? false);
+    const { included, excluded } = categoryFilter(view, category);
+    const isIncluded = included.includes(value);
+    const isExcluded = excluded.includes(value);
+    // Tags combine: another can be asked for besides the ones the list is filtered by.
+    const also: ContextMenuEntry[] =
+      category === "tag" && included.length > 0 && !isIncluded
+        ? [
+            {
+              kind: "action",
+              id: "cat-also",
+              label: tr`Also filter by "${value}"`,
+              icon: <IconFilter size={14} />,
+              shortcut: tr`Ctrl+Click`,
+              onSelect: () => {
+                setView((v) => toggleTagFilter(v, value));
+                setFiltersOpen(false);
+              },
+            },
+          ]
+        : [];
     const entries: ContextMenuEntry[] = [
       {
         kind: "action",
@@ -570,10 +643,11 @@ export function App({ status: auth }: { status: AuthStatus }) {
         icon: <IconFilter size={14} />,
         checked: isIncluded,
         onSelect: () => {
-          setView((v) => setCategoryFilter(v, category, isIncluded ? null : value));
+          setView((v) => (category === "tag" && isIncluded ? toggleTagFilter(v, value) : setCategoryFilter(v, category, isIncluded ? null : value)));
           setFiltersOpen(false);
         },
       },
+      ...also,
       {
         kind: "action",
         id: "cat-exclude",
@@ -838,8 +912,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
             ref={searchInput}
             type="search"
             className="search"
-            placeholder={tr`Search torrents, labels, trackers… (/)`}
-            title={tr`Filter by name, label, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org).`}
+            placeholder={tr`Search names, labels, tags… (/)`}
+            title={tr`Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org).`}
             aria-label={tr`Search torrents`}
             value={view.search}
             onChange={(e) => setView({ ...view, search: e.target.value })}
@@ -880,12 +954,15 @@ export function App({ status: auth }: { status: AuthStatus }) {
         excludeFilters={view.excludeFilters}
         label={view.label}
         excludeLabels={view.excludeLabels}
+        includeTags={view.tags ?? []}
+        excludeTags={view.excludeTags}
         tracker={view.tracker ?? null}
         excludeTrackers={view.excludeTrackers}
         group={view.group ?? null}
         excludeGroups={view.excludeGroups}
         counts={counts}
         labels={labels}
+        tags={tags}
         trackers={trackers}
         groups={groups}
         onFilter={(filter) => {
@@ -898,6 +975,12 @@ export function App({ status: auth }: { status: AuthStatus }) {
           setFiltersOpen(false);
         }}
         onToggleExcludeLabel={(l) => setView((v) => toggleExcludeCategory(v, "label", l))}
+        onTag={(tag) => {
+          setView((v) => setCategoryFilter(v, "tag", tag));
+          setFiltersOpen(false);
+        }}
+        onAlsoTag={(t) => setView((v) => toggleTagFilter(v, t))}
+        onToggleExcludeTag={(t) => setView((v) => toggleExcludeCategory(v, "tag", t))}
         onTracker={(tracker) => {
           setView((v) => setCategoryFilter(v, "tracker", tracker));
           setFiltersOpen(false);
@@ -926,15 +1009,18 @@ export function App({ status: auth }: { status: AuthStatus }) {
             total={state.torrents.size}
             onClearFilter={() => setView((v) => ({ ...v, filter: "all" }))}
             onClearLabel={() => setView((v) => ({ ...v, label: null }))}
+            onClearTag={(t) => setView((v) => toggleTagFilter(v, t))}
             onClearGroup={() => setView((v) => ({ ...v, group: null }))}
             onClearTracker={() => setView((v) => ({ ...v, tracker: null }))}
             onClearSearch={() => setView((v) => ({ ...v, search: "" }))}
             onRemoveExcludeFilter={(f) => setView((v) => toggleExcludeStatus(v, f))}
             onRemoveExcludeLabel={(l) => setView((v) => toggleExcludeCategory(v, "label", l))}
+            onRemoveExcludeTag={(t) => setView((v) => toggleExcludeCategory(v, "tag", t))}
             onRemoveExcludeGroup={(g) => setView((v) => toggleExcludeCategory(v, "group", g))}
             onRemoveExcludeTracker={(t) => setView((v) => toggleExcludeCategory(v, "tracker", t))}
             onInvertFilter={(f, excluded) => setView((v) => (excluded ? setStatusFilter(v, f) : toggleExcludeStatus(v, f)))}
             onInvertLabel={(l, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "label", l) : toggleExcludeCategory(v, "label", l)))}
+            onInvertTag={(t) => setView((v) => (v.excludeTags?.includes(t) ? toggleTagFilter(v, t) : toggleExcludeCategory(v, "tag", t)))}
             onInvertGroup={(g, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "group", g) : toggleExcludeCategory(v, "group", g)))}
             onInvertTracker={(t, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "tracker", t) : toggleExcludeCategory(v, "tracker", t)))}
             onClearAll={clearAllFilters}
@@ -979,19 +1065,34 @@ export function App({ status: auth }: { status: AuthStatus }) {
             />
           )}
         </div>
-        {detailShown &&
+        {singleDetail &&
           (narrow ? (
-            <DetailPane summary={detailShown} sheet tabRequest={tabRequest} onClose={() => setFocus(null)} readOnly={!mayWrite} />
+            <DetailPane summary={singleDetail} sheet tabRequest={tabRequest} onClose={() => setFocus(null)} readOnly={!mayWrite} />
           ) : (
             <DetailPane
-              summary={detailShown}
+              summary={singleDetail}
               resizable
               tabRequest={tabRequest}
               onClose={clearSelection}
-              onPopOut={() => openTorrentWindow(detailShown.id)}
+              onPopOut={() => openTorrentWindow(singleDetail.id)}
               readOnly={!mayWrite}
             />
           ))}
+        {multiDetails && (
+          <MultiDetailPane
+            torrents={multiDetails}
+            labels={labelNames}
+            resizable
+            tabRequest={tabRequest}
+            readOnly={!mayWrite}
+            onClose={clearSelection}
+            onSelectSubset={(ids) => {
+              setSelected(new Set(ids));
+              setFocus(ids[0] ?? null);
+            }}
+            onEditAll={mayWrite ? () => setEditing(multiDetails.map((t) => t.id)) : undefined}
+          />
+        )}
       </main>
       {narrow && mayWrite && selection.length > 0 && (
         <div className="selection-bar" role="toolbar" aria-label={tr`${{ count: selection.length }} selected`}>
@@ -1049,7 +1150,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
           ariaLabel={tr`Actions for ${{ category: menu.category }} ${{ value: menu.value }}`}
           header={{
             title: menu.value,
-            subtitle: menu.category === "label" ? tr`Label` : menu.category === "group" ? tr`Group` : tr`Tracker`,
+            subtitle: CATEGORY_NAME[menu.category],
           }}
           entries={buildCategoryMenuEntries(menu.category, menu.value)}
           onClose={() => setMenu(null)}
@@ -1072,7 +1173,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
           key={addingMagnet + adding.map((f) => f.name).join()}
           initialFiles={adding}
           initialMagnet={addingMagnet}
-          labels={labels.map(([l]) => l)}
+          labels={labelNames}
+          tags={tagNames}
           folders={folders}
           onClose={() => {
             setAdding(null);
@@ -1092,6 +1194,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
           }}
         />
       )}
+      {renaming !== null && (
+        <RenameTorrentDialog id={renaming} name={state.torrents.get(renaming)?.name ?? ""} onClose={() => setRenaming(null)} />
+      )}
       {labeling && (
         <QuickLabelDialog
           count={labeling.length}
@@ -1101,12 +1206,16 @@ export function App({ status: auth }: { status: AuthStatus }) {
           onClose={() => setLabeling(null)}
         />
       )}
+      {tagging && (
+        <QuickTagsDialog count={tagging.length} suggestions={tagNames} onAdd={(add) => applyTags(tagging, { add })} onClose={() => setTagging(null)} />
+      )}
       {shortcutsOpen && <ShortcutsDialog mayWrite={mayWrite} onClose={() => setShortcutsOpen(false)} />}
       {editing && (
         <BulkEdit
           ids={editing}
           names={names}
           labels={labelNames}
+          tags={tagNames}
           folders={folders}
           onClose={() => setEditing(null)}
           onSelect={selectOnly}

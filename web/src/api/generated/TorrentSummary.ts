@@ -7,7 +7,28 @@ export type TorrentSummary = { id: string,
  * The space the torrent is in (see [`spaces`]). The same torrent can be in several,
  * each with its own summary. Daemons from before spaces don't send it: `default`.
  */
-space: number, name: string, infoHashV1: string | null, infoHashV2: string | null, state: TorrentState, 
+space: number, 
+/**
+ * The name it is shown under (see [`files::SetNameRequest`]).
+ */
+name: string, 
+/**
+ * The file or folder in `save_path` with all of its files, when that isn't `name`:
+ * something was renamed. Empty when no one folder has them all. Daemons from before
+ * this don't send it.
+ */
+root: string | null, 
+/**
+ * The folder its files are in until it is complete, instead of `save_path` (see
+ * [`files::UnfinishedFiles`]). Daemons from before this don't send it.
+ */
+unfinishedDir: string | null, 
+/**
+ * The folder it downloads to, while the disk there has less free than
+ * [`Settings::min_free_space`] and it waits for room. Daemons from before this don't
+ * send it.
+ */
+lowSpaceOn: string | null, infoHashV1: string | null, infoHashV2: string | null, state: TorrentState, 
 /**
  * Fraction of the *wanted* pieces downloaded, 0 to 1. Skipped files don't count, so
  * a finished torrent shows 1 even when some files are skipped.
@@ -36,11 +57,20 @@ completedAt: number | null,
  * When it was imported from another client, in ms since the Unix epoch; `None` for a
  * torrent added here. Daemons from before this don't send it.
  */
-importedAt: number | null, label: string | null, savePath: string, private: boolean, error: string | null, 
+importedAt: number | null, label: string | null, 
+/**
+ * Its tags, sorted (see [`tags`]). Daemons from before this don't send them.
+ */
+tags: Array<string>, savePath: string, private: boolean, error: string | null, 
 /**
  * Position in the queue; lower runs first.
  */
 queuePosition: number, 
+/**
+ * Started by force: it runs whatever the queue says (see [`ForceStartRequest`]).
+ * Daemons from before this don't send it.
+ */
+forced: boolean, 
 /**
  * The group whose shared limits apply, chosen by label.
  */

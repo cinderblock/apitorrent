@@ -39,6 +39,9 @@ export type SeedChoice = { kind: "keep" } | { kind: "follow" } | { kind: "own"; 
 export interface BulkForm {
   /** The new label; "" removes it. */
   label: string | null;
+  /** Tags to put on every torrent, and to take off; the others stay. */
+  addTags: readonly string[];
+  removeTags: ReadonlySet<string>;
   /** KiB/s; 0 removes the torrent's own limit. */
   down: number | null;
   up: number | null;
@@ -58,6 +61,8 @@ export interface BulkForm {
 
 export const EMPTY_FORM: BulkForm = {
   label: null,
+  addTags: [],
+  removeTags: new Set(),
   down: null,
   up: null,
   peers: null,
@@ -80,6 +85,10 @@ export function buildEdit(ids: readonly string[], f: BulkForm): BulkEdit | null 
   let changed = false;
   if (f.label !== null) {
     edit.label = f.label.trim();
+    changed = true;
+  }
+  if (f.addTags.length > 0 || f.removeTags.size > 0) {
+    edit.tags = { add: [...f.addTags], remove: [...f.removeTags] };
     changed = true;
   }
   if (f.down !== null || f.up !== null || f.peers !== null) {

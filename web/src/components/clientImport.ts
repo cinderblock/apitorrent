@@ -120,6 +120,7 @@ export function validSlug(slug: string): boolean {
 /** The server's default: everything per torrent, none of the client's own settings. */
 export const DEFAULT_OPTIONS: ImportOptions = {
   labels: true,
+  tags: true,
   labelRenames: [],
   queueOrder: true,
   addedDates: true,
@@ -144,6 +145,8 @@ export interface Carried {
   size: number;
   /** Label there (`""`: none) → how many. Sorted by label. */
   labels: [string, number][];
+  /** Tag there → how many. Sorted by tag. */
+  tags: [string, number][];
   downloaded: number;
   uploaded: number;
   /** With seeding time or totals at all. */
@@ -177,12 +180,14 @@ export interface Carried {
 export function carried(torrents: ImportPreviewTorrent[], global: SeedLimits | null): Carried {
   const count = <K>(m: Map<K, number>, k: K) => m.set(k, (m.get(k) ?? 0) + 1);
   const labels = new Map<string, number>();
+  const tags = new Map<string, number>();
   const hosts = new Map<string, number>();
   const notes = new Map<string, number>();
   const c: Carried = {
     torrents: torrents.length,
     size: 0,
     labels: [],
+    tags: [],
     downloaded: 0,
     uploaded: 0,
     withTotals: 0,
@@ -205,6 +210,7 @@ export function carried(torrents: ImportPreviewTorrent[], global: SeedLimits | n
   for (const t of torrents) {
     c.size += t.size;
     count(labels, t.label ?? "");
+    for (const tag of t.tags) count(tags, tag);
     c.downloaded += t.downloaded;
     c.uploaded += t.uploaded;
     if (t.downloaded > 0 || t.uploaded > 0 || t.seedingSecs > 0) c.withTotals++;
@@ -226,6 +232,7 @@ export function carried(torrents: ImportPreviewTorrent[], global: SeedLimits | n
   }
   const byKey = <V>(m: Map<string, V>) => [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
   c.labels = byKey(labels);
+  c.tags = byKey(tags);
   c.privateHosts = byKey(hosts);
   c.notCarried = byKey(notes);
   return c;

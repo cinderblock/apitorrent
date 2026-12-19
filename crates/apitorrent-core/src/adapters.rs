@@ -366,11 +366,12 @@ async fn update(
     tracing::info!(id = %c.id, %by, newer = %newer.name, "linked a dropped torrent to its newer version");
 }
 
-/// A request to add `source` next to a torrent: same folder, same label.
+/// A request to add `source` next to a torrent: same folder, label, and tags.
 fn beside(detail: &TorrentDetail, source: AddSource) -> AddTorrentRequest {
     AddTorrentRequest {
         save_path: Some(detail.summary.save_path.clone()),
         label: detail.summary.label.clone(),
+        tags: detail.summary.tags.clone(),
         ..AddTorrentRequest::new(source)
     }
 }
@@ -388,5 +389,7 @@ fn is_torrent(source: &AddSource, hash: &str) -> bool {
                 hashes.get_v1().is_some_and(|h| h.to_hex() == hash)
                     || hashes.get_v2().is_some_and(|h| h.to_hex() == hash)
             }),
+        // Adapters hand over the torrent itself.
+        AddSource::Url { .. } => false,
     }
 }

@@ -72,11 +72,12 @@ function app() {
         private: true,
         error: null,
         queuePosition: 0,
+        forced: false,
         group: null,
         supersededBy: null,
         supersededByUpdate: false,
         waitingIn: null,
-        leftoverIn: null,
+        leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null,
       };
       host.torrents.push(summary);
       details[a.id] = {

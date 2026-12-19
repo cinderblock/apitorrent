@@ -10,6 +10,7 @@ import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
 import type { Ban } from "./generated/Ban";
 import type { BlocklistStatus } from "./generated/BlocklistStatus";
+import type { WatchFolderStatus } from "./generated/WatchFolderStatus";
 import type { BulkEdit } from "./generated/BulkEdit";
 import type { BulkReport } from "./generated/BulkReport";
 import type { TorrentSettings } from "./generated/TorrentSettings";
@@ -21,6 +22,8 @@ import type { SeedLimits } from "./generated/SeedLimits";
 import type { TlsStatus } from "./generated/TlsStatus";
 import type { SessionStats } from "./generated/SessionStats";
 import type { MemoryUsage } from "./generated/MemoryUsage";
+import type { NetworkInterface } from "./generated/NetworkInterface";
+import type { ProgramsStatus } from "./generated/ProgramsStatus";
 import type { PortCheckResponse } from "./generated/PortCheckResponse";
 import type { PortCheckService } from "./generated/PortCheckService";
 import type { AddTorrentResponse } from "./generated/AddTorrentResponse";
@@ -47,9 +50,11 @@ import type { ImportSource } from "./generated/ImportSource";
 import type { Job } from "./generated/Job";
 import type { QueueMove } from "./generated/QueueMove";
 import type { QueuePlaceRequest } from "./generated/QueuePlaceRequest";
+import type { RenamePathRequest } from "./generated/RenamePathRequest";
 import type { ReplacePasskeyReport } from "./generated/ReplacePasskeyReport";
 import type { ReplacePasskeyRequest } from "./generated/ReplacePasskeyRequest";
 import type { TrackerPasskey } from "./generated/TrackerPasskey";
+import type { SetNameRequest } from "./generated/SetNameRequest";
 import type { Settings } from "./generated/Settings";
 import type { StorageVolume } from "./generated/StorageVolume";
 import type { StorageRoot } from "./generated/StorageRoot";
@@ -62,6 +67,7 @@ import type { SetupStartRequest } from "./generated/SetupStartRequest";
 import type { TakeOverLogin } from "./generated/TakeOverLogin";
 import type { TakeOverReport } from "./generated/TakeOverReport";
 import type { TakeOverRequest } from "./generated/TakeOverRequest";
+import type { TagEdit } from "./generated/TagEdit";
 import type { TorrentDetail } from "./generated/TorrentDetail";
 import type { TorrentPreview } from "./generated/TorrentPreview";
 import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
@@ -141,7 +147,7 @@ export const api = {
   /** Add a torrent into the page's space, or into space `slug`. */
   add: (req: AddTorrentRequest, slug: string | null = null) =>
     requestIn<AddTorrentResponse>(slug, "POST", "/torrents", req),
-  /** Inspect a `.torrent` file or magnet link before adding it. */
+  /** Inspect a `.torrent` file, magnet link, or URL before adding it. */
   inspect: (source: AddSource) => request<TorrentPreview>("POST", "/torrents/inspect", { source }),
   pause: (id: string) => request<void>("POST", `/torrents/${enc(id)}/pause`),
   resume: (id: string) => request<void>("POST", `/torrents/${enc(id)}/resume`),
@@ -157,6 +163,10 @@ export const api = {
   stats: () => request<SessionStats>("GET", "/stats"),
   /** Have the daemon ask `service` to connect back to the peer port. */
   checkPort: (service: PortCheckService) => request<PortCheckResponse>("POST", "/port-check", { service }),
+  /** The server's network interfaces, for the one torrent traffic is bound to (server admins). */
+  networkInterfaces: () => request<NetworkInterface[]>("GET", "/network/interfaces"),
+  /** The programs the daemon runs for torrents (server admins). Its options set them; nothing here can. */
+  programs: () => request<ProgramsStatus>("GET", "/programs"),
   /** The instance's storage roots and where other computers reach them. */
   roots: () => request<StorageRoot[]>("GET", "/roots"),
   /** The disks holding this space's folders and torrents, with their free space. */
@@ -174,6 +184,8 @@ export const api = {
   unban: (ip: string) => request<void>("DELETE", `/bans/${enc(ip)}`),
   /** Turn the alternative speed limits on or off (server admins); `stats` says which are in force. */
   setAltSpeeds: (on: boolean) => request<AltSpeedsStatus>("PUT", "/alt-speeds", { on }),
+  /** How the watch folders that are on are doing (server admins). */
+  watchFolders: () => request<WatchFolderStatus[]>("GET", "/watch-folders"),
   /** The blocklist in force, and how its last refresh went. */
   blocklist: () => request<BlocklistStatus>("GET", "/blocklist"),
   /** Load the blocklist again now (server admins). Answers at once; `blocklist` says how it went. */
@@ -202,6 +214,11 @@ export const api = {
   saveSettings: (s: Settings) => request<void>("PUT", "/settings", s),
   setLimits: (id: string, limits: TorrentLimits) => request<void>("PUT", `/torrents/${enc(id)}/limits`, limits),
   setLabel: (id: string, label: string | null) => request<void>("PUT", `/torrents/${enc(id)}/label`, { label }),
+  /** Show the torrent under another name; null goes back to its own. Its files keep theirs. */
+  setName: (id: string, name: string | null) => request<void>("PUT", `/torrents/${enc(id)}/name`, { name } satisfies SetNameRequest),
+  /** Rename one of the torrent's files or folders on disk: whole paths, as in `TorrentFile.path`. */
+  renamePath: (id: string, from: string, to: string) =>
+    request<void>("POST", `/torrents/${enc(id)}/rename`, { from, to } satisfies RenamePathRequest),
   /** This space's announce tiers for the torrent (each URL once). */
   setTrackers: (id: string, tiers: string[][]) => request<void>("PUT", `/torrents/${enc(id)}/trackers`, { tiers }),
   /** The server's HTTPS: certificate, pairing code, ACME progress. */
@@ -220,8 +237,12 @@ export const api = {
   setMoveCompleted: (id: string, settings: MoveCompleted | null) => request<void>("PUT", `/torrents/${enc(id)}/move-completed`, { settings }),
   /** Change settings on many torrents at once; answers per torrent. */
   bulkEdit: (edit: BulkEdit) => request<BulkReport>("PATCH", "/torrents", edit),
+  /** Change torrents' tags; the ones the edit doesn't name stay. */
+  editTags: (ids: string[], tags: TagEdit) => request<BulkReport>("PATCH", "/torrents", { ids, tags } satisfies BulkEdit),
   /** The settings a bulk edit changes, for each of `ids` in the space. */
   torrentSettings: (ids: string[]) => request<TorrentSettings[]>("POST", "/torrents/settings", { ids }),
+  /** Run it whatever the queue says, or put it back in the queue's hands. */
+  forceStart: (id: string, on: boolean) => request<void>("PUT", `/torrents/${enc(id)}/force-start`, { on }),
   queueMove: (id: string, to: QueueMove) => request<void>("POST", `/torrents/${enc(id)}/queue`, { to }),
   /** Place torrents, as one block in their queue order, right before or after another. */
   queuePlace: (req: QueuePlaceRequest) => request<void>("POST", "/torrents/queue", req),

@@ -321,10 +321,7 @@ fn apply(t: &mut ClientTorrent, d: &Dict<'_>, config: &Config) {
     if !labels.is_empty() {
         t.label = Some(labels.remove(0));
     }
-    if !labels.is_empty() {
-        t.not_carried
-            .push(format!("more labels: {}", labels.join(", ")));
-    }
+    t.tags = labels;
     if let Some(comment) = d
         .get_str(b"custom2")
         .and_then(|c| c.strip_prefix(COMMENT))

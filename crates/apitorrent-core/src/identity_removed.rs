@@ -147,6 +147,7 @@ mod tests {
             torrent: Vec::new(),
             save_path: "/downloads".into(),
             label: None,
+            tags: Vec::new(),
             added_at: 1,
             completed: crate::db::Completed::NotYet,
             paused: false,

@@ -7,7 +7,7 @@ import type { UnwantedPolicy } from "./UnwantedPolicy";
  * A torrent's own settings, the ones a [`BulkEdit`] changes. Torrents not in the space
  * are left out of the answer.
  */
-export type TorrentSettings = { id: string, label: string | null, 
+export type TorrentSettings = { id: string, label: string | null, tags: Array<string>, 
 /**
  * The folder its files are saved in.
  */

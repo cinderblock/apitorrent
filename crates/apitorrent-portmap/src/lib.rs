@@ -4,7 +4,12 @@
 //! [`PortMapper::start`] keeps the forwards in place in the background: it finds the
 //! gateway, asks for each port with a lease of [`LEASE`], renews at half the lease, and
 //! starts over (after [`RETRY`]) when the router stops answering or refuses. Stopping
-//! removes the forwards. Nothing here fails the caller: a network without a router that
+//! removes the forwards.
+//!
+//! Bound to a network interface, only NAT-PMP is used, and only with the router on that
+//! interface: the UPnP library opens its own connections, which could leave another way.
+//!
+//! Nothing here fails the caller: a network without a router that
 //! takes part simply has no forwards, which [`Status`] says.
 
 pub mod natpmp;
@@ -13,6 +18,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use apitorrent_netif::Net;
 use tokio::sync::{Notify, watch};
 
 /// How long each forward is asked for. Routers keep the lease even if we go away without
@@ -79,11 +85,12 @@ pub struct PortMapper {
 }
 
 impl PortMapper {
-    /// Start keeping `requests` forwarded. With both methods off it does nothing.
-    pub fn start(config: Config, requests: Vec<Request>) -> Self {
+    /// Start keeping `requests` forwarded on the network as `net` has it now; after a change
+    /// of network, start another. With both methods off it does nothing.
+    pub fn start(net: Net, config: Config, requests: Vec<Request>) -> Self {
         let (tx, status) = watch::channel(Status::default());
         let stop = Arc::new(Notify::new());
-        let task = tokio::spawn(run(config, requests, tx, stop.clone()));
+        let task = tokio::spawn(run(net, config, requests, tx, stop.clone()));
         Self { status, stop, task }
     }
 
@@ -110,13 +117,25 @@ enum Held {
     },
 }
 
-async fn run(config: Config, requests: Vec<Request>, tx: watch::Sender<Status>, stop: Arc<Notify>) {
+async fn run(
+    net: Net,
+    config: Config,
+    requests: Vec<Request>,
+    tx: watch::Sender<Status>,
+    stop: Arc<Notify>,
+) {
     if !(config.natpmp || config.upnp) || requests.is_empty() {
         return;
     }
+    // The router is this network's: after a change there is no way to it, not even to take
+    // the forwards back. Their lease ends them.
+    let generation = net.generation();
     let mut held: Option<Held> = None;
     loop {
-        let wait = match attempt(&config, &requests).await {
+        let attempt = net
+            .hold_from(generation, attempt(&net, &config, &requests))
+            .await;
+        let wait = match attempt.unwrap_or_else(|changed| Err(changed.to_string())) {
             Ok((h, status)) => {
                 tracing::info!(
                     method = ?status.method,
@@ -131,7 +150,7 @@ async fn run(config: Config, requests: Vec<Request>, tx: watch::Sender<Status>, 
             Err(error) => {
                 tracing::info!(%error, "no port forwards");
                 if let Some(h) = held.take() {
-                    release(h).await;
+                    let _ = net.hold_from(generation, release(&net, h)).await;
                 }
                 tx.send_replace(Status {
                     error: Some(error),
@@ -146,13 +165,18 @@ async fn run(config: Config, requests: Vec<Request>, tx: watch::Sender<Status>, 
         }
     }
     if let Some(h) = held {
-        release(h).await;
+        let _ = net.hold_from(generation, release(&net, h)).await;
     }
     tx.send_replace(Status::default());
 }
 
-/// The default gateway's IPv4 address.
-async fn default_gateway() -> Result<Ipv4Addr, String> {
+/// The router's IPv4 address: the bound interface's, or else the default gateway.
+async fn gateway(net: &Net) -> Result<Ipv4Addr, String> {
+    if let Some(link) = net.state().link().map_err(|e| e.to_string())? {
+        return link
+            .gateway
+            .ok_or_else(|| format!("{} has no router to ask", link.interface));
+    }
     tokio::task::spawn_blocking(|| {
         netdev::get_default_gateway()
             .map_err(|e| format!("no default gateway: {e}"))?
@@ -177,15 +201,21 @@ async fn local_ip_towards(peer: IpAddr) -> Result<IpAddr, String> {
 }
 
 /// Make (or renew) every forward: NAT-PMP, then UPnP.
-async fn attempt(config: &Config, requests: &[Request]) -> Result<(Held, Status), String> {
+async fn attempt(
+    net: &Net,
+    config: &Config,
+    requests: &[Request],
+) -> Result<(Held, Status), String> {
     let mut errors = Vec::new();
     if config.natpmp {
-        match try_natpmp(requests).await {
+        match try_natpmp(net, requests).await {
             Ok(r) => return Ok(r),
             Err(e) => errors.push(format!("NAT-PMP: {e}")),
         }
     }
-    if config.upnp {
+    if config.upnp && net.is_bound() {
+        errors.push("UPnP: not used while bound to a network interface".into());
+    } else if config.upnp {
         match try_upnp(config, requests).await {
             Ok(r) => return Ok(r),
             Err(e) => errors.push(format!("UPnP: {e}")),
@@ -194,16 +224,16 @@ async fn attempt(config: &Config, requests: &[Request]) -> Result<(Held, Status)
     Err(errors.join("; "))
 }
 
-async fn try_natpmp(requests: &[Request]) -> Result<(Held, Status), String> {
-    let gateway = default_gateway().await?;
+async fn try_natpmp(net: &Net, requests: &[Request]) -> Result<(Held, Status), String> {
+    let gateway = gateway(net).await?;
     let server = SocketAddr::from((gateway, natpmp::PORT));
-    let external = natpmp::external_address(server)
+    let external = natpmp::external_address(net, server)
         .await
         .map_err(|e| e.to_string())?;
     let lease = u32::try_from(LEASE.as_secs()).unwrap_or(u32::MAX);
     let mut granted = Vec::new();
     for r in requests {
-        let g = natpmp::map(server, r.protocol, r.port, r.port, lease)
+        let g = natpmp::map(net, server, r.protocol, r.port, r.port, lease)
             .await
             .map_err(|e| format!("port {} {:?}: {e}", r.port, r.protocol))?;
         granted.push((r.protocol, g));
@@ -268,11 +298,11 @@ async fn try_upnp(config: &Config, requests: &[Request]) -> Result<(Held, Status
 }
 
 /// Remove forwards made earlier. Failures only log: the lease ends them anyway.
-async fn release(held: Held) {
+async fn release(net: &Net, held: Held) {
     match held {
         Held::NatPmp { server, granted } => {
             for (protocol, g) in granted {
-                if let Err(e) = natpmp::map(server, protocol, g.internal, 0, 0).await {
+                if let Err(e) = natpmp::map(net, server, protocol, g.internal, 0, 0).await {
                     tracing::debug!(error = %e, port = g.internal, "NAT-PMP removal failed");
                 }
             }
@@ -298,6 +328,7 @@ mod tests {
     #[tokio::test]
     async fn off_does_nothing() {
         let m = PortMapper::start(
+            Net::unbound(),
             Config {
                 natpmp: false,
                 upnp: false,

@@ -109,10 +109,10 @@ export function MemoryDetail({ usage, nextName }: { usage: MemoryUsage; nextName
       </span>
       <span className="muted memory-hint">
         <Trans>
-          A space counts its torrents&apos; pieces and metadata. Connections, the DHT, the database, plugins and the program
-          itself are in everything else.
+          A space&apos;s total is its torrents&apos; pieces and metadata in the server&apos;s memory. Everything else is the
+          rest of the server, including connections, the DHT, the database, and plugins.
         </Trans>
-        {usage.shared && ` ${t`A torrent in several spaces counts in each of them.`}`}
+        {usage.shared && ` ${t`A torrent in more than one space counts in each, but is only kept in memory once.`}`}
       </span>
       {nextName && <span className="muted memory-hint"><Trans>Click to show {nextName}.</Trans></span>}
     </span>

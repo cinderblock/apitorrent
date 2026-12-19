@@ -187,6 +187,7 @@ export function ImportWizard({
 
   const shown = useMemo(() => preview?.torrents.filter((t) => matches(t, filter)) ?? [], [preview, filter]);
   const shownImportable = shown.filter(importable);
+  const anyTags = preview?.torrents.some((t) => t.tags.length > 0) ?? false;
   const allShownTicked = shownImportable.length > 0 && shownImportable.every((t) => ticked.has(t.id));
   const tickedTorrents = preview?.torrents.filter((t) => ticked.has(t.id)) ?? [];
   const tickedSize = tickedTorrents.reduce((n, t) => n + t.size, 0);
@@ -335,7 +336,7 @@ export function ImportWizard({
       ) : !preview ? (
         <form onSubmit={look}>
           <p className="hint muted">
-            <Trans>Torrents keep their files where {name} left them, with their progress, labels, queue order and totals. Nothing is downloaded again.</Trans>{" "}
+            <Trans>Torrents keep their files where {name} left them, with their progress, labels, tags, queue order, and totals. Nothing is downloaded again.</Trans>{" "}
             {closeFirst
               ? tr`A torrent starts here only once ${name} is closed, so only one client runs it at a time.`
               : tr`${name} can keep running: a torrent starts here only once it is paused there (the import does that for the ones it starts), so only one client runs it at a time.`}{" "}
@@ -526,6 +527,7 @@ export function ImportWizard({
                   </th>
                   <th><Trans>Name</Trans></th>
                   <th><Trans>Label</Trans></th>
+                  {anyTags && <th><Trans>Tags</Trans></th>}
                   <th><Trans>Size</Trans></th>
                   <th><Trans>Done</Trans></th>
                 </tr>
@@ -569,6 +571,7 @@ export function ImportWizard({
                         )}
                       </td>
                       <td>{t.label ?? ""}</td>
+                      {anyTags && <td>{t.tags.join(", ")}</td>}
                       <td>{formatBytes(t.size)}</td>
                       <td>
                         {t.progress === null ? "?" : formatPercent(t.progress)}

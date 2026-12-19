@@ -5,9 +5,12 @@ import { t } from "@lingui/core/macro";
 
 import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
-import { moveProblems, trimMove } from "../components/fileSettings";
+import { moveProblems, trimMove, unfinishedProblem } from "../components/fileSettings";
+import { tiersProblem } from "../components/trackerTiers";
 import { altSpeedsProblem } from "./altSpeeds";
+import { bindProblem } from "./bind";
 import { blocklistProblem } from "./blocklist";
+import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
 import { listAnd } from "../i18n/list";
 
 export type SectionId =
@@ -81,9 +84,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`Ports, peer discovery, connections, encryption and proxy`,
-    keywords: t`peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
-    fields: ["peerPort", "dhtPort", "discovery", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, and proxy`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
+    fields: ["bind", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
     visible: always,
   },
   {
@@ -99,9 +102,9 @@ export const SECTIONS: readonly Section[] = [
     id: "files",
     title: t`Files`,
     group: "server",
-    summary: t`File names, download order, moving finished files, and where other computers find downloads`,
-    keywords: t`naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit`,
-    fields: ["naming", "fileOrder", "moveCompleted", "maxOpenFiles"],
+    summary: t`Watch folders, file names, download order, unfinished files, free space, moving finished files, and where other computers find downloads`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor`,
+    fields: ["watchFolders", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "maxOpenFiles"],
     visible: always,
   },
   {
@@ -213,7 +216,14 @@ export function draftProblems(draft: Settings): Problem[] {
       else labels.set(l, group);
     }
   });
+  for (const p of watchFolderProblems(draft.watchFolders)) out.push({ section: "files", message: p });
+  const unfinished = unfinishedProblem(draft.unfinished);
+  if (unfinished) out.push({ section: "files", message: unfinished });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
+  const trackers = tiersProblem(draft.newTorrentTrackers);
+  if (trackers) out.push({ section: "network", message: `${t`Trackers for new torrents`}: ${trackers}` });
+  const bind = bindProblem(draft.bind);
+  if (bind) out.push({ section: "network", message: bind });
   if (draft.proxy.type !== "none") {
     if (draft.proxy.host.trim() === "") out.push({ section: "network", message: t`The proxy needs a host.` });
     if (draft.proxy.port === 0) out.push({ section: "network", message: t`The proxy needs a port.` });
@@ -225,13 +235,16 @@ export function draftProblems(draft: Settings): Problem[] {
   return out;
 }
 
-/** The draft as it is sent: names, hosts, paths and the blocklist's source trimmed. */
+/** The draft as it is sent: names, hosts, paths, the interface and the blocklist's source trimmed. */
 export function forSaving(draft: Settings): Settings {
   return {
     ...draft,
     groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted) })),
     moveCompleted: trimMove(draft.moveCompleted),
+    unfinished: { ...draft.unfinished, folder: draft.unfinished.folder.trim() },
+    watchFolders: draft.watchFolders.map(trimWatchFolder),
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
+    bind: { ...draft.bind, interface: draft.bind.interface.trim() },
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
   };
 }

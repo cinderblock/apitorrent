@@ -3,7 +3,7 @@
 
 import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { GroupSettings } from "../api/generated/GroupSettings";
@@ -18,9 +18,13 @@ import { DedupeStatus, LibraryFolders } from "../components/LibrarySection";
 import { MoveCompletedFields } from "../components/MoveCompletedFields";
 import { describeSeedLimits } from "../components/SeedLimitsFields";
 import { StorageRoots } from "../components/StorageRootsSection";
-import { AmountInput, ChoiceCards, Note, RateInput, SettingCard, SettingRow, ToggleRow, rateWords, type Choice } from "./controls";
+import { AmountInput, ChoiceCards, ListInput, Note, RateInput, SettingCard, SettingRow, TiersInput, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
-import { parseLabels } from "./model";
+import { BindCard } from "./BindCard";
+import { ProgramsCard } from "./ProgramsCard";
+import { WatchFoldersCard } from "./WatchFoldersCard";
+
+const GIB = 1024 ** 3;
 
 export type DraftProps = {
   draft: Settings;
@@ -136,27 +140,6 @@ export function SeedingSection({ draft, update }: DraftProps) {
 
 const NEW_GROUP: GroupSettings = { name: "", labels: [], downloadRate: 0, uploadRate: 0, maxConnections: 0, seedLimits: null, fileOrder: null, moveCompleted: null };
 
-/** Labels typed comma-separated; the text is kept as typed, so a comma doesn't vanish. */
-function LabelsInput({ id, value, onChange }: { id: string; value: string[]; onChange: (v: string[]) => void }) {
-  const [text, setText] = useState(value.join(", "));
-  useEffect(() => {
-    if (parseLabels(text).join("\n") !== value.join("\n")) setText(value.join(", "));
-  }, [value]);
-  return (
-    <input
-      id={id}
-      className="s-text"
-      value={text}
-      placeholder={t`For example: tv, anime`}
-      spellCheck={false}
-      onChange={(e) => {
-        setText(e.target.value);
-        onChange(parseLabels(e.target.value));
-      }}
-    />
-  );
-}
-
 function groupSummary(g: GroupSettings): string {
   const parts: string[] = [];
   if (g.downloadRate > 0) parts.push(`↓ ${rateWords(g.downloadRate, "")}`);
@@ -215,7 +198,7 @@ function GroupCard({
             <input id={`${p}-name`} className="s-text" value={g.name} placeholder={t`Name this group`} onChange={(e) => onChange({ name: e.target.value })} />
           </SettingRow>
           <SettingRow label={t`Labels`} description={t`Torrents with any of these labels are in the group. Separate them with commas.`} htmlFor={`${p}-labels`}>
-            <LabelsInput id={`${p}-labels`} value={g.labels} onChange={(labels) => onChange({ labels })} />
+            <ListInput placeholder={t`For example: tv, anime`} id={`${p}-labels`} value={g.labels} onChange={(labels) => onChange({ labels })} />
           </SettingRow>
           <SettingRow label={t`Download`} description={t`Shared by the group's torrents`} htmlFor={`${p}-down`}>
             <RateInput id={`${p}-down`} value={g.downloadRate} onChange={(downloadRate) => onChange({ downloadRate })} />
@@ -326,9 +309,12 @@ const ENCRYPTION: readonly Choice<Settings["encryption"]>[] = [
   { value: "disabled", label: t`Never encrypt`, description: t`Some networks throttle or block plain BitTorrent traffic.`, tone: "warn" },
 ];
 
-export function NetworkSection({ draft, update }: DraftProps) {
+export function NetworkSection(props: DraftProps) {
+  const { draft, update } = props;
   return (
     <>
+      <BindCard {...props} />
+
       <SettingCard title={t`Ports`} description={t`Picked at random on the first start and kept, so they don't clash with another client's usual 6881.`}>
         <SettingRow label={t`Peer port`} description={t`TCP and uTP`} htmlFor="s-peer-port">
           <AmountInput id="s-peer-port" value={draft.peerPort} max={65535} placeholder={t`Automatic`} onChange={(peerPort) => update({ peerPort })} />
@@ -368,6 +354,15 @@ export function NetworkSection({ draft, update }: DraftProps) {
         />
         <Note><Trans>These apply when the daemon next restarts. The daemon&apos;s --no-dht and --no-lsd turn those off whatever is set here.</Trans></Note>
         {draft.proxy.force && draft.proxy.type !== "none" && <Note tone="warn"><Trans>Force proxy (under Proxy, below) keeps all four off.</Trans></Note>}
+      </SettingCard>
+
+      <SettingCard
+        title={t`Trackers for new torrents`}
+        description={t`New torrents also use these trackers, after their own. Private torrents never do. Existing and imported torrents keep the trackers they have.`}
+      >
+        <SettingRow label={t`Trackers`} description={t`One URL per line. A blank line starts a new tier, tried when the tiers above it fail.`} htmlFor="s-new-trackers" wide>
+          <TiersInput id="s-new-trackers" value={draft.newTorrentTrackers} onChange={(newTorrentTrackers) => update({ newTorrentTrackers })} />
+        </SettingRow>
       </SettingCard>
 
       <SettingCard title={t`Connections`} description={t`Across all torrents. Leave empty for no limit.`}>
@@ -539,9 +534,11 @@ function MoveRows({ value, onChange, idPrefix }: { value: MoveCompleted; onChang
   );
 }
 
-export function FilesSection({ draft, update, serverAdmin }: DraftProps) {
+export function FilesSection(props: DraftProps) {
+  const { draft, update, serverAdmin } = props;
   return (
     <>
+      {serverAdmin && <WatchFoldersCard {...props} />}
       <SettingCard title={t`File names`} description={t`For new torrents. Torrents already added keep their names.`}>
         <ChoiceCards label={t`File names`} columns={2} value={draft.naming} options={NAMING} onChange={(naming) => update({ naming })} />
       </SettingCard>
@@ -551,6 +548,45 @@ export function FilesSection({ draft, update, serverAdmin }: DraftProps) {
       >
         <SettingRow label={t`Order`} htmlFor="s-file-order">
           <FileOrderSelect id="s-file-order" value={draft.fileOrder} onChange={(fileOrder) => update({ fileOrder })} />
+        </SettingRow>
+      </SettingCard>
+      <SettingCard title={t`Unfinished files`} description={t`For new torrents. Torrents already added stay as they are.`}>
+        <SettingRow
+          label={t`Folder`}
+          description={t`Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Leave blank to download straight to the save folder.`}
+          htmlFor="s-unfinished-folder"
+          wide
+        >
+          <input
+            id="s-unfinished-folder"
+            className="s-text"
+            value={draft.unfinished.folder}
+            placeholder={t`Save folder`}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => update({ unfinished: { ...draft.unfinished, folder: e.target.value } })}
+          />
+        </SettingRow>
+        <ToggleRow
+          label={<Trans>Add <code>.part</code> to file names</Trans>}
+          description={<Trans>Shows other programs that a file isn't done yet. The <code>.part</code> ending goes away when the file finishes.</Trans>}
+          checked={draft.unfinished.ending}
+          onChange={(ending) => update({ unfinished: { ...draft.unfinished, ending } })}
+        />
+      </SettingCard>
+      <SettingCard title={t`Free space`}>
+        <SettingRow
+          label={t`Keep free on each disk`}
+          description={t`Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off.`}
+          htmlFor="s-min-free"
+        >
+          <AmountInput
+            id="s-min-free"
+            value={Math.round((draft.minFreeSpace / GIB) * 100) / 100}
+            unit="GiB"
+            placeholder={t`Off`}
+            onChange={(gib) => update({ minFreeSpace: gib * GIB })}
+          />
         </SettingRow>
       </SettingCard>
       <SettingCard
@@ -588,6 +624,7 @@ export function FilesSection({ draft, update, serverAdmin }: DraftProps) {
           <StorageRoots />
         </SettingCard>
       )}
+      {serverAdmin && <ProgramsCard />}
     </>
   );
 }
@@ -601,9 +638,9 @@ const DEDUPE: readonly Choice<Settings["library"]["dedupe"]>[] = [
 ];
 
 const UPDATED: readonly Choice<Settings["library"]["updatedVersions"]>[] = [
-  { value: "keepSeeding", label: t`Keep it`, description: t`Only link it to the newer version.` },
+  { value: "keepSeeding", label: t`Keep it`, description: t`The torrent stays as is, and its details name the newer version.` },
   { value: "removeKeepFiles", label: t`Remove, keep files`, description: t`Its files stay on disk.` },
-  { value: "removeDeleteFiles", label: t`Remove and delete files`, description: t`Except files another torrent uses.` },
+  { value: "removeDeleteFiles", label: t`Remove and delete files`, description: t`Permanently deletes its files from disk without asking, except files another torrent uses.` },
 ];
 
 export function LibrarySection({ draft, update, saved, serverAdmin }: DraftProps) {
@@ -636,10 +673,10 @@ export function LibrarySection({ draft, update, saved, serverAdmin }: DraftProps
 
       <SettingCard
         title={t`Newer versions`}
-        description={t`When a tracker drops a torrent for a newer version, a plugin for that tracker can find the new one and add it. Once the new version is complete, the old torrent is handled like this.`}
+        description={t`When a tracker drops a torrent for a newer version, an enabled plugin for that tracker can find and add the new one. Choose what happens to the old torrent once the new version finishes downloading.`}
       >
         <ChoiceCards
-          label={t`When a newer version is complete`}
+          label={t`When a newer version finishes downloading`}
           columns={3}
           value={lib.updatedVersions}
           options={UPDATED}

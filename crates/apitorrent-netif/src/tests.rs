@@ -1,0 +1,233 @@
+use super::*;
+
+fn wg0() -> Interface {
+    Interface {
+        name: "wg0".into(),
+        device: "wg0".into(),
+        index: 7,
+        up: true,
+        loopback: false,
+        ipv4: vec!["10.2.0.2".parse().unwrap()],
+        ipv6: vec![],
+        gateway: None,
+        dns: vec!["10.2.0.1".parse().unwrap()],
+    }
+}
+
+fn to_wg0() -> Binding {
+    Binding {
+        interface: "wg0".into(),
+        dns: vec![],
+    }
+}
+
+fn net(all: &[Interface]) -> Net {
+    Net::with_path(Some(to_wg0()), find(&to_wg0(), all, None))
+}
+
+/// This machine's loopback interface, the one every machine has.
+fn loopback() -> Net {
+    let name = interfaces()
+        .into_iter()
+        .find(|i| i.loopback && i.up)
+        .expect("a loopback interface")
+        .name;
+    Net::bound(Binding {
+        interface: name,
+        dns: vec![],
+    })
+}
+
+#[test]
+fn says_why_an_interface_cannot_be_used() {
+    let why = |all: &[Interface]| match find(&to_wg0(), all, None) {
+        Path::Down { why, .. } => Some(why),
+        _ => None,
+    };
+    assert_eq!(why(&[]), Some(Why::Missing));
+    assert_eq!(why(&[Interface { up: false, ..wg0() }]), Some(Why::Off));
+    assert_eq!(
+        why(&[Interface {
+            ipv4: vec![],
+            ..wg0()
+        }]),
+        Some(Why::NoAddress)
+    );
+    assert_eq!(why(&[wg0()]), None);
+    // A name that only starts the same is another interface.
+    assert_eq!(
+        why(&[Interface {
+            name: "wg00".into(),
+            device: "wg00".into(),
+            ..wg0()
+        }]),
+        Some(Why::Missing)
+    );
+}
+
+#[test]
+fn only_a_new_way_out_is_a_new_generation() {
+    let n = net(&[wg0()]);
+    let other_dns = Interface {
+        dns: vec!["10.2.0.9".parse().unwrap()],
+        ..wg0()
+    };
+    n.apply(find(&to_wg0(), &[other_dns], None));
+    assert_eq!(n.generation(), 0, "other DNS servers drop nothing");
+    // The same name and address on a new device: sockets pinned to the old one are dead.
+    n.apply(find(&to_wg0(), &[Interface { index: 8, ..wg0() }], None));
+    assert_eq!(n.generation(), 1);
+    n.apply(find(&to_wg0(), &[], None));
+    assert_eq!(n.generation(), 2);
+}
+
+#[tokio::test]
+async fn down_opens_nothing() {
+    let n = net(&[]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let there = listener.local_addr().unwrap();
+    for failed in [
+        n.connect(there).await.map(drop),
+        n.connect_host("localhost", there.port()).await.map(drop),
+        n.udp(false).map(drop),
+        n.udp(true).map(drop),
+        n.resolve("127.0.0.1", 1).await.map(drop),
+        n.listen_on(&["0.0.0.0:1".parse().unwrap()]).map(drop),
+    ] {
+        let e = failed.unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::NetworkDown);
+        assert!(e.to_string().contains("wg0"), "{e}");
+    }
+}
+
+#[tokio::test]
+async fn a_family_without_an_address_is_refused() {
+    let n = net(&[wg0()]);
+    let e = n
+        .connect("[2001:db8::1]:80".parse().unwrap())
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("no IPv6 address"), "{e}");
+    assert!(n.udp(true).is_err());
+    assert!(n.resolve("2001:db8::1", 80).await.is_err());
+    let e = n.connect("127.0.0.1:1".parse().unwrap()).await.unwrap_err();
+    assert!(e.to_string().contains("this machine"), "{e}");
+}
+
+#[test]
+fn listens_only_on_the_interface() {
+    let n = net(&[wg0()]);
+    let on = |w: &[&str]| {
+        let w: Vec<SocketAddr> = w.iter().map(|a| a.parse().unwrap()).collect();
+        n.listen_on(&w).unwrap()
+    };
+    let own: Vec<SocketAddr> = vec!["10.2.0.2:51000".parse().unwrap()];
+    assert_eq!(on(&["0.0.0.0:51000", "[::]:51000"]), own);
+    assert_eq!(on(&["10.2.0.2:51000"]), own);
+    assert!(on(&["192.168.1.5:51000"]).is_empty());
+}
+
+#[tokio::test]
+async fn work_ends_when_the_network_changes() {
+    let n = net(&[wg0()]);
+    assert_eq!(n.hold(async { 5 }).await, Ok(5));
+    let before = n.generation();
+    let held = tokio::spawn({
+        let n = n.clone();
+        async move { n.hold_from(before, std::future::pending::<()>()).await }
+    });
+    n.apply(find(&to_wg0(), &[], None));
+    assert_eq!(held.await.unwrap(), Err(Changed));
+    assert_eq!(n.hold_from(before, async { 5 }).await, Err(Changed));
+}
+
+/// Real sockets, pinned by the system's own calls on whatever system runs this.
+#[tokio::test]
+async fn a_bound_socket_uses_the_interface_and_no_other() {
+    let n = loopback();
+    let state = n.state();
+    let link = state.link().unwrap().expect("bound");
+    assert_eq!(link.v4, Some(Ipv4Addr::LOCALHOST));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // The system takes the connection before it is accepted here.
+    let stream = n.connect_host("127.0.0.1", port).await.unwrap();
+    let (_, from) = listener.accept().await.unwrap();
+    assert_eq!(stream.local_addr().unwrap(), from);
+    let udp = n.udp(false).unwrap();
+    assert_eq!(udp.local_addr().unwrap().ip(), Ipv4Addr::LOCALHOST);
+
+    // 192.0.2.0/24 is reserved for documentation: nothing answers there, so a socket that
+    // isn't held to the loopback interface waits. A held one is refused at once, or its
+    // packets never leave; either way it must not connect, and a datagram must not go out
+    // from another address.
+    let away: SocketAddr = "192.0.2.1:9".parse().unwrap();
+    let tried = tokio::time::timeout(Duration::from_secs(2), n.connect(away)).await;
+    assert!(!matches!(tried, Ok(Ok(_))));
+    if udp.connect(away).await.is_ok() {
+        assert_eq!(udp.local_addr().unwrap().ip(), Ipv4Addr::LOCALHOST);
+    }
+}
+
+/// Every interface that is up can be bound to, and its sockets have its address.
+#[tokio::test]
+async fn binds_to_each_interface_here() {
+    for i in interfaces().into_iter().filter(|i| i.up) {
+        let n = Net::bound(Binding {
+            interface: i.name.clone(),
+            dns: vec![],
+        });
+        let state = n.state();
+        let Ok(Some(link)) = state.link() else {
+            continue;
+        };
+        for v6 in [false, true] {
+            if let Some(ip) = link.source(v6) {
+                let socket = n.udp(v6).unwrap_or_else(|e| panic!("{i:?}: {e}"));
+                assert_eq!(socket.local_addr().unwrap().ip(), ip, "{i:?}");
+            }
+        }
+    }
+}
+
+/// Dropping a connection says goodbye, then takes what is still on its way, so nothing is
+/// left for the system to answer. One that is cut short is reset.
+#[tokio::test]
+async fn a_dropped_connection_waits_for_the_other_side() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let n = loopback();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let mut pairs = Vec::new();
+    for _ in 0..2 {
+        let stream = n.connect_host("127.0.0.1", port).await.unwrap();
+        let there = listener.accept().await.unwrap().0;
+        pairs.push((Connection::new(&n, stream), there));
+    }
+    let mut pairs = pairs.into_iter();
+
+    let (mut here, mut there) = pairs.next().unwrap();
+    here.write_all(b"last words").await.unwrap();
+    drop(here);
+    let mut heard = Vec::new();
+    there.read_to_end(&mut heard).await.unwrap();
+    assert_eq!(heard, b"last words");
+    // More than the buffers hold, so it only ends if someone reads it.
+    there.write_all(&vec![7; 32 << 20]).await.unwrap();
+    there.shutdown().await.unwrap();
+
+    let (here, mut there) = pairs.next().unwrap();
+    drop(here);
+    // The network changes before the other side has closed.
+    n.set(None);
+    let ended = async {
+        while there.write_all(&[7; 1024]).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), ended)
+        .await
+        .expect("the connection was not reset");
+}

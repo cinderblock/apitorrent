@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import type { TagEdit } from "../api/generated/TagEdit";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { cleanEntries } from "./contextMenuModel";
+import { cleanEntries, type ContextMenuSubmenu } from "./contextMenuModel";
 import { buildTorrentMenuEntries, buildTorrentMenuHeader, resolveContextSelection, type TorrentMenuActions } from "./torrentMenuModel";
 
 function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: string }): TorrentSummary {
@@ -24,15 +25,17 @@ function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: st
     completedAt: null,
     importedAt: null,
     label: null,
+    tags: [],
     savePath: "/downloads",
     private: false,
     error: null,
     queuePosition: 0,
+    forced: false,
     group: null,
     supersededBy: null,
     supersededByUpdate: false,
     waitingIn: null,
-    leftoverIn: null,
+    leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null,
     trackers: [],
     trackerSeeds: null,
     trackerLeechers: null,
@@ -50,10 +53,16 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
   return {
     mayWrite: true,
     labels: ["linux", "tv"],
+    tags: ["hd", "old"],
+    onEditTags: noop,
+    onNewTags: noop,
+    onFilterTag: noop,
+    onExcludeTag: noop,
     canOpenLocal: false,
     webBrowseUrl: null,
     onResume: noop,
     onPause: noop,
+    onForceStart: noop,
     onRecheck: noop,
     onAnnounce: noop,
     onOpenWindow: noop,
@@ -62,6 +71,7 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
     onRevealLocal: noop,
     onBrowseWeb: noop,
     onEdit: noop,
+    onRename: noop,
     onSetLabel: noop,
     onNewLabel: noop,
     onQueueMove: noop,
@@ -118,6 +128,30 @@ describe("buildTorrentMenuHeader", () => {
 });
 
 describe("buildTorrentMenuEntries", () => {
+  test("force start is ticked when every torrent is forced, and turns on for the rest otherwise", () => {
+    const calls: [string[], boolean][] = [];
+    const actions = makeActions({ onForceStart: (ids, on) => calls.push([ids, on]) });
+    const one = makeTorrent({ id: "1", name: "A", forced: true });
+    const two = makeTorrent({ id: "2", name: "B" });
+    for (const [torrents, checked, hint] of [
+      [[one], true, undefined],
+      [[one, two], false, "1 of 2"],
+      [[two], false, undefined],
+    ] as const) {
+      const entry = buildTorrentMenuEntries([...torrents], actions).find((e) => e.id === "force-start");
+      if (entry?.kind !== "action") throw new Error("no force start");
+      expect(entry.checked).toBe(checked);
+      expect(entry.hint).toBe(hint);
+      entry.onSelect();
+    }
+    expect(calls).toEqual([
+      [["1"], false],
+      [["1", "2"], true],
+      [["2"], true],
+    ]);
+    expect(buildTorrentMenuEntries([one], makeActions({ mayWrite: false })).some((e) => e.id === "force-start")).toBe(false);
+  });
+
   test("builds full single-torrent menu with desktop/web actions, label checks, filter, and remove", () => {
     const t = makeTorrent({
       id: "1",
@@ -176,6 +210,25 @@ describe("buildTorrentMenuEntries", () => {
       expect(subIds).toContain("exclude-group");
       expect(subIds).toContain("exclude-tracker");
     }
+  });
+
+  test("a tag goes on, or off where every torrent has it", () => {
+    const edits: TagEdit[] = [];
+    const actions = makeActions({ onEditTags: (_, edit) => edits.push(edit) });
+    const items = (torrents: TorrentSummary[]) => {
+      const tags = buildTorrentMenuEntries(torrents, actions).find((e) => e.kind === "submenu" && e.id === "tags");
+      return (tags as ContextMenuSubmenu).items.filter((i) => i.kind === "action");
+    };
+    const some = items([makeTorrent({ id: "a", name: "A", tags: ["hd", "old"] }), makeTorrent({ id: "b", name: "B", tags: ["old"] })]);
+    expect(some.map((i) => [i.id, i.checked, i.hint])).toEqual([
+      ["tag-hd", false, "1 of 2"],
+      ["tag-old", true, undefined],
+      ["tag-new", undefined, undefined],
+      ["tag-clear", undefined, undefined],
+    ]);
+    for (const i of some) i.onSelect();
+    expect(edits).toEqual([{ add: ["hd"] }, { remove: ["old"] }, { set: [] }]);
+    expect(items([makeTorrent({ id: "a", name: "A", tags: [] })]).map((i) => i.id)).not.toContain("tag-clear");
   });
 
   test("restricts menu for read-only viewers while keeping Inspect, Copy, and Filter", () => {

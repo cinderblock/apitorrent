@@ -3,6 +3,7 @@
 //! that follows the newest completed release, and removed torrents staying removed.
 
 use apitorrent_types::spaces::DEFAULT_SPACE;
+use apitorrent_types::tags::TagEdit;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -113,6 +114,8 @@ fn rule() -> RuleSpec {
         order: VersionOrder::default(),
         keep_latest: 1,
         label: Some("ubuntu".into()),
+        tags: vec!["distro".into()],
+        keep_tagged: vec!["keep".into()],
         save_path: Some("ubuntu".into()),
         files: FileSelection {
             include: vec!["**/*.iso".into()],
@@ -221,6 +224,7 @@ async fn rules_take_the_latest_supersede_and_keep_an_alias() {
     );
     let detail = core.detail(&k(&t24_id)).await.unwrap();
     assert_eq!(detail.summary.label.as_deref(), Some("ubuntu"));
+    assert_eq!(detail.summary.tags, ["distro"]);
     assert!(detail.summary.save_path.ends_with("ubuntu"));
     let prios: Vec<(String, u8)> = detail
         .files
@@ -244,6 +248,13 @@ async fn rules_take_the_latest_supersede_and_keep_an_alias() {
     .await;
     assert_eq!(info.alias.unwrap().method, Some(AliasMethod::HardLink));
     assert_eq!(std::fs::read(&alias).unwrap(), iso24);
+
+    // Tagged before 26.04 is offered: that starts a pass, which would supersede it.
+    let keep = TagEdit {
+        add: vec!["keep".into()],
+        ..TagEdit::default()
+    };
+    core.edit_tags(&k(&t24_id), &keep).await.unwrap();
 
     // A dry run of the rule as if new: 26.04 would be taken, 24.04 is older.
     core.submit_candidates(
@@ -278,8 +289,31 @@ async fn rules_take_the_latest_supersede_and_keep_an_alias() {
     );
     assert_eq!(dry.considered, 4);
 
-    // The rule takes 26.04 and supersedes 24.04, which gets the rule's seed limits.
-    let info = settle(&core, &id, "26.04 taken", |i| active(i) == ["26.04"]).await;
+    // The rule takes 26.04, and leaves 24.04 alone while it is tagged to be kept.
+    settle(&core, &id, "both kept", |i| active(i).len() == 2).await;
+    let dry = core
+        .dry_run(
+            DEFAULT_SPACE,
+            DryRunRequest {
+                rule: rule(),
+                rule_id: Some(id.clone()),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(dry.entries[1].verdict, DryRunVerdict::Keep);
+    assert_eq!(
+        dry.entries[1].reason.as_deref(),
+        Some("it is tagged \"keep\"")
+    );
+    let untag = TagEdit {
+        remove: vec!["keep".into()],
+        ..TagEdit::default()
+    };
+    core.edit_tags(&k(&t24_id), &untag).await.unwrap();
+
+    // Without the tag it is superseded, and gets the rule's seed limits.
+    let info = settle(&core, &id, "24.04 superseded", |i| active(i) == ["26.04"]).await;
     let old = info
         .items
         .iter()

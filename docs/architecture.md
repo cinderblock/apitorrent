@@ -98,10 +98,11 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-utp` | uTP (BEP 29) with LEDBAT congestion control: a sans-IO connection, a socket multiplexer and tokio streams. |
 | `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP or uTP, encrypted or not, and drives the DHT. |
 | `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy. Pure codecs plus a shared async client. |
+| `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to one network interface and failing while it is down. |
 | `crates/apitorrent-proxy` | Outgoing connections through SOCKS4/4a, SOCKS5 (`tokio-socks`) and HTTP `CONNECT`, and SOCKS5 UDP associations. Test proxy servers behind the `testing` feature. |
 | `crates/apitorrent-dht` | The Mainline DHT: BEP 5, 32 (IPv6), 33 (scrape), 42 (secure IDs) and 43 (read-only). A sans-IO node plus a tokio driver; persistence as opaque bytes the core stores. |
 | `crates/apitorrent-types` | Shared domain and API DTO types. Exported to TypeScript. |
-| `crates/apitorrent-core` | Orchestration: registry, persistence, queue, labels, seed limits, content library, the event store, and automation (candidates, rules, aliases, channels and subscriptions). |
+| `crates/apitorrent-core` | Orchestration: registry, persistence, queue, labels, tags, seed limits, content library, the event store, and automation (candidates, rules, aliases, channels and subscriptions). |
 | `crates/apitorrent-auth` | Users, passkeys (WebAuthn), optional passwords (Argon2id), sessions, scoped API tokens, device pairing. |
 | `crates/apitorrent-webui` | The built web UI, compiled into release binaries (`embed` feature) with brotli and gzip copies and ETags. |
 | `crates/apitorrent-server` | axum HTTP/WS API, static web UI, TLS (rustls), ACME. |
@@ -114,7 +115,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `apps/desktop` | Tauri 2 app. |
 | `web/` | The web UI (TypeScript, React, Vite, Bun), shared with the desktop app. |
 | `packages/plugin-sdk` | `@apitorrent/plugin-sdk`: types, a `bun test` harness and a build script for plugin authors. |
-| `plugins/` | First-party plugins: `rss`, `ubuntu-releases`, `qbittorrent-api`, `cloudflare-dns` and `remote-add`; planned: Raspberry Pi images. Release daemons embed them (the `first-party-plugins` feature). |
+| `plugins/` | First-party plugins: `rss`, `ubuntu-releases`, `qbittorrent-api`, `cloudflare-dns`, `remote-add` and `notifications`; planned: Raspberry Pi images. Release daemons embed them (the `first-party-plugins` feature). |
 
 ## Engine
 
@@ -226,6 +227,57 @@ them back on the next start, and a daemon that starts with it stored starts with
 The password is write-only, like plugin secrets: `GET /settings` leaves it out and says
 `passwordSet`; a `PUT` without it keeps it, and `""` removes it.
 
+**Network interface.** `Settings::bind` names one interface for everything torrents send and
+receive: peers over TCP and uTP, the DHT, LSD, HTTP and UDP trackers, web seeds, port
+forwarding, the port check, the blocklist download, what plugins fetch from the internet,
+and the connection to a proxy. `apitorrent-netif` opens every such socket. `Net` is either
+unbound (the system routes), or bound to an interface that is up or down right now, and then
+each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
+`IP_UNICAST_IF`) and bound to the interface's own address, one per family.
+
+- It fails closed. While the interface is missing, off, or without an address, opening a
+  socket fails, the session has nothing open, and torrents neither announce nor dial; a
+  family the interface has no address in is refused. There is no other path to fall back to.
+  `Net` looks at the interface every 2 seconds, which decides how soon the session notices
+  and the UI says why (`SessionStats::network`). It isn't what stops a leak: the system
+  itself refuses a socket pinned to an interface that is gone.
+- Closed connections are the exception the system makes. When a program closes first, Linux
+  finishes the connection by itself, and routes the last ACK over IPv6, and resets for data
+  still on its way, as if the socket had never been pinned: empty packets from the
+  interface's address that show a peer's address to the ordinary network. Peer connections
+  therefore keep their socket until the other side has closed too
+  (`apitorrent_netif::Connection`). What stays out of a program's hands: Linux's answers to
+  packets for a port that is closed, such as a peer's after apitorrent stopped, and the last
+  ACK of an HTTP request over IPv6. They go wrong only where the machine's default route isn't
+  the interface's, and a rule for the interface's addresses ends it:
+  `ip rule add from <address> lookup <table>`, with a default route through the interface in
+  that table (and the same with `ip -6`).
+- A different device or address starts a new *generation*. Connections, requests, listeners,
+  and the DHT from an earlier one are dropped (`Net::hold_from`), and the same ports open
+  again on the new one (`apitorrent_engine::online`). Setting, changing, and clearing the
+  interface need no restart.
+- Names are looked up through the interface too, never by the system's resolver, which may
+  ask over any interface. The DNS servers are the setting's, else the ones the system has for
+  that interface, else the system's list without loopback ones. With none, lookups fail, and
+  the UI asks for a server.
+- Port forwarding is NAT-PMP only, to the interface's own gateway: the UPnP library opens its
+  own connections, which can't be bound.
+- Not bound, on purpose: the web UI and API (they keep their own address, so they can be
+  reached while the interface is down), update checks, the web UI's certificates (ACME),
+  imports from clients on this machine or network, the check of a storage root's web link,
+  and a plugin's requests to a local address it was granted.
+- Linux lets an unprivileged program pin sockets since 5.7; before that it takes
+  `CAP_NET_RAW`. Windows and macOS need nothing. On Windows, HTTP trackers and web seeds use
+  one family, IPv4 when the interface has it. On Windows and macOS, bound HTTPS requests are
+  verified with webpki against the system's trust store, because the system's own verifier
+  may fetch revocation lists over any interface.
+- Stored settings that don't parse are replaced by the defaults, except for the interface. If
+  that can't be read either, the daemon doesn't start. A `PUT /settings` without `bind` keeps
+  it, so a client that doesn't know the setting can't clear it.
+- `crates/apitorrentd/tests/interface_leak.rs` proves it on the wire, in CI on Linux: the
+  daemon runs between an ordinary network and a VPN in network namespaces, and nothing but
+  the web UI's answers may reach the ordinary one.
+
 **Alternative speeds.** `Settings::alt_speeds` holds a second pair of server-wide rates and
 a weekly schedule (`apitorrent_core::speeds`). Whichever pair is in force goes to
 `Session::set_rate_limits`; the limits of spaces, groups and torrents apply either way. A
@@ -284,6 +336,62 @@ Resume state is a versioned, serialisable struct that the core stores.
 - **Versioning**: `/api/v1` stays stable once released, and capabilities are negotiated in
   the hello message (`server_capabilities`).
 - An **OpenAPI** document is generated for the HTTP surface.
+
+## Adding torrents
+
+`Core::add` takes a `.torrent` file's bytes, a magnet link, or a URL, with the options in
+`AddTorrentRequest`.
+
+- **From a URL** (`AddSource::Url`, `core::from_url`). The server downloads it, so the bytes
+  needn't pass through the browser. Anyone who can add torrents may ask for this, so it is
+  guarded as plugins' `fetch` is, by the same code (`apitorrent_tracker::guarded`): public
+  addresses only, checked again at every redirect and for the address actually connected to,
+  at most 16 MiB, 45 seconds, and 8 at once. It goes through the proxy and the network
+  interface in the settings. A redirect to a magnet link is followed. `inspect` answers with
+  what the URL led to, and the Add dialog adds that, so a link that works once is enough.
+  Error messages leave the URL out: it may hold a passkey. Plugins can't use it; they fetch
+  within their own grants.
+- **Trackers for new torrents** (`Settings::new_torrent_trackers`) go in tiers after the
+  torrent's own. A private torrent never gets them. A magnet link doesn't say whether it is
+  private, so it gets them only once its metadata is here. Imported torrents keep the lists
+  they came with.
+- **Watch folders** (`Settings::watch_folders`, `core::watch_folders`) add the `.torrent` and
+  `.magnet` files put in a folder on the server, each folder with its own space and options.
+  - They are polled every 5 seconds: change notifications don't cross NFS or SMB.
+  - A file is read once its size and time were the same on two looks in a row. One that
+    doesn't parse may still be arriving, so it has failed only after a minute without a
+    change. Half a `.magnet` file can pass for a whole one, so those wait 15 seconds.
+  - Once its torrent is here (added, or here already), the file is renamed to end in
+    `.added`, deleted, or left, as the folder says. One that isn't a torrent is renamed to
+    end in `.failed`. Anything that may pass, such as a full disk, leaves the file as it is,
+    and it is tried again.
+  - Files that stay are remembered in `apitorrent.db` by name, size, and time, so they aren't
+    added again after a restart, or when a drive comes back. Taking the folder out of the
+    settings forgets them.
+  - Each folder has a thread of its own for its I/O. A call to a network drive that is gone
+    can hang for minutes; it holds up neither the other folders nor a shutdown, and
+    `GET /watch-folders` says which folder doesn't answer.
+
+## Torrent events, and running a program
+
+`apitorrent_core::events` turns the state store's changes into events: added, removed, state
+changed, finished. Plugins get their space's events, and the program runner every space's.
+
+- *Finished* comes from the recorded completion date, not from progress: after a restart a
+  torrent reads 0 % until its task has looked at its pieces. A date from before the stream
+  began, such as one brought from another client, isn't news.
+- *Added* is held back for a second, so it knows whether the torrent was imported.
+- A receiver that falls behind the store compares with how things are now, so it misses only
+  what was undone in between.
+
+`--on-added` and `--on-finished` name programs the daemon runs (`apitorrent_core::programs`).
+They are options of the daemon only. `GET /programs` shows server admins their paths, without
+the arguments, and no route or setting can change them: whoever could would be able to run
+anything on the server. A value is a full path or a JSON list, so there are no quoting rules. It
+is checked at start, and a wrong one stops the daemon. Torrent values are passed in environment
+variables only. Names come from strangers, and on a command line one could be read as an option;
+nothing goes through a shell, and batch files and `cmd` are refused. The daemon's own
+`APITORRENT_*` variables aren't passed on. The desktop app's local server has no such options.
 
 ## Security model
 
@@ -611,14 +719,14 @@ plugins.
   `WebAssembly` (its memories escape the budget), `SharedArrayBuffer` and `Atomics` are
   removed. An uncaught error in a timer, a handler or a promise is logged, not fatal.
 - **The `apitorrent` API** is the object passed to the plugin's `start(api)`: `torrents`
-  (list, get, add, pause, resume, set label, seed limits, rate limits, queue moves,
+  (list, get, add, pause, resume, set label, edit tags, seed limits, rate limits, queue moves,
   remove), `app.info` (version, download directory, instance seed limits and queue),
   `events.on` (torrent added, removed, state changed, finished), `kv` (JSON values, 16 MiB
   per plugin), `schedule.every` (jobs that don't overlap and resume their cadence after a
   restart), `settings` (with defaults and change notifications), `http.route`, `auth`
-  (sign-in with API tokens, below), and `roles.provide`. The host reaches the app
-  through the `AppApi` trait, which the core implements; those calls run on the daemon's
-  runtime, never on a plugin's thread.
+  (sign-in with API tokens, below), `email.send` (below), and `roles.provide`. The host
+  reaches the app through the `AppApi` trait, which the core implements; those calls run on
+  the daemon's runtime, never on a plugin's thread.
 
 ### Capabilities
 
@@ -636,6 +744,14 @@ plugin runs. Undeclared calls throw `NotCapable`.
 - **`networkFromSettings`**: settings fields whose values are also grants, so a feed reader
   can reach the feeds an admin types in. A URL grants its origin; anything else is read as
   a pattern. Grants update when the settings change.
+- **`smtpFromSettings`**: settings fields that name a mail server `api.email.send` may use:
+  on ports 465 and 587, or only on the port the setting gives. A manifest can't name a
+  server itself. The plugin gives the message and the sign-in; the host connects, by
+  `fetch`'s rules for addresses, TLS, and the bound interface, and writes the message
+  (with `lettre`), so a plugin never speaks SMTP. The connection is encrypted from the
+  start or by STARTTLS, and a server that does neither gets nothing. What arrives in
+  plain text after the answer to STARTTLS is never read as SMTP. Errors have a code that
+  says whether trying again can help, and never hold the password.
 - **`api`**: `torrents:read`, `torrents:add`, `torrents:control`, `torrents:remove`,
   `events:read`, `tokens:verify`. A plugin's save path is relative to the download
   directory; absolute paths and `..` are refused.
@@ -711,7 +827,9 @@ never again.
   serves that space's instance: every request there is in the space, as under
   `/s/<slug>/` (a token of another space gets 403). The space must exist at start.
 - The UI's Plugins page (`/plugins`) installs, approves, enables, shows logs and permissions,
-  and renders each plugin's settings form.
+  and renders each plugin's settings form. A plugin that serves `POST /test` gets a **Send a
+  test** button there; it tries the saved settings and answers
+  `{ "results": [{ "name", "ok", "problem"? }] }`, one for each service it tried.
 - On disk: `<data dir>/plugins/plugins.db` (versions, grants, settings, KV, schedule) and
   `bundles/<sha256>.js` (content-addressed, checked on load). `--no-plugins` turns the host
   off; the endpoints then answer `plugins_disabled`.
@@ -763,6 +881,15 @@ They prove the plugin API, and they ship in the box:
   Space-aware: a key per space. Replies with a page (sandboxed, so no `window.close()`),
   or with `reply=image` a GIF on success and an error status otherwise, for an `<img>`'s
   events. Needs the `api-compat` role for its `"auth": "plugin"` route.
+- **`notifications`** (built): a message through ntfy, email, Discord, or a webhook when a
+  torrent is added, finishes, or has an error. Space-aware. Every address that carries a key
+  (the webhook's and Discord's URLs, ntfy's topic), every token, and the mail server's
+  password is a write-only setting; logs and test results name the service and its host,
+  never a URL, and never repeat an HTTP answer's body (a mail server's reason is shown, with
+  the password taken out). Redirects aren't followed. Discord gets names escaped and with
+  mentions off. Events within three seconds share a message, except on a webhook, which gets
+  each. Busy or unreachable services are tried four times over about three minutes
+  (`Retry-After` is followed). What waits is in memory only.
 - **Sources** (planned): Raspberry Pi images, open-data publishers.
 - **`cloudflare-dns`** (built): ACME DNS-01 through Cloudflare's API with a token scoped
   to the zone; finds the zone by walking up the name unless a zone id is set; quoted TXT
@@ -1024,7 +1151,7 @@ singles. apitorrent automates the switch:
 4. **Pack lookups.** A torrent whose (adapted) tracker says it is gone, and which nothing
    supersedes yet, is offered to the adapter's `findPack`, at most every six hours. The
    pack it names (a magnet or `.torrent` bytes, fetched by the plugin under its own
-   network grants) is added next to it, with its label; library matching reuses the
+   network grants) is added next to it, with its label and tags; library matching reuses the
    files, the pack supersedes the single once its check proves them, and the next pass
    retires the single. All of this follows the `retireSuperseded` setting. The core sees
    adapters through `apitorrent_plugin_api::TrackerAdapters` (`apitorrent-core`'s
@@ -1040,7 +1167,7 @@ a tracker adapter does:
    adapter's `findUpdate`, at most every six hours. The answer is the newer version's
    info-hash and name.
 2. If the space already has that version, the two are linked. If not, `fetchUpdate` supplies
-   it, and it is added next to the old one with its label. A torrent whose info-hash isn't
+   it, and it is added next to the old one with its label and tags. A torrent whose info-hash isn't
    the one named is refused.
 3. Once the newer version is complete and checked, `library.updatedVersions` decides:
    `keepSeeding` (the default) leaves the old torrent linked, `removeKeepFiles` removes it
@@ -1062,7 +1189,10 @@ across every space.
   starting new pieces and finishes the ones in progress first.
 - **Connections:** open connections per session, group and torrent, plus half-open
   (connecting) attempts at once and new connection attempts per second.
-- **Queueing:** the number of active downloads and seeds, like Deluge's queue.
+- **Queueing:** the number of active downloads and seeds, like Deluge's queue. A torrent
+  started by force (`PUT /torrents/{id}/force-start`) always runs, and is counted first, so
+  the others make room for it. It stays forced across restarts until it is paused. Seed
+  limits still stop it.
 
 ## Misbehaving peers
 
@@ -1103,6 +1233,56 @@ The policy is forced to portable when the root is on a filesystem that needs it 
 exFAT or FAT mounted on Linux, or SMB). The torrent path to disk path mapping is always
 stored, so renames are reversible. Seeding and library matching use torrent paths and
 hashes, never disk names.
+
+### Renaming
+
+- `PUT /torrents/{id}/name` changes the name a torrent is shown under, and nothing else. Its
+  magnet link and everything peers and trackers see keep the torrent's own name.
+- `POST /torrents/{id}/rename` renames a file or a folder on disk while the torrent seeds.
+  `TorrentFile.path` is the new path, and `originalPath` the torrent's own.
+  `TorrentSummary.root` is the file or folder on disk when it isn't the shown name.
+- New names must work on every system whatever the root's naming policy, and must be free: in
+  the torrent, among other torrents' files, and on disk. Names a torrent already has may stay.
+- Only the torrent's own files are renamed, one by one, through the journal that moves use. If
+  one fails, the others get their old names back. A file someone else put in a renamed folder
+  stays where it is.
+- Move-when-complete rules match the torrent's own names, so a rename never sends a file to
+  another place.
+- In several spaces, each entry has its own names for its own files.
+
+### Unfinished files
+
+- `Settings::unfinished` names a folder for files that aren't complete yet, an ending (`.part`)
+  for their names, or both. It is decided when a torrent is added (`core::unfinished`), so
+  torrents already here stay as they are, and so do imported ones.
+- Each torrent has its own folder in there, `<name> [<start of its id>]`. A file that is at its
+  final place when the torrent is added, or comes from the content library, stays there.
+- A completed file gets its own name at once. The files leave the folder together, once every
+  wanted one is complete, through the journal that moves use. Where move-when-complete sends a
+  file, it goes straight there.
+- A torrent counts as finished (`completedAt`, the `torrentFinished` event, and programs) once
+  its files are at their final place. A file that can't get there shows why, and isn't waited
+  for.
+- `TorrentSummary.unfinishedDir` and `TorrentFile.unfinishedPath` say where the files are for
+  now. `TorrentFile.path` never has the ending.
+- In several spaces, only the entry whose files the swarm uses has unfinished ones. The others
+  get their files when they are complete, as before.
+
+### Free-space floor
+
+- `Settings::min_free_space` is how much to keep free on every disk torrents download to; 0 is
+  off. `core::disk_floor` asks the disks every 2 seconds, each on a thread of its own, so a
+  network drive that hangs holds up nothing.
+- Below it, the torrents downloading there ask for no more data
+  (`TorrentHandle::hold_downloads`). They stay connected and keep uploading. What was asked for
+  before still arrives (about 3 seconds' worth), so the floor can be passed by that much. They
+  go on at the floor plus a twentieth of it (64 MiB to 1 GiB).
+- A torrent started by force waits too, and keeps its queue slot. In the queue, the others that
+  wait come after those that can go on.
+- `TorrentSummary.lowSpaceOn` is the folder a waiting torrent downloads to.
+- The content library gives a waiting torrent nothing either. A copy or a move to another disk
+  that would go below the floor isn't started; moves of completed files are tried again every
+  5 minutes.
 
 ## Remote file access (thin client)
 
@@ -1202,8 +1382,8 @@ A rule (`/api/v1/rules`, the Rules page at `/rules`) holds:
   under the scheme are left out rather than guessed at; ties go to the newer publication
   date.
 - **Keep the latest N** (0 keeps every match).
-- **Target**: a label, a save path (absolute, or relative to the download directory), and
-  whether to add paused.
+- **Target**: a label, tags, a save path (absolute, or relative to the download
+  directory), and whether to add paused.
 - **File selection by glob**: include and exclude lists. As in `.gitignore`, a glob
   without a `/` matches the file name in any folder (`*.iso`); one with a `/` matches the
   whole path inside the torrent (`**` crosses folders, `*` doesn't). A `.torrent` gets its
@@ -1211,7 +1391,9 @@ A rule (`/api/v1/rules`, the Rules page at `/rules`) holds:
 - **Superseded items**, those a newer release pushes out of the latest N: keep seeding,
   stop (pause now), or **seed limits** (a ratio and/or a time, then pause, remove, or remove
   with the data), which become the torrent's own limits through the existing seed-limit
-  machinery (`seeding.rs`); nothing is duplicated.
+  machinery (`seeding.rs`); nothing is duplicated. An item whose torrent has one of the
+  rule's `keepTagged` tags is left alone and stays active; each pass looks again, so it is
+  superseded once the tag comes off (`plan::keep_tagged`; the dry run gives the reason).
 - **An alias** (below).
 
 **Passes.** The rules run every minute, and at once when a source submits, a rule changes
@@ -1267,7 +1449,7 @@ newer release replaces it once that release completes.
 
 An instance can **publish a channel** (`/api/v1/channels`, admin-only): a signed,
 revisioned list of torrents chosen by a rule (what it keeps, with the candidates'
-versions and metadata) or by a label, with each torrent's `.torrent` file (or magnet links
+versions and metadata), by a label, or by a tag, with each torrent's `.torrent` file (or magnet links
 only). Other instances **subscribe** over the authenticated API and run their own rules
 over it, so a server farm follows one curator instance and the swarm does the data
 transfer.
@@ -1321,6 +1503,7 @@ a fast validation (sizes and mtimes) instead of a full recheck.
 | qBittorrent | `apitorrent-import/src/qbittorrent` | `BT_backup`, or `torrents.db` (SQLite), `categories.json`, `qBittorrent.conf` | its Web API |
 | Transmission | `…/transmission` | `torrents`, `resume`, `settings.json` | its RPC, the older dialect or JSON-RPC 2.0 |
 | rTorrent | `…/rtorrent` | the session folder, `rtorrent.rc` (as much of its language as plain values need) | XML-RPC over SCGI or HTTP |
+| BiglyBT, Vuze | `…/biglybt` | `downloads.config`, `active/*.dat`, `tag.config`, `biglybt.config` (`azureus.config`), all bencoded | the Web Remote plugin, which speaks Transmission's older RPC; without it, it has to be closed |
 | µTorrent, BitTorrent | `…/utorrent` | `resume.dat`, `settings.dat` | it isn't: it has to be closed |
 
 `apitorrent_core::clients` dispatches on `ClientKind`. A client that can be asked
@@ -1431,14 +1614,14 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   both ways in.
 - **`--dry-run`** opens the database read-only (or not at all) and prints a plain-text
   report made to be pasted into a chat: counts, every save path and the storage root it
-  falls in, labels, the client's global and per-torrent limits and where they would go, and
+  falls in, labels, tags, the client's global and per-torrent limits and where they would go, and
   what can't be carried over and why (skipped torrents, and options with no
   equivalent here: move-completed, upload slots, sequential download, super-seeding,
   first/last piece priority, per-label limits). Logs go to stderr, so the report copies
   cleanly.
 - **Options** (`ImportOptions` on the request; the CLI's `--no-…` flags). Each
   per-torrent option is on by default and can be left out in `client_import::plan`:
-  labels (with `labelRenames`, rename or drop one), queue order (else by date added),
+  labels (with `labelRenames`, rename or drop one), tags, queue order (else by date added),
   added and completed dates, totals and seeding time, skipped files (else downloaded), the client's tracker
   lists (else the `.torrent`'s), per-torrent limits (with upload slots) and stop-at-ratio,
   move when complete, sequential download, first and last pieces first, and super-seeding
@@ -1513,8 +1696,15 @@ works as before, and the UI hides the switcher.
   **limits**: download and upload rate and connections (an engine level between the session
   and groups, `Session::set_space`) and queue slots.
 - A torrent is keyed by `(space, id)` (`apitorrent_core::Key`); its id is still its
-  info-hash, so URLs and qBittorrent hashes don't change. Labels are a torrent's, so each
-  space has its own.
+  info-hash, so URLs and qBittorrent hashes don't change. Labels and tags are a torrent's,
+  so each space has its own.
+- **A label decides, tags describe.** A torrent has at most one label, which picks its group
+  and the folder a new one goes to. It can have up to 100 tags (`apitorrent_types::tags`),
+  which pick nothing: those need one answer. Tags are compared exactly, hold no commas
+  (qBittorrent's API and the program variables separate them with commas), exist while a
+  torrent has them, and are kept sorted as a JSON list in `torrents.tags`. `PATCH /torrents`
+  adds and removes some; `PUT /torrents/{id}/tags` replaces them all. Edits run one at a
+  time (`Core::edit_tags`), so two clients adding a tag at once both get theirs in.
 - **Deleting a space** is refused while it has torrents, rules, channels or subscriptions;
   `default` stays.
 - **Its disks**: `GET /api/v1/storage` lists the filesystems holding the space's storage

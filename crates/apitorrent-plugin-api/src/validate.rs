@@ -125,7 +125,14 @@ fn manifest_into(m: &PluginManifest, problems: &mut Vec<String>) {
     {
         problems.push(format!("settings schema: {e}"));
     }
-    for path in &caps.network_from_settings {
+    let named = [
+        ("networkFromSettings", &caps.network_from_settings),
+        ("smtpFromSettings", &caps.smtp_from_settings),
+    ];
+    for (field, path) in named
+        .into_iter()
+        .flat_map(|(field, paths)| paths.iter().map(move |p| (field, p)))
+    {
         let leaf = m
             .settings
             .as_ref()
@@ -136,7 +143,7 @@ fn manifest_into(m: &PluginManifest, problems: &mut Vec<String>) {
             != Some("string")
         {
             problems.push(format!(
-                "networkFromSettings `{path}` must name a string setting in the settings schema"
+                "{field} `{path}` must name a string setting in the settings schema"
             ));
         }
     }
@@ -286,6 +293,29 @@ mod tests {
         let err = manifest(&manifest_with(caps(vec![PluginRole::Source]))).unwrap_err();
         assert_eq!(err.0.len(), 2, "{err}");
         assert!(manifest(&manifest_with(caps(vec![PluginRole::ApiCompat]))).is_ok());
+    }
+
+    #[test]
+    fn grants_from_settings_name_string_settings() {
+        let mut m = manifest_with(PluginCapabilities {
+            network_from_settings: vec!["url".into(), "missing".into()],
+            smtp_from_settings: vec!["server".into(), "port".into()],
+            ..PluginCapabilities::default()
+        });
+        m.settings = Some(serde_json::json!({
+            "type": "object",
+            "properties": {
+                "url": { "type": "string" },
+                "server": { "type": "string" },
+                "port": { "type": "integer" },
+            },
+        }));
+        let err = manifest(&m).unwrap_err();
+        let [a, b] = &err.0[..] else {
+            panic!("{err}");
+        };
+        assert!(a.starts_with("networkFromSettings `missing`"), "{a}");
+        assert!(b.starts_with("smtpFromSettings `port`"), "{b}");
     }
 
     #[test]

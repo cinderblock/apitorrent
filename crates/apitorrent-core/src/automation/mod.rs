@@ -362,15 +362,7 @@ impl Core {
     /// Where file `index` of a torrent is on disk.
     fn file_disk_path(&self, key: &Key, index: usize) -> Option<PathBuf> {
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-        let e = torrents.get(key)?;
-        match &e.file_paths {
-            Some(paths) => paths
-                .get(index)
-                .map(|c| c.iter().fold(e.save_path.clone(), |p, x| p.join(x))),
-            None => Self::disk_paths(&e.torrent, &e.save_path, e.naming)
-                .into_iter()
-                .nth(index),
-        }
+        Self::entry_paths(torrents.get(key)?).into_iter().nth(index)
     }
 }
 

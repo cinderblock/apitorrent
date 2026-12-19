@@ -1,0 +1,67 @@
+/* Tags as chips, and the field that edits them */
+
+.tag-field,
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tag-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-chip button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+
+.tag-chip button:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+.tag-field input {
+  flex: 1;
+  width: auto;
+  min-width: 7rem;
+}
+
+@media (pointer: coarse) {
+  .tag-chip {
+    padding-block: 4px;
+  }
+
+  .tag-chip button {
+    width: 28px;
+    height: 28px;
+  }
+}

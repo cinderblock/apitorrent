@@ -552,9 +552,7 @@ fn torrent(
     if effective != *global {
         t.not_carried.extend(notes);
     }
-    if !s.tags.is_empty() {
-        t.not_carried.push(format!("tags: {}", s.tags.join(", ")));
-    }
+    t.tags.clone_from(&s.tags);
     if s.forced && queued {
         t.not_carried.push(
             "started outside the queue (apitorrent's queue manages every torrent)".to_owned(),
@@ -769,7 +767,9 @@ fn settings_from(ini: &Ini, base: &Path) -> (ClientSettings, ShareLimits, Vec<St
         .filled(&key("InterfaceName"))
         .or_else(|| ini.filled(&key("Interface")))
     {
-        notes.push(format!("using only the network interface {name}"));
+        notes.push(format!(
+            "using only the network interface {name} (pick it in Settings → Network)"
+        ));
     }
     if let Some(address) = ini.filled(&key("InterfaceAddress")) {
         notes.push(format!("using only the address {address}"));

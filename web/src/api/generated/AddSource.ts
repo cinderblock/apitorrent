@@ -3,4 +3,4 @@
 /**
  * Where a new torrent comes from.
  */
-export type AddSource = { "kind": "torrentFile", data: string, } | { "kind": "magnet", uri: string, };
+export type AddSource = { "kind": "torrentFile", data: string, } | { "kind": "magnet", uri: string, } | { "kind": "url", url: string, };

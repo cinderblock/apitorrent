@@ -220,6 +220,9 @@ pub struct RuleSpec {
     pub keep_latest: u32,
     #[serde(default)]
     pub label: Option<String>,
+    /// Tags for new torrents.
+    #[serde(default)]
+    pub tags: Vec<String>,
     /// Where new torrents go: an absolute path, or one relative to the download directory.
     #[serde(default)]
     pub save_path: Option<String>,
@@ -227,6 +230,10 @@ pub struct RuleSpec {
     pub files: FileSelection,
     #[serde(default)]
     pub superseded: SupersededAction,
+    /// An older release whose torrent has any of these tags is kept as it is:
+    /// `superseded` waits until the tag is gone.
+    #[serde(default)]
+    pub keep_tagged: Vec<String>,
     /// Add torrents paused.
     #[serde(default)]
     pub paused: bool,
@@ -347,7 +354,7 @@ pub struct DryRunEntry {
     /// 1 for the newest; `null` for unusable ones.
     pub rank: Option<u32>,
     pub verdict: DryRunVerdict,
-    /// Why, for `unusable`.
+    /// Why, for `unusable`, and for an older release kept for its tag.
     pub reason: Option<String>,
 }
 
@@ -386,6 +393,8 @@ pub enum ChannelSelector {
     Rule { rule_id: String },
     /// Every torrent with this label.
     Label { label: String },
+    /// Every torrent with this tag.
+    Tag { tag: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

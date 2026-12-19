@@ -95,6 +95,16 @@ export function allows(grant: Grant, target: string | URL): boolean {
   }
 }
 
+/** Whether a settings value (`smtp.example.com`, with or without a port) allows mail to `server`. */
+export function allowsMail(value: string, server: string, security: "tls" | "starttls"): boolean {
+  const read = (text: string) => /^(\[[0-9a-f:.]+\]|[^\s:/@]+)(?::(\d+))?$/.exec(text.trim().toLowerCase());
+  const granted = read(value);
+  const wanted = read(server);
+  if (!granted || !wanted || granted[1] !== wanted[1]) return false;
+  const port = Number(wanted[2] ?? (security === "tls" ? 465 : 587));
+  return granted[2] ? Number(granted[2]) === port : port === 465 || port === 587;
+}
+
 /** Every value at a settings path such as `feeds[].url` or `hosts[]`. */
 export function stringsAt(value: unknown, path: string): string[] {
   let current: unknown[] = [value];

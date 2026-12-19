@@ -108,6 +108,8 @@ pub struct Listed {
 pub enum AskError {
     #[error("its remote control is off")]
     Off,
+    #[error("its remote control isn't installed")]
+    NotInstalled,
     #[error("nothing answers at {0}")]
     NoAnswer(String),
     #[error("it asks for a login")]

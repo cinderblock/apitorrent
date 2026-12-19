@@ -31,10 +31,14 @@ describe("Sidebar", () => {
         group={null}
         counts={ZERO_COUNTS}
         labels={[]}
+        includeTags={[]}
+        tags={[]}
         trackers={[]}
         groups={[]}
         onFilter={noop}
         onLabel={noop}
+        onTag={noop}
+        onAlsoTag={noop}
         onTracker={noop}
         onGroup={noop}
         spaceAdmin={true}
@@ -63,6 +67,8 @@ describe("Sidebar", () => {
         onClose={noop}
         filter="all"
         label={null}
+        includeTags={["hd", "old"]}
+        tags={[["hd", 2], ["new", 1], ["old", 1]]}
         tracker="tracker.example.org"
         group={null}
         counts={ZERO_COUNTS}
@@ -71,6 +77,8 @@ describe("Sidebar", () => {
         groups={[["isos", 1]]}
         onFilter={noop}
         onLabel={noop}
+        onTag={noop}
+        onAlsoTag={noop}
         onTracker={noop}
         onGroup={noop}
         spaceAdmin={false}
@@ -83,6 +91,13 @@ describe("Sidebar", () => {
       />,
     );
     expect(html).toContain("Labels");
+    // Two tags are asked for at once; Any isn't.
+    expect(html.slice(html.indexOf("Tags"), html.indexOf("Groups")).match(/aria-pressed="(true|false)"/g)).toEqual([
+      'aria-pressed="false"',
+      'aria-pressed="true"',
+      'aria-pressed="false"',
+      'aria-pressed="true"',
+    ]);
     expect(html).toContain("Groups");
     expect(html).toContain("Trackers");
     expect(html).toContain("tracker.example.org");
@@ -99,6 +114,9 @@ describe("Sidebar", () => {
         excludeFilters={["paused"]}
         label={null}
         excludeLabels={["linux"]}
+        includeTags={[]}
+        excludeTags={["old"]}
+        tags={[["old", 1]]}
         tracker={null}
         excludeTrackers={["tracker.example.org"]}
         group={null}
@@ -109,6 +127,8 @@ describe("Sidebar", () => {
         groups={[["isos", 1]]}
         onFilter={noop}
         onLabel={noop}
+        onTag={noop}
+        onAlsoTag={noop}
         onTracker={noop}
         onGroup={noop}
         spaceAdmin={false}
@@ -123,6 +143,7 @@ describe("Sidebar", () => {
     expect(html).toContain("excluded");
     expect(html).toContain('aria-label="Excluded: Paused"');
     expect(html).toContain('aria-label="Excluded: linux"');
+    expect(html).toContain('aria-label="Excluded: old"');
     expect(html).toContain('aria-label="Excluded: isos"');
     expect(html).toContain('aria-label="Excluded: tracker.example.org"');
     expect(html).not.toContain('class="filter active"');

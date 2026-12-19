@@ -19,6 +19,7 @@ use tracing_subscriber::EnvFilter;
 use url::Url;
 
 use apitorrent_auth::{Auth, AuthConfig, Clock, PasswordMode, SetupToken, SystemClock};
+use apitorrent_core::programs::{Program, Programs};
 use apitorrent_core::{Core, CoreConfig};
 use apitorrent_engine::SessionConfig;
 use apitorrent_server::{AuthMode, ServerConfig, TlsServer, TrustedProxies, WebUi};
@@ -128,6 +129,20 @@ struct Args {
     /// refreshed while running.
     #[arg(long, env = "APITORRENT_BLOCKLIST")]
     blocklist: Option<PathBuf>,
+
+    /// A program to run when a torrent is added: its full path, or a JSON list of the path
+    /// and arguments, such as `["/usr/bin/python3", "/opt/added.py"]`. It is started
+    /// directly, not through a shell, and reads about the torrent from environment
+    /// variables: `APITORRENT_EVENT` (`added` or `finished`), `APITORRENT_SPACE`, and
+    /// `APITORRENT_TORRENT_ID`, `_NAME`, `_SAVE_PATH`, `_LABEL`, `_SIZE`, `_INFO_HASH_V1`
+    /// and `_INFO_HASH_V2`. The name is whatever its maker chose: quote it in scripts. The web
+    /// UI and the API show this, but can't set it.
+    #[arg(long, env = "APITORRENT_ON_ADDED", value_name = "PROGRAM")]
+    on_added: Option<String>,
+
+    /// A program to run when a torrent finishes downloading; like `--on-added`.
+    #[arg(long, env = "APITORRENT_ON_FINISHED", value_name = "PROGRAM")]
+    on_finished: Option<String>,
 
     /// Turn off local service discovery (finding peers on the LAN by multicast).
     #[arg(long, env = "APITORRENT_NO_LSD")]
@@ -380,6 +395,13 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let programs = match programs(args.on_added.as_deref(), args.on_finished.as_deref()) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let mut public_hosts = args.public_hosts;
     public_hosts.extend(
         args.public_urls
@@ -503,6 +525,7 @@ async fn main() -> ExitCode {
         tracing::error!(path = %path.display(), error = %e, "could not read the blocklist");
         return ExitCode::FAILURE;
     }
+    core.run_programs(programs);
 
     let web_ui = match args.web_root {
         Some(dir) => WebUi::Dir(dir),
@@ -581,6 +604,24 @@ async fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The programs to run, from their options. A wrong one stops the daemon here, rather than
+/// when the first torrent finishes.
+fn programs(on_added: Option<&str>, on_finished: Option<&str>) -> Result<Programs, String> {
+    let program = |flag: &str, value: Option<&str>| {
+        value
+            .map(|v| {
+                let program: Program = v.parse()?;
+                program.check().map(|()| program)
+            })
+            .transpose()
+            .map_err(|e: String| format!("{flag}: {e}"))
+    };
+    Ok(Programs {
+        on_added: program("--on-added", on_added)?,
+        on_finished: program("--on-finished", on_finished)?,
+    })
 }
 
 #[cfg(test)]

@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use apitorrent_types::ClientKind;
 
 use crate::Found;
+use crate::paths::has_drive;
 use crate::system::{self, Client, Invocation, Places, Running, Uses};
 
 /// One installation: its settings folder.
@@ -137,7 +138,7 @@ fn wine_prefix(run: &Invocation) -> Option<PathBuf> {
 /// Where the program is on this machine. Under Wine it can be started by a Windows path.
 fn location(run: &Invocation) -> Option<PathBuf> {
     let program = run.program.to_string_lossy();
-    if cfg!(windows) || !super::has_drive(&program) {
+    if cfg!(windows) || !has_drive(&program) {
         return run.resolve(&program);
     }
     let (drive, rest) = program.split_at(2);

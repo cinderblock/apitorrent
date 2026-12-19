@@ -12,7 +12,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use tokio::sync::{mpsc, oneshot};
 
-use apitorrent_tracker::reqwest;
+use apitorrent_tracker::{Http, reqwest};
 
 use crate::layout::Layout;
 use crate::limits::{Direction, Throttle};
@@ -89,13 +89,18 @@ pub(crate) fn spawn(
     url: String,
     key: PeerKey,
     torrent: Arc<WebSeedTorrent>,
-    client: reqwest::Client,
+    http: Http,
     throttle: Arc<Throttle>,
     events: mpsc::Sender<WebSeedEvent>,
 ) {
     tokio::spawn(async move {
         let mut backoff = BACKOFF_START;
         loop {
+            // A network interface that is down is no fault of the web seed's.
+            tokio::select! {
+                () = http.net().up() => {}
+                () = events.closed() => return,
+            }
             let (reply, answer) = oneshot::channel();
             if events
                 .send(WebSeedEvent::Want { key, reply })
@@ -109,7 +114,11 @@ pub(crate) fn spawn(
                 tokio::time::sleep(IDLE_WAIT).await;
                 continue;
             };
-            match fetch_piece(&url, &torrent, piece, &client, &throttle).await {
+            let fetched = http
+                .run(|client| fetch_piece(&url, &torrent, piece, client, &throttle))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+            match fetched {
                 Ok(data) => {
                     backoff = BACKOFF_START;
                     if events
@@ -141,7 +150,7 @@ async fn fetch_piece(
     base: &str,
     t: &WebSeedTorrent,
     piece: u32,
-    client: &reqwest::Client,
+    client: reqwest::Client,
     throttle: &Throttle,
 ) -> Result<Bytes, String> {
     let offset = t.layout.piece_offset(piece);

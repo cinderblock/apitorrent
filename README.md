@@ -23,6 +23,11 @@ Most of this is built.
 - **Its own Rust engine.** BitTorrent v1, v2 and hybrid torrents, uTP, DHT, PEX, LSD,
   encryption and webseeds. The protocol core is deterministic, so it can be tested by
   simulation.
+- **On one network interface, if you like.** Pick a VPN's interface in Settings → Network, and
+  everything torrents send and receive uses it and nothing else: peers, the DHT, trackers,
+  web seeds, and DNS lookups. While the interface is down, torrents stop, the status bar says
+  why, and they go on when it comes back. The web UI stays where it is. On Linux this takes
+  kernel 5.7 or newer, or the `CAP_NET_RAW` capability.
 - **Through a proxy, if you like.** Peers, web seeds and trackers can go through a SOCKS4,
   SOCKS5 or HTTP proxy (Settings → Network → Proxy), with or without a password, with
   host names resolved by the proxy. UDP trackers go through SOCKS5 too. Force proxy turns
@@ -56,15 +61,31 @@ Most of this is built.
   for groups of torrents (chosen by label), and per torrent. A second pair of speed limits
   takes over on a weekly schedule or at the flip of a switch. A Deluge-style queue limits
   how many torrents download and seed at once, and can let slow torrents stop holding a
-  slot. Seeding stops at a ratio or a seeding time (for everything, a group or one
-  torrent), then pauses or removes the torrent. A torrent can have its own number of
-  upload slots, and the first seed of a new torrent can super-seed (BEP 16): peers see a
-  piece or two at a time, so the first full copy gets out with less upload.
+  slot. "Force start" runs a torrent even when the queue's limits would make it wait.
+  Seeding stops at a ratio or a seeding time (for everything, a group or one torrent), then
+  pauses or removes the torrent. A torrent can have its own number of upload slots, and the
+  first seed of a new torrent can super-seed (BEP 16): peers see a piece or two at a time,
+  so the first full copy gets out with less upload.
+- **Add from anywhere.** Drop `.torrent` files, or paste magnet links and `.torrent` URLs
+  for the server to download. Watch folders on the server, network drives included, add the
+  `.torrent` and `.magnet` files put in them, each with its own label, tags, download
+  folder, and other options. You can also add a list of trackers to every new torrent;
+  private torrents never get it.
+- **A label and any number of tags.** A torrent's label sets its group and the folder for
+  new torrents. Tags only describe a torrent, so it can have many. Filter the list by label
+  and tags: click a tag in the sidebar, Ctrl+click another to require both, or Alt+click to
+  exclude one.
 - **Edit many torrents at once.** Select torrents (a checkbox per row, or Ctrl- and
-  Shift-click) and Edit sets their label, rate and connection limits, seed limits,
+  Shift-click) and Edit sets their label, tags (add and remove), rate and connection limits, seed limits,
   trackers (add, remove, replace a URL), deselected-file policy and location for all of
   them, showing where they differ. Moving files runs in the background, one torrent at a
   time, and keeps what was downloaded. Recheck verifies the files on disk again.
+- **Files where you want them.** Rename a torrent, its files, and its folders while it
+  seeds. Unfinished files can have a folder of their own, a `.part` ending, or both, until
+  the torrent is done. Completed files can move elsewhere, even to another drive. If the
+  server stops halfway through a move, it picks up where it left off, and it never replaces
+  a file that is already there. Set how much space to keep free on each disk: downloads
+  wait when space runs low, while seeding continues.
 - **Knows whether peers can reach it.** The peer port takes IPv4 and IPv6 peers, over TCP
   and uTP, on one port number. The status bar says whether that port is open,
   judged from connections that come in on their own (over TCP and uTP, and DHT queries
@@ -78,8 +99,8 @@ Most of this is built.
 - **A content library.** A new torrent reuses files other torrents already have (hard
   links, so no extra space), instead of downloading them again. A season pack picks up
   the single episodes you have; they keep seeding until their tracker drops them, then
-  retire on their own. A tracker-adapter plugin can tell what "dropped" means on its
-  tracker, and fetch the pack or the newer version that replaced a deleted torrent.
+  retire on their own. With a plugin for its tracker, apitorrent can tell when a torrent
+  was dropped, and download the pack or the newer version that replaced it.
   Torrents running at the same time share too: two downloading the same file download it
   once, and a file one finishes is linked into another still waiting for it. Each file
   shows where its bytes came from. Library folders (a media folder you already have) are candidates too, read
@@ -87,20 +108,24 @@ Most of this is built.
   into links to free the space, soon after a torrent finishes. Files of imported torrents
   are only reported until you say to merge them. Shared files are copy-on-write, so one torrent never changes another's data.
 - **Automation.** Plugins watch sources such as feeds and Ubuntu releases and offer what
-  they find. Rules decide what to fetch (the latest N, with a label, a folder and only the
-  files you want) and what to retire, keep a stable "latest" path, and signed channels push
+  they find. Rules decide what to fetch (the latest N, with a label, tags, a folder, and
+  only the files you want) and what to retire, keep a stable "latest" path, and signed channels push
   it to your other servers.
 - **Spaces.** One daemon can be several separate setups, each with its own storage,
-  limits, labels, rules, plugin settings and members, behind one peer port. The same
+  limits, labels, tags, rules, plugin settings, and members, behind one peer port. The same
   torrent in two spaces is downloaded once and seeded as one swarm; each space keeps its
   own files and its own tracker statistics.
 - **Bringing your torrents along.** Import from Deluge, qBittorrent, Transmission,
-  rTorrent (and ruTorrent), µTorrent, and BitTorrent: torrents keep their files,
-  progress, labels, queue order, limits, and totals, with no rehash and no re-download.
-  apitorrent finds the clients on the server and brings one over with a click: what ran
-  there runs here, and what was stopped stays stopped. A wizard has the options and filters.
+  rTorrent (and ruTorrent), BiglyBT, Vuze, µTorrent, and BitTorrent: torrents keep their
+  files, progress, labels, queue order, limits, and totals, with no rehash and no
+  re-download. apitorrent finds the clients on the server and brings one over with a click:
+  what ran there runs here, and what was stopped stays stopped. A wizard has the options and
+  filters.
   Move a few torrents at a time if you like: each one stops in the other client before it
   starts here. Two installations can become two spaces.
+- **Tells you when something happens.** A plugin sends a message through ntfy, email,
+  Discord, or a webhook when a torrent is added, finishes, or has an error. The server can
+  also run a program of yours when one is added or finishes.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr
   and cross-seed work unchanged, signing in with apitorrent API tokens.
 
@@ -297,6 +322,7 @@ current version keeps running.
 - `plugins/qbittorrent-api`: qBittorrent's Web API v2 (see below).
 - `plugins/cloudflare-dns`: ACME DNS-01 records through Cloudflare's API (see "HTTPS").
 - `plugins/remote-add`: add a torrent by opening a link with a key in it (see below).
+- `plugins/notifications`: messages through ntfy, email, Discord, or a webhook (see below).
 
 Release builds ship these first-party plugins: on start the daemon installs any it hasn't
 offered before, and each waits on the Plugins page for an admin to approve what it asks
@@ -361,6 +387,72 @@ img.onerror = () => mark(link, "failed"); // open the URL without &reply=image t
 img.src = `${BASE}/add?key=${KEY}&url=${encodeURIComponent(torrentUrl)}&reply=image`;
 ```
 
+### Notifications
+
+Approve and enable `notifications` on the Plugins page, open its settings, fill in the
+services you want, save, and press **Send a test**. Choose which events to hear about:
+added, finished, or an error. In another space, switch to it first: each has its own
+settings.
+
+- **ntfy** (phone and desktop): press **Generate** for a topic, copy it before you save,
+  and subscribe to it in the ntfy app. Anyone who knows a topic can read it. The server is
+  `https://ntfy.sh` unless you give your own.
+- **Email**: your address, and the mail server your email account sends through, with its
+  username and password. Many providers want an app password, which you make in your
+  account's security settings. Email is always sent over an encrypted connection: TLS
+  (port 465), or STARTTLS (port 587) if your provider gives that.
+- **Discord**: a channel's webhook URL (Edit Channel, Integrations, Webhooks).
+- **Webhook**: a URL of yours, which gets a POST with JSON for every event:
+  `event` (`added`, `finished`, `error`, or `test`), `time`, `title`, `message`, and
+  `torrent` (`id`, `name`, `infoHashV1`, `infoHashV2`, `size`, `label`, `tags`,
+  `savePath`, `error`; null for a test). If it needs a password, set its `Authorization` header.
+
+A server on your own network is given by its IP address, and a mail server there needs a
+certificate for that address that the system trusts. URLs, tokens, and the mail password
+are never shown again once saved, and never logged. Events a few seconds apart share one
+message, except on a webhook. A message that can't be delivered is tried again for a few
+minutes. Torrents imported from another client don't count as added.
+
+## Running a program when a torrent is added or finishes
+
+Start the daemon with `--on-added` or `--on-finished` (or `APITORRENT_ON_ADDED` and
+`APITORRENT_ON_FINISHED`, in `/etc/apitorrent/apitorrentd.env` for the Linux package). The
+value is a program's full path, or a JSON list of the path and arguments:
+
+```sh
+apitorrentd --on-finished /opt/scripts/done.sh
+apitorrentd --on-finished '["/usr/bin/python3", "/opt/scripts/done.py", "--verbose"]'
+```
+
+The program reads about the torrent from environment variables:
+
+| Variable | Holds |
+|---|---|
+| `APITORRENT_EVENT` | `added` or `finished` |
+| `APITORRENT_SPACE` | The space's short name, such as `default` |
+| `APITORRENT_TORRENT_ID` | Its id in the API |
+| `APITORRENT_TORRENT_NAME` | Its name |
+| `APITORRENT_TORRENT_SAVE_PATH` | The folder it is saved in |
+| `APITORRENT_TORRENT_PATH` | Its own file or folder in there, by the name it has on disk |
+| `APITORRENT_TORRENT_LABEL` | Its label, or empty |
+| `APITORRENT_TORRENT_TAGS` | Its tags with commas between them, or empty |
+| `APITORRENT_TORRENT_SIZE` | Its size in bytes |
+| `APITORRENT_TORRENT_INFO_HASH_V1`, `…_V2` | Its info-hashes, or empty |
+
+- **The name is whatever its maker chose.** apitorrent starts the program directly, never
+  through a shell. In a shell script, always quote it: `"$APITORRENT_TORRENT_NAME"`.
+- **Only these options set it.** The web UI shows server admins which programs run, under
+  Settings, Files. Nothing in the UI or the API can change them, so signing in is never
+  enough to run something on the server.
+- It runs as the daemon's user, at most four at a time, and its output goes to the daemon's
+  log. A program that fails is logged and not run again.
+- On Windows, give a program or a PowerShell script
+  (`["C:\\Program Files\\PowerShell\\7\\pwsh.exe", "-File", "C:\\done.ps1"]`). Batch files are
+  refused, because `cmd` would run parts of a name as commands.
+- The Docker image holds only apitorrent, with no shell or Python, so there it needs a
+  self-contained program mounted in.
+- Torrents imported from another client don't count as added.
+
 ## Rules, aliases and channels
 
 `source` plugins offer **release candidates** (a title, a version, a date, links and
@@ -371,17 +463,18 @@ metadata such as the flavour). **Rules**, on the Rules page (`/rules`) or under
   exclude) and metadata fields.
 - **Order** by version (`24.04.1`, `2.1.0-rc.1`), date, or text with numbers compared as
   numbers, and **keep the latest N** (or all).
-- **Place** them: a label, a folder, paused or not, and which files to download by glob
+- **Place** them: a label, tags, a folder, paused or not, and which files to download by glob
   (`*.iso` matches the name in any folder).
 - **Retire** what newer releases push out: keep seeding, pause, or seed to a ratio or a
-  time and then pause or remove (the same seed limits as everywhere else).
+  time and then pause or remove (the same seed limits as everywhere else). An older release
+  with a tag you choose, such as `keep`, is left as it is until the tag is removed.
 - **Dry run** a rule against the current candidates before saving it.
 - **Keep a "latest" path**, such as `library/ubuntu/latest-desktop-amd64.iso` inside the
   download directory: a hard link to the newest completed release (a copy on another
   drive), swapped in one step, and still valid after the old torrent is removed. If a
   program has the old one open on Windows, it is swapped once it's closed.
 
-**Channels** publish what a rule keeps, or every torrent with a label, as a signed,
+**Channels** publish what a rule keeps, or every torrent with a label or a tag, as a signed,
 revisioned list with the `.torrent` files. Another apitorrent subscribes with an API token
 (a read-only one is enough) over the same strict TLS as the desktop app: by the publisher's
 pairing code, a private CA or the OS. It checks each list against the publisher's channel
@@ -439,11 +532,13 @@ The clients, and what `--config` takes for each:
 | qBittorrent | `import qbittorrent` | `~/.config/qBittorrent` |
 | Transmission | `import transmission` | `~/.config/transmission-daemon` or `~/.config/transmission` |
 | rTorrent, with or without ruTorrent | `import rtorrent` | its session folder, or the home folder with `.rtorrent.rc` |
+| BiglyBT | `import biglybt` | `~/.biglybt` |
+| Vuze | `import vuze` | `~/.azureus` |
 | µTorrent | `import utorrent` | `%APPDATA%\uTorrent` |
 | BitTorrent | `import bittorrent` | `%APPDATA%\BitTorrent` |
 
 `--dry-run` changes nothing and prints a plain-text report (counts, every save path and
-the storage root it falls in, labels, limits, and what can't be carried over). The import
+the storage root it falls in, labels, tags, limits, and what can't be carried over). The import
 creates the space if it's missing; the torrents start when the daemon does. `--map
 FROM=TO` rewrites save paths, `--settings` takes the client's limits, `--paused` adds
 everything paused. Running it again skips what the space already has.
@@ -455,8 +550,11 @@ kind given, and any one value of a kind): `--label tv`, `--exclude-label music`,
 the other client), `--name "words in the name"`, `--hash <info-hash>`. The report says how many
 the filter left out.
 
+A torrent's category or first label becomes its label in apitorrent. Its tags and any
+additional labels become tags. Commas in tag names become spaces.
+
 Everything about each torrent comes over unless you leave it out: `--no-labels`,
-`--rename-label FROM=TO` (an empty TO drops that label), `--no-queue-order`,
+`--rename-label FROM=TO` (an empty TO drops that label), `--no-tags`, `--no-queue-order`,
 `--no-added-dates`, `--no-totals` (downloaded/uploaded and seeding time),
 `--download-skipped`, `--original-trackers` (the .torrent's, not the lists as edited there),
 `--no-limits` (rates, connections and upload slots), `--no-seed-limits`,
@@ -484,7 +582,7 @@ each a click away with a space of its own. It lists the chosen
 installation's torrents, with the same filters and a tick box each, then imports the
 ticked ones into a space you choose, or into a new one it creates (server admins), with
 the outermost save paths as its storage roots. Before importing, "What comes over" lists
-every option the ticked torrents carry (files and progress, labels, queue order, dates,
+every option the ticked torrents carry (files and progress, labels, tags, queue order, dates,
 totals, skipped files, edited trackers, limits, stop-at-ratio, move when complete,
 sequential download, first and last pieces first, super-seeding, any private trackers,
 whether running torrents start here, and each of the client's own settings, marked
@@ -507,11 +605,14 @@ unfinished ones for pieces that client hadn't recorded yet. How each client is a
 - **Transmission**: through its remote access, in the same way.
 - **rTorrent**: through its SCGI port or socket, found in `rtorrent.rc`, or an `https://`
   address you give (ruTorrent's `/RPC2`, say).
+- **BiglyBT and Vuze**: through the program's Web Remote plugin, found in its settings. If
+  that asks for a login, the wizard asks you for it. Without the plugin, close the program
+  first.
 - **µTorrent and BitTorrent**: close the program first. apitorrent checks that it isn't
   running.
 
-Everything but µTorrent and BitTorrent can keep running while you move over. A login you
-type is used for that one request, and never stored; on the command line, give it with
+Any client that apitorrent can ask may keep running while you import. A login you type is
+used for that one request and never stored; on the command line, give it with
 `--username` and `--password-file` (and `--web-url` for another address). apitorrent never
 changes another client's own settings or lists.
 

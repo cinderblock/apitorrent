@@ -20,9 +20,10 @@
 //! ```no_run
 //! # async fn demo() -> Result<(), apitorrent_dht::DhtError> {
 //! use futures_util::StreamExt;
+//! use apitorrent_netif::Net;
 //! use apitorrent_dht::{Dht, DhtConfig};
 //!
-//! let dht = Dht::start(DhtConfig::default()).await?;
+//! let dht = Dht::start(&Net::unbound(), DhtConfig::default()).await?;
 //! let mut peers = dht.announce([0u8; 20], Some(51413));
 //! while let Some(peer) = peers.next().await {
 //!     println!("{peer}");

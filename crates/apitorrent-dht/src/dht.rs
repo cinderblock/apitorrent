@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
+use apitorrent_netif::Net;
 use futures_util::Stream;
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -141,18 +142,20 @@ impl Stream for PeerStream {
 }
 
 impl Dht {
-    /// Bind the sockets and start the node. Bootstrapping runs in the background.
-    pub async fn start(config: DhtConfig) -> Result<Dht, DhtError> {
+    /// Bind the sockets and start the node. Bootstrapping runs in the background. When `net`
+    /// is bound to a network interface, the addresses to bind must be its own (see
+    /// [`Net::listen_on`]).
+    #[allow(clippy::unused_async, clippy::unused_async_trait_impl)] // free to await later
+    pub async fn start(net: &Net, config: DhtConfig) -> Result<Dht, DhtError> {
         let v4 = match config.bind_v4 {
             Some(addr) => Some(
-                UdpSocket::bind(addr)
-                    .await
+                net.udp_at(addr)
                     .map_err(|source| DhtError::Bind { addr, source })?,
             ),
             None => None,
         };
         let v6 = match config.bind_v6 {
-            Some(addr) => match bind_v6_only(addr) {
+            Some(addr) => match net.udp_at(addr) {
                 Ok(s) => Some(s),
                 Err(source) if v4.is_some() => {
                     warn!(%addr, error = %source, "IPv6 DHT unavailable; running IPv4 only");
@@ -181,7 +184,11 @@ impl Dht {
         let (stats_tx, stats_rx) = watch::channel(node.stats(now));
 
         if !config.bootstrap.is_empty() {
-            tokio::spawn(resolve_bootstrap(config.bootstrap, cmd_tx.downgrade()));
+            tokio::spawn(resolve_bootstrap(
+                net.clone(),
+                config.bootstrap,
+                cmd_tx.downgrade(),
+            ));
         }
 
         let driver = Driver {
@@ -293,25 +300,24 @@ impl Dht {
     }
 }
 
-/// Bind an IPv6-only UDP socket, so the IPv4 socket can use the same port number.
-fn bind_v6_only(addr: SocketAddr) -> io::Result<UdpSocket> {
-    use socket2::{Domain, Protocol, Socket, Type};
-    let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
-    socket.set_only_v6(true)?;
-    socket.set_nonblocking(true)?;
-    socket.bind(&addr.into())?;
-    UdpSocket::from_std(socket.into())
-}
-
-async fn resolve_bootstrap(hosts: Vec<String>, commands: mpsc::WeakUnboundedSender<Command>) {
+async fn resolve_bootstrap(
+    net: Net,
+    hosts: Vec<String>,
+    commands: mpsc::WeakUnboundedSender<Command>,
+) {
     for host in hosts {
         let addrs: Vec<SocketAddr> = if let Ok(addr) = host.parse::<SocketAddr>() {
             vec![addr]
         } else {
-            match tokio::time::timeout(RESOLVE_TIMEOUT, tokio::net::lookup_host(host.as_str()))
-                .await
-            {
-                Ok(Ok(it)) => it.collect(),
+            let Some((name, port)) = host
+                .rsplit_once(':')
+                .and_then(|(name, port)| Some((name, port.parse().ok()?)))
+            else {
+                debug!(%host, "a DHT bootstrap node needs a host and a port");
+                continue;
+            };
+            match tokio::time::timeout(RESOLVE_TIMEOUT, net.resolve(name, port)).await {
+                Ok(Ok(addrs)) => addrs,
                 Ok(Err(e)) => {
                     debug!(%host, error = %e, "could not resolve DHT bootstrap host");
                     continue;

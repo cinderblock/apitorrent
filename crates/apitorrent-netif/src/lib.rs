@@ -1,0 +1,577 @@
+//! Sockets and name lookups for torrent traffic, which the user may bind to one network
+//! interface: a VPN, usually.
+//!
+//! A [`Net`] is unbound, and then the system routes as it likes, or bound to an interface.
+//! Bound, every socket it opens is both pinned to the device and bound to the interface's
+//! own address, and names are looked up by asking DNS servers through the interface.
+//!
+//! **It fails closed.** While the interface is missing, down, or without an address, every
+//! call here fails, and there is no other path. The interface is looked at every
+//! [`WATCH_EVERY`], which is only how soon the rest of the engine notices: a pinned socket
+//! can't send once its interface is gone, whatever this crate believes.
+//!
+//! A change of interface or address starts a new *generation*. Work from an earlier one is
+//! abandoned ([`Net::hold`]), so a connection made before the change doesn't outlive it.
+
+mod address;
+mod connection;
+mod dns;
+mod interface;
+mod pin;
+
+use std::fmt;
+use std::future::Future;
+use std::io;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use socket2::{Domain, Protocol, Socket, Type};
+use tokio::net::{TcpSocket, TcpStream, UdpSocket};
+use tokio::sync::watch;
+
+pub use address::is_public;
+pub use connection::Connection;
+pub use interface::{Interface, V6, interfaces};
+
+/// How often the interface is looked at.
+pub const WATCH_EVERY: Duration = Duration::from_secs(2);
+
+/// What to bind to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Binding {
+    /// The interface's name (see [`Interface::name`]).
+    pub interface: String,
+    /// DNS servers to ask through it. Empty: the ones the system has for the interface.
+    pub dns: Vec<IpAddr>,
+}
+
+/// An interface in use.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    pub interface: String,
+    pub device: String,
+    pub index: u32,
+    pub loopback: bool,
+    /// The address connections come from, per family. A family without one isn't used.
+    pub v4: Option<Ipv4Addr>,
+    pub v6: Option<Ipv6Addr>,
+    pub gateway: Option<Ipv4Addr>,
+    pub dns: Vec<IpAddr>,
+}
+
+impl Link {
+    /// The address connections to one family come from.
+    pub fn source(&self, v6: bool) -> Option<IpAddr> {
+        if v6 {
+            self.v6.map(IpAddr::V6)
+        } else {
+            self.v4.map(IpAddr::V4)
+        }
+    }
+
+    /// The DNS servers that can be asked: those in a family the interface has an address in.
+    pub fn dns_servers(&self) -> impl Iterator<Item = IpAddr> + '_ {
+        self.dns
+            .iter()
+            .copied()
+            .filter(|s| self.source(s.is_ipv6()).is_some())
+    }
+
+    /// Whether this is the same way out as `other`: the same device and addresses.
+    fn same_way(&self, other: &Link) -> bool {
+        (&self.device, self.index, self.v4, self.v6)
+            == (&other.device, other.index, other.v4, other.v6)
+    }
+}
+
+/// Why a bound interface can't be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// No interface has the name.
+    Missing,
+    /// It is there but turned off or disconnected.
+    Off,
+    /// It has no address to send from.
+    NoAddress,
+}
+
+/// Where traffic goes right now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Path {
+    /// Not bound: the system decides.
+    Any,
+    Up(Link),
+    Down {
+        interface: String,
+        why: Why,
+    },
+}
+
+impl fmt::Display for Path {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Path::Any => f.write_str("any interface"),
+            Path::Up(l) => write!(f, "{} is up", l.interface),
+            Path::Down { interface, why } => match why {
+                Why::Missing => write!(f, "there is no network interface {interface}"),
+                Why::Off => write!(f, "the network interface {interface} is down"),
+                Why::NoAddress => write!(f, "the network interface {interface} has no address"),
+            },
+        }
+    }
+}
+
+/// A [`Path`], numbered: a new way out gets a new generation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct State {
+    pub generation: u64,
+    pub path: Path,
+}
+
+impl State {
+    /// The link to use: `None` when unbound, an error while the interface is down.
+    pub fn link(&self) -> io::Result<Option<&Link>> {
+        match &self.path {
+            Path::Any => Ok(None),
+            Path::Up(l) => Ok(Some(l)),
+            down @ Path::Down { .. } => {
+                Err(io::Error::new(io::ErrorKind::NetworkDown, down.to_string()))
+            }
+        }
+    }
+}
+
+/// The network changed under a piece of work, which was dropped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Changed;
+
+impl fmt::Display for Changed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the network interface changed")
+    }
+}
+
+impl std::error::Error for Changed {}
+
+impl From<Changed> for io::Error {
+    fn from(c: Changed) -> Self {
+        io::Error::new(io::ErrorKind::NetworkDown, c)
+    }
+}
+
+struct Inner {
+    binding: Mutex<Option<Binding>>,
+    state: watch::Sender<State>,
+    /// The resolver, and the generation and servers it was made for.
+    resolver: Mutex<Option<(u64, Vec<IpAddr>, dns::LinkResolver)>>,
+}
+
+/// Where torrent traffic goes. Clones share one binding.
+#[derive(Clone)]
+pub struct Net {
+    inner: Arc<Inner>,
+}
+
+impl fmt::Debug for Net {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Net")
+            .field(&*self.inner.state.borrow())
+            .finish()
+    }
+}
+
+impl Default for Net {
+    fn default() -> Self {
+        Self::unbound()
+    }
+}
+
+impl Net {
+    pub fn unbound() -> Self {
+        Self::with_path(None, Path::Any)
+    }
+
+    /// Bound to an interface, as it is now. Reads the system's tables.
+    pub fn bound(binding: Binding) -> Self {
+        let path = find(&binding, &interfaces(), None);
+        Self::with_path(Some(binding), path)
+    }
+
+    fn with_path(binding: Option<Binding>, path: Path) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                binding: Mutex::new(binding),
+                state: watch::Sender::new(State {
+                    generation: 0,
+                    path,
+                }),
+                resolver: Mutex::new(None),
+            }),
+        }
+    }
+
+    fn binding(&self) -> MutexGuard<'_, Option<Binding>> {
+        self.inner
+            .binding
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Bind to another interface, or to none. In force when it returns. Reads the system's
+    /// tables.
+    pub fn set(&self, binding: Option<Binding>) {
+        let mut current = self.binding();
+        if *current == binding {
+            return;
+        }
+        *current = binding;
+        self.look(current.as_ref());
+    }
+
+    /// Look at the interface again. Reads the system's tables.
+    pub fn refresh(&self) {
+        let current = self.binding();
+        self.look(current.as_ref());
+    }
+
+    /// Update the path from the system. The caller holds the binding's lock, so an older
+    /// look can't replace a newer one.
+    fn look(&self, binding: Option<&Binding>) {
+        let path = match binding {
+            None => Path::Any,
+            Some(b) => {
+                let now = self.path();
+                let before = match &now {
+                    Path::Up(l) if l.interface == b.interface => Some(l),
+                    _ => None,
+                };
+                find(b, &interfaces(), before)
+            }
+        };
+        self.apply(path);
+    }
+
+    fn apply(&self, path: Path) {
+        self.inner.state.send_if_modified(|s| {
+            if s.path == path {
+                return false;
+            }
+            let same = match (&s.path, &path) {
+                (Path::Up(a), Path::Up(b)) => a.same_way(b),
+                _ => false,
+            };
+            if !same {
+                s.generation += 1;
+                tracing::info!(from = %s.path, to = %path, "the network path changed");
+            }
+            s.path = path;
+            true
+        });
+    }
+
+    /// Watch the interface in the background, for as long as anything else uses this.
+    pub fn watch(&self) {
+        let weak = Arc::downgrade(&self.inner);
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(WATCH_EVERY);
+            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                every.tick().await;
+                let Some(inner) = weak.upgrade() else { return };
+                let net = Net { inner };
+                if net.is_bound() {
+                    let _ = tokio::task::spawn_blocking(move || net.refresh()).await;
+                }
+            }
+        });
+    }
+
+    pub fn state(&self) -> State {
+        self.inner.state.borrow().clone()
+    }
+
+    pub fn path(&self) -> Path {
+        self.inner.state.borrow().path.clone()
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.inner.state.borrow().generation
+    }
+
+    /// Follow the state.
+    pub fn subscribe(&self) -> watch::Receiver<State> {
+        self.inner.state.subscribe()
+    }
+
+    /// Whether an interface is set, up or not.
+    pub fn is_bound(&self) -> bool {
+        self.binding().is_some()
+    }
+
+    /// Run `work`, unless the network changes first: then it is dropped, with whatever
+    /// connections it holds.
+    pub async fn hold<F: Future>(&self, work: F) -> Result<F::Output, Changed> {
+        self.hold_from(self.generation(), work).await
+    }
+
+    /// [`hold`](Self::hold) for work that began in `generation`.
+    pub async fn hold_from<F: Future>(
+        &self,
+        generation: u64,
+        work: F,
+    ) -> Result<F::Output, Changed> {
+        tokio::select! {
+            // A change first, so work that finished after one doesn't count.
+            biased;
+            () = self.left(generation) => Err(Changed),
+            out = work => Ok(out),
+        }
+    }
+
+    /// Wait until the interface can be used. Unbound, that is always.
+    pub async fn up(&self) {
+        // The sender lives in `self`, so this only ends when it is up.
+        let _ = self
+            .subscribe()
+            .wait_for(|s| s.link().is_ok())
+            .await
+            .map(drop);
+    }
+
+    /// Whether the interface can be used now, or none is set.
+    pub fn is_up(&self) -> bool {
+        self.inner.state.borrow().link().is_ok()
+    }
+
+    /// Wait until `generation` is over.
+    pub async fn left(&self, generation: u64) {
+        let mut state = self.subscribe();
+        // The sender lives in `self`, so this only ends on a change.
+        let _ = state
+            .wait_for(|s| s.generation != generation)
+            .await
+            .map(drop);
+    }
+
+    /// Pin a socket that isn't bound to an address yet. Does nothing when unbound.
+    pub fn pin(&self, socket: &Socket, v6: bool) -> io::Result<()> {
+        match self.state().link()? {
+            Some(l) => pin::pin(socket, v6, l),
+            None => Ok(()),
+        }
+    }
+
+    /// Pin a connection a listener of this network accepted. (Linux does so itself, and
+    /// refuses to have it done twice.)
+    pub fn accepted(&self, stream: &TcpStream) -> io::Result<()> {
+        if cfg!(target_os = "linux") {
+            return Ok(());
+        }
+        let v6 = stream.local_addr()?.is_ipv6();
+        self.pin(&socket2::SockRef::from(stream), v6)
+    }
+
+    /// The addresses to listen on, for a listener configured to use `wanted`. Bound, that
+    /// is the interface's own address in each family `wanted` covers; an address `wanted`
+    /// names that isn't the interface's is left out.
+    pub fn listen_on(&self, wanted: &[SocketAddr]) -> io::Result<Vec<SocketAddr>> {
+        let state = self.state();
+        let Some(link) = state.link()? else {
+            return Ok(wanted.to_vec());
+        };
+        let mut out: Vec<SocketAddr> = Vec::new();
+        for w in wanted {
+            let Some(ip) = link.source(w.is_ipv6()) else {
+                continue;
+            };
+            let addr = SocketAddr::new(ip, w.port());
+            if (w.ip().is_unspecified() || w.ip() == ip) && !out.contains(&addr) {
+                out.push(addr);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Open a TCP connection.
+    pub async fn connect(&self, to: SocketAddr) -> io::Result<TcpStream> {
+        let state = self.state();
+        let Some(link) = state.link()? else {
+            return TcpStream::connect(to).await;
+        };
+        // `::ffff:1.2.3.4` is an IPv4 address, and goes out as one.
+        let to = SocketAddr::new(to.ip().to_canonical(), to.port());
+        let local = source(link, to.is_ipv6())?;
+        if to.ip().is_loopback() && !link.loopback {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrNotAvailable,
+                format!(
+                    "{} is this machine, which can't be reached through {}",
+                    to.ip(),
+                    link.interface
+                ),
+            ));
+        }
+        let socket = open(SocketAddr::new(local, 0), Type::STREAM, Some(link))?;
+        let connecting = TcpSocket::from_std_stream(socket.into()).connect(to);
+        self.hold_from(state.generation, connecting).await?
+    }
+
+    /// Open a TCP connection to a name, trying its addresses in turn.
+    pub async fn connect_host(&self, host: &str, port: u16) -> io::Result<TcpStream> {
+        let mut failed = None;
+        for addr in self.resolve(host, port).await? {
+            match self.connect(addr).await {
+                Ok(s) => return Ok(s),
+                Err(e) => failed = Some(e),
+            }
+        }
+        Err(failed.unwrap_or_else(|| no_address(host)))
+    }
+
+    /// A UDP socket for talking to one family, on a port the system picks.
+    pub fn udp(&self, v6: bool) -> io::Result<UdpSocket> {
+        self.udp_on(v6, 0)
+    }
+
+    /// [`udp`](Self::udp) on a port of the caller's choice.
+    pub fn udp_on(&self, v6: bool, port: u16) -> io::Result<UdpSocket> {
+        let state = self.state();
+        let link = state.link()?;
+        let local = match link {
+            Some(l) => source(l, v6)?,
+            None if v6 => Ipv6Addr::UNSPECIFIED.into(),
+            None => Ipv4Addr::UNSPECIFIED.into(),
+        };
+        let socket = open(SocketAddr::new(local, port), Type::DGRAM, link)?;
+        UdpSocket::from_std(socket.into())
+    }
+
+    /// A UDP socket bound to `local`, an address from [`listen_on`](Self::listen_on).
+    pub fn udp_at(&self, local: SocketAddr) -> io::Result<UdpSocket> {
+        let socket = open(local, Type::DGRAM, self.state().link()?)?;
+        UdpSocket::from_std(socket.into())
+    }
+
+    /// The addresses of `host`, in the order to try them. Bound, only the families the
+    /// interface has an address in.
+    pub async fn resolve(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+        let state = self.state();
+        let Some(link) = state.link()? else {
+            return Ok(tokio::net::lookup_host((host, port)).await?.collect());
+        };
+        let ips = if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
+            vec![ip.to_canonical()]
+        } else {
+            self.resolver(state.generation, link)?.lookup(host).await?
+        };
+        let out: Vec<SocketAddr> = ips
+            .into_iter()
+            .filter(|ip| link.source(ip.is_ipv6()).is_some())
+            .map(|ip| SocketAddr::new(ip, port))
+            .collect();
+        if out.is_empty() {
+            return Err(no_address(host));
+        }
+        Ok(out)
+    }
+
+    /// The resolver for the link, made once per generation and list of servers.
+    fn resolver(&self, generation: u64, link: &Link) -> io::Result<dns::LinkResolver> {
+        let mut slot = self
+            .inner
+            .resolver
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((g, servers, r)) = &*slot
+            && *g == generation
+            && *servers == link.dns
+        {
+            return Ok(r.clone());
+        }
+        // It gets this link alone rather than `self`, which holds it: a resolver with
+        // `self` in it would keep both alive for ever.
+        let fixed = Net::with_path(None, Path::Up(link.clone()));
+        let made = dns::LinkResolver::new(fixed, link)?;
+        *slot = Some((generation, link.dns.clone(), made.clone()));
+        Ok(made)
+    }
+}
+
+fn no_address(host: &str) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        format!("{host} has no address that can be reached"),
+    )
+}
+
+/// The address to send from to one family, or why there is none.
+fn source(link: &Link, v6: bool) -> io::Result<IpAddr> {
+    link.source(v6).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::AddrNotAvailable,
+            format!(
+                "the network interface {} has no {} address",
+                link.interface,
+                if v6 { "IPv6" } else { "IPv4" }
+            ),
+        )
+    })
+}
+
+/// A non-blocking socket pinned to `link` (when bound) and bound to `local`. IPv6 sockets
+/// are IPv6-only, the same on every system.
+fn open(local: SocketAddr, kind: Type, link: Option<&Link>) -> io::Result<Socket> {
+    let protocol = if kind == Type::STREAM {
+        Protocol::TCP
+    } else {
+        Protocol::UDP
+    };
+    let socket = Socket::new(Domain::for_address(local), kind, Some(protocol))?;
+    if local.is_ipv6() {
+        socket.set_only_v6(true)?;
+    }
+    if let Some(l) = link {
+        pin::pin(&socket, local.is_ipv6(), l)?;
+    }
+    socket.set_nonblocking(true)?;
+    socket.bind(&local.into())?;
+    Ok(socket)
+}
+
+/// Where `binding` leads, given the machine's interfaces. `before`: the link in use, whose
+/// addresses are kept while they last.
+fn find(binding: &Binding, all: &[Interface], before: Option<&Link>) -> Path {
+    let down = |why| Path::Down {
+        interface: binding.interface.clone(),
+        why,
+    };
+    let Some(i) = all.iter().find(|i| i.is(&binding.interface)) else {
+        return down(Why::Missing);
+    };
+    if !i.up {
+        return down(Why::Off);
+    }
+    let v4 = i.pick_v4(before.and_then(|l| l.v4));
+    let v6 = i.pick_v6(before.and_then(|l| l.v6));
+    if v4.is_none() && v6.is_none() {
+        return down(Why::NoAddress);
+    }
+    Path::Up(Link {
+        interface: binding.interface.clone(),
+        device: i.device.clone(),
+        index: i.index,
+        loopback: i.loopback,
+        v4,
+        v6,
+        gateway: i.gateway,
+        dns: if binding.dns.is_empty() {
+            i.dns.clone()
+        } else {
+            binding.dns.clone()
+        },
+    })
+}
+
+#[cfg(test)]
+mod tests;

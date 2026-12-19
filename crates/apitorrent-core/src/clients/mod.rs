@@ -31,12 +31,13 @@
 //! What a take-over starts here is what the client was running: [`look`] says which, before
 //! anything is stopped.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
 use apitorrent_import::{
-    ClientSettings, ClientState, Found, Which, qbittorrent as qbt, rtorrent, transmission, utorrent,
+    ClientSettings, ClientState, Found, Which, biglybt, qbittorrent as qbt, rtorrent, transmission,
+    utorrent,
 };
 use apitorrent_types::{ClientKind, ClientLogin, ClientReach, ImportOrigin};
 
@@ -86,6 +87,9 @@ pub fn load_some(origin: &ImportOrigin, which: Which<'_>) -> Result<ClientState,
         kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
             utorrent::load_some(kind, dir, which).map_err(|e| e.to_string())
         }
+        kind @ (ClientKind::Biglybt | ClientKind::Vuze) => {
+            biglybt::load_some(kind, dir, which).map_err(|e| e.to_string())
+        }
     }
 }
 
@@ -98,6 +102,7 @@ pub fn default_settings(client: ClientKind) -> ClientSettings {
         ClientKind::Transmission => transmission::default_settings(),
         ClientKind::Rtorrent => rtorrent::default_settings(),
         ClientKind::Utorrent | ClientKind::Bittorrent => utorrent::default_settings(),
+        ClientKind::Biglybt | ClientKind::Vuze => biglybt::default_settings(),
     }
 }
 
@@ -124,6 +129,10 @@ pub fn discover() -> Vec<Found> {
                 use utorrent::discover::{discover, places};
                 discover(kind, &places(kind))
             }
+            &kind @ (ClientKind::Biglybt | ClientKind::Vuze) => {
+                use biglybt::discover::{discover, places};
+                discover(kind, &places(kind))
+            }
         })
         .collect();
     // Stable: each client's own order stands, in `ClientKind::ALL`'s order.
@@ -141,6 +150,8 @@ pub async fn probe(origin: &ImportOrigin) -> ClientReach {
         ClientKind::Transmission => remote::probe::<transmission::Install>(dir).await,
         ClientKind::Rtorrent => remote::probe::<rtorrent::Install>(dir).await,
         kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => closed::probe(kind, dir),
+        ClientKind::Biglybt => remote::probe::<biglybt::Biglybt>(dir).await,
+        ClientKind::Vuze => remote::probe::<biglybt::Vuze>(dir).await,
     }
 }
 
@@ -166,7 +177,44 @@ pub async fn look(
         kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
             closed::pause(kind, dir, ids).await.map(|_| HashMap::new())
         }
+        ClientKind::Biglybt => remote::look::<biglybt::Biglybt>(dir, ids, login).await,
+        ClientKind::Vuze => remote::look::<biglybt::Vuze>(dir, ids, login).await,
     }
+}
+
+/// Which of `ids` the client goes on with until it is closed, even when asked to stop them.
+/// Leave these out of a [`pause`], or it fails for the others too.
+///
+/// `BiglyBT`'s plugin doesn't pass a stop on to a magnet link that is still without its
+/// metadata.
+pub async fn until_closed(origin: &ImportOrigin, ids: &[String]) -> HashSet<String> {
+    if !matches!(origin.client, ClientKind::Biglybt | ClientKind::Vuze) || ids.is_empty() {
+        return HashSet::new();
+    }
+    let (origin, ids) = (origin.clone(), ids.iter().cloned().collect());
+    tokio::task::spawn_blocking(move || match load_some(&origin, Which::These(&ids)) {
+        Ok(state) => state
+            .torrents
+            .into_iter()
+            .filter(|t| t.magnet.is_some())
+            .map(|t| t.id)
+            .collect(),
+        Err(e) => {
+            tracing::warn!(client = %origin.client, dir = %origin.config_dir, error = %e, "couldn't read which are magnet links");
+            HashSet::new()
+        }
+    })
+    .await
+    .expect("reading a client's files panicked")
+}
+
+/// Why one of those [`until_closed`] doesn't start here yet.
+#[must_use]
+pub fn still_fetching(client: ClientKind) -> String {
+    format!(
+        "{client} is still fetching this magnet link's metadata. Resume it here once {client} \
+         has the metadata or is closed"
+    )
 }
 
 /// Pause `ids` (the client's own ids) in the client that owns `origin`, and wait until they
@@ -191,6 +239,8 @@ pub async fn pause(
         kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
             closed::pause(kind, dir, ids).await
         }
+        ClientKind::Biglybt => remote::pause::<biglybt::Biglybt>(dir, ids, login).await,
+        ClientKind::Vuze => remote::pause::<biglybt::Vuze>(dir, ids, login).await,
     }
 }
 
@@ -232,5 +282,7 @@ pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Rechecked,
         kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => closed::recheck(kind, dir, ids)
             .await
             .map(Rechecked::released),
+        ClientKind::Biglybt => remote::recheck::<biglybt::Biglybt>(dir, ids).await,
+        ClientKind::Vuze => remote::recheck::<biglybt::Vuze>(dir, ids).await,
     }
 }

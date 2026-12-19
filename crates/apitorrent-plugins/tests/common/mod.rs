@@ -48,7 +48,7 @@ impl FakeApp {
             .iter()
             .filter_map(|r| match &r.source {
                 AddSource::Magnet { uri } => Some(uri.clone()),
-                AddSource::TorrentFile { .. } => None,
+                AddSource::TorrentFile { .. } | AddSource::Url { .. } => None,
             })
             .collect()
     }
@@ -58,6 +58,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
     TorrentSummary {
         id: id.to_owned(),
         space: 1,
+        tags: Vec::new(),
         name: format!("torrent {id}"),
         info_hash_v1: Some(id.to_owned()),
         info_hash_v2: None,
@@ -80,11 +81,15 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
         private: false,
         error: None,
         queue_position: 0,
+        forced: false,
         group: None,
         superseded_by: None,
         superseded_by_update: false,
         waiting_in: None,
         leftover_in: None,
+        root: None,
+        unfinished_dir: None,
+        low_space_on: None,
         trackers: Vec::new(),
         tracker_seeds: None,
         tracker_leechers: None,

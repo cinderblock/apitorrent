@@ -14,13 +14,18 @@
 //! a domain address, or the name in the `CONNECT` line), and locally otherwise, so a
 //! name never leaks to the local resolver when the user asked for it not to.
 //!
+//! The proxy is reached, and local lookups made, through a [`Net`], so a network interface
+//! the user bound to holds for them too.
+//!
 //! With the `testing` feature, [`testing`] has small proxy servers for tests.
 
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 
+use apitorrent_netif::Net;
 use tokio::net::TcpStream;
+use tokio_socks::tcp::{Socks4Stream, Socks5Stream};
 
 mod http;
 #[cfg(any(test, feature = "testing"))]
@@ -112,53 +117,46 @@ impl From<SocketAddr> for Target {
 impl Proxy {
     /// Open a TCP connection to `target` through the proxy. The returned stream is
     /// connected to the target: the proxy's handshake is over and nothing of it is left
-    /// to read.
-    pub async fn connect(&self, target: &Target) -> io::Result<TcpStream> {
-        let target = self.prepare(target).await?;
-        let proxy = (self.host.as_str(), self.port);
+    /// to read. The proxy itself is reached through `net`.
+    pub async fn connect(&self, net: &Net, target: &Target) -> io::Result<TcpStream> {
+        let target = self.prepare(net, target).await?;
+        let stream = net.connect_host(&self.host, self.port).await?;
         match self.kind {
             ProxyKind::Socks4 => {
+                let to = socks_target(&target);
                 let stream = match &self.credentials {
                     Some(c) => {
-                        tokio_socks::tcp::Socks4Stream::connect_with_userid(
-                            proxy,
-                            socks_target(&target),
-                            &c.username,
-                        )
-                        .await
+                        Socks4Stream::connect_with_userid_and_socket(stream, to, &c.username).await
                     }
-                    None => {
-                        tokio_socks::tcp::Socks4Stream::connect(proxy, socks_target(&target)).await
-                    }
+                    None => Socks4Stream::connect_with_socket(stream, to).await,
                 }
                 .map_err(socks_error)?;
                 Ok(stream.into_inner())
             }
             ProxyKind::Socks5 => {
+                let to = socks_target(&target);
                 let stream = match &self.credentials {
                     Some(c) => {
-                        tokio_socks::tcp::Socks5Stream::connect_with_password(
-                            proxy,
-                            socks_target(&target),
+                        Socks5Stream::connect_with_password_and_socket(
+                            stream,
+                            to,
                             &c.username,
                             &c.password,
                         )
                         .await
                     }
-                    None => {
-                        tokio_socks::tcp::Socks5Stream::connect(proxy, socks_target(&target)).await
-                    }
+                    None => Socks5Stream::connect_with_socket(stream, to).await,
                 }
                 .map_err(socks_error)?;
                 Ok(stream.into_inner())
             }
-            ProxyKind::Http => http::connect(self, &target).await,
+            ProxyKind::Http => http::connect(stream, self, &target).await,
         }
     }
 
     /// The target as the proxy should get it: a name the proxy may resolve stays a name,
     /// any other name is resolved here.
-    async fn prepare(&self, target: &Target) -> io::Result<Target> {
+    async fn prepare(&self, net: &Net, target: &Target) -> io::Result<Target> {
         match target {
             Target::Addr(_) => Ok(target.clone()),
             Target::Name(host, port) => {
@@ -169,8 +167,10 @@ impl Proxy {
                     check_name(host)?;
                     return Ok(target.clone());
                 }
-                let addr = tokio::net::lookup_host((host.as_str(), *port))
+                let addr = net
+                    .resolve(host, *port)
                     .await?
+                    .into_iter()
                     .next()
                     .ok_or_else(|| {
                         io::Error::new(io::ErrorKind::NotFound, format!("{host} has no address"))
@@ -305,23 +305,27 @@ mod tests {
 
     #[tokio::test]
     async fn prepare_keeps_names_only_for_remote_dns() {
+        let net = Net::unbound();
         let name = Target::Name("tracker.example".into(), 80);
         assert_eq!(
-            proxy(ProxyKind::Socks5, true).prepare(&name).await.unwrap(),
+            proxy(ProxyKind::Socks5, true)
+                .prepare(&net, &name)
+                .await
+                .unwrap(),
             name
         );
         // An IP literal is an address either way, without a lookup.
         let literal = Target::Name("[::1]".into(), 80);
         assert_eq!(
             proxy(ProxyKind::Socks5, true)
-                .prepare(&literal)
+                .prepare(&net, &literal)
                 .await
                 .unwrap(),
             Target::Addr("[::1]:80".parse().unwrap())
         );
         let local = Target::Name("localhost".into(), 80);
         assert!(matches!(
-            proxy(ProxyKind::Socks5, false).prepare(&local).await.unwrap(),
+            proxy(ProxyKind::Socks5, false).prepare(&net, &local).await.unwrap(),
             Target::Addr(a) if a.ip().is_loopback()
         ));
     }
@@ -330,7 +334,7 @@ mod tests {
     async fn refuses_names_that_could_break_a_request_line() {
         let bad = Target::Name("evil\r\nX-Injected: 1".into(), 80);
         let err = proxy(ProxyKind::Http, true)
-            .prepare(&bad)
+            .prepare(&Net::unbound(), &bad)
             .await
             .unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);

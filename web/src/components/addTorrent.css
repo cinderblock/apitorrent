@@ -439,6 +439,10 @@
   margin-bottom: 0;
 }
 
+.add-tags {
+  grid-column: 1 / -1;
+}
+
 .add-paused-check {
   margin: 0;
   padding-bottom: 6px;
@@ -457,7 +461,8 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
-  overflow: hidden;
+  /* Not `hidden`: a grid may then squash it to nothing once the dialog is full. */
+  overflow: clip;
 }
 
 .add-advanced-toggle {

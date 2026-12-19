@@ -36,6 +36,7 @@ apitorrent-client = { path = "crates/apitorrent-client" }
 apitorrent-plugin-api = { path = "crates/apitorrent-plugin-api" }
 apitorrent-plugins = { path = "crates/apitorrent-plugins" }
 apitorrent-update = { path = "crates/apitorrent-update" }
+apitorrent-netif = { path = "crates/apitorrent-netif" }
 apitorrent-proxy = { path = "crates/apitorrent-proxy" }
 
 # Core, server and daemon.
@@ -59,7 +60,7 @@ sha2 = "0.11"
 socket2 = "0.6"
 thiserror = "2"
 reflink-copy = "0.1"
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["fs", "process"] }
 # Free space and size of the filesystem holding a path (statvfs, GetDiskFreeSpaceExW).
 fs4 = "1"
 # The process's resident memory. On Linux from statm: reading smaps walks every mapping.
@@ -87,6 +88,9 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+# Email for plugins: lettre writes messages and speaks SMTP over a connection we make and
+# encrypt ourselves, so it is built without its own TLS.
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 # Automation (M9): rule patterns, and Ed25519 channel signatures from the ring already used
 # by rustls.

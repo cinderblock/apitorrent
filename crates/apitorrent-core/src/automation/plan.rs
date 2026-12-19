@@ -146,6 +146,28 @@ pub fn plan<'a>(
     out
 }
 
+/// Leave the older releases alone whose torrents have a tag the rule keeps. `tags_of` gives
+/// the tags on a candidate's torrent.
+pub fn keep_tagged(
+    rule: &RuleSpec,
+    planned: &mut [Planned<'_>],
+    tags_of: impl Fn(&StoredCandidate) -> Vec<String>,
+) {
+    if rule.keep_tagged.is_empty() {
+        return;
+    }
+    for p in planned
+        .iter_mut()
+        .filter(|p| p.verdict == DryRunVerdict::Supersede)
+    {
+        let tags = tags_of(p.stored);
+        if let Some(tag) = rule.keep_tagged.iter().find(|t| tags.contains(t)) {
+            p.verdict = DryRunVerdict::Keep;
+            p.reason = Some(format!("it is tagged \"{tag}\""));
+        }
+    }
+}
+
 /// Compare for display: rank first, unranked last.
 #[cfg(test)]
 fn by_rank(a: &Planned<'_>, b: &Planned<'_>) -> std::cmp::Ordering {
@@ -199,6 +221,8 @@ mod tests {
             order: VersionOrder::default(),
             keep_latest: keep,
             label: None,
+            tags: Vec::new(),
+            keep_tagged: Vec::new(),
             save_path: None,
             files: apitorrent_types::automation::FileSelection::default(),
             superseded: apitorrent_types::automation::SupersededAction::default(),
@@ -268,6 +292,29 @@ mod tests {
                 ("new".into(), DryRunVerdict::Gone),
                 ("old".into(), DryRunVerdict::Take)
             ]
+        );
+    }
+
+    #[test]
+    fn a_tag_keeps_an_older_release() {
+        let cands = vec![stored("old", "24.04", true), stored("new", "26.04", true)];
+        let taken: HashMap<_, _> = [(
+            ("plugin:ubuntu-releases".to_owned(), "old".to_owned()),
+            RuleItemState::Active,
+        )]
+        .into();
+        let mut r = rule(1);
+        let old = |r: &Compiled, tag: &str| {
+            let mut p = plan(r, &cands, &taken);
+            keep_tagged(&r.spec, &mut p, |_| vec![tag.to_owned()]);
+            (p[1].verdict, p[1].reason.clone())
+        };
+        assert_eq!(old(&r, "keep"), (DryRunVerdict::Supersede, None));
+        r.spec.keep_tagged = vec!["archive".into(), "keep".into()];
+        assert_eq!(old(&r, "Keep"), (DryRunVerdict::Supersede, None));
+        assert_eq!(
+            old(&r, "keep"),
+            (DryRunVerdict::Keep, Some("it is tagged \"keep\"".into()))
         );
     }
 

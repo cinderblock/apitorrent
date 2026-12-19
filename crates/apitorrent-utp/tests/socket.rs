@@ -37,7 +37,10 @@ fn digest(b: &[u8]) -> [u8; 20] {
 }
 
 async fn pair(a: &UtpSocket, b: &UtpSocket, to: SocketAddr) -> (UtpStream, UtpStream) {
-    let (connected, accepted) = tokio::join!(a.connect(to), b.accept());
+    let both = async { tokio::join!(a.connect(to), b.accept()) };
+    let (connected, accepted) = tokio::time::timeout(Duration::from_secs(20), both)
+        .await
+        .expect("no connection");
     (connected.unwrap(), accepted.unwrap().0)
 }
 
@@ -333,6 +336,181 @@ async fn a_reset_fails_the_stream() {
     assert_eq!(err.kind(), std::io::ErrorKind::ConnectionReset);
 }
 
+/// A peer that restarted on the same port may pick an id we still hold a connection for.
+#[tokio::test]
+async fn a_new_syn_replaces_the_connection_that_had_its_id() {
+    let b = UtpSocket::bind_with_config(localhost(), fast())
+        .await
+        .unwrap();
+    let peer = RawPeer {
+        sock: UdpSocket::bind(localhost()).await.unwrap(),
+    };
+    let to = b.local_addr();
+    let syn = Header {
+        ty: PacketType::Syn,
+        connection_id: 1000,
+        timestamp: 1,
+        timestamp_diff: 0,
+        wnd_size: 1 << 20,
+        seq_nr: 77,
+        ack_nr: 0,
+    };
+    let five = Duration::from_secs(5);
+    let accept = async || tokio::time::timeout(five, b.accept()).await;
+    let answered = async |seq: u16| {
+        let (h, _) = peer.recv().await;
+        assert_eq!(
+            (h.ty, h.connection_id, h.ack_nr),
+            (PacketType::State, 1000, seq)
+        );
+    };
+    peer.send(syn, &[], to).await;
+    let (mut old, _) = accept().await.unwrap().unwrap();
+    answered(77).await;
+    // The same SYN again gets the same answer, and no second connection.
+    peer.send(syn, &[], to).await;
+    answered(77).await;
+
+    let reader = tokio::spawn(async move { old.read(&mut [0; 8]).await });
+    let again = Header { seq_nr: 500, ..syn };
+    peer.send(again, &[], to).await;
+    let (mut new, _) = accept().await.expect("a connection").unwrap();
+    answered(500).await;
+    let ended = tokio::time::timeout(five, reader).await.unwrap().unwrap();
+    assert_eq!(
+        ended.unwrap_err().kind(),
+        std::io::ErrorKind::ConnectionReset
+    );
+    let data = Header {
+        ty: PacketType::Data,
+        connection_id: 1001,
+        seq_nr: 501,
+        ..syn
+    };
+    peer.send(data, b"hello", to).await;
+    let mut got = [0; 5];
+    tokio::time::timeout(five, new.read_exact(&mut got))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&got, b"hello");
+}
+
+#[tokio::test]
+async fn a_syn_with_the_id_of_a_connection_we_opened_is_refused() {
+    let a = UtpSocket::bind_with_config(localhost(), fast())
+        .await
+        .unwrap();
+    let peer = RawPeer {
+        sock: UdpSocket::bind(localhost()).await.unwrap(),
+    };
+    let (to, at) = (a.local_addr(), peer.sock.local_addr().unwrap());
+    let connecting = tokio::spawn(async move { a.connect(at).await });
+    let (ours, _) = peer.recv().await;
+    assert_eq!(ours.ty, PacketType::Syn);
+    let id = ours.connection_id.wrapping_sub(1);
+    let syn = Header {
+        connection_id: id,
+        seq_nr: ours.seq_nr.wrapping_add(9),
+        ack_nr: 0,
+        ..ours
+    };
+    peer.send(syn, &[], to).await;
+    let answer = loop {
+        let (h, _) = peer.recv().await;
+        // Our own SYN may be sent again meanwhile.
+        if h.ty != PacketType::Syn {
+            break h;
+        }
+    };
+    assert_eq!((answer.ty, answer.connection_id), (PacketType::Reset, id));
+    // Ours goes on.
+    let state = Header {
+        ty: PacketType::State,
+        seq_nr: 1,
+        ack_nr: ours.seq_nr,
+        ..ours
+    };
+    peer.send(state, &[], to).await;
+    connecting.await.unwrap().unwrap();
+}
+
+/// One connection's send id can be another's receive id, and a reset may carry either.
+#[tokio::test]
+async fn a_reset_ends_only_the_connection_it_is_about() {
+    let five = Duration::from_secs(5);
+    let b = UtpSocket::bind_with_config(localhost(), fast())
+        .await
+        .unwrap();
+    let to = b.local_addr();
+    let (peer, syn, mut old, old_seq, mut new, new_seq) = loop {
+        let peer = RawPeer {
+            sock: UdpSocket::bind(localhost()).await.unwrap(),
+        };
+        let syn = Header {
+            ty: PacketType::Syn,
+            connection_id: 1001,
+            timestamp: 1,
+            timestamp_diff: 0,
+            wnd_size: 1 << 20,
+            seq_nr: 77,
+            ack_nr: 0,
+        };
+        peer.send(syn, &[], to).await;
+        let (old, _) = b.accept().await.unwrap();
+        let old_seq = peer.recv().await.0.seq_nr;
+        let syn = Header {
+            connection_id: 1000,
+            ..syn
+        };
+        peer.send(syn, &[], to).await;
+        let (new, _) = b.accept().await.unwrap();
+        let new_seq = peer.recv().await.0.seq_nr;
+        // They start at random numbers, which have to differ.
+        if old_seq.wrapping_sub(new_seq).wrapping_add(10) > 20 {
+            break (peer, syn, old, old_seq, new, new_seq);
+        }
+    };
+    let reset = Header {
+        ty: PacketType::Reset,
+        connection_id: 1001,
+        seq_nr: 9999,
+        ack_nr: old_seq,
+        ..syn
+    };
+    // One for each packet that was under way, as a peer that restarted would send.
+    for _ in 0..8 {
+        peer.send(reset, &[], to).await;
+    }
+    let mut buf = [0; 5];
+    let ended = tokio::time::timeout(five, old.read(&mut buf)).await;
+    let kind = ended.unwrap().unwrap_err().kind();
+    assert_eq!(kind, std::io::ErrorKind::ConnectionReset);
+    drop(old);
+    peer.send(reset, &[], to).await;
+
+    let data = Header {
+        ty: PacketType::Data,
+        connection_id: 1001,
+        seq_nr: 78,
+        ack_nr: new_seq.wrapping_sub(1),
+        ..syn
+    };
+    peer.send(data, b"hello", to).await;
+    let read = tokio::time::timeout(five, new.read_exact(&mut buf)).await;
+    read.unwrap().unwrap();
+    assert_eq!(&buf, b"hello");
+
+    let reset = Header {
+        ack_nr: new_seq,
+        ..reset
+    };
+    peer.send(reset, &[], to).await;
+    let ended = tokio::time::timeout(five, new.read(&mut buf)).await;
+    let kind = ended.unwrap().unwrap_err().kind();
+    assert_eq!(kind, std::io::ErrorKind::ConnectionReset);
+}
+
 #[tokio::test]
 async fn packets_for_unknown_connections_get_a_reset() {
     let b = UtpSocket::bind_with_config(localhost(), fast())
@@ -352,7 +530,10 @@ async fn packets_for_unknown_connections_get_a_reset() {
     };
     peer.send(stray, b"?", b.local_addr()).await;
     let (h, _) = peer.recv().await;
-    assert_eq!((h.ty, h.connection_id), (PacketType::Reset, 4242));
+    assert_eq!(
+        (h.ty, h.connection_id, h.ack_nr),
+        (PacketType::Reset, 4242, 5)
+    );
 }
 
 #[tokio::test]
@@ -745,4 +926,44 @@ async fn libtorrent_style_peer_with_parallel_connections() {
         .expect("the server never read the `have` messages")
         .unwrap();
     assert_eq!(streams.len(), usize::from(CONNS));
+}
+
+/// Closing frees the port at once, with a transfer under way and another handle left.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_closed_socket_frees_its_port() {
+    tokio::time::timeout(Duration::from_secs(60), close_and_bind_again())
+        .await
+        .expect("stuck");
+}
+
+async fn close_and_bind_again() {
+    let peer = UtpSocket::bind_with_config(localhost(), fast())
+        .await
+        .unwrap();
+    // Below the range the system hands out from, or anyone asking for a free port could get
+    // this one while it is closed.
+    let mut socket = loop {
+        let addr = SocketAddr::new(localhost().ip(), rand::random_range(20_000..30_000));
+        if let Ok(s) = UtpSocket::bind_with_config(addr, fast()).await {
+            break s;
+        }
+    };
+    let addr = socket.local_addr();
+    for _ in 0..50 {
+        let (mut here, mut there) = pair(&socket, &peer, peer.local_addr()).await;
+        // It never ends by itself.
+        let writer =
+            tokio::spawn(async move { while there.write_all(&[3; 4096]).await.is_ok() {} });
+        let mut start = [0; 1000];
+        here.read_exact(&mut start).await.unwrap();
+        let other = socket.clone();
+        socket.close().await;
+        socket = UtpSocket::bind_with_config(addr, fast())
+            .await
+            .expect("the port is free");
+        assert!(here.read_to_end(&mut Vec::new()).await.is_err());
+        assert!(other.send_to(b"hello", peer.local_addr()).await.is_err());
+        assert!(other.connect(peer.local_addr()).await.is_err());
+        writer.abort();
+    }
 }

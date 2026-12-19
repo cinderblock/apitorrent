@@ -339,6 +339,7 @@ async fn forward(s: TcpStream, head: &str, method: &str, uri: &str, log: Log) ->
 mod tests {
     use super::*;
     use crate::ProxyKind;
+    use apitorrent_netif::Net;
 
     /// The address `localhost` resolves to first, which is where the proxies (and the
     /// local resolution in `Proxy::connect`) will go.
@@ -370,7 +371,7 @@ mod tests {
     }
 
     async fn round_trip(proxy: &Proxy, target: &Target) -> io::Result<String> {
-        let mut s = proxy.connect(target).await?;
+        let mut s = proxy.connect(&Net::unbound(), target).await?;
         s.write_all(b"hi").await?;
         let mut out = String::new();
         s.read_to_string(&mut out).await?;
@@ -394,7 +395,10 @@ mod tests {
             if proxy.kind != ProxyKind::Socks4 || target.is_ipv4() {
                 targets.insert(0, Target::Addr(target));
             } else {
-                let err = proxy.connect(&Target::Addr(target)).await.unwrap_err();
+                let err = proxy
+                    .connect(&Net::unbound(), &Target::Addr(target))
+                    .await
+                    .unwrap_err();
                 assert!(err.to_string().contains("not supported"), "{err}");
             }
             for t in &targets {
@@ -436,10 +440,10 @@ mod tests {
         ] {
             let mut proxy = server.proxy();
             proxy.credentials.as_mut().unwrap().password = "wrong".into();
-            let err = proxy.connect(&target).await.unwrap_err();
+            let err = proxy.connect(&Net::unbound(), &target).await.unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::PermissionDenied, "{err}");
             proxy.credentials = None;
-            let err = proxy.connect(&target).await.unwrap_err();
+            let err = proxy.connect(&Net::unbound(), &target).await.unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::PermissionDenied, "{err}");
             assert!(server.requests().is_empty());
         }
@@ -457,7 +461,7 @@ mod tests {
         });
         for creds in [None, Some(("me", "secret"))] {
             let server = TestProxy::socks5(creds).await.unwrap();
-            let assoc = server.proxy().udp_associate().await.unwrap();
+            let assoc = server.proxy().udp_associate(&Net::unbound()).await.unwrap();
             for target in [
                 Target::Addr(echo_addr),
                 Target::Name("localhost".into(), echo_addr.port()),
@@ -487,7 +491,11 @@ mod tests {
     #[tokio::test]
     async fn udp_needs_socks5() {
         let server = TestProxy::http(None).await.unwrap();
-        let err = server.proxy().udp_associate().await.unwrap_err();
+        let err = server
+            .proxy()
+            .udp_associate(&Net::unbound())
+            .await
+            .unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::Unsupported);
         assert!(!ProxyKind::Http.carries_udp() && ProxyKind::Socks5.carries_udp());
     }
