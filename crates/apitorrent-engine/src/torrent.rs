@@ -708,6 +708,26 @@ impl TorrentHandle {
             .map_err(std::io::Error::other)?
     }
 
+    /// Give file `file` another name and keep using it (see `Storage::rename`): `save` is
+    /// its path in the save directory (or where it was relocated), `held` its path in the
+    /// held area.
+    pub async fn rename_file(
+        &self,
+        file: usize,
+        save: PathBuf,
+        held: PathBuf,
+    ) -> std::io::Result<()> {
+        let storage = self.storage.clone();
+        tokio::task::spawn_blocking(move || storage.rename(file, &save, &held))
+            .await
+            .map_err(std::io::Error::other)?
+    }
+
+    /// Where a file is, or would be, in the held area.
+    pub fn held_path(&self, file: usize) -> Option<PathBuf> {
+        self.storage.held_path(file)
+    }
+
     /// Where each file is now: `None` for files kept only in the part store.
     pub fn file_paths(&self) -> Vec<Option<PathBuf>> {
         (0..self.storage.placements().len())
@@ -865,6 +885,12 @@ impl TorrentHandle {
             .await
             .ok()?;
         rx.await.ok().flatten()
+    }
+
+    /// Stop a copy of one of its files to another volume that is under way, and start no
+    /// more: the torrent is about to stop. The file stays where it was.
+    pub fn stop_moves(&self) {
+        self.storage.stop_moves();
     }
 
     /// The pieces had, after flushing everything written so far, so that resume data

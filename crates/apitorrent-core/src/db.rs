@@ -302,6 +302,15 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (folder, name)
     ) WITHOUT ROWID;
     ",
+    // 28: files about to move (`journal::Record`, as JSON), until they have.
+    "
+    CREATE TABLE file_moves (
+        space_id INTEGER NOT NULL,
+        torrent TEXT NOT NULL,
+        record TEXT NOT NULL,
+        PRIMARY KEY (space_id, torrent)
+    ) WITHOUT ROWID;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -877,6 +886,62 @@ impl Database {
         Ok(())
     }
 
+    /// Write down which of a torrent's files are about to move (JSON, see
+    /// `journal::Record`), and flush it: the files mustn't move before it is on disk.
+    /// Nothing is written for a torrent that is gone.
+    pub fn begin_file_move(&self, key: &Key, json: &str) -> rusqlite::Result<()> {
+        self.conn.pragma_update(None, "synchronous", "FULL")?;
+        let result = self.conn.execute(
+            "INSERT OR REPLACE INTO file_moves (space_id, torrent, record)
+             SELECT space_id, id, ?3 FROM torrents WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, json],
+        );
+        self.conn.pragma_update(None, "synchronous", "NORMAL")?;
+        result.map(drop)
+    }
+
+    /// Store where a torrent's files are after a move, and forget the record of it. The
+    /// held area stays as recorded when `held_path` is `None`.
+    pub fn end_file_move(
+        &self,
+        key: &Key,
+        save_path: &str,
+        held_path: Option<&str>,
+        file_paths: Option<&str>,
+        file_options: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE torrents SET save_path = ?3, held_path = COALESCE(?4, held_path),
+                 file_paths = ?5, file_options = ?6
+             WHERE space_id = ?1 AND id = ?2",
+            params![
+                key.space,
+                key.id,
+                save_path,
+                held_path,
+                file_paths,
+                file_options
+            ],
+        )?;
+        tx.execute(
+            "DELETE FROM file_moves WHERE space_id = ?1 AND torrent = ?2",
+            params![key.space, key.id],
+        )?;
+        tx.commit()
+    }
+
+    /// Every file move that was begun and not ended.
+    pub fn file_moves(&self) -> rusqlite::Result<Vec<(Key, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT space_id, torrent, record FROM file_moves")?;
+        stmt.query_map([], |r| {
+            Ok((Key::new(r.get(0)?, r.get::<_, String>(1)?), r.get(2)?))
+        })?
+        .collect()
+    }
+
     /// An entry's file options (JSON, see `files::FileOptions`); `None` clears them.
     pub fn set_file_options(&self, key: &Key, json: Option<&str>) -> rusqlite::Result<()> {
         self.conn.execute(
@@ -986,6 +1051,10 @@ impl Database {
     pub fn remove_torrent(&self, key: &Key) -> rusqlite::Result<()> {
         self.conn.execute(
             "DELETE FROM torrents WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id],
+        )?;
+        self.conn.execute(
+            "DELETE FROM file_moves WHERE space_id = ?1 AND torrent = ?2",
             params![key.space, key.id],
         )?;
         self.conn.execute(
