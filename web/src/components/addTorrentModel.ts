@@ -312,7 +312,7 @@ function positiveInt(raw: string): number | null {
 
 /** Build the wire payload fields for `AddTorrentRequest` (excluding `source`). */
 export function buildAddOptions(
-  base: { savePath: string; paused: boolean; label: string },
+  base: { savePath: string; paused: boolean; label: string; tags?: readonly string[] },
   adv: AddAdvancedState,
   filePriorities: number[] | null,
 ): Omit<AddTorrentRequest, "source"> {
@@ -346,6 +346,7 @@ export function buildAddOptions(
     savePath: base.savePath.trim() || null,
     paused: base.paused,
     label: base.label.trim() || null,
+    ...(base.tags && base.tags.length > 0 ? { tags: [...base.tags] } : {}),
     filePriorities,
     unwantedPolicy: adv.unwantedPolicy,
     ...(limits ? { limits } : {}),

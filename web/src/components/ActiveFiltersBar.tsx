@@ -24,15 +24,18 @@ interface Props {
   total: number;
   onClearFilter: () => void;
   onClearLabel: () => void;
+  onClearTag: (t: string) => void;
   onClearGroup: () => void;
   onClearTracker: () => void;
   onClearSearch: () => void;
   onRemoveExcludeFilter?: (f: ExcludeStateFilter) => void;
   onRemoveExcludeLabel?: (l: string) => void;
+  onRemoveExcludeTag: (t: string) => void;
   onRemoveExcludeGroup?: (g: string) => void;
   onRemoveExcludeTracker?: (t: string) => void;
   onInvertFilter?: (f: ExcludeStateFilter, excluded: boolean) => void;
   onInvertLabel?: (l: string, excluded: boolean) => void;
+  onInvertTag: (t: string) => void;
   onInvertGroup?: (g: string, excluded: boolean) => void;
   onInvertTracker?: (t: string, excluded: boolean) => void;
   onClearAll: () => void;
@@ -44,6 +47,8 @@ export function hasActiveFilters(view: View): boolean {
     (view.excludeFilters?.length ?? 0) > 0 ||
     view.label !== null ||
     (view.excludeLabels?.length ?? 0) > 0 ||
+    (view.tags?.length ?? 0) > 0 ||
+    (view.excludeTags?.length ?? 0) > 0 ||
     (view.group ?? null) !== null ||
     (view.excludeGroups?.length ?? 0) > 0 ||
     (view.tracker ?? null) !== null ||
@@ -68,15 +73,18 @@ export function ActiveFiltersBar({
   total,
   onClearFilter,
   onClearLabel,
+  onClearTag,
   onClearGroup,
   onClearTracker,
   onClearSearch,
   onRemoveExcludeFilter,
   onRemoveExcludeLabel,
+  onRemoveExcludeTag,
   onRemoveExcludeGroup,
   onRemoveExcludeTracker,
   onInvertFilter,
   onInvertLabel,
+  onInvertTag,
   onInvertGroup,
   onInvertTracker,
   onClearAll,
@@ -122,6 +130,19 @@ export function ActiveFiltersBar({
       excluded: true,
       onInvert: onInvertLabel ? () => onInvertLabel(l, true) : undefined,
       onClear: () => (onRemoveExcludeLabel ? onRemoveExcludeLabel(l) : onClearLabel()),
+    });
+  }
+  for (const t of view.tags ?? []) {
+    chips.push({ id: `tag-${t}`, key: tr`Tag`, value: t, onInvert: () => onInvertTag(t), onClear: () => onClearTag(t) });
+  }
+  for (const t of view.excludeTags ?? []) {
+    chips.push({
+      id: `not-tag-${t}`,
+      key: tr`Not tag`,
+      value: t,
+      excluded: true,
+      onInvert: () => onInvertTag(t),
+      onClear: () => onRemoveExcludeTag(t),
     });
   }
   if (view.group) {

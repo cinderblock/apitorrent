@@ -95,7 +95,7 @@ export type StateFilter =
   | "active";
 
 export type ExcludeStateFilter = Exclude<StateFilter, "all">;
-export type CategoryFilterKind = "label" | "group" | "tracker";
+export type CategoryFilterKind = "label" | "tag" | "group" | "tracker";
 
 export function matchesFilter(t: TorrentSummary, filter: StateFilter): boolean {
   switch (filter) {
@@ -136,6 +136,7 @@ export type SortKey =
   | "libraryBytes"
   | "tracker"
   | "label"
+  | "tags"
   | "group"
   | "savePath"
   | "pieces"
@@ -187,12 +188,24 @@ function byOptionalNumber(a: number | null | undefined, b: number | null | undef
   return byNumber(av, bv);
 }
 
+/** The order of two tag lists, first tag first; no tags come last. */
+function byTags(a: readonly string[], b: readonly string[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const order = collator.compare(a[i]!, b[i]!);
+    if (order !== 0) return order;
+  }
+  if (a.length === 0 || b.length === 0) return byNumber(b.length, a.length);
+  return byNumber(a.length, b.length);
+}
+
 function compare(a: TorrentSummary, b: TorrentSummary, key: SortKey): number {
   switch (key) {
     case "name":
       return collator.compare(a.name, b.name);
     case "label":
       return byOptionalText(a.label, b.label);
+    case "tags":
+      return byTags(a.tags ?? [], b.tags ?? []);
     case "group":
       return byOptionalText(a.group, b.group);
     case "tracker":
@@ -248,6 +261,9 @@ export interface View {
   excludeFilters?: readonly ExcludeStateFilter[];
   label: string | null;
   excludeLabels?: readonly string[];
+  /** Tags a torrent must have: all of them. */
+  tags?: readonly string[];
+  excludeTags?: readonly string[];
   tracker?: string | null;
   excludeTrackers?: readonly string[];
   group?: string | null;
@@ -344,13 +360,54 @@ export function toggleExcludeStatus(view: View, status: ExcludeStateFilter): Vie
   };
 }
 
-/** Set a positive label, group, or tracker filter (or `null` to clear that section). */
+/** Whether a torrent has this label, tag, group, or tracker. */
+export function hasCategory(t: TorrentSummary, kind: CategoryFilterKind, value: string): boolean {
+  switch (kind) {
+    case "label":
+      return t.label === value;
+    case "tag":
+      return t.tags?.includes(value) ?? false;
+    case "group":
+      return t.group === value;
+    case "tracker":
+      return t.trackers?.includes(value) ?? false;
+  }
+}
+
+/** What the view asks for in one section of the sidebar: the values shown, and left out. */
+export function categoryFilter(view: View, kind: CategoryFilterKind): { included: readonly string[]; excluded: readonly string[] } {
+  const one = (value: string | null | undefined) => (value ? [value] : []);
+  switch (kind) {
+    case "label":
+      return { included: one(view.label), excluded: view.excludeLabels ?? [] };
+    case "tag":
+      return { included: view.tags ?? [], excluded: view.excludeTags ?? [] };
+    case "group":
+      return { included: one(view.group), excluded: view.excludeGroups ?? [] };
+    case "tracker":
+      return { included: one(view.tracker), excluded: view.excludeTrackers ?? [] };
+  }
+}
+
+/** Ask for one more tag, or stop asking for it; the others stay. */
+export function toggleTagFilter(view: View, tag: string): View {
+  const tags = view.tags ?? [];
+  if (tags.includes(tag)) return { ...view, tags: tags.filter((t) => t !== tag) };
+  return { ...view, tags: [...tags, tag], excludeTags: (view.excludeTags ?? []).filter((t) => t !== tag) };
+}
+
+/** Set a positive label, tag, group, or tracker filter (or `null` to clear that section). */
 export function setCategoryFilter(view: View, kind: CategoryFilterKind, value: string | null): View {
   if (kind === "label") {
     return { ...view, label: value, excludeLabels: [] };
   }
   if (kind === "group") {
     return { ...view, group: value, excludeGroups: [] };
+  }
+  if (kind === "tag") {
+    if (value === null) return { ...view, tags: [], excludeTags: [] };
+    // A torrent can have many tags, so keep exclusions on *other* tags.
+    return { ...view, tags: [value], excludeTags: (view.excludeTags ?? []).filter((t) => t !== value) };
   }
   if (value === null) {
     return { ...view, tracker: null, excludeTrackers: [] };
@@ -360,7 +417,7 @@ export function setCategoryFilter(view: View, kind: CategoryFilterKind, value: s
   return { ...view, tracker: value, excludeTrackers };
 }
 
-/** Toggle excluding a label, group, or tracker. */
+/** Toggle excluding a label, tag, group, or tracker. */
 export function toggleExcludeCategory(view: View, kind: CategoryFilterKind, value: string): View {
   if (kind === "label") {
     const prev = view.excludeLabels ?? [];
@@ -371,6 +428,11 @@ export function toggleExcludeCategory(view: View, kind: CategoryFilterKind, valu
     const prev = view.excludeGroups ?? [];
     if (prev.includes(value)) return { ...view, excludeGroups: prev.filter((v) => v !== value) };
     return { ...view, group: null, excludeGroups: [...prev, value] };
+  }
+  if (kind === "tag") {
+    const prev = view.excludeTags ?? [];
+    if (prev.includes(value)) return { ...view, excludeTags: prev.filter((v) => v !== value) };
+    return { ...view, tags: (view.tags ?? []).filter((t) => t !== value), excludeTags: [...prev, value] };
   }
   const prev = view.excludeTrackers ?? [];
   if (prev.includes(value)) return { ...view, excludeTrackers: prev.filter((v) => v !== value) };
@@ -389,6 +451,8 @@ export function clearAllViewFilters(view: View): View {
     excludeFilters: [],
     label: null,
     excludeLabels: [],
+    tags: [],
+    excludeTags: [],
     group: null,
     excludeGroups: [],
     tracker: null,
@@ -404,6 +468,8 @@ export function visibleTorrents(torrents: TorrentMap, view: View): TorrentSummar
   const group = view.group ?? null;
   const excludeFilters = view.excludeFilters ?? [];
   const excludeLabels = view.excludeLabels ?? [];
+  const wantedTags = view.tags ?? [];
+  const excludeTags = view.excludeTags ?? [];
   const excludeGroups = view.excludeGroups ?? [];
   const excludeTrackers = view.excludeTrackers ?? [];
   const rows = [...torrents.values()].filter(
@@ -412,11 +478,13 @@ export function visibleTorrents(torrents: TorrentMap, view: View): TorrentSummar
       (excludeFilters.length === 0 || !excludeFilters.some((f) => matchesFilter(t, f))) &&
       (view.label === null || t.label === view.label) &&
       (excludeLabels.length === 0 || t.label === null || !excludeLabels.includes(t.label)) &&
+      wantedTags.every((tag) => hasCategory(t, "tag", tag)) &&
+      !excludeTags.some((tag) => hasCategory(t, "tag", tag)) &&
       (tracker === null || (t.trackers?.includes(tracker) ?? false)) &&
       (excludeTrackers.length === 0 || !excludeTrackers.some((ex) => t.trackers?.includes(ex) ?? false)) &&
       (group === null || t.group === group) &&
       (excludeGroups.length === 0 || t.group === null || !excludeGroups.includes(t.group)) &&
-      matchesSearch([t.name, t.label, t.group, ...(t.trackers ?? [])], query),
+      matchesSearch([t.name, t.label, ...(t.tags ?? []), t.group, ...(t.trackers ?? [])], query),
   );
   const dir = view.sort.descending ? -1 : 1;
   rows.sort(
@@ -455,6 +523,14 @@ export function labels(torrents: TorrentMap): Array<[string, number]> {
     if (t.label) counts.set(t.label, (counts.get(t.label) ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => collator.compare(a[0], b[0]));
+}
+
+export function tags(torrents: TorrentMap): Array<[string, number]> {
+  const counts = new Map<string, number>();
+  for (const t of torrents.values()) {
+    for (const tag of t.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => collator.compare(a[0], b[0]) || (a[0] < b[0] ? -1 : 1));
 }
 
 export function trackers(torrents: TorrentMap): Array<[string, number]> {

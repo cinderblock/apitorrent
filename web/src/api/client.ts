@@ -63,6 +63,7 @@ import type { SetupStartRequest } from "./generated/SetupStartRequest";
 import type { TakeOverLogin } from "./generated/TakeOverLogin";
 import type { TakeOverReport } from "./generated/TakeOverReport";
 import type { TakeOverRequest } from "./generated/TakeOverRequest";
+import type { TagEdit } from "./generated/TagEdit";
 import type { TorrentDetail } from "./generated/TorrentDetail";
 import type { TorrentPreview } from "./generated/TorrentPreview";
 import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
@@ -223,6 +224,8 @@ export const api = {
   setMoveCompleted: (id: string, settings: MoveCompleted | null) => request<void>("PUT", `/torrents/${enc(id)}/move-completed`, { settings }),
   /** Change settings on many torrents at once; answers per torrent. */
   bulkEdit: (edit: BulkEdit) => request<BulkReport>("PATCH", "/torrents", edit),
+  /** Change torrents' tags; the ones the edit doesn't name stay. */
+  editTags: (ids: string[], tags: TagEdit) => request<BulkReport>("PATCH", "/torrents", { ids, tags } satisfies BulkEdit),
   /** The settings a bulk edit changes, for each of `ids` in the space. */
   torrentSettings: (ids: string[]) => request<TorrentSettings[]>("POST", "/torrents/settings", { ids }),
   queueMove: (id: string, to: QueueMove) => request<void>("POST", `/torrents/${enc(id)}/queue`, { to }),

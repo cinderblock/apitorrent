@@ -31,9 +31,11 @@ import {
   type AddAdvancedState,
 } from "./addTorrentModel";
 import { FILE_ORDERS, moveProblems } from "./fileSettings";
+import { withTags } from "../state/tags";
 import { IconChevronDown, IconX } from "./Icons";
 import { MoveCompletedFields } from "./MoveCompletedFields";
 import { SeedLimitsFields } from "./SeedLimitsFields";
+import { TagField } from "./TagField";
 import { showToast } from "./Toast";
 import "./addTorrent.css";
 
@@ -44,6 +46,8 @@ interface Props {
   initialMagnet?: string;
   /** Labels already used in the current space, for autocomplete suggestions. */
   labels?: readonly string[];
+  /** Tags already used in the current space, offered while typing. */
+  tags?: readonly string[];
   /** Recent download folders in the current space, for storage quick-picks. */
   folders?: readonly string[];
   /** Test hook: supply space context directly. */
@@ -103,6 +107,7 @@ export function AddTorrent({
   initialFiles,
   initialMagnet = "",
   labels = [],
+  tags: knownTags = [],
   folders = [],
   spaceContext,
   initialAdvancedOpen = false,
@@ -146,6 +151,7 @@ export function AddTorrent({
   const [savePath, setSavePath] = useState("");
   const [label, setLabel] = useState("");
   const [manualLabel, setManualLabel] = useState(false);
+  const [tags, setTags] = useState<string[]>([]);
   const [paused, setPaused] = useState(false);
 
   const [advancedOpen, setAdvancedOpen] = useState(initialAdvancedOpen);
@@ -498,7 +504,7 @@ export function AddTorrent({
       try {
         const data = entry.base64 ?? (await fileToBase64(entry.file));
         const prios = buildFilePrioritiesArray(entry.preview, entry.priorities);
-        const options = buildAddOptions({ savePath, paused, label }, advanced, prios);
+        const options = buildAddOptions({ savePath, paused, label, tags }, advanced, prios);
         await api.add({ source: { kind: "torrentFile", data }, ...options }, targetSlug);
         results.push({ name: displayName, error: null });
       } catch (err) {
@@ -509,7 +515,7 @@ export function AddTorrent({
       }
     }
 
-    const magnetOptions = buildAddOptions({ savePath, paused, label }, advanced, null);
+    const magnetOptions = buildAddOptions({ savePath, paused, label, tags }, advanced, null);
     for (const uri of magnetLinks) {
       const displayName = magnetInspects.get(uri)?.preview?.name ?? parseMagnetQuick(uri).name;
       try {
@@ -1083,6 +1089,16 @@ export function AddTorrent({
                   />
                   <Trans>Add paused</Trans>
                 </label>
+
+                <div className="field add-tags">
+                  <span><Trans>Tags</Trans></span>
+                  <TagField
+                    tags={tags}
+                    suggestions={knownTags}
+                    onAdd={(more) => setTags((now) => withTags(now, more))}
+                    onRemove={(tag) => setTags((now) => now.filter((t) => t !== tag))}
+                  />
+                </div>
               </div>
             </div>
           </div>

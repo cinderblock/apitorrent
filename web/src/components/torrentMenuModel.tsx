@@ -1,5 +1,6 @@
 import { plural, t as tr } from "@lingui/core/macro";
 
+import type { TagEdit } from "../api/generated/TagEdit";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
 import { primaryTracker } from "../state/torrents";
@@ -71,6 +72,8 @@ export interface TorrentMenuActions {
   mayWrite: boolean;
   /** Available labels in the current space. */
   labels: readonly string[];
+  /** Tags in use in the current space. */
+  tags: readonly string[];
   /** Desktop path actions available for single torrent (null = available). */
   canOpenLocal: boolean;
   /** Optional web URL to browse the single torrent's save folder. */
@@ -87,6 +90,8 @@ export interface TorrentMenuActions {
   onEdit: (ids: string[]) => void;
   onSetLabel: (ids: string[], label: string | null) => void;
   onNewLabel: (ids: string[]) => void;
+  onEditTags: (ids: string[], edit: TagEdit) => void;
+  onNewTags: (ids: string[]) => void;
   onQueueMove: (ids: string[], to: "top" | "up" | "down" | "bottom") => void;
   onCopyNames: (torrents: TorrentSummary[]) => void;
   onCopyMagnet: (torrent: TorrentSummary) => void;
@@ -94,9 +99,11 @@ export interface TorrentMenuActions {
   onCopyPaths: (torrents: TorrentSummary[]) => void;
   onCopyTracker: (tracker: string) => void;
   onFilterLabel: (label: string) => void;
+  onFilterTag: (tag: string) => void;
   onFilterGroup: (group: string) => void;
   onFilterTracker: (tracker: string) => void;
   onExcludeLabel: (label: string) => void;
+  onExcludeTag: (tag: string) => void;
   onExcludeGroup: (group: string) => void;
   onExcludeTracker: (tracker: string) => void;
   onRemove: (ids: string[]) => void;
@@ -280,6 +287,44 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       items: labelItems,
     });
 
+    // Tags submenu: each of the space's tags goes on, or off where all of them have it.
+    const tagItems: ContextMenuEntry[] = actions.tags.map((tag) => {
+      const have = torrents.filter((t) => t.tags?.includes(tag)).length;
+      const all = have === torrents.length;
+      return {
+        kind: "action",
+        id: `tag-${tag}`,
+        label: tag,
+        checked: all,
+        hint: have > 0 && !all ? tr`${have} of ${{ n: torrents.length }}` : undefined,
+        onSelect: () => actions.onEditTags(ids, all ? { remove: [tag] } : { add: [tag] }),
+      };
+    });
+    if (tagItems.length > 0) tagItems.push({ kind: "separator" });
+    tagItems.push({
+      kind: "action",
+      id: "tag-new",
+      label: tr`Add tags…`,
+      icon: <IconPlus size={14} />,
+      onSelect: () => actions.onNewTags(ids),
+    });
+    if (torrents.some((t) => (t.tags?.length ?? 0) > 0)) {
+      tagItems.push({
+        kind: "action",
+        id: "tag-clear",
+        label: tr`Remove all tags`,
+        icon: <IconX size={14} />,
+        onSelect: () => actions.onEditTags(ids, { set: [] }),
+      });
+    }
+    entries.push({
+      kind: "submenu",
+      id: "tags",
+      label: tr`Tags`,
+      icon: <IconTag size={14} />,
+      items: tagItems,
+    });
+
     entries.push({
       kind: "submenu",
       id: "queue",
@@ -386,6 +431,22 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         label: tr`Label: ${l}`,
         icon: <IconBan size={14} />,
         onSelect: () => actions.onExcludeLabel(l),
+      });
+    }
+    for (const tag of single.tags ?? []) {
+      includeItems.push({
+        kind: "action",
+        id: `filter-tag-${tag}`,
+        label: tr`Tag: ${tag}`,
+        icon: <IconTag size={14} />,
+        onSelect: () => actions.onFilterTag(tag),
+      });
+      excludeItems.push({
+        kind: "action",
+        id: `exclude-tag-${tag}`,
+        label: tr`Tag: ${tag}`,
+        icon: <IconBan size={14} />,
+        onSelect: () => actions.onExcludeTag(tag),
       });
     }
     if (single.group) {
