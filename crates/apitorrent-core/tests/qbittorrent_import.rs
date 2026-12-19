@@ -309,10 +309,13 @@ impl Film {
             .unwrap()
     }
 
-    /// Wait until it is done checking, and return how much of it is there.
+    /// Wait until it has started and is done checking, and return how much of it is there.
     async fn checked(&self, core: &Core) -> f64 {
         let now = || core.store().get(&self.key()).unwrap();
-        until("checked", || now().state != TorrentState::Checking).await;
+        until("started and checked", || {
+            !matches!(now().state, TorrentState::Paused | TorrentState::Checking)
+        })
+        .await;
         now().progress
     }
 }
@@ -333,8 +336,10 @@ async fn progress_there_since_the_import_comes_over() {
     let core = Core::start(config(film.root.path())).await.unwrap();
     let report = import_paused(&core, &film.dir()).await;
     assert_eq!(report.imported, ["film.bin"], "{report:?}");
-    let imported = film.checked(&core).await;
-    assert!(close(imported, 0.2), "{imported}");
+    until("what it had at the import", || {
+        close(core.store().get(&film.key()).unwrap().progress, 0.2)
+    })
+    .await;
 
     // It downloads 5 more, and saves after 3 of them.
     film.write(&file, 7);
