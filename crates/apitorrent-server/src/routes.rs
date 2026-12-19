@@ -92,6 +92,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "add-url",
         // `Settings.newTorrentTrackers`.
         "new-torrent-trackers",
+        // `GET /watch-folders` (admins) and `Settings.watchFolders`.
+        "watch-folders",
         // `POST /torrents/inspect` and `PUT /spaces/{slug}/match-rules`.
         "torrent-inspect",
     ]
@@ -709,6 +711,18 @@ pub(crate) async fn blocklist(
     State(s): State<AppState>,
 ) -> Json<apitorrent_types::blocklist::BlocklistStatus> {
     Json(s.core.blocklist_status())
+}
+
+/// `GET /watch-folders`: how the watch folders that are on are doing. Server admins only:
+/// they are part of the settings, and say what is on the server's disks.
+pub(crate) async fn watch_folders(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    Json(s.core.watch_folder_status()).into_response()
 }
 
 /// `POST /blocklist/refresh`: load the list again now. Answers at once; `GET /blocklist`

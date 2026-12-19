@@ -38,6 +38,8 @@ mod speeds;
 pub mod storage;
 pub mod store;
 mod tags;
+#[doc(hidden)]
+pub mod watch_folders;
 
 pub use jobs::Progress;
 
@@ -443,6 +445,8 @@ struct Inner {
     tagging: tokio::sync::Mutex<()>,
     /// The blocklist from the settings (see `blocklist`).
     blocklist: blocklist::BlocklistState,
+    /// How the watch folders are doing (see `watch_folders`).
+    watch: crate::watch_folders::WatchState,
     /// The alternative speed limits' switch (see `speeds`).
     alt_speeds: speeds::AltSpeedsState,
     /// The programs run when torrents are added or finish (see `programs`), once set.
@@ -575,6 +579,7 @@ impl Core {
                 catching_up: tokio::sync::Mutex::new(()),
                 tagging: tokio::sync::Mutex::new(()),
                 blocklist: blocklist::BlocklistState::default(),
+                watch: crate::watch_folders::WatchState::default(),
                 alt_speeds: speeds::AltSpeedsState::default(),
                 programs: std::sync::OnceLock::new(),
             }),
@@ -605,6 +610,7 @@ impl Core {
         tokio::spawn(core.clone().automation_loop());
         tokio::spawn(core.clone().mover());
         tokio::spawn(core.clone().blocklist_loop());
+        tokio::spawn(core.clone().watch_loop());
         core.start_library().await;
         Ok(core)
     }
@@ -637,6 +643,7 @@ impl Core {
         }
         new.new_torrent_trackers = clean_tiers(std::mem::take(&mut new.new_torrent_trackers))?;
         settings::validate(&new).map_err(CoreError::InvalidRequest)?;
+        self.check_watch_folders(&mut new.watch_folders)?;
         let json = serde_json::to_string(&new).expect("settings serialize");
         self.db(move |db| db.set_meta(SETTINGS_KEY, &json)).await?;
         let binding = settings::binding(&new);
@@ -655,6 +662,7 @@ impl Core {
         self.regroup().await;
         self.apply_queue().await;
         self.files_settings_changed(None);
+        self.watch_folders_changed();
         self.refresh();
         Ok(())
     }

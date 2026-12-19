@@ -10,6 +10,7 @@ use apitorrent_types::{ClientKind, ImportOrigin};
 
 use crate::Key;
 use crate::catch_up::ImportChoices;
+use crate::watch_folders::Stamp;
 
 mod library;
 pub use library::{FolderFile, FolderRow};
@@ -289,6 +290,17 @@ const MIGRATIONS: &[&str] = &[
     // 26: torrents started by force, which run whatever the queue says.
     "
     ALTER TABLE torrents ADD COLUMN forced INTEGER NOT NULL DEFAULT 0;
+    ",
+    // 27: files in watch folders that were dealt with and stay there, so they aren't added
+    // again.
+    "
+    CREATE TABLE watched_files (
+        folder TEXT NOT NULL,
+        name TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        modified INTEGER NOT NULL,
+        PRIMARY KEY (folder, name)
+    ) WITHOUT ROWID;
     ",
 ];
 
@@ -1520,6 +1532,51 @@ impl Database {
             "INSERT INTO meta (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             params![key, value],
+        )?;
+        Ok(())
+    }
+
+    /// The files in a watch folder that were dealt with and stay there (see `watch_folders`).
+    pub fn watched_files(&self, folder: &str) -> rusqlite::Result<Vec<(String, Stamp)>> {
+        self.conn
+            .prepare("SELECT name, size, modified FROM watched_files WHERE folder = ?1")?
+            .query_map([folder], |r| {
+                let stamp = Stamp {
+                    size: r.get::<_, i64>(1)?.unsigned_abs(),
+                    modified: r.get(2)?,
+                };
+                Ok((r.get(0)?, stamp))
+            })?
+            .collect()
+    }
+
+    pub fn remember_watched_file(
+        &self,
+        folder: &str,
+        name: &str,
+        stamp: Stamp,
+    ) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO watched_files (folder, name, size, modified)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![folder, name, to_i64(stamp.size), stamp.modified],
+        )?;
+        Ok(())
+    }
+
+    pub fn forget_watched_file(&self, folder: &str, name: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "DELETE FROM watched_files WHERE folder = ?1 AND name = ?2",
+            params![folder, name],
+        )?;
+        Ok(())
+    }
+
+    /// Forget the files of every watch folder but these.
+    pub fn keep_watch_folders(&self, folders: &[String]) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "DELETE FROM watched_files WHERE folder NOT IN (SELECT value FROM json_each(?1))",
+            [serde_json::to_string(folders).expect("paths serialize")],
         )?;
         Ok(())
     }

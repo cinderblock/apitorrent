@@ -12,6 +12,7 @@ import type { NamingPolicy } from "./NamingPolicy";
 import type { ProxySettings } from "./ProxySettings";
 import type { QueueSettings } from "./QueueSettings";
 import type { SeedLimits } from "./SeedLimits";
+import type { WatchFolder } from "./WatchFolder";
 
 /**
  * Instance-wide settings. Rates are bytes per second; 0 means unlimited throughout.
@@ -78,6 +79,10 @@ moveCompleted: MoveCompleted,
  * torrent, nor one imported from another client. Torrents already here keep theirs.
  */
 newTorrentTrackers: Array<Array<string>>, 
+/**
+ * Folders on the server whose `.torrent` and `.magnet` files are added.
+ */
+watchFolders: Array<WatchFolder>, 
 /**
  * A proxy for peer, web seed and tracker connections. Applies at once to new
  * connections.

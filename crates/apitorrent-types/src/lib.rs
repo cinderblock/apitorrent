@@ -30,6 +30,7 @@ pub mod tags;
 pub mod tls;
 pub mod update;
 pub mod users;
+pub mod watch;
 
 /// The API version in the URL prefix.
 pub const API_VERSION: u32 = 1;
@@ -536,6 +537,9 @@ pub struct Settings {
     /// torrent, nor one imported from another client. Torrents already here keep theirs.
     #[serde(default)]
     pub new_torrent_trackers: Vec<Vec<String>>,
+    /// Folders on the server whose `.torrent` and `.magnet` files are added.
+    #[serde(default)]
+    pub watch_folders: Vec<watch::WatchFolder>,
     /// A proxy for peer, web seed and tracker connections. Applies at once to new
     /// connections.
     #[serde(default)]
@@ -571,6 +575,7 @@ impl Settings {
         let mut s = self.redacted();
         s.blocklist.source = s.blocklist.public_source();
         s.new_torrent_trackers.clear();
+        s.watch_folders.clear();
         s
     }
 }

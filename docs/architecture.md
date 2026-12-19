@@ -337,6 +337,41 @@ Resume state is a versioned, serialisable struct that the core stores.
   the hello message (`server_capabilities`).
 - An **OpenAPI** document is generated for the HTTP surface.
 
+## Adding torrents
+
+`Core::add` takes a `.torrent` file's bytes, a magnet link, or a URL, with the options in
+`AddTorrentRequest`.
+
+- **From a URL** (`AddSource::Url`, `core::from_url`). The server downloads it, so the bytes
+  needn't pass through the browser. Anyone who can add torrents may ask for this, so it is
+  guarded as plugins' `fetch` is, by the same code (`apitorrent_tracker::guarded`): public
+  addresses only, checked again at every redirect and for the address actually connected to,
+  at most 16 MiB, 45 seconds, and 8 at once. It goes through the proxy and the network
+  interface in the settings. A redirect to a magnet link is followed. `inspect` answers with
+  what the URL led to, and the Add dialog adds that, so a link that works once is enough.
+  Error messages leave the URL out: it may hold a passkey. Plugins can't use it; they fetch
+  within their own grants.
+- **Trackers for new torrents** (`Settings::new_torrent_trackers`) go in tiers after the
+  torrent's own. A private torrent never gets them. A magnet link doesn't say whether it is
+  private, so it gets them only once its metadata is here. Imported torrents keep the lists
+  they came with.
+- **Watch folders** (`Settings::watch_folders`, `core::watch_folders`) add the `.torrent` and
+  `.magnet` files put in a folder on the server, each folder with its own space and options.
+  - They are polled every 5 seconds: change notifications don't cross NFS or SMB.
+  - A file is read once its size and time were the same on two looks in a row. One that
+    doesn't parse may still be arriving, so it has failed only after a minute without a
+    change. Half a `.magnet` file can pass for a whole one, so those wait 15 seconds.
+  - Once its torrent is here (added, or here already), the file is renamed to end in
+    `.added`, deleted, or left, as the folder says. One that isn't a torrent is renamed to
+    end in `.failed`. Anything that may pass, such as a full disk, leaves the file as it is,
+    and it is tried again.
+  - Files that stay are remembered in `apitorrent.db` by name, size, and time, so they aren't
+    added again after a restart, or when a drive comes back. Taking the folder out of the
+    settings forgets them.
+  - Each folder has a thread of its own for its I/O. A call to a network drive that is gone
+    can hang for minutes; it holds up neither the other folders nor a shutdown, and
+    `GET /watch-folders` says which folder doesn't answer.
+
 ## Torrent events, and running a program
 
 `apitorrent_core::events` turns the state store's changes into events: added, removed, state
@@ -1154,7 +1189,10 @@ across every space.
   starting new pieces and finishes the ones in progress first.
 - **Connections:** open connections per session, group and torrent, plus half-open
   (connecting) attempts at once and new connection attempts per second.
-- **Queueing:** the number of active downloads and seeds, like Deluge's queue.
+- **Queueing:** the number of active downloads and seeds, like Deluge's queue. A torrent
+  started by force (`PUT /torrents/{id}/force-start`) always runs, and is counted first, so
+  the others make room for it. It stays forced across restarts until it is paused. Seed
+  limits still stop it.
 
 ## Misbehaving peers
 
