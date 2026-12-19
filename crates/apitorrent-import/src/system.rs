@@ -224,7 +224,7 @@ pub fn discover(places: &Places, client: &dyn Client) -> Vec<Found> {
     let users = users(places);
     // Each candidate, with what it learned from where it was found.
     let mut seen: Vec<(PathBuf, Hint)> = Vec::new();
-    for p in running_with(places, client, &users) {
+    for p in running_with(places, client, &users).unwrap_or_default() {
         if let Some(dir) = p.uses.dir() {
             seen.push((
                 dir.to_path_buf(),
@@ -352,7 +352,10 @@ pub enum Running {
 pub fn running(places: &Places, client: &dyn Client, config_dir: &Path) -> Running {
     let want = canonical(config_dir);
     let mut maybe = false;
-    for p in running_with(places, client, &users(places)) {
+    let Some(all) = running_with(places, client, &users(places)) else {
+        return Running::Maybe;
+    };
+    for p in all {
         match &p.uses {
             Uses::This(d) | Uses::Likely(d) if canonical(d) == want => {
                 return Running::Yes(Box::new(p));
@@ -364,24 +367,24 @@ pub fn running(places: &Places, client: &dyn Client, config_dir: &Path) -> Runni
     if maybe { Running::Maybe } else { Running::No }
 }
 
-fn running_with(places: &Places, client: &dyn Client, users: &Users) -> Vec<Process> {
+/// The client's processes, or `None` when the system wouldn't list any.
+fn running_with(places: &Places, client: &dyn Client, users: &Users) -> Option<Vec<Process>> {
     let all = match &places.proc {
         Some(proc) => processes_in_proc(proc, users),
-        None if places.ask_system => processes_of_system(),
+        None if places.ask_system => processes_of_system()?,
         None => Vec::new(),
     };
-    all.into_iter()
-        .filter_map(|(command, user, mut run)| {
-            let (program, args) = after_program(&command, client)?;
-            run.program = program;
-            run.args = args;
-            Some(Process {
-                uses: client.uses(&run),
-                user,
-                run,
-            })
+    let its = all.into_iter().filter_map(|(command, user, mut run)| {
+        let (program, args) = after_program(&command, client)?;
+        run.program = program;
+        run.args = args;
+        Some(Process {
+            uses: client.uses(&run),
+            user,
+            run,
         })
-        .collect()
+    });
+    Some(its.collect())
 }
 
 /// The program and the arguments after it in a command line (`deluged -c x`, or `python3
@@ -521,10 +524,10 @@ fn variables(list: &[String]) -> HashMap<String, String> {
 
 /// The processes where there is no `/proc` (Windows, macOS).
 #[cfg(not(target_os = "linux"))]
-fn processes_of_system() -> Vec<RawProcess> {
+fn processes_of_system() -> Option<Vec<RawProcess>> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users as Accounts};
-    let mut system = System::new();
-    system.refresh_processes_specifics(
+    let mut system = System::new().ok()?;
+    let listed = system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
         ProcessRefreshKind::nothing()
@@ -534,45 +537,47 @@ fn processes_of_system() -> Vec<RawProcess> {
             .with_cwd(UpdateKind::Always)
             .with_user(UpdateKind::Always),
     );
-    let accounts = Accounts::new_with_refreshed_list();
+    if listed == 0 {
+        // This one, at least, is always there.
+        return None;
+    }
+    let accounts = Accounts::new_with_refreshed_list().ok();
     let text = |s: &std::ffi::OsStr| s.to_string_lossy().into_owned();
-    system
-        .processes()
-        .values()
-        .map(|p| {
-            let mut command: Vec<String> = p.cmd().iter().map(|a| text(a)).collect();
-            if command.is_empty() {
-                // Another user's: only its name can be read.
-                command.push(
-                    p.exe()
-                        .map_or_else(|| text(p.name()), |e| text(e.as_os_str())),
-                );
-            }
-            let list: Vec<String> = p.environ().iter().map(|a| text(a)).collect();
-            let env = (!list.is_empty()).then(|| variables(&list));
-            let home = env
-                .as_ref()
-                .and_then(|e| e.get(if cfg!(windows) { "USERPROFILE" } else { "HOME" }))
-                .map(PathBuf::from);
-            (
-                command,
-                p.user_id()
-                    .and_then(|id| accounts.get_user_by_id(id))
-                    .map(|u| u.name().to_owned()),
-                Invocation {
-                    env,
-                    home,
-                    cwd: p.cwd().map(Path::to_path_buf),
-                    ..Invocation::default()
-                },
-            )
-        })
-        .collect()
+    let all = system.processes().values().map(|p| {
+        let mut command: Vec<String> = p.cmd().iter().map(|a| text(a)).collect();
+        if command.is_empty() {
+            // Another user's: only its name can be read.
+            command.push(
+                p.exe()
+                    .map_or_else(|| text(p.name()), |e| text(e.as_os_str())),
+            );
+        }
+        let list: Vec<String> = p.environ().iter().map(|a| text(a)).collect();
+        let env = (!list.is_empty()).then(|| variables(&list));
+        let home = env
+            .as_ref()
+            .and_then(|e| e.get(if cfg!(windows) { "USERPROFILE" } else { "HOME" }))
+            .map(PathBuf::from);
+        (
+            command,
+            p.user_id()
+                .and_then(|id| accounts.as_ref()?.get_user_by_id(id))
+                .map(|u| u.name().to_owned()),
+            Invocation {
+                env,
+                home,
+                cwd: p.cwd().map(Path::to_path_buf),
+                ..Invocation::default()
+            },
+        )
+    });
+    Some(all.collect())
 }
 
+/// Linux has `/proc`.
 #[cfg(target_os = "linux")]
-fn processes_of_system() -> Vec<RawProcess> {
-    Vec::new()
+fn processes_of_system() -> Option<Vec<RawProcess>> {
+    None
 }
 
 /// Users from `/etc/passwd`: uid and name to home directory.
