@@ -816,6 +816,41 @@ impl Session {
         self.shared.connections.used()
     }
 
+    /// Maximum open peer connections across all torrents (0 is unlimited).
+    pub fn max_connections(&self) -> usize {
+        self.shared.connections.limit()
+    }
+
+    /// Outgoing peer connection attempts in progress right now.
+    pub fn half_open(&self) -> usize {
+        self.shared.half_open.used()
+    }
+
+    /// Maximum outgoing peer connection attempts at once (0 is unlimited).
+    pub fn max_half_open(&self) -> usize {
+        self.shared.half_open.limit()
+    }
+
+    /// New outgoing connection attempts allowed per second (0 is unlimited).
+    pub fn connect_rate(&self) -> u64 {
+        self.shared.connect_rate.rate()
+    }
+
+    /// Open peer connections and limit (0 is no limit of its own) for one space.
+    pub fn space_connections(&self, name: &str) -> (usize, usize) {
+        self.shared
+            .spaces
+            .lock()
+            .expect("spaces poisoned")
+            .get(name)
+            .map_or((0, 0), |g| (g.connections.used(), g.connections.limit()))
+    }
+
+    /// Whether uTP sockets are active for peer connections.
+    pub fn utp_enabled(&self) -> bool {
+        !self.utp_addrs().is_empty() && !self.shared.forced()
+    }
+
     /// Create a group, or change its limits. Torrents join with
     /// [`TorrentHandle::set_group`] or [`AddTorrent::group`].
     pub fn set_group(&self, name: &str, limits: GroupLimits) {
@@ -906,8 +941,27 @@ impl Session {
         dht.local_addr_v4().or_else(|| dht.local_addr_v6())
     }
 
+    /// Whether this session was set up with a DHT. It may still not run: under force
+    /// proxy, or while the network is down.
+    pub fn dht_enabled(&self) -> bool {
+        self.shared.config.dht.is_some()
+    }
+
+    /// The DHT's bound IPv4 and IPv6 socket addresses, when it runs.
+    pub fn dht_addrs(&self) -> (Option<SocketAddr>, Option<SocketAddr>) {
+        if self.shared.forced() {
+            return (None, None);
+        }
+        self.shared
+            .dht()
+            .map_or((None, None), |d| (d.local_addr_v4(), d.local_addr_v6()))
+    }
+
     /// The DHT's routing table and store, when it runs.
     pub fn dht_stats(&self) -> Option<apitorrent_dht::DhtStats> {
+        if self.shared.forced() {
+            return None;
+        }
         self.shared.dht().map(|dht| dht.stats())
     }
 

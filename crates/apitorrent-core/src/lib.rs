@@ -5555,17 +5555,121 @@ impl Core {
 
     /// Session-wide numbers for a status bar.
     pub fn session_stats(&self) -> apitorrent_types::SessionStats {
+        self.session_stats_for(None)
+    }
+
+    /// Session-wide numbers for a status bar, plus connection counts for `space`.
+    pub fn session_stats_in(&self, space: SpaceId) -> apitorrent_types::SessionStats {
+        self.session_stats_for(Some(space))
+    }
+
+    fn session_stats_for(&self, space: Option<SpaceId>) -> apitorrent_types::SessionStats {
         let s = &self.inner.session;
+        let settings = self.settings();
+        let dht_raw = s.dht_stats();
+        let (dht_v4_addr, dht_v6_addr) = s.dht_addrs();
+        let dht = dht_raw.as_ref().map(|d| apitorrent_types::DhtDetail {
+            read_only: d.read_only,
+            ipv4: d.ipv4.map(|t| apitorrent_types::DhtTableStats {
+                nodes: u32::try_from(t.nodes).unwrap_or(u32::MAX),
+                good: u32::try_from(t.good).unwrap_or(u32::MAX),
+                buckets: u32::try_from(t.buckets).unwrap_or(u32::MAX),
+                port: dht_v4_addr.map(|a| a.port()),
+                external_ip: d.external_ipv4.map(|ip| ip.to_string()),
+            }),
+            ipv6: d.ipv6.map(|t| apitorrent_types::DhtTableStats {
+                nodes: u32::try_from(t.nodes).unwrap_or(u32::MAX),
+                good: u32::try_from(t.good).unwrap_or(u32::MAX),
+                buckets: u32::try_from(t.buckets).unwrap_or(u32::MAX),
+                port: dht_v6_addr.map(|a| a.port()),
+                external_ip: d.external_ipv6.map(|ip| ip.to_string()),
+            }),
+            active_lookups: u32::try_from(d.active_lookups).unwrap_or(u32::MAX),
+            pending_queries: u32::try_from(d.pending_queries).unwrap_or(u32::MAX),
+            stored_info_hashes: u32::try_from(d.stored_info_hashes).unwrap_or(u32::MAX),
+            stored_peers: u32::try_from(d.stored_peers).unwrap_or(u32::MAX),
+            queries_sent: d.queries_sent,
+            responses_received: d.responses_received,
+            timeouts: d.timeouts,
+            queries_received: d.queries_received,
+            errors_received: d.errors_received,
+            rate_limited: d.rate_limited,
+        });
+        let dht_nodes = dht_raw.as_ref().map(|d| {
+            let n = d.ipv4.map_or(0, |t| t.nodes) + d.ipv6.map_or(0, |t| t.nodes);
+            u32::try_from(n).unwrap_or(u32::MAX)
+        });
+        let dht_off_reason = dht.is_none().then(|| {
+            if s.forced() || settings::forces_proxy(&settings) {
+                apitorrent_types::DhtOffReason::ForceProxy
+            } else if s.dht_enabled() {
+                apitorrent_types::DhtOffReason::Offline
+            } else {
+                apitorrent_types::DhtOffReason::Disabled
+            }
+        });
+
+        let (
+            mut seeds,
+            mut leechers,
+            mut incoming,
+            mut outgoing,
+            mut utp_peers,
+            mut tcp_peers,
+            mut encrypted,
+        ) = (0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
+        {
+            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+            for (key, entry) in torrents.iter() {
+                let stats = entry.handle.stats();
+                let es = entry_stats(&stats, key);
+                seeds = seeds.saturating_add(es.seeds);
+                leechers = leechers.saturating_add(es.peers.saturating_sub(es.seeds));
+                incoming = incoming.saturating_add(es.incoming);
+                outgoing = outgoing.saturating_add(es.peers.saturating_sub(es.incoming));
+                utp_peers = utp_peers.saturating_add(es.utp);
+                tcp_peers = tcp_peers.saturating_add(es.peers.saturating_sub(es.utp));
+                encrypted = encrypted.saturating_add(es.encrypted);
+            }
+        }
+        let (space_used, space_max) = match space {
+            Some(id) => {
+                let (used, limit) = s.space_connections(&engine_space(id));
+                (
+                    Some(u32::try_from(used).unwrap_or(u32::MAX)),
+                    u32::try_from(limit).unwrap_or(u32::MAX),
+                )
+            }
+            None => (None, 0),
+        };
+        let proxy_peers = s.proxy().is_some_and(|p| p.peers || p.force);
+        let connection_stats = Some(apitorrent_types::ConnectionStats {
+            max: u32::try_from(s.max_connections()).unwrap_or(u32::MAX),
+            half_open: u32::try_from(s.half_open()).unwrap_or(u32::MAX),
+            max_half_open: u32::try_from(s.max_half_open()).unwrap_or(u32::MAX),
+            connect_rate: u32::try_from(s.connect_rate()).unwrap_or(u32::MAX),
+            space: space_used,
+            space_max,
+            seeds,
+            leechers,
+            incoming,
+            outgoing,
+            utp_peers,
+            tcp_peers,
+            encrypted,
+            utp: s.utp_enabled(),
+            encryption: settings.encryption,
+            proxy_peers,
+            force_proxy: s.forced(),
+        });
+
         apitorrent_types::SessionStats {
             connections: u32::try_from(s.connections()).unwrap_or(u32::MAX),
             memory_used: s.memory_used(),
             memory_limit: s.memory_limit(),
             banned: u32::try_from(s.bans().len()).unwrap_or(u32::MAX),
             peer_port: s.listen_port(),
-            dht_nodes: s.dht_stats().map(|d| {
-                let n = d.ipv4.map_or(0, |t| t.nodes) + d.ipv6.map_or(0, |t| t.nodes);
-                u32::try_from(n).unwrap_or(u32::MAX)
-            }),
+            dht_nodes,
             port_forward: s
                 .port_mapping()
                 .map(|p| apitorrent_types::PortForwardStatus {
@@ -5583,6 +5687,9 @@ impl Core {
             library_bytes: self.inner.reuse.total(),
             alt_speeds: self.alt_speeds_status(),
             network: settings::network_status(s.net(), s.network_problem()),
+            connection_stats,
+            dht,
+            dht_off_reason,
         }
     }
 
@@ -5986,6 +6093,9 @@ fn entry_stats(stats: &apitorrent_engine::TorrentStats, key: &Key) -> EntryStats
             upload_rate: 0,
             peers: 0,
             seeds: 0,
+            incoming: 0,
+            utp: 0,
+            encrypted: 0,
             tracker_seeds: None,
             tracker_leechers: None,
         })

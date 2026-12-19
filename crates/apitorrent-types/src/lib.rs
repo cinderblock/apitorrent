@@ -440,6 +440,108 @@ pub struct SessionStats {
     /// The interface torrent traffic is bound to; null when it may use any.
     #[serde(default)]
     pub network: Option<network::NetworkStatus>,
+    /// Breakdown of peer connections and limits for the status bar hover.
+    #[serde(default)]
+    pub connection_stats: Option<ConnectionStats>,
+    /// Detailed DHT routing table and query counters, or null when the DHT is off.
+    #[serde(default)]
+    pub dht: Option<DhtDetail>,
+    /// Why the DHT is off, when `dht` is null.
+    #[serde(default)]
+    pub dht_off_reason: Option<DhtOffReason>,
+}
+
+/// Live peer connection breakdown and limits, for the status bar hover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct ConnectionStats {
+    /// Instance-wide open connection limit (0 is unlimited).
+    pub max: u32,
+    /// Outgoing connection attempts currently in progress.
+    pub half_open: u32,
+    /// Half-open limit (0 is unlimited).
+    pub max_half_open: u32,
+    /// New outgoing connection attempts allowed per second (0 is unlimited).
+    pub connect_rate: u32,
+    /// Open connections in the caller's space, when the request is scoped to a space.
+    pub space: Option<u32>,
+    /// The caller's space connection limit (0 is no limit of its own).
+    pub space_max: u32,
+    /// Connected seeds across the instance's torrents.
+    pub seeds: u32,
+    /// Connected leechers across the instance's torrents.
+    pub leechers: u32,
+    /// Incoming peer connections across the instance.
+    pub incoming: u32,
+    /// Outgoing peer connections across the instance.
+    pub outgoing: u32,
+    /// Connected peers using uTP.
+    pub utp_peers: u32,
+    /// Connected peers using TCP.
+    pub tcp_peers: u32,
+    /// Connected peers using MSE/RC4 payload encryption.
+    pub encrypted: u32,
+    /// Whether uTP is active on this session.
+    pub utp: bool,
+    /// Encryption policy for new peer connections.
+    pub encryption: EncryptionPolicy,
+    /// Peer connections go through a proxy (TCP only).
+    pub proxy_peers: bool,
+    /// Force proxy is active (no incoming, DHT, LSD, or uTP).
+    pub force_proxy: bool,
+}
+
+/// One DHT address family's routing table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DhtTableStats {
+    pub nodes: u32,
+    pub good: u32,
+    pub buckets: u32,
+    pub port: Option<u16>,
+    pub external_ip: Option<String>,
+}
+
+/// Detailed DHT status and session counters, for the status bar hover.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct DhtDetail {
+    pub read_only: bool,
+    pub ipv4: Option<DhtTableStats>,
+    pub ipv6: Option<DhtTableStats>,
+    pub active_lookups: u32,
+    pub pending_queries: u32,
+    pub stored_info_hashes: u32,
+    pub stored_peers: u32,
+    #[ts(type = "number")]
+    pub queries_sent: u64,
+    #[ts(type = "number")]
+    pub responses_received: u64,
+    #[ts(type = "number")]
+    pub timeouts: u64,
+    #[ts(type = "number")]
+    pub queries_received: u64,
+    #[ts(type = "number")]
+    pub errors_received: u64,
+    #[ts(type = "number")]
+    pub rate_limited: u64,
+}
+
+/// Why the DHT is not running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum DhtOffReason {
+    /// Turned off in discovery settings or by `--no-dht`.
+    Disabled,
+    /// Force proxy is active, which keeps the DHT off until restart.
+    ForceProxy,
+    /// On, but not running now: the interface torrents are bound to is down, or its
+    /// sockets couldn't be opened.
+    Offline,
 }
 
 /// A torrent's own limits. 0 or null means no limit of its own.
