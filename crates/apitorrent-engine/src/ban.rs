@@ -6,7 +6,7 @@
 //! earn one is decided by the torrent actor (see `docs/architecture.md`, "Misbehaving
 //! peers"); this module only keeps the list.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
@@ -59,12 +59,14 @@ struct Entry {
 }
 
 /// Where a blocklist came from. Each source has its own list, and all of them are in force.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BlocklistSource {
     /// Given at start (the daemon's `--blocklist`).
     Fixed,
     /// From the settings, and refreshed while running.
     Settings,
+    /// Supplied by the plugin with this id.
+    Plugin(String),
 }
 
 /// The session's bans and blocklists.
@@ -72,8 +74,8 @@ pub enum BlocklistSource {
 pub struct IpFilter {
     policy: BanPolicy,
     bans: Mutex<HashMap<IpAddr, Entry>>,
-    /// One list per [`BlocklistSource`].
-    blocklists: Mutex<[Blocklist; 2]>,
+    /// The sources that have a list. Never an empty one.
+    blocklists: Mutex<BTreeMap<BlocklistSource, Blocklist>>,
 }
 
 impl IpFilter {
@@ -98,7 +100,7 @@ impl IpFilter {
                 .blocklists
                 .lock()
                 .expect("blocklist poisoned")
-                .iter()
+                .values()
                 .any(|l| l.contains(ip))
     }
 
@@ -153,19 +155,27 @@ impl IpFilter {
         out
     }
 
-    /// Replace the blocklist from `source`.
+    /// Replace the blocklist from `source`; an empty one removes it.
     pub fn set_blocklist(&self, source: BlocklistSource, list: Blocklist) {
         let old = {
             let mut lists = self.blocklists.lock().expect("blocklist poisoned");
-            std::mem::replace(&mut lists[source as usize], list)
+            if list.is_empty() {
+                lists.remove(&source)
+            } else {
+                lists.insert(source, list)
+            }
         };
         // Freed outside the lock: lists run to hundreds of thousands of ranges.
         drop(old);
     }
 
     /// The number of ranges in the list from `source`.
-    pub fn blocklist_len(&self, source: BlocklistSource) -> usize {
-        self.blocklists.lock().expect("blocklist poisoned")[source as usize].len()
+    pub fn blocklist_len(&self, source: &BlocklistSource) -> usize {
+        self.blocklists
+            .lock()
+            .expect("blocklist poisoned")
+            .get(source)
+            .map_or(0, Blocklist::len)
     }
 
     /// Bytes of heap memory the bans and blocklists hold.
@@ -174,7 +184,7 @@ impl IpFilter {
         let bans = heap::map(&*self.bans.lock().expect("bans poisoned"));
         let lists = self.blocklists.lock().expect("blocklist poisoned");
         bans + lists
-            .iter()
+            .values()
             .map(|l| heap::vec(&l.v4) + heap::vec(&l.v6))
             .sum::<u64>()
     }
@@ -511,7 +521,12 @@ Example, Inc.:9.9.9.0-9.9.9.255
         assert!(f.is_blocked(ip("1.1.1.1")) && f.is_blocked(ip("2.2.2.2")));
         f.set_blocklist(BlocklistSource::Settings, Blocklist::default());
         assert!(f.is_blocked(ip("1.1.1.1")) && !f.is_blocked(ip("2.2.2.2")));
-        assert_eq!(f.blocklist_len(BlocklistSource::Fixed), 1);
+        assert_eq!(f.blocklist_len(&BlocklistSource::Fixed), 1);
+        let plugin = |id: &str| BlocklistSource::Plugin(id.to_owned());
+        f.set_blocklist(plugin("a"), Blocklist::parse("3.3.3.3").0);
+        f.set_blocklist(plugin("b"), Blocklist::parse("4.4.4.4").0);
+        f.set_blocklist(plugin("a"), Blocklist::default());
+        assert!(!f.is_blocked(ip("3.3.3.3")) && f.is_blocked(ip("4.4.4.4")));
     }
 
     #[test]

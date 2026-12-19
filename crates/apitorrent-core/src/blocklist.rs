@@ -6,7 +6,9 @@
 //! - A source without a single readable range is a failure: a sign-in page or an empty file
 //!   must not replace a good list.
 //! - The daemon's `--blocklist` is a list of its own ([`BlocklistSource::Fixed`]), in force
-//!   beside this one.
+//!   beside this one. So are the lists plugins supply (see [`plugins`]).
+
+mod plugins;
 
 use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
@@ -44,6 +46,7 @@ pub(crate) struct BlocklistState {
     /// Wakes the loop: the settings changed, or a refresh was asked for.
     wake: Notify,
     state: Mutex<State>,
+    plugins: plugins::PluginLists,
 }
 
 #[derive(Debug, Default)]
@@ -357,14 +360,16 @@ impl Core {
     pub fn blocklist_status(&self) -> BlocklistStatus {
         let s = self.settings().blocklist;
         let ranges =
-            |source| u32::try_from(self.inner.session.blocklist_len(source)).unwrap_or(u32::MAX);
+            |source| u32::try_from(self.inner.session.blocklist_len(&source)).unwrap_or(u32::MAX);
         let now = now_ms();
+        let plugins = self.plugin_blocklists();
         let state = self.blocklist_state();
         let loaded = state.loaded.as_ref();
         let refreshing = s.enabled && (state.refreshing || state.requested);
         BlocklistStatus {
             ranges: ranges(BlocklistSource::Settings),
             fixed_ranges: ranges(BlocklistSource::Fixed),
+            plugins,
             skipped: loaded.map_or(0, |l| l.skipped),
             updated_at: loaded.map(|l| l.updated_at),
             from_earlier_source: s.enabled && loaded.is_some_and(|l| l.source != s.source.trim()),

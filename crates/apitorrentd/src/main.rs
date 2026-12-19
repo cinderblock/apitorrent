@@ -544,6 +544,7 @@ async fn main() -> ExitCode {
 
     let plugins = if args.no_plugins {
         tracing::info!("plugins are turned off (--no-plugins)");
+        core.keep_plugin_blocklists(&[]);
         None
     } else {
         plugins::start(

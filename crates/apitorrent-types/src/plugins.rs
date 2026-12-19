@@ -119,6 +119,9 @@ pub enum PluginApiScope {
     /// whose they are. For compatibility layers whose clients sign in their own way.
     #[serde(rename = "tokens:verify")]
     TokensVerify,
+    /// Supply a list of addresses that peers are never connected to at, in every space.
+    #[serde(rename = "blocklist:write")]
+    BlocklistWrite,
 }
 
 /// An HTTP route a plugin serves.

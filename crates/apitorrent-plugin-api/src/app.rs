@@ -5,6 +5,7 @@ use tokio::sync::broadcast;
 use ts_rs::TS;
 
 use apitorrent_types::automation::{ReleaseCandidate, SubmitCandidatesOutcome};
+use apitorrent_types::blocklist::PluginBlocklist;
 use apitorrent_types::files::UnfinishedFiles;
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::speeds::AltSpeedsStatus;
@@ -195,5 +196,36 @@ pub trait AppApi: Send + Sync + 'static {
                 "this server doesn't take release candidates",
             ))
         })
+    }
+
+    /// Replace `plugin`'s blocklist: P2P, DAT or CIDR lines; plain, gzipped or zipped. It
+    /// applies to every space, and stays in force (restarts included) until the plugin
+    /// replaces or clears it, or [`Self::keep_blocklists`] leaves the plugin out. A list
+    /// without a readable address is an error and changes nothing.
+    fn set_blocklist(
+        &self,
+        plugin: &str,
+        list: Vec<u8>,
+    ) -> BoxFuture<Result<PluginBlocklist, AppError>> {
+        let _ = (plugin, list);
+        Box::pin(async {
+            Err(AppError::new(
+                "unsupported",
+                "this server doesn't take blocklists",
+            ))
+        })
+    }
+
+    /// Remove `plugin`'s blocklist, if it has one.
+    fn clear_blocklist(&self, plugin: &str) -> BoxFuture<Result<(), AppError>> {
+        let _ = plugin;
+        Box::pin(async { Ok(()) })
+    }
+
+    /// Only these plugins may have a blocklist: the enabled ones with `blocklist:write`,
+    /// whether they run or have failed. The others' lists are dropped. The host calls this
+    /// before it starts plugins and whenever the answer may have changed.
+    fn keep_blocklists(&self, plugins: &[String]) {
+        let _ = plugins;
     }
 }

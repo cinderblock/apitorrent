@@ -11,6 +11,8 @@ import {
   op_at_auth_login,
   op_at_auth_logout,
   op_at_auth_session,
+  op_at_blocklist_clear,
+  op_at_blocklist_set,
   op_at_email_send,
   op_at_events,
   op_at_info,
@@ -279,6 +281,19 @@ export const api = Object.freeze({
         text: message.text,
       });
       unwrap(await abortable(message.signal, (id) => op_at_email_send(email, id)));
+    },
+  }),
+
+  blocklist: Object.freeze({
+    /** Replace this plugin's blocklist: text, or the bytes of a plain, .gz or .zip file. */
+    async set(list) {
+      const bytes = typeof list === "string"
+        ? new TextEncoder().encode(list)
+        : viewBytes(list, "the blocklist");
+      return unwrap(await op_at_blocklist_set(bytes));
+    },
+    async clear() {
+      unwrap(await op_at_blocklist_clear());
     },
   }),
 

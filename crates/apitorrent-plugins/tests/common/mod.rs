@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -31,6 +32,10 @@ pub struct FakeApp {
     pub events: broadcast::Sender<AppEvent>,
     /// Release candidates submitted, with their source.
     pub candidates: Mutex<Vec<(String, apitorrent_types::automation::ReleaseCandidate)>>,
+    /// Blocklists as they were supplied, by plugin.
+    pub blocklists: Mutex<BTreeMap<String, Vec<u8>>>,
+    /// The plugins that may have one, as the host last said.
+    pub may_block: Mutex<Vec<String>>,
 }
 
 impl FakeApp {
@@ -41,6 +46,8 @@ impl FakeApp {
             alt_speeds: Mutex::new(Vec::new()),
             events: broadcast::channel(64).0,
             candidates: Mutex::new(Vec::new()),
+            blocklists: Mutex::default(),
+            may_block: Mutex::default(),
         })
     }
 
@@ -150,6 +157,33 @@ impl AppApi for FakeApp {
 
     fn events(&self) -> broadcast::Receiver<AppEvent> {
         self.events.subscribe()
+    }
+
+    fn set_blocklist(
+        &self,
+        plugin: &str,
+        list: Vec<u8>,
+    ) -> BoxFuture<Result<apitorrent_types::blocklist::PluginBlocklist, AppError>> {
+        let set = apitorrent_types::blocklist::PluginBlocklist {
+            plugin: plugin.to_owned(),
+            ranges: 1,
+            skipped: 0,
+            updated_at: 5,
+        };
+        self.blocklists
+            .lock()
+            .unwrap()
+            .insert(plugin.to_owned(), list);
+        Box::pin(async { Ok(set) })
+    }
+
+    fn clear_blocklist(&self, plugin: &str) -> BoxFuture<Result<(), AppError>> {
+        self.blocklists.lock().unwrap().remove(plugin);
+        Box::pin(async { Ok(()) })
+    }
+
+    fn keep_blocklists(&self, plugins: &[String]) {
+        *self.may_block.lock().unwrap() = plugins.to_vec();
     }
 
     fn submit_candidates(

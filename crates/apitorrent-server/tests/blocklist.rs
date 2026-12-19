@@ -196,3 +196,60 @@ async fn only_admins_refresh_and_see_the_whole_url() {
     assert_eq!(resp.status, StatusCode::BAD_REQUEST);
     core.shutdown().await.unwrap();
 }
+
+/// Plugins' lists: in force beside the setting's, kept over a restart, dropped with the plugin.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn plugins_supply_lists_of_their_own() {
+    let root = tempfile::tempdir().unwrap();
+    let running = core(root.path()).await;
+    let lists = |core: &Core| -> Vec<(String, u32)> {
+        let plugins = core.blocklist_status().plugins;
+        plugins.into_iter().map(|p| (p.plugin, p.ranges)).collect()
+    };
+    let one = [("a-list".to_owned(), 2)];
+    let ids = |ids: &[&str]| -> Vec<String> { ids.iter().map(|s| (*s).to_owned()).collect() };
+
+    // Nobody may have one until the plugin host says so.
+    let list = || b"a:1.2.3.0-1.2.3.255\nb:5.6.7.8-5.6.7.8\n?\n".to_vec();
+    assert!(
+        running
+            .set_plugin_blocklist("a-list", list())
+            .await
+            .is_err()
+    );
+    running.keep_plugin_blocklists(&ids(&["a-list", "other"]));
+    let set = running
+        .set_plugin_blocklist("a-list", list())
+        .await
+        .unwrap();
+    assert_eq!((set.ranges, set.skipped), (2, 1));
+    running
+        .set_plugin_blocklist("other", b"9.9.9.9".to_vec())
+        .await
+        .unwrap();
+    assert_eq!(lists(&running), [one[0].clone(), ("other".to_owned(), 1)]);
+
+    // Junk changes nothing; clearing removes.
+    let junk = b"<html>sign in</html>".to_vec();
+    assert!(running.set_plugin_blocklist("a-list", junk).await.is_err());
+    running.clear_plugin_blocklist("other").await;
+    assert_eq!(lists(&running), one);
+    // The setting stays off, with no list of its own.
+    let status = running.blocklist_status();
+    assert_eq!((status.ranges, status.updated_at), (0, None));
+
+    // In force again before any plugin runs, and gone once the plugin may not have one.
+    running.shutdown().await.unwrap();
+    drop(running);
+    let again = core(root.path()).await;
+    assert_eq!(lists(&again), one);
+    again.keep_plugin_blocklists(&ids(&["a-list"]));
+    assert_eq!(lists(&again), one);
+    again.keep_plugin_blocklists(&[]);
+    assert_eq!(lists(&again), []);
+    again.shutdown().await.unwrap();
+    drop(again);
+    let last = core(root.path()).await;
+    assert_eq!(lists(&last), []);
+    last.shutdown().await.unwrap();
+}

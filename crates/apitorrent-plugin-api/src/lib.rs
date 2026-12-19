@@ -75,6 +75,7 @@ mod export {
             crate::PluginManifest::export_all(&cfg),
             apitorrent_types::automation::ReleaseCandidate::export_all(&cfg),
             apitorrent_types::automation::SubmitCandidatesOutcome::export_all(&cfg),
+            apitorrent_types::blocklist::PluginBlocklist::export_all(&cfg),
         ] {
             result.expect("export SDK types");
         }

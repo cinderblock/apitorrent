@@ -735,6 +735,68 @@ async fn errors_are_logged_not_fatal() {
     );
 }
 
+/// A plugin with `blocklist:write` supplies a list, as text or bytes, and the host says whose
+/// lists stay: enabled plugins with the capability, also after one fails.
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_supply_blocklists_while_they_are_enabled() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = FakeApp::new();
+    let h = host(dir.path(), app.clone());
+    let may = || app.may_block.lock().unwrap().clone();
+    let list = |id: &str| app.blocklists.lock().unwrap().get(id).cloned();
+    let caps = PluginCapabilities {
+        api: vec![PluginApiScope::BlocklistWrite],
+        ..probe_caps()
+    };
+    let body = "return await api.blocklist.set('1.2.3.0/24');";
+    run(&h, probing("lists", caps.clone(), body)).await;
+    assert_eq!(may(), ["lists"]);
+    let set = probe(&h, "lists").await;
+    assert_eq!(
+        set,
+        json!({ "plugin": "lists", "ranges": 1, "skipped": 0, "updatedAt": 5 })
+    );
+    assert_eq!(list("lists").unwrap(), b"1.2.3.0/24");
+
+    let body = "await api.blocklist.set(new Uint8Array([31, 139, 0])); return {};";
+    run(&h, probing("bytes", caps.clone(), body)).await;
+    assert_eq!(may(), ["bytes", "lists"]);
+    probe(&h, "bytes").await;
+    assert_eq!(list("bytes").unwrap(), [31, 139, 0]);
+    let body = "await api.blocklist.set('x'); await api.blocklist.clear(); return {};";
+    run(&h, probing("clears", caps.clone(), body)).await;
+    probe(&h, "clears").await;
+    assert_eq!(list("clears"), None);
+
+    // Without the capability: refused, and not among those that may.
+    let body = attempt("await api.blocklist.set('1.2.3.4')");
+    run(&h, probing("plain", probe_caps(), &body)).await;
+    let refused = probe(&h, "plain").await;
+    assert_eq!(refused["name"], "NotCapable", "{refused}");
+    assert_eq!(list("plain"), None);
+    assert_eq!(may(), ["bytes", "clears", "lists"]);
+
+    h.set_enabled("bytes".into(), false).await.unwrap();
+    assert_eq!(may(), ["clears", "lists"]);
+    h.uninstall("clears".into()).await.unwrap();
+    assert_eq!(may(), ["lists"]);
+
+    // One that fails is still enabled, also after a restart.
+    let failing = bundle(
+        manifest("lists", "2.0.0", caps),
+        "export default { start() { throw new Error('down'); } };",
+    );
+    h.install(failing).await.unwrap();
+    wait_status(&h, "lists", PluginStatus::Failed).await;
+    assert_eq!(may(), ["lists"]);
+    h.shutdown().await;
+    drop(h);
+    app.may_block.lock().unwrap().clear();
+    let again = host(dir.path(), app.clone());
+    assert_eq!(may(), ["lists"]);
+    again.shutdown().await;
+}
+
 /// A `source` plugin hands candidates to the app, and the app fetches a candidate's link
 /// through the host with that plugin's grants; plugins without the role can't submit.
 #[tokio::test(flavor = "multi_thread")]

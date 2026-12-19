@@ -152,6 +152,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const fetches: Request[] = [];
   const emails: Email[] = [];
   const candidates = new Map<string, ReleaseCandidate>();
+  let blocklist: string | Uint8Array | null = null;
   const jobs = new Map<string, { handler: () => unknown; interval: Interval }>();
   const routes: { method: string; path: string; handler: RouteHandler }[] = [];
   const roles = new Map<string, unknown>();
@@ -359,6 +360,23 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         await options.email?.(message);
       },
     },
+    blocklist: {
+      async set(list: string | Uint8Array | ArrayBuffer) {
+        scope("blocklist:write");
+        const given = typeof list === "string" ? list : new Uint8Array(list).slice();
+        if (given.length === 0) {
+          throw new ApitorrentError("invalid_request", "the blocklist can't be used: nothing in it is an address or a range of addresses");
+        }
+        blocklist = given;
+        // The harness doesn't read the list: every line counts as a range.
+        const ranges = typeof given === "string" ? given.split("\n").filter((l) => l.trim() !== "").length : 1;
+        return { plugin: manifest.id, ranges, skipped: 0, updatedAt: Date.now() };
+      },
+      async clear() {
+        scope("blocklist:write");
+        blocklist = null;
+      },
+    },
     events: {
       on(type: EventType, handler: (e: never) => unknown) {
         scope("events:read");
@@ -450,6 +468,10 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     emails,
     /** Release candidates the plugin submitted, by id (the latest submission of each). */
     candidates,
+    /** The blocklist the plugin last set, as it was given; null without one. */
+    get blocklist() {
+      return blocklist;
+    },
     /** The plugin's key-value data. */
     kv,
     jobs,
