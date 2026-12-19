@@ -15,7 +15,7 @@ the "Covered" row again.
 
 | Feature | apitorrent | qBittorrent | qBittorrent + qui | Transmission | Deluge | rTorrent + ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **47%** (41/86) | **44%** (28/63) | **44%** (30/68) | **47%** (21/44) | **50%** (27/54) | **38%** (19/49) | **46%** (28/60) |  |
+| **Covered** | **50%** (43/86) | **47%** (30/63) | **47%** (32/68) | **52%** (23/44) | **53%** (29/54) | **42%** (21/49) | **50%** (30/60) |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -51,7 +51,7 @@ the "Covered" row again.
 | Limits for a group of torrents | ✅ |  | 🟡 | ✅ | ✅ | ✅ | ✅ |  |
 | Queue that skips slow torrents | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ |  |
 | Stop at a ratio or seeding time | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ |  |
-| Alternative speeds and a weekly schedule | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
+| Alternative speeds and a weekly schedule | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
 | Force start (skip the queue) | ⬜ | ✅ | ✅ | ✅ |  |  | ✅ |  |
 | Stop after idle seeding | ⬜ | ✅ | ✅ | ✅ |  |  |  |  |
 | **Organising** |  |  |  |  |  |  |  |  |
@@ -66,7 +66,7 @@ the "Covered" row again.
 | Plugins limited to approved permissions | ✅ | 🟡 | 🟡 |  |  |  |  | TypeScript, each in its own sandbox. |
 | Add from a `.torrent` URL | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Files and magnet links for now. |
 | Watch folder | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
-| Announce now | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
+| Announce now | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
 | Run a program when added or finished | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ |  |  |
 | Email, chat, or push notifications | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ |  | Desktop notifications from the app. |
 | Built-in torrent search | ⬜ | ✅ | ✅ |  |  | ✅ | ✅ |  |

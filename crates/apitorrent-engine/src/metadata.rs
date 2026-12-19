@@ -29,7 +29,7 @@ use apitorrent_tracker::AnnounceResponse;
 use apitorrent_wire::Message;
 use apitorrent_wire::extended::{ExtensionHandshake, METADATA_PIECE_LEN, MetadataMessage, names};
 
-use crate::announce::{Announcer, Job, Totals};
+use crate::announce::{AnnounceNow, AnnounceRefused, Announcer, Job, Totals};
 use crate::limits::Throttle;
 use crate::peer::{self, PeerCmd, PeerEvent};
 use crate::picker::PeerKey;
@@ -161,12 +161,40 @@ pub struct Fetched {
 
 enum Cmd {
     AddPeers(Vec<SocketAddr>),
+    AnnounceNow(oneshot::Sender<AnnounceNow>),
+}
+
+/// Asks a fetch to announce. It doesn't keep the fetch going: dropping the
+/// [`MetadataFetch`] still cancels it.
+#[derive(Debug, Clone)]
+pub struct FetchAnnounce {
+    cmd: mpsc::WeakUnboundedSender<Cmd>,
+    trackers: bool,
+}
+
+impl FetchAnnounce {
+    /// Announce to the magnet link's trackers now, or as soon as each one allows, and ask
+    /// the DHT again.
+    pub async fn announce_now(&self) -> Result<AnnounceNow, AnnounceRefused> {
+        let (tx, rx) = oneshot::channel();
+        let cmd = self.cmd.upgrade().ok_or(AnnounceRefused::NotRunning)?;
+        let sent = cmd.send(Cmd::AnnounceNow(tx));
+        drop(cmd);
+        sent.map_err(|_| AnnounceRefused::NotRunning)?;
+        let out = rx.await.map_err(|_| AnnounceRefused::NotRunning)?;
+        if self.trackers {
+            Ok(out)
+        } else {
+            Err(AnnounceRefused::NoTrackers)
+        }
+    }
 }
 
 /// A fetch in progress. Dropping it cancels the fetch.
 #[derive(Debug)]
 pub struct MetadataFetch {
     cmd: mpsc::UnboundedSender<Cmd>,
+    trackers: bool,
     status: watch::Receiver<FetchStatus>,
     done: Option<oneshot::Receiver<Fetched>>,
 }
@@ -183,6 +211,14 @@ impl MetadataFetch {
 
     pub fn add_peers(&self, peers: Vec<SocketAddr>) {
         let _ = self.cmd.send(Cmd::AddPeers(peers));
+    }
+
+    /// For asking it to announce, apart from waiting for it.
+    pub fn announce_handle(&self) -> FetchAnnounce {
+        FetchAnnounce {
+            cmd: self.cmd.downgrade(),
+            trackers: self.trackers,
+        }
     }
 
     /// Wait for the metadata. Returns `None` if the fetch stopped (the session ended).
@@ -286,6 +322,7 @@ pub(crate) fn start(
     });
     MetadataFetch {
         cmd: cmd_tx,
+        trackers: !trackers.is_empty(),
         status: status_rx,
         done: Some(done_rx),
     }
@@ -325,6 +362,14 @@ impl Fetcher {
             tokio::select! {
                 cmd = self.cmd.recv() => match cmd {
                     Some(Cmd::AddPeers(p)) => self.add(p),
+                    // What becomes due goes out at the top of the loop.
+                    Some(Cmd::AnnounceNow(reply)) => {
+                        let mut out = AnnounceNow::default();
+                        self.announcer()
+                            .announce_now(Instant::now(), |_| true, &mut out);
+                        self.last_dht = None;
+                        let _ = reply.send(out);
+                    }
                     // The handle was dropped: the fetch is cancelled.
                     None => break None,
                 },

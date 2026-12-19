@@ -13,6 +13,7 @@ function tracker(over: Partial<TrackerInfo> = {}): TrackerInfo {
     error: null,
     warning: null,
     notes: [],
+    nextAnnounceAt: null,
     ...over,
   };
 }

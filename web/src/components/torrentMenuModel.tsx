@@ -76,6 +76,7 @@ export interface TorrentMenuActions {
   onResume: (ids: string[]) => void;
   onPause: (ids: string[]) => void;
   onRecheck: (ids: string[]) => void;
+  onAnnounce: (ids: string[]) => void;
   onOpenWindow: (id: string) => void;
   onInspectTab: (id: string, tab: DetailTab) => void;
   onOpenLocal: (torrent: TorrentSummary) => void;
@@ -139,6 +140,16 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       icon: <IconRefresh size={14} />,
       onSelect: () => actions.onRecheck(ids),
     });
+    // A paused torrent doesn't announce.
+    if (runningIds.length > 0) {
+      entries.push({
+        kind: "action",
+        id: "announce",
+        label: runningIds.length === torrents.length ? "Announce now" : `Announce now (${runningIds.length})`,
+        icon: <IconTracker size={14} />,
+        onSelect: () => actions.onAnnounce(runningIds),
+      });
+    }
     entries.push({ kind: "separator" });
   }
 

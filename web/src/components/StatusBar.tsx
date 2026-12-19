@@ -4,12 +4,14 @@ import { api } from "../api/client";
 import type { PortCheckService } from "../api/generated/PortCheckService";
 import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
+import { AltSpeedsSwitch } from "./AltSpeedsSwitch";
 import { IconKeyboard } from "./Icons";
 import { MemoryStatus } from "./MemoryStatus";
 import { checkSummary, checkerHost, PORT_CHECKERS, reachSections, reachSummary, type ReachTone } from "./reachability";
 import { ReachabilityTip } from "./ReachabilityTip";
 import { StorageStatus } from "./StorageStatus";
 import { Tip } from "./Tip";
+import { showToast } from "./Toast";
 import { MenuButton } from "./ToolbarMore";
 
 /**
@@ -50,6 +52,7 @@ export function StatusBar({
   onClearSelection,
   onOpenShortcuts,
   onStats,
+  serverAdmin = false,
 }: {
   rates?: ReactNode;
   selectedCount?: number;
@@ -57,6 +60,8 @@ export function StatusBar({
   onClearSelection?: () => void;
   onOpenShortcuts?: () => void;
   onStats?: (stats: SessionStats) => void;
+  /** May change the whole server's limits. */
+  serverAdmin?: boolean;
 }) {
   const [stats, setStats] = useState<SessionStats | null>(null);
   const alive = useRef(true);
@@ -101,6 +106,14 @@ export function StatusBar({
       load();
     });
   };
+  const [switching, setSwitching] = useState(false);
+  const switchAltSpeeds = (on: boolean) => {
+    setSwitching(true);
+    api
+      .setAltSpeeds(on)
+      .then(load, (e: unknown) => showToast(`Couldn't switch the speed limits: ${e instanceof Error ? e.message : String(e)}`, "err"))
+      .finally(() => alive.current && setSwitching(false));
+  };
   const ratesHere = rates && <span className="statusbar-rates">{rates}</span>;
   const selectionHere = selectedCount > 0 && (
     <span className="statusbar-selection" aria-live="polite">
@@ -143,6 +156,7 @@ export function StatusBar({
     <footer className="statusbar">
       {ratesHere}
       {selectionHere}
+      <AltSpeedsSwitch status={stats.altSpeeds} busy={switching} onChange={serverAdmin ? switchAltSpeeds : undefined} />
       <span>{stats.connections} connections</span>
       <MemoryStatus key="memory" />
       <span>{stats.dhtNodes === null ? "DHT off" : `DHT ${stats.dhtNodes} nodes`}</span>

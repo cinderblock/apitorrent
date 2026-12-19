@@ -18,7 +18,7 @@ use apitorrent_wire::extended::{
 };
 use apitorrent_wire::{BlockRef, Decoder, Handshake, HashRequest, MAX_BLOCK_LEN, Message, PeerId};
 
-use crate::announce::{Announcer, Job, Totals, TrackerStatus};
+use crate::announce::{AnnounceNow, AnnounceRefused, Announcer, Job, Totals, TrackerStatus};
 use crate::ban::BanReason;
 use crate::bitfield::Bitfield;
 use crate::hashreq::LayerShape;
@@ -431,6 +431,11 @@ pub(crate) enum Command {
     Have(oneshot::Sender<Bitfield>),
     /// The trackers of one entry, or of every entry.
     Trackers(Option<EntryKey>, oneshot::Sender<Vec<TrackerStatus>>),
+    /// Announce to one entry's trackers as soon as they allow.
+    AnnounceNow(
+        EntryKey,
+        oneshot::Sender<Result<AnnounceNow, AnnounceRefused>>,
+    ),
     Peers(oneshot::Sender<Vec<PeerInfo>>),
     /// One priority per file (0 = skip, up to [`crate::picker::MAX_PRIORITY`]).
     FilePriorities(Vec<u8>),
@@ -615,6 +620,14 @@ impl TorrentHandle {
             return Vec::new();
         }
         rx.await.unwrap_or_default()
+    }
+
+    /// Announce to an entry's trackers now, or as soon as each one allows (see
+    /// [`AnnounceNow`]).
+    pub async fn announce_now(&self, entry: EntryKey) -> Result<AnnounceNow, AnnounceRefused> {
+        let (tx, rx) = oneshot::channel();
+        self.command(Command::AnnounceNow(entry, tx)).await;
+        rx.await.unwrap_or(Err(AnnounceRefused::NotRunning))
     }
 
     /// Add an entry (see [`EntryParams`]). An entry with a key already present is ignored.
@@ -2282,6 +2295,9 @@ impl TorrentActor {
                 Command::Trackers(key, reply) => {
                     let _ = reply.send(self.tracker_status(key));
                 }
+                Command::AnnounceNow(key, reply) => {
+                    let _ = reply.send(self.announce_now(key));
+                }
                 Command::OfferPiece(piece, data, reply) => self.offer_piece(piece, data, reply),
                 Command::AdoptFile(file, from, mode, reply) => {
                     self.adopt_file(file, from, mode, reply);
@@ -2421,13 +2437,41 @@ impl TorrentActor {
         }
     }
 
+    /// Announce to `key`'s trackers as soon as they allow. A URL an older running entry also
+    /// lists is that entry's to announce to, so it is asked to.
+    fn announce_now(&mut self, key: EntryKey) -> Result<AnnounceNow, AnnounceRefused> {
+        let entry = self
+            .entry(key)
+            .filter(|e| !e.paused && self.error.is_none())
+            .ok_or(AnnounceRefused::NotRunning)?;
+        if entry.urls.is_empty() {
+            return Err(AnnounceRefused::NoTrackers);
+        }
+        if self.picker.is_none() {
+            return Err(AnnounceRefused::Checking);
+        }
+        let mut wanted = entry.urls.clone();
+        let now = Instant::now();
+        let mut out = AnnounceNow::default();
+        for e in self.entries.iter_mut().filter(|e| !e.paused) {
+            e.announcer
+                .announce_now(now, |url| wanted.contains(url), &mut out);
+            wanted.retain(|u| !e.urls.contains(u));
+        }
+        self.announce();
+        Ok(out)
+    }
+
     /// Each tracker's status for one entry (or every entry). A URL an older running entry
     /// also lists shows that entry's status, since it is the one announcing there.
     fn tracker_status(&self, key: Option<EntryKey>) -> Vec<TrackerStatus> {
         let mut by_url: HashMap<String, TrackerStatus> = HashMap::new();
         let running = self.entries.iter().filter(|e| !e.paused);
         for e in running.chain(self.entries.iter().filter(|e| e.paused)) {
-            for s in e.announcer.status() {
+            for mut s in e.announcer.status() {
+                if e.paused || self.error.is_some() {
+                    s.next = None;
+                }
                 by_url.entry(s.url.clone()).or_insert(s);
             }
         }
