@@ -12,7 +12,8 @@ web UI with passkey login, and sandboxed TypeScript plugins.
 > app (a thin client to a daemon, or the engine built in). Sandboxed TypeScript plugins
 > run inside the daemon (RSS feeds, a qBittorrent Web API layer, and more). Don't point it at
 > anything you care about yet. See
-> [`plans/apitorrent-bootstrap.md`](plans/apitorrent-bootstrap.md) for progress, and
+> [`plans/apitorrent-bootstrap.md`](plans/apitorrent-bootstrap.md) for progress,
+> [`docs/features.md`](docs/features.md) for feature coverage, and
 > [`docs/architecture.md`](docs/architecture.md) for the design.
 
 ## Highlights

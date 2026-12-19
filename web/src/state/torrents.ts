@@ -14,11 +14,14 @@ export interface SyncState {
   torrents: TorrentMap;
   /** While a snapshot arrives in parts: how many torrents of how many have come. */
   loading: { received: number; total: number } | null;
+  /** A whole snapshot has arrived at some point, so `torrents` holds the full list, even
+   * while a newer snapshot is loading over it. */
+  complete: boolean;
   /** The snapshot being assembled, exactly; it replaces `torrents` when complete. */
   pending: TorrentMap | null;
 }
 
-export const initialSyncState: SyncState = { revision: null, torrents: new Map(), loading: null, pending: null };
+export const initialSyncState: SyncState = { revision: null, torrents: new Map(), loading: null, complete: false, pending: null };
 
 export type ApplyResult =
   | { ok: true; state: SyncState }
@@ -38,10 +41,10 @@ function snapshotPart(
   const pending = new Map(before);
   for (const t of part) pending.set(t.id, t);
   const now = received + part.length;
-  if (now >= total) return { revision, torrents: pending, loading: null, pending: null };
+  if (now >= total) return { revision, torrents: pending, loading: null, complete: true, pending: null };
   const shown = new Map(state.torrents);
   for (const t of part) shown.set(t.id, t);
-  return { revision, torrents: shown, loading: { received: now, total }, pending };
+  return { revision, torrents: shown, loading: { received: now, total }, complete: state.complete, pending };
 }
 
 export function applySync(state: SyncState, msg: SyncMessage): ApplyResult {
@@ -69,7 +72,7 @@ export function applySync(state: SyncState, msg: SyncMessage): ApplyResult {
       const torrents = new Map(state.torrents);
       for (const t of msg.upserted) torrents.set(t.id, t);
       for (const id of msg.removed) torrents.delete(id);
-      return { ok: true, state: { revision: msg.revision, torrents, loading: null, pending: null } };
+      return { ok: true, state: { revision: msg.revision, torrents, loading: null, complete: true, pending: null } };
     }
   }
 }
