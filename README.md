@@ -105,6 +105,9 @@ Most of this is built.
   wizard finds the clients on the server, and previews and filters what to bring over.
   Move a few torrents at a time if you like: each one stops in the other client before it
   starts here. Two installations can become two spaces.
+- **Tells you when something happens.** A plugin sends a message through ntfy, Discord, or
+  a webhook when a torrent is added, finishes, or has an error. The server can also run a
+  program of yours when one is added or finishes.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr
   and cross-seed work unchanged, signing in with apitorrent API tokens.
 
@@ -301,6 +304,7 @@ current version keeps running.
 - `plugins/qbittorrent-api`: qBittorrent's Web API v2 (see below).
 - `plugins/cloudflare-dns`: ACME DNS-01 records through Cloudflare's API (see "HTTPS").
 - `plugins/remote-add`: add a torrent by opening a link with a key in it (see below).
+- `plugins/notifications`: messages through ntfy, Discord, or a webhook (see below).
 
 Release builds ship these first-party plugins: on start the daemon installs any it hasn't
 offered before, and each waits on the Plugins page for an admin to approve what it asks
@@ -364,6 +368,65 @@ img.onload = () => mark(link, "added");
 img.onerror = () => mark(link, "failed"); // open the URL without &reply=image to see why
 img.src = `${BASE}/add?key=${KEY}&url=${encodeURIComponent(torrentUrl)}&reply=image`;
 ```
+
+### Notifications
+
+Approve and enable `notifications` on the Plugins page, open its settings, fill in the
+services you want, save, and press **Send a test**. Choose which events to hear about:
+added, finished, or an error. In another space, switch to it first: each has its own
+settings.
+
+- **ntfy** (phone and desktop): press **Generate** for a topic, copy it before you save,
+  and subscribe to it in the ntfy app. Anyone who knows a topic can read it. The server is
+  `https://ntfy.sh` unless you give your own.
+- **Discord**: a channel's webhook URL (Edit Channel, Integrations, Webhooks).
+- **Webhook**: a URL of yours, which gets a POST with JSON for every event:
+  `event` (`added`, `finished`, `error`, or `test`), `time`, `title`, `message`, and
+  `torrent` (`id`, `name`, `infoHashV1`, `infoHashV2`, `size`, `label`, `savePath`,
+  `error`; null for a test). If it needs a password, set its `Authorization` header.
+
+A server on your own network is given by its IP address. URLs and tokens are never shown
+again once saved, and never logged. Events a few seconds apart share one message on ntfy
+and Discord. A message that can't be delivered is tried again for a few minutes. Torrents
+imported from another client don't count as added.
+
+## Running a program when a torrent is added or finishes
+
+Start the daemon with `--on-added` or `--on-finished` (or `APITORRENT_ON_ADDED` and
+`APITORRENT_ON_FINISHED`, in `/etc/apitorrent/apitorrentd.env` for the Linux package). The
+value is a program's full path, or a JSON list of the path and arguments:
+
+```sh
+apitorrentd --on-finished /opt/scripts/done.sh
+apitorrentd --on-finished '["/usr/bin/python3", "/opt/scripts/done.py", "--verbose"]'
+```
+
+The program reads about the torrent from environment variables:
+
+| Variable | Holds |
+|---|---|
+| `APITORRENT_EVENT` | `added` or `finished` |
+| `APITORRENT_SPACE` | The space's short name, such as `default` |
+| `APITORRENT_TORRENT_ID` | Its id in the API |
+| `APITORRENT_TORRENT_NAME` | Its name |
+| `APITORRENT_TORRENT_SAVE_PATH` | The folder it is saved in |
+| `APITORRENT_TORRENT_LABEL` | Its label, or empty |
+| `APITORRENT_TORRENT_SIZE` | Its size in bytes |
+| `APITORRENT_TORRENT_INFO_HASH_V1`, `…_V2` | Its info-hashes, or empty |
+
+- **The name is whatever its maker chose.** apitorrent starts the program directly, never
+  through a shell. In a shell script, always quote it: `"$APITORRENT_TORRENT_NAME"`.
+- **Only these options set it.** The web UI shows server admins which programs run, under
+  Settings, Files. Nothing in the UI or the API can change them, so signing in is never
+  enough to run something on the server.
+- It runs as the daemon's user, at most four at a time, and its output goes to the daemon's
+  log. A program that fails is logged and not run again.
+- On Windows, give a program or a PowerShell script
+  (`["C:\\Program Files\\PowerShell\\7\\pwsh.exe", "-File", "C:\\done.ps1"]`). Batch files are
+  refused, because `cmd` would run parts of a name as commands.
+- The Docker image holds only apitorrent, with no shell or Python, so there it needs a
+  self-contained program mounted in.
+- Torrents imported from another client don't count as added.
 
 ## Rules, aliases and channels
 

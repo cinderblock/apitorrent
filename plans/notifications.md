@@ -1,0 +1,67 @@
+# Notifications, and running a program
+
+Step 3 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/notifications`.
+
+## Goal
+
+apitorrent tells people when a torrent is added, finishes, or has an error (webhook, ntfy,
+Discord, email), and can run a program when one is added or finishes.
+
+## Decisions
+
+- **`plugins/notifications`**, space-aware: each space has its own settings. One webhook, one
+  ntfy topic, and one Discord webhook per space.
+- **Addresses that carry a key are secrets** (`writeOnly`): the webhook's URL and its
+  `Authorization` header, Discord's webhook URL, and ntfy's topic and token. ntfy's topic is
+  its password, so the form offers to generate one.
+- **Nothing a plugin logs or answers names a secret**: an error names the service and the
+  host, never the URL. `fetch` puts the whole URL in its errors.
+- **"Send a test"** is a button in the plugin's settings. It shows for a plugin that serves
+  `POST /test`, and sends with the saved settings.
+- **Many at once become one message** on ntfy and Discord. A webhook gets every event.
+- **The program is set on the daemon only**: `--on-added` and `--on-finished`
+  (`APITORRENT_ON_ADDED`, `APITORRENT_ON_FINISHED`). No route or setting can change it; the
+  API and the UI show its path to server admins.
+- **The value is a full path, or a JSON list** of the program and its arguments, like a
+  Dockerfile's `ENTRYPOINT`. No splitting and no quoting rules.
+- **Torrent values go in environment variables only**, so nothing a stranger chose is on a
+  command line, where a name like `--help` would be read as an option. Batch files and
+  `cmd.exe` are refused: `cmd` reads what `%NAME%` expands to as code.
+- **Imported torrents** run no "added" program and send no "added" message.
+- **Email waits for the user's answer** (below).
+
+## Steps
+
+1. [x] Events: "finished" is right after a restart, and "added" knows about imports
+2. [x] Run a program: core, daemon flags, `GET /programs`, a card in Settings → Files
+3. [x] The plugin, with tests against local servers
+4. [x] "Send a test" in the plugin's settings
+5. [x] Docs, `features.md`, tick step 3
+6. [ ] Push, CI, local builds, clean up
+7. [ ] Email, once answered
+
+## Findings
+
+- After a restart every torrent first reads "downloading, 0 %", until its task has looked at
+  its pieces. `torrent.finished` came from progress reaching 1, so a finished torrent could
+  finish again on every start. It now comes from the stored completion date.
+- An import adds a magnet link first and records that it was imported afterwards, so the
+  first summary doesn't say so. "Added" is held back a moment for that.
+- `fetch` in the plugin host refuses names that resolve to a local address. A server on the
+  local network has to be given by IP address.
+
+- The plugin runtime's `Response` has no `body` stream, and a route has 30 s to answer.
+- Five wrong values for `--on-finished` were tried on the daemon: each stops it at start, with
+  the reason.
+
+## Open questions
+
+1. **Email** needs SMTP, and plugins only have HTTP. Proposed to the user on 2026-12-19: a
+   `smtpFromSettings` permission and `api.email.send(...)`; the host connects (TLS always),
+   signs in, and builds the message. Recommended: yes.
+
+## Things not to do
+
+- Don't send anything to a real service from a test.
+- Don't touch the approval screen or the plugin API: branch `plugin-blocklists` changes them.
+- Don't touch the import code: `import-biglybt` and `import-one-click` change it.
