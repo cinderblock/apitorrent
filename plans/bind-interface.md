@@ -47,8 +47,8 @@ that traffic stops, the UI says why, and it resumes by itself.
 5. [x] Web: the card in Settings → Network, the status bar
 6. [x] Leak test in network namespaces (`crates/apitorrentd/tests/interface_leak.rs`): Linux CI, and a container on sentinel
 7. [x] Docs, `features.md`, tick step 2
-8. [ ] **Now:** push, CI, local builds, clean up
-9. [ ] Gemini review of the new UI text and the README bullet (out of quota on 2026-12-19)
+8. [x] Push, CI, local builds, clean up
+9. [ ] **Left:** Gemini review of the new UI text and the README bullet (out of quota on 2026-12-19)
 
 ## Findings
 
