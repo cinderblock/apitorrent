@@ -5,7 +5,9 @@ use apitorrent_metainfo::Torrent;
 use apitorrent_types::{SeedLimitAction, SeedLimits};
 
 use super::*;
-use crate::system::{Invocation, Places, Running};
+use crate::system::Invocation;
+#[cfg(target_os = "linux")]
+use crate::system::{Places, Running};
 
 /// A `.torrent` as qBittorrent keeps it: the info dictionary and little else. Two pieces,
 /// two files.

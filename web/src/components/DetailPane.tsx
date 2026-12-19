@@ -121,7 +121,7 @@ function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary;
   return (
     <div className="banner-elsewhere" role="status">
       <p>
-        <strong>Still in {client}.</strong> Imported from <code>{origin.configDir}</code>; {client} keeps running it, so it stays paused here.
+        <strong>Still in {client}.</strong> Imported from <code>{origin.configDir}</code>; {client} keeps running it, so it stays paused here.{" "}
         {closeFirst ? `It can start here once ${client} is closed.` : `Starting it here pauses it in ${client} first.`}
       </p>
       {!readOnly && (

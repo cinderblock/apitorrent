@@ -13,6 +13,7 @@ import { ClientLoginFields, NO_LOGIN, loginOf, type LoginDraft } from "./ClientL
 import { clientName } from "./clients";
 import type { JobRef } from "./importDialog";
 import { JobProgress } from "./JobProgress";
+import { SkippedList } from "./SkippedList";
 
 function message(e: unknown): string {
   return e instanceof ApiRequestError ? e.message : String(e);
@@ -98,15 +99,7 @@ export function TakeOverSection() {
           {report.skipped.length > 0 && ` ${report.skipped.length} stayed paused:`}
         </p>
       )}
-      {report && report.skipped.length > 0 && (
-        <ul className="outcomes">
-          {report.skipped.map((s) => (
-            <li key={s.name}>
-              {s.name}: <span className="muted">{s.reason}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {report && <SkippedList skipped={report.skipped} />}
       {error && <p className="error-text">{error}</p>}
     </SettingCard>
   );

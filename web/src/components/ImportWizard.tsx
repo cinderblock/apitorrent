@@ -18,6 +18,7 @@ import { CLIENTS, clientInfo, clientName } from "./clients";
 import type { JobRef, NewSpaceSeed } from "./importDialog";
 import { ImportWizardOptions } from "./ImportWizardOptions";
 import { JobProgress } from "./JobProgress";
+import { SkippedList } from "./SkippedList";
 import { ServerFolderField, ServerFolderList } from "./ServerFolders";
 import { Tip } from "./Tip";
 import { DEFAULT_OPTIONS, NO_FILTER, importable, matches, rootsFor, validSlug, within, type WizardFilter } from "./clientImport";
@@ -311,15 +312,7 @@ export function ImportWizard({
             {report.skipped.length > 0 && `, skipped ${report.skipped.length}`}
             {report.notSelected > 0 && `, left out ${report.notSelected}`}.
           </p>
-          {report.skipped.length > 0 && (
-            <ul className="outcomes">
-              {report.skipped.map((s) => (
-                <li key={s.name}>
-                  {s.name}: <span className="muted">{s.reason}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <SkippedList skipped={report.skipped} />
           {report.warnings.length > 0 && (
             <ul className="outcomes muted">
               {report.warnings.map((w) => (
@@ -696,18 +689,11 @@ function TakeOverResult({ report }: { report: TakeOverReport }) {
   return (
     <>
       <p className={report.skipped.length > 0 ? "error-text" : "ok-text"}>
-        Moved over {report.takenOver} torrent{report.takenOver === 1 ? "" : "s"}: running here now, and not where they came from.
-        {report.skipped.length > 0 && ` ${report.skipped.length} stayed paused:`}
+        {report.takenOver > 0 && `Moved over ${report.takenOver} torrent${report.takenOver === 1 ? "" : "s"}: running here now, and stopped in the other client. `}
+        {report.skipped.length > 0 && `${report.skipped.length} stayed paused here:`}
+        {report.takenOver === 0 && report.skipped.length === 0 && "Nothing was left to move over."}
       </p>
-      {report.skipped.length > 0 && (
-        <ul className="outcomes">
-          {report.skipped.map((s) => (
-            <li key={s.name}>
-              {s.name}: <span className="muted">{s.reason}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <SkippedList skipped={report.skipped} />
     </>
   );
 }

@@ -100,14 +100,15 @@ impl Invocation {
     }
 
     /// `path` as it meant it: `~/` is its home, and a relative path is under its working
-    /// directory. `None` when that isn't known.
+    /// directory. `None` when that isn't known. One from a Unix machine stays as it is on
+    /// Windows too, for the user to say where that is now.
     #[must_use]
     pub fn resolve(&self, path: &str) -> Option<PathBuf> {
         let p = match (path.strip_prefix("~/"), &self.home) {
             (Some(rest), Some(h)) => h.join(rest),
             _ => PathBuf::from(path),
         };
-        if p.is_absolute() {
+        if p.has_root() {
             Some(p)
         } else {
             self.cwd.as_ref().map(|c| c.join(p))
@@ -208,7 +209,19 @@ pub fn unreadable(client: ClientKind) -> String {
 /// The path with links resolved, or as it is when it can't be reached.
 #[must_use]
 pub fn canonical(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    std::fs::canonicalize(p).map_or_else(|_| p.to_path_buf(), usual)
+}
+
+/// Windows resolves a path to its `\\?\C:\…` form. This is the one people know.
+fn usual(p: PathBuf) -> PathBuf {
+    let Some(rest) = p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) else {
+        return p;
+    };
+    match rest.strip_prefix(r"UNC\") {
+        Some(share) => PathBuf::from(format!(r"\\{share}")),
+        None if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        None => p,
+    }
 }
 
 #[derive(Debug, Default)]
@@ -815,6 +828,18 @@ mod tests {
             assert_eq!(args(started_by_unit, line).as_deref(), unit, "{line}");
         }
         assert_eq!(after_program(&[], &Rt), None);
+    }
+
+    #[test]
+    fn a_resolved_windows_path_reads_as_usual() {
+        for (resolved, shown) in [
+            (r"\\?\C:\Users\me", r"C:\Users\me"),
+            (r"\\?\UNC\nas\films", r"\\nas\films"),
+            (r"\\?\Volume{1}\x", r"\\?\Volume{1}\x"),
+            ("/srv/films", "/srv/films"),
+        ] {
+            assert_eq!(usual(resolved.into()), PathBuf::from(shown));
+        }
     }
 
     #[test]
