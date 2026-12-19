@@ -274,7 +274,7 @@ fn apply(t: &mut ClientTorrent, d: &Dict<'_>, config: &Config) {
     t.paused = d.get_int(b"state").unwrap_or(0) == 0;
     t.total_uploaded = total(b"total_uploaded");
     t.total_downloaded = total(b"total_downloaded");
-    t.added_at = custom(b"addtime")
+    let added = custom(b"addtime")
         .and_then(|v| v.parse().ok())
         .filter(|&n: &i64| n > 0)
         .or_else(|| time(b"timestamp.started"));
@@ -284,6 +284,8 @@ fn apply(t: &mut ClientTorrent, d: &Dict<'_>, config: &Config) {
         .filter(|&n: &i64| n > 0)
         .or_else(|| time(b"timestamp.finished"));
     t.completed_at = finished;
+    // One whose files were there already can finish before it is ever started.
+    t.added_at = added.into_iter().chain(finished).min();
     if let Some(finished) = finished.filter(|_| t.complete()) {
         let until = if t.paused {
             time(b"state_changed")

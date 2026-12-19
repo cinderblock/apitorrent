@@ -205,6 +205,22 @@ fn an_older_torrent_reads_the_same() {
     assert_eq!(t.not_carried, Vec::<String>::new());
 }
 
+/// Its files were there already: it finished when they were checked, and was never started.
+#[test]
+fn one_never_started_was_added_by_the_time_it_finished() {
+    let home = Home::new("");
+    home.add(
+        metadata("film"),
+        state()
+            .insert("state", 0i64)
+            .insert("timestamp.started", 0i64),
+        resume(3i64),
+    );
+    let t = home.one();
+    assert_eq!(t.completed_at, Some(1_700_000_100));
+    assert_eq!(t.added_at, Some(1_700_000_100));
+}
+
 /// It names the folder with the files, which needn't be called what the torrent is.
 #[test]
 fn a_renamed_folder_is_found() {
