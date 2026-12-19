@@ -1,4 +1,4 @@
-import { ph, plural, t } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -8,14 +8,32 @@ import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
 import { stoppedShort } from "../settings/bind";
 import { AltSpeedsSwitch } from "./AltSpeedsSwitch";
-import { IconKeyboard } from "./Icons";
+import { IconBan, IconKeyboard, IconPeers } from "./Icons";
 import { MemoryStatus } from "./MemoryStatus";
 import { checkSummary, checkerHost, PORT_CHECKERS, reachSections, reachSummary, type ReachTone } from "./reachability";
 import { ReachabilityTip } from "./ReachabilityTip";
+import {
+  BannedTip,
+  ConnectionsTip,
+  connectionTone,
+  DhtTip,
+  dhtTone,
+  IconDht,
+  IconLibrary,
+  IconPort,
+  LibraryTip,
+  ShortcutsTip,
+  type StatusTone,
+} from "./StatusTips";
 import { StorageStatus } from "./StorageStatus";
 import { Tip } from "./Tip";
 import { showToast } from "./Toast";
 import { MenuButton } from "./ToolbarMore";
+import "./statusbar.css";
+
+function toneClass(base: string, tone: StatusTone): string {
+  return tone === "default" ? base : `${base} status-${tone}`;
+}
 
 /**
  * Whether the peer port is open, as the button that checks it: a click lists the public
@@ -45,8 +63,9 @@ export function PortStatusButton({
 }
 
 /**
- * Session-wide numbers along the bottom, refreshed every few seconds. `rates`: the total
- * transfer rates, shown here instead of in the toolbar when the window is mid-width.
+ * Session-wide numbers along the bottom, refreshed every few seconds. Icons and short
+ * numbers stay in the bar; hovering or focusing a segment shows its breakdown. `rates`:
+ * the total transfer rates, shown here instead of in the toolbar when the window is mid-width.
  */
 export function StatusBar({
   rates,
@@ -87,7 +106,7 @@ export function StatusBar({
   }, [load]);
   const [checking, setChecking] = useState<PortCheckService | null>(null);
   const [checkNote, setCheckNote] = useState<string | null>(null);
-  // The answer stays a minute; after that the ⓘ has it, with its time.
+  // The answer stays a minute; after that the port hover has it, with its time.
   useEffect(() => {
     if (checkNote === null) return;
     const timer = setTimeout(() => setCheckNote(null), 60_000);
@@ -131,16 +150,17 @@ export function StatusBar({
     </span>
   );
   const shortcutsBtn = onOpenShortcuts && (
-    <button
-      type="button"
-      className="statusbar-shortcuts wide-only"
-      aria-label={t`Keyboard shortcuts`}
-      aria-keyshortcuts="?"
-      onClick={onOpenShortcuts}
-    >
-      <IconKeyboard size={14} />
-      <span><Trans>Shortcuts</Trans></span>
-    </button>
+    <span className="statusbar-shortcuts-wrap wide-only">
+      <Tip
+        label={t`Keyboard shortcuts (?)`}
+        className="status-tip"
+        buttonClassName="statusbar-shortcuts-btn"
+        onPress={onOpenShortcuts}
+        trigger={<IconKeyboard size={14} />}
+      >
+        <ShortcutsTip />
+      </Tip>
+    </span>
   );
   if (!stats) {
     return (
@@ -156,6 +176,18 @@ export function StatusBar({
   const reach = reachSummary(stats.reachability);
   const stopped = stats.network && stoppedShort(stats.network);
   const hasReachDetail = reachSections(stats.reachability, Date.now()).length > 0 || stats.portForward !== null;
+  const connDetail = stats.connectionStats ?? null;
+  const dhtDetail = stats.dht ?? null;
+  const dhtOffReason = stats.dhtOffReason ?? null;
+  const connTone = connectionTone(stats.connections, connDetail);
+  const dTone = dhtTone(stats.dhtNodes, dhtDetail);
+  const portTrigger = (
+    <>
+      <IconPort size={13} className={reach ? `reach-${reach.tone}` : undefined} />
+      <span>{stats.peerPort}</span>
+    </>
+  );
+
   return (
     <footer className="statusbar">
       {ratesHere}
@@ -166,23 +198,79 @@ export function StatusBar({
           {stopped}
         </span>
       )}
-      <span>{plural({ connections: stats.connections }, { one: "# connection", other: "# connections" })}</span>
+      <Tip
+        label={plural({ connections: stats.connections }, { one: "# connection", other: "# connections" })}
+        className="status-tip"
+        buttonClassName={toneClass("status-seg", connTone)}
+        trigger={
+          <>
+            <IconPeers size={13} />
+            <span>{stats.connections}</span>
+          </>
+        }
+      >
+        <ConnectionsTip connections={stats.connections} detail={connDetail} banned={stats.banned} />
+      </Tip>
       <MemoryStatus key="memory" />
-      <span>{stats.dhtNodes === null ? t`DHT off` : t`DHT ${{ dhtNodes: stats.dhtNodes }} nodes`}</span>
-      {stats.banned > 0 && <span><Trans>{ph({ banned: stats.banned })} banned</Trans></span>}
-      {stats.libraryBytes > 0 && <span><Trans>Library saved {ph({ libraryBytes: formatBytes(stats.libraryBytes) })}</Trans></span>}
+      <Tip
+        label={stats.dhtNodes === null ? t`DHT off` : t`DHT ${{ dhtNodes: stats.dhtNodes }} nodes`}
+        className="status-tip"
+        buttonClassName={toneClass("status-seg", dTone)}
+        trigger={
+          <>
+            <IconDht size={13} />
+            <span>{stats.dhtNodes === null ? t`off` : stats.dhtNodes}</span>
+          </>
+        }
+      >
+        <DhtTip nodes={stats.dhtNodes} detail={dhtDetail} offReason={dhtOffReason} />
+      </Tip>
+      {stats.banned > 0 && (
+        <Tip
+          label={plural({ banned: stats.banned }, { one: "# banned peer", other: "# banned peers" })}
+          className="status-tip"
+          buttonClassName="status-seg status-warn"
+          trigger={
+            <>
+              <IconBan size={13} />
+              <span>{stats.banned}</span>
+            </>
+          }
+        >
+          <BannedTip banned={stats.banned} />
+        </Tip>
+      )}
+      {stats.libraryBytes > 0 && (
+        <Tip
+          label={t`Library saved ${{ libraryBytes: formatBytes(stats.libraryBytes) }}`}
+          className="status-tip"
+          buttonClassName="status-seg"
+          trigger={
+            <>
+              <IconLibrary size={13} />
+              <span>{formatBytes(stats.libraryBytes)}</span>
+            </>
+          }
+        >
+          <LibraryTip bytes={stats.libraryBytes} />
+        </Tip>
+      )}
       <StorageStatus key="storage" />
       <div className="statusbar-port">
-        <Trans>Peer port {ph({ peerPort: stats.peerPort })}</Trans>{" "}
-        {reach && <PortStatusButton text={reach.text} tone={reach.tone} checking={checking} onCheck={checkPort} />}
-        {stats.portForward &&
-          (stats.portForward.method
-            ? `, ${t`forwarded by ${{ method: stats.portForward.method === "upnp" ? "UPnP" : "NAT-PMP" }}`}`
-            : `, ${t`not forwarded`}`)}
-        {hasReachDetail && (
-          <Tip label={t`About the peer port`} className="reach-tip">
+        {hasReachDetail ? (
+          <Tip
+            label={reach ? t`Peer port ${{ peerPort: stats.peerPort }} ${{ status: reach.text }}` : t`Peer port ${{ peerPort: stats.peerPort }}`}
+            className="reach-tip"
+            buttonClassName="status-seg"
+            trigger={portTrigger}
+          >
             <ReachabilityTip reachability={stats.reachability} portForward={stats.portForward} />
           </Tip>
+        ) : (
+          <span className="status-seg">{portTrigger}</span>
+        )}
+        {reach && (
+          <PortStatusButton text={reach.short} tone={reach.tone} checking={checking} onCheck={checkPort} />
         )}
       </div>
       {checkNote && <span className="statusbar-check-note">{checkNote}</span>}

@@ -45,15 +45,16 @@ export function checkerHost(service: PortCheckService): string {
  * One phrase for the peer port as a whole: open when TCP has seen an incoming connection
  * (or a port check got through) on any family, closed when a port check couldn't connect,
  * probably closed when one has waited long enough without, else not yet known. Null when
- * it listens on no family (nothing to say).
+ * it listens on no family (nothing to say). `short` is for the status bar, whose hover has
+ * the rest.
  */
-export function reachSummary(r: Reachability): { text: string; tone: ReachTone } | null {
+export function reachSummary(r: Reachability): { text: string; short: string; tone: ReachTone } | null {
   const tcp = [r.ipv4.tcp, r.ipv6.tcp].filter((p): p is PortReachability => p !== null);
   if (tcp.length === 0) return null;
-  if (tcp.some((p) => p.state === "open")) return { text: t`open`, tone: "ok" };
-  if (tcp.some((p) => p.state === "closed")) return { text: t`closed`, tone: "warn" };
-  if (tcp.some((p) => p.state === "probablyClosed")) return { text: t`probably closed`, tone: "warn" };
-  return { text: t`not confirmed yet`, tone: "muted" };
+  if (tcp.some((p) => p.state === "open")) return { text: t`open`, short: t`open`, tone: "ok" };
+  if (tcp.some((p) => p.state === "closed")) return { text: t`closed`, short: t`closed`, tone: "warn" };
+  if (tcp.some((p) => p.state === "probablyClosed")) return { text: t`probably closed`, short: t`closed?`, tone: "warn" };
+  return { text: t`not confirmed yet`, short: t`unconfirmed`, tone: "muted" };
 }
 
 /** What a port check found, one phrase per family it asked over: "IPv4 open, IPv6: <why>". */

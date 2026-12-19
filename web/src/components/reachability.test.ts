@@ -34,12 +34,15 @@ describe("reachSummary", () => {
   test("open on any family wins", () => {
     expect(reachSummary(reach({ tcp: port("probablyClosed") }, { tcp: port("open") }))).toEqual({
       text: "open",
+      short: "open",
       tone: "ok",
     });
   });
 
   test("probably closed, then not confirmed", () => {
     expect(reachSummary(reach({ tcp: port("probablyClosed") }))?.tone).toBe("warn");
+    expect(reachSummary(reach({ tcp: port("probablyClosed") }))?.short).toBe("closed?");
+    expect(reachSummary(reach({ tcp: port("waiting") }))?.short).toBe("unconfirmed");
     expect(reachSummary(reach({ tcp: port("waiting") }))?.text).toBe("not confirmed yet");
   });
 
@@ -50,7 +53,7 @@ describe("reachSummary", () => {
   });
 
   test("a failed port check says closed, unless another family is open", () => {
-    expect(reachSummary(reach({ tcp: port("closed") }))).toEqual({ text: "closed", tone: "warn" });
+    expect(reachSummary(reach({ tcp: port("closed") }))).toEqual({ text: "closed", short: "closed", tone: "warn" });
     expect(reachSummary(reach({ tcp: port("closed") }, { tcp: port("open") }))?.text).toBe("open");
   });
 

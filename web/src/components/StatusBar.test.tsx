@@ -1,7 +1,59 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "../../test/render";
 
+import type { ConnectionStats } from "../api/generated/ConnectionStats";
+import type { DhtDetail } from "../api/generated/DhtDetail";
 import { PortStatusButton } from "./StatusBar";
+import {
+  BannedTip,
+  ConnectionsTip,
+  connectionTone,
+  DhtTip,
+  dhtTone,
+  LibraryTip,
+} from "./StatusTips";
+
+function connStats(extra: Partial<ConnectionStats> = {}): ConnectionStats {
+  return {
+    max: 500,
+    halfOpen: 2,
+    maxHalfOpen: 64,
+    connectRate: 30,
+    space: 12,
+    spaceMax: 0,
+    seeds: 8,
+    leechers: 4,
+    incoming: 5,
+    outgoing: 7,
+    utpPeers: 9,
+    tcpPeers: 3,
+    encrypted: 10,
+    utp: true,
+    encryption: "enabled",
+    proxyPeers: false,
+    forceProxy: false,
+    ...extra,
+  };
+}
+
+function dhtDetail(extra: Partial<DhtDetail> = {}): DhtDetail {
+  return {
+    readOnly: false,
+    ipv4: { nodes: 240, good: 210, buckets: 14, port: 6881, externalIp: "203.0.113.7" },
+    ipv6: { nodes: 64, good: 50, buckets: 6, port: 6881, externalIp: "2001:db8::1" },
+    activeLookups: 3,
+    pendingQueries: 9,
+    storedInfoHashes: 42,
+    storedPeers: 180,
+    queriesSent: 1200,
+    responsesReceived: 1120,
+    timeouts: 18,
+    queriesReceived: 540,
+    errorsReceived: 2,
+    rateLimited: 0,
+    ...extra,
+  };
+}
 
 describe("PortStatusButton", () => {
   test("the status is the button that opens the check menu", () => {
@@ -21,5 +73,84 @@ describe("PortStatusButton", () => {
     expect(html).toContain("disabled");
     expect(html).toContain("reach-muted");
     expect(html).not.toContain("reach-warn");
+  });
+});
+
+describe("status bar tones", () => {
+  test("connectionTone warns at instance or space limit", () => {
+    expect(connectionTone(12, connStats())).toBe("default");
+    expect(connectionTone(500, connStats())).toBe("warn");
+    expect(connectionTone(40, connStats({ space: 20, spaceMax: 20 }))).toBe("warn");
+    expect(connectionTone(12, null)).toBe("default");
+  });
+
+  test("dhtTone is muted when off or still bootstrapping", () => {
+    expect(dhtTone(null, null)).toBe("muted");
+    expect(dhtTone(4, dhtDetail({ ipv4: { nodes: 4, good: 3, buckets: 1, port: 6881, externalIp: null }, ipv6: null }))).toBe("muted");
+    expect(dhtTone(304, dhtDetail())).toBe("default");
+  });
+});
+
+describe("ConnectionsTip", () => {
+  test("shows instance breakdown and collapses single-space counts", () => {
+    const html = renderToStaticMarkup(<ConnectionsTip connections={12} detail={connStats({ space: 12, spaceMax: 0 })} banned={0} />);
+    expect(html).toContain("Open");
+    expect(html).toContain("12 / 500");
+    expect(html).not.toContain("This space");
+    expect(html).toContain("2 / 64");
+    expect(html).toContain("30/s");
+    expect(html).toContain("8 seeds · 4 leechers");
+    expect(html).toContain("5 in · 7 out");
+    expect(html).toContain("9 uTP · 3 TCP");
+    expect(html).toContain("10 of 12");
+    expect(html).toContain("TCP + uTP · encryption preferred");
+  });
+
+  test("shows space and instance separately when space has a limit or differs", () => {
+    const html = renderToStaticMarkup(
+      <ConnectionsTip connections={42} detail={connStats({ space: 15, spaceMax: 20, forceProxy: true, proxyPeers: true })} banned={2} />,
+    );
+    expect(html).toContain("This space");
+    expect(html).toContain("15 / 20");
+    expect(html).toContain("Instance");
+    expect(html).toContain("42 / 500");
+    expect(html).toContain("force proxy");
+    expect(html).toContain("Banned IPs");
+    expect(html).toContain("incoming connections and uTP are disabled");
+  });
+});
+
+describe("DhtTip", () => {
+  test("renders IPv4/IPv6 table, lookups, query health, and peer store", () => {
+    const html = renderToStaticMarkup(<DhtTip nodes={304} detail={dhtDetail()} offReason={null} />);
+    expect(html).toContain("IPv4");
+    expect(html).toContain("210 / 240");
+    expect(html).toContain("IPv6");
+    expect(html).toContain("50 / 64");
+    expect(html).toContain("3 active · 9 in flight");
+    expect(html).toContain("1200 sent · 1120 ok · 18 timed out");
+    expect(html).toContain("540 · 2 errors");
+    expect(html).toContain("180 peers · 42 swarms");
+    expect(html).toContain("203.0.113.7");
+    expect(html).toContain("2001:db8::1");
+  });
+
+  test("explains why DHT is off", () => {
+    const forced = renderToStaticMarkup(<DhtTip nodes={null} detail={null} offReason="forceProxy" />);
+    expect(forced).toContain("force proxy");
+    const disabled = renderToStaticMarkup(<DhtTip nodes={null} detail={null} offReason="disabled" />);
+    expect(disabled).toContain("discovery settings");
+    const offline = renderToStaticMarkup(<DhtTip nodes={null} detail={null} offReason="offline" />);
+    expect(offline).toContain("no network");
+  });
+});
+
+describe("BannedTip, LibraryTip", () => {
+  test("renders banned and library hovers", () => {
+    const ban = renderToStaticMarkup(<BannedTip banned={1} />);
+    expect(ban).toContain("1 IP address is currently banned");
+
+    const lib = renderToStaticMarkup(<LibraryTip bytes={2 * 1024 ** 3} />);
+    expect(lib).toContain("2.00 GiB supplied from local files");
   });
 });
