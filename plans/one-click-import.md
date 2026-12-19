@@ -75,8 +75,8 @@ By the agent (the user can overrule):
 2. [x] Server: the preview says when a torrent has progress but its files aren't there or are
    too short, checked off the async runtime. Tests.
 3. [x] Web: the pure decisions, with tests; then `FoundClients`; then the three places.
-4. [ ] ← Wording: check whether the import UI's review (thread `7b8ccffe`) has landed. Then the
-   public-facing review (quota back about 2026-12-19 2:00 PM PST (22:00Z)).
+4. [x] Wording: reviewed by Gemini 4 Neon; all twelve suggestions taken, a few reworded. The
+   import wizard's own review (thread `7b8ccffe`) lands separately.
 5. [x] Try it in a headless browser against a daemon: one client, two clients, a login,
    must be closed, partly failed and tried again, missing files, private trackers.
 6. [x] README, `docs/architecture.md`, `docs/features.md`; tick it in

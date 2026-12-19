@@ -274,7 +274,7 @@ export function ImportWizard({
           progress={importJob ? <JobProgress job={importJob.job} /> : moveJob ? <JobProgress job={moveJob.job} /> : null}
           done={takeOver && <TakeOverResult report={takeOver} />}
           // What was written before it failed stays, and is left alone the next time.
-          note={importFailed !== null ? tr`Anything that came over before this is kept. It is safe to try again: what is already here is left alone.` : null}
+          note={importFailed !== null ? tr`Torrents already brought over are kept. It is safe to try again: anything already here stays as it is.` : null}
           onClose={onClose}
         />
       ) : report ? (
@@ -302,10 +302,10 @@ export function ImportWizard({
             slug={jobSlug}
             hint={
               <p className="hint">
-                <Trans>These are paused here until they have stopped in {name}.</Trans>{" "}
+                <Trans>These stay paused here until they have stopped in {name}.</Trans>{" "}
                 {closeFirst
-                  ? tr`Close ${name}, then take them over: apitorrent checks that it isn't running, then starts those that ran there.`
-                  : tr`Take them over now: apitorrent pauses each one in ${name}, waits until it has stopped, then starts it here. Those already stopped stay stopped.`}{" "}
+                  ? tr`Close ${name}, then take them over. apitorrent checks that ${name} is closed, then starts only the torrents that were running.`
+                  : tr`When you take them over, apitorrent stops each running torrent in ${name}, waits until it has stopped, then starts it here. Stopped torrents stay stopped.`}{" "}
                 <Trans>Or do it later, from Settings → Import, or by resuming one torrent at a time.</Trans>
               </p>
             }
@@ -567,7 +567,7 @@ export function ImportWizard({
                         )}
                         {why && <div className="import-why">{why}</div>}
                         {!why && t.filesProblem && (
-                          <div className="import-why"><Trans>{ph({ problem: t.filesProblem })}. Started here, what is missing would be downloaded again.</Trans></div>
+                          <div className="import-why"><Trans>{ph({ problem: t.filesProblem })}. If you start it here, any missing data is downloaded again.</Trans></div>
                         )}
                       </td>
                       <td>{t.label ?? ""}</td>

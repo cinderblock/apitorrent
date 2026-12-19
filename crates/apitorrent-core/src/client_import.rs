@@ -741,7 +741,7 @@ fn files_problem(t: &PlannedTorrent) -> Option<String> {
         Some(format!("its files aren't in {dir}"))
     } else {
         Some(format!(
-            "{missing} of its {checked} files aren't in {dir}, or are shorter than they should be"
+            "{missing} of its {checked} files are missing from {dir}, or are smaller than expected"
         ))
     }
 }
