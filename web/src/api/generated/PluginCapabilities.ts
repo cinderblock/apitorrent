@@ -22,6 +22,12 @@ network: Array<string>,
  */
 networkFromSettings: Array<string>, 
 /**
+ * Settings fields that name a mail server `api.email.send` may use, as paths like those
+ * in `networkFromSettings`. `smtp.example.com` allows that server on the ports for
+ * sending mail, 465 and 587; `smtp.example.com:2525` only on that port.
+ */
+smtpFromSettings: Array<string>, 
+/**
  * Calls into apitorrent.
  */
 api: Array<PluginApiScope>, 

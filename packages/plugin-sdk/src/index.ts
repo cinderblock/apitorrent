@@ -230,6 +230,46 @@ export interface Candidates {
   submit(candidates: ReleaseCandidate[]): Promise<SubmitCandidatesOutcome>;
 }
 
+/** One email, as plain text, and the server that sends it. */
+export interface Email {
+  /**
+   * The mail server: a host name or IP address, optionally with a port
+   * (`smtp.example.com`, `smtp.example.com:2525`). It must be the value of a setting the
+   * manifest lists in `smtpFromSettings`. Without a port it is 465, or 587 with `starttls`.
+   */
+  server: string;
+  /**
+   * How the connection is encrypted: from the start (`tls`, the default), or after asking
+   * the server to (`starttls`). Nothing is sent to a server that does neither.
+   */
+  security?: "tls" | "starttls";
+  /** Give both or neither. */
+  username?: string;
+  password?: string;
+  /** `me@example.com`, or with a name: `Me <me@example.com>`. */
+  from: string;
+  /** At most 50 addresses, which all see each other. */
+  to: string | string[];
+  /** One line, at most 500 characters. */
+  subject: string;
+  text: string;
+  /** Gives up when it aborts. The host does so after a minute. */
+  signal?: AbortSignal;
+}
+
+/** Email through a mail server from the settings. Needs `smtpFromSettings`. */
+export interface EmailApi {
+  /**
+   * Resolves once the server has taken the message. Throws an `ApitorrentError` with code
+   * - `invalid_request`: the message or an address can't be sent as it is;
+   * - `sign_in_refused`: the server didn't accept the username and password;
+   * - `refused`: the server doesn't take the message, and won't later;
+   * - `try_later`: the server doesn't take it now;
+   * - `unreachable`: there was no encrypted connection, or it was lost.
+   */
+  send(message: Email): Promise<void>;
+}
+
 export interface SourceRole {
   candidates(limit?: number): ReleaseCandidate[] | Promise<ReleaseCandidate[]>;
 }
@@ -294,6 +334,7 @@ export interface Api<S = Record<string, unknown>> {
   auth: Auth;
   torrents: Torrents;
   candidates: Candidates;
+  email: EmailApi;
   events: Events;
   kv: Kv;
   schedule: Schedule;
@@ -314,7 +355,7 @@ export function definePlugin<S = Record<string, unknown>>(plugin: Plugin<S>): Pl
   return plugin;
 }
 
-/** A failed apitorrent call (`api.torrents.*`), with a stable `code`. */
+/** A failed apitorrent call (`api.torrents.*`, `api.email.send`), with a stable `code`. */
 export interface ApitorrentErrorLike extends Error {
   name: "ApitorrentError";
   code: string;

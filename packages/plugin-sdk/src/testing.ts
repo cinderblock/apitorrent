@@ -26,6 +26,7 @@ import type {
   Api,
   AppEvent,
   AppInfo,
+  Email,
   EventType,
   HttpMethod,
   Interval,
@@ -43,7 +44,7 @@ import type {
   TorrentDetail,
   TorrentSummary,
 } from "./index";
-import { allows, grantFromSetting, parseGrant, stringsAt } from "./grants";
+import { allows, allowsMail, grantFromSetting, parseGrant, stringsAt } from "./grants";
 import { withDefaults } from "./schema";
 
 export interface TestHostOptions<S> {
@@ -60,6 +61,8 @@ export interface TestHostOptions<S> {
   tokens?: Record<string, PluginCaller>;
   /** Answers the plugin's `fetch` calls that its grants allow. */
   fetch?: (request: Request) => Response | Promise<Response>;
+  /** Takes the emails the plugin sends; throw an `ApitorrentError` to refuse one. */
+  email?: (message: Email) => unknown;
   /** Who calls the plugin's routes in `request()`. */
   caller?: PluginCaller;
 }
@@ -91,7 +94,7 @@ export class NotCapable extends Error {
   override name = "NotCapable";
 }
 
-class ApitorrentError extends Error {
+export class ApitorrentError extends Error {
   override name = "ApitorrentError";
   constructor(public code: string, message: string) {
     super(message);
@@ -118,6 +121,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const caps: PluginCapabilities = {
     network: declared.network ?? [],
     networkFromSettings: declared.networkFromSettings ?? [],
+    smtpFromSettings: declared.smtpFromSettings ?? [],
     api: declared.api ?? [],
     routes: declared.routes ?? [],
     kv: declared.kv ?? false,
@@ -136,6 +140,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const sessions = new Map<string, string>();
   const removed: { id: string; deleteFiles: boolean }[] = [];
   const fetches: Request[] = [];
+  const emails: Email[] = [];
   const candidates = new Map<string, ReleaseCandidate>();
   const jobs = new Map<string, { handler: () => unknown; interval: Interval }>();
   const routes: { method: string; path: string; handler: RouteHandler }[] = [];
@@ -300,6 +305,17 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         return { accepted, rejected };
       },
     },
+    email: {
+      async send(message: Email) {
+        const servers = caps.smtpFromSettings.flatMap((p) => stringsAt(settings, p));
+        if (!servers.some((s) => allowsMail(s, message.server, message.security ?? "tls"))) {
+          throw new NotCapable(`sending email through ${message.server} is not allowed: it isn't in a setting`);
+        }
+        message.signal?.throwIfAborted();
+        emails.push(message);
+        await options.email?.(message);
+      },
+    },
     events: {
       on(type: EventType, handler: (e: never) => unknown) {
         scope("events:read");
@@ -387,6 +403,8 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     },
     /** Every request the plugin's `fetch` made (and was allowed to make). */
     fetches,
+    /** Every email the plugin sent, or tried to: `options.email` may have refused it. */
+    emails,
     /** Release candidates the plugin submitted, by id (the latest submission of each). */
     candidates,
     /** The plugin's key-value data. */

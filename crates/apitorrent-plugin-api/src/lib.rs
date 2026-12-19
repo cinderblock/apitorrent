@@ -19,6 +19,7 @@
 //! the core and the server don't.
 
 pub mod capabilities;
+pub mod mail;
 pub mod network;
 pub mod schema;
 pub mod validate;

@@ -6594,6 +6594,10 @@ msgstr ""
 msgid "Send a test"
 msgstr ""
 
+#: src/plugins/settingsSchema.ts
+msgid "send email through the server you enter in its `{p}` setting"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Send peer, web seed and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
 msgstr ""

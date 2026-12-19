@@ -67,6 +67,11 @@ pub struct PluginCapabilities {
     /// is read as a grant pattern, as in `network`.
     #[serde(default)]
     pub network_from_settings: Vec<String>,
+    /// Settings fields that name a mail server `api.email.send` may use, as paths like those
+    /// in `networkFromSettings`. `smtp.example.com` allows that server on the ports for
+    /// sending mail, 465 and 587; `smtp.example.com:2525` only on that port.
+    #[serde(default)]
+    pub smtp_from_settings: Vec<String>,
     /// Calls into apitorrent.
     #[serde(default)]
     pub api: Vec<PluginApiScope>,

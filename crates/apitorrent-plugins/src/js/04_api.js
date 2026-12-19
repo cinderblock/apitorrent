@@ -10,6 +10,7 @@ import {
   op_at_auth_login,
   op_at_auth_logout,
   op_at_auth_session,
+  op_at_email_send,
   op_at_events,
   op_at_info,
   op_at_kv_delete,
@@ -42,7 +43,7 @@ import {
   viewBytes,
 } from "ext:apitorrent_plugin/00_util.js";
 import { structuredClone, TextEncoder } from "ext:apitorrent_plugin/01_web.js";
-import { Headers, Request, Response } from "ext:apitorrent_plugin/02_fetch.js";
+import { abortable, Headers, Request, Response } from "ext:apitorrent_plugin/02_fetch.js";
 
 /** A failed apitorrent call, with a stable code (such as `not_found`). */
 export class ApitorrentError extends Error {
@@ -245,6 +246,27 @@ export const api = Object.freeze({
     async submit(list) {
       if (!Array.isArray(list)) throw new TypeError("submit() needs an array of candidates");
       return unwrap(await op_at_candidates_submit(JSON.stringify(list)));
+    },
+  }),
+
+  email: Object.freeze({
+    /** Send one message through a mail server from the settings (`smtpFromSettings`). */
+    async send(message) {
+      if (!message || typeof message !== "object") {
+        throw new TypeError("send({ server, from, to, subject, text })");
+      }
+      const to = Array.isArray(message.to) ? message.to : [message.to];
+      const email = JSON.stringify({
+        server: message.server,
+        security: message.security ?? "tls",
+        username: message.username ?? null,
+        password: message.password ?? null,
+        from: message.from,
+        to,
+        subject: message.subject,
+        text: message.text,
+      });
+      unwrap(await abortable(message.signal, (id) => op_at_email_send(email, id)));
     },
   }),
 
