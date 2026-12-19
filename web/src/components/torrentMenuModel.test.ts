@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import type { TagEdit } from "../api/generated/TagEdit";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { cleanEntries } from "./contextMenuModel";
+import { cleanEntries, type ContextMenuSubmenu } from "./contextMenuModel";
 import { buildTorrentMenuEntries, buildTorrentMenuHeader, resolveContextSelection, type TorrentMenuActions } from "./torrentMenuModel";
 
 function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: string }): TorrentSummary {
@@ -24,6 +25,7 @@ function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: st
     completedAt: null,
     importedAt: null,
     label: null,
+    tags: [],
     savePath: "/downloads",
     private: false,
     error: null,
@@ -50,6 +52,11 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
   return {
     mayWrite: true,
     labels: ["linux", "tv"],
+    tags: ["hd", "old"],
+    onEditTags: noop,
+    onNewTags: noop,
+    onFilterTag: noop,
+    onExcludeTag: noop,
     canOpenLocal: false,
     webBrowseUrl: null,
     onResume: noop,
@@ -176,6 +183,25 @@ describe("buildTorrentMenuEntries", () => {
       expect(subIds).toContain("exclude-group");
       expect(subIds).toContain("exclude-tracker");
     }
+  });
+
+  test("a tag goes on, or off where every torrent has it", () => {
+    const edits: TagEdit[] = [];
+    const actions = makeActions({ onEditTags: (_, edit) => edits.push(edit) });
+    const items = (torrents: TorrentSummary[]) => {
+      const tags = buildTorrentMenuEntries(torrents, actions).find((e) => e.kind === "submenu" && e.id === "tags");
+      return (tags as ContextMenuSubmenu).items.filter((i) => i.kind === "action");
+    };
+    const some = items([makeTorrent({ id: "a", name: "A", tags: ["hd", "old"] }), makeTorrent({ id: "b", name: "B", tags: ["old"] })]);
+    expect(some.map((i) => [i.id, i.checked, i.hint])).toEqual([
+      ["tag-hd", false, "1 of 2"],
+      ["tag-old", true, undefined],
+      ["tag-new", undefined, undefined],
+      ["tag-clear", undefined, undefined],
+    ]);
+    for (const i of some) i.onSelect();
+    expect(edits).toEqual([{ add: ["hd"] }, { remove: ["old"] }, { set: [] }]);
+    expect(items([makeTorrent({ id: "a", name: "A", tags: [] })]).map((i) => i.id)).not.toContain("tag-clear");
   });
 
   test("restricts menu for read-only viewers while keeping Inspect, Copy, and Filter", () => {

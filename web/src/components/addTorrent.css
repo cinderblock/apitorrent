@@ -439,6 +439,10 @@
   margin-bottom: 0;
 }
 
+.add-tags {
+  grid-column: 1 / -1;
+}
+
 .add-paused-check {
   margin: 0;
   padding-bottom: 6px;

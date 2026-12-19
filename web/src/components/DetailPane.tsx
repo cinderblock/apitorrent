@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { PeerInfo } from "../api/generated/PeerInfo";
+import type { TagEdit } from "../api/generated/TagEdit";
 import type { TorrentDetail } from "../api/generated/TorrentDetail";
 import type { TorrentLimits } from "../api/generated/TorrentLimits";
 import type { TorrentFile } from "../api/generated/TorrentFile";
@@ -33,6 +34,7 @@ import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder, Ic
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
 import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, splitMovedPath, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
+import { TagField, TagList } from "./TagField";
 import { Tip } from "./Tip";
 import { copyText, showToast } from "./Toast";
 import { openWebUrl, useStorageRoots, WebLink } from "./WebLink";
@@ -233,6 +235,25 @@ function LabelEditor({ id, label, readOnly }: { id: string; label: string | null
       <input aria-label={tr`Label`} value={value} placeholder={tr`none`} onChange={(e) => setValue(e.target.value)} />
       {dirty && <button type="submit"><Trans>Save</Trans></button>}
     </form>
+  );
+}
+
+/** A torrent's tags; each change is saved as it is made. */
+function TagsEditor({ id, tags, readOnly }: { id: string; tags: readonly string[]; readOnly: boolean }) {
+  if (readOnly) return tags.length > 0 ? <TagList tags={tags} /> : <span className="muted"><Trans>none</Trans></span>;
+  const edit = (change: TagEdit) => {
+    api.editTags([id], change).then(
+      (report) => {
+        const problem = report.failed[0]?.message;
+        if (problem) showToast(tr`Couldn't change the tags: ${problem}`, "err");
+      },
+      (e: unknown) => showToast(tr`Couldn't change the tags: ${{ problem: e instanceof Error ? e.message : String(e) }}`, "err"),
+    );
+  };
+  return (
+    <span className="inline-edit">
+      <TagField tags={tags} onAdd={(add) => edit({ add })} onRemove={(tag) => edit({ remove: [tag] })} />
+    </span>
   );
 }
 
@@ -1475,6 +1496,7 @@ export function DetailPane({
               }
             />
             <Row label={tr`Label`} value={<LabelEditor id={summary.id} label={summary.label} readOnly={readOnly} />} />
+            <Row label={tr`Tags`} value={<TagsEditor key={summary.id} id={summary.id} tags={summary.tags ?? []} readOnly={readOnly} />} />
             <Row label={tr`Group`} value={summary.group ?? <span className="muted"><Trans>None (set up groups in Settings → Groups)</Trans></span>} />
             <Row label={tr`Queue`} value={tr`Position ${{ number: summary.queuePosition + 1 }}`} />
             {summary.supersededBy && <Row label={summary.supersededByUpdate ? tr`Newer version` : tr`Superseded`} value={<SupersededBy id={summary.supersededBy} update={summary.supersededByUpdate} />} />}

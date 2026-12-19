@@ -8,6 +8,7 @@ function settings(id: string, trackers: string[][], label: string | null = null)
   return {
     id,
     label,
+    tags: [],
     savePath: "/downloads",
     limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: null },
     seedLimits: null,
@@ -48,6 +49,13 @@ describe("bulk edit", () => {
       label: "",
       limits: { maxConnections: 0 },
       seedLimits: { limits: null },
+    });
+  });
+
+  test("tags are added and taken off, and the others stay", () => {
+    expect(buildEdit(["1"], { ...EMPTY_FORM, addTags: ["hd"], removeTags: new Set(["old"]) })).toEqual({
+      ids: ["1"],
+      tags: { add: ["hd"], remove: ["old"] },
     });
   });
 
