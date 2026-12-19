@@ -66,19 +66,39 @@ export interface EffectiveSavePath {
   ruleLabel?: string;
 }
 
-/** Extract unique `magnet:?` links from free-form text (one per line or whitespace-separated). */
-export function extractMagnetLinks(raw: string): string[] {
+/**
+ * The unique `magnet:?` links and `http(s)` URLs in free-form text (one per line, or with
+ * spaces between), in order.
+ */
+export function extractLinks(raw: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const part of raw.split(/\s+/)) {
     const trimmed = part.trim();
-    if (!trimmed.toLowerCase().startsWith("magnet:?")) continue;
+    if (!trimmed.toLowerCase().startsWith("magnet:?") && !isWebUrl(trimmed)) continue;
     if (!seen.has(trimmed)) {
       seen.add(trimmed);
       out.push(trimmed);
     }
   }
   return out;
+}
+
+/** Whether a link is an `http(s)` URL with a host name, not a magnet link. */
+export function isWebUrl(link: string): boolean {
+  return /^https?:\/\/[^/?#]/i.test(link) && URL.canParse(link);
+}
+
+/** What to call a URL before the server has looked at it: the file it names, or its host. */
+export function urlName(url: string): string {
+  const { hostname, pathname } = new URL(url);
+  const file = pathname.split("/").filter(Boolean).at(-1);
+  if (!file) return hostname;
+  try {
+    return decodeURIComponent(file);
+  } catch {
+    return file;
+  }
 }
 
 /** Extract a lowercase hostname from a tracker URL or bare domain. */

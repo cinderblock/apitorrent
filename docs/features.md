@@ -64,7 +64,7 @@ the "Covered" row again.
 | RSS with download rules | ✅ | ✅ | ✅ |  | 🧩 | ✅ | ✅ |  |
 | Keep the latest release, retire the old | ✅ |  | 🟡 |  |  |  | 🟡 | Rules, with signed channels to other servers. |
 | Plugins limited to approved permissions | ✅ | 🟡 | 🟡 |  |  |  |  | TypeScript, each in its own sandbox. |
-| Add from a `.torrent` URL | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Files and magnet links for now. |
+| Add from a `.torrent` URL | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | The server downloads it, from public addresses only. |
 | Watch folder | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
 | Announce now | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
 | Run a program when added or finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |  |

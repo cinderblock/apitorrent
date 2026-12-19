@@ -26,7 +26,7 @@ use apitorrent_plugin_api::{
     PluginHttpResponse, PluginLogLevel, PluginRole, TorrentControl, VerifiedToken,
 };
 use apitorrent_types::tags::TagEdit;
-use apitorrent_types::{AddTorrentRequest, QueueMove, SeedLimits};
+use apitorrent_types::{AddSource, AddTorrentRequest, QueueMove, SeedLimits};
 
 use crate::HostConfig;
 use crate::fetch::{FetchArgs, FetchError, Fetcher};
@@ -928,6 +928,12 @@ async fn op_at_torrent_add(
     let c = ctx(&state.borrow());
     require(&c, PluginApiScope::TorrentsAdd)?;
     let req: AddTorrentRequest = from_json(&req, "torrent")?;
+    if matches!(req.source, AddSource::Url { .. }) {
+        // It would reach hosts nobody granted the plugin.
+        return Err(not_capable(
+            "a plugin can't have the server download a URL: fetch it, and add the file".to_owned(),
+        ));
+    }
     if let Some(p) = &req.save_path {
         check_save_path(p)?;
     }
