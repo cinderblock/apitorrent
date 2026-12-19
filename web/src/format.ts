@@ -24,11 +24,6 @@ export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn">): stri
   return t.waitingIn ? `In ${clientName(t.waitingIn.client)}` : STATE_LABEL[t.state];
 }
 
-/** The CSS class for `stateLabel`'s text. */
-export function stateClass(t: Pick<TorrentSummary, "state" | "waitingIn">): string {
-  return t.waitingIn ? "state state-elsewhere" : `state state-${t.state}`;
-}
-
 const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
 
 export function formatBytes(bytes: number): string {

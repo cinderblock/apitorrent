@@ -105,6 +105,8 @@ const DESCENDING_FIRST: ReadonlySet<SortKey> = new Set([
   "libraryBytes",
   "pieces",
   "addedAt",
+  "completedAt",
+  "importedAt",
 ]);
 
 export function App({ status: auth }: { status: AuthStatus }) {

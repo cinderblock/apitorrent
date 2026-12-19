@@ -27,8 +27,9 @@ Later, not now: our own check-back service (#4) as a third backend.
   threads that have uncommitted generated types).
 - UI: extend the status bar's "Peer port" item (the piece that already shows port
   forwarding). No new page.
-- Check button: in the status bar beside the peer port, a "Check port with…" menu of the
-  two services. The daemon makes the request (from the browser it would test the
+- Check button: the port's status in the status bar ("open", "closed", …) is the button,
+  and a click opens a menu of the two services (user, 2026-12-18; it was a separate
+  "Check port with…" button). The daemon makes the request (from the browser it would test the
   browser's network, and CORS blocks it anyway).
 
 ## Design

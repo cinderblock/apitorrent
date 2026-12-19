@@ -21,7 +21,8 @@ labelRenames: Array<LabelRename>,
  */
 queueOrder: boolean, 
 /**
- * Keep when each torrent was added there; otherwise now.
+ * Keep when each torrent was added and completed there; otherwise it is added now,
+ * with no completed date.
  */
 addedDates: boolean, 
 /**

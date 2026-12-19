@@ -27,6 +27,8 @@ shows every number: torrents' size, % free and used, total size, and so on.
   torrents' size), the same mode for every volume, remembered in localStorage. Hover or
   focus opens the stats bubble; on touch a tap cycles and pins it. Warns when nearly full
   or when the torrents still to download don't fit. Polled every 15 s.
+- A click also lights, for about a second, the numbers in the bubble that the segment now
+  shows. Only a click does: opening the bubble never replays it.
 
 ## Progress
 

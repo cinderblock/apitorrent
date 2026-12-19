@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use rusqlite::types::{FromSql, FromSqlResult, Null, ToSql, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use apitorrent_types::spaces::{Space, SpaceId, SpaceSettings};
@@ -259,12 +260,62 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE superseded ADD COLUMN is_update INTEGER NOT NULL DEFAULT 0;
     ",
-    // 21: which client an imported torrent came from (`ClientKind::slug`). Until now only
+    // 21: when a torrent first had every file it wants; NULL until then, 0 for an unknown
+    // date (see `Completed`), as for every torrent from before this.
+    "
+    ALTER TABLE torrents ADD COLUMN completed_at INTEGER;
+    UPDATE torrents SET completed_at = 0 WHERE length(torrent) > 0;
+    ",
+    // 22: which client an imported torrent came from (`ClientKind::slug`). Until now only
     // Deluge's could be imported.
     "
     ALTER TABLE imported ADD COLUMN client TEXT NOT NULL DEFAULT 'deluge';
     ",
 ];
+
+/// When a torrent first had every file it wants. Choosing more files later, or a recheck
+/// that finds damage, doesn't change it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Completed {
+    #[default]
+    NotYet,
+    /// Nothing recorded whether it had, or when: it was here before completion dates were,
+    /// or came from another client without one.
+    Unknown,
+    /// In ms since the Unix epoch.
+    At(i64),
+}
+
+impl Completed {
+    /// The date, if there is one.
+    #[must_use]
+    pub fn at(self) -> Option<i64> {
+        match self {
+            Self::At(ms) => Some(ms),
+            Self::NotYet | Self::Unknown => None,
+        }
+    }
+}
+
+impl ToSql for Completed {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(match *self {
+            Self::NotYet => ToSqlOutput::from(Null),
+            Self::Unknown => ToSqlOutput::from(0i64),
+            Self::At(ms) => ToSqlOutput::from(ms),
+        })
+    }
+}
+
+impl FromSql for Completed {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        Ok(match Option::<i64>::column_result(value)? {
+            None => Self::NotYet,
+            Some(0) => Self::Unknown,
+            Some(ms) => Self::At(ms),
+        })
+    }
+}
 
 /// A torrent imported from another client.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -353,6 +404,7 @@ pub struct TorrentRow {
     pub save_path: String,
     pub label: Option<String>,
     pub added_at: i64,
+    pub completed: Completed,
     pub paused: bool,
     /// The resume bitfield in wire format, with the piece count implied by the torrent.
     pub have: Option<Vec<u8>>,
@@ -488,9 +540,9 @@ impl Database {
                  label, added_at, paused, have, file_priorities, downloaded_total, uploaded_total,
                  placements, held_path, unwanted_policy, queue_position, download_rate,
                  upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                 trackers, upload_slots)
+                 trackers, upload_slots, completed_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)",
+                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)",
             params![
                 row.id,
                 row.info_hash_v1,
@@ -519,6 +571,7 @@ impl Database {
                 row.space,
                 row.trackers,
                 row.upload_slots,
+                row.completed,
             ],
         )?;
         Ok(())
@@ -556,7 +609,7 @@ impl Database {
                     paused, have, file_priorities, downloaded_total, uploaded_total,
                     placements, held_path, unwanted_policy, queue_position, download_rate,
                     upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                    trackers, upload_slots
+                    trackers, upload_slots, completed_at
              FROM torrents ORDER BY queue_position, added_at, space_id",
         )?;
         stmt.query_map([], |r| {
@@ -588,6 +641,7 @@ impl Database {
                 file_paths: r.get(23)?,
                 trackers: r.get(25)?,
                 upload_slots: r.get(26)?,
+                completed: r.get(27)?,
             })
         })?
         .collect()
@@ -896,6 +950,47 @@ impl Database {
             ],
         )?;
         Ok(())
+    }
+
+    /// Change when a torrent was added.
+    pub fn set_added_at(&self, key: &Key, at: i64) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET added_at = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, at],
+        )?;
+        Ok(())
+    }
+
+    /// Change when torrents completed.
+    pub fn set_completed(&mut self, rows: &[(Key, Completed)]) -> rusqlite::Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx
+                .prepare("UPDATE torrents SET completed_at = ?3 WHERE space_id = ?1 AND id = ?2")?;
+            for (key, completed) in rows {
+                stmt.execute(params![key.space, key.id, completed])?;
+            }
+        }
+        tx.commit()
+    }
+
+    /// Fill in when torrents completed (ms) where that is unknown, and say how many were.
+    /// A date from before the torrent was added is left out: its import was told to leave
+    /// the other client's dates behind.
+    pub fn fill_completed(&mut self, rows: &[(Key, i64)]) -> rusqlite::Result<usize> {
+        let tx = self.conn.transaction()?;
+        let mut filled = 0;
+        {
+            let mut stmt = tx.prepare(
+                "UPDATE torrents SET completed_at = ?3
+                 WHERE space_id = ?1 AND id = ?2 AND completed_at = 0 AND added_at <= ?3",
+            )?;
+            for (key, at) in rows {
+                filled += stmt.execute(params![key.space, key.id, at])?;
+            }
+        }
+        tx.commit()?;
+        Ok(filled)
     }
 
     /// Mark an imported torrent as taken over by apitorrent at `at`.
@@ -1263,6 +1358,7 @@ mod tests {
             save_path: "/downloads".into(),
             label: None,
             added_at: 1,
+            completed: Completed::NotYet,
             paused: false,
             have: None,
             file_priorities: None,
@@ -1314,7 +1410,7 @@ mod tests {
         assert!(db.imported().unwrap().is_empty());
     }
 
-    /// Imports from before the client was recorded (migration 21) were all Deluge's. A client
+    /// Imports from before the client was recorded (migration 22) were all Deluge's. A client
     /// this build doesn't know is an error, not a guess.
     #[test]
     fn older_imports_are_deluges() {
@@ -1475,6 +1571,43 @@ mod tests {
         assert_eq!(db.reuse().unwrap(), [row("b", 0, 1, 7)]);
     }
 
+    #[test]
+    fn completion_dates_are_kept_and_only_unknown_ones_filled() {
+        let mut db = Database::open_in_memory().unwrap();
+        for (id, completed) in [
+            ("not", Completed::NotYet),
+            ("old", Completed::Unknown),
+            ("redated", Completed::Unknown),
+            ("known", Completed::At(50)),
+        ] {
+            db.insert_torrent(&TorrentRow {
+                completed,
+                added_at: if id == "redated" { 90 } else { 10 },
+                ..row(id)
+            })
+            .unwrap();
+        }
+        let key = |id: &str| Key::new(1, id);
+        let all = ["not", "old", "redated", "known"].map(|id| (key(id), 40));
+        assert_eq!(db.fill_completed(&all).unwrap(), 1);
+        let get = |db: &Database, id: &str| {
+            let rows = db.torrents().unwrap();
+            rows.iter().find(|r| r.id == id).unwrap().completed
+        };
+        assert_eq!(get(&db, "not"), Completed::NotYet);
+        assert_eq!(get(&db, "old"), Completed::At(40));
+        assert_eq!(get(&db, "redated"), Completed::Unknown);
+        assert_eq!(get(&db, "known"), Completed::At(50));
+
+        db.set_completed(&[
+            (key("not"), Completed::At(60)),
+            (key("redated"), Completed::NotYet),
+        ])
+        .unwrap();
+        assert_eq!(get(&db, "not"), Completed::At(60));
+        assert_eq!(get(&db, "redated"), Completed::NotYet);
+    }
+
     /// A database from before spaces: everything lands in `default`, seeding rows and all.
     #[test]
     fn upgrading_puts_everything_in_default() {
@@ -1509,6 +1642,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!((rows[0].space, rows[0].id.as_str()), (1, "a"));
         assert_eq!(rows[0].label.as_deref(), Some("linux"));
+        assert_eq!(rows[0].completed, Completed::Unknown);
         let seeding = db.seed_states().unwrap();
         assert_eq!(seeding.len(), 1);
         assert_eq!(seeding[0].0, Key::new(1, "a"));

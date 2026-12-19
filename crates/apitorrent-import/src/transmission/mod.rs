@@ -385,6 +385,7 @@ fn old_magnet(bytes: &[u8]) -> Option<String> {
 fn apply(t: &mut ClientTorrent, d: &Keys<'_, '_>, settings: &Settings) {
     t.paused = d.flag("paused");
     t.added_at = d.int("added_date").filter(|&n| n > 0);
+    t.completed_at = d.int("done_date").filter(|&n| n > 0);
     t.total_downloaded = d.total("downloaded");
     t.total_uploaded = d.total("uploaded");
     t.seeding_secs = d.total("seeding_time_seconds");

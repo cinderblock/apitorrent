@@ -42,6 +42,8 @@ pub enum DelugeError {
         path: PathBuf,
         source: std::io::Error,
     },
+    #[error("reading {path}: {reason}")]
+    Resume { path: PathBuf, reason: String },
 }
 
 /// Deluge 2's defaults, for telling which settings were changed in Deluge.
@@ -180,6 +182,29 @@ pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
     out.torrents
         .sort_by_key(|t| (t.queue.is_none(), t.queue.unwrap_or(0), t.id.clone()));
     Ok(out)
+}
+
+/// When each torrent finished downloading in Deluge, in seconds since the Unix epoch, by
+/// info-hash: only those Deluge has a date for, and none once its resume data is gone.
+pub fn completed_times(config_dir: &Path) -> Result<HashMap<String, i64>, DelugeError> {
+    let path = config_dir.join("state").join("torrents.fastresume");
+    let bytes = match std::fs::read(&path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashMap::new()),
+        Err(source) => return Err(DelugeError::Io { path, source }),
+    };
+    let resume = parse_fastresume(&bytes).map_err(|reason| DelugeError::Resume { path, reason })?;
+    Ok(resume
+        .into_iter()
+        .filter_map(|(id, data)| {
+            let options = apitorrent_bencode::DecodeOptions::lenient();
+            let v = apitorrent_bencode::decode_with(&data, &options).ok()?;
+            Some((
+                id,
+                apitorrent_import::libtorrent::completed_time(v.as_dict()?)?,
+            ))
+        })
+        .collect())
 }
 
 /// `torrents.fastresume`: info-hash to a bencoded resume dictionary (stored as a string).

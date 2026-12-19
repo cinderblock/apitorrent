@@ -161,6 +161,7 @@ fn a_seeding_torrent_comes_over_whole() {
     assert_eq!(t.pieces, Some(vec![1, 1, 0]));
     assert_eq!(t.trackers, None);
     assert_eq!(t.added_at, Some(1_600_000_000));
+    assert_eq!(t.completed_at, Some(1_600_000_100));
     assert_eq!((t.total_downloaded, t.total_uploaded), (400, 5000));
     assert_eq!(t.seed_limits, None);
     assert_eq!(
@@ -198,6 +199,7 @@ fn an_older_torrent_reads_the_same() {
     assert_eq!(t.torrent, metadata("film").to_bytes());
     assert!(t.paused && t.complete());
     assert_eq!(t.added_at, Some(1_700_000_000));
+    assert_eq!(t.completed_at, Some(1_700_000_100));
     // From when it finished until it was stopped.
     assert_eq!(t.seeding_secs, 400);
     assert_eq!(t.not_carried, Vec::<String>::new());

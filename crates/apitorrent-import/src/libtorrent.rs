@@ -29,6 +29,7 @@ pub fn apply(t: &mut ClientTorrent, d: &Dict<'_>) {
     if let Some(n) = d.get_int(b"added_time") {
         t.added_at = Some(n);
     }
+    t.completed_at = completed_time(d);
     t.total_downloaded = total(b"total_downloaded");
     t.total_uploaded = total(b"total_uploaded");
     t.seeding_secs = total(b"seeding_time");
@@ -42,6 +43,12 @@ pub fn apply(t: &mut ClientTorrent, d: &Dict<'_>) {
             }
         }
     }
+}
+
+/// When it finished downloading; libtorrent writes 0 until then.
+#[must_use]
+pub fn completed_time(d: &Dict<'_>) -> Option<i64> {
+    d.get_int(b"completed_time").filter(|&n| n > 0)
 }
 
 /// Fill in what the resume data says about a torrent's own options, for a client that keeps

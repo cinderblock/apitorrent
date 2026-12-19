@@ -43,6 +43,7 @@ fn resume() -> OwnedValue {
         .insert("save_path", "/data/movies")
         .insert("pieces", vec![3u8, 1])
         .insert("added_time", 1_700_000_000i64)
+        .insert("completed_time", 1_700_000_900i64)
         .insert("total_uploaded", 5000i64)
         .insert("total_downloaded", 400i64)
         .insert("seeding_time", 70i64)
@@ -133,6 +134,7 @@ fn a_seeding_torrent_comes_over_whole() {
     assert_eq!(t.renamed, HashMap::from([(1, "film/c.txt".to_owned())]));
     assert_eq!(t.unfinished_ending, None);
     assert_eq!(t.added_at, Some(1_700_000_000));
+    assert_eq!(t.completed_at, Some(1_700_000_900));
     assert_eq!((t.total_downloaded, t.total_uploaded), (400, 5000));
     // What its seeding-time limit counts, not libtorrent's own seeding time.
     assert_eq!(t.seeding_secs, 90);

@@ -283,6 +283,7 @@ fn apply(t: &mut ClientTorrent, d: &Dict<'_>, config: &Config) {
         .and_then(|v| v.parse().ok())
         .filter(|&n: &i64| n > 0)
         .or_else(|| time(b"timestamp.finished"));
+    t.completed_at = finished;
     if let Some(finished) = finished.filter(|_| t.complete()) {
         let until = if t.paused {
             time(b"state_changed")

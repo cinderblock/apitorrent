@@ -36,6 +36,8 @@ function t(id: string, over: Partial<TorrentSummary> = {}): TorrentSummary {
     peers: 0,
     seeds: 0,
     addedAt: 0,
+    completedAt: null,
+    importedAt: null,
     label: null,
     savePath: "/d",
     private: false,
@@ -69,6 +71,26 @@ test("the status sort orders each status by progress, and speed adds both direct
     visibleTorrents(map, { filter: "all", label: null, search: "", sort: { key, descending } }).map((r) => r.id);
   expect(ids("state", false)).toEqual(["least", "most", "seed"]);
   expect(ids("speed", true)).toEqual(["most", "seed", "least"]);
+});
+
+test("the import date sorts apart from the added date, torrents added here as the oldest", () => {
+  const map = new Map(
+    [
+      t("here", { addedAt: 30 }),
+      t("first", { addedAt: 20, importedAt: 40 }),
+      t("second", { addedAt: 10, importedAt: 50 }),
+    ].map((x) => [x.id, x]),
+  );
+  const newest = (key: View["sort"]["key"]) =>
+    visibleTorrents(map, { filter: "all", label: null, search: "", sort: { key, descending: true } }).map((r) => r.id);
+  expect(newest("addedAt")).toEqual(["here", "first", "second"]);
+  expect(newest("importedAt")).toEqual(["second", "first", "here"]);
+});
+
+test("the completed date sorts torrents without one as the oldest", () => {
+  const map = new Map([t("none"), t("late", { completedAt: 20 }), t("early", { completedAt: 10 })].map((x) => [x.id, x]));
+  const view: View = { filter: "all", label: null, search: "", sort: { key: "completedAt", descending: true } };
+  expect(visibleTorrents(map, view).map((r) => r.id)).toEqual(["late", "early", "none"]);
 });
 
 describe("applySync", () => {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { formatBytes, formatEta, formatPercent, formatRatio, fromKiB, stateClass, stateLabel, toKiB } from "./format";
+import { formatBytes, formatEta, formatPercent, formatRatio, fromKiB, stateLabel, toKiB } from "./format";
 
 test("bytes", () => {
   expect(formatBytes(0)).toBe("0 B");
@@ -39,7 +39,5 @@ test("KiB conversions round-trip", () => {
 
 test("a torrent the client it came from still has says so, whatever its state here", () => {
   expect(stateLabel({ state: "paused", waitingIn: { client: "deluge", configDir: "/var/lib/deluged" } })).toBe("In Deluge");
-  expect(stateClass({ state: "paused", waitingIn: { client: "deluge", configDir: "/var/lib/deluged" } })).toBe("state state-elsewhere");
   expect(stateLabel({ state: "paused", waitingIn: null })).toBe("Paused");
-  expect(stateClass({ state: "seeding", waitingIn: null })).toBe("state state-seeding");
 });

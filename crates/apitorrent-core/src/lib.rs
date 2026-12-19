@@ -61,7 +61,7 @@ use apitorrent_types::{
     TorrentLimits, TorrentPreview, TorrentState, TorrentSummary, UnwantedPolicy,
 };
 
-use crate::db::{Database, ResumeRow, TorrentRow};
+use crate::db::{Completed, Database, ResumeRow, TorrentRow};
 pub use crate::store::{Patch, Snapshot, Store};
 
 /// How often summaries are refreshed from the engine.
@@ -178,6 +178,8 @@ struct Entry {
     place_retry: Option<std::time::Instant>,
     label: Option<String>,
     added_at: i64,
+    /// When it first had every file it wants (see [`Core::note_completed`]).
+    completed: Completed,
     paused: bool,
     file_priorities: Vec<u8>,
     unwanted: UnwantedPolicy,
@@ -194,6 +196,8 @@ struct Entry {
     naming: u8,
     /// The pack or newer version that replaced it (see `adapters`).
     superseded: adapters::Link,
+    /// When it was imported from another client; `None` if it was added here.
+    imported_at: Option<i64>,
     /// Imported from another client and not taken over yet: where from.
     waiting_in: Option<ImportOrigin>,
     /// Imported from a `.torrent` file another client left but didn't list: where from.
@@ -216,6 +220,15 @@ struct Entry {
     /// The same, as `save_resume` last saw them: resume state (pieces, placements, totals)
     /// changes only with them, or through a write to the torrents map.
     saved_seen: Mutex<watch::Receiver<apitorrent_engine::TorrentStats>>,
+}
+
+impl Entry {
+    /// Show where an imported torrent came from, and when.
+    fn set_imported(&mut self, r: &db::ImportedRow) {
+        self.imported_at = Some(r.imported_at);
+        self.waiting_in = r.taken_over_at.is_none().then(|| r.origin.clone());
+        self.leftover_in = r.leftover.then(|| r.origin.clone());
+    }
 }
 
 /// The torrents map, counting write locks. An entry changes only under one, so a summary
@@ -278,6 +291,8 @@ struct Pending {
     held_path: PathBuf,
     label: Option<String>,
     added_at: i64,
+    /// When it was imported from another client; `None` if it was added here.
+    imported_at: Option<i64>,
     paused: bool,
     unwanted: UnwantedPolicy,
     queue_position: u32,
@@ -316,6 +331,7 @@ struct Spawn {
     unwanted: UnwantedPolicy,
     label: Option<String>,
     added_at: i64,
+    completed: Completed,
     totals: (u64, u64),
     queue_position: u32,
     limits: TorrentLimits,
@@ -387,6 +403,8 @@ struct Inner {
 pub(crate) const SETTINGS_KEY: &str = "settings";
 /// The DHT's node id and good nodes, base64 of its own encoding.
 const DHT_STATE_KEY: &str = "dht_state";
+/// Set once completion dates were filled in from Deluge (see `Core::fill_completed`).
+const COMPLETED_FILLED_KEY: &str = "completed_filled_from_deluge";
 
 /// A running instance. Cheap to clone.
 #[derive(Clone)]
@@ -1529,17 +1547,55 @@ impl Core {
         pending.retain(|id, _| torrents.contains_key(id));
     }
 
-    /// Remember that a torrent came from another client, so dedupe leaves its files to an admin. Logged, not fatal, on failure.
-    async fn record_imported(&self, row: db::ImportedRow) {
-        let (key, waiting) = (
-            row.key.clone(),
-            row.taken_over_at.is_none().then(|| row.origin.clone()),
-        );
-        if let Err(e) = self.db(move |db| db.set_imported(&row)).await {
+    /// Remember that a torrent came from another client, so dedupe leaves its files to
+    /// an admin, and that it was added at `added_at`. Logged, not fatal, on failure.
+    async fn record_imported(&self, row: db::ImportedRow, added_at: i64) {
+        let stored = row.clone();
+        let written = self
+            .db(move |db| {
+                db.set_imported(&stored)?;
+                db.set_added_at(&stored.key, added_at)
+            })
+            .await;
+        if let Err(e) = written {
             tracing::warn!(error = %e, "could not record an imported torrent");
             return;
         }
-        self.set_waiting_in(&key, waiting);
+        if let Some(p) = self
+            .inner
+            .pending
+            .write()
+            .expect("pending lock poisoned")
+            .get_mut(&row.key)
+        {
+            p.added_at = added_at;
+            p.imported_at = Some(row.imported_at);
+        }
+        if let Some(e) = self
+            .inner
+            .torrents
+            .write()
+            .expect("torrents lock poisoned")
+            .get_mut(&row.key)
+        {
+            e.added_at = added_at;
+        }
+        self.show_imported(&row);
+    }
+
+    /// Show a torrent as imported (`TorrentSummary::imported_at`, `waiting_in` and
+    /// `leftover_in`).
+    fn show_imported(&self, row: &db::ImportedRow) {
+        if let Some(e) = self
+            .inner
+            .torrents
+            .write()
+            .expect("torrents lock poisoned")
+            .get_mut(&row.key)
+        {
+            e.set_imported(row);
+        }
+        self.refresh_one(&row.key);
     }
 
     /// Mark an imported torrent as taken over (the other client has stopped it) at `at`.
@@ -1564,21 +1620,6 @@ impl Core {
             .get_mut(key)
         {
             e.waiting_in = origin;
-        }
-        self.refresh_one(key);
-    }
-
-    /// Show a torrent as imported from a `.torrent` file another client left but didn't
-    /// list (`TorrentSummary::leftover_in`).
-    fn set_leftover_in(&self, key: &Key, origin: ImportOrigin) {
-        if let Some(e) = self
-            .inner
-            .torrents
-            .write()
-            .expect("torrents lock poisoned")
-            .get_mut(key)
-        {
-            e.leftover_in = Some(origin);
         }
         self.refresh_one(key);
     }
@@ -1904,14 +1945,14 @@ impl Core {
                 Ok(id) => {
                     let mut row = m.row.clone();
                     row.id = id;
-                    self.record_imported(client_import::imported_row(
+                    let imported = client_import::imported_row(
                         &row,
                         &m.client_id,
                         &origin,
                         taken_over_at,
                         false,
-                    ))
-                    .await;
+                    );
+                    self.record_imported(imported, row.added_at).await;
                     report.imported.push(m.name);
                 }
                 Err(e) => report.skipped.push(ImportSkip {
@@ -1968,8 +2009,9 @@ impl Core {
                     ),
                 })
                 .collect();
+            let imported: Vec<db::ImportedRow> = rows.iter().map(|r| r.imported.clone()).collect();
             let written = self.db(move |db| db.insert_imported(&rows)).await?;
-            for (t, stored) in batch.into_iter().zip(written) {
+            for ((t, imported), stored) in batch.into_iter().zip(imported).zip(written) {
                 if let Err(e) = stored {
                     report.skipped.push(ImportSkip {
                         name: t.name,
@@ -1997,6 +2039,7 @@ impl Core {
                         unwanted: UnwantedPolicy::Hold,
                         label: t.label.clone(),
                         added_at,
+                        completed: t.row.completed,
                         totals: (t.row.downloaded_total, t.row.uploaded_total),
                         queue_position,
                         limits: t.limits,
@@ -2015,14 +2058,7 @@ impl Core {
                             .lock()
                             .expect("seeding lock poisoned")
                             .insert(key.clone(), t.seed);
-                        // Still the other client's until taken over (as `record_imported` shows it);
-                        // a leftover never was.
-                        let waiting = (!t.leftover && (paused || taken_over_at.is_none()))
-                            .then(|| origin.clone());
-                        self.set_waiting_in(&key, waiting);
-                        if t.leftover {
-                            self.set_leftover_in(&key, origin.clone());
-                        }
+                        self.show_imported(&imported);
                         report.imported.push(t.name);
                     }
                     Err(e) => {
@@ -2239,7 +2275,56 @@ impl Core {
             .map_err(CoreError::from)
     }
 
+    /// Once, for torrents imported before completion dates were kept: take theirs from
+    /// Deluge's resume data, where that is still there.
+    async fn fill_completed(&self) -> Result<(), CoreError> {
+        let done = self.db(|db| db.meta(COMPLETED_FILLED_KEY)).await?;
+        if done.as_deref() == Some("1") {
+            return Ok(());
+        }
+        let mut by_source: HashMap<String, Vec<db::ImportedRow>> = HashMap::new();
+        for r in self.db(|db| db.imported()).await? {
+            // Only Deluge's could be imported back then.
+            if r.origin.client == ClientKind::Deluge {
+                by_source
+                    .entry(r.origin.config_dir.clone())
+                    .or_default()
+                    .push(r);
+            }
+        }
+        let mut unread = false;
+        for (source, rows) in by_source {
+            let dir = PathBuf::from(&source);
+            let read =
+                tokio::task::spawn_blocking(move || apitorrent_deluge::completed_times(&dir))
+                    .await
+                    .expect("Deluge resume data task panicked");
+            let times = match read {
+                Ok(t) => t,
+                Err(e) => {
+                    unread = true;
+                    tracing::warn!(%source, error = %e, "could not read completion dates from Deluge; trying again on the next start");
+                    continue;
+                }
+            };
+            let dates: Vec<(Key, i64)> = rows
+                .into_iter()
+                .filter_map(|r| {
+                    let secs = *times.get(r.source_id())?;
+                    Some((r.key, secs.saturating_mul(1000)))
+                })
+                .collect();
+            let filled = self.db(move |db| db.fill_completed(&dates)).await?;
+            tracing::info!(%source, filled, "completion dates filled in from Deluge");
+        }
+        if !unread {
+            self.db(|db| db.set_meta(COMPLETED_FILLED_KEY, "1")).await?;
+        }
+        Ok(())
+    }
+
     async fn restore(&self) -> Result<(), CoreError> {
+        self.fill_completed().await?;
         let mut rows = self.db(|db| db.torrents()).await?;
         let mut file_options: HashMap<Key, crate::files::FileOptions> = self
             .db(|db| db.file_options())
@@ -2265,6 +2350,8 @@ impl Core {
             .filter(|r| r.taken_over_at.is_some() && r.released_at.is_none())
             .map(|r| (r.key.clone(), r.clone()))
             .collect();
+        let imported: HashMap<Key, db::ImportedRow> =
+            imported.into_iter().map(|r| (r.key.clone(), r)).collect();
         let mut held = Vec::new();
         for mut row in rows {
             let key = Key::new(row.space, row.id.clone());
@@ -2275,7 +2362,9 @@ impl Core {
                 held.push(r);
             }
             if row.torrent.is_empty() {
-                self.restore_pending(row, file_options.remove(&key).unwrap_or_default());
+                let imported_at = imported.get(&key).map(|r| r.imported_at);
+                let files = file_options.remove(&key).unwrap_or_default();
+                self.restore_pending(row, imported_at, files);
                 continue;
             }
             let torrent = match Torrent::from_bytes(&row.torrent) {
@@ -2326,6 +2415,7 @@ impl Core {
                     unwanted: policy_from_byte(row.unwanted_policy),
                     label: row.label,
                     added_at: row.added_at,
+                    completed: row.completed,
                     totals: (row.downloaded_total, row.uploaded_total),
                     queue_position: row.queue_position,
                     limits: TorrentLimits {
@@ -2365,14 +2455,9 @@ impl Core {
                     };
                 }
             }
-            for r in imported {
-                if let Some(e) = torrents.get_mut(&r.key) {
-                    if r.leftover {
-                        e.leftover_in = Some(r.origin.clone());
-                    }
-                    if r.taken_over_at.is_none() {
-                        e.waiting_in = Some(r.origin);
-                    }
+            for (key, r) in &imported {
+                if let Some(e) = torrents.get_mut(key) {
+                    e.set_imported(r);
                 }
             }
         }
@@ -2386,7 +2471,12 @@ impl Core {
     }
 
     /// Bring back a magnet link that was still waiting for metadata.
-    fn restore_pending(&self, row: TorrentRow, files: crate::files::FileOptions) {
+    fn restore_pending(
+        &self,
+        row: TorrentRow,
+        imported_at: Option<i64>,
+        files: crate::files::FileOptions,
+    ) {
         let key = Key::new(row.space, row.id.clone());
         let Some(uri) = row.magnet else {
             tracing::error!(torrent = %key, "stored torrent has neither metadata nor a magnet link");
@@ -2417,6 +2507,7 @@ impl Core {
                     held_path,
                     label: row.label,
                     added_at: row.added_at,
+                    imported_at,
                     paused: row.paused,
                     unwanted: policy_from_byte(row.unwanted_policy),
                     queue_position: row.queue_position,
@@ -2552,6 +2643,7 @@ impl Core {
             unwanted: snapshot.unwanted,
             label: snapshot.label.clone(),
             added_at: snapshot.added_at,
+            completed: Completed::NotYet,
             totals: (0, 0),
             queue_position: snapshot.queue_position,
             limits: snapshot.limits,
@@ -2582,6 +2674,13 @@ impl Core {
                 }
                 if p.label != snapshot.label {
                     self.set_label(key, p.label).await?;
+                }
+                // Read again: it may have been taken over while it waited.
+                if p.imported_at.is_some() {
+                    let k = key.clone();
+                    if let Some(r) = self.db(move |db| db.imported_one(&k)).await? {
+                        self.show_imported(&r);
+                    }
                 }
             }
         }
@@ -2856,6 +2955,7 @@ impl Core {
             save_path: save_path.to_string_lossy().into_owned(),
             label: req.label.clone(),
             added_at: now_ms(),
+            completed: Completed::NotYet,
             paused: req.paused,
             have: None,
             file_priorities: None,
@@ -2897,6 +2997,7 @@ impl Core {
                     held_path,
                     label: req.label,
                     added_at,
+                    imported_at: None,
                     paused: req.paused,
                     unwanted: req.unwanted_policy,
                     queue_position,
@@ -2935,6 +3036,7 @@ impl Core {
             unwanted,
             label,
             added_at,
+            completed,
             totals: (downloaded_base, uploaded_base),
             queue_position,
             limits,
@@ -3027,6 +3129,7 @@ impl Core {
                     place_retry: None,
                     label,
                     added_at,
+                    completed,
                     paused,
                     file_priorities,
                     unwanted,
@@ -3039,6 +3142,7 @@ impl Core {
                     group,
                     naming,
                     superseded: adapters::Link::None,
+                    imported_at: None,
                     waiting_in: None,
                     leftover_in: None,
                     file_paths: custom_paths,
@@ -3169,6 +3273,7 @@ impl Core {
             save_path: save_path.to_string_lossy().into_owned(),
             label: req.label.clone(),
             added_at: now_ms(),
+            completed: Completed::NotYet,
             paused: req.paused,
             have: None,
             file_priorities: Some(prios.clone()),
@@ -3221,6 +3326,7 @@ impl Core {
                 unwanted: req.unwanted_policy,
                 label: req.label,
                 added_at,
+                completed: Completed::NotYet,
                 totals: (0, 0),
                 queue_position,
                 limits,
@@ -4738,6 +4844,53 @@ impl Core {
         }
     }
 
+    /// Date the torrents that now have every file they want. One whose completion is
+    /// unknown counts as not complete once it is seen downloading.
+    async fn note_completed(&self) {
+        let now = now_ms();
+        let changed: Vec<(Key, Completed)> = self
+            .inner
+            .torrents
+            .read()
+            .expect("torrents lock poisoned")
+            .iter()
+            .filter_map(|(key, e)| {
+                if e.completed.at().is_some() {
+                    return None;
+                }
+                let seen = e.stats_seen.lock().expect("stats lock poisoned");
+                let stats = seen.borrow();
+                let next = match e.completed {
+                    // With no file chosen there is nothing to complete.
+                    Completed::NotYet if stats.finished && stats.wanted_total > 0 => {
+                        Completed::At(now)
+                    }
+                    Completed::Unknown
+                        if stats.state == EngineState::Downloading && !stats.finished =>
+                    {
+                        Completed::NotYet
+                    }
+                    _ => return None,
+                };
+                Some((key.clone(), next))
+            })
+            .collect();
+        if changed.is_empty() {
+            return;
+        }
+        let rows = changed.clone();
+        if let Err(e) = self.db(move |db| db.set_completed(&rows)).await {
+            tracing::warn!(error = %e, "could not record completed torrents; trying again");
+            return;
+        }
+        let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+        for (key, completed) in changed {
+            if let Some(e) = torrents.get_mut(&key) {
+                e.completed = completed;
+            }
+        }
+    }
+
     /// Rebuild every summary from the engine and publish the changes.
     /// Only summaries that may have changed are rebuilt: all of them after a write to the
     /// torrents map, otherwise those whose engine stats changed. With nothing happening, a
@@ -4907,6 +5060,7 @@ impl Core {
                     self.apply_seed_limits().await;
                     self.place_secondaries().await;
                     self.notice_finished();
+                    self.note_completed().await;
                     self.refresh();
                 }
                 _ = save.tick() => {
@@ -5052,6 +5206,8 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         peers: mine.peers,
         seeds: mine.seeds,
         added_at: e.added_at,
+        completed_at: e.completed.at(),
+        imported_at: e.imported_at,
         label: e.label.clone(),
         save_path: e.save_path.to_string_lossy().into_owned(),
         private: info.private,
@@ -5106,6 +5262,8 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         peers: status.peers,
         seeds: 0,
         added_at: p.added_at,
+        completed_at: None,
+        imported_at: p.imported_at,
         label: p.label.clone(),
         save_path: p.save_path.to_string_lossy().into_owned(),
         private: false,
