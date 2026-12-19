@@ -417,7 +417,7 @@ async fn held_up(cfg: &CoreConfig, folder: &Path, files: &Files) -> (String, Vec
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn leaving_cut_short_is_finished_after_the_next_start() {
     type Crash = fn(&[PathBuf], &Path, &Files);
-    let cases: [(&str, Crash); 5] = [
+    let cases: [(&str, Crash); 6] = [
         ("before anything moved", |_, _, _| {}),
         ("after one file", |from, home, files| {
             let to = home.join(files[0].0);
@@ -443,6 +443,16 @@ async fn leaving_cut_short_is_finished_after_the_next_start() {
                 std::fs::create_dir_all(to.parent().unwrap()).unwrap();
                 std::fs::rename(from, to).unwrap();
             }
+        }),
+        ("while removing the empty folders", |from, home, files| {
+            for (from, (path, _)) in from.iter().zip(files) {
+                let to = home.join(path);
+                std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+                std::fs::rename(from, to).unwrap();
+            }
+            // The inner ones are gone, and the torrent's own isn't yet.
+            std::fs::remove_dir(from[1].parent().unwrap()).unwrap();
+            std::fs::remove_dir(from[0].parent().unwrap()).unwrap();
         }),
     ];
     for (when, crash) in cases {

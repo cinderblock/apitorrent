@@ -140,6 +140,9 @@ All three are off until someone sets them, and existing torrents stay where they
 - A file's new name belongs in its journal record. Without it, a file that still had the ending
   arrives under its own name while the layout keeps the ending, and reads as missing.
 
+- Removing empty folders stopped at the first one that was already gone. So a stop between the
+  inner and the outer folder left the torrent's own folder in the unfinished folder, empty
+  (`killed_on_the_way`, once, on macOS in CI, 2026-12-19).
 - A peer is asked for up to 3 seconds' worth of data ahead. A test of the floor with a small
   torrent finished anyway, since all of it had been asked for already.
 - The free-space check asks one folder per disk use, not one per torrent: torrents in the
