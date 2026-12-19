@@ -15,6 +15,8 @@ pub enum ImportCommand {
     Qbittorrent(ImportArgs),
     /// Import a Transmission installation's torrents.
     Transmission(ImportArgs),
+    /// Import an rTorrent installation's torrents, with ruTorrent's labels.
+    Rtorrent(ImportArgs),
 }
 
 #[derive(Debug, Args)]
@@ -22,7 +24,7 @@ pub struct ImportArgs {
     /// The client's config directory (for Deluge, the one holding `state/`:
     /// `~/.config/deluge`; for qBittorrent, the one holding `qBittorrent.conf`, or its
     /// `--profile` folder; for Transmission, the one holding `settings.json` and
-    /// `torrents/`).
+    /// `torrents/`; for rTorrent, its session folder or the one holding `.rtorrent.rc`).
     #[arg(long)]
     config: PathBuf,
     /// The space to import into; it is created if it doesn't exist.
@@ -275,6 +277,7 @@ pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<
         ImportCommand::Deluge(a) => (apitorrent_types::ClientKind::Deluge, a),
         ImportCommand::Qbittorrent(a) => (apitorrent_types::ClientKind::Qbittorrent, a),
         ImportCommand::Transmission(a) => (apitorrent_types::ClientKind::Transmission, a),
+        ImportCommand::Rtorrent(a) => (apitorrent_types::ClientKind::Rtorrent, a),
     };
     let map = a
         .map

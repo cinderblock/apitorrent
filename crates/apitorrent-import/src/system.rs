@@ -284,6 +284,9 @@ pub fn discover(places: &Places, client: &dyn Client) -> Vec<Found> {
         let key = f.config_dir.clone();
         if let Some(existing) = found.get_mut(&key) {
             existing.running |= hint.running;
+            if existing.name.is_empty() {
+                existing.name = hint.user.unwrap_or_default();
+            }
             if let Some(u) = hint.unit
                 && !existing.units.contains(&u)
             {

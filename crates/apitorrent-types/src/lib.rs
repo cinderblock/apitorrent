@@ -1222,11 +1222,17 @@ pub enum ClientKind {
     Deluge,
     Qbittorrent,
     Transmission,
+    Rtorrent,
 }
 
 impl ClientKind {
     /// Every one, in the order to offer them.
-    pub const ALL: &[Self] = &[Self::Deluge, Self::Qbittorrent, Self::Transmission];
+    pub const ALL: &[Self] = &[
+        Self::Deluge,
+        Self::Qbittorrent,
+        Self::Transmission,
+        Self::Rtorrent,
+    ];
 
     /// Its name, as it writes it.
     #[must_use]
@@ -1235,6 +1241,7 @@ impl ClientKind {
             Self::Deluge => "Deluge",
             Self::Qbittorrent => "qBittorrent",
             Self::Transmission => "Transmission",
+            Self::Rtorrent => "rTorrent",
         }
     }
 
@@ -1245,6 +1252,7 @@ impl ClientKind {
             Self::Deluge => "deluge",
             Self::Qbittorrent => "qbittorrent",
             Self::Transmission => "transmission",
+            Self::Rtorrent => "rtorrent",
         }
     }
 

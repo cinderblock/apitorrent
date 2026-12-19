@@ -27,6 +27,12 @@ export const CLIENTS: readonly ClientInfo[] = [
     usualPlace: "~/.config/transmission-daemon, ~/.config/transmission, or %LOCALAPPDATA%\\transmission",
     web: { name: "remote access", address: "http://localhost:9091" },
   },
+  {
+    kind: "rtorrent",
+    name: "rTorrent",
+    usualPlace: "its session folder, or the one with .rtorrent.rc",
+    web: { name: "remote control", address: "scgi://localhost:5000" },
+  },
 ];
 
 export function clientInfo(kind: ClientKind): ClientInfo {
