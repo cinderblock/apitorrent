@@ -211,7 +211,7 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
                 <p className="muted">
                   <Trans>
                     The import can set this space up for you: it finds {ph({ clients: clientNames(CLIENTS.map((c) => c.kind)) })} on this server, and brings the
-                    torrents you pick into the new space with their progress, labels and queue order. Its storage roots come from where that client saved them,
+                    torrents you pick into the new space with their progress, labels, tags, and queue order. Its storage roots come from where that client saved them,
                     and nothing downloads again. What you have filled in here carries over. Settings → Import has the same import, and later moves over the
                     torrents that client is still running.
                   </Trans>

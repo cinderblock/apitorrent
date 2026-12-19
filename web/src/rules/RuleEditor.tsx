@@ -290,7 +290,7 @@ export function RuleEditor({
       {rule.superseded.action === "seedLimits" && <SeedLimitsFields value={limits} onChange={setLimits} idPrefix="rule-superseded" />}
       <div className="field">
         <span>
-          <Trans>Leave alone if tagged <span className="muted">(any of these, until the tag comes off)</span></Trans>
+          <Trans>Leave older releases with any of these tags as they are <span className="muted">(until the tag is removed)</span></Trans>
         </span>
         <TagField
           tags={rule.keepTagged}

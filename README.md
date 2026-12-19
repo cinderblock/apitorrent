@@ -70,10 +70,10 @@ Most of this is built.
   files put in them, each folder with its own label, tags, folder, and other options, on
   network drives too. A list of trackers can go to every new torrent; private ones never get
   it.
-- **A label and any number of tags.** A torrent's label decides things: its group, and the
-  folder new ones go to. Tags only describe it, so it can have many. Filter the list by
-  both: click a tag in the sidebar, Ctrl+click another to ask for both, Alt+click to leave
-  one out.
+- **A label and any number of tags.** A torrent's label sets its group and the folder for
+  new torrents. Tags only describe a torrent, so it can have many. Filter the list by label
+  and tags: click a tag in the sidebar, Ctrl+click another to require both, or Alt+click to
+  exclude one.
 - **Edit many torrents at once.** Select torrents (a checkbox per row, or Ctrl- and
   Shift-click) and Edit sets their label, tags (add and remove), rate and connection limits, seed limits,
   trackers (add, remove, replace a URL), deselected-file policy and location for all of
@@ -458,7 +458,7 @@ metadata such as the flavour). **Rules**, on the Rules page (`/rules`) or under
   (`*.iso` matches the name in any folder).
 - **Retire** what newer releases push out: keep seeding, pause, or seed to a ratio or a
   time and then pause or remove (the same seed limits as everywhere else). An older release
-  with a tag you name, such as `keep`, is left alone until the tag comes off.
+  with a tag you choose, such as `keep`, is left as it is until the tag is removed.
 - **Dry run** a rule against the current candidates before saving it.
 - **Keep a "latest" path**, such as `library/ubuntu/latest-desktop-amd64.iso` inside the
   download directory: a hard link to the newest completed release (a copy on another
@@ -539,8 +539,8 @@ kind given, and any one value of a kind): `--label tv`, `--exclude-label music`,
 the other client), `--name "words in the name"`, `--hash <info-hash>`. The report says how many
 the filter left out.
 
-A torrent's category there, or its first label, is its label here. Its tags, and any more
-labels, are its tags here (a comma in one becomes a space).
+A torrent's category or first label becomes its label in apitorrent. Its tags and any
+additional labels become tags. Commas in tag names become spaces.
 
 Everything about each torrent comes over unless you leave it out: `--no-labels`,
 `--rename-label FROM=TO` (an empty TO drops that label), `--no-tags`, `--no-queue-order`,
