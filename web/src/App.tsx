@@ -344,7 +344,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
     selectionInDeluge > 0 && !selectionRunning ? `Resume, pausing ${selectionInDeluge === 1 ? "it" : selectionInDeluge} in Deluge` : "Pause / Resume";
   const loadingShort = state.loading ? loadingCount(state.loading) : null;
   const connLabel =
-    status === "live" ? (loadingShort ? `Loading ${loadingShort}` : "Live") : status === "connecting" ? "Connecting…" : "Reconnecting…";
+    status === "live" ? (loadingShort ?? "Live") : status === "connecting" ? "Connecting…" : "Reconnecting…";
 
   const selectedSize = useMemo(
     () => selection.reduce((sum, id) => sum + (state.torrents.get(id)?.size ?? 0), 0),
