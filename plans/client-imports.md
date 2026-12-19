@@ -89,7 +89,7 @@ behind one seam with a backend per client.
 8. [x] Windows: importer tests, process detection, and the wizard in a headless browser.
 9. [x] README, `docs/architecture.md`.
 10. [ ] Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
-11. [x] Merge `origin/master` into the branch (`edb39b8`, then up to `3f134e1`).
+11. [x] Merge `origin/master` into the branch (`edb39b8`, then up to `166838c`).
 12. [ ] ← Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
     doesn't wait for 10.
 
@@ -241,6 +241,9 @@ after these fixes:
 - [x] 2026-12-18: merged with master at `eb283a6`: every Linux check (1,232 Rust, 245 web,
   plugins), the nine real-client runs, and on Windows 398 tests, clippy, and the wizard.
   Not run: macOS (CI does), and the desktop app's own build.
+- [x] 2026-12-19: merged with master up to `166838c`: every Linux check (1,253 Rust, 257 web,
+  plugins). Before its blocklist commit: the nine real-client runs, now with completion
+  dates, and on Windows 403 tests and clippy.
 
 ## Open questions
 
