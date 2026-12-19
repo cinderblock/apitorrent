@@ -60,7 +60,8 @@ working. Until then recheck and the rest still do nothing.
 - [x] Wording review by Gemini 4 Neon (2026-12-19). Not taken: "download folder" instead of
   "download directory" in the README and errors (the rest of the README says directory).
 - [x] All checks green
-- [ ] On master, CI green, deployed; step 7 ticked
+- [x] On master (`0ffdb72`, `790dca5`), CI green (2026-12-19); step 7 ticked
+- [ ] Deployed
 
 ## Findings
 
