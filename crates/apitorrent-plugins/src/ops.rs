@@ -123,6 +123,27 @@ impl Tasks {
     }
 }
 
+/// The runtime's JavaScript, embedded in the binary.
+macro_rules! embedded {
+    ($($file:literal),* $(,)?) => {
+        &[$(deno_core::ExtensionFileSource::new(
+            concat!("ext:apitorrent_plugin/", $file),
+            deno_core::ascii_str_include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/js/", $file)),
+        )),*]
+    };
+}
+
+/// `extension!`'s own `esm` list isn't used: it records each file's path on the build
+/// machine and reads it when an isolate starts, so plugins would only run there.
+pub(crate) const SOURCES: &[deno_core::ExtensionFileSource] = embedded![
+    "00_util.js",
+    "01_web.js",
+    "02_fetch.js",
+    "03_console.js",
+    "04_api.js",
+    "99_main.js",
+];
+
 deno_core::extension!(
     apitorrent_plugin,
     ops = [
@@ -168,15 +189,6 @@ deno_core::extension!(
         op_at_hmac_verify,
     ],
     esm_entry_point = "ext:apitorrent_plugin/99_main.js",
-    esm = [
-        dir "src/js",
-        "00_util.js",
-        "01_web.js",
-        "02_fetch.js",
-        "03_console.js",
-        "04_api.js",
-        "99_main.js",
-    ],
     options = { ctx: PluginCtx },
     state = |state, options| {
         let mut ctx = options.ctx;
@@ -188,6 +200,7 @@ deno_core::extension!(
         state.put(Sessions::default());
         state.put(Rc::new(ctx));
     },
+    customizer = |ext: &mut deno_core::Extension| ext.esm_files = SOURCES.into(),
 );
 
 fn ctx(state: &OpState) -> Rc<PluginCtx> {

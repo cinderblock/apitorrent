@@ -318,15 +318,19 @@ pub(crate) const STOP_GRACE: Duration = Duration::from_secs(5);
 
 #[cfg(test)]
 mod tests {
-    /// `deno_core` panics at isolate creation on non-ASCII extension code; catch it here.
+    /// A binary must run plugins on machines that don't have its source code.
     #[test]
-    fn extension_code_is_ascii() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/js");
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            let text = std::fs::read_to_string(&path).unwrap();
-            if let Some((line, _)) = text.lines().enumerate().find(|(_, l)| !l.is_ascii()) {
-                panic!("{} line {} isn't ASCII", path.display(), line + 1);
+    fn extension_code_is_embedded() {
+        let ext = crate::ops::apitorrent_plugin::lazy_init();
+        assert!(!ext.esm_files.is_empty());
+        for files in [
+            &ext.js_files,
+            &ext.esm_files,
+            &ext.lazy_loaded_js_files,
+            &ext.lazy_loaded_esm_files,
+        ] {
+            for f in files.iter() {
+                assert!(f.is_runtime_loadable(), "{} isn't embedded", f.specifier);
             }
         }
     }
