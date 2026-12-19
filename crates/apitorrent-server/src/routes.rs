@@ -84,6 +84,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "blocklist",
         // `PUT /alt-speeds`, `Settings.altSpeeds` and `SessionStats.altSpeeds`.
         "altSpeeds",
+        // `PUT /torrents/{id}/force-start` and `TorrentSummary.forced`.
+        "force-start",
         // `POST /torrents/inspect` and `PUT /spaces/{slug}/match-rules`.
         "torrent-inspect",
     ]
@@ -494,6 +496,17 @@ pub(crate) async fn queue_move(
     Json(req): Json<QueueMoveRequest>,
 ) -> ApiResult<StatusCode> {
     s.core.queue_move(&here.key(id), req.to).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /torrents/{id}/force-start`: run it whatever the queue says, or stop doing so.
+pub(crate) async fn force_start(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::ForceStartRequest>,
+) -> ApiResult<StatusCode> {
+    s.core.force_start(&here.key(id), req.on).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

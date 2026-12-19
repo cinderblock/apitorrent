@@ -125,6 +125,8 @@ const CATEGORY_NAME: Record<CategoryFilterKind, string> = { label: tr`Label`, ta
 const FAILED = {
   pause: (n: number) => plural(n, { one: "Couldn't pause # torrent", other: "Couldn't pause # torrents" }),
   resume: (n: number) => plural(n, { one: "Couldn't resume # torrent", other: "Couldn't resume # torrents" }),
+  force: (n: number) => plural(n, { one: "Couldn't force start # torrent", other: "Couldn't force start # torrents" }),
+  unforce: (n: number) => plural(n, { one: "Couldn't put # torrent back in the queue", other: "Couldn't put # torrents back in the queue" }),
   move: (n: number) => plural(n, { one: "Couldn't move # torrent", other: "Couldn't move # torrents" }),
   label: (n: number) => plural(n, { one: "Couldn't label # torrent", other: "Couldn't label # torrents" }),
   tags: (n: number) => plural(n, { one: "Couldn't change the tags of # torrent", other: "Couldn't change the tags of # torrents" }),
@@ -465,6 +467,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       tags: tagNames,
       onResume: (ids: string[]) => runOnEach("resume", ids, api.resume),
       onPause: (ids: string[]) => runOnEach("pause", ids, api.pause),
+      onForceStart: (ids: string[], on: boolean) => runOnEach(on ? "force" : "unforce", ids, (id) => api.forceStart(id, on)),
       onRecheck: (ids: string[]) => runOnEach("recheck", ids, api.recheck),
       onAnnounce: announce,
       onOpenWindow: openTorrentWindow,

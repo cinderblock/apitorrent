@@ -72,6 +72,7 @@ function app() {
         private: true,
         error: null,
         queuePosition: 0,
+        forced: false,
         group: null,
         supersededBy: null,
         supersededByUpdate: false,

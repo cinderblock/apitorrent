@@ -286,6 +286,10 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE torrents ADD COLUMN tags TEXT;
     ",
+    // 26: torrents started by force, which run whatever the queue says.
+    "
+    ALTER TABLE torrents ADD COLUMN forced INTEGER NOT NULL DEFAULT 0;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -822,12 +826,33 @@ impl Database {
             .optional()
     }
 
+    /// Pausing also ends a forced start: started again, the torrent takes its turn in the
+    /// queue.
     pub fn set_paused(&self, key: &Key, paused: bool) -> rusqlite::Result<()> {
         self.conn.execute(
-            "UPDATE torrents SET paused = ?3 WHERE space_id = ?1 AND id = ?2",
+            "UPDATE torrents SET paused = ?3, forced = forced AND NOT ?3
+             WHERE space_id = ?1 AND id = ?2",
             params![key.space, key.id, paused],
         )?;
         Ok(())
+    }
+
+    /// Whether the torrent runs whatever the queue says.
+    pub fn set_forced(&self, key: &Key, forced: bool) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET forced = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, forced],
+        )?;
+        Ok(())
+    }
+
+    /// Every torrent started by force.
+    pub fn forced(&self) -> rusqlite::Result<std::collections::HashSet<Key>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT space_id, id FROM torrents WHERE forced")?;
+        stmt.query_map([], |r| Ok(Key::new(r.get(0)?, r.get::<_, String>(1)?)))?
+            .collect()
     }
 
     /// Where each of an entry's files is under its save path (JSON); `None` for the names

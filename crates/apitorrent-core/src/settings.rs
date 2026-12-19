@@ -335,6 +335,8 @@ pub struct QueueItem {
     pub position: u32,
     /// Every wanted piece is downloaded.
     pub finished: bool,
+    /// Started by force.
+    pub forced: bool,
     /// Running, but below the slow rate for long enough (and the queue ignores slow
     /// torrents).
     pub slow: bool,
@@ -348,19 +350,32 @@ pub struct QueueItem {
 /// no slot there, but still counts toward the total, as in libtorrent. Slow torrents are
 /// placed first, so a fast torrent can't push an already running slow one off the total,
 /// only for it to restart, lose its slowness and come back, over and over.
+///
+/// A forced torrent always runs. It is counted before all others, so they make room for it.
 pub fn plan(items: &[QueueItem], q: &QueueSettings) -> HashSet<String> {
     let mut order: Vec<&QueueItem> = items.iter().collect();
     order.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.id.cmp(&b.id)));
     let under = |count: u32, limit: u32| limit == 0 || count < limit;
     let (mut downloads, mut seeds, mut total) = (0, 0, 0);
     let mut active = HashSet::new();
-    for item in order.iter().filter(|i| i.slow) {
+    for item in order.iter().filter(|i| i.forced) {
+        if !item.slow {
+            if item.finished {
+                seeds += 1;
+            } else {
+                downloads += 1;
+            }
+        }
+        total += 1;
+        active.insert(item.id.clone());
+    }
+    for item in order.iter().filter(|i| i.slow && !i.forced) {
         if under(total, q.max_active) {
             total += 1;
             active.insert(item.id.clone());
         }
     }
-    for item in order.iter().filter(|i| !i.slow) {
+    for item in order.iter().filter(|i| !i.slow && !i.forced) {
         let fits = if item.finished {
             under(seeds, q.max_active_seeds)
         } else {
@@ -543,6 +558,7 @@ mod tests {
             id: id.into(),
             position,
             finished,
+            forced: false,
             slow: false,
         }
     }
@@ -577,6 +593,39 @@ mod tests {
         // The total limit still binds slow torrents, and they keep their place in it.
         let q = QueueSettings { max_active: 3, ..q };
         assert_eq!(sorted(&plan(&items, &q)), ["d0", "d1", "s3"]);
+    }
+
+    #[test]
+    fn forced_torrents_always_run_and_take_slots() {
+        let forced = |id: &str, position: u32, finished: bool| QueueItem {
+            forced: true,
+            ..item(id, position, finished)
+        };
+        let items = [
+            item("d0", 0, false),
+            item("d1", 1, false),
+            forced("d2", 2, false),
+            item("s3", 3, true),
+            forced("s4", 4, true),
+            forced("s5", 5, true),
+        ];
+        let q = QueueSettings {
+            max_active_downloads: 2,
+            max_active_seeds: 1,
+            ..QueueSettings::default()
+        };
+        // d2 leaves one download slot, and the forced seeds go over their limit.
+        assert_eq!(sorted(&plan(&items, &q)), ["d0", "d2", "s4", "s5"]);
+
+        // Over the total too, which leaves nothing for the others.
+        let q = QueueSettings { max_active: 1, ..q };
+        assert_eq!(sorted(&plan(&items, &q)), ["d2", "s4", "s5"]);
+
+        // A slow one takes no download slot.
+        let mut items = items;
+        items[2].slow = true;
+        let q = QueueSettings { max_active: 0, ..q };
+        assert_eq!(sorted(&plan(&items, &q)), ["d0", "d1", "d2", "s4", "s5"]);
     }
 
     #[test]

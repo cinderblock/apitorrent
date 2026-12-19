@@ -15,6 +15,7 @@ import {
   IconFilter,
   IconFolder,
   IconMagnet,
+  IconForceStart,
   IconPause,
   IconPeers,
   IconPlay,
@@ -80,6 +81,8 @@ export interface TorrentMenuActions {
   webBrowseUrl: string | null;
   onResume: (ids: string[]) => void;
   onPause: (ids: string[]) => void;
+  /** Run them whatever the queue says, or (`on` false) let it decide again. */
+  onForceStart: (ids: string[], on: boolean) => void;
   onRecheck: (ids: string[]) => void;
   onAnnounce: (ids: string[]) => void;
   onOpenWindow: (id: string) => void;
@@ -142,6 +145,16 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         onSelect: () => actions.onPause(runningIds),
       });
     }
+    const forced = torrents.filter((t) => t.forced).length;
+    entries.push({
+      kind: "action",
+      id: "force-start",
+      label: tr`Force start`,
+      icon: <IconForceStart size={14} />,
+      checked: forced === torrents.length,
+      hint: forced > 0 && forced < torrents.length ? tr`${{ have: forced }} of ${{ n: torrents.length }}` : undefined,
+      onSelect: () => actions.onForceStart(ids, forced < torrents.length),
+    });
     entries.push({
       kind: "action",
       id: "recheck",

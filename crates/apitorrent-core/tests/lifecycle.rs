@@ -352,6 +352,81 @@ async fn slow_torrents_free_their_queue_slots() {
 /// A magnet link: the metadata comes from a peer, the torrent downloads, and after a
 /// restart it is an ordinary torrent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_forced_start_skips_the_queue_and_survives_a_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let mut settings = core.settings();
+    settings.queue.max_active_downloads = 1;
+    core.set_settings(settings).await.unwrap();
+
+    let a = core
+        .add(DEFAULT_SPACE, add_req(&small_torrent("a", 1), None))
+        .await
+        .unwrap();
+    let b = core
+        .add(DEFAULT_SPACE, add_req(&small_torrent("b", 2), None))
+        .await
+        .unwrap();
+    let c = core
+        .add(
+            DEFAULT_SPACE,
+            AddTorrentRequest {
+                paused: true,
+                ..add_req(&small_torrent("c", 3), None)
+            },
+        )
+        .await
+        .unwrap();
+    // A magnet link waits for its metadata outside the queue, but remembers it.
+    let magnet = format!("magnet:?xt=urn:btih:{}", "c".repeat(40));
+    let m = core
+        .add(
+            DEFAULT_SPACE,
+            AddTorrentRequest::new(AddSource::Magnet { uri: magnet }),
+        )
+        .await
+        .unwrap();
+    wait_for(&core, &a, TorrentState::Downloading).await;
+    wait_for(&core, &b, TorrentState::Queued).await;
+
+    // The queued one starts, and takes the only slot.
+    core.force_start(&k(&b), true).await.unwrap();
+    wait_for(&core, &b, TorrentState::Downloading).await;
+    wait_for(&core, &a, TorrentState::Queued).await;
+    assert!(core.store().get(&k(&b)).unwrap().forced);
+    // A paused one starts too, over the limit.
+    core.force_start(&k(&c), true).await.unwrap();
+    core.force_start(&k(&m), true).await.unwrap();
+    wait_for(&core, &c, TorrentState::Downloading).await;
+    wait_for(&core, &b, TorrentState::Downloading).await;
+    core.shutdown().await.unwrap();
+
+    let core = Core::start(cfg).await.unwrap();
+    for id in [&b, &c, &m] {
+        assert!(core.store().get(&k(id)).unwrap().forced);
+    }
+    wait_for(&core, &b, TorrentState::Downloading).await;
+    wait_for(&core, &c, TorrentState::Downloading).await;
+    wait_for(&core, &a, TorrentState::Queued).await;
+
+    // Pausing ends it: resumed, it waits its turn. So does turning it off.
+    core.pause(&k(&b)).await.unwrap();
+    core.resume(&k(&b)).await.unwrap();
+    assert!(!core.store().get(&k(&b)).unwrap().forced);
+    wait_for(&core, &b, TorrentState::Queued).await;
+    core.force_start(&k(&c), false).await.unwrap();
+    wait_for(&core, &c, TorrentState::Queued).await;
+    wait_for(&core, &a, TorrentState::Downloading).await;
+
+    assert!(matches!(
+        core.force_start(&k("nope"), true).await,
+        Err(CoreError::NotFound)
+    ));
+    core.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn magnet_link_end_to_end() {
     use apitorrent_engine::{AddTorrent, Session};
 

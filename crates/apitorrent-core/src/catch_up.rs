@@ -716,6 +716,7 @@ impl Core {
             .map(|p| crate::PendingSnapshot {
                 held_path: held_path.clone(),
                 paused: p.paused,
+                forced: p.forced,
                 unwanted: p.unwanted,
                 label: p.label.clone(),
                 tags: p.tags.clone(),
@@ -815,6 +816,7 @@ impl Core {
             .write()
             .expect("pending lock poisoned")
             .remove(key);
+        self.mark_forced(key, link.forced);
         self.show_imported(row);
         Ok(now.missing)
     }

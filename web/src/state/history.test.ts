@@ -30,6 +30,7 @@ function torrent(id: string, downloadRate: number, uploadRate: number): TorrentS
     private: false,
     error: null,
     queuePosition: 0,
+    forced: false,
     group: null,
     supersededBy: null,
     supersededByUpdate: false,
