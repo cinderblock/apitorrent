@@ -1380,6 +1380,11 @@ pub struct ImportRequest {
     /// the torrents that start here.
     #[serde(default)]
     pub login: Option<ClientLogin>,
+    /// Once they are in, move them over, as `POST /api/v1/import/take-over` does: stop them
+    /// there, start here the ones that ran there, and leave the stopped ones stopped. Until
+    /// then they are paused here, whatever `paused` says.
+    #[serde(default)]
+    pub take_over: bool,
 }
 
 /// What an import carries over besides each torrent's files and progress (which always
@@ -1656,6 +1661,10 @@ pub struct ImportPreviewTorrent {
     pub present: bool,
     /// Why it can't be imported (outside the space's storage roots, unreadable).
     pub problem: Option<String>,
+    /// What is wrong with the files the client says it has, when apitorrent can't find or
+    /// read them: started here, it would download them again.
+    #[serde(default)]
+    pub files_problem: Option<String>,
     /// A private torrent (its trackers may allow only known clients).
     pub private: bool,
     /// Its own speed and connection limits (zero / null: none).
@@ -1716,6 +1725,9 @@ pub struct ImportReport {
     pub skipped: Vec<ImportSkip>,
     /// Problems that didn't stop the import.
     pub warnings: Vec<String>,
+    /// How moving them over went, when the request asked for that (`takeOver`).
+    #[serde(default)]
+    pub take_over: Option<TakeOverReport>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

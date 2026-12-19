@@ -1017,6 +1017,7 @@ async fn deluge_import() {
                     ..Default::default()
                 },
                 login: None,
+                take_over: false,
             },
         )
         .await
@@ -1038,6 +1039,7 @@ async fn deluge_import() {
                 paused: false,
                 filter: apitorrent_types::ImportFilter::default(),
                 login: None,
+                take_over: false,
             },
         )
         .await
@@ -1072,6 +1074,7 @@ async fn deluge_import() {
                 paused: false,
                 filter: apitorrent_types::ImportFilter::default(),
                 login: None,
+                take_over: false,
             },
         )
         .await
@@ -1202,6 +1205,7 @@ async fn deluge_take_over() {
                 paused: false,
                 filter: apitorrent_types::ImportFilter::default(),
                 login: None,
+                take_over: false,
             },
         )
         .await
@@ -1333,6 +1337,7 @@ async fn deluge_leftover_import() {
                 paused: false,
                 filter: apitorrent_types::ImportFilter::default(),
                 login: None,
+                take_over: false,
             },
         )
         .await
@@ -1409,6 +1414,7 @@ async fn imported_magnets_keep_both_dates() {
                 paused: false,
                 filter: apitorrent_types::ImportFilter::default(),
                 login: None,
+                take_over: false,
             },
         )
         .await

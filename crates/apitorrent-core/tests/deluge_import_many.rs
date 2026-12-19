@@ -75,6 +75,7 @@ async fn many_torrents_import_quickly() {
                 paused: true,
                 filter: apitorrent_types::ImportFilter::default(),
                 login: None,
+                take_over: false,
             },
         )
         .await
@@ -103,6 +104,7 @@ async fn import_runs_as_a_job() {
         paused: true,
         filter: apitorrent_types::ImportFilter::default(),
         login: None,
+        take_over: false,
     };
     let job = core
         .start_import(

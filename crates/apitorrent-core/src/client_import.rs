@@ -632,6 +632,118 @@ pub fn summarize(
         .collect()
 }
 
+/// What is wrong with the files of the client's torrents, by id (as apitorrent has it): the
+/// data the client says it has isn't where its files should be, or can't be read. Started
+/// here, those torrents would download it again. Looks at the disk, and reads none of it.
+pub fn files_problems(
+    state: &ClientState,
+    map: &[(String, String)],
+    download_dir: &Path,
+) -> std::collections::HashMap<String, String> {
+    let target = Target {
+        space: apitorrent_types::spaces::DEFAULT_SPACE,
+        slug: "",
+        roots: &[],
+        download_dir,
+        present: &HashSet::new(),
+        map,
+        paused: true,
+        limits_per_torrent: false,
+        options: &ImportOptions::default(),
+        first_position: 0,
+    };
+    // Such a path (a Windows one on Linux, say) isn't used: the plan has the default folder.
+    let elsewhere: std::collections::HashMap<String, &str> = state
+        .torrents
+        .iter()
+        .filter_map(|d| {
+            let there = d.save_path.as_deref()?;
+            let here = import::remap(there, map);
+            (!Path::new(&here).is_absolute()).then(|| (d.id.to_ascii_lowercase(), there))
+        })
+        .collect();
+    plan(state, &target)
+        .torrents
+        .iter()
+        .filter_map(|t| {
+            let why = match elsewhere.get(&t.client_id) {
+                Some(there) => format!("{there} isn't a folder on this server"),
+                None => files_problem(t)?,
+            };
+            Some((t.row.id.clone(), why))
+        })
+        .collect()
+}
+
+fn files_problem(t: &PlannedTorrent) -> Option<String> {
+    let have = t.have.as_ref().filter(|h| !h.none_set())?;
+    let layout = apitorrent_engine::layout::Layout::from_info(&t.torrent.info);
+    let wanted = |file: usize| {
+        let prios = t.row.file_priorities.as_ref();
+        prios.and_then(|p| p.get(file)).is_none_or(|&p| p != 0)
+    };
+    // How long each file has to be for the pieces the client has. Pieces at the edge of a
+    // skipped file may be kept elsewhere, so only wanted files count.
+    let mut needed = vec![0u64; layout.files().len()];
+    for piece in have.iter_ones() {
+        let size = layout.piece_size(piece) as usize;
+        for s in layout.segments(layout.piece_offset(piece), size) {
+            if !s.pad && wanted(s.file) {
+                needed[s.file] = needed[s.file].max(s.file_offset + s.len as u64);
+            }
+        }
+    }
+    let names: Vec<Vec<String>> = t.file_paths.clone().unwrap_or_else(|| {
+        let files = t.torrent.info.files.iter();
+        files.map(|f| f.path.clone()).collect()
+    });
+    let ending = t.files.unfinished_ending.as_deref();
+    let save_path = Path::new(&t.row.save_path);
+    let paths = paths_in(save_path, &names);
+    let (mut checked, mut missing) = (0usize, 0usize);
+    for (path, &needed) in paths.iter().zip(&needed).filter(|(_, n)| **n > 0) {
+        // The name it saved can be older than the one the file got once finished.
+        let finished = ending.and_then(|ending| {
+            let name = path.file_name()?.to_str()?;
+            Some(path.with_file_name(crate::files::finished_name(name, ending)?))
+        });
+        let mut at = path.as_path();
+        let mut found = std::fs::metadata(at);
+        if found.is_err()
+            && let Some(finished) = &finished
+            && let Ok(m) = std::fs::metadata(finished)
+        {
+            at = finished;
+            found = Ok(m);
+        }
+        match found {
+            Ok(m) if m.is_file() && m.len() >= needed => {
+                // The first one found tells whether what the client saved can be read.
+                if checked == missing
+                    && let Err(e) = std::fs::File::open(at)
+                {
+                    return Some(format!("can't read {}: {e}", at.display()));
+                }
+            }
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Some(format!("can't read {}: {e}", at.display()));
+            }
+            _ => missing += 1,
+        }
+        checked += 1;
+    }
+    let dir = save_path.display();
+    if missing == 0 {
+        None
+    } else if missing == checked {
+        Some(format!("its files aren't in {dir}"))
+    } else {
+        Some(format!(
+            "{missing} of its {checked} files aren't in {dir}, or are shorter than they should be"
+        ))
+    }
+}
+
 /// Whether a host matches a filter entry: the same host, or a subdomain of it.
 fn host_matches(host: &str, entry: &str) -> bool {
     let entry = entry.trim().trim_end_matches('.').to_ascii_lowercase();

@@ -40,6 +40,11 @@ present: boolean,
  */
 problem: string | null, 
 /**
+ * What is wrong with the files the client says it has, when apitorrent can't find or
+ * read them: started here, it would download them again.
+ */
+filesProblem: string | null, 
+/**
  * A private torrent (its trackers may allow only known clients).
  */
 private: boolean, 
