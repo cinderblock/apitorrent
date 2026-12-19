@@ -81,6 +81,8 @@ pub struct AppInfo {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
 pub enum AppEvent {
+    /// Sent about a second after it appears: by then an import has said where it came from
+    /// (`importedAt`).
     #[serde(rename = "torrent.added")]
     TorrentAdded { torrent: TorrentSummary },
     #[serde(rename = "torrent.removed")]
@@ -90,7 +92,8 @@ pub enum AppEvent {
         torrent: TorrentSummary,
         previous: TorrentState,
     },
-    /// Every wanted piece is downloaded (progress reached 1).
+    /// It has every file it wants, for the first time (`completedAt` is now set). Not sent
+    /// for a torrent that came complete from another client.
     #[serde(rename = "torrent.finished")]
     TorrentFinished { torrent: TorrentSummary },
 }
