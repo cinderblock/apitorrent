@@ -413,11 +413,14 @@ async fn the_preview_says_when_files_are_missing() {
     film.save(&save, "film.bin.!qB", 0, 0);
     assert_eq!(problem().await, None);
     // A folder that only makes sense on another system.
-    film.save(Path::new("not/from/here"), "film.bin.!qB", 0, 0);
-    assert_eq!(
-        problem().await.unwrap(),
-        "not/from/here isn't a folder on this server"
-    );
+    let foreign = if cfg!(windows) {
+        "/srv/film"
+    } else {
+        r"D:\film"
+    };
+    film.save(Path::new(foreign), "film.bin.!qB", 0, 0);
+    let why = problem().await.unwrap();
+    assert_eq!(why, format!("{foreign} isn't a folder on this server"));
     core.shutdown().await.unwrap();
 }
 
