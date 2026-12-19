@@ -42,9 +42,18 @@ All of it works from the web UI of a headless server. One commit each.
 - [x] Blocklist
 - [x] Announce now
 - [x] Alternative speeds
-- [ ] Tick step 1 in `feature-gaps.md`, deploy, remove build output
+- [x] Tick step 1 in `feature-gaps.md`
+- [ ] Review of the new UI text (see Open)
+
+## Open
+
+1. The Gemini 4 Neon review of the new UI text hit its quota on 2026-12-19. The text is
+   in `BlocklistCard.tsx`, `blocklist.ts`, `announce.ts`, `AltSpeedsCard.tsx`,
+   `altSpeeds.ts` and `AltSpeedsSwitch.tsx`, under `web/src`.
 
 ## Findings
 
 - P2P lists often have commas in the description (`Example, Inc.:1.2.3.0-1.2.3.255`). The
   parser took those for DAT lines and skipped them.
+- An announce doesn't change a torrent's summary, so an open Trackers tab went on showing
+  the old time. It now reads its statuses when it opens and every 3 seconds.
