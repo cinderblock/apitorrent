@@ -69,7 +69,7 @@ the API, the filter sidebar, bulk edit, rules, and the importers.
 - [ ] Wording review by Gemini 4 Neon: tried 2026-12-19, but its quota was used up until about
   1:50 PM PST (21:50Z). The text to review is the diff of `web/src/locales/en.po` and
   `README.md` in this branch's commits.
-- [ ] Trial merges with `import-biglybt`, `import-one-click`, and `plugin-blocklists`
+- [x] Trial merges with `import-biglybt`, `import-one-click`, and `plugin-blocklists`
 - [ ] On master, CI green, deployed; step 4 ticked
 
 ## Findings
@@ -77,7 +77,8 @@ the API, the filter sidebar, bulk edit, rules, and the importers.
 - None of the three unmerged branches has a database migration (checked 2026-12-19).
 - `import-biglybt` puts all but the first tag in "more labels: …" (`set_labels` in
   `biglybt/mod.rs`). Once both are on master, that line should fill `ClientTorrent::tags`.
-- Trial merges (2026-12-19), all three on top of this branch:
+- Trial merges (2026-12-19), all three on top of this branch. Together they compile
+  (`cargo check --all-targets`) and the plugin tests pass:
   - `import-biglybt`: merges without conflicts.
   - `import-one-click`: merges without conflicts, but 4 of its tests fail until the torrent
     fixture in `web/src/components/oneClick.test.ts` gets `tags: []` ("undefined is not an

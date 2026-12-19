@@ -26,8 +26,9 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
      Email is not built: it waits for the user's answer ([`notifications.md`](notifications.md)).
    - Run a program when a torrent is added or finishes. Set by flag or config file only,
      never from the web UI or the API.
-4. [ ] **Several tags per torrent** (branch `gaps/tags`)
-   - Data model, API, filters, rules, importers, and the qBittorrent layer.
+4. [x] **Several tags per torrent** (branch `gaps/tags`)
+   - Data model, API, filters, rules, and importers ([`tags.md`](tags.md)). The qBittorrent
+     layer's tags are step 7's.
    - Starts only after `client-imports` is on master.
 5. [ ] **Adding and the queue** (branch `gaps/adding`)
    - Add from a `.torrent` URL, watch folder, force start.
