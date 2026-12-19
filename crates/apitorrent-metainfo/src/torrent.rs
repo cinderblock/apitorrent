@@ -7,7 +7,7 @@ use apitorrent_bencode::{DecodeOptions, Dict, Value};
 
 use crate::error::MetainfoError;
 use crate::hash::{InfoHashes, Sha256Hash};
-use crate::info::{Info, Limits};
+use crate::info::{FileEntry, Info, Limits};
 
 /// A parsed, validated `.torrent` file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +85,54 @@ impl Torrent {
             .filter(|f| f.length > piece_length)
             .filter_map(|f| f.pieces_root)
             .all(|root| self.piece_layers.contains_key(&root))
+    }
+
+    /// Roughly how many bytes this takes up in memory: the raw info dictionary, the piece
+    /// hashes, the file list and the strings, without the allocator's own overhead.
+    pub fn memory_size(&self) -> usize {
+        let strings =
+            |v: &[String]| -> usize { v.iter().map(|s| size_of::<String>() + s.capacity()).sum() };
+        let text = |s: &Option<String>| s.as_ref().map_or(0, String::capacity);
+        let files: usize = self
+            .info
+            .files
+            .iter()
+            .map(|f| {
+                size_of::<FileEntry>()
+                    + strings(&f.path)
+                    + f.symlink_target.as_deref().map_or(0, strings)
+            })
+            .sum();
+        let trackers: usize = self
+            .trackers
+            .iter()
+            .map(|tier| size_of::<Vec<String>>() + strings(tier))
+            .sum();
+        let nodes: usize = self
+            .nodes
+            .iter()
+            .map(|n| size_of_val(n) + n.0.capacity())
+            .sum();
+        let layers: usize = self
+            .piece_layers
+            .iter()
+            .map(|(root, layer)| size_of_val(root) + size_of_val(layer) + size_of_val(&**layer))
+            .sum();
+        size_of::<Self>()
+            + self.info.raw().len()
+            + size_of_val(&*self.info.v1_pieces)
+            + files
+            + self.info.name.capacity()
+            + text(&self.info.source)
+            + size_of_val(self.info.similar.as_slice())
+            + strings(&self.info.collections)
+            + trackers
+            + strings(&self.web_seeds)
+            + strings(&self.http_seeds)
+            + nodes
+            + text(&self.comment)
+            + text(&self.created_by)
+            + layers
     }
 }
 

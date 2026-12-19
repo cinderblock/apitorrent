@@ -5,6 +5,7 @@ import type { PortCheckService } from "../api/generated/PortCheckService";
 import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
 import { IconKeyboard } from "./Icons";
+import { MemoryStatus } from "./MemoryStatus";
 import { checkSummary, checkerHost, PORT_CHECKERS, reachSections, reachSummary, type ReachTone } from "./reachability";
 import { ReachabilityTip } from "./ReachabilityTip";
 import { StorageStatus } from "./StorageStatus";
@@ -130,6 +131,7 @@ export function StatusBar({
       <footer className="statusbar">
         {ratesHere}
         {selectionHere}
+        <MemoryStatus key="memory" />
         <StorageStatus key="storage" />
         {shortcutsBtn}
       </footer>
@@ -142,9 +144,7 @@ export function StatusBar({
       {ratesHere}
       {selectionHere}
       <span>{stats.connections} connections</span>
-      <span>
-        Piece memory {formatBytes(stats.memoryUsed) || "0 B"} of {formatBytes(stats.memoryLimit)}
-      </span>
+      <MemoryStatus key="memory" />
       <span>{stats.dhtNodes === null ? "DHT off" : `DHT ${stats.dhtNodes} nodes`}</span>
       {stats.banned > 0 && <span>{stats.banned} banned</span>}
       {stats.libraryBytes > 0 && <span>Library saved {formatBytes(stats.libraryBytes)}</span>}
