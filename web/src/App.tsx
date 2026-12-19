@@ -20,6 +20,7 @@ import { ConfirmRemove } from "./components/ConfirmRemove";
 import { ContextMenu } from "./components/ContextMenu";
 import { shouldAllowNativeContextMenu, type ContextMenuEntry, type Point } from "./components/contextMenuModel";
 import { DetailPane, type DetailTab } from "./components/DetailPane";
+import { MultiDetailPane } from "./components/MultiDetailPane";
 import { EmptyStart, loadingCount, loadingText } from "./components/EmptyStart";
 import {
   IconBan,
@@ -275,9 +276,32 @@ export function App({ status: auth }: { status: AuthStatus }) {
 
   const focused = focus ? state.torrents.get(focus) : undefined;
   const selection = [...selected];
-  // The bottom panel shows the focused torrent while it's selected, unless details open in
-  // windows only. A phone shows it as a sheet, opened by tapping the card.
-  const detailShown = narrow ? focused : detailsMode === "panel" && focus && selected.has(focus) ? focused : undefined;
+  const selectedTorrents = useMemo(() => {
+    if (selected.size === 0) return [];
+    const out: TorrentSummary[] = [];
+    const seen = new Set<string>();
+    for (const r of rows) {
+      if (selected.has(r.id)) {
+        out.push(r);
+        seen.add(r.id);
+      }
+    }
+    for (const id of selected) {
+      if (!seen.has(id)) {
+        const t = state.torrents.get(id);
+        if (t) out.push(t);
+      }
+    }
+    return out;
+  }, [rows, selected, state.torrents]);
+  // The bottom panel shows the single selected torrent, or the multi-torrent comparison panel
+  // when 2+ are selected, unless details open in windows only. A phone shows the focused card as a sheet.
+  const singleDetail = narrow
+    ? focused
+    : detailsMode === "panel" && selectedTorrents.length === 1
+      ? selectedTorrents[0]
+      : undefined;
+  const multiDetails = !narrow && detailsMode === "panel" && selectedTorrents.length > 1 ? selectedTorrents : undefined;
 
   function clearSelection() {
     setSelected(new Set());
@@ -1041,19 +1065,34 @@ export function App({ status: auth }: { status: AuthStatus }) {
             />
           )}
         </div>
-        {detailShown &&
+        {singleDetail &&
           (narrow ? (
-            <DetailPane summary={detailShown} sheet tabRequest={tabRequest} onClose={() => setFocus(null)} readOnly={!mayWrite} />
+            <DetailPane summary={singleDetail} sheet tabRequest={tabRequest} onClose={() => setFocus(null)} readOnly={!mayWrite} />
           ) : (
             <DetailPane
-              summary={detailShown}
+              summary={singleDetail}
               resizable
               tabRequest={tabRequest}
               onClose={clearSelection}
-              onPopOut={() => openTorrentWindow(detailShown.id)}
+              onPopOut={() => openTorrentWindow(singleDetail.id)}
               readOnly={!mayWrite}
             />
           ))}
+        {multiDetails && (
+          <MultiDetailPane
+            torrents={multiDetails}
+            labels={labelNames}
+            resizable
+            tabRequest={tabRequest}
+            readOnly={!mayWrite}
+            onClose={clearSelection}
+            onSelectSubset={(ids) => {
+              setSelected(new Set(ids));
+              setFocus(ids[0] ?? null);
+            }}
+            onEditAll={mayWrite ? () => setEditing(multiDetails.map((t) => t.id)) : undefined}
+          />
+        )}
       </main>
       {narrow && mayWrite && selection.length > 0 && (
         <div className="selection-bar" role="toolbar" aria-label={tr`${{ count: selection.length }} selected`}>
