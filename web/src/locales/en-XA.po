@@ -520,6 +520,10 @@ msgid "{n, plural, one {Couldn't change the tags of # torrent} other {Couldn't c
 msgstr ""
 
 #: src/App.tsx
+msgid "{n, plural, one {Couldn't force start # torrent} other {Couldn't force start # torrents}}"
+msgstr ""
+
+#: src/App.tsx
 msgid "{n, plural, one {Couldn't label # torrent} other {Couldn't label # torrents}}"
 msgstr ""
 
@@ -529,6 +533,10 @@ msgstr ""
 
 #: src/App.tsx
 msgid "{n, plural, one {Couldn't pause # torrent} other {Couldn't pause # torrents}}"
+msgstr ""
+
+#: src/App.tsx
+msgid "{n, plural, one {Couldn't put # torrent back in the queue} other {Couldn't put # torrents back in the queue}}"
 msgstr ""
 
 #: src/App.tsx
@@ -726,6 +734,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "{slots, plural, one {# upload slot} other {# upload slots}}"
+msgstr ""
+
+#: src/format.ts
+msgid "{state} (forced)"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -3061,6 +3073,10 @@ msgstr ""
 msgid "every torrent with a tag"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Every torrent you add also announces to these, after its own trackers. Never a private torrent: only its own trackers may know who has it. Torrents already here, and imported ones, keep their trackers."
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Everyone on the network must sign in; the first account is created with a one-time setup link shown here once this profile runs. This window never needs to sign in."
 msgstr ""
@@ -3371,6 +3387,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Force proxy (under Proxy, below) keeps all four off."
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Force start"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -3757,10 +3777,6 @@ msgstr ""
 
 #: src/desktop/AppUpdateNotice.tsx
 msgid "Installing…"
-msgstr ""
-
-#: src/settings/model.ts
-msgid "interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force"
 msgstr ""
 
 #: src/settings/BindCard.tsx
@@ -4188,7 +4204,7 @@ msgstr ""
 msgid "Limits"
 msgstr ""
 
-#: src/components/DetailPane.tsx
+#: src/components/trackerTiers.ts
 msgid "Listed twice: {urls}"
 msgstr ""
 
@@ -4279,7 +4295,7 @@ msgid "Magnet link"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
-msgid "Magnet links (one per line)"
+msgid "Magnet links and .torrent URLs (one per line)"
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -4988,7 +5004,7 @@ msgstr ""
 msgid "Normal"
 msgstr ""
 
-#: src/components/DetailPane.tsx
+#: src/components/trackerTiers.ts
 msgid "Not an http, https or udp tracker URL: {urls}"
 msgstr ""
 
@@ -5209,6 +5225,10 @@ msgstr ""
 
 #: src/settings/BindCard.tsx
 msgid "One that isn't there now, such as a VPN that isn't connected. Type its name."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "One URL per line. A blank line starts a new tier, which is asked once the tiers above it fail."
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -5715,6 +5735,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "Position {number}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Position {number}, force started: it runs whatever the queue's limits"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -7375,7 +7399,7 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr ""
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, connections, encryption, and proxy"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, and proxy"
 msgstr ""
 
 #: src/auth/EnrollPage.tsx
@@ -7492,6 +7516,10 @@ msgstr ""
 
 #: src/desktop/DesktopProblem.tsx
 msgid "The server is asking for a password, which the desktop app doesn't use. Open Connections, edit this server, and sign in as a device."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "The server is downloading it…"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -7934,6 +7962,10 @@ msgstr ""
 msgid "Tracker passkeys"
 msgstr ""
 
+#: src/settings/model.ts
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "tracker URL"
 msgstr ""
@@ -7954,11 +7986,17 @@ msgstr ""
 #: src/components/DetailPane.tsx
 #: src/components/Sidebar.tsx
 #: src/components/torrentMenuModel.tsx
+#: src/settings/ServerSections.tsx
 msgid "Trackers"
 msgstr ""
 
 #: src/spaces/SpacesPage.tsx
 msgid "Trackers (hostnames, domains, or announce URLs — passkeys are stripped)"
+msgstr ""
+
+#: src/settings/model.ts
+#: src/settings/ServerSections.tsx
+msgid "Trackers for new torrents"
 msgstr ""
 
 #: src/components/Sidebar.tsx
@@ -8170,6 +8208,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Uploaded divided by size"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "URL"
 msgstr ""
 
 #: src/components/AddTorrent.tsx

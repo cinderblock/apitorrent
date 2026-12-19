@@ -62,6 +62,7 @@ const BASE: Settings = {
   blocklist: { enabled: false, source: "", refreshHours: 24 },
   altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
   bind: { interface: "", dns: [] },
+  newTorrentTrackers: [],
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };
@@ -99,6 +100,9 @@ describe("settings page model", () => {
     ]);
     // An interface still to be named isn't saved as "any interface".
     expect(draftProblems({ ...BASE, bind: { interface: " ", dns: [] } }).map((p) => p.section)).toEqual(["network"]);
+    expect(draftProblems({ ...BASE, newTorrentTrackers: [["udp://t.example:1"], ["t.example"]] })).toEqual([
+      { section: "network", message: "Trackers for new torrents: Not an http, https or udp tracker URL: t.example" },
+    ]);
     // A proxy needs a host and a port; while off, anything goes.
     expect(draftProblems({ ...BASE, proxy: { ...BASE.proxy, port: 0 } })).toEqual([]);
     expect(draftProblems({ ...BASE, proxy: { ...SOCKS5, host: " ", port: 0 } })).toEqual([

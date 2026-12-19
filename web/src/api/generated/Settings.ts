@@ -74,6 +74,11 @@ fileOrder: FileOrder,
  */
 moveCompleted: MoveCompleted, 
 /**
+ * Trackers every new torrent also announces to, in tiers after its own. Never a private
+ * torrent, nor one imported from another client. Torrents already here keep theirs.
+ */
+newTorrentTrackers: Array<Array<string>>, 
+/**
  * A proxy for peer, web seed and tracker connections. Applies at once to new
  * connections.
  */

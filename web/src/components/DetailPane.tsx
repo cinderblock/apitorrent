@@ -39,7 +39,7 @@ import { Tip } from "./Tip";
 import { copyText, showToast } from "./Toast";
 import { openWebUrl, useStorageRoots, WebLink } from "./WebLink";
 import { webUrl } from "./webLinks";
-import { badUrls, duplicateUrls, fromDrafts, moveTier, newTier, sameTiers, toDrafts, type TierDraft } from "./trackerTiers";
+import { fromDrafts, moveTier, newTier, sameTiers, tiersProblem, toDrafts, type TierDraft } from "./trackerTiers";
 import { parseTrackerUrl, summarizeTrackers, trackerState } from "./trackerView";
 import "./detailUx.css";
 
@@ -710,10 +710,7 @@ function TrackersEditor({ id, tiers, onDone }: { id: string; tiers: string[][]; 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const result = fromDrafts(drafts);
-  const twice = duplicateUrls(result);
-  const bad = badUrls(result);
-  const problem =
-    twice.length > 0 ? tr`Listed twice: ${{ urls: twice.join(", ") }}` : bad.length > 0 ? tr`Not an http, https or udp tracker URL: ${{ urls: bad.join(", ") }}` : null;
+  const problem = tiersProblem(result);
   const set = (key: number, text: string) => setDrafts((ds) => ds.map((d) => (d.key === key ? { ...d, text } : d)));
 
   const save = async () => {

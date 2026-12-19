@@ -426,6 +426,68 @@ async fn a_forced_start_skips_the_queue_and_survives_a_restart() {
     core.shutdown().await.unwrap();
 }
 
+async fn tracker_tiers(core: &Core, id: &str) -> Vec<Vec<String>> {
+    core.detail(&k(id)).await.unwrap().trackers
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn new_torrents_get_the_trackers_in_the_settings_unless_private() {
+    const OWN: &str = "udp://own.invalid:1/announce";
+    const EXTRA: &str = "udp://extra.invalid:1/announce";
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let torrent = |name: &str, private| {
+        let bytes = TorrentBuilder::new(name, Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&[], name.as_bytes().to_vec()))
+            .tracker_tier(vec![OWN.into()])
+            .private(private)
+            .build()
+            .unwrap();
+        add_req(&bytes, None)
+    };
+    let before = core
+        .add(DEFAULT_SPACE, torrent("before", false))
+        .await
+        .unwrap();
+    let mut settings = core.settings();
+    settings.new_torrent_trackers = vec![vec![format!(" {EXTRA} "), OWN.into()], Vec::new()];
+    core.set_settings(settings.clone()).await.unwrap();
+    assert_eq!(
+        core.settings().new_torrent_trackers,
+        [[EXTRA.to_owned(), OWN.to_owned()]]
+    );
+
+    let public = core
+        .add(DEFAULT_SPACE, torrent("public", false))
+        .await
+        .unwrap();
+    let private = core
+        .add(DEFAULT_SPACE, torrent("private", true))
+        .await
+        .unwrap();
+    let own = vec![vec![OWN.to_owned()]];
+    let both = vec![vec![OWN.to_owned()], vec![EXTRA.to_owned()]];
+    assert_eq!(tracker_tiers(&core, &before).await, own);
+    assert_eq!(tracker_tiers(&core, &public).await, both);
+    assert_eq!(tracker_tiers(&core, &private).await, own);
+
+    settings.new_torrent_trackers = vec![vec!["ftp://no.invalid".into()]];
+    assert!(matches!(
+        core.set_settings(settings.clone()).await,
+        Err(CoreError::InvalidRequest(_))
+    ));
+    // Taking one out of the settings leaves the torrents that have it.
+    settings.new_torrent_trackers.clear();
+    core.set_settings(settings).await.unwrap();
+    core.shutdown().await.unwrap();
+    let core = Core::start(cfg).await.unwrap();
+    assert_eq!(tracker_tiers(&core, &public).await, both);
+    assert_eq!(tracker_tiers(&core, &private).await, own);
+    core.shutdown().await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn magnet_link_end_to_end() {
     use apitorrent_engine::{AddTorrent, Session};
@@ -460,6 +522,10 @@ async fn magnet_link_end_to_end() {
     seed.wait_finished().await;
 
     let core = Core::start(cfg.clone()).await.unwrap();
+    // It gets these once its metadata says it isn't private.
+    let mut settings = core.settings();
+    settings.new_torrent_trackers = vec![vec!["udp://extra.invalid:1/announce".into()]];
+    core.set_settings(settings).await.unwrap();
     let v1 = torrent.info.info_hashes().get_v1().unwrap().to_hex();
     let uri = format!(
         "magnet:?xt=urn:btih:{v1}&dn=Linux&x.pe={}",

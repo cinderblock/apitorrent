@@ -532,6 +532,10 @@ pub struct Settings {
     /// Moving completed files, unless their group or the torrent itself says otherwise.
     #[serde(default)]
     pub move_completed: files::MoveCompleted,
+    /// Trackers every new torrent also announces to, in tiers after its own. Never a private
+    /// torrent, nor one imported from another client. Torrents already here keep theirs.
+    #[serde(default)]
+    pub new_torrent_trackers: Vec<Vec<String>>,
     /// A proxy for peer, web seed and tracker connections. Applies at once to new
     /// connections.
     #[serde(default)]
@@ -566,6 +570,7 @@ impl Settings {
     pub fn redacted_for_viewers(self) -> Self {
         let mut s = self.redacted();
         s.blocklist.source = s.blocklist.public_source();
+        s.new_torrent_trackers.clear();
         s
     }
 }
