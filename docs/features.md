@@ -15,7 +15,7 @@ the "Covered" row again.
 
 | Feature | apitorrent | qBittorrent | qBittorrent + qui | Transmission | Deluge | rTorrent + ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **60%** (52/86) | **61%** (39/63) | **60%** (41/68) | **70%** (31/44) | **62%** (34/54) | **53%** (26/49) | **63%** (38/60) |  |
+| **Covered** | **61%** (53/86) | **61%** (39/63) | **60%** (41/68) | **70%** (31/44) | **62%** (34/54) | **55%** (27/49) | **65%** (39/60) |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -42,7 +42,7 @@ the "Covered" row again.
 | Merge identical files on disk | ✅ |  |  |  |  |  |  |  |
 | Incomplete folder or file suffix | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | Either or both, on any drive. |
 | Rename a torrent, its files, and folders | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ | While it seeds. |
-| Stop before the disk is full | ⬜ |  | 🟡 |  |  | ✅ | ✅ | Free space is shown. |
+| Stop before the disk is full | ✅ |  | 🟡 |  |  | ✅ | ✅ | Downloads wait for room. Seeding goes on. |
 | Skip files by pattern on every add | 🟡 | ✅ | ✅ |  |  |  | ✅ | In rules. To do: for every add. |
 | Add or strip the top folder | ⬜ | ✅ | ✅ |  |  |  | ✅ |  |
 | Preallocate files | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Files are sparse. |

@@ -26,9 +26,9 @@ const UNFORCED: ReadonlySet<TorrentSummary["state"]> = new Set(["paused", "error
  * "In Deluge", say, not "Paused": starting it here pauses it there first. One that runs
  * whatever the queue says is marked as forced.
  */
-export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn" | "forced">): string {
+export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn" | "forced" | "lowSpaceOn">): string {
   if (t.waitingIn) return tr`In ${{ client: clientName(t.waitingIn.client) }}`;
-  const state = STATE_LABEL[t.state];
+  const state = t.lowSpaceOn ? tr`Low space` : STATE_LABEL[t.state];
   return t.forced && !UNFORCED.has(t.state) ? tr`${state} (forced)` : state;
 }
 

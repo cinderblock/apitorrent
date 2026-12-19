@@ -52,6 +52,7 @@ const BASE: Settings = {
   discovery: { dht: true, lsd: true, upnp: true, natpmp: true },
   fileOrder: { by: "off" },
   unfinished: { folder: "", ending: false },
+  minFreeSpace: 0,
   moveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
   proxy: {
     type: "none",

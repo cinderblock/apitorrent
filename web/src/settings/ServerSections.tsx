@@ -24,6 +24,8 @@ import { BindCard } from "./BindCard";
 import { ProgramsCard } from "./ProgramsCard";
 import { WatchFoldersCard } from "./WatchFoldersCard";
 
+const GIB = 1024 ** 3;
+
 export type DraftProps = {
   draft: Settings;
   update: (patch: Partial<Settings>) => void;
@@ -571,6 +573,21 @@ export function FilesSection(props: DraftProps) {
           checked={draft.unfinished.ending}
           onChange={(ending) => update({ unfinished: { ...draft.unfinished, ending } })}
         />
+      </SettingCard>
+      <SettingCard title={t`Free space`}>
+        <SettingRow
+          label={t`Keep free on each disk`}
+          description={t`Downloads to a disk with less free wait, even those started by force. They go on when there is room. Seeding goes on. Empty keeps nothing free.`}
+          htmlFor="s-min-free"
+        >
+          <AmountInput
+            id="s-min-free"
+            value={Math.round((draft.minFreeSpace / GIB) * 100) / 100}
+            unit="GiB"
+            placeholder={t`Off`}
+            onChange={(gib) => update({ minFreeSpace: gib * GIB })}
+          />
+        </SettingRow>
       </SettingCard>
       <SettingCard
         title={t`Moving completed files`}

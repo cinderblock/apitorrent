@@ -31,6 +31,14 @@ describe("StatusCell", () => {
     expect(renderToStaticMarkup(<StatusCell torrent={{ ...torrent, state: "paused" }} />)).not.toContain("status-cell-forced");
   });
 
+  test("a download waiting for free space says where", () => {
+    const torrent = { state: "downloading", progress: 0.5, error: null, waitingIn: null, lowSpaceOn: "/srv/dl" } as TorrentSummary;
+    const cell = renderToStaticMarkup(<StatusCell torrent={torrent} />);
+    expect(cell).toContain('aria-label="Low space: waiting for free space on the disk of /srv/dl"');
+    expect(cell).toContain("progress-elsewhere");
+    expect(renderToStaticMarkup(<StatusCell torrent={torrent} inline />)).toContain(">Low space: waiting for free space on the disk of /srv/dl<");
+  });
+
   test("an error's message is on its label", () => {
     const torrent = { state: "error", progress: 0.5, error: "disk full", waitingIn: null } as TorrentSummary;
     expect(renderToStaticMarkup(<StatusCell torrent={torrent} />)).toContain('aria-label="Error: disk full"');

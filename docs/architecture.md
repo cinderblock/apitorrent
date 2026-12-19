@@ -1268,6 +1268,22 @@ hashes, never disk names.
 - In several spaces, only the entry whose files the swarm uses has unfinished ones. The others
   get their files when they are complete, as before.
 
+### Free-space floor
+
+- `Settings::min_free_space` is how much to keep free on every disk torrents download to; 0 is
+  off. `core::disk_floor` asks the disks every 2 seconds, each on a thread of its own, so a
+  network drive that hangs holds up nothing.
+- Below it, the torrents downloading there ask for no more data
+  (`TorrentHandle::hold_downloads`). They stay connected and keep uploading. What was asked for
+  before still arrives (about 3 seconds' worth), so the floor can be passed by that much. They
+  go on at the floor plus a twentieth of it (64 MiB to 1 GiB).
+- A torrent started by force waits too, and keeps its queue slot. In the queue, the others that
+  wait come after those that can go on.
+- `TorrentSummary.lowSpaceOn` is the folder a waiting torrent downloads to.
+- The content library gives a waiting torrent nothing either. A copy or a move to another disk
+  that would go below the floor isn't started; moves of completed files are tried again every
+  5 minutes.
+
 ## Remote file access (thin client)
 
 - Each storage root on the daemon has an optional set of **share locators**: a UNC path

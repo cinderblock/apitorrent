@@ -36,7 +36,13 @@ connectRate: number,
  * longest ago closes. 0 is no limit of its own. Either way the server keeps to a
  * quarter of the open files its system allows.
  */
-maxOpenFiles: number, queue: QueueSettings, groups: Array<GroupSettings>, 
+maxOpenFiles: number, 
+/**
+ * Bytes to keep free on every disk torrents download to. Below it, the downloads there
+ * wait, those started by force too, and go on once there is room. Seeding goes on. 0 is
+ * no floor.
+ */
+minFreeSpace: number, queue: QueueSettings, groups: Array<GroupSettings>, 
 /**
  * How file names are made safe for new torrents. Existing torrents keep theirs.
  */

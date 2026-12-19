@@ -12,6 +12,7 @@ pub mod client_import;
 pub mod clients;
 pub mod db;
 pub mod dedupe;
+mod disk_floor;
 mod events;
 pub mod files;
 pub mod fingerprint;
@@ -220,6 +221,8 @@ struct Entry {
     queued: bool,
     /// Since when a running torrent has been below the queue's slow rate.
     slow_since: Option<std::time::Instant>,
+    /// Waiting for free space where it downloads to (see `disk_floor`).
+    low_space: bool,
     group: Option<String>,
     naming: u8,
     /// The pack or newer version that replaced it (see `adapters`).
@@ -472,6 +475,8 @@ struct Inner {
     move_lock: tokio::sync::Mutex<()>,
     /// Held while one torrent's files move or get other names (see `Core::files_lock`).
     files_locks: Mutex<HashMap<TorrentId, Arc<tokio::sync::Mutex<()>>>>,
+    /// What is known about the disks' free space.
+    floor: disk_floor::Floor,
     /// Held while a torrent is taken over from another client (see `catch_up`). Moves take
     /// torrents over while they hold `move_lock`, so that is never waited for under this.
     catching_up: tokio::sync::Mutex<()>,
@@ -611,6 +616,7 @@ impl Core {
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
                 files_locks: Mutex::new(HashMap::new()),
+                floor: disk_floor::Floor::default(),
                 catching_up: tokio::sync::Mutex::new(()),
                 tagging: tokio::sync::Mutex::new(()),
                 blocklist: blocklist::BlocklistState::default(),
@@ -646,6 +652,7 @@ impl Core {
         tokio::spawn(core.clone().mover());
         tokio::spawn(core.clone().blocklist_loop());
         tokio::spawn(core.clone().watch_loop());
+        tokio::spawn(core.clone().floor_loop());
         core.start_library().await;
         Ok(core)
     }
@@ -709,6 +716,9 @@ impl Core {
         self.apply_queue().await;
         self.files_settings_changed(None);
         self.watch_folders_changed();
+        if old.min_free_space != self.settings().min_free_space {
+            self.inner.floor.wake.notify_one();
+        }
         self.refresh();
         Ok(())
     }
@@ -823,7 +833,7 @@ impl Core {
                 if limited && !was_limited {
                     e.slow_since = None;
                 }
-                if running && below {
+                if running && below && !e.low_space {
                     e.slow_since.get_or_insert(now);
                 } else {
                     e.slow_since = None;
@@ -839,6 +849,7 @@ impl Core {
                             forced: e.forced,
                             slow: q.ignore_slow
                                 && e.slow_since.is_some_and(|t| now - t >= slow_after),
+                            no_room: e.low_space && !stats.finished,
                         });
                 }
             }
@@ -1321,6 +1332,8 @@ impl Core {
             return Vec::new();
         }
         let targets = Self::disk_paths(torrent, save_path, naming);
+        // A copy takes room. What isn't copied now can be shared once there is some.
+        let allow_copy = lib.allow_copy && !self.waits_for_room(save_path);
         let (core, new, prios) = (self.clone(), torrent.clone(), priorities.to_vec());
         let linked = tokio::task::spawn_blocking(move || {
             let mut matches =
@@ -1338,7 +1351,7 @@ impl Core {
             let mut shared = Vec::new();
             let mut reused = Vec::new();
             for m in &matches {
-                match library::materialize(&m.from, &targets[m.file], m.full, lib.allow_copy) {
+                match library::materialize(&m.from, &targets[m.file], m.full, allow_copy) {
                     Some(how) => {
                         tracing::info!(
                             file = %targets[m.file].display(),
@@ -3398,6 +3411,7 @@ impl Core {
                 }
             },
         };
+        let low_space = self.waits_for_room(file_options.downloads_to(&save_path));
         let group = settings::group_for(&self.settings(), label.as_deref()).map(str::to_owned);
         let entry = EntryParams {
             key: key.engine(),
@@ -3435,6 +3449,7 @@ impl Core {
                         file_paths,
                         linked,
                         file_locations: file_options.locations(torrent.info.files.len()),
+                        hold_downloads: low_space,
                         ..AddTorrent::new(torrent.clone(), save_path.clone())
                     })
                     .map_err(|_| CoreError::Duplicate)?;
@@ -3483,6 +3498,7 @@ impl Core {
                     queued,
                     forced: false,
                     slow_since: None,
+                    low_space,
                     group,
                     naming,
                     superseded: adapters::Link::None,
@@ -3500,6 +3516,8 @@ impl Core {
             self.sync_priorities(&key.id).await;
         }
         self.sync_file_handling(&key.id).await;
+        // It may download to a disk not looked at yet.
+        self.inner.floor.wake.notify_one();
         Ok(key.id)
     }
 
@@ -4276,6 +4294,9 @@ impl Core {
             .iter()
             .map(|f| (f.from.clone(), f.to.clone()))
             .collect();
+        if let Some(why) = self.no_room_for(pairs.clone(), new).await {
+            return Err(why);
+        }
         let resume = if primary {
             let have = handle.have().await;
             let h = handle.clone();
@@ -4893,6 +4914,7 @@ impl Core {
                 space: Some(engine_space(first.space)),
                 file_paths,
                 file_locations: e.files.locations(e.torrent.info.files.len()),
+                hold_downloads: e.low_space,
                 ..AddTorrent::new(e.torrent.clone(), e.save_path.clone())
             };
             let params = match resume {
@@ -4949,7 +4971,10 @@ impl Core {
     /// copy-on-write clone, else a copy (when the library setting allows copies). A file
     /// already at the path is left alone.
     async fn place_secondaries(&self) {
-        let allow_copy = self.settings().library.allow_copy;
+        let (allow_copy, floor) = {
+            let s = self.settings();
+            (s.library.allow_copy, s.min_free_space)
+        };
         let now = std::time::Instant::now();
         // (secondary, its primary, the swarm, the files still to place)
         let work: Vec<(Key, Key, TorrentHandle, Vec<usize>)> = {
@@ -5022,7 +5047,11 @@ impl Core {
                         if from == to || to.exists() {
                             return (i, true);
                         }
-                        let how = library::materialize(&from, &to, true, allow_copy);
+                        let copy = allow_copy && {
+                            let length = std::fs::metadata(&from).map_or(0, |m| m.len());
+                            disk_floor::room_for_copy(&to, length, floor)
+                        };
+                        let how = library::materialize(&from, &to, true, copy);
                         if let Some(how) = how {
                             tracing::info!(torrent = %k, file = %to.display(), ?how, "placed a file from another space's copy");
                         } else {
@@ -5849,6 +5878,12 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         space: key.space,
         name: e.name().to_owned(),
         root: e.root(),
+        low_space_on: (e.low_space && state == TorrentState::Downloading && !stats.finished).then(
+            || {
+                let dir = e.files.downloads_to(&e.save_path);
+                dir.to_string_lossy().into_owned()
+            },
+        ),
         unfinished_dir: e
             .files
             .unfinished_dir
@@ -5918,6 +5953,7 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         name: p.name(id).to_owned(),
         root: None,
         unfinished_dir: None,
+        low_space_on: None,
         info_hash_v1: hashes.get_v1().map(|h| h.to_hex()),
         info_hash_v2: hashes.get_v2().map(|h| h.to_hex()),
         state: if p.paused {

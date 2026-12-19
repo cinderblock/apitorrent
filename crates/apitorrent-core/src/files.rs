@@ -634,7 +634,10 @@ impl Core {
                     Err(RecvError::Lagged(_)) => self.sweep_moves(None, false).await,
                     Err(RecvError::Closed) => return,
                 },
-                _ = tick.tick() => self.sweep_moves(None, false).await,
+                _ = tick.tick() => {
+                    self.retry_moves_for_room();
+                    self.sweep_moves(None, false).await;
+                }
                 () = self.inner.stop.notified() => return,
             }
             if self.stopping() {

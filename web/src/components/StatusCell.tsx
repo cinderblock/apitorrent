@@ -14,16 +14,19 @@ function showsPercent(t: Pick<TorrentSummary, "state" | "progress">): boolean {
 /**
  * A torrent's status and progress in one bar: the status on the left, how far along on
  * the right, and the fill behind both. An error's message opens on its label, or follows
- * it with `inline`, for a wide bar or one inside a button. Likewise a forced start: an icon
- * in the list's narrow column, and words inline.
+ * it with `inline`, for a wide bar or one inside a button. So does what a download waiting
+ * for free space waits for. Likewise a forced start: an icon in the list's narrow column,
+ * and words inline.
  */
 export function StatusCell({ torrent: t, inline = false }: { torrent: TorrentSummary; inline?: boolean }) {
   const full = stateLabel(t);
   const plain = stateLabel({ ...t, forced: false });
   const forced = !inline && full !== plain;
   const label = forced ? plain : full;
+  const folder = t.lowSpaceOn ?? "";
+  const why = t.error ?? (folder ? tr`waiting for free space on the disk of ${folder}` : null);
   return (
-    <span className={`progress progress-${t.waitingIn ? "elsewhere" : t.state} status-cell`}>
+    <span className={`progress progress-${t.waitingIn || t.lowSpaceOn ? "elsewhere" : t.state} status-cell`}>
       <span className="progress-fill" style={{ width: `${t.progress * 100}%` }} />
       <span className="status-cell-text">
         {forced && (
@@ -31,12 +34,12 @@ export function StatusCell({ torrent: t, inline = false }: { torrent: TorrentSum
             {tr`Started by force: it runs whatever the queue says.`}
           </Tip>
         )}
-        {t.error && !inline ? (
-          <Tip label={`${label}: ${t.error}`} trigger={label} buttonClassName="status-cell-label">
-            {t.error}
+        {why && !inline ? (
+          <Tip label={`${label}: ${why}`} trigger={label} buttonClassName="status-cell-label">
+            {t.error ?? tr`The disk of ${folder} has less free than Settings, Files says to keep. The download goes on when there is room.`}
           </Tip>
         ) : (
-          <span className="status-cell-label">{t.error ? `${label}: ${t.error}` : label}</span>
+          <span className="status-cell-label">{why ? `${label}: ${why}` : label}</span>
         )}
         {showsPercent(t) && <span>{formatPercent(t.progress)}</span>}
       </span>
