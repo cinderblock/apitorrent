@@ -7180,6 +7180,10 @@ msgstr ""
 msgid "Start the running ones here"
 msgstr ""
 
+#: src/components/StatusCell.tsx
+msgid "Started by force: it runs whatever the queue says."
+msgstr ""
+
 #: src/components/JobProgress.tsx
 #: src/components/Sidebar.tsx
 #: src/plugins/PluginsPage.tsx

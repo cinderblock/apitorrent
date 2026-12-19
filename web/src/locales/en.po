@@ -7180,6 +7180,10 @@ msgstr "Start at zero here: ratios and seed limits count from now."
 msgid "Start the running ones here"
 msgstr "Start the running ones here"
 
+#: src/components/StatusCell.tsx
+msgid "Started by force: it runs whatever the queue says."
+msgstr "Started by force: it runs whatever the queue says."
+
 #: src/components/JobProgress.tsx
 #: src/components/Sidebar.tsx
 #: src/plugins/PluginsPage.tsx
