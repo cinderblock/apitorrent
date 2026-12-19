@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
 import { App } from "../App";
@@ -48,7 +49,9 @@ export function AuthGate() {
   if (view === "loading") {
     return (
       <div className="auth-page">
-        <p className="muted">Loading…</p>
+        <p className="muted">
+          <Trans>Loading…</Trans>
+        </p>
       </div>
     );
   }
@@ -58,10 +61,12 @@ export function AuthGate() {
       <div className="auth-page">
         <section className="auth-card">
           <AuthHeader />
-          <p>Can't reach the apitorrent daemon.</p>
+          <p>
+            <Trans>Can't reach the apitorrent daemon.</Trans>
+          </p>
           <div className="actions">
             <button type="button" className="primary" onClick={() => void refresh()}>
-              Try again
+              <Trans>Try again</Trans>
             </button>
           </div>
         </section>

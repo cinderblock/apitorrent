@@ -1,5 +1,7 @@
 // Client-side auth decisions, kept free of React and the DOM so they can be tested.
 
+import { plural, t } from "@lingui/core/macro";
+
 import { ApiRequestError } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 
@@ -45,28 +47,45 @@ export async function withReauth<T>(action: () => Promise<T>, reauth: () => Prom
 export class Cancelled extends Error {
   constructor() {
     super("cancelled");
+    // oxlint-disable-next-line lingui/no-unlocalized-strings -- an error class, never shown
     this.name = "Cancelled";
   }
+}
+
+/**
+ * An API error, translated where its code says all there is to say. Codes that cover several
+ * problems (`invalid_request`, `conflict`) keep the server's own English message.
+ */
+function describeApiError(e: ApiRequestError): string {
+  switch (e.code) {
+    case "unauthorized":
+      return t`That didn't work. Check your passkey or password and try again.`;
+    case "rate_limited":
+      if (e.retryAfter === null) return e.message;
+      return plural(e.retryAfter, {
+        one: "Too many attempts. Try again in # second.",
+        other: "Too many attempts. Try again in # seconds.",
+      });
+    case "invalid_setup_token":
+      return t`The setup token is wrong or has expired.`;
+  }
+  return e.message;
 }
 
 /** A message for the user, from an API error or a WebAuthn `DOMException`. */
 export function describeError(e: unknown): string | null {
   if (e instanceof Cancelled) return null;
-  if (e instanceof ApiRequestError) {
-    if (e.code === "rate_limited") return e.message;
-    if (e.code === "unauthorized") return "That didn't work. Check your passkey or password and try again.";
-    return e.message;
-  }
+  if (e instanceof ApiRequestError) return describeApiError(e);
   const name = e instanceof Error ? e.name : "";
   switch (name) {
     case "NotAllowedError":
-      return "The passkey request was cancelled or timed out.";
+      return t`The passkey request was cancelled or timed out.`;
     case "InvalidStateError":
-      return "This authenticator already has a passkey for this account.";
+      return t`This authenticator already has a passkey for this account.`;
     case "SecurityError":
-      return "The browser refused: passkeys need https, or http://localhost.";
+      return t`The browser refused: passkeys need https, or http://localhost.`;
     case "NotSupportedError":
-      return "This browser or authenticator doesn't support passkeys.";
+      return t`This browser or authenticator doesn't support passkeys.`;
     case "AbortError":
       return null;
   }
@@ -75,7 +94,7 @@ export function describeError(e: unknown): string | null {
 
 /** A short name for the device a session came from, from its user agent. */
 export function describeUserAgent(ua: string | null): string {
-  if (!ua) return "Unknown device";
+  if (!ua) return t`Unknown device`;
   const browser =
     /Edg\//.test(ua) ? "Edge"
     : /Firefox\//.test(ua) ? "Firefox"
@@ -89,7 +108,7 @@ export function describeUserAgent(ua: string | null): string {
     : /Android/.test(ua) ? "Android"
     : /Linux/.test(ua) ? "Linux"
     : null;
-  if (browser && os) return `${browser} on ${os}`;
+  if (browser && os) return t`${browser} on ${os}`;
   if (browser ?? os) return (browser ?? os)!;
   return ua.length > 40 ? `${ua.slice(0, 40)}…` : ua;
 }

@@ -38,7 +38,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+      - run: bun run lint
       - run: bun test
+      - name: Message catalogs match the source
+        run: |
+          bun run i18n:extract
+          git diff --exit-code -- src/locales
       - run: bun run build
       # The desktop app and release builds embed the built UI.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
