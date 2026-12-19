@@ -1503,6 +1503,7 @@ a fast validation (sizes and mtimes) instead of a full recheck.
 | qBittorrent | `apitorrent-import/src/qbittorrent` | `BT_backup`, or `torrents.db` (SQLite), `categories.json`, `qBittorrent.conf` | its Web API |
 | Transmission | `…/transmission` | `torrents`, `resume`, `settings.json` | its RPC, the older dialect or JSON-RPC 2.0 |
 | rTorrent | `…/rtorrent` | the session folder, `rtorrent.rc` (as much of its language as plain values need) | XML-RPC over SCGI or HTTP |
+| BiglyBT, Vuze | `…/biglybt` | `downloads.config`, `active/*.dat`, `tag.config`, `biglybt.config` (`azureus.config`), all bencoded | the Web Remote plugin, which speaks Transmission's older RPC; without it, it has to be closed |
 | µTorrent, BitTorrent | `…/utorrent` | `resume.dat`, `settings.dat` | it isn't: it has to be closed |
 
 `apitorrent_core::clients` dispatches on `ClientKind`. A client that can be asked

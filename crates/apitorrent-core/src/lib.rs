@@ -526,6 +526,8 @@ struct StoppedThere {
     start: HashSet<Key>,
     /// Those it ran until now, by its ids.
     ran: HashSet<String>,
+    /// Those it goes on with until it is closed, by its ids: not to start here.
+    held: HashSet<String>,
     /// What its files say about them, now that it has stopped them.
     saved: Option<catch_up::Saved>,
 }
@@ -3783,6 +3785,11 @@ impl Core {
                 .stop_there(&origin, std::slice::from_ref(&row), None)
                 .await
                 .map_err(CoreError::OtherOwner)?;
+            if there.held.contains(row.source_id()) {
+                return Err(CoreError::OtherOwner(clients::still_fetching(
+                    origin.client,
+                )));
+            }
             let ran = there.ran.contains(row.source_id());
             return self
                 .finish_take_over(key, there.saved.as_ref(), ran, now_ms(), false)
@@ -3816,6 +3823,12 @@ impl Core {
     ) -> Result<StoppedThere, String> {
         let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
         let seen = clients::look(origin, &ids, login).await?;
+        let held = clients::until_closed(origin, &client_import::runs(&seen)).await;
+        let rows: Vec<&db::ImportedRow> = rows
+            .iter()
+            .filter(|r| !held.contains(r.source_id()))
+            .collect();
+        let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
         // Recorded before they are asked to stop: should that fail halfway, the next try
         // finds them stopped, and it wasn't the user who did it.
         let running: Vec<Key> = rows
@@ -3845,7 +3858,12 @@ impl Core {
             .filter(|r| seen.get(r.source_id()) == Some(&true) || r.there == db::There::AskedToStop)
             .map(|r| r.source_id().to_owned())
             .collect();
-        Ok(StoppedThere { start, ran, saved })
+        Ok(StoppedThere {
+            start,
+            ran,
+            held,
+            saved,
+        })
     }
 
     /// Stop asking the client an imported torrent came from about it: it let go for good.
@@ -3867,7 +3885,18 @@ impl Core {
         for r in held {
             groups.entry(r.origin.clone()).or_default().push(r);
         }
+        // Magnet links that can hold up the others go by themselves, after them.
+        let mut turns = Vec::new();
         for (origin, rows) in groups {
+            let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
+            let held = clients::until_closed(&origin, &ids).await;
+            let (alone, rows): (Vec<_>, Vec<_>) =
+                rows.into_iter().partition(|r| held.contains(r.source_id()));
+            turns.push((origin.clone(), rows));
+            turns.push((origin, alone));
+        }
+        turns.retain(|(_, rows)| !rows.is_empty());
+        for (origin, rows) in turns {
             let client = origin.client;
             let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
             let mut tries = 0;
@@ -4070,6 +4099,14 @@ impl Core {
             let at = now_ms();
             for r in rows {
                 progress.working_on(&name(&r.key));
+                if there.held.contains(r.source_id()) {
+                    report.skipped.push(apitorrent_types::ImportSkip {
+                        name: name(&r.key),
+                        reason: clients::still_fetching(origin.client),
+                    });
+                    progress.step(None);
+                    continue;
+                }
                 let start = there.start.contains(&r.key);
                 let ran = there.ran.contains(r.source_id());
                 let left = self

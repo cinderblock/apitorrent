@@ -1,1 +1,1 @@
-doc-valid-idents = ["BitTorrent", "WebAuthn", "WebSocket", "TypeScript", "IPv6", "IPv4", "..", "SQLite", "SemVer", "WebView2", "DevTools", "UPnP", "SOCKS4a"]
+doc-valid-idents = ["BitTorrent", "BiglyBT", "WebAuthn", "WebSocket", "TypeScript", "IPv6", "IPv4", "..", "SQLite", "SemVer", "WebView2", "DevTools", "UPnP", "SOCKS4a"]

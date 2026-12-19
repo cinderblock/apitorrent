@@ -92,8 +92,7 @@ behind one seam with a backend per client.
 25. **BiglyBT and Vuze are two clients to the user** and one reader in the code, like µTorrent
     and BitTorrent (20). Vuze 5.7.6's files are the same with fewer keys; only the folder, the
     settings file's name, and the program differ.
-26. **BiglyBT's category becomes the label**, else its first tag by name. The other tags are
-    listed as not carried.
+26. **BiglyBT's category becomes the label**, and its tags become tags.
 27. **The BiglyBT Web Remote plugin** speaks Transmission's older RPC, so BiglyBT goes through
     the same `Installation` and `Remote` as Transmission. Without the plugin, or with it off,
     the torrents start here once BiglyBT is closed.
@@ -140,8 +139,9 @@ the data already there, so that path comes first and copies nothing.
 
 1. [ ] **One-click import**: a client found on the server, brought over with the default
    choices, and the options one click away. Today every import goes through the whole wizard.
-2. [ ] ← **BiglyBT and Vuze** (in progress, branch `import-biglybt`). One reader does both
-   (decision 25), and the take-over uses the Transmission code (decision 27).
+2. [x] **BiglyBT and Vuze**. One reader does both (decision 25), and the take-over uses the
+   Transmission code (decision 27). Tried against a real BiglyBT 4.2.0; Vuze only from its
+   source and made-up files.
 3. [ ] **Stretch: from another machine**, such as moving from one seedbox to another. Copy the
    client's state and its data directly between the machines, resumable and with a disk space
    check, then check the pieces, stop the torrent there, and start it here. Never fetch the
@@ -314,6 +314,29 @@ after these fixes:
   won't list its processes, the client counts as maybe running.
 - A qBittorrent or Transmission torrent added stopped isn't checked by the client until it is
   told to, so it comes over with nothing checked. That is right.
+
+### BiglyBT 4.2.0 with Web Remote 1.3.3 (2026-12-19)
+
+In a container without a network, as the others were: a dry run, found by a daemon, imported
+through the plugin, started by a daemon, without a login, with a wrong one and the right one,
+killed, without the plugin, and closed. All pass after these:
+
+- **Java goes by the account's home directory**, whatever `HOME` is, unless it is given
+  `-Duser.home=`. Discovery does the same.
+- **Tags, settings, and progress are saved some time after they change**, so an import within
+  seconds of a change doesn't have it. The pieces are checked at the take-over (decision 24).
+- **`Auto Adjust Transfer Defaults`** is on until someone sets a limit: it then picks the
+  connections, peers for each torrent, and upload slots by the speed of the line, and saves them
+  (400, 80, and 6 on a first run). Those count as defaults here.
+- Web Remote's `torrent-rename-path` renames the download too: `displayname` and `save_file`.
+- **Web Remote doesn't pass a stop on to a magnet link without its metadata**
+  (`getDownloads(ids, false)` leaves them out with `hide_ln`), so BiglyBT goes on fetching it
+  until it is closed. That one comes in paused, with the reason, and the others are taken over
+  (`clients::until_closed`).
+- Web Remote's `uploadLimit` is in bytes per second, and its `uploadLimited` isn't read from the
+  request, so a limit set through it isn't kept.
+- `Pairing Auto Auth` is on by default, and then a password is compared in capitals: it is meant
+  for pairing codes. Setting a password in a config file needs it off.
 
 ## Findings: merging and Windows (2026-12-18)
 

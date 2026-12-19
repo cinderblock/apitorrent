@@ -12,6 +12,7 @@ repository.workspace = true
 apitorrent-bencode.workspace = true
 apitorrent-metainfo.workspace = true
 apitorrent-types.workspace = true
+data-encoding.workspace = true
 hex.workspace = true
 percent-encoding.workspace = true
 # rTorrent answers in XML-RPC.
