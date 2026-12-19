@@ -79,6 +79,12 @@ Most of this is built.
   trackers (add, remove, replace a URL), deselected-file policy and location for all of
   them, showing where they differ. Moving files runs in the background, one torrent at a
   time, and keeps what was downloaded. Recheck verifies the files on disk again.
+- **Files where you want them.** Rename a torrent, its files, and its folders while it
+  seeds. Unfinished files can have a folder of their own, a `.part` ending, or both, until
+  the torrent is done. Completed files can move elsewhere, even to another drive. If the
+  server stops halfway through a move, it picks up where it left off, and it never replaces
+  a file that is already there. Set how much space to keep free on each disk: downloads
+  wait when space runs low, while seeding continues.
 - **Knows whether peers can reach it.** The peer port takes IPv4 and IPv6 peers, over TCP
   and uTP, on one port number. The status bar says whether that port is open,
   judged from connections that come in on their own (over TCP and uTP, and DHT queries

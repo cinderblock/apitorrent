@@ -1250,7 +1250,7 @@ msgid "Add {totalItemCount} torrents"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
-msgid "Add <0>.part</0> to names"
+msgid "Add <0>.part</0> to file names"
 msgstr ""
 
 #: src/components/ServerFolders.tsx
@@ -2888,7 +2888,7 @@ msgid "Downloading in order"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
-msgid "Downloads to a disk with less free wait, even those started by force. They go on when there is room. Seeding goes on. Empty keeps nothing free."
+msgid "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -4043,7 +4043,7 @@ msgid "Keeps every match"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
-msgid "Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Empty downloads straight to the save folder."
+msgid "Keeps files here until everything you chose in the torrent is done, then moves them to the save folder. Each torrent gets its own folder in here. Leave blank to download straight to the save folder."
 msgstr ""
 
 #: src/rules/ruleForm.ts
@@ -7031,7 +7031,7 @@ msgid "Shown when the server starts with <0>--tls-self-signed</0>, or under Sett
 msgstr ""
 
 #: src/settings/ServerSections.tsx
-msgid "Shows other programs that a file isn't done yet. Each file gets its own name back when it finishes."
+msgid "Shows other programs that a file isn't done yet. The <0>.part</0> ending goes away when the file finishes."
 msgstr ""
 
 #: src/auth/LoginPage.tsx
@@ -7553,7 +7553,7 @@ msgid "The destination must be a full path: {to}"
 msgstr ""
 
 #: src/components/StatusCell.tsx
-msgid "The disk of {folder} has less free than Settings, Files says to keep. The download goes on when there is room."
+msgid "The disk holding {folder} has less free space than the limit in Settings → Files. The download resumes when there is room."
 msgstr ""
 
 #: src/settings/watchFolders.ts
@@ -8294,6 +8294,7 @@ msgstr ""
 msgid "Unban"
 msgstr ""
 
+#: src/components/DetailPane.tsx
 #: src/settings/ServerSections.tsx
 msgid "Unfinished files"
 msgstr ""
@@ -8336,10 +8337,6 @@ msgstr ""
 
 #: src/settings/OtherSections.tsx
 msgid "until {until}"
-msgstr ""
-
-#: src/components/DetailPane.tsx
-msgid "Until it's done"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -8566,12 +8563,8 @@ msgstr ""
 msgid "Waiting for approval…"
 msgstr ""
 
-#: src/components/StatusCell.tsx
-msgid "waiting for free space on the disk of {folder}"
-msgstr ""
-
 #: src/components/DetailPane.tsx
-msgid "Waiting for free space on the disk of {folder}"
+msgid "Waiting for free space on the disk holding {folder}"
 msgstr ""
 
 #: src/components/TlsSection.tsx

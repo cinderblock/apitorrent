@@ -113,8 +113,8 @@ All three are off until someone sets them, and existing torrents stay where they
 5. [x] Free-space floor: engine, core, API, web (`core/src/disk_floor.rs`,
    `core/tests/disk_floor.rs`)
 6. [x] Tell "Torrent Multi-Select Panel, File Tree" about the rename piece
-7. [ ] CI, deploy watched, clean up, tick step 6
-8. [ ] Gemini review of the new UI text
+7. [x] CI, deploy watched, clean up, tick step 6
+8. [x] Gemini review of the new UI text
 
 ## Findings
 
@@ -139,6 +139,13 @@ All three are off until someone sets them, and existing torrents stay where they
   they were being brought over (failed once on Windows, 2026-12-19).
 - A file's new name belongs in its journal record. Without it, a file that still had the ending
   arrives under its own name while the layout keeps the ending, and reads as missing.
+
+- A peer is asked for up to 3 seconds' worth of data ahead. A test of the floor with a small
+  torrent finished anyway, since all of it had been asked for already.
+- The free-space check asks one folder per disk use, not one per torrent: torrents in the
+  unfinished folder count under the folder they share.
+- A commit can be tried on all three systems before it goes to master: push it to a branch and
+  `gh workflow run ci.yml --ref <branch>`.
 
 ## Things not to do
 

@@ -38,9 +38,9 @@ describe("StatusCell", () => {
   test("a download waiting for free space says where", () => {
     const torrent = { state: "downloading", progress: 0.5, error: null, waitingIn: null, lowSpaceOn: "/srv/dl" } as TorrentSummary;
     const cell = renderToStaticMarkup(<StatusCell torrent={torrent} />);
-    expect(cell).toContain('aria-label="Low space: waiting for free space on the disk of /srv/dl"');
+    expect(cell).toContain('aria-label="Low space: /srv/dl"');
     expect(cell).toContain("progress-elsewhere");
-    expect(inlineText(torrent)).toBe("Low space: waiting for free space on the disk of /srv/dl50.0%");
+    expect(inlineText(torrent)).toBe("Low space: /srv/dl50.0%");
   });
 
   test("an error's message is on its label", () => {

@@ -33,9 +33,9 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 5. [x] **Adding and the queue** (branch `gaps/adding`)
    - Add from a `.torrent` URL, watch folder, force start. See [`adding.md`](adding.md).
    - Add trackers to every new torrent.
-6. [ ] **Files** (branch `gaps/files`)
+6. [x] **Files** (branch `gaps/files`)
    - Incomplete folder or file suffix; rename a torrent, its files, and folders; stop before
-     the disk is full.
+     the disk is full. See [`files.md`](files.md).
 7. [ ] **qBittorrent layer** (branch `gaps/qbittorrent-layer`)
    - Recheck, announce, set location, rename, and several tags, for real. See "qBittorrent
      plugin: recheck does nothing, no set location" in `ISSUES.md`. Needs steps 1, 4, and 6.
