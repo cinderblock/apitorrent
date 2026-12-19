@@ -21,6 +21,45 @@ async fn queue(app: &axum::Router, token: &str) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_torrent_is_started_by_force() {
+    let root = tempfile::tempdir().unwrap();
+    let core = core(root.path()).await;
+    let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
+    let token = f.admin_token();
+    let app = app(&core, AuthMode::Enabled(f.auth.clone()));
+    let added = send(
+        &app,
+        Req::post("/api/v1/torrents")
+            .bearer(&token)
+            .raw_json(torrent_json_named("a.txt")),
+    )
+    .await;
+    let id = added.json()["id"].as_str().unwrap().to_owned();
+    for on in [true, false] {
+        let resp = send(
+            &app,
+            Req::new("PUT", format!("/api/v1/torrents/{id}/force-start"))
+                .bearer(&token)
+                .json(&json!({ "on": on })),
+        )
+        .await;
+        assert_eq!(resp.status, StatusCode::NO_CONTENT);
+        let list: Vec<TorrentSummary> = send(&app, Req::get("/api/v1/torrents").bearer(&token))
+            .await
+            .typed();
+        assert_eq!(list[0].forced, on);
+    }
+    let resp = send(
+        &app,
+        Req::new("PUT", "/api/v1/torrents/nope/force-start")
+            .bearer(&token)
+            .json(&json!({ "on": true })),
+    )
+    .await;
+    assert_eq!(resp.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_block_moves_next_to_the_anchor_in_queue_order() {
     let root = tempfile::tempdir().unwrap();
     let core = core(root.path()).await;

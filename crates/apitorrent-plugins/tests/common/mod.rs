@@ -81,6 +81,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
         private: false,
         error: None,
         queue_position: 0,
+        forced: false,
         group: None,
         superseded_by: None,
         superseded_by_update: false,

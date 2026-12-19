@@ -173,6 +173,10 @@ impl CoreError {
     }
 }
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about a torrent"
+)]
 struct Entry {
     torrent: Arc<Torrent>,
     /// What `torrent` takes up in memory (see `memory`).
@@ -200,6 +204,8 @@ struct Entry {
     uploaded_base: u64,
     queue_position: u32,
     limits: TorrentLimits,
+    /// Started by force: the queue always lets it run (see [`Core::force_start`]).
+    forced: bool,
     /// Paused by the queue (not by the user) until a slot frees up.
     queued: bool,
     /// Since when a running torrent has been below the queue's slow rate.
@@ -290,6 +296,7 @@ struct SwarmResume {
 struct PendingSnapshot {
     held_path: PathBuf,
     paused: bool,
+    forced: bool,
     unwanted: UnwantedPolicy,
     label: Option<String>,
     tags: Vec<String>,
@@ -311,6 +318,8 @@ struct Pending {
     /// When it was imported from another client; `None` if it was added here.
     imported_at: Option<i64>,
     paused: bool,
+    /// Started by force, for the torrent it becomes.
+    forced: bool,
     unwanted: UnwantedPolicy,
     queue_position: u32,
     naming: u8,
@@ -765,6 +774,7 @@ impl Core {
                             id: key.to_string(),
                             position: e.queue_position,
                             finished: stats.finished,
+                            forced: e.forced,
                             slow: q.ignore_slow
                                 && e.slow_since.is_some_and(|t| now - t >= slow_after),
                         });
@@ -2467,6 +2477,7 @@ impl Core {
         // entry that saved resume data last time (only primaries do), else the oldest.
         rows.sort_by_key(|r| (r.have.is_none(), r.added_at, r.space));
         let imported = self.db(|db| db.imported()).await?;
+        let forced = self.db(|db| db.forced()).await?;
         // Taken over from another client, and maybe resumed there since: these wait stopped
         // until that client has been asked (`recheck_restored`).
         let mut recheck: HashMap<Key, db::ImportedRow> = imported
@@ -2488,7 +2499,7 @@ impl Core {
             if row.torrent.is_empty() {
                 let imported_at = imported.get(&key).map(|r| r.imported_at);
                 let files = file_options.remove(&key).unwrap_or_default();
-                self.restore_pending(row, imported_at, files);
+                self.restore_pending(row, imported_at, files, forced.contains(&key));
                 continue;
             }
             let torrent = match Torrent::from_bytes(&row.torrent) {
@@ -2586,6 +2597,11 @@ impl Core {
                     e.set_imported(r);
                 }
             }
+            for key in &forced {
+                if let Some(e) = torrents.get_mut(key) {
+                    e.forced = true;
+                }
+            }
         }
         tracing::info!(count, "torrents restored");
         self.refresh();
@@ -2602,6 +2618,7 @@ impl Core {
         row: TorrentRow,
         imported_at: Option<i64>,
         files: crate::files::FileOptions,
+        forced: bool,
     ) {
         let key = Key::new(row.space, row.id.clone());
         let Some(uri) = row.magnet else {
@@ -2636,6 +2653,7 @@ impl Core {
                     added_at: row.added_at,
                     imported_at,
                     paused: row.paused,
+                    forced,
                     unwanted: policy_from_byte(row.unwanted_policy),
                     queue_position: row.queue_position,
                     naming: row.naming,
@@ -2740,6 +2758,7 @@ impl Core {
             .map(|p| PendingSnapshot {
                 held_path: p.held_path.clone(),
                 paused: p.paused,
+                forced: p.forced,
                 unwanted: p.unwanted,
                 label: p.label.clone(),
                 tags: p.tags.clone(),
@@ -2786,6 +2805,7 @@ impl Core {
             files: snapshot.files,
         })
         .await?;
+        self.mark_forced(key, snapshot.forced);
         let last = self
             .inner
             .pending
@@ -2803,6 +2823,9 @@ impl Core {
             Some(p) => {
                 if p.paused != snapshot.paused {
                     self.set_paused(key, p.paused).await?;
+                }
+                if p.forced != snapshot.forced {
+                    self.force_start(key, p.forced).await?;
                 }
                 if p.label != snapshot.label {
                     self.set_label(key, p.label).await?;
@@ -2822,6 +2845,14 @@ impl Core {
         self.apply_queue().await;
         self.refresh();
         Ok(())
+    }
+
+    /// A magnet link became this torrent: it carries on as forced as it was.
+    fn mark_forced(&self, key: &Key, forced: bool) {
+        let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+        if let Some(e) = torrents.get_mut(key) {
+            e.forced = forced;
+        }
     }
 
     /// Whether some space already has this torrent running in the engine.
@@ -3137,6 +3168,7 @@ impl Core {
                     added_at,
                     imported_at: None,
                     paused: req.paused,
+                    forced: false,
                     unwanted: req.unwanted_policy,
                     queue_position,
                     naming,
@@ -3282,6 +3314,7 @@ impl Core {
                     queue_position,
                     limits,
                     queued,
+                    forced: false,
                     slow_since: None,
                     group,
                     naming,
@@ -4216,6 +4249,7 @@ impl Core {
                 Some(p) => {
                     p.paused = paused;
                     if paused {
+                        p.forced = false;
                         // Dropping the sender cancels the fetch.
                         p.fetch = None;
                     }
@@ -4244,12 +4278,62 @@ impl Core {
             .get_mut(key)
         {
             e.paused = paused;
+            e.forced &= !paused;
             e.queued = false;
         }
         if paused {
             handle.pause_entry(key.engine()).await;
         } else {
             handle.resume_entry(key.engine()).await;
+        }
+        self.apply_queue().await;
+        self.refresh();
+        Ok(())
+    }
+
+    /// Run a torrent whatever the queue says, starting it if it is paused; or, with `on`
+    /// false, put it back in the queue's hands. It still takes one of the queue's slots, so
+    /// the others make room for it, and it still stops at its seed limits. Pausing it ends
+    /// this.
+    pub async fn force_start(&self, key: &Key, on: bool) -> Result<(), CoreError> {
+        let waiting = self
+            .inner
+            .pending
+            .read()
+            .expect("pending lock poisoned")
+            .contains_key(key);
+        if !waiting {
+            self.handle(key)?;
+        }
+        if on {
+            self.ensure_taken_over(key).await?;
+        }
+        let k = key.clone();
+        self.db(move |db| db.set_forced(&k, on)).await?;
+        // Both are looked at: a magnet link may have become a torrent meanwhile.
+        let mut stopped = false;
+        if let Some(p) = self
+            .inner
+            .pending
+            .write()
+            .expect("pending lock poisoned")
+            .get_mut(key)
+        {
+            p.forced = on;
+            stopped |= p.paused;
+        }
+        if let Some(e) = self
+            .inner
+            .torrents
+            .write()
+            .expect("torrents lock poisoned")
+            .get_mut(key)
+        {
+            e.forced = on;
+            stopped |= e.paused || e.handle.stats().error.is_some();
+        }
+        if on && stopped {
+            return self.apply_paused(key, false).await;
         }
         self.apply_queue().await;
         self.refresh();
@@ -5513,6 +5597,7 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         private: info.private,
         error: stats.error.or_else(|| e.move_error.clone()),
         queue_position: e.queue_position,
+        forced: e.forced,
         group: e.group.clone(),
         superseded_by: e.superseded.target().cloned(),
         superseded_by_update: matches!(e.superseded, adapters::Link::Update(_)),
@@ -5570,6 +5655,7 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         private: false,
         error: status.last_error,
         queue_position: p.queue_position,
+        forced: p.forced,
         group: None,
         superseded_by: None,
         superseded_by_update: false,

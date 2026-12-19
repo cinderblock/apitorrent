@@ -278,6 +278,7 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/torrents/{id}/tags", put(routes::set_tags))
         .route("/torrents/{id}/trackers", put(routes::set_trackers))
         .route("/torrents/{id}/queue", post(routes::queue_move))
+        .route("/torrents/{id}/force-start", put(routes::force_start))
         .route("/import/found", get(routes::find_clients))
         .route("/import/waiting", get(routes::imports_waiting))
         .route("/import/take-over", post(routes::take_over))

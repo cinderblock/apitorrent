@@ -52,7 +52,7 @@ the "Covered" row again.
 | Queue that skips slow torrents | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ |  |
 | Stop at a ratio or seeding time | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ |  |
 | Alternative speeds and a weekly schedule | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
-| Force start (skip the queue) | ⬜ | ✅ | ✅ | ✅ |  |  | ✅ |  |
+| Force start (skip the queue) | ✅ | ✅ | ✅ | ✅ |  |  | ✅ |  |
 | Stop after idle seeding | ⬜ | ✅ | ✅ | ✅ |  |  |  |  |
 | **Organising** |  |  |  |  |  |  |  |  |
 | Labels or categories | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |

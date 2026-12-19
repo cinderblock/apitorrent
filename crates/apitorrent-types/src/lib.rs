@@ -114,6 +114,10 @@ pub struct TorrentSummary {
     pub error: Option<String>,
     /// Position in the queue; lower runs first.
     pub queue_position: u32,
+    /// Started by force: it runs whatever the queue says (see [`ForceStartRequest`]).
+    /// Daemons from before this don't send it.
+    #[serde(default)]
+    pub forced: bool,
     /// The group whose shared limits apply, chosen by label.
     pub group: Option<String>,
     /// The torrent that replaced this one: a pack that holds all of its files, or a newer
@@ -999,6 +1003,16 @@ pub enum QueueMove {
 #[ts(export)]
 pub struct QueueMoveRequest {
     pub to: QueueMove,
+}
+
+/// `PUT /torrents/{id}/force-start`: run the torrent whatever the queue says, starting it
+/// if it is paused. It still takes one of the queue's slots, and still stops at its seed
+/// limits. Kept across restarts, until this turns it off or the torrent is paused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ForceStartRequest {
+    pub on: bool,
 }
 
 /// Which side of the anchor a placed block lands on: before is nearer the front of the queue.

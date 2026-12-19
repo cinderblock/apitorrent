@@ -30,6 +30,7 @@ function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: st
     private: false,
     error: null,
     queuePosition: 0,
+    forced: false,
     group: null,
     supersededBy: null,
     supersededByUpdate: false,
@@ -61,6 +62,7 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
     webBrowseUrl: null,
     onResume: noop,
     onPause: noop,
+    onForceStart: noop,
     onRecheck: noop,
     onAnnounce: noop,
     onOpenWindow: noop,
@@ -125,6 +127,30 @@ describe("buildTorrentMenuHeader", () => {
 });
 
 describe("buildTorrentMenuEntries", () => {
+  test("force start is ticked when every torrent is forced, and turns on for the rest otherwise", () => {
+    const calls: [string[], boolean][] = [];
+    const actions = makeActions({ onForceStart: (ids, on) => calls.push([ids, on]) });
+    const one = makeTorrent({ id: "1", name: "A", forced: true });
+    const two = makeTorrent({ id: "2", name: "B" });
+    for (const [torrents, checked, hint] of [
+      [[one], true, undefined],
+      [[one, two], false, "1 of 2"],
+      [[two], false, undefined],
+    ] as const) {
+      const entry = buildTorrentMenuEntries([...torrents], actions).find((e) => e.id === "force-start");
+      if (entry?.kind !== "action") throw new Error("no force start");
+      expect(entry.checked).toBe(checked);
+      expect(entry.hint).toBe(hint);
+      entry.onSelect();
+    }
+    expect(calls).toEqual([
+      [["1"], false],
+      [["1", "2"], true],
+      [["2"], true],
+    ]);
+    expect(buildTorrentMenuEntries([one], makeActions({ mayWrite: false })).some((e) => e.id === "force-start")).toBe(false);
+  });
+
   test("builds full single-torrent menu with desktop/web actions, label checks, filter, and remove", () => {
     const t = makeTorrent({
       id: "1",

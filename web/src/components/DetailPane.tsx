@@ -1498,7 +1498,14 @@ export function DetailPane({
             <Row label={tr`Label`} value={<LabelEditor id={summary.id} label={summary.label} readOnly={readOnly} />} />
             <Row label={tr`Tags`} value={<TagsEditor key={summary.id} id={summary.id} tags={summary.tags ?? []} readOnly={readOnly} />} />
             <Row label={tr`Group`} value={summary.group ?? <span className="muted"><Trans>None (set up groups in Settings → Groups)</Trans></span>} />
-            <Row label={tr`Queue`} value={tr`Position ${{ number: summary.queuePosition + 1 }}`} />
+            <Row
+              label={tr`Queue`}
+              value={
+                summary.forced
+                  ? tr`Position ${{ number: summary.queuePosition + 1 }}, force started: it runs whatever the queue's limits`
+                  : tr`Position ${{ number: summary.queuePosition + 1 }}`
+              }
+            />
             {summary.supersededBy && <Row label={summary.supersededByUpdate ? tr`Newer version` : tr`Superseded`} value={<SupersededBy id={summary.supersededBy} update={summary.supersededByUpdate} />} />}
             {detail && detail.libraryBytes > 0 && (
               <Row label={tr`From the library`} value={tr`${{ libraryBytes: formatBytes(detail.libraryBytes) }} reused from other torrents, not downloaded (see Files)`} />

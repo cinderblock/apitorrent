@@ -37,6 +37,15 @@ export function IconPlay(props: IconProps) {
   );
 }
 
+/** Two play arrows: started past the queue. */
+export function IconForceStart(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 3.5 8 8l-5.5 4.5zM8.25 3.5 13.75 8l-5.5 4.5z" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
 export function IconPause(props: IconProps) {
   return (
     <Icon {...props}>

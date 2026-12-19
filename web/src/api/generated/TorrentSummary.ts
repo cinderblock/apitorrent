@@ -46,6 +46,11 @@ tags: Array<string>, savePath: string, private: boolean, error: string | null,
  */
 queuePosition: number, 
 /**
+ * Started by force: it runs whatever the queue says (see [`ForceStartRequest`]).
+ * Daemons from before this don't send it.
+ */
+forced: boolean, 
+/**
  * The group whose shared limits apply, chosen by label.
  */
 group: string | null, 

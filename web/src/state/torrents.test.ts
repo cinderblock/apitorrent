@@ -46,6 +46,7 @@ function t(id: string, over: Partial<TorrentSummary> = {}): TorrentSummary {
     private: false,
     error: null,
     queuePosition: 0,
+    forced: false,
     group: null,
     supersededBy: null,
     supersededByUpdate: false,

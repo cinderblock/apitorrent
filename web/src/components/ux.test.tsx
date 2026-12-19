@@ -179,6 +179,7 @@ function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate =
       tags: [],
       group: null,
       queuePosition: 0,
+      forced: false,
       addedAt: 0,
       completedAt: null,
       importedAt: null,

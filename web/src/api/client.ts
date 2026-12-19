@@ -228,6 +228,8 @@ export const api = {
   editTags: (ids: string[], tags: TagEdit) => request<BulkReport>("PATCH", "/torrents", { ids, tags } satisfies BulkEdit),
   /** The settings a bulk edit changes, for each of `ids` in the space. */
   torrentSettings: (ids: string[]) => request<TorrentSettings[]>("POST", "/torrents/settings", { ids }),
+  /** Run it whatever the queue says, or put it back in the queue's hands. */
+  forceStart: (id: string, on: boolean) => request<void>("PUT", `/torrents/${enc(id)}/force-start`, { on }),
   queueMove: (id: string, to: QueueMove) => request<void>("POST", `/torrents/${enc(id)}/queue`, { to }),
   /** Place torrents, as one block in their queue order, right before or after another. */
   queuePlace: (req: QueuePlaceRequest) => request<void>("POST", "/torrents/queue", req),
