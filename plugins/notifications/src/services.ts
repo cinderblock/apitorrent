@@ -1,8 +1,8 @@
 /** The services a message can go to, and what each wants to receive. */
 
-import { isNotCapable } from "@apitorrent/plugin-sdk";
+import { isApitorrentError, isNotCapable, type Api, type Email } from "@apitorrent/plugin-sdk";
 
-import { clipBytes, compose, oneLine, withoutAddresses, type Notice } from "./message";
+import { clipBytes, compose, MAX_NAME, oneLine, withoutAddresses, type Notice } from "./message";
 
 export interface Settings {
   onAdded: boolean;
@@ -11,23 +11,31 @@ export interface Settings {
   ntfyTopic?: string;
   ntfyServer: string;
   ntfyToken?: string;
+  emailTo?: string;
+  emailServer?: string;
+  emailSecurity: "TLS" | "STARTTLS";
+  emailUsername?: string;
+  emailPassword?: string;
+  emailFrom?: string;
   discordWebhookUrl?: string;
   webhookUrl?: string;
   webhookAuthorization?: string;
 }
 
-export interface Outgoing {
+export interface WebRequest {
   url: string;
   authorization?: string;
   body: unknown;
 }
 
+export type Outgoing = WebRequest | { email: Email };
+
 export interface Service {
   name: string;
-  /** Every event gets its own request; otherwise those close together share a message. */
+  /** Every event gets its own message; otherwise those close together share one. */
   each: boolean;
-  /** The request to send, or null when the service isn't set up. */
-  request: (settings: Settings, notices: Notice[]) => Outgoing | null;
+  /** What to send, or null when the service isn't set up. */
+  outgoing: (settings: Settings, notices: Notice[]) => Outgoing | null;
 }
 
 /** ntfy turns a message over 4,096 bytes into an attachment. */
@@ -57,7 +65,7 @@ export const discordText = (text: string) => text.replace(/[\\*_~`|>#[\]()<:@]/g
 const ntfy: Service = {
   name: "ntfy",
   each: false,
-  request(s, notices) {
+  outgoing(s, notices) {
     const topic = s.ntfyTopic?.trim();
     if (!topic) return null;
     const { title, lines } = compose(notices);
@@ -78,10 +86,37 @@ const ntfy: Service = {
   },
 };
 
+const email: Service = {
+  name: "Email",
+  each: false,
+  outgoing(s, notices) {
+    const server = s.emailServer?.trim();
+    const to = (s.emailTo ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+    if (!server || to.length === 0) return null;
+    const { title, lines } = compose(notices);
+    // An inbox shows subjects, so a single torrent's name is in it.
+    const torrent = notices.length === 1 ? notices[0]!.torrent : null;
+    const username = s.emailUsername?.trim();
+    const from = s.emailFrom?.trim() || (username?.includes("@") ? username : to[0]!);
+    return {
+      email: {
+        server,
+        security: s.emailSecurity === "STARTTLS" ? "starttls" : "tls",
+        username,
+        password: s.emailPassword,
+        from: from.includes("<") ? from : `apitorrent <${from}>`,
+        to,
+        subject: torrent ? `${title}: ${oneLine(torrent.name, MAX_NAME)}` : title,
+        text: `${lines.join("\n")}\n`,
+      },
+    };
+  },
+};
+
 const discord: Service = {
   name: "Discord",
   each: false,
-  request(s, notices) {
+  outgoing(s, notices) {
     const url = s.discordWebhookUrl?.trim();
     if (!url) return null;
     const { title, lines } = compose(notices);
@@ -112,7 +147,7 @@ const discord: Service = {
 const webhook: Service = {
   name: "Webhook",
   each: true,
-  request(s, notices) {
+  outgoing(s, notices) {
     const url = s.webhookUrl?.trim();
     if (!url) return null;
     const notice = notices[0]!;
@@ -142,7 +177,7 @@ const webhook: Service = {
   },
 };
 
-export const SERVICES: readonly Service[] = [ntfy, discord, webhook];
+export const SERVICES: readonly Service[] = [ntfy, email, discord, webhook];
 
 /** How one attempt went. `problem` never holds a secret. */
 export type Attempt = { ok: true } | { ok: false; problem: string; again: boolean; waitMs?: number };
@@ -158,8 +193,16 @@ function retryAfter(r: Response): number | undefined {
 }
 
 /** An error's text without addresses' paths and without any secret. */
-function safeText(error: unknown, secrets: string[]): string {
+function safeText(error: unknown, settings: Settings): string {
   let text = error instanceof Error ? error.message : String(error);
+  const secrets = [
+    settings.webhookUrl,
+    settings.discordWebhookUrl,
+    settings.webhookAuthorization,
+    settings.ntfyTopic,
+    settings.ntfyToken,
+    settings.emailPassword,
+  ].flatMap((s) => (s?.trim() ? [s.trim()] : []));
   // Before the addresses, which would leave half of a secret that has one inside.
   for (const secret of secrets) text = text.replaceAll(secret, "…");
   return oneLine(withoutAddresses(text), 300);
@@ -172,7 +215,26 @@ function hint(status: number): string {
   return "";
 }
 
-export async function send(out: Outgoing, settings: Settings, timeoutMs: number): Promise<Attempt> {
+/** Errors that the same message and settings would only meet again. */
+const FINAL = new Set(["invalid_request", "sign_in_refused", "refused"]);
+
+async function sendEmail(api: Api<Settings>, message: Email, timeoutMs: number): Promise<Attempt> {
+  try {
+    await api.email.send({ ...message, signal: AbortSignal.timeout(timeoutMs) });
+    return { ok: true };
+  } catch (e) {
+    const code = isApitorrentError(e) ? e.code : "";
+    const what = code === "sign_in_refused" ? "the username or password was refused: " : "";
+    return {
+      ok: false,
+      problem: `${message.server}: ${what}${safeText(e, api.settings.get())}`,
+      again: !FINAL.has(code) && !isNotCapable(e),
+    };
+  }
+}
+
+export async function send(api: Api<Settings>, out: Outgoing, timeoutMs: number): Promise<Attempt> {
+  if ("email" in out) return await sendEmail(api, out.email, timeoutMs);
   const host = URL.parse(out.url)?.host ?? "the address";
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (out.authorization) headers.authorization = out.authorization;
@@ -187,14 +249,7 @@ export async function send(out: Outgoing, settings: Settings, timeoutMs: number)
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
-    const secrets = [
-      settings.webhookUrl,
-      settings.discordWebhookUrl,
-      settings.webhookAuthorization,
-      settings.ntfyTopic,
-      settings.ntfyToken,
-    ].flatMap((s) => (s?.trim() ? [s.trim()] : []));
-    return { ok: false, problem: `${host}: ${safeText(e, secrets)}`, again: !isNotCapable(e) };
+    return { ok: false, problem: `${host}: ${safeText(e, api.settings.get())}`, again: !isNotCapable(e) };
   }
   if (r.ok) return { ok: true };
   // Without the answer's body: it may repeat what was sent.

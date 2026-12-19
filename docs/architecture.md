@@ -846,14 +846,15 @@ They prove the plugin API, and they ship in the box:
   Space-aware: a key per space. Replies with a page (sandboxed, so no `window.close()`),
   or with `reply=image` a GIF on success and an error status otherwise, for an `<img>`'s
   events. Needs the `api-compat` role for its `"auth": "plugin"` route.
-- **`notifications`** (built): a message through ntfy, Discord, or a webhook when a torrent is
-  added, finishes, or has an error. Space-aware. Every address that carries a key (the
-  webhook's and Discord's URLs, ntfy's topic) and every token is a write-only setting; logs
-  and test results name the service and its host, never a URL, and never repeat an answer's
-  body. Redirects aren't followed. Discord gets names escaped and with mentions off. Events
-  within three seconds share a message on ntfy and Discord; a webhook gets each. Busy or
-  unreachable services are tried four times over about three minutes (`Retry-After` is
-  followed). What waits is in memory only. Email needs SMTP, which plugins don't have.
+- **`notifications`** (built): a message through ntfy, email, Discord, or a webhook when a
+  torrent is added, finishes, or has an error. Space-aware. Every address that carries a key
+  (the webhook's and Discord's URLs, ntfy's topic), every token, and the mail server's
+  password is a write-only setting; logs and test results name the service and its host,
+  never a URL, and never repeat an HTTP answer's body (a mail server's reason is shown, with
+  the password taken out). Redirects aren't followed. Discord gets names escaped and with
+  mentions off. Events within three seconds share a message, except on a webhook, which gets
+  each. Busy or unreachable services are tried four times over about three minutes
+  (`Retry-After` is followed). What waits is in memory only.
 - **Sources** (planned): Raspberry Pi images, open-data publishers.
 - **`cloudflare-dns`** (built): ACME DNS-01 through Cloudflare's API with a token scoped
   to the zone; finds the zone by walking up the name unless a zone id is set; quoted TXT

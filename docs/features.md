@@ -68,7 +68,7 @@ the "Covered" row again.
 | Watch folder | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
 | Announce now | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
 | Run a program when added or finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |  |
-| Email, chat, or push notifications | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ |  | Desktop notifications from the app; ntfy, Discord, and webhooks through a plugin. |
+| Email, chat, or push notifications | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ |  | Desktop notifications from the app; ntfy, email, Discord, and webhooks through a plugin. |
 | Built-in torrent search | ⬜ | ✅ | ✅ |  |  | ✅ | ✅ |  |
 | Create torrents | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | The creator (v1, v2, and hybrid) is written. To do: API and UI. |
 | Export the `.torrent` or magnet | 🟡 | ✅ | ✅ | 🟡 | 🟡 | ✅ |  | Magnet links. |

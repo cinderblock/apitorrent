@@ -16,7 +16,7 @@ export interface Message {
   lines: string[];
 }
 
-const MAX_NAME = 200;
+export const MAX_NAME = 200;
 const MAX_ERROR = 300;
 /** Names in one message; the rest are counted. */
 const MAX_LINES = 10;

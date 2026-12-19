@@ -109,9 +109,9 @@ Most of this is built.
   wizard finds the clients on the server, and previews and filters what to bring over.
   Move a few torrents at a time if you like: each one stops in the other client before it
   starts here. Two installations can become two spaces.
-- **Tells you when something happens.** A plugin sends a message through ntfy, Discord, or
-  a webhook when a torrent is added, finishes, or has an error. The server can also run a
-  program of yours when one is added or finishes.
+- **Tells you when something happens.** A plugin sends a message through ntfy, email,
+  Discord, or a webhook when a torrent is added, finishes, or has an error. The server can
+  also run a program of yours when one is added or finishes.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr
   and cross-seed work unchanged, signing in with apitorrent API tokens.
 
@@ -308,7 +308,7 @@ current version keeps running.
 - `plugins/qbittorrent-api`: qBittorrent's Web API v2 (see below).
 - `plugins/cloudflare-dns`: ACME DNS-01 records through Cloudflare's API (see "HTTPS").
 - `plugins/remote-add`: add a torrent by opening a link with a key in it (see below).
-- `plugins/notifications`: messages through ntfy, Discord, or a webhook (see below).
+- `plugins/notifications`: messages through ntfy, email, Discord, or a webhook (see below).
 
 Release builds ship these first-party plugins: on start the daemon installs any it hasn't
 offered before, and each waits on the Plugins page for an admin to approve what it asks
@@ -383,16 +383,21 @@ settings.
 - **ntfy** (phone and desktop): press **Generate** for a topic, copy it before you save,
   and subscribe to it in the ntfy app. Anyone who knows a topic can read it. The server is
   `https://ntfy.sh` unless you give your own.
+- **Email**: your address, and the mail server your email account sends through, with its
+  username and password. Many providers want an app password, which you make in your
+  account's security settings. Email is always sent over an encrypted connection: TLS
+  (port 465), or STARTTLS (port 587) if your provider gives that.
 - **Discord**: a channel's webhook URL (Edit Channel, Integrations, Webhooks).
 - **Webhook**: a URL of yours, which gets a POST with JSON for every event:
   `event` (`added`, `finished`, `error`, or `test`), `time`, `title`, `message`, and
   `torrent` (`id`, `name`, `infoHashV1`, `infoHashV2`, `size`, `label`, `tags`,
   `savePath`, `error`; null for a test). If it needs a password, set its `Authorization` header.
 
-A server on your own network is given by its IP address. URLs and tokens are never shown
-again once saved, and never logged. Events a few seconds apart share one message on ntfy
-and Discord. A message that can't be delivered is tried again for a few minutes. Torrents
-imported from another client don't count as added.
+A server on your own network is given by its IP address, and a mail server there needs a
+certificate for that address that the system trusts. URLs, tokens, and the mail password
+are never shown again once saved, and never logged. Events a few seconds apart share one
+message, except on a webhook. A message that can't be delivered is tried again for a few
+minutes. Torrents imported from another client don't count as added.
 
 ## Running a program when a torrent is added or finishes
 

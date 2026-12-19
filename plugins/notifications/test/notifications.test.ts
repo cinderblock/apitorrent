@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
-import type { PluginManifest, TorrentSummary } from "@apitorrent/plugin-sdk";
-import { createTestHost } from "@apitorrent/plugin-sdk/testing";
+import type { Email, PluginManifest, TorrentSummary } from "@apitorrent/plugin-sdk";
+import { ApitorrentError, createTestHost } from "@apitorrent/plugin-sdk/testing";
 
 import manifestJson from "../manifest.json";
 import plugin, { MAX_WAITING, timing, type Settings } from "../src/index";
@@ -18,11 +18,15 @@ const ALL: Partial<Settings> = {
   ntfyTopic: TOPIC,
   ntfyServer: "https://ntfy.example",
   ntfyToken: "tk_ntfy-token",
+  emailTo: "me@example.com, you@example.org",
+  emailServer: "smtp.example.com",
+  emailUsername: "me@example.com",
+  emailPassword: "mail-password",
   discordWebhookUrl: DISCORD,
   webhookUrl: HOOK,
   webhookAuthorization: "Bearer hook-token",
 };
-const SECRETS = [TOPIC, "tk_ntfy-token", "discord-key", "hook-key", "hook-token"];
+const SECRETS = [TOPIC, "tk_ntfy-token", "discord-key", "hook-key", "hook-token", "mail-password"];
 
 const torrent = (over: Partial<TorrentSummary> = {}): TorrentSummary =>
   ({
@@ -72,12 +76,17 @@ afterEach(async () => {
   for (const secret of SECRETS) expect(logged.join("\n")).not.toContain(secret);
 });
 
-/** The plugin with `settings`; each request goes to `answer`, then into `sent`. */
-async function setup(settings: Partial<Settings>, answer: (n: number, request: Request) => Response | Promise<Response> = () => new Response()) {
+/** The plugin with `settings`; each request goes to `answer`, then into `sent`, and each email to `mail`. */
+async function setup(
+  settings: Partial<Settings>,
+  answer: (n: number, request: Request) => Response | Promise<Response> = () => new Response(),
+  mail: (message: Email) => unknown = () => {},
+) {
   const sent: Sent[] = [];
   const host = createTestHost<Settings>({
     manifest,
     settings,
+    email: mail,
     async fetch(request) {
       expect(request.method).toBe("POST");
       sent.push({ host: new URL(request.url).host, headers: request.headers, body: await request.json() });
@@ -86,10 +95,10 @@ async function setup(settings: Partial<Settings>, answer: (n: number, request: R
   });
   await host.start(plugin);
   stops.push(() => host.stop());
-  const until = async (count: number) => {
+  const until = async (count: number, what: readonly unknown[] = sent) => {
     const deadline = Date.now() + 5000;
-    while (sent.length < count) {
-      if (Date.now() > deadline) throw new Error(`${sent.length} of ${count} requests`);
+    while (what.length < count) {
+      if (Date.now() > deadline) throw new Error(`${what.length} of ${count}`);
       await Bun.sleep(1);
     }
     return sent;
@@ -101,6 +110,17 @@ test("a finished torrent reaches every service that is set up", async () => {
   const { host, until } = await setup(ALL);
   await host.emit(finished());
   const sent = await until(3);
+  await until(1, host.emails);
+  expect(host.emails[0]).toMatchObject({
+    server: "smtp.example.com",
+    security: "tls",
+    username: "me@example.com",
+    password: "mail-password",
+    from: "apitorrent <me@example.com>",
+    to: ["me@example.com", "you@example.org"],
+    subject: "Torrent finished: ubuntu-26.04.iso",
+    text: "ubuntu-26.04.iso (1.4 GB)\n",
+  });
   const to = (name: string) => sent.find((s) => s.host === name)!;
 
   const ntfy = to("ntfy.example");
@@ -218,6 +238,52 @@ test("keeps the newest when too much waits", async () => {
   expect(logged.join("\n")).toContain("2 events were dropped");
 });
 
+test("email is set up with a server and an address, and says who it's from", async () => {
+  const { host, until } = await setup({ emailServer: "smtp.example.com" });
+  await host.emit(finished());
+  await Bun.sleep(20);
+  expect(host.emails).toEqual([]);
+  const base = { emailServer: "smtp.example.com", emailTo: "you@example.org", emailSecurity: "STARTTLS" as const };
+  const cases = [
+    [{}, "apitorrent <you@example.org>"],
+    [{ emailUsername: "me" }, "apitorrent <you@example.org>"],
+    [{ emailUsername: "me@example.com" }, "apitorrent <me@example.com>"],
+    [{ emailUsername: "me@example.com", emailFrom: "Box <box@example.com>" }, "Box <box@example.com>"],
+  ] as const;
+  for (const [i, [over, from]] of cases.entries()) {
+    host.setSettings({ ...base, ...over });
+    await host.emit(finished({ name: "a\r\nBcc: x@example.org" }));
+    await host.emit(finished({ id: "t2" }));
+    await until(i + 1, host.emails);
+    expect(host.emails[i]).toMatchObject({ from, security: "starttls", subject: "2 torrents finished" });
+  }
+  host.setSettings({ ...base, emailSecurity: "TLS" });
+  await host.emit(failed("no space", { name: "a\r\nBcc: x@example.org" }));
+  await until(5, host.emails);
+  expect(host.emails[4]).toMatchObject({ security: "tls", subject: "Torrent error: a Bcc: x@example.org" });
+});
+
+test("email is tried again when that can help", async () => {
+  const errors = ["try_later", "unreachable", null, "sign_in_refused", "refused", "invalid_request"];
+  let n = 0;
+  const { host, until } = await setup({ ...ALL, ntfyTopic: "", webhookUrl: "", discordWebhookUrl: "" }, undefined, () => {
+    const code = errors[n++];
+    if (code) throw new ApitorrentError(code, "535 no mail-password, see https://help.example/?key=hook-key");
+  });
+  for (const [i, sent] of [3, 4, 5, 6].entries()) {
+    await host.emit(finished({ name: `t${i}` }));
+    await until(sent, host.emails);
+    await Bun.sleep(20);
+  }
+  expect(host.emails.map((e) => e.subject.at(-1))).toEqual(["0", "0", "0", "1", "2", "3"]);
+  expect(logged.filter((l) => l.includes("will try again"))).toHaveLength(2);
+  expect(logged.filter((l) => l.includes("not delivered"))).toEqual([
+    "Email: not delivered: smtp.example.com: the username or password was refused: 535 no …, see help.example",
+    "Email: not delivered: smtp.example.com: 535 no …, see help.example",
+    "Email: not delivered: smtp.example.com: 535 no …, see help.example",
+  ]);
+});
+
 test("a test says how each service went, without a secret", async () => {
   const { host, sent } = await setup(ALL, (_, request) => {
     const { host } = new URL(request.url);
@@ -230,6 +296,7 @@ test("a test says how each service went, without a secret", async () => {
   expect(JSON.parse(text)).toEqual({
     results: [
       { name: "ntfy", ok: true },
+      { name: "Email", ok: true },
       { name: "Discord", ok: false, problem: "discord.example answered 404: nothing is at this address" },
       { name: "Webhook", ok: false, problem: expect.stringContaining("hook.example: error sending request") },
     ],
@@ -255,7 +322,7 @@ test("a test needs write access, and a redirect isn't followed", async () => {
 test("every address and key is a write-only setting", () => {
   const properties = manifestJson.settings.properties as Record<string, { writeOnly?: boolean }>;
   const secret = Object.keys(properties).filter((k) => properties[k]!.writeOnly);
-  expect(secret.sort()).toEqual(["discordWebhookUrl", "ntfyToken", "ntfyTopic", "webhookAuthorization", "webhookUrl"]);
+  expect(secret.sort()).toEqual(["discordWebhookUrl", "emailPassword", "ntfyToken", "ntfyTopic", "webhookAuthorization", "webhookUrl"]);
 });
 
 test("a name is only text", () => {

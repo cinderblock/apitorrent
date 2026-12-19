@@ -23,7 +23,7 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
      falls back to another interface.
 3. [x] **Notifications** (branch `gaps/notifications`)
    - A plugin for webhook, email, ntfy, and Discord, on the plugin events that exist.
-     Email is not built: it waits for the user's answer ([`notifications.md`](notifications.md)).
+     See [`notifications.md`](notifications.md).
    - Run a program when a torrent is added or finishes. Set by flag or config file only,
      never from the web UI or the API.
 4. [x] **Several tags per torrent** (branch `gaps/tags`)
