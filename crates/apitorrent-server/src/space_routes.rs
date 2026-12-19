@@ -3,6 +3,7 @@
 //! - `GET /space`: the request's space, the caller's role there, and every space the caller
 //!   may switch to. Signed-in browser sessions also remember it as their last space.
 //! - `GET /spaces`: the spaces the caller may use (all of them for a server admin).
+//! - `GET /memory`: the process's memory, and what each of those spaces holds of it.
 //! - Server admins only: `POST /spaces` and `GET/PUT/DELETE /spaces/{slug}`.
 //! - Server admins and the space's admins: its members under `/spaces/{slug}/members`
 //!   (a space's admins change and remove existing members; only server admins add users,
@@ -33,6 +34,7 @@ use crate::{AppState, AuthMode};
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/space", get(current))
+        .route("/memory", get(memory))
         .route("/spaces", get(list).post(create))
         .route("/spaces/{slug}", get(one).put(update).delete(delete_space))
         .route("/spaces/{slug}/match-rules", put(set_match_rules))
@@ -141,6 +143,23 @@ async fn list(State(s): State<AppState>, Extension(ctx): Extension<RequestCtx>) 
     let stats = s.core.space_stats();
     match principal(&ctx).and_then(|p| visible(&s, p, &stats)) {
         Ok(v) => Json(v).into_response(),
+        Err(r) => r,
+    }
+}
+
+/// The process's memory for the status bar, and what the torrents of each space the caller
+/// may use hold of it. Other spaces aren't mentioned: what they hold is in `other`.
+async fn memory(
+    State(s): State<AppState>,
+    here: Here,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    let no_stats = std::collections::HashMap::new();
+    match principal(&ctx).and_then(|p| visible(&s, p, &no_stats)) {
+        Ok(v) => {
+            let ids: Vec<_> = v.iter().map(|v| v.id).collect();
+            Json(s.core.memory_usage(here.id(), &ids)).into_response()
+        }
         Err(r) => r,
     }
 }

@@ -657,11 +657,14 @@ async fn memory_budget_is_respected() {
         })
         .unwrap();
     let peak = Arc::new(AtomicU64::new(0));
+    let own_peak = Arc::new(AtomicU64::new(0));
     let sampler = {
-        let (leecher, peak) = (leecher.clone(), peak.clone());
+        let (leecher, leech) = (leecher.clone(), leech.clone());
+        let (peak, own_peak) = (peak.clone(), own_peak.clone());
         tokio::spawn(async move {
             loop {
                 peak.fetch_max(leecher.memory_used(), Ordering::Relaxed);
+                own_peak.fetch_max(leech.memory_used(), Ordering::Relaxed);
                 tokio::time::sleep(Duration::from_micros(200)).await;
             }
         })
@@ -678,7 +681,13 @@ async fn memory_budget_is_respected() {
         "peak {peak} is over the {} budget",
         2 * piece
     );
-    wait_for("memory to be released", || leecher.memory_used() == 0).await;
+    // The torrent's own count follows the session's.
+    let own_peak = own_peak.load(Ordering::Relaxed);
+    assert!(own_peak > 0 && own_peak <= 2 * piece, "{own_peak}");
+    wait_for("memory to be released", || {
+        leecher.memory_used() == 0 && leech.memory_used() == 0
+    })
+    .await;
 }
 
 /// A seeder that claims every piece but serves corrupted data, listening on its own
