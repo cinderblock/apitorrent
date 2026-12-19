@@ -1925,7 +1925,7 @@ pub struct ClientInstall {
 }
 
 /// `POST /api/v1/import/take-over`: pause these imported torrents in the clients they came
-/// from and run them here. No ids: every one still waiting in the space.
+/// from, and run here those that ran there. No ids: every one still waiting in the space.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -1954,6 +1954,10 @@ pub struct TakeOverLogin {
 pub struct TakeOverReport {
     /// Torrents now running here, stopped in the client they came from.
     pub taken_over: u32,
+    /// Torrents that were stopped in the client they came from. They are apitorrent's now,
+    /// and stopped here too.
+    #[serde(default)]
+    pub left_stopped: u32,
     /// Torrents left as they were, and why (the client couldn't be reached, say).
     pub skipped: Vec<ImportSkip>,
 }

@@ -12,7 +12,7 @@ import { trackJob, useJob } from "../jobs";
 import { Empty, SettingCard } from "../settings/controls";
 import { useSpaceContext } from "../spaces/context";
 import { ClientLoginFields, NO_LOGIN, loginOf, type LoginDraft } from "./ClientLoginFields";
-import { clientName } from "./clients";
+import { clientName, leftStopped } from "./clients";
 import type { JobRef } from "./importDialog";
 import { JobProgress } from "./JobProgress";
 import { SkippedList } from "./SkippedList";
@@ -68,7 +68,7 @@ export function TakeOverSection() {
   return (
     <SettingCard
       title={t`Still in another client`}
-      description={t`Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts them here; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it.`}
+      description={t`Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts here those that were running; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it.`}
     >
       {waiting?.length === 0 && !report && <Empty><Trans>No imported torrent is waiting on another client.</Trans></Empty>}
       {waiting && waiting.length > 0 && (
@@ -97,7 +97,8 @@ export function TakeOverSection() {
       {outcome?.kind === "failed" && <p className="error-text">{outcome.message}</p>}
       {report && (
         <p className={report.skipped.length > 0 ? "error-text" : "ok-text"}>
-          {plural({ count: report.takenOver }, { one: "Took over # torrent.", other: "Took over # torrents." })}
+          {plural({ count: report.takenOver + report.leftStopped }, { one: "Took over # torrent.", other: "Took over # torrents." })}
+          {report.leftStopped > 0 && ` ${leftStopped(report.leftStopped)}`}
           {report.skipped.length > 0 && ` ${t`${{ count: report.skipped.length }} stayed paused:`}`}
         </p>
       )}

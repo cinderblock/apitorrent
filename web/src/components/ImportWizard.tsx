@@ -16,7 +16,7 @@ import { loadSpaceContext, useSpaceContext } from "../spaces/context";
 import { spaceHome } from "../spaces/prefix";
 import { trackJob, useJob } from "../jobs";
 import { ClientLoginFields, NO_LOGIN, loginOf, type LoginDraft } from "./ClientLoginFields";
-import { CLIENTS, clientInfo, clientName } from "./clients";
+import { CLIENTS, clientInfo, clientName, leftStopped } from "./clients";
 import type { JobRef, NewSpaceSeed } from "./importDialog";
 import { ImportWizardOptions } from "./ImportWizardOptions";
 import { JobProgress } from "./JobProgress";
@@ -331,8 +331,8 @@ export function ImportWizard({
             <p className="hint">
               <Trans>They are paused here, and {name} still has them.</Trans>{" "}
               {closeFirst
-                ? tr`Close ${name}, then move them over: apitorrent checks that it isn't running, then starts them here.`
-                : tr`Move them over now: apitorrent pauses each one in ${name}, waits until it has stopped, then starts it here.`}{" "}
+                ? tr`Close ${name}, then move them over: apitorrent checks that it isn't running, then starts those that ran there.`
+                : tr`Move them over now: apitorrent pauses each one in ${name}, waits until it has stopped, then starts it here. Those already stopped stay stopped.`}{" "}
               <Trans>Or do it later, from Settings → Import, or by resuming one torrent at a time.</Trans>
             </p>
           )}
@@ -710,8 +710,9 @@ function TakeOverResult({ report }: { report: TakeOverReport }) {
               other: "Moved over # torrents: running here now, and stopped in the other client.",
             },
           )}{" "}
+        {report.leftStopped > 0 && `${leftStopped(report.leftStopped)} `}
         {report.skipped.length > 0 && tr`${{ count: report.skipped.length }} stayed paused here:`}
-        {report.takenOver === 0 && report.skipped.length === 0 && tr`Nothing was left to move over.`}
+        {report.takenOver === 0 && report.leftStopped === 0 && report.skipped.length === 0 && tr`Nothing was left to move over.`}
       </p>
       <SkippedList skipped={report.skipped} />
     </>

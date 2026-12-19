@@ -94,14 +94,3 @@ client that is still running, so it comes in paused and waits. Let the other cli
 more of it, then take it over. The pieces recorded here are still those from the import.
 Deluge imports do this too. Why it matters: what the other client downloaded in between may
 be downloaded again.
-
-## Import: "Move over" also starts torrents that were stopped in the other client
-
-*In progress: T3 thread "import-takeover-fixes" (branch `import-takeover-fixes`), 2026-12-19.*
-
-Found 2026-12-18. Importing with everything paused, then "Move N over" (or Settings →
-Import → "Take over all"), starts every waiting torrent here, including ones that were
-stopped in the other client. Importing with "Start the running ones here" keeps those
-paused. To reproduce: import a client with a stopped, complete torrent, all paused, then
-move them over: it seeds. Why it matters: a torrent someone stopped on purpose starts
-announcing again. The take-over (`Core::take_over`) has worked this way since Deluge's.

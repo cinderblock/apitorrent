@@ -23,7 +23,7 @@ use apitorrent_bencode::{DecodeOptions, Dict, List, Value};
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::ClientKind;
 
-use crate::{ClientSettings, ClientState, ClientTorrent};
+use crate::{ClientSettings, ClientState, ClientTorrent, Which};
 pub use discover::Install;
 use settings::{Goal, Settings};
 
@@ -61,6 +61,15 @@ fn unfinished_ending(kind: ClientKind) -> &'static str {
 ///
 /// `dir` isn't one, or its list of torrents can't be read.
 pub fn load(kind: ClientKind, dir: &Path) -> Result<ClientState, Error> {
+    load_some(kind, dir, Which::All)
+}
+
+/// [`load`], with only some of its torrents.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_some(kind: ClientKind, dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
     let install = Install::locate(dir).ok_or_else(|| Error::NotIts {
         kind,
         dir: dir.to_path_buf(),
@@ -78,6 +87,12 @@ pub fn load(kind: ClientKind, dir: &Path) -> Result<ClientState, Error> {
 
     let bytes = read_resume(&install)?;
     for (key, item) in entries(&install, &bytes)?.iter().filter_map(entry) {
+        if item
+            .get_bytes(b"info")
+            .is_some_and(|id| !which.has(&hex::encode(id)))
+        {
+            continue;
+        }
         let reader = Reader {
             kind,
             install: &install,
@@ -85,7 +100,8 @@ pub fn load(kind: ClientKind, dir: &Path) -> Result<ClientState, Error> {
             item,
         };
         match reader.torrent(&key) {
-            Ok(t) => out.torrents.push(t),
+            Ok(t) if which.has(&t.id) => out.torrents.push(t),
+            Ok(_) => {}
             Err(e) => {
                 // A magnet link can be long, and what it is for is at its start.
                 let name: String = key.chars().take(100).collect();

@@ -15,10 +15,28 @@ pub mod transmission;
 mod unfinished;
 pub mod utorrent;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use apitorrent_types::{ClientKind, SeedLimits};
+
+/// Which of a client's torrents to read.
+#[derive(Debug, Clone, Copy)]
+pub enum Which<'a> {
+    All,
+    /// Those with these ids, as [`ClientTorrent::id`] has them.
+    These(&'a HashSet<String>),
+}
+
+impl Which<'_> {
+    #[must_use]
+    pub fn has(self, id: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::These(ids) => ids.contains(id),
+        }
+    }
+}
 
 /// One torrent from another client, with everything apitorrent can use.
 #[allow(

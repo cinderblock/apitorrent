@@ -1,7 +1,7 @@
 // The clients torrents can be imported from, as the UI names them. What differs between them
 // on the server is in `apitorrent_core::clients`.
 
-import { t } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 
 import type { ClientKind } from "../api/generated/ClientKind";
 import { listAnd, listOr } from "../i18n/list";
@@ -67,4 +67,12 @@ export function startsAfter(waiting: readonly ClientKind[]): string {
 /** "Deluge", "Deluge and Transmission", "Deluge, Transmission, and rTorrent": each client once, for torrents from several. */
 export function clientNames(kinds: Iterable<ClientKind>): string {
   return listAnd([...new Set(kinds)].map(clientName));
+}
+
+/** What is said of torrents taken over that were stopped in the other client. */
+export function leftStopped(n: number): string {
+  return plural(
+    { count: n },
+    { one: "# was stopped there and stays stopped here.", other: "# were stopped there and stay stopped here." },
+  );
 }

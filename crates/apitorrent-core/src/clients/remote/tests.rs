@@ -120,6 +120,14 @@ impl<I: Installation> Machine<I> {
         pause_on::<I>(&self.places, &self.dir, &ids, login).await
     }
 
+    async fn look(&self, ids: &[&str]) -> Result<Vec<(String, bool)>, String> {
+        let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
+        let seen = look_on::<I>(&self.places, &self.dir, &ids, None).await?;
+        let mut seen: Vec<(String, bool)> = seen.into_iter().collect();
+        seen.sort();
+        Ok(seen)
+    }
+
     async fn recheck(&self, ids: &[&str]) -> Result<Vec<String>, String> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
         recheck_on::<I>(&self.places, &self.dir, &ids).await
