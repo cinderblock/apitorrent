@@ -93,6 +93,28 @@ behind one seam with a backend per client.
 12. [ ] ← Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
     doesn't wait for 10.
 
+## Next: make switching trivial and seamless
+
+Asked 2026-12-19: the same import for the other popular clients as for Deluge, and "I want it
+to be trivial and seamless to switch to this". The importers above are the first half. The
+bar for the rest: someone picks the client they use, confirms, and everything carries on
+where it was, with nothing lost, downloaded again, or started that they had stopped.
+
+Known bugs in the way (details in `ISSUES.md`), first:
+
+- [ ] "Move over" starts torrents that were stopped in the other client.
+- [ ] Progress made in the other client between the import and the take-over isn't picked up.
+- [ ] A Deluge magnet without a `.torrent` file is left out without a word. Check what the
+      other readers do with theirs.
+
+Proposed, not approved yet:
+
+- [ ] A one-click path: a client found on the server, brought over with the default choices,
+      and the options one click away. Today every import goes through the whole wizard.
+- [ ] Clients on another computer than the server. The import reads folders on the server, so
+      a client on someone's own computer needs its folder copied there first.
+- [ ] More clients, by demand: BiglyBT (and Vuze), then Tixati.
+
 ## Findings: formats, from each client's own source (read 2026-12-18)
 
 ### qBittorrent (`qbittorrent/qBittorrent` 0d3d240)
