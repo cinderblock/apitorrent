@@ -175,6 +175,7 @@ function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate =
       trackers: trackerStatus.map((t) => t.url),
       trackerSeeds: null,
       trackerLeechers: null,
+      supersededByUpdate: false,
       waitingIn: null,
       leftoverIn: null,
       supersededBy: null,

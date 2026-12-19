@@ -192,7 +192,8 @@ struct Entry {
     slow_since: Option<std::time::Instant>,
     group: Option<String>,
     naming: u8,
-    superseded_by: Option<TorrentId>,
+    /// The pack or newer version that replaced it (see `adapters`).
+    superseded: adapters::Link,
     /// Imported from another client and not taken over yet: where from.
     waiting_in: Option<ImportOrigin>,
     /// Imported from a `.torrent` file another client left but didn't list: where from.
@@ -1501,7 +1502,10 @@ impl Core {
                     continue;
                 }
                 let (k, by) = (source.clone(), id.id.clone());
-                if self.db(move |db| db.set_superseded(&k, &by)).await.is_ok()
+                if self
+                    .db(move |db| db.set_superseded(&k, &by, false))
+                    .await
+                    .is_ok()
                     && let Some(e) = self
                         .inner
                         .torrents
@@ -1510,7 +1514,7 @@ impl Core {
                         .get_mut(&source)
                 {
                     tracing::info!(torrent = %source, by = %id, "torrent superseded by a pack");
-                    e.superseded_by = Some(id.id.clone());
+                    e.superseded = adapters::Link::Pack(id.id.clone());
                 }
             }
         }
@@ -2352,9 +2356,13 @@ impl Core {
         let superseded = self.db(|db| db.superseded()).await?;
         {
             let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
-            for (s, by) in superseded {
+            for (s, by, update) in superseded {
                 if let Some(e) = torrents.get_mut(&s) {
-                    e.superseded_by = Some(by);
+                    e.superseded = if update {
+                        adapters::Link::Update(by)
+                    } else {
+                        adapters::Link::Pack(by)
+                    };
                 }
             }
             for r in imported {
@@ -3030,7 +3038,7 @@ impl Core {
                     slow_since: None,
                     group,
                     naming,
-                    superseded_by: None,
+                    superseded: adapters::Link::None,
                     waiting_in: None,
                     leftover_in: None,
                     file_paths: custom_paths,
@@ -5050,7 +5058,8 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         error: stats.error.or_else(|| e.move_error.clone()),
         queue_position: e.queue_position,
         group: e.group.clone(),
-        superseded_by: e.superseded_by.clone(),
+        superseded_by: e.superseded.target().cloned(),
+        superseded_by_update: matches!(e.superseded, adapters::Link::Update(_)),
         waiting_in: e.waiting_in.clone(),
         leftover_in: e.leftover_in.clone(),
         trackers: tracker_hosts(e.trackers.iter().flatten().map(String::as_str)),
@@ -5104,6 +5113,7 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         queue_position: p.queue_position,
         group: None,
         superseded_by: None,
+        superseded_by_update: false,
         waiting_in: None,
         leftover_in: None,
         trackers: tracker_hosts(p.magnet.trackers.iter().map(String::as_str)),

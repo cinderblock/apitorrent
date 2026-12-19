@@ -93,8 +93,12 @@ pub struct TorrentSummary {
     pub queue_position: u32,
     /// The group whose shared limits apply, chosen by label.
     pub group: Option<String>,
-    /// Another torrent holds all of this one's files (a pack that replaced it).
+    /// The torrent that replaced this one: a pack that holds all of its files, or a newer
+    /// version (see `superseded_by_update`).
     pub superseded_by: Option<TorrentId>,
+    /// `superseded_by` is a newer version, which needn't hold any of this one's files.
+    #[serde(default)]
+    pub superseded_by_update: bool,
     /// Imported from another client, which may still run it. Starting it here pauses it in
     /// that client first. Daemons from before this don't send it.
     #[serde(default)]
@@ -778,6 +782,9 @@ pub struct LibrarySettings {
     /// Remove a torrent whose files another torrent has fully taken over (a season pack
     /// replacing single episodes) once its tracker says it is unregistered. Its files stay.
     pub retire_superseded: bool,
+    /// What to do with a torrent its tracker dropped for a newer version. Newer versions
+    /// are found by `tracker-adapter` plugins.
+    pub updated_versions: library::UpdatedVersions,
     /// Merge identical files that torrents downloaded separately into hard links (see
     /// [`library::DedupeMode`]). Reads at no more than `fingerprint_rate`.
     pub dedupe: library::DedupeMode,
@@ -800,6 +807,7 @@ impl Default for LibrarySettings {
             partial_reuse: true,
             fingerprint_rate: 16 * 1024 * 1024,
             retire_superseded: true,
+            updated_versions: library::UpdatedVersions::default(),
             dedupe: library::DedupeMode::On,
             folder_rescan_hours: 6,
             share_rate: 64 * 1024 * 1024,
