@@ -26,7 +26,7 @@ function usage(extra: Partial<MemoryUsage> = {}): MemoryUsage {
 describe("memory segment", () => {
   test("shows the whole process, or the page's space", () => {
     expect(memoryText(usage(), "all")).toBe("Memory 400 MiB");
-    expect(memoryText(usage(), "space")).toBe("Memory in TV 50.0 MiB");
+    expect(memoryText(usage(), "space")).toBe("Memory 50.0 MiB (TV)");
     expect(memoryText(usage({ process: null, other: null }), "all")).toBe("Memory unavailable");
     expect(otherModeName(usage(), "all")).toBe("only TV");
     expect(otherModeName(usage(), "space")).toBe("all of apitorrent");
