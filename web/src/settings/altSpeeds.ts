@@ -17,7 +17,7 @@ export const DAYS: readonly { day: Weekday; short: string; name: string }[] = [
   { day: "sunday", short: t`Sun`, name: t`Sunday` },
 ];
 
-/** What "Add a time" starts with: office hours. */
+/** What "Add a time range" starts with: office hours. */
 export const NEW_PERIOD: SpeedPeriod = { days: ["monday", "tuesday", "wednesday", "thursday", "friday"], start: 9 * 60, end: 17 * 60 };
 
 const DAY_MINUTES = 24 * 60;
@@ -51,13 +51,13 @@ export function toggleDay(days: readonly Weekday[], day: Weekday): Weekday[] {
 
 /** What's worth saying about a period's times: that it ends the next day. */
 export function periodNote(p: SpeedPeriod): string | null {
-  if (p.end === p.start) return t`A full 24 hours`;
+  if (p.end === p.start) return p.start === 0 ? t`All day` : t`24 hours, ending the next day`;
   return p.end < p.start ? t`Ends the next day` : null;
 }
 
 /** What the daemon would refuse (`speeds::validate`). */
 export function altSpeedsProblem(alt: AltSpeeds): string | null {
-  return alt.schedule.periods.some((p) => p.days.length === 0) ? t`Each time in the speed schedule needs a day.` : null;
+  return alt.schedule.periods.some((p) => p.days.length === 0) ? t`Each time range in the speed schedule needs at least one day.` : null;
 }
 
 /** An offset from UTC: "UTC", "UTC−8", "UTC+5:30". */
@@ -74,7 +74,7 @@ export function zoneText(s: AltSpeedsStatus, now: number): string {
   const zone = s.timeZone === offset ? s.timeZone : `${s.timeZone}, ${offset}`;
   const minutes = Math.floor(now / 60_000) + s.utcOffsetMinutes;
   const there = ((minutes % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
-  return t`Times are in the server's time zone (${zone}), where it's ${{ there: formatMinutes(there) }} now.`;
+  return t`Schedule times use the server's time zone (${zone}), where it's ${{ there: formatMinutes(there) }} now.`;
 }
 
 /** Whether they're on, and until when. */
@@ -84,10 +84,10 @@ export function altSpeedsText(s: AltSpeedsStatus, when: (ms: number) => string):
   return s.on ? t`On until ${until}` : t`Off until ${until}`;
 }
 
-/** A moment soon to come: the time alone when it's today, else with the day. */
-export function soon(ms: number, now: number): string {
+/** A moment soon to come: the time alone when it's today, else with the day. `zone` names the viewer's time zone. */
+export function soon(ms: number, now: number, zone = false): string {
   const at = new Date(ms);
-  const time = { hour: "numeric", minute: "2-digit" } as const;
+  const time = { hour: "numeric", minute: "2-digit", timeZoneName: zone ? "short" : undefined } as const;
   return at.toDateString() === new Date(now).toDateString()
     ? at.toLocaleTimeString(undefined, time)
     : at.toLocaleString(undefined, { weekday: "short", ...time });

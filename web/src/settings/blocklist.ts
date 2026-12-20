@@ -17,11 +17,11 @@ export function blocklistLines(s: BlocklistStatus, enabled: boolean, when: (ms: 
     } else if (s.refreshing) {
       text.push(t`Loading the list for the first time.`);
     } else {
-      text.push(t`No list loaded yet, so nothing is blocked.`);
+      text.push(s.fixedRanges > 0 ? t`This list isn't loaded yet.` : t`No list loaded yet, so nothing is blocked.`);
     }
     if (s.error !== null && !s.refreshing) {
       const { error } = s;
-      problem = s.failedAt === null ? t`The refresh failed: ${error}.` : t`The refresh at ${{ when: when(s.failedAt) }} failed: ${error}.`;
+      problem = s.failedAt === null ? t`Refresh failed: ${error}.` : t`Refresh failed (${{ when: when(s.failedAt) }}): ${error}.`;
       if (s.updatedAt !== null) problem += ` ${s.fromEarlierSource ? t`Still using the list from the earlier source.` : t`Still using the last good list.`}`;
     }
     if (s.nextRefreshAt !== null) {
@@ -31,7 +31,7 @@ export function blocklistLines(s: BlocklistStatus, enabled: boolean, when: (ms: 
   }
   if (s.fixedRanges > 0) {
     const ranges = plural(s.fixedRanges, { one: "# address range", other: "# address ranges" });
-    text.push(enabled ? t`Also blocking ${ranges} from the server's --blocklist option.` : t`Blocking ${ranges} from the server's --blocklist option.`);
+    text.push(enabled && s.updatedAt !== null ? t`Also blocking ${ranges} from the server's --blocklist option.` : t`Blocking ${ranges} from the server's --blocklist option.`);
   }
   return { text, problem };
 }
@@ -41,7 +41,7 @@ export function blocklistProblem(b: BlocklistSettings): string | null {
   if (!b.enabled) return null;
   const source = b.source.trim();
   if (source === "") return t`The blocklist needs a file or a URL.`;
-  if (/^https?:\/\//i.test(source)) return URL.canParse(source) ? null : t`The blocklist's URL can't be used.`;
+  if (/^https?:\/\//i.test(source)) return URL.canParse(source) ? null : t`The blocklist's URL isn't valid.`;
   // A full path on the server, which may run Windows or not.
   if (/^(\/|[a-z]:[\\/]|\\\\)/i.test(source)) return null;
   return t`The blocklist must be an http:// or https:// URL, or the full path of a file on the server.`;

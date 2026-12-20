@@ -43,13 +43,17 @@ All of it works from the web UI of a headless server. One commit each.
 - [x] Announce now
 - [x] Alternative speeds
 - [x] Tick step 1 in `feature-gaps.md`
-- [ ] Review of the new UI text (see Open)
+- [x] Review of the new UI text
 
-## Open
+## Wording review (Gemini 4 Neon, 2026-12-19)
 
-1. The Gemini 4 Neon review of the new UI text hit its quota on 2026-12-19. The text is
-   in `BlocklistCard.tsx`, `blocklist.ts`, `announce.ts`, `AltSpeedsCard.tsx`,
-   `altSpeeds.ts` and `AltSpeedsSwitch.tsx`, under `web/src`.
+Taken, with two bugs it turned up: the blocklist card said "nothing is blocked" while a
+`--blocklist` list was blocking, and the announce toast counted torrents that were only
+waiting. "Turn alternative limits on" now asks to save typed limits first, since it uses
+the saved ones.
+
+Left as they are: the status bar's switch keeps its short text (its tip explains it), and
+the empty refresh interval still reads "Never" beside "hours".
 
 ## Findings
 

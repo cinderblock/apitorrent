@@ -17,10 +17,10 @@ describe("announceMessage", () => {
     });
   });
 
-  test("names the tracker that asks for more time, and when the next announce goes", () => {
+  test("names the tracker that requires a wait, and when the next announce goes", () => {
     const r = announceMessage({ torrents: [torrent({ waiting: [{ tracker: "tracker.example", at: 5 }] })], failed: [] }, time);
     expect(r).toEqual({
-      text: "tracker.example asks for more time between announces, so the next one goes at t5.",
+      text: "tracker.example requires a wait between announces. Next announce at t5.",
       waits: true,
     });
   });
@@ -36,7 +36,7 @@ describe("announceMessage", () => {
       },
       time,
     );
-    expect(r?.text).toBe("Announcing for 2 torrents. 2 trackers ask for more time between announces, so the next ones go between t5 and t9.");
+    expect(r?.text).toBe("Announcing for 1 torrent. 2 trackers require a wait between announces. Next announces between t5 and t9.");
   });
 
   test("leaves torrents that couldn't announce to the failure list", () => {

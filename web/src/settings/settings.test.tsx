@@ -150,9 +150,9 @@ describe("settings page model", () => {
     ]);
   });
 
-  test("each time in the speed schedule needs a day", () => {
+  test("each time range in the speed schedule needs a day", () => {
     const altSpeeds = { ...BASE.altSpeeds, schedule: { enabled: true, periods: [{ days: [], start: 0, end: 60 }] } };
-    expect(draftProblems({ ...BASE, altSpeeds })).toEqual([{ section: "transfers", message: "Each time in the speed schedule needs a day." }]);
+    expect(draftProblems({ ...BASE, altSpeeds })).toEqual([{ section: "transfers", message: "Each time range in the speed schedule needs at least one day." }]);
   });
 
   test("a blocklist needs a URL or a full path, once it's on", () => {
@@ -181,12 +181,17 @@ describe("settings page model", () => {
       problem: null,
     });
     const failed = { error: "the server answered HTTP 503", failedAt: 3 };
-    expect(lines(failed).problem).toBe("The refresh at T3 failed: the server answered HTTP 503. Still using the last good list.");
+    expect(lines(failed).problem).toBe("Refresh failed (T3): the server answered HTTP 503. Still using the last good list.");
     expect(lines(failed).text[1]).toBe("Trying again: T5.");
     expect(lines({ ...failed, fromEarlierSource: true }).problem).toEndWith("Still using the list from the earlier source.");
     const never = lines({ ...failed, updatedAt: null, ranges: 0, skipped: 0 });
-    expect(never.problem).toBe("The refresh at T3 failed: the server answered HTTP 503.");
+    expect(never.problem).toBe("Refresh failed (T3): the server answered HTTP 503.");
     expect(never.text[0]).toBe("No list loaded yet, so nothing is blocked.");
+    // Nothing loaded, but the command line's list is in force: never "nothing is blocked".
+    expect(lines({ updatedAt: null, ranges: 0, skipped: 0, fixedRanges: 1, nextRefreshAt: null }).text).toEqual([
+      "This list isn't loaded yet.",
+      "Blocking 1 address range from the server's --blocklist option.",
+    ]);
     // Off, with a list from the command line.
     expect(lines({ ranges: 0, fixedRanges: 1 }, false)).toEqual({ text: ["Blocking 1 address range from the server's --blocklist option."], problem: null });
   });
