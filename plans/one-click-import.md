@@ -81,7 +81,7 @@ By the agent (the user can overrule):
    must be closed, partly failed and tried again, missing files, private trackers.
 6. [x] README, `docs/architecture.md`, `docs/features.md`; tick it in
    `plans/client-imports.md`.
-7. [ ] Checks on sentinel, push, watch CI, then the `apitorrent-local-builds` skill.
+7. [x] Checks, push, and CI: on master as `328d0f3`, every CI job green.
 
 ## Findings
 
@@ -108,10 +108,12 @@ By the agent (the user can overrule):
 - The translation layer is on master (`plans/ui-translation.md`). New files can use it from
   the start and go in `web/.oxlintrc.json`; `clients.ts` and the wizard aren't converted yet.
 
-- Checks, 2026-12-19: on Windows, clippy and all default-member tests (717 passed); 291 web
-  tests, typecheck, and lint. sentinel had no room for a build after the last Rust change.
-- Gemini's quota was out at 2:55 AM PST, so step 4 runs at 2:30 PM PST (22:30Z), after the
-  import UI's own review at 2:05 PM. Commits stay unpushed until then.
+- Checks on the merged code, 2026-12-19: clippy and all default-member tests on Linux (1,472)
+  and Windows (1,459), 343 web tests, typecheck, and lint.
+- A full debug build of the workspace with its tests takes about 50 GB, and filled the disk on
+  both machines ("No space left on device", and `link.exe` exit codes 1318 and 1140). With
+  `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0` it takes about 14 GB.
+- µTorrent was tried with a made-up folder and a stand-in process, not a real install.
 
 ## Open questions
 
