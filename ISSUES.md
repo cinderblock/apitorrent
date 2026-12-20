@@ -119,6 +119,8 @@ proxy changes, as a change of network interface does.
 
 ## Bound to an interface: the last ACK of an HTTP request over IPv6 may go out elsewhere
 
+In progress: thread "Gaps 2: bind to a network interface".
+
 Found 2026-12-19. On Linux, a connection that the program closes first gets its last ACK over
 IPv6 from the system, routed by the machine's default route and not the socket's pin. Peer
 connections avoid it (`apitorrent_netif::Connection`); `reqwest` owns its sockets, so
@@ -127,6 +129,8 @@ route isn't the VPN's, an empty packet shows a tracker's address to the ordinary
 start: a hyper connector that returns `Connection`, in place of `reqwest`'s own.
 
 ## Bound to an interface: one reset to a tracker went out elsewhere, over IPv4
+
+In progress: thread "Gaps 2: bind to a network interface".
 
 Found 2026-12-19. `a_bound_daemon_sends_nothing_any_other_way`
 (`crates/apitorrentd/tests/interface_leak`) failed once in CI on Linux, in
