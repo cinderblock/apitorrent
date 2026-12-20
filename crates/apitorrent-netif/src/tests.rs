@@ -204,7 +204,7 @@ async fn a_dropped_connection_waits_for_the_other_side() {
     for _ in 0..2 {
         let stream = n.connect_host("127.0.0.1", port).await.unwrap();
         let there = listener.accept().await.unwrap().0;
-        pairs.push((Connection::new(&n, stream), there));
+        pairs.push((stream, there));
     }
     let mut pairs = pairs.into_iter();
 
@@ -220,14 +220,60 @@ async fn a_dropped_connection_waits_for_the_other_side() {
 
     let (here, mut there) = pairs.next().unwrap();
     drop(here);
-    // The network changes before the other side has closed.
+    // The network changes before the other side has closed. On Linux it still gets to: the
+    // system would answer for a socket that is gone.
     n.set(None);
     let ended = async {
         while there.write_all(&[7; 1024]).await.is_ok() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(5), ended)
-        .await
-        .expect("the connection was not reset");
+    let reset = tokio::time::timeout(Duration::from_secs(5), ended).await;
+    assert_eq!(reset.is_err(), cfg!(target_os = "linux"));
+}
+
+/// Giving up on a connection while it opens, as a request does that isn't wanted any more.
+#[tokio::test]
+async fn an_abandoned_connection_is_closed_not_forgotten() {
+    use tokio::io::AsyncReadExt as _;
+
+    let n = loopback();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut connecting = Box::pin(n.connect(listener.local_addr().unwrap()));
+    // Asked once, so the attempt has begun.
+    let begun = std::future::poll_fn(|cx| {
+        std::task::Poll::Ready(connecting.as_mut().poll(cx).is_pending())
+    });
+    assert!(begun.await);
+    drop(connecting);
+    let accepted = tokio::time::timeout(Duration::from_secs(5), listener.accept()).await;
+    let (mut there, _) = accepted.expect("it never connected").unwrap();
+    // An orderly end rather than a reset.
+    assert_eq!(there.read(&mut [0; 8]).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_dropped_udp_socket_takes_late_answers() {
+    let port_of = |n: &Net| n.udp(false).unwrap().local_addr().unwrap().port();
+    let taken = |port| std::net::UdpSocket::bind(("127.0.0.1", port)).is_err();
+    assert!(taken(port_of(&loopback())));
+    assert!(!taken(port_of(&Net::unbound())), "nothing holds this one");
+}
+
+/// A name whose first address leads nowhere is reached by its other family.
+#[tokio::test]
+async fn the_other_family_is_tried_too() {
+    let n = loopback();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // Nothing listens on the first, or this machine has no IPv6.
+    let addrs = [
+        SocketAddr::new(Ipv6Addr::LOCALHOST.into(), port),
+        SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port),
+    ];
+    let wait = Duration::from_secs(5);
+    let stream = n.connect_any(&addrs, wait).await.unwrap();
+    assert_eq!(stream.peer_addr().unwrap(), addrs[1]);
+    assert!(n.connect_any(&addrs[..1], wait).await.is_err());
+    assert!(n.connect_any(&[], wait).await.is_err());
 }

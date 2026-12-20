@@ -14,6 +14,11 @@ apitorrent-metainfo.workspace = true
 apitorrent-wire.workspace = true
 apitorrent-netif.workspace = true
 apitorrent-proxy.workspace = true
+base64.workspace = true
+# For a client bound to one network interface, over connections of our own (see `bound`).
+http = "1"
+http-body = "1"
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 percent-encoding.workspace = true
 rand.workspace = true
 reqwest = { workspace = true, features = ["socks"] }
@@ -21,6 +26,8 @@ rustls.workspace = true
 rustls-platform-verifier.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-rustls.workspace = true
+tower-service = "0.3"
 tracing.workspace = true
 url.workspace = true
 
@@ -34,7 +41,6 @@ webpki-root-certs = "1"
 apitorrent-proxy = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 rcgen.workspace = true
-tokio-rustls.workspace = true
 
 [lints]
 workspace = true

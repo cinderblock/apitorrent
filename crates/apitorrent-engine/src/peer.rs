@@ -174,7 +174,6 @@ impl Dialer {
                 .map_err(|_| "connect through the proxy timed out".to_owned())?
                 .map_err(|e| format!("connect through the proxy failed: {e}"))?;
             let _ = stream.set_nodelay(true);
-            let stream = apitorrent_netif::Connection::new(&self.net, stream);
             return Ok(Box::new(stream));
         }
         if utp {
@@ -192,7 +191,6 @@ impl Dialer {
                 .map_err(|_| "connect timed out".to_owned())?
                 .map_err(|e| format!("connect failed: {e}"))?;
             let _ = stream.set_nodelay(true);
-            let stream = apitorrent_netif::Connection::new(&self.net, stream);
             Ok(Box::new(stream))
         }
     }

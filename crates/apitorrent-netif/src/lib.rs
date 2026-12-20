@@ -11,7 +11,11 @@
 //! can't send once its interface is gone, whatever this crate believes.
 //!
 //! A change of interface or address starts a new *generation*. Work from an earlier one is
-//! abandoned ([`Net::hold`]), so a connection made before the change doesn't outlive it.
+//! abandoned ([`Net::hold`]), so a connection made before the change doesn't outlive it,
+//! except to say goodbye.
+//!
+//! **Sockets aren't left to the system**, which would finish them over any interface:
+//! [`Connection`] and [`Datagrams`] stay until the other side is done.
 
 mod address;
 mod connection;
@@ -31,11 +35,14 @@ use tokio::net::{TcpSocket, TcpStream, UdpSocket};
 use tokio::sync::watch;
 
 pub use address::is_public;
-pub use connection::Connection;
+pub use connection::{Connection, Datagrams};
 pub use interface::{Interface, V6, interfaces};
 
 /// How often the interface is looked at.
 pub const WATCH_EVERY: Duration = Duration::from_secs(2);
+
+/// How long one family's addresses have before the other's are tried too (RFC 8305).
+const HEAD_START: Duration = Duration::from_millis(250);
 
 /// What to bind to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -394,10 +401,10 @@ impl Net {
     }
 
     /// Open a TCP connection.
-    pub async fn connect(&self, to: SocketAddr) -> io::Result<TcpStream> {
+    pub async fn connect(&self, to: SocketAddr) -> io::Result<Connection> {
         let state = self.state();
         let Some(link) = state.link()? else {
-            return TcpStream::connect(to).await;
+            return TcpStream::connect(to).await.map(Connection::unbound);
         };
         // `::ffff:1.2.3.4` is an IPv4 address, and goes out as one.
         let to = SocketAddr::new(to.ip().to_canonical(), to.port());
@@ -413,12 +420,12 @@ impl Net {
             ));
         }
         let socket = open(SocketAddr::new(local, 0), Type::STREAM, Some(link))?;
-        let connecting = TcpSocket::from_std_stream(socket.into()).connect(to);
+        let connecting = Connection::open(self, TcpSocket::from_std_stream(socket.into()), to);
         self.hold_from(state.generation, connecting).await?
     }
 
     /// Open a TCP connection to a name, trying its addresses in turn.
-    pub async fn connect_host(&self, host: &str, port: u16) -> io::Result<TcpStream> {
+    pub async fn connect_host(&self, host: &str, port: u16) -> io::Result<Connection> {
         let mut failed = None;
         for addr in self.resolve(host, port).await? {
             match self.connect(addr).await {
@@ -429,13 +436,63 @@ impl Net {
         Err(failed.unwrap_or_else(|| no_address(host)))
     }
 
+    /// Open a TCP connection to one of `addrs`, a name's addresses: those of the first one's
+    /// family in turn, and the other family's beside them after [`HEAD_START`]. Each address
+    /// gets its family's share of `within`.
+    pub async fn connect_any(
+        &self,
+        addrs: &[SocketAddr],
+        within: Duration,
+    ) -> io::Result<Connection> {
+        let first = addrs.first().is_some_and(SocketAddr::is_ipv6);
+        let (one, other): (Vec<SocketAddr>, Vec<SocketAddr>) =
+            addrs.iter().partition(|a| a.is_ipv6() == first);
+        let nothing = other.is_empty();
+        let one = self.connect_in_turn(one, within);
+        let other = async {
+            tokio::time::sleep(HEAD_START).await;
+            self.connect_in_turn(other, within).await
+        };
+        if nothing {
+            return one.await;
+        }
+        tokio::pin!(one, other);
+        tokio::select! {
+            done = &mut one => match done {
+                Err(e) => other.await.map_err(|_| e),
+                done => done,
+            },
+            done = &mut other => match done {
+                Err(_) => one.await,
+                done => done,
+            },
+        }
+    }
+
+    async fn connect_in_turn(
+        &self,
+        addrs: Vec<SocketAddr>,
+        within: Duration,
+    ) -> io::Result<Connection> {
+        let each = within / u32::try_from(addrs.len().max(1)).unwrap_or(u32::MAX);
+        let mut failed = io::Error::from(io::ErrorKind::AddrNotAvailable);
+        for addr in addrs {
+            match tokio::time::timeout(each, self.connect(addr)).await {
+                Ok(Ok(connection)) => return Ok(connection),
+                Ok(Err(e)) => failed = e,
+                Err(_) => failed = io::ErrorKind::TimedOut.into(),
+            }
+        }
+        Err(failed)
+    }
+
     /// A UDP socket for talking to one family, on a port the system picks.
-    pub fn udp(&self, v6: bool) -> io::Result<UdpSocket> {
+    pub fn udp(&self, v6: bool) -> io::Result<Datagrams> {
         self.udp_on(v6, 0)
     }
 
     /// [`udp`](Self::udp) on a port of the caller's choice.
-    pub fn udp_on(&self, v6: bool, port: u16) -> io::Result<UdpSocket> {
+    pub fn udp_on(&self, v6: bool, port: u16) -> io::Result<Datagrams> {
         let state = self.state();
         let link = state.link()?;
         let local = match link {
@@ -444,7 +501,7 @@ impl Net {
             None => Ipv4Addr::UNSPECIFIED.into(),
         };
         let socket = open(SocketAddr::new(local, port), Type::DGRAM, link)?;
-        UdpSocket::from_std(socket.into())
+        UdpSocket::from_std(socket.into()).map(|s| Datagrams::new(s, link.is_some()))
     }
 
     /// A UDP socket bound to `local`, an address from [`listen_on`](Self::listen_on).

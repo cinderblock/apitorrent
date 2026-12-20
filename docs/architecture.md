@@ -219,7 +219,7 @@ connection decides: one that got through means open, one that didn't means close
 
 **Proxy.** `Settings::proxy` (SOCKS4, SOCKS5 or HTTP; Deluge's options) goes to the engine
 through `Session::set_proxy` and applies to new connections at once. Proxied peers and web
-seeds use TCP only (`peer::Dialer`); trackers go through reqwest's proxy support, and UDP
+seeds use TCP only (`peer::Dialer`); HTTP trackers go through any kind of proxy, and UDP
 trackers through a SOCKS5 UDP association (through HTTP or SOCKS4 they fail with
 `UdpNotProxied` rather than going direct). Nothing falls back to a direct connection when
 the proxy is down. Force proxy also closes the listener, shuts the DHT down, stops LSD,
@@ -243,15 +243,19 @@ each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
   `Net` looks at the interface every 2 seconds, which decides how soon the session notices
   and the UI says why (`SessionStats::network`). It isn't what stops a leak: the system
   itself refuses a socket pinned to an interface that is gone.
-- Closed connections are the exception the system makes. When a program closes first, Linux
-  finishes the connection by itself, and routes the last ACK over IPv6, and resets for data
-  still on its way, as if the socket had never been pinned: empty packets from the
-  interface's address that show a peer's address to the ordinary network. Peer connections
-  therefore keep their socket until the other side has closed too
-  (`apitorrent_netif::Connection`). What stays out of a program's hands: Linux's answers to
-  packets for a port that is closed, such as a peer's after apitorrent stopped, and the last
-  ACK of an HTTP request over IPv6. They go wrong only where the machine's default route isn't
-  the interface's, and a rule for the interface's addresses ends it:
+- No socket closes while the other side may still send. Linux answers for a socket that a
+  program has closed, and routes some of those answers as if it had never been pinned: the
+  last ACK over IPv6, resets, and ICMP "port unreachable". They carry no data, but they show
+  the address of a peer, tracker, or DNS server to the ordinary network. So
+  `apitorrent_netif::Connection` says goodbye and keeps its socket until the other side has
+  closed too, also when the connection is given up while it opens; one cut short, by a slow
+  peer or the end of the program, is reset, which goes through the pin and leaves nothing to
+  resend. `Datagrams` keeps a UDP socket 5 seconds for late answers. reqwest opens and closes
+  its own sockets, so bound HTTP requests go through hyper over `Connection`s instead
+  (`apitorrent-tracker`'s `bound` module), with the same rules.
+- What stays out of a program's hands is Linux's answers to packets for a port that is closed,
+  such as a peer's after apitorrent stopped. They go wrong only where the machine's default
+  route isn't the interface's, and a rule for the interface's addresses ends it:
   `ip rule add from <address> lookup <table>`, with a default route through the interface in
   that table (and the same with `ip -6`).
 - A different device or address starts a new *generation*. Connections, requests, listeners,
@@ -269,10 +273,9 @@ each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
   imports from clients on this machine or network, the check of a storage root's web link,
   and a plugin's requests to a local address it was granted.
 - Linux lets an unprivileged program pin sockets since 5.7; before that it takes
-  `CAP_NET_RAW`. Windows and macOS need nothing. On Windows, HTTP trackers and web seeds use
-  one family, IPv4 when the interface has it. On Windows and macOS, bound HTTPS requests are
-  verified with webpki against the system's trust store, because the system's own verifier
-  may fetch revocation lists over any interface.
+  `CAP_NET_RAW`. Windows and macOS need nothing. There, bound HTTPS requests are verified with
+  webpki against the system's trust store, because the system's own verifier may fetch
+  revocation lists over any interface.
 - Stored settings that don't parse are replaced by the defaults, except for the interface. If
   that can't be read either, the daemon doesn't start. A `PUT /settings` without `bind` keeps
   it, so a client that doesn't know the setting can't clear it.

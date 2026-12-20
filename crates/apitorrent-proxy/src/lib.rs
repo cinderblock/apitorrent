@@ -23,8 +23,7 @@ use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 
-use apitorrent_netif::Net;
-use tokio::net::TcpStream;
+use apitorrent_netif::{Connection, Net};
 use tokio_socks::tcp::{Socks4Stream, Socks5Stream};
 
 mod http;
@@ -118,7 +117,7 @@ impl Proxy {
     /// Open a TCP connection to `target` through the proxy. The returned stream is
     /// connected to the target: the proxy's handshake is over and nothing of it is left
     /// to read. The proxy itself is reached through `net`.
-    pub async fn connect(&self, net: &Net, target: &Target) -> io::Result<TcpStream> {
+    pub async fn connect(&self, net: &Net, target: &Target) -> io::Result<Connection> {
         let target = self.prepare(net, target).await?;
         let stream = net.connect_host(&self.host, self.port).await?;
         match self.kind {

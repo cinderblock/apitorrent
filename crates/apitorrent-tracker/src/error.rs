@@ -1,4 +1,42 @@
 use std::error::Error as StdError;
+use std::io;
+
+pub(crate) type BoxError = Box<dyn StdError + Send + Sync>;
+
+/// Why an HTTP request got no answer. The text leaves the URL out, which can hold a passkey.
+#[derive(Debug, thiserror::Error)]
+pub enum RequestError {
+    #[error("it took too long")]
+    Timeout,
+    #[error(transparent)]
+    Failed(BoxError),
+}
+
+impl RequestError {
+    pub(crate) fn failed(e: impl Into<BoxError>) -> Self {
+        let e = e.into();
+        let mut cause: Option<&(dyn StdError + 'static)> = Some(&*e);
+        while let Some(c) = cause {
+            if c.downcast_ref::<io::Error>()
+                .is_some_and(|e| e.kind() == io::ErrorKind::TimedOut)
+            {
+                return Self::Timeout;
+            }
+            cause = c.source();
+        }
+        Self::Failed(e)
+    }
+}
+
+impl From<reqwest::Error> for RequestError {
+    fn from(e: reqwest::Error) -> Self {
+        if e.is_timeout() {
+            Self::Timeout
+        } else {
+            Self::Failed(e.without_url().into())
+        }
+    }
+}
 
 /// Why a tracker request failed.
 ///
@@ -63,14 +101,17 @@ impl TrackerError {
     }
 }
 
+impl From<RequestError> for TrackerError {
+    fn from(e: RequestError) -> Self {
+        match e {
+            RequestError::Timeout => Self::Timeout,
+            RequestError::Failed(e) => Self::Network(e),
+        }
+    }
+}
+
 impl From<reqwest::Error> for TrackerError {
     fn from(e: reqwest::Error) -> Self {
-        if e.is_timeout() {
-            Self::Timeout
-        } else {
-            // reqwest quotes the whole URL, passkey and all; the caller knows which URL it
-            // asked for.
-            Self::network(e.without_url())
-        }
+        RequestError::from(e).into()
     }
 }

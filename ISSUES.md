@@ -117,34 +117,6 @@ the proxy they started with after the proxy setting changes. Why it matters: req
 the old way until the torrent restarts. To start: restart web seeds in the engine when the
 proxy changes, as a change of network interface does.
 
-## Bound to an interface: the last ACK of an HTTP request over IPv6 may go out elsewhere
-
-In progress: thread "Gaps 2: bind to a network interface".
-
-Found 2026-12-19. On Linux, a connection that the program closes first gets its last ACK over
-IPv6 from the system, routed by the machine's default route and not the socket's pin. Peer
-connections avoid it (`apitorrent_netif::Connection`); `reqwest` owns its sockets, so
-trackers, web seeds, the blocklist, and plugin fetches don't. Why it matters: when the default
-route isn't the VPN's, an empty packet shows a tracker's address to the ordinary network. To
-start: a hyper connector that returns `Connection`, in place of `reqwest`'s own.
-
-## Bound to an interface: one reset to a tracker went out elsewhere, over IPv4
-
-In progress: thread "Gaps 2: bind to a network interface".
-
-Found 2026-12-19. `a_bound_daemon_sends_nothing_any_other_way`
-(`crates/apitorrentd/tests/interface_leak`) failed once in CI on Linux, in
-[run 50561812181](https://github.com/cinderblock/apitorrent/actions/runs/50561812181) at
-`70b03c9`. Master's two completed runs before it passed.
-
-```
-started without the VPN, then connected: 1 packets leaked, starting with
-10:44.778 HttpTracker: protocol 6, 10.66.0.2 to 203.0.113.1, port 36660 to 8001, flags 0x04, 0 bytes
-```
-
-To reproduce: intermittent; run that test repeatedly on Linux. Why it matters: an empty packet
-(a TCP reset) showed a tracker's address, and the VPN's, to the ordinary network.
-
 ## The test for fast same-length adds can fail on a busy machine
 
 Found 2026-12-19. `same_length_torrents_add_as_fast_as_distinct_ones`

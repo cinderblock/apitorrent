@@ -4,9 +4,8 @@
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-use apitorrent_netif::Net;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpStream, UdpSocket};
+use apitorrent_netif::{Connection, Datagrams, Net};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 use crate::{Proxy, ProxyKind, Target};
 
@@ -25,9 +24,9 @@ const MAX_DATAGRAM: usize = 65_535;
 #[derive(Debug)]
 pub struct UdpAssociation {
     /// Closing it ends the association, so it is held for as long as this lives.
-    _control: TcpStream,
+    _control: Connection,
     /// Connected to the proxy's relay address, so only the relay's datagrams arrive.
-    socket: UdpSocket,
+    socket: Datagrams,
 }
 
 impl Proxy {
@@ -84,7 +83,7 @@ impl Proxy {
 
     /// The SOCKS5 greeting and, when the proxy asks for it, username and password
     /// (RFC 1929).
-    async fn authenticate(&self, control: &mut TcpStream) -> io::Result<()> {
+    async fn authenticate(&self, control: &mut Connection) -> io::Result<()> {
         let greeting: &[u8] = if self.credentials.is_some() {
             &[VERSION, 2, NO_AUTH, PASSWORD]
         } else {
@@ -188,7 +187,7 @@ pub(crate) fn encode_addr(out: &mut Vec<u8>, target: &Target) -> io::Result<()> 
 }
 
 /// Read a SOCKS5 address from a stream.
-pub(crate) async fn read_addr(stream: &mut TcpStream) -> io::Result<Target> {
+pub(crate) async fn read_addr(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Target> {
     let atyp = stream.read_u8().await?;
     let ip = match atyp {
         ATYP_V4 => {

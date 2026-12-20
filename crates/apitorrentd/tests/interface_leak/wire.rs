@@ -1,6 +1,6 @@
 //! What the daemon's machine sends on one of its networks, read off the wire at the other end.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,7 +35,13 @@ struct Seen {
     kind: Kind,
     version: u8,
     what: String,
+    /// The TCP ports, the lower first: which connection it belongs to.
+    connection: Option<(u16, u16)>,
 }
+
+/// Every TCP packet of the torrent traffic, on either network and in either direction, by
+/// connection. A packet that leaked is explained by what came before it.
+static CONNECTIONS: Mutex<BTreeMap<(u16, u16), Vec<String>>> = Mutex::new(BTreeMap::new());
 
 pub struct Capture {
     seen: Arc<Mutex<Vec<Seen>>>,
@@ -43,8 +49,9 @@ pub struct Capture {
 }
 
 impl Capture {
-    /// Capture in `ns` what comes from the interface with the address `mac`.
-    pub fn start(ns: &Namespace, mac: &str) -> Self {
+    /// Capture in `ns`, the far end of `network`, what comes from the interface with the
+    /// address `mac`.
+    pub fn start(network: &'static str, ns: &Namespace, mac: &str) -> Self {
         let from: Vec<u8> = mac
             .split(':')
             .map(|b| u8::from_str_radix(b, 16).unwrap())
@@ -68,6 +75,7 @@ impl Capture {
                     continue;
                 };
                 let frame = &frame[..n];
+                remember(network, frame);
                 if frame.len() > 14
                     && frame[6..12] == from
                     && let Some(s) = classify(frame)
@@ -117,11 +125,21 @@ impl Capture {
         std::thread::sleep(Duration::from_millis(300));
         let seen = self.seen.lock().unwrap();
         let first: Vec<&str> = seen.iter().take(20).map(|s| s.what.as_str()).collect();
+        let mut connections: Vec<_> = seen.iter().filter_map(|s| s.connection).collect();
+        connections.dedup();
+        connections.truncate(5);
+        let all = CONNECTIONS.lock().unwrap();
+        let history: Vec<String> = connections
+            .iter()
+            .filter_map(|c| all.get(c))
+            .map(|lines| lines[lines.len().saturating_sub(60)..].join("\n"))
+            .collect();
         assert!(
             seen.is_empty(),
-            "{when}: {} packets leaked, starting with\n{}",
+            "{when}: {} packets leaked, starting with\n{}\ntheir connections:\n{}",
             seen.len(),
-            first.join("\n")
+            first.join("\n"),
+            history.join("\n--\n")
         );
     }
 }
@@ -130,6 +148,47 @@ impl Drop for Capture {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
     }
+}
+
+/// Keep a line about a TCP packet, for [`CONNECTIONS`].
+fn remember(network: &str, frame: &[u8]) {
+    let Some(packet) = frame.get(14..) else {
+        return;
+    };
+    let payload = match [frame[12], frame[13]] {
+        [0x08, 0x00] if packet[9] == 6 => &packet[usize::from(packet[0] & 0xf) * 4..],
+        [0x86, 0xdd] if packet[6] == 6 => &packet[40..],
+        _ => return,
+    };
+    let port = |at: usize| u16::from_be_bytes([payload[at], payload[at + 1]]);
+    let number = |at: usize| u32::from_be_bytes(payload[at..at + 4].try_into().unwrap());
+    let (from, to) = (port(0), port(2));
+    if from == 8742 || to == 8742 {
+        return;
+    }
+    let time = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_micros()
+        % 3_600_000_000;
+    let line = format!(
+        "{:02}:{:02}.{:06} {network} IPv{} {from} to {to}, flags {:#04x}, seq {}, ack {}, frame of {}",
+        time / 60_000_000,
+        time / 1_000_000 % 60,
+        time % 1_000_000,
+        packet[0] >> 4,
+        payload[13],
+        number(4),
+        number(8),
+        frame.len(),
+    );
+    let mut all = CONNECTIONS.lock().unwrap();
+    let lines = all.entry((from.min(to), from.max(to))).or_default();
+    // Downloads are long; their beginnings tell nothing.
+    if lines.len() >= 400 {
+        lines.drain(..200);
+    }
+    lines.push(line);
 }
 
 /// What a frame is, or `None` for what isn't the daemon's doing (the system finding its
@@ -158,6 +217,7 @@ fn classify(frame: &[u8]) -> Option<Seen> {
             return Some(Seen {
                 kind: Kind::Other,
                 version: 0,
+                connection: None,
                 what: format!("a frame of type {other:02x?}"),
             });
         }
@@ -210,6 +270,7 @@ fn classify(frame: &[u8]) -> Option<Seen> {
     Some(Seen {
         kind,
         version,
+        connection: (protocol == 6).then(|| (port(0).min(port(2)), port(0).max(port(2)))),
         what: format!(
             "{:02}:{:06.3} {kind:?}: protocol {protocol}, {from} to {to}, {detail}",
             time / 60_000,

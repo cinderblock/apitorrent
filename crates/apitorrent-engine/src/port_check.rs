@@ -7,11 +7,11 @@
 //! through proves the TCP port open, one that didn't says it's closed, until something
 //! newer says otherwise.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
 use apitorrent_netif::Net;
-use apitorrent_tracker::{Http, Strict, TrackerError};
+use apitorrent_tracker::guarded::describe;
+use apitorrent_tracker::{Client, Http, Rules, Strict};
 
 /// How long a service may take; each tries to connect back before it answers.
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -104,31 +104,19 @@ pub(crate) async fn check(
         timeout: TIMEOUT,
         connect_timeout: CONNECT_TIMEOUT,
     };
-    let http = Http::tightened(net.clone(), strict, move |builder, link| {
-        let v6 = family == 1;
-        let local = match link {
-            Some(link) => link
-                .source(v6)
-                .ok_or(TrackerError::InvalidRequest("no address in this family"))?,
-            None if v6 => Ipv6Addr::UNSPECIFIED.into(),
-            None => Ipv4Addr::UNSPECIFIED.into(),
-        };
-        Ok(builder.local_address(local))
-    })
-    .map_err(|e| e.to_string())?;
+    let rules = Rules {
+        v6: Some(family == 1),
+        ..Rules::default()
+    };
+    let http = Http::with_rules(net.clone(), strict, rules).map_err(|e| e.to_string())?;
     http.run(|client| ask(client, checker, port))
         .await
         .unwrap_or_else(|e| Err(e.to_string()))
 }
 
-async fn ask(
-    client: apitorrent_tracker::reqwest::Client,
-    checker: PortChecker,
-    port: u16,
-) -> Result<bool, String> {
+async fn ask(client: Client, checker: PortChecker, port: u16) -> Result<bool, String> {
     let resp = client
         .get(checker.url(port))
-        .send()
         .await
         .map_err(|e| describe(&e))?;
     let status = resp.status();
@@ -137,18 +125,6 @@ async fn ask(
     }
     let body = resp.text().await.map_err(|e| describe(&e))?;
     checker.parse(&body)
-}
-
-/// A request error in a few words, with its cause (reqwest's own message is only "error
-/// sending request").
-fn describe(e: &apitorrent_tracker::reqwest::Error) -> String {
-    let mut msg = e.to_string();
-    let mut source = std::error::Error::source(e);
-    while let Some(s) = source {
-        msg = format!("{msg}: {s}");
-        source = s.source();
-    }
-    msg
 }
 
 /// When each service was last asked, to keep checks [`COOLDOWN`] apart.
