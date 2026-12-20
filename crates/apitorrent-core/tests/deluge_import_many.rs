@@ -138,7 +138,10 @@ async fn import_runs_as_a_job() {
         assert!(Instant::now() < deadline, "never finished: {j:?}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
-    assert_eq!((done.progress.done, done.progress.total), (N, N));
+    assert_eq!(
+        (done.progress.done, done.progress.total),
+        (N.into(), N.into())
+    );
     assert!(done.finished_at.is_some());
     match done.outcome {
         Some(JobOutcome::Import { report }) => {

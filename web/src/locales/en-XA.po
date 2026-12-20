@@ -27,6 +27,14 @@ msgstr ""
 msgid "· used <0>{usedAt}</0> ({utc})"
 msgstr ""
 
+#: src/components/JobProgress.tsx
+msgid "\"{name}\" is ready, and seeding."
+msgstr ""
+
+#: src/components/JobProgress.tsx
+msgid "\"{name}\" is ready."
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "({min} – {max})"
 msgstr ""
@@ -463,6 +471,7 @@ msgstr ""
 msgid "{files, plural, one {# file {client} skips is downloaded here.} other {# files {client} skips are downloaded here.}}"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr ""
@@ -576,6 +585,10 @@ msgstr ""
 msgid "{left, plural, one {# needs attention.} other {# need attention.}}"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+msgid "{leftOut, plural, one {Skipped # symlink or special file} other {Skipped # symlinks or special files}}"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "{libraryBytes} reused from other torrents, not downloaded (see Files)"
 msgstr ""
@@ -610,6 +623,10 @@ msgstr ""
 
 #: src/components/reachability.ts
 msgid "{minutes} min ago"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr ""
 
 #: src/components/announce.ts
@@ -795,6 +812,10 @@ msgstr ""
 
 #: src/components/storage.ts
 msgid "{percent} used"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "{pieces, plural, one {# piece of {size}} other {# pieces of {size}}}"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -1239,6 +1260,7 @@ msgstr ""
 msgid "A full path on the server. Files keep their folders from the torrent under it, and keep seeding from there. Empty: only the rules move files."
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
 #: src/components/ServerFolders.tsx
 msgid "A full path, such as /srv/torrents"
 msgstr ""
@@ -1265,6 +1287,10 @@ msgstr ""
 
 #: src/plugins/PluginsPage.tsx
 msgid "A plugin marked <0>per space</0> runs separately in each space, with its own settings and data: you manage this space's settings here and can read its logs. A <1>shared</1> plugin runs once for the whole server; only a server admin installs, approves, enables or configures plugins."
+msgstr ""
+
+#: src/components/createTorrentModel.ts
+msgid "A private torrent finds peers only through its trackers: add at least one."
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -1337,6 +1363,10 @@ msgstr ""
 
 #: src/components/FilesTreeTab.tsx
 msgid "About downloading in order"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "About formats"
 msgstr ""
 
 #: src/components/AltSpeedsSwitch.tsx
@@ -1974,6 +2004,7 @@ msgstr ""
 msgid "Auto-routing when adding torrents"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/ServerSections.tsx
 msgid "Automatic"
@@ -2169,6 +2200,7 @@ msgstr ""
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/ConfirmRemove.tsx
+#: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
@@ -2189,6 +2221,14 @@ msgstr ""
 
 #: src/auth/LoginPage.tsx
 msgid "Cancel and sign out"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Cancel hashing"
+msgstr ""
+
+#: src/components/JobProgress.tsx
+msgid "Cancelled."
 msgstr ""
 
 #: src/components/TlsSection.tsx
@@ -2476,6 +2516,7 @@ msgstr ""
 msgid "Columns"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
 msgid "Comment"
 msgstr ""
@@ -2590,6 +2631,7 @@ msgid "control port {port}"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
+#: src/components/CreateTorrent.tsx
 #: src/components/Toast.tsx
 #: src/users/Invitations.tsx
 msgid "Copied"
@@ -2653,6 +2695,7 @@ msgstr ""
 msgid "Copy it now. It won't be shown again."
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
 #: src/components/TorrentWindow.tsx
 msgid "Copy magnet link"
@@ -2742,6 +2785,10 @@ msgstr ""
 msgid "Couldn't save routing rule: {error}"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+msgid "Couldn't start seeding: {reason}"
+msgstr ""
+
 #: src/components/StatusBar.tsx
 msgid "Couldn't switch the speed limits: {error}"
 msgstr ""
@@ -2760,12 +2807,25 @@ msgstr ""
 msgid "Create a passkey and sign in"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+#: src/components/JobProgress.tsx
+msgid "Create a torrent"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Create a torrent…"
+msgstr ""
+
 #: src/auth/SetupPage.tsx
 msgid "Create admin with a passkey"
 msgstr ""
 
 #: src/auth/SetupPage.tsx
 msgid "Create admin with a password"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Create another"
 msgstr ""
 
 #: src/auth/EnrollPage.tsx
@@ -2790,6 +2850,10 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 msgid "Create token"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Create torrent"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -3084,6 +3148,7 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 #: src/components/ColumnChooser.tsx
+#: src/components/CreateTorrent.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/users/Invitations.tsx
@@ -3116,6 +3181,10 @@ msgstr ""
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "Download"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Download .torrent"
 msgstr ""
 
 #: src/components/AddAdvancedOptions.tsx
@@ -3555,6 +3624,10 @@ msgstr ""
 msgid "File names"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+msgid "File or folder on the server"
+msgstr ""
+
 #: src/settings/BlocklistCard.tsx
 msgid "File or URL"
 msgstr ""
@@ -3712,6 +3785,10 @@ msgstr ""
 msgid "Folder rules are \"label = folder\": {l}"
 msgstr ""
 
+#: src/components/ServerFolders.tsx
+msgid "Folders and files in {here}"
+msgstr ""
+
 #: src/spaces/SpacesPage.tsx
 msgid "Folders by label: label = folder, one per line (a relative folder is inside the default one)"
 msgstr ""
@@ -3794,6 +3871,10 @@ msgstr ""
 
 #: src/components/StatusCell.tsx
 msgid "Force started: it ignores the queue's limits."
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Format"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -3887,6 +3968,10 @@ msgstr ""
 
 #: src/plugins/SchemaForm.tsx
 msgid "Generate"
+msgstr ""
+
+#: src/components/Jobs.tsx
+msgid "Get the .torrent or magnet link"
 msgstr ""
 
 #: src/rules/ruleForm.ts
@@ -4019,6 +4104,14 @@ msgstr ""
 
 #: src/settings/BlocklistCard.tsx
 msgid "https://… or /path/on/the/server"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Hybrid"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, stronger hashes, and needs a client that supports it. Some private trackers accept only v1: check their rules."
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -4274,6 +4367,10 @@ msgstr ""
 msgid "It will work in <0>{name}</0>, as tokens made here do."
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+msgid "It's in your torrents now, seeding from {folder}."
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Its files stay on disk."
 msgstr ""
@@ -4399,6 +4496,7 @@ msgstr ""
 msgid "Keep torrent traffic on one network interface, such as a VPN. While that interface is down, torrents stop. They never use another one instead."
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
 #: src/components/ImportWizard.tsx
 msgid "Keep working"
 msgstr ""
@@ -4787,6 +4885,7 @@ msgid "magnet link"
 msgstr ""
 
 #: src/components/addTorrentModel.ts
+#: src/components/CreateTorrent.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Magnet link"
 msgstr ""
@@ -4890,6 +4989,10 @@ msgstr ""
 
 #: src/components/ServerFolders.tsx
 msgid "More folders than shown: type the path above."
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgid "More here than shown: type a folder's path above, or a file's path in the form."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -5658,6 +5761,10 @@ msgstr ""
 msgid "nothing"
 msgstr ""
 
+#: src/components/ServerFolders.tsx
+msgid "Nothing inside."
+msgstr ""
+
 #: src/plugins/PluginsPage.tsx
 msgid "Nothing logged yet."
 msgstr ""
@@ -6236,6 +6343,10 @@ msgstr ""
 msgid "piece sharing"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+msgid "Piece size"
+msgstr ""
+
 #: src/components/MemoryStatus.tsx
 #: src/components/TorrentTable.tsx
 msgid "Pieces"
@@ -6374,6 +6485,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "Private torrent: announces only to its trackers"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Private: peers come only from the trackers"
 msgstr ""
 
 #: src/components/reachability.ts
@@ -7502,6 +7617,10 @@ msgstr ""
 msgid "Shared limits for torrents by label"
 msgstr ""
 
+#: src/components/AddTorrent.tsx
+msgid "Sharing files that are on the server?"
+msgstr ""
+
 #: src/components/ShortcutsDialog.tsx
 msgid "Shift+F10"
 msgstr ""
@@ -7731,6 +7850,10 @@ msgstr ""
 msgid "Sorted low to high; reverse"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+msgid "Source (a short name some private trackers ask for)"
+msgstr ""
+
 #: src/rules/RulesPage.tsx
 msgid "Sources (plugins such as RSS feeds and Ubuntu releases, and channels this server follows) offer releases. A rule picks some, orders them by version, and keeps the latest as torrents: with a label, a folder and the files you want. When a newer release arrives, the rule does what you chose with the older one. Rules run every minute and whenever a source offers something new."
 msgstr ""
@@ -7817,6 +7940,18 @@ msgstr ""
 msgid "Start at zero here: ratios and seed limits count from now."
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+msgid "Start seeding"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Start seeding in {spaceName} when it's ready, from where the files are"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Start seeding when it's ready, from where the files are"
+msgstr ""
+
 #: src/components/ImportWizardOptions.tsx
 msgid "Start the running ones here"
 msgstr ""
@@ -7839,6 +7974,7 @@ msgstr ""
 msgid "Starting it here pauses it in {client} first."
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
 #: src/components/FoundClients.tsx
 #: src/components/ImportWizard.tsx
@@ -8181,6 +8317,10 @@ msgstr ""
 msgid "The link works for"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+msgid "the magnet link"
+msgstr ""
+
 #: src/components/BulkEdit.tsx
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr ""
@@ -8464,6 +8604,10 @@ msgstr ""
 msgid "This invitation makes a server admin, so it can only create a new account."
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+msgid "This is outside the space's storage folders, so it can't be seeded from there. You can still create and download the .torrent file."
+msgstr ""
+
 #: src/components/RenameTorrentDialog.tsx
 msgid "This is the name shown in apitorrent. To rename files and folders on disk, use the Files tab."
 msgstr ""
@@ -8492,6 +8636,7 @@ msgstr ""
 msgid "This plugin has no settings."
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
 #: src/components/ImportWizard.tsx
 msgid "This runs on the server: close this and keep working. Its progress stays in the corner of the page."
 msgstr ""
@@ -8774,6 +8919,10 @@ msgstr ""
 msgid "Trackers (hostnames, domains, or announce URLs — passkeys are stripped)"
 msgstr ""
 
+#: src/components/CreateTorrent.tsx
+msgid "Trackers (one URL per line, a blank line between tiers)"
+msgstr ""
+
 #: src/settings/model.ts
 #: src/settings/ServerSections.tsx
 msgid "Trackers for new torrents"
@@ -8814,6 +8963,7 @@ msgstr ""
 
 #: src/auth/AuthGate.tsx
 #: src/components/FoundClients.tsx
+#: src/components/Jobs.tsx
 #: src/desktop/DesktopProblem.tsx
 #: src/desktop/ProfileEditor.tsx
 msgid "Try again"
@@ -9238,6 +9388,18 @@ msgstr ""
 msgid "Web Remote plugin"
 msgstr ""
 
+#: src/components/createTorrentModel.ts
+msgid "Web seeds must be http:// or https:// URLs: {urls}"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Web seeds, source, and comment"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "Web seeds: http or https URLs that serve the same files (one per line)"
+msgstr ""
+
 #: src/components/clients.ts
 msgid "Web UI"
 msgstr ""
@@ -9274,6 +9436,10 @@ msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "What is a leftover .torrent file?"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+msgid "What to share"
 msgstr ""
 
 #: src/components/MoveCompletedFields.tsx

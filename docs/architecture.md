@@ -73,7 +73,9 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
   secret (`pairing.rs`).
 - **Native dialogs come from Rust.** The folder picker (`tauri-plugin-dialog`) is reached
   only through the app's own `pick_folder` command; the page has no plugin permissions.
-  It is offered for local paths only: Local mode's folders, path mappings, and the Add
+  `save_torrent` saves a `.torrent` that was created here: it fetches the file itself, only
+  from that one kind of API path, and writes it where the user says.
+  The folder picker is offered for local paths only: Local mode's folders, path mappings, and the Add
   dialog's folder in Local mode (where the server's paths are this computer's).
 - **Local mode** runs the core in the app process and talks to it through
   `apitorrent_server::Embedded`: requests go straight through the router, the sync socket
@@ -371,6 +373,33 @@ Resume state is a versioned, serialisable struct that the core stores.
   - Each folder has a thread of its own for its I/O. A call to a network drive that is gone
     can hang for minutes; it holds up neither the other folders nor a shutdown, and
     `GET /watch-folders` says which folder doesn't answer.
+
+## Creating torrents
+
+`POST /torrents/create/jobs` makes a torrent from a file or folder on the server
+(`core::create`, over `apitorrent_metainfo::TorrentBuilder`), as v1, v2, or hybrid.
+
+- **Who may.** It reads any file the server may read, so it takes what browsing the server's
+  folders takes: a server admin, who must also be an admin of the space. Only they see these
+  jobs: to a space's other admins, `GET /jobs` leaves them out and `GET /jobs/{id}` says 404.
+  `GET /folders?files=true` lists files as well, for picking one.
+- **A background job** hashes the files, counting bytes, one per space at a time.
+  `POST /jobs/{id}/cancel` stops it, and so does stopping the server. Files open as their turn
+  comes, so a folder of any size needs one open file. A file that changes meanwhile (its size
+  or modification time) fails the job: its hashes would be of something nobody has.
+- **What goes in.** Every file in the folder. Symlinks inside it aren't followed, since one
+  could share something by accident: they are skipped and counted, like special files, and
+  the result names the first 20. apitorrent's own temporary files are skipped. Anything that can't be read
+  fails the job. v2 has no way to write a folder with nothing but one file in it, so a v2 or
+  hybrid torrent of such a folder becomes a single-file torrent.
+- **The result** stays with the job, in memory: `GET /jobs/{id}/torrent` downloads the
+  `.torrent`, and the job's outcome has the magnet link. `DELETE /jobs/{id}` forgets it.
+- **Seeding in place.** `POST /jobs/{id}/seed`, or `seed` in the request, adds the torrent
+  with every piece present, so nothing is read again, copied, or moved. The folder it is
+  saved in (the parent of what was chosen) must be in the space's storage roots, and the
+  files unchanged since they were hashed. Names that aren't portable are kept as they are on
+  disk (`torrents.file_paths`), and moving finished files is turned off for this torrent, so
+  no group's or instance's setting moves them.
 
 ## Torrent events, and running a program
 
@@ -1614,7 +1643,8 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
   space run at a time (`busy`, 409). Jobs live in the daemon's memory: a restart forgets
   them, not the work they finished. The wizard shows the progress and can be closed while
   it runs; a tray in the corner of every page (`web/src/components/Jobs.tsx`) keeps
-  running and finished jobs in view. The import writes its rows 64 torrents to a
+  running and finished jobs in view. The same jobs hash new torrents (see "Creating
+  torrents"). The import writes its rows 64 torrents to a
   transaction and probes each save path's volume once, rather than several commits and a
   probe per torrent.
 - **Private trackers.** Imported torrents announce as apitorrent everywhere. The wizard's

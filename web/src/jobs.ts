@@ -1,11 +1,11 @@
-// Background jobs the server runs for this browser tab (an import, a take-over): the
+// Background jobs the server runs for this browser tab (an import, hashing a new torrent): the
 // tab follows each one it started, or found running, until it ends and is dismissed. Any
 // page shows them (see JobsTray), so starting one never ties up the UI.
 
 import { t as tr } from "@lingui/core/macro";
 import { useSyncExternalStore } from "react";
 
-import { ApiRequestError, requestIn } from "./api/client";
+import { ApiRequestError, api, requestIn } from "./api/client";
 import type { Job } from "./api/generated/Job";
 
 /** A job this tab follows. `slug`: the space it runs in (`null` only where spaces are unknown). */
@@ -46,9 +46,25 @@ export function trackJob(slug: string | null, job: Job): void {
   set([...others, { slug, job }]);
 }
 
-/** Stop showing a finished job. */
+/** Show what the server now says about a job this tab follows. */
+export function replaceJob(slug: string | null, job: Job): void {
+  set(jobs.map((t) => (same(t, slug, job.id) ? { ...t, job } : t)));
+}
+
+/**
+ * Stop showing a finished job. A torrent that was created stays with its job, so every tab
+ * shows that one until it is dismissed: the server forgets it too.
+ */
 export function dismissJob(slug: string | null, id: number): void {
+  const job = jobs.find((t) => same(t, slug, id))?.job;
   set(jobs.filter((t) => !same(t, slug, id)));
+  // It may be gone already, with a restart or from another tab.
+  if (job?.kind === "create") api.forgetJob(slug, id).catch(() => undefined);
+}
+
+/** Worth showing again after the page is reloaded: it runs, or made a `.torrent` to collect. */
+function wanted(job: Job): boolean {
+  return job.outcome === null || job.outcome.kind === "create";
 }
 
 /**
@@ -63,7 +79,12 @@ export async function discoverJobs(slug: string | null): Promise<void> {
     return;
   }
   for (const job of found) {
-    if (job.outcome === null && !jobs.some((t) => same(t, slug, job.id))) trackJob(slug, job);
+    if (!wanted(job)) continue;
+    // A job's id is the only one like it on the server. It may be followed already from
+    // before the page knew its space's name: give it the name.
+    const known = jobs.find((t) => t.job.id === job.id);
+    if (!known) trackJob(slug, job);
+    else if (known.slug === null && slug !== null) set(jobs.map((t) => (t === known ? { ...t, slug } : t)));
   }
 }
 

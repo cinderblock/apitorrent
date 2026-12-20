@@ -41,7 +41,7 @@ pub fn queue_limited(s: &SpaceSettings) -> bool {
 }
 
 /// A path without `..` or `.` parts, so a prefix check means what it says.
-fn plain(path: &Path) -> bool {
+pub(crate) fn plain(path: &Path) -> bool {
     path.components()
         .all(|c| !matches!(c, Component::ParentDir | Component::CurDir))
 }

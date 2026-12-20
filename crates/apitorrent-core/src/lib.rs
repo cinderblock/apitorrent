@@ -10,6 +10,7 @@ mod blocklist;
 pub mod catch_up;
 pub mod client_import;
 pub mod clients;
+mod create;
 pub mod db;
 pub mod dedupe;
 mod disk_floor;
@@ -2012,6 +2013,28 @@ impl Core {
     /// `space`'s background jobs, running and recently finished, oldest first.
     pub fn jobs(&self, space: SpaceId) -> Vec<apitorrent_types::Job> {
         self.inner.jobs.in_space(space)
+    }
+
+    /// Tell one of `space`'s running jobs to stop. It ends soon after, as cancelled.
+    pub fn cancel_job(&self, space: SpaceId, id: u64) -> Result<(), CoreError> {
+        let job = self.job(space, id)?;
+        // One that ended just now did what was asked of it.
+        if job.outcome.is_some() || self.inner.jobs.cancel(id) {
+            return Ok(());
+        }
+        Err(CoreError::InvalidRequest(
+            "this kind of job can't be cancelled".into(),
+        ))
+    }
+
+    /// Forget one of `space`'s finished jobs. What it did stays done.
+    pub fn forget_job(&self, space: SpaceId, id: u64) -> Result<(), CoreError> {
+        self.job(space, id)?;
+        if self.inner.jobs.forget(id) {
+            Ok(())
+        } else {
+            Err(CoreError::Busy("the job is still running".into()))
+        }
     }
 
     async fn import_client_with(

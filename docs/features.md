@@ -13,7 +13,7 @@ BiglyBT 4.2.
 
 | Feature | apitorrent | qBittorrent | qBittorrent<br>+ qui | Transmission | Deluge | rTorrent<br>+ ruTorrent | BiglyBT | Notes |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| **Covered** | **63%**<br>61/96 | **66%**<br>47/71 | **63%**<br>49/77 | **75%**<br>37/49 | **67%**<br>40/59 | **61%**<br>34/55 | **66%**<br>48/72 |  |
+| **Covered** | **64%**<br>62/96 | **67%**<br>48/71 | **64%**<br>50/77 | **77%**<br>38/49 | **69%**<br>41/59 | **63%**<br>35/55 | **68%**<br>49/72 |  |
 | **Protocol and network** |  |  |  |  |  |  |  |  |
 | BitTorrent v2 and hybrid torrents | ✅ | ✅ | ✅ | 🟡 | ✅ |  | ✅ |  |
 | uTP | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
@@ -77,8 +77,8 @@ BiglyBT 4.2.
 | Run a program when added or finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🧩 |  |
 | Email, chat, or push notifications | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ |  | Desktop notifications from the app; ntfy, email, Discord, and webhooks through a plugin. |
 | Built-in torrent search | ⬜ | ✅ | ✅ |  |  | ✅ | ✅ |  |
-| Create torrents | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | The creator (v1, v2, and hybrid) is written. To do: API and UI. |
-| Export the `.torrent` or magnet | 🟡 | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | Magnet links. To do: the `.torrent` file. |
+| Create torrents | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | From files on the server: v1, v2, or hybrid, seeded where they are. |
+| Export the `.torrent` or magnet | 🟡 | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | Magnet links, and the `.torrent` of a torrent you just created. To do: the `.torrent` of any torrent in the list. |
 | Add trackers to every new torrent | ✅ | ✅ | ✅ | ✅ |  | ✅ | ✅ |  |
 | Clean up by rules | 🟡 | 🟡 | ✅ | 🟡 | 🟡 | ✅ | ✅ | Seeding limits, and rules that retire old releases. |
 | Unpack archives | ⬜ |  |  |  | ✅ | ✅ |  |  |

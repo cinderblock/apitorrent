@@ -22,6 +22,7 @@
 mod auth_routes;
 mod authn;
 mod automation_routes;
+mod create_routes;
 mod embed;
 mod folder_routes;
 mod guard;
@@ -288,8 +289,6 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/import/{client}", post(routes::import_client))
         .route("/import/{client}/preview", post(routes::preview_import))
         .route("/import/{client}/jobs", post(routes::start_import))
-        .route("/jobs", get(routes::jobs))
-        .route("/jobs/{id}", get(routes::job))
         .route("/tracker-passkeys", get(routes::tracker_passkeys))
         .route(
             "/tracker-passkeys/replace",
@@ -370,6 +369,7 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .merge(update_routes::router())
         .merge(space_routes::router())
         .merge(folder_routes::router())
+        .merge(create_routes::router())
         .merge(user_routes::router())
         .fallback(routes::not_found)
         .layer(axum::middleware::from_fn_with_state(

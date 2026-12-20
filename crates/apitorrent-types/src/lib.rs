@@ -15,6 +15,7 @@ pub mod auth;
 pub mod automation;
 pub mod blocklist;
 pub mod bulk;
+pub mod create;
 pub mod files;
 pub mod folders;
 pub mod library;
@@ -2096,8 +2097,9 @@ pub struct TakeOverReport {
     pub skipped: Vec<ImportSkip>,
 }
 
-/// Work the server does in the background, so no request waits on it: an import, a take-over. Started by a `POST …/jobs` that answers at once; `GET /api/v1/jobs/{id}`
-/// reports its progress, then its outcome.
+/// Work the server does in the background, so no request waits on it: an import, a
+/// take-over, the hashing for a new torrent. Started by a `POST …/jobs` that answers at
+/// once; `GET /api/v1/jobs/{id}` reports its progress, then its outcome.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -2126,6 +2128,8 @@ pub struct Job {
 pub enum JobKind {
     Import,
     TakeOver,
+    /// Making a torrent. Only server admins see these.
+    Create,
 }
 
 /// How far a job has got.
@@ -2136,9 +2140,15 @@ pub struct JobProgress {
     /// What it is doing now, in a few words ("Reading Deluge's state").
     pub phase: String,
     /// Steps done of `total`, across the whole job.
-    pub done: u32,
+    #[ts(type = "number")]
+    pub done: u64,
     /// 0 while the size of the work isn't known yet.
-    pub total: u32,
+    #[ts(type = "number")]
+    pub total: u64,
+    /// `done` and `total` are bytes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(type = "boolean", optional)]
+    pub bytes: bool,
     /// The item being worked on (a torrent's name), if any.
     pub current: Option<String>,
 }
@@ -2154,6 +2164,11 @@ pub enum JobOutcome {
     TakeOver {
         report: TakeOverReport,
     },
+    Create {
+        torrent: create::CreatedTorrent,
+    },
+    /// Stopped because someone asked for that.
+    Cancelled,
     /// It stopped with an error; whatever it finished before that stays done.
     Failed {
         message: String,

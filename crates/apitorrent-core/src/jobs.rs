@@ -1,12 +1,16 @@
-//! Background jobs: work too long for a request to wait on (an import, a take-over).
+//! Background jobs: work too long for a request to wait on (an import, a take-over, the
+//! hashing for a new torrent).
 //! A job runs on its own task; requests read its progress and, once it ends, its outcome.
 //! Jobs live in memory only: a restart forgets them (the work they finished stays done).
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use apitorrent_types::spaces::SpaceId;
 use apitorrent_types::{ClientKind, Job, JobKind, JobOutcome, JobProgress};
+
+use crate::create::Made;
 
 /// Finished jobs kept for reading back, oldest dropped first.
 const KEEP_FINISHED: usize = 32;
@@ -20,6 +24,10 @@ pub(crate) struct Jobs {
 struct State {
     next: u64,
     jobs: BTreeMap<u64, Job>,
+    /// What tells a running job to stop, for those that can.
+    cancels: BTreeMap<u64, Arc<AtomicBool>>,
+    /// The torrents that finished jobs made, for as long as the job is kept.
+    made: BTreeMap<u64, Arc<Made>>,
 }
 
 impl Jobs {
@@ -79,7 +87,46 @@ impl Jobs {
             .collect()
     }
 
-    fn update(&self, id: u64, f: impl FnOnce(&mut Job)) {
+    /// Let a running job be cancelled: the flag it has to look at.
+    pub(crate) fn cancellable(&self, id: u64) -> Arc<AtomicBool> {
+        let mut s = self.inner.lock().expect("jobs lock poisoned");
+        Arc::clone(s.cancels.entry(id).or_default())
+    }
+
+    /// Tell a running job to stop. `false`: it can't be told, or has ended.
+    pub(crate) fn cancel(&self, id: u64) -> bool {
+        let s = self.inner.lock().expect("jobs lock poisoned");
+        s.cancels
+            .get(&id)
+            .inspect(|flag| flag.store(true, Ordering::Relaxed))
+            .is_some()
+    }
+
+    /// Drop a finished job, and what it made. `false`: it still runs.
+    pub(crate) fn forget(&self, id: u64) -> bool {
+        let mut s = self.inner.lock().expect("jobs lock poisoned");
+        if s.jobs.get(&id).is_some_and(|j| j.outcome.is_none()) {
+            return false;
+        }
+        s.jobs.remove(&id);
+        s.made.remove(&id);
+        true
+    }
+
+    /// Keep what a job made for as long as the job is kept.
+    pub(crate) fn keep_made(&self, id: u64, made: Arc<Made>) {
+        let mut s = self.inner.lock().expect("jobs lock poisoned");
+        if s.jobs.contains_key(&id) {
+            s.made.insert(id, made);
+        }
+    }
+
+    pub(crate) fn made(&self, id: u64) -> Option<Arc<Made>> {
+        let s = self.inner.lock().expect("jobs lock poisoned");
+        s.made.get(&id).cloned()
+    }
+
+    pub(crate) fn update(&self, id: u64, f: impl FnOnce(&mut Job)) {
         let mut s = self.inner.lock().expect("jobs lock poisoned");
         if let Some(j) = s.jobs.get_mut(&id) {
             f(j);
@@ -93,6 +140,7 @@ impl Jobs {
             j.progress.current = None;
             j.outcome = Some(outcome);
         }
+        s.cancels.remove(&id);
         let finished: Vec<u64> = s
             .jobs
             .values()
@@ -104,6 +152,7 @@ impl Jobs {
             .take(finished.len().saturating_sub(KEEP_FINISHED))
         {
             s.jobs.remove(old);
+            s.made.remove(old);
         }
     }
 }
@@ -138,8 +187,32 @@ impl Progress {
         if let Some(jobs) = &self.jobs {
             jobs.update(self.id, |j| {
                 phase.clone_into(&mut j.progress.phase);
-                j.progress.total = total;
+                j.progress.total = total.into();
                 j.progress.current = None;
+            });
+        }
+    }
+
+    /// Start a phase measured in bytes, from 0.
+    pub(crate) fn bytes_phase(&self, phase: &str, total: u64) {
+        if let Some(jobs) = &self.jobs {
+            jobs.update(self.id, |j| {
+                j.progress = JobProgress {
+                    phase: phase.to_owned(),
+                    done: 0,
+                    total,
+                    bytes: true,
+                    current: None,
+                };
+            });
+        }
+    }
+
+    /// `n` more bytes done.
+    pub(crate) fn bytes(&self, n: u64) {
+        if let Some(jobs) = &self.jobs {
+            jobs.update(self.id, |j| {
+                j.progress.done = j.progress.done.saturating_add(n);
             });
         }
     }
@@ -153,7 +226,7 @@ impl Progress {
     pub fn steps(&self, n: u32, current: Option<&str>) {
         if let Some(jobs) = &self.jobs {
             jobs.update(self.id, |j| {
-                j.progress.done = j.progress.done.saturating_add(n);
+                j.progress.done = j.progress.done.saturating_add(n.into());
                 j.progress.current = current.map(str::to_owned);
             });
         }

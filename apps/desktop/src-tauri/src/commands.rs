@@ -742,9 +742,93 @@ pub async fn pick_folder<R: Runtime>(
     Ok(Some(path.display().to_string()))
 }
 
+/// The server's path for a `.torrent` a job made, and nothing else: the page names the path,
+/// and what it answers is written to this machine.
+fn is_made_torrent(path: &str) -> bool {
+    let Some((_, job)) = path.split_once("/api/v1/jobs/") else {
+        return false;
+    };
+    apitorrent_client::is_api_path(path)
+        && job
+            .strip_suffix("/torrent")
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// A name every save dialog takes: what no file name may hold becomes `_`.
+fn file_name(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// Save the `.torrent` at an API path where the user says, with the OS's own dialog. `false`
+/// when the user cancels. The webview has no downloads of its own here: the page's links
+/// don't reach the server.
+#[tauri::command]
+pub async fn save_torrent<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    state: State<'_, AppState>,
+    path: String,
+    name: String,
+) -> CmdResult<bool> {
+    use tauri_plugin_dialog::DialogExt as _;
+    if !is_made_torrent(&path) {
+        return Err(format!("not a .torrent's path: {path}"));
+    }
+    let backend = state.backend().await?;
+    let r = backend.request("GET", &path, None, None).await?;
+    if r.status != 200 {
+        return Err(format!("the server answered {} for the .torrent", r.status));
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_file_name(file_name(&name))
+        .add_filter("Torrent", &["torrent"])
+        .save_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+    let Some(picked) = rx
+        .await
+        .map_err(|_| "the save dialog closed unexpectedly")?
+    else {
+        return Ok(false);
+    };
+    let to = picked.into_path().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || std::fs::write(&to, r.body).map_err(|e| (to, e)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|(to, e)| format!("can't write {}: {e}", to.display()))?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_made_torrents_are_saved() {
+        assert!(is_made_torrent("/api/v1/jobs/7/torrent"));
+        assert!(is_made_torrent("/s/tv/api/v1/jobs/7/torrent"));
+        for other in [
+            "/api/v1/settings",
+            "/api/v1/jobs/7",
+            "/api/v1/jobs//torrent",
+            "/api/v1/jobs/7/../../torrent",
+            "https://example.com/api/v1/jobs/7/torrent",
+        ] {
+            assert!(!is_made_torrent(other), "{other}");
+        }
+        assert_eq!(file_name("a: \"b\"/c.torrent"), "a_ _b__c.torrent");
+    }
 
     #[test]
     fn picker_starts_at_the_nearest_existing_folder() {

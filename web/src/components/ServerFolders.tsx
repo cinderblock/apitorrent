@@ -1,7 +1,7 @@
 // A simple browser for folders on the server, for fields that name one: a space's storage
-// roots and default folder, another client's installation. The server lists folder names only (and
-// only to server admins), so this works the same in a browser, on a phone and in the
-// desktop app, wherever the server runs.
+// roots and default folder, another client's installation, and what to make a torrent of, which
+// can be a file. The server lists them (to server admins only), so this works the same in a
+// browser, on a phone and in the desktop app, wherever the server runs.
 
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -10,6 +10,8 @@ import { createPortal } from "react-dom";
 
 import { ApiRequestError, api } from "../api/client";
 import type { FolderListing } from "../api/generated/FolderListing";
+import { formatBytes } from "../format";
+import { parentFolder } from "./createTorrentModel";
 
 function message(e: unknown): string {
   return e instanceof ApiRequestError ? e.message : String(e);
@@ -17,16 +19,19 @@ function message(e: unknown): string {
 
 /**
  * Pick a folder on the server. It opens at `start` (or where to start, without one) and
- * answers with the folder showing when Choose is pressed.
+ * answers with the folder showing when Choose is pressed. With `files`, it lists files too,
+ * and answers with one that is pressed.
  */
 export function ServerFolderPicker({
   title,
   start,
+  files = false,
   onPick,
   onCancel,
 }: {
   title: string;
   start?: string;
+  files?: boolean;
   onPick: (path: string) => void;
   onCancel: () => void;
 }) {
@@ -43,7 +48,7 @@ export function ServerFolderPicker({
     setBusy(true);
     setError(null);
     try {
-      const l = await api.folders(path);
+      const l = await api.folders(path, files);
       if (n !== latest.current) return;
       setListing(l);
       setTyped(l.path ?? "");
@@ -110,7 +115,11 @@ export function ServerFolderPicker({
           {error}
         </p>
       )}
-      <ul className="folder-picker-list" aria-label={here ? t`Folders in ${here}` : t`Places`} aria-busy={busy}>
+      <ul
+        className="folder-picker-list"
+        aria-label={here === null ? t`Places` : files ? t`Folders and files in ${here}` : t`Folders in ${here}`}
+        aria-busy={busy}
+      >
         {up !== null && (
           <li>
             <button type="button" onClick={() => void open(up || undefined)}>
@@ -125,8 +134,22 @@ export function ServerFolderPicker({
             </button>
           </li>
         ))}
-        {listing && here !== null && listing.folders.length === 0 && <li className="muted folder-picker-empty"><Trans>No folders inside.</Trans></li>}
-        {listing?.truncated && <li className="muted folder-picker-empty"><Trans>More folders than shown: type the path above.</Trans></li>}
+        {listing?.files?.map((f) => (
+          <li key={f.path}>
+            <button type="button" onClick={() => onPick(f.path)}>
+              <span aria-hidden="true">📄</span> {f.name}
+              <span className="folder-picker-size">{formatBytes(f.size)}</span>
+            </button>
+          </li>
+        ))}
+        {listing && here !== null && listing.folders.length + (listing.files?.length ?? 0) === 0 && (
+          <li className="muted folder-picker-empty">{files ? t`Nothing inside.` : t`No folders inside.`}</li>
+        )}
+        {listing?.truncated && (
+          <li className="muted folder-picker-empty">
+            {files ? t`More here than shown: type a folder's path above, or a file's path in the form.` : t`More folders than shown: type the path above.`}
+          </li>
+        )}
         {!listing && busy && <li className="muted folder-picker-empty"><Trans>Loading…</Trans></li>}
       </ul>
       <div className="actions">
@@ -147,10 +170,12 @@ interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "value"
   onChange: (value: string) => void;
   /** The picker's title, such as "Default folder". */
   pickerTitle: string;
+  /** It can name a file as well. */
+  files?: boolean;
 }
 
 /** A text field for one folder on the server, with a Browse… button beside it. */
-export function ServerFolderField({ value, onChange, pickerTitle, ...rest }: FieldProps) {
+export function ServerFolderField({ value, onChange, pickerTitle, files = false, ...rest }: FieldProps) {
   const [picking, setPicking] = useState(false);
   return (
     <span className="server-folder-field">
@@ -161,7 +186,9 @@ export function ServerFolderField({ value, onChange, pickerTitle, ...rest }: Fie
       {picking && (
         <ServerFolderPicker
           title={pickerTitle}
-          start={value}
+          files={files}
+          // What was picked may be a file: show the folder it's in.
+          start={files ? parentFolder(value) : value}
           onPick={(p) => {
             onChange(p);
             setPicking(false);
