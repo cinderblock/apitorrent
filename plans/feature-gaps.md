@@ -39,8 +39,9 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 7. [x] **qBittorrent-compatible API** (branch `gaps/qbittorrent-layer`)
    - Recheck, announce, set location, rename, and several tags, for real. See
      [`qbittorrent-layer.md`](qbittorrent-layer.md).
-8. [ ] **Create torrents** (branch `gaps/create-torrents`)
-   - API and UI over `apitorrent_metainfo::TorrentBuilder`.
+8. [x] **Create torrents** (branch `gaps/create-torrents`)
+   - API and UI over `apitorrent_metainfo::TorrentBuilder`. See
+     [`create-torrents.md`](create-torrents.md).
 
 The other open rows on `docs/features.md` aren't scheduled yet.
 
