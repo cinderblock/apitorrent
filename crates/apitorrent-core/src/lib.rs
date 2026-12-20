@@ -434,6 +434,11 @@ struct Inner {
     /// Torrents whose summaries changed outside the engine (a new minute of seeding time),
     /// rebuilt by the next `Core::refresh`.
     resummarize: Mutex<rustc_hash::FxHashSet<Key>>,
+    /// Held from reading torrents until the store has what was read. Otherwise the slower of
+    /// two refreshes could put an older state over a newer one, where it would stay until
+    /// the torrent changes again, or bring back one that was removed. Locked before any
+    /// other.
+    showing: Mutex<()>,
     /// The queue had limits at its last pass (see `Core::apply_queue`).
     queue_was_limited: std::sync::atomic::AtomicBool,
     pending: RwLock<HashMap<Key, Pending>>,
@@ -597,6 +602,7 @@ impl Core {
                 refreshed_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
                 saved_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
                 resummarize: Mutex::default(),
+                showing: Mutex::default(),
                 queue_was_limited: std::sync::atomic::AtomicBool::new(false),
                 pending: RwLock::new(HashMap::new()),
                 swarms: Mutex::new(HashMap::new()),
@@ -4805,7 +4811,7 @@ impl Core {
         if pending.is_some() {
             let k = key.clone();
             self.db(move |db| db.remove_torrent(&k)).await?;
-            self.inner.store.apply(Vec::new(), vec![key.clone()]);
+            self.show_removed(key);
             tracing::info!(torrent = %key, "magnet link removed");
             return Ok(());
         }
@@ -4887,7 +4893,7 @@ impl Core {
         }
         let k = key.clone();
         self.db(move |db| db.remove_torrent(&k)).await?;
-        self.inner.store.apply(Vec::new(), vec![key.clone()]);
+        self.show_removed(key);
         self.inner
             .seeding
             .lock()
@@ -5568,10 +5574,17 @@ impl Core {
         })
     }
 
+    /// Take a removed torrent off the list, after any refresh that still saw it.
+    fn show_removed(&self, key: &Key) {
+        let _showing = self.inner.showing.lock().expect("showing lock poisoned");
+        self.inner.store.apply(Vec::new(), vec![key.clone()]);
+    }
+
     /// Publish one torrent's summary, when only it changed.
     fn refresh_one(&self, key: &Key) {
         let seed_ms = self.seed_state(key).seed_ms;
         let library_bytes = self.inner.reuse.bytes_of(&key.id);
+        let _showing = self.inner.showing.lock().expect("showing lock poisoned");
         let summary = self
             .inner
             .torrents
@@ -5662,6 +5675,7 @@ impl Core {
     /// pass over 10,000 torrents builds nothing.
     fn refresh(&self) {
         use std::sync::atomic::Ordering;
+        let _showing = self.inner.showing.lock().expect("showing lock poisoned");
         // Read before the lock: a write after this is caught by the next pass.
         let writes = self.inner.torrents.writes();
         let all = self.inner.refreshed_writes.swap(writes, Ordering::SeqCst) != writes;
@@ -6499,5 +6513,85 @@ mod take_over_tests {
         assert!(started_by_user(There::AskedToStop, None, None));
         assert!(!started_by_user(There::Stopped, None, None));
         assert!(!started_by_user(There::Unknown, None, None));
+    }
+}
+
+#[cfg(test)]
+mod refresh_tests {
+    use super::*;
+    use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
+    use std::sync::Barrier;
+
+    /// Several refreshes at once, and a change between them: whichever is done last, the list
+    /// shows the change. And one that still saw a torrent doesn't bring it back.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_list_never_keeps_an_older_state() {
+        const OTHERS: usize = 3;
+        const ROUNDS: u64 = 3000;
+        let root = tempfile::tempdir().unwrap();
+        let core = Core::start(CoreConfig {
+            data_dir: root.path().join("data"),
+            download_dir: root.path().join("downloads"),
+            session: SessionConfig {
+                listen: vec!["127.0.0.1:0".parse().unwrap()],
+                ..SessionConfig::default()
+            },
+        })
+        .await
+        .unwrap();
+        let torrent = TorrentBuilder::new("a.bin", Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&["a.bin"], vec![1; 1000]))
+            .build()
+            .unwrap();
+        let mut req = AddTorrentRequest::new(AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(&torrent),
+        });
+        req.paused = true;
+        let id = core.add(DEFAULT_SPACE, req).await.unwrap();
+        let key = Key::new(DEFAULT_SPACE, id);
+
+        let (start, end) = (Barrier::new(OTHERS + 1), Barrier::new(OTHERS + 1));
+        let older = std::thread::scope(|s| {
+            for _ in 0..OTHERS {
+                s.spawn(|| {
+                    for _ in 0..ROUNDS {
+                        start.wait();
+                        core.refresh_one(&key);
+                        end.wait();
+                    }
+                });
+            }
+            // Counted, not asserted: the others would wait for ever.
+            let mut older = 0;
+            for round in 1..=ROUNDS {
+                start.wait();
+                let mut torrents = core.inner.torrents.write().unwrap();
+                torrents.get_mut(&key).unwrap().limits.download_rate = round;
+                drop(torrents);
+                core.refresh();
+                end.wait();
+                let shown = core.store().get(&key).unwrap().download_limit;
+                older += u64::from(shown != round);
+            }
+            older
+        });
+        assert_eq!(older, 0, "of {ROUNDS} changes, shown as before");
+
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    core.refresh_one(&key);
+                }
+            });
+            tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(core.remove(&key, false))
+            })
+            .unwrap();
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        assert_eq!(core.store().get(&key), None);
+        core.shutdown().await.unwrap();
     }
 }
