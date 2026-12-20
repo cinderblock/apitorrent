@@ -127,6 +127,9 @@ pub struct Picker {
     partial: HashMap<u32, Partial>,
     order: Vec<u32>,
     pos: Vec<u32>,
+    /// Where each key's bucket starts in `order`, and its end. Empty while `order` is: the
+    /// table is 56 KiB whatever the torrent's size, and a torrent with nothing to fetch (a
+    /// seed, say) has no use for it.
     bucket_start: Vec<u32>,
     /// The file order (first first), or `None` for no preference between files.
     file_order: Option<Vec<usize>>,
@@ -196,7 +199,7 @@ impl Picker {
             partial: HashMap::new(),
             order: Vec::new(),
             pos: vec![NOT_IN_ORDER; n as usize],
-            bucket_start: vec![0; KEY_COUNT + 1],
+            bucket_start: Vec::new(),
             file_order: None,
             tier: vec![0; n as usize],
             file_missing: Vec::new(),
@@ -843,7 +846,12 @@ impl Picker {
         pieces.shuffle(&mut self.rng);
         pieces.sort_by_key(|&p| self.key(p));
         self.pos.fill(NOT_IN_ORDER);
-        self.bucket_start.fill(0);
+        if pieces.is_empty() {
+            self.bucket_start = Vec::new();
+            self.order = Vec::new();
+            return;
+        }
+        self.bucket_start = vec![0; KEY_COUNT + 1];
         let mut counts = vec![0u32; KEY_COUNT];
         for (i, &p) in pieces.iter().enumerate() {
             self.pos[p as usize] = u32::try_from(i).expect("fits");
@@ -890,6 +898,9 @@ impl Picker {
             return;
         }
         let key = self.key(piece) as usize;
+        if self.bucket_start.is_empty() {
+            self.bucket_start = vec![0; KEY_COUNT + 1];
+        }
         let mut hole = u32::try_from(self.order.len()).expect("fits");
         self.order.push(piece);
         // Shift the first element of each later bucket to its end, opening a slot at the
@@ -935,6 +946,11 @@ impl Picker {
         debug_assert_eq!(hole as usize, self.order.len() - 1);
         self.order.pop();
         self.pos[piece as usize] = NOT_IN_ORDER;
+        if self.order.is_empty() {
+            // Every bucket is empty again: give the table back, and the order's room.
+            self.bucket_start = Vec::new();
+            self.order = Vec::new();
+        }
     }
 
     /// The bucket holding order position `at`. Priority changes can make `key()` stale for a
@@ -996,6 +1012,29 @@ mod tests {
             b.set(p);
         }
         b
+    }
+
+    #[test]
+    fn the_bucket_table_exists_only_while_there_is_something_to_fetch() {
+        let n = 4;
+        let seed = Picker::new(layout(n, 32 * 1024), Bitfield::full(n), 7);
+        assert!(seed.bucket_start.is_empty());
+        assert!(seed.heap_bytes() < 1024, "{}", seed.heap_bytes());
+
+        let mut p = picker(n);
+        assert_eq!(p.bucket_start.len(), KEY_COUNT + 1);
+        for piece in 0..n {
+            p.mark_have(piece);
+            p.check_invariants();
+        }
+        assert!(p.bucket_start.is_empty());
+        // A skipped piece becomes wanted: the table comes back.
+        let mut p = Picker::new(layout(n, 32 * 1024), has(n, &[0, 1, 2]), 7);
+        p.set_priorities(&[1, 1, 1, 0]);
+        assert!(p.bucket_start.is_empty());
+        p.set_priorities(&[1, 1, 1, 1]);
+        assert_eq!(p.bucket_start.len(), KEY_COUNT + 1);
+        p.check_invariants();
     }
 
     #[test]
