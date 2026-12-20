@@ -32,6 +32,7 @@ import {
   urlName,
   type AddAdvancedState,
 } from "./addTorrentModel";
+import { showCreateTorrent } from "./createTorrentDialog";
 import { moveProblems } from "./fileSettings";
 import { withTags } from "../state/tags";
 import { IconX } from "./Icons";
@@ -574,6 +575,8 @@ export function AddTorrent({
     }
   }
 
+  // It reads the server's files, so it takes a server admin, as browsing them does.
+  const mayCreate = spaceCtx !== null && spaceCtx.serverAdmin && spaceCtx.current.role === "admin";
   const canSubmit =
     !busy && totalItemCount > 0 && !saveOutsideRoots && !moveBlocked && outsideErrors.length === 0;
 
@@ -634,6 +637,22 @@ export function AddTorrent({
                 <Trans>Choose .torrent…</Trans>
               </button>
             </div>
+
+            {mayCreate && (
+              <p className="add-create">
+                <Trans>Sharing files that are on the server?</Trans>{" "}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    onClose();
+                    showCreateTorrent();
+                  }}
+                >
+                  <Trans>Create a torrent…</Trans>
+                </button>
+              </p>
+            )}
 
             <label className="field add-magnet-field">
               <span><Trans>Magnet links and .torrent URLs (one per line)</Trans></span>

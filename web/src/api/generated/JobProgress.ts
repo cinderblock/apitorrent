@@ -17,6 +17,10 @@ done: number,
  */
 total: number, 
 /**
+ * `done` and `total` are bytes.
+ */
+bytes?: boolean, 
+/**
  * The item being worked on (a torrent's name), if any.
  */
 current: string | null, };

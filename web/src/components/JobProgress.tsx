@@ -3,10 +3,12 @@
 import { plural, t } from "@lingui/core/macro";
 
 import type { Job } from "../api/generated/Job";
+import { formatBytes } from "../format";
 import { clientName } from "./clients";
 
 export function jobTitle(job: Job): string {
   if (job.kind === "takeOver") return t`Moving torrents over`;
+  if (job.kind === "create") return t`Create a torrent`;
   return job.client ? t`Import from ${{ client: clientName(job.client) }}` : t`Import`;
 }
 
@@ -36,6 +38,10 @@ export function jobSummary(job: Job): string {
       const skipped = r.skipped.length;
       return skipped > 0 ? t`Moved over ${moved}, ${skipped} stayed paused.` : t`Moved over ${moved}.`;
     }
+    case "create":
+      return o.torrent.seeding ? t`"${{ name: o.torrent.name }}" is ready, and seeding.` : t`"${{ name: o.torrent.name }}" is ready.`;
+    case "cancelled":
+      return t`Cancelled.`;
     case "failed":
       return o.message;
   }
@@ -43,10 +49,12 @@ export function jobSummary(job: Job): string {
 
 /** A job's progress: what it does now, a bar, how far along, and the item it's on. */
 export function JobProgress({ job }: { job: Job }) {
-  const { phase, done, total, current } = job.progress;
+  const { phase, done, total, bytes, current } = job.progress;
   const known = total > 0;
   const percent = known ? Math.min(100, (done / total) * 100) : 0;
   const label = phase || t`Starting`;
+  const shown = (n: number) => (bytes ? formatBytes(n) : String(n));
+  const reached = known ? t`${{ done: shown(done) }} of ${{ total: shown(total) }}` : "";
   return (
     <div className="job-progress">
       <div
@@ -56,10 +64,10 @@ export function JobProgress({ job }: { job: Job }) {
         aria-valuemin={0}
         aria-valuemax={known ? total : undefined}
         aria-valuenow={known ? done : undefined}
-        aria-valuetext={known ? t`${done} of ${total}` : label}
+        aria-valuetext={known ? reached : label}
       >
         <div className="progress-fill" style={known ? { width: `${percent}%` } : undefined} />
-        <span className="progress-text">{known ? t`${done} of ${total}` : ""}</span>
+        <span className="progress-text">{reached}</span>
       </div>
       <div className="job-progress-line muted">
         <span>{label}…</span>

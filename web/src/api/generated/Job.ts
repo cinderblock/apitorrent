@@ -5,8 +5,9 @@ import type { JobOutcome } from "./JobOutcome";
 import type { JobProgress } from "./JobProgress";
 
 /**
- * Work the server does in the background, so no request waits on it: an import, a take-over. Started by a `POST …/jobs` that answers at once; `GET /api/v1/jobs/{id}`
- * reports its progress, then its outcome.
+ * Work the server does in the background, so no request waits on it: an import, a
+ * take-over, the hashing for a new torrent. Started by a `POST …/jobs` that answers at
+ * once; `GET /api/v1/jobs/{id}` reports its progress, then its outcome.
  */
 export type Job = { id: number, kind: JobKind, 
 /**

@@ -98,6 +98,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "torrent-inspect",
         // `PUT /torrents/{id}/name` and `POST /torrents/{id}/rename`.
         "rename",
+        // `POST /torrents/create/jobs` (server admins), and `GET /folders?files=true`.
+        "create-torrent",
     ]
     .map(str::to_owned)
     .into();
@@ -598,26 +600,6 @@ pub(crate) async fn start_take_over(
     }
     match s.core.start_take_over(here.id(), req) {
         Ok(job) => (StatusCode::ACCEPTED, Json(job)).into_response(),
-        Err(e) => Failure(e).into_response(),
-    }
-}
-
-/// The space's background jobs, running and recently finished (its admins: only they
-/// start them).
-pub(crate) async fn jobs(State(s): State<AppState>, here: Here) -> Response {
-    if let Err(e) = here.require(SpaceRole::Admin) {
-        return e.into_response();
-    }
-    Json(s.core.jobs(here.id())).into_response()
-}
-
-/// One of the space's background jobs: its progress, then its outcome.
-pub(crate) async fn job(State(s): State<AppState>, here: Here, Path(id): Path<u64>) -> Response {
-    if let Err(e) = here.require(SpaceRole::Admin) {
-        return e.into_response();
-    }
-    match s.core.job(here.id(), id) {
-        Ok(job) => Json(job).into_response(),
         Err(e) => Failure(e).into_response(),
     }
 }

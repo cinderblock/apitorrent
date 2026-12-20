@@ -33,6 +33,7 @@ import type { AuthStatus } from "./generated/AuthStatus";
 import type { CeremonyStart } from "./generated/CeremonyStart";
 import type { CreatedToken } from "./generated/CreatedToken";
 import type { CreateTokenRequest } from "./generated/CreateTokenRequest";
+import type { CreateTorrentRequest } from "./generated/CreateTorrentRequest";
 import type { ApproveDeviceRequest } from "./generated/ApproveDeviceRequest";
 import type { DeviceInfo } from "./generated/DeviceInfo";
 import type { DeviceRequestInfo } from "./generated/DeviceRequestInfo";
@@ -112,9 +113,19 @@ export function request<T>(method: string, path: string, body?: unknown): Promis
   return requestAt<T>(base(), method, path, body);
 }
 
+/** The API of the space at `/s/<slug>` (`null`: the page's own space). */
+function baseIn(slug: string | null): string {
+  return slug === null ? base() : `/s/${encodeURIComponent(slug)}/api/v1`;
+}
+
 /** A request to the API of the space at `/s/<slug>` (`null`: the page's own space). */
 export function requestIn<T>(slug: string | null, method: string, path: string, body?: unknown): Promise<T> {
-  return requestAt<T>(slug === null ? base() : `/s/${encodeURIComponent(slug)}/api/v1`, method, path, body);
+  return requestAt<T>(baseIn(slug), method, path, body);
+}
+
+/** Where the `.torrent` file that job `id` made is downloaded from. */
+export function createdTorrentPath(slug: string | null, id: number): string {
+  return `${baseIn(slug)}/jobs/${id}/torrent`;
 }
 
 async function requestAt<T>(apiBase: string, method: string, path: string, body?: unknown): Promise<T> {
@@ -171,8 +182,19 @@ export const api = {
   roots: () => request<StorageRoot[]>("GET", "/roots"),
   /** The disks holding this space's folders and torrents, with their free space. */
   storage: () => request<StorageVolume[]>("GET", "/storage"),
-  /** The folders inside `path` on the server, or where to start without one (server admins). */
-  folders: (path?: string) => request<FolderListing>("GET", path ? `/folders?path=${enc(path)}` : "/folders"),
+  /**
+   * The folders inside `path` on the server, or where to start without one (server admins).
+   * With `files`, its files too.
+   */
+  folders: (path?: string, files = false) =>
+    request<FolderListing>("GET", path ? `/folders?path=${enc(path)}${files ? "&files=true" : ""}` : "/folders"),
+  /** Start making a torrent from files on the server (server admins): a background job. */
+  createTorrent: (slug: string | null, req: CreateTorrentRequest) => requestIn<Job>(slug, "POST", "/torrents/create/jobs", req),
+  /** Seed the torrent a job made, from the files where they are. Answers with the job. */
+  seedCreated: (slug: string | null, id: number) => requestIn<Job>(slug, "POST", `/jobs/${id}/seed`),
+  cancelJob: (slug: string | null, id: number) => requestIn<void>(slug, "POST", `/jobs/${id}/cancel`),
+  /** Forget a finished job, with the `.torrent` it made. */
+  forgetJob: (slug: string | null, id: number) => requestIn<void>(slug, "DELETE", `/jobs/${id}`),
   /** The whole process's memory, and what each space the caller may use holds of it. */
   memory: () => request<MemoryUsage>("GET", "/memory"),
   /** Replace a root's share locators (server admins); answers with the normalised root. */

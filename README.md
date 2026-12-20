@@ -72,6 +72,9 @@ Most of this is built.
   `.torrent` and `.magnet` files put in them, each with its own label, tags, download
   folder, and other options. You can also add a list of trackers to every new torrent;
   private torrents never get it.
+- **Create torrents.** Pick a file or folder on the server to get a `.torrent` file and a
+  magnet link: v1, v2, or hybrid, with tracker tiers and web seeds. Hashing runs in the
+  background. Then seed the files from where they are, without copying them.
 - **A label and any number of tags.** A torrent's label sets its group and the folder for
   new torrents. Tags only describe a torrent, so it can have many. Filter the list by label
   and tags: click a tag in the sidebar, Ctrl+click another to require both, or Alt+click to
