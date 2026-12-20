@@ -32,13 +32,13 @@ describe("the speed schedule", () => {
 
   test("a period past midnight says so", () => {
     const at = (start: number, end: number) => periodNote({ days: ["monday"], start, end });
-    expect([at(60, 120), at(120, 60), at(60, 60)]).toEqual([null, "Ends the next day", "A full 24 hours"]);
+    expect([at(60, 120), at(120, 60), at(60, 60), at(0, 0)]).toEqual([null, "Ends the next day", "24 hours, ending the next day", "All day"]);
   });
 
   test("the server's zone and its time now are named", () => {
     expect([0, -480, 330].map(offsetText)).toEqual(["UTC", "UTC−8", "UTC+5:30"]);
     const now = Date.UTC(2026, 11, 19, 1, 30);
-    expect(zoneText(STATUS, now)).toBe(`Times are in the server's time zone (America/Los_Angeles, UTC−8), where it's ${formatMinutes(17 * 60 + 30)} now.`);
+    expect(zoneText(STATUS, now)).toBe(`Schedule times use the server's time zone (America/Los_Angeles, UTC−8), where it's ${formatMinutes(17 * 60 + 30)} now.`);
     expect(zoneText({ ...STATUS, timeZone: "UTC", utcOffsetMinutes: 0 }, now)).toContain("time zone (UTC), where");
   });
 

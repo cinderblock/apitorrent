@@ -59,9 +59,10 @@ Most of this is built.
   torrent.
 - **Limits that nest.** Rates, connections and memory are capped for the whole session,
   for groups of torrents (chosen by label), and per torrent. A second pair of speed limits
-  takes over on a weekly schedule or at the flip of a switch. A Deluge-style queue limits
-  how many torrents download and seed at once, and can let slow torrents stop holding a
-  slot. "Force start" runs a torrent even when the queue's limits would make it wait.
+  for the whole session takes over on a weekly schedule or at the flip of a switch. A
+  Deluge-style queue limits how many torrents download and seed at once, and can let slow
+  torrents stop holding a slot. "Force start" runs a torrent even when the queue's limits
+  would make it wait.
   Seeding stops at a ratio or a seeding time (for everything, a group or one torrent), then
   pauses or removes the torrent. A torrent can have its own number of upload slots, and the
   first seed of a new torrent can super-seed (BEP 16): peers see a piece or two at a time,
@@ -94,8 +95,8 @@ Most of this is built.
   the public address that peers, DHT nodes and trackers see, and notices when another NAT
   sits in front of the router, where a port forward on the router can't help.
 - **Bad peers are banned on evidence.** Corrupt data is traced to the peer that sent it,
-  block by block, before anyone is banned. IP blocklists load from a file or a URL, in the
-  common formats, and refresh on their own.
+  block by block, before anyone is banned. An IP blocklist loads from a file or a URL,
+  in the common formats, and refreshes on its own.
 - **A content library.** A new torrent reuses files other torrents already have (hard
   links, so no extra space), instead of downloading them again. A season pack picks up
   the single episodes you have; they keep seeding until their tracker drops them, then

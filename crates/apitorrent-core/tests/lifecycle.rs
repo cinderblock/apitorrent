@@ -1278,6 +1278,29 @@ async fn deluge_import() {
     core.shutdown().await.unwrap();
 }
 
+/// A local port that refuses connections, kept from the other tests for as long as the socket
+/// is there: a free one could be given to any of them, and then something answers on it.
+fn closed_port(port: u16) -> tokio::net::TcpSocket {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    // It was just in use. On Windows this would let others have it too.
+    #[cfg(unix)]
+    socket.set_reuseaddr(true).unwrap();
+    socket
+        .bind(std::net::SocketAddr::from(([127, 0, 0, 1], port)))
+        .unwrap();
+    socket
+}
+
+/// Take connections, and never answer on them.
+fn listen_only(socket: tokio::net::TcpSocket) -> tokio::task::JoinHandle<()> {
+    let listener = socket.listen(16).unwrap();
+    tokio::spawn(async move {
+        loop {
+            let _ = listener.accept().await;
+        }
+    })
+}
+
 /// An imported torrent runs here only once Deluge's copy is stopped: while Deluge's daemon
 /// answers but can't be made to pause it, the import adds it paused and resuming it is
 /// refused; once no daemon answers, resuming takes it over.
@@ -1321,13 +1344,9 @@ async fn deluge_take_over() {
     .unwrap();
 
     // A "daemon" that takes connections but never speaks TLS: running, and not pausable.
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let daemon = tokio::spawn(async move {
-        loop {
-            let _ = listener.accept().await;
-        }
-    });
+    let closed = closed_port(0);
+    let port = closed.local_addr().unwrap().port();
+    let daemon = listen_only(closed);
     std::fs::write(
         deluge.join("core.conf"),
         format!(r#"{{"file": 1, "format": 1}}{{"daemon_port": {port}}}"#),
@@ -1386,6 +1405,7 @@ async fn deluge_take_over() {
     // Deluge stops; now it's ours.
     daemon.abort();
     let _ = daemon.await;
+    let closed = closed_port(port);
     let r = core
         .take_over(DEFAULT_SPACE, &apitorrent_types::TakeOverRequest::default())
         .await
@@ -1403,14 +1423,7 @@ async fn deluge_take_over() {
     // Resumed in Deluge since, and Deluge can't be made to pause it: it stays stopped here.
     core.pause(&k(&id)).await.unwrap();
     wait_for(&core, &id, TorrentState::Paused).await;
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
-        .await
-        .unwrap();
-    let daemon = tokio::spawn(async move {
-        loop {
-            let _ = listener.accept().await;
-        }
-    });
+    let daemon = listen_only(closed);
     let refused = core.resume(&k(&id)).await;
     assert!(
         matches!(refused, Err(apitorrent_core::CoreError::OtherOwner(_))),
@@ -1418,6 +1431,7 @@ async fn deluge_take_over() {
     );
     daemon.abort();
     let _ = daemon.await;
+    let _closed = closed_port(port);
 
     // Deluge stopped: it starts, here and after a restart (asked again first).
     core.resume(&k(&id)).await.unwrap();

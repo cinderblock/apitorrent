@@ -1052,7 +1052,7 @@ msgid "{uploaded} (ratio {ratio})"
 msgstr ""
 
 #: src/components/announce.ts
-msgid "{who} {trackers, plural, one {asks} other {ask}} for more time between announces, so the next {announces, plural, one {one goes} other {ones go}} {when}."
+msgid "{who} {trackers, plural, one {requires} other {require}} a wait between announces. Next {announces, plural, one {announce} other {announces}} {when}."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -1199,6 +1199,10 @@ msgstr ""
 msgid "1080p, 2160p, S01"
 msgstr ""
 
+#: src/settings/altSpeeds.ts
+msgid "24 hours, ending the next day"
+msgstr ""
+
 #: src/auth/AccountPage.tsx
 msgid "30 days"
 msgstr ""
@@ -1229,10 +1233,6 @@ msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "A folder on the server. Its subfolders aren't watched."
-msgstr ""
-
-#: src/settings/altSpeeds.ts
-msgid "A full 24 hours"
 msgstr ""
 
 #: src/components/MoveCompletedFields.tsx
@@ -1474,7 +1474,7 @@ msgid "Add a tag"
 msgstr ""
 
 #: src/settings/AltSpeedsCard.tsx
-msgid "Add a time"
+msgid "Add a time range"
 msgstr ""
 
 #: src/components/EmptyStart.tsx
@@ -1644,6 +1644,10 @@ msgstr ""
 msgid "All come over paused and keep running in {client}. Resuming one here pauses it there first."
 msgstr ""
 
+#: src/settings/altSpeeds.ts
+msgid "All day"
+msgstr ""
+
 #: src/components/FilesTreeTab.tsx
 msgid "All high"
 msgstr ""
@@ -1725,9 +1729,12 @@ msgstr ""
 msgid "Alt+Click"
 msgstr ""
 
-#: src/components/AltSpeedsSwitch.tsx
 #: src/settings/AltSpeedsCard.tsx
 msgid "Alternative speed limits"
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Alternative speed limits: {state}"
 msgstr ""
 
 #: src/components/AltSpeedsSwitch.tsx
@@ -2050,6 +2057,10 @@ msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
 msgid "BitTorrent port <0>(empty: picked once, then kept)</0>"
+msgstr ""
+
+#: src/settings/BlocklistCard.tsx
+msgid "Block peer connections to and from the IP addresses on a list. If a refresh fails, the last good list stays in use."
 msgstr ""
 
 #: src/settings/model.ts
@@ -3111,10 +3122,6 @@ msgstr ""
 msgid "Download (KiB/s)"
 msgstr ""
 
-#: src/components/AltSpeedsSwitch.tsx
-msgid "Download {downloadRate}, upload {uploadRate}, for the whole server."
-msgstr ""
-
 #: src/components/AddTorrent.tsx
 msgid "Download {path}"
 msgstr ""
@@ -3262,7 +3269,7 @@ msgid "Each space has its own torrents, folders, limits, labels, rules and membe
 msgstr ""
 
 #: src/settings/altSpeeds.ts
-msgid "Each time in the speed schedule needs a day."
+msgid "Each time range in the speed schedule needs at least one day."
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -3324,7 +3331,7 @@ msgid "Empty uses the system cap. Mainly for very large torrent lists or a low s
 msgstr ""
 
 #: src/settings/BlocklistCard.tsx
-msgid "Empty: only when you press Refresh now"
+msgid "Empty: only when the source changes, or you press Refresh now"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -5155,10 +5162,6 @@ msgstr ""
 msgid "Never"
 msgstr ""
 
-#: src/settings/BlocklistCard.tsx
-msgid "Never connect to the addresses on a list. The server keeps its own copy, so the last good list stays in use when a refresh fails."
-msgstr ""
-
 #: src/settings/ServerSections.tsx
 msgid "Never encrypt"
 msgstr ""
@@ -6559,6 +6562,14 @@ msgstr ""
 msgid "Refresh every"
 msgstr ""
 
+#: src/settings/blocklist.ts
+msgid "Refresh failed ({when}): {error}."
+msgstr ""
+
+#: src/settings/blocklist.ts
+msgid "Refresh failed: {error}."
+msgstr ""
+
 #: src/settings/BlocklistCard.tsx
 msgid "Refresh now"
 msgstr ""
@@ -6725,7 +6736,7 @@ msgid "Remove this condition"
 msgstr ""
 
 #: src/settings/AltSpeedsCard.tsx
-msgid "Remove this time"
+msgid "Remove this time range"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -7079,6 +7090,10 @@ msgstr ""
 msgid "Save changes"
 msgstr ""
 
+#: src/settings/AltSpeedsCard.tsx
+msgid "Save first to use the new limits"
+msgstr ""
+
 #: src/settings/BlocklistCard.tsx
 msgid "Save first to use the new settings"
 msgstr ""
@@ -7144,6 +7159,18 @@ msgstr ""
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Saving…"
+msgstr ""
+
+#: src/settings/altSpeeds.ts
+msgid "Schedule times use the server's time zone ({zone}), where it's {there} now."
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Scheduled to turn off: {at} <0>({utc})</0>."
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
@@ -7990,6 +8017,10 @@ msgstr ""
 msgid "Switched by hand."
 msgstr ""
 
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Switching by hand lasts until then."
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "System cap"
 msgstr ""
@@ -8067,7 +8098,7 @@ msgid "The blocklist needs a file or a URL."
 msgstr ""
 
 #: src/settings/blocklist.ts
-msgid "The blocklist's URL can't be used."
+msgid "The blocklist's URL isn't valid."
 msgstr ""
 
 #: src/auth/flow.ts
@@ -8198,14 +8229,6 @@ msgstr ""
 msgid "the publication date"
 msgstr ""
 
-#: src/settings/blocklist.ts
-msgid "The refresh at {when} failed: {error}."
-msgstr ""
-
-#: src/settings/blocklist.ts
-msgid "The refresh failed: {error}."
-msgstr ""
-
 #: src/desktop/ProfileEditor.tsx
 msgid "The registration token expired."
 msgstr ""
@@ -8228,14 +8251,6 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "The same, for routers that speak NAT-PMP; tried before UPnP"
-msgstr ""
-
-#: src/components/AltSpeedsSwitch.tsx
-msgid "The schedule turns them off {at} <0>({utc})</0>."
-msgstr ""
-
-#: src/components/AltSpeedsSwitch.tsx
-msgid "The schedule turns them on {at} <0>({utc})</0>."
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -8461,6 +8476,10 @@ msgstr ""
 msgid "This link registers new sign-in credentials for <0>{displayName}</0> ({username}). Your old passkeys and password stop working, and every device signed in to the account is signed out. It works once, until {expires}."
 msgstr ""
 
+#: src/settings/blocklist.ts
+msgid "This list isn't loaded yet."
+msgstr ""
+
 #: src/spaces/SpacesPage.tsx
 msgid "this page"
 msgstr ""
@@ -8535,10 +8554,6 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "Tier {number} trackers"
-msgstr ""
-
-#: src/settings/altSpeeds.ts
-msgid "Times are in the server's time zone ({zone}), where it's {there} now."
 msgstr ""
 
 #: src/components/ShortcutsDialog.tsx
@@ -8816,20 +8831,20 @@ msgstr ""
 msgid "Tuesday"
 msgstr ""
 
+#: src/settings/AltSpeedsCard.tsx
+msgid "Turn alternative limits off"
+msgstr ""
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Turn alternative limits on"
+msgstr ""
+
 #: src/rules/RulesPage.tsx
 msgid "Turn off"
 msgstr ""
 
-#: src/settings/AltSpeedsCard.tsx
-msgid "Turn off now"
-msgstr ""
-
 #: src/rules/RulesPage.tsx
 msgid "Turn on"
-msgstr ""
-
-#: src/settings/AltSpeedsCard.tsx
-msgid "Turn on now"
 msgstr ""
 
 #: src/plugins/settingsSchema.ts
@@ -9291,6 +9306,10 @@ msgstr ""
 
 #: src/spaces/SpacesPage.tsx
 msgid "When adding a torrent, matching any of these rules selects <0>{name}</0> by default. Separate entries with commas or new lines."
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."
 msgstr ""
 
 #: src/settings/ServerSections.tsx

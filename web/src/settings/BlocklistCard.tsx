@@ -27,7 +27,7 @@ export function BlocklistCard({ draft, saved, update, serverAdmin }: DraftProps)
   return (
     <SettingCard
       title={t`Blocklist`}
-      description={t`Never connect to the addresses on a list. The server keeps its own copy, so the last good list stays in use when a refresh fails.`}
+      description={t`Block peer connections to and from the IP addresses on a list. If a refresh fails, the last good list stays in use.`}
     >
       <ToggleRow label={t`Use a blocklist`} checked={b.enabled} onChange={(enabled) => set({ enabled })}>
         <SettingRow label={t`File or URL`} description={t`P2P, DAT, or CIDR lines. Plain, .gz, or .zip. A file is a full path on the server.`} htmlFor="s-bl-source" wide>
@@ -42,7 +42,7 @@ export function BlocklistCard({ draft, saved, update, serverAdmin }: DraftProps)
             onChange={(e) => set({ source: e.target.value })}
           />
         </SettingRow>
-        <SettingRow label={t`Refresh every`} description={t`Empty: only when you press Refresh now`} htmlFor="s-bl-hours">
+        <SettingRow label={t`Refresh every`} description={t`Empty: only when the source changes, or you press Refresh now`} htmlFor="s-bl-hours">
           <AmountInput id="s-bl-hours" value={b.refreshHours} unit={t`hours`} placeholder={t`Never`} onChange={(refreshHours) => set({ refreshHours })} />
         </SettingRow>
       </ToggleRow>
