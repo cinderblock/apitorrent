@@ -403,7 +403,16 @@ async fn straight_to_where_completed_files_go() {
     .unwrap();
     wait(&core, &id, "the end", |s, _| s.completed_at.is_some()).await;
     core.remove(&k(&id), true).await.unwrap();
-    assert_eq!(tree(&folder), Vec::<PathBuf>::new());
+    // The last to leave may still be about to remove what it left empty.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    while !tree(&folder).is_empty() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "{:?}",
+            tree(&folder)
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     assert!(tree(&public).iter().all(|p| !p.is_file()));
     core.shutdown().await.unwrap();
     seed.handle.shutdown().await;

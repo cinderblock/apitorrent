@@ -224,11 +224,20 @@ impl Core {
                 return changed;
             }
             let left: Vec<PathBuf> = batch.iter().map(|j| j.from.clone()).collect();
+            // Asked for now: the torrent may be removed while its files move.
+            let dir = {
+                let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+                torrents
+                    .get(key)
+                    .and_then(|e| e.files.unfinished_dir.clone())
+            };
             for job in batch {
                 changed |= self.move_one(key, handle, &job, what).await;
             }
             self.forget_ending(key);
-            self.prune_unfinished(key, left).await;
+            if let Some(dir) = dir {
+                self.prune_unfinished(key, dir.into(), left).await;
+            }
             match self.end_move(key, None).await {
                 Ok(()) | Err(CoreError::NotFound) => {}
                 // The record stays, and the next start settles it.
@@ -246,22 +255,20 @@ impl Core {
         changed
     }
 
-    /// Remove what moved files left empty in the folder for unfinished files, and forget the
-    /// torrent's own folder there once none of its files belongs in it.
-    async fn prune_unfinished(&self, key: &Key, left: Vec<PathBuf>) {
-        let dir = {
-            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
-            let Some(e) = torrents.get_mut(key) else {
-                return;
-            };
-            let Some(dir) = e.files.unfinished_dir.clone() else {
-                return;
-            };
-            if e.files.unfinished.is_empty() && e.files.strays.is_empty() {
-                e.files.unfinished_dir = None;
-            }
-            PathBuf::from(dir)
-        };
+    /// Remove what moved files left empty in the torrent's own folder for unfinished files
+    /// (`dir`), and forget that folder once none of its files belongs in it.
+    async fn prune_unfinished(&self, key: &Key, dir: PathBuf, left: Vec<PathBuf>) {
+        if let Some(e) = self
+            .inner
+            .torrents
+            .write()
+            .expect("torrents lock poisoned")
+            .get_mut(key)
+            && e.files.unfinished.is_empty()
+            && e.files.strays.is_empty()
+        {
+            e.files.unfinished_dir = None;
+        }
         let _ = tokio::task::spawn_blocking(move || crate::unfinished::prune(&dir, &left)).await;
     }
 
