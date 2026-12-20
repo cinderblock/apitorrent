@@ -42,8 +42,8 @@ default. Hashing runs in the background with progress and cancel. Then download 
 - [x] Desktop: save the `.torrent`
 - [x] Docs: features row, README, architecture
 - [x] Wording review by Gemini 4 Neon
-- [ ] Checks, on master, CI green
-- [ ] Deployed
+- [x] Checks, on master, CI green
+- [x] Deployed
 
 ## Findings
 
