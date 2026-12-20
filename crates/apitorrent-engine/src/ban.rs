@@ -167,6 +167,17 @@ impl IpFilter {
     pub fn blocklist_len(&self, source: BlocklistSource) -> usize {
         self.blocklists.lock().expect("blocklist poisoned")[source as usize].len()
     }
+
+    /// Bytes of heap memory the bans and blocklists hold.
+    pub fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let bans = heap::map(&*self.bans.lock().expect("bans poisoned"));
+        let lists = self.blocklists.lock().expect("blocklist poisoned");
+        bans + lists
+            .iter()
+            .map(|l| heap::vec(&l.v4) + heap::vec(&l.v6))
+            .sum::<u64>()
+    }
 }
 
 /// IPv4-mapped IPv6 addresses (`::ffff:1.2.3.4`) are the same host as the IPv4 address.

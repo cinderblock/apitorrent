@@ -119,6 +119,18 @@ pub struct RoutingTable {
 }
 
 impl RoutingTable {
+    /// Bytes of heap memory it owns.
+    pub fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        heap::vec(&self.buckets)
+            + self
+                .buckets
+                .iter()
+                .map(|b| heap::vec(&b.nodes) + heap::deque(&b.replacements))
+                .sum::<u64>()
+            + heap::map(&self.ips)
+    }
+
     pub fn new(own_id: NodeId, restrict_ips: bool, now: Instant) -> Self {
         Self {
             own_id,

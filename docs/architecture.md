@@ -1759,13 +1759,24 @@ works as before, and the UI hides the switcher.
   mapped drives and shares count and an unused hung NFS mount is never touched. Folders
   group by device id on Unix (the mount point is the topmost folder on the same device;
   Linux adds device and type from `/proc/self/mountinfo`), by drive or share on Windows.
-- **Its memory**: `GET /api/v1/memory` gives the process's physical memory and, for each
-  space the caller may use, what its torrents hold of it: pieces being downloaded (each
-  torrent's share of the session's memory budget) and metadata (sized when the torrent is
-  added). Everything else is one number, `other`, which also covers spaces the caller can't
-  see, without naming them. A torrent in several spaces counts in each, and once in `other`.
-  On Linux the process's memory comes from `/proc/self/statm`, since reading `smaps` walks
-  every mapping.
+- **Its memory**: `GET /api/v1/memory` gives the process's physical memory, split so the
+  parts add up to it (`apitorrent-memory`, `apitorrent_core::memory`):
+  - The system's figure, private and file-backed: `/proc/self/status` (`RssAnon`, not a
+    page walk) on Linux, `GetProcessMemoryInfo` (`PrivateWorkingSetSize`) on Windows, the
+    total only elsewhere. File-backed is the program's code and mapped files.
+  - A counting global allocator in `apitorrentd` and the desktop app gives the bytes in
+    Rust's live allocations. V8 (each plugin isolate's heap statistics, sampled on its own
+    thread) and SQLite (`sqlite3_memory_used`) allocate outside it and say what they hold.
+    Private memory left over is what the allocator keeps for reuse, and threads' stacks.
+  - Rust's allocations are split by owner from `heap_bytes()` estimates (capacities) of the
+    structures that grow: each space gets its torrents' pieces being downloaded, metadata,
+    live state (picker, hashes, file tables, trackers, known peers, the core's records and
+    summaries) and connections (state and read/write buffers), and its own instances of
+    space-aware plugins. Torrents measure themselves once a tick. The DHT, uTP's
+    connection buffers and the blocklists are server parts; what no part claims is the
+    rest of the heap.
+  Spaces the caller can't see are one part, without names. A torrent in several spaces
+  counts in each, and once in the total.
 - **Network identity is shared** (decided 2026-11-09): one peer port, one DHT node, one
   peer id.
 

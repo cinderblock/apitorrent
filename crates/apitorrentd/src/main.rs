@@ -24,6 +24,10 @@ use apitorrent_core::{Core, CoreConfig};
 use apitorrent_engine::SessionConfig;
 use apitorrent_server::{AuthMode, ServerConfig, TlsServer, TrustedProxies, WebUi};
 
+/// Counts Rust's live allocations, for the status bar's memory breakdown.
+#[global_allocator]
+static ALLOC: apitorrent_memory::Counting = apitorrent_memory::Counting;
+
 /// The default API port. Chosen to avoid the ports of Deluge (8112), Transmission (9091),
 /// qBittorrent (8080) and the *arr apps.
 const DEFAULT_API: &str = "127.0.0.1:8742";

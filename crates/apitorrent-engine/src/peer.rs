@@ -5,6 +5,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use bytes::BytesMut;
@@ -37,6 +38,7 @@ pub(crate) enum PeerEvent {
         peer_id: PeerId,
         link: Link,
         tx: mpsc::UnboundedSender<PeerCmd>,
+        buffers: Arc<Buffers>,
     },
     Message(Message),
     /// This many bytes of piece data went out on the socket, freeing that much of the
@@ -58,6 +60,24 @@ pub(crate) enum PeerCmd {
 }
 
 pub(crate) type EventTx = mpsc::Sender<(PeerKey, PeerEvent)>;
+
+/// The bytes a connection's task holds in its read and write buffers, for the memory
+/// breakdown. The task writes them; the torrent reads them.
+#[derive(Debug, Default)]
+pub(crate) struct Buffers {
+    read: AtomicU64,
+    write: AtomicU64,
+}
+
+impl Buffers {
+    pub(crate) fn bytes(&self) -> u64 {
+        self.read.load(Ordering::Relaxed) + self.write.load(Ordering::Relaxed)
+    }
+}
+
+/// The write buffer's usual size. Batching grows it to several times this; a connection
+/// that goes quiet gives the extra back.
+const WRITE_BUFFER: usize = 64 * 1024;
 
 /// Any byte stream a peer connection can run over: TCP, uTP, or either wrapped in
 /// encryption.
@@ -428,6 +448,7 @@ async fn run_connected(
 ) {
     let (read, write) = tokio::io::split(stream);
     let (tx, rx) = mpsc::unbounded_channel();
+    let buffers = Arc::new(Buffers::default());
     if events
         .send((
             key,
@@ -436,6 +457,7 @@ async fn run_connected(
                 peer_id,
                 link,
                 tx,
+                buffers: buffers.clone(),
             },
         ))
         .await
@@ -443,8 +465,15 @@ async fn run_connected(
     {
         return;
     }
-    let mut writer = tokio::spawn(write_loop(write, rx, throttle.clone(), key, events.clone()));
-    let reader = read_loop(read, key, max_message, &events, &throttle);
+    let mut writer = tokio::spawn(write_loop(
+        write,
+        rx,
+        throttle.clone(),
+        key,
+        events.clone(),
+        buffers.clone(),
+    ));
+    let reader = read_loop(read, key, max_message, &events, &throttle, &buffers);
     let reason = tokio::select! {
         r = net.hold_from(link.generation, reader) => {
             r.unwrap_or_else(|changed| changed.to_string())
@@ -465,6 +494,7 @@ async fn read_loop(
     max_message: u32,
     events: &EventTx,
     throttle: &Throttle,
+    buffers: &Buffers,
 ) -> String {
     let mut decoder = Decoder::new(max_message);
     loop {
@@ -483,6 +513,7 @@ async fn read_loop(
         if buf.capacity() - buf.len() < 16 * 1024 {
             buf.reserve(64 * 1024);
         }
+        buffers.read.store(buf.capacity() as u64, Ordering::Relaxed);
         match tokio::time::timeout(IDLE_TIMEOUT, read.read_buf(buf)).await {
             Err(_) => return "peer went silent".to_owned(),
             Ok(Ok(0)) => return "closed by peer".to_owned(),
@@ -498,8 +529,12 @@ async fn write_loop(
     throttle: Arc<Throttle>,
     key: PeerKey,
     events: EventTx,
+    buffers: Arc<Buffers>,
 ) -> Result<(), String> {
-    let mut out = BytesMut::with_capacity(64 * 1024);
+    let mut out = BytesMut::with_capacity(WRITE_BUFFER);
+    buffers
+        .write
+        .store(out.capacity() as u64, Ordering::Relaxed);
     // Piece data in `out`, reported once it is written.
     let mut piece_bytes = 0u64;
     let encode = |m: Message, out: &mut BytesMut, piece_bytes: &mut u64| {
@@ -548,6 +583,14 @@ async fn write_loop(
             .await
             .map_err(|e| format!("write failed: {e}"))?;
         out.clear();
+        // Nothing more to send: give back what batching grew the buffer to, rather than
+        // hold it for the life of the connection.
+        if out.capacity() > 2 * WRITE_BUFFER && rx.is_empty() {
+            out = BytesMut::with_capacity(WRITE_BUFFER);
+        }
+        buffers
+            .write
+            .store(out.capacity() as u64, Ordering::Relaxed);
         if piece_bytes > 0 {
             let bytes = std::mem::take(&mut piece_bytes);
             if events.send((key, PeerEvent::Sent { bytes })).await.is_err() {

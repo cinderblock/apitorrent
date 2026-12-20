@@ -1318,7 +1318,7 @@ msgid "A slow torrent keeps running, but the next one in the queue starts. It st
 msgstr ""
 
 #: src/components/MemoryStatus.tsx
-msgid "A space's total is its torrents' pieces and metadata in the server's memory. Everything else is the rest of the server, including connections, the DHT, the database, and plugins."
+msgid "A space's state is what its torrents keep while they run: pieces had and wanted, file tables, trackers and the peers they know. Peers are their connections and buffers. Kept for reuse is memory freed and held by the allocator, which it hands out again before asking the system for more."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -2064,6 +2064,10 @@ msgstr ""
 
 #: src/settings/OtherSections.tsx
 msgid "Banned peers"
+msgstr ""
+
+#: src/components/memory.ts
+msgid "Bans and blocklists"
 msgstr ""
 
 #: src/plugins/settingsSchema.ts
@@ -2906,6 +2910,10 @@ msgstr ""
 msgid "Data folder <0>(databases and state; empty: the app's own folder)</0>"
 msgstr ""
 
+#: src/components/memory.ts
+msgid "Database"
+msgstr ""
+
 #: src/rules/ruleForm.ts
 msgid "Dates (2026-11-08)"
 msgstr ""
@@ -3048,6 +3056,10 @@ msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Device name <0>optional</0>"
+msgstr ""
+
+#: src/components/memory.ts
+msgid "DHT"
 msgstr ""
 
 #: src/components/clientImport.ts
@@ -3528,7 +3540,7 @@ msgstr ""
 msgid "Everyone who can sign in to this server"
 msgstr ""
 
-#: src/components/MemoryStatus.tsx
+#: src/components/memory.ts
 msgid "Everything else"
 msgstr ""
 
@@ -3915,6 +3927,10 @@ msgstr ""
 
 #: src/components/library.ts
 msgid "Freed {size} so far by linking {copies, plural, one {# copy} other {# copies}}."
+msgstr ""
+
+#: src/components/memory.ts
+msgid "Freed, kept for reuse, and thread stacks"
 msgstr ""
 
 #: src/settings/altSpeeds.ts
@@ -4525,6 +4541,10 @@ msgstr ""
 msgid "Kept"
 msgstr ""
 
+#: src/components/memory.ts
+msgid "Kept for reuse"
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Key matches and is pinned."
 msgstr ""
@@ -4946,7 +4966,7 @@ msgstr ""
 msgid "Merge identical files"
 msgstr ""
 
-#: src/components/MemoryStatus.tsx
+#: src/components/memory.ts
 msgid "Metadata"
 msgstr ""
 
@@ -5671,6 +5691,14 @@ msgstr ""
 msgid "not bound"
 msgstr ""
 
+#: src/components/memory.ts
+msgid "Not broken down"
+msgstr ""
+
+#: src/components/memory.ts
+msgid "Not broken down on this system"
+msgstr ""
+
 #: src/components/ImportWizardOptions.tsx
 msgid "Not carried"
 msgstr ""
@@ -6067,6 +6095,11 @@ msgstr ""
 msgid "Other apps pin this certificate using the code shown once it runs. Browsers warn about the certificate once, and sign in with a password (passkeys need a trusted certificate: use a reverse proxy with a public URL for those)."
 msgstr ""
 
+#: src/components/memory.ts
+#: src/components/MemoryStatus.tsx
+msgid "Other spaces"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Otherwise those are downloaded."
 msgstr ""
@@ -6262,6 +6295,7 @@ msgid "peers"
 msgstr ""
 
 #: src/components/DetailPane.tsx
+#: src/components/memory.ts
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Peers"
@@ -6339,7 +6373,7 @@ msgstr ""
 msgid "Piece size"
 msgstr ""
 
-#: src/components/MemoryStatus.tsx
+#: src/components/memory.ts
 #: src/components/TorrentTable.tsx
 msgid "Pieces"
 msgstr ""
@@ -6381,6 +6415,7 @@ msgid "Plugin needs attention"
 msgstr ""
 
 #: src/App.tsx
+#: src/components/memory.ts
 #: src/components/Sidebar.tsx
 #: src/plugins/PluginsPage.tsx
 msgid "Plugins"
@@ -6485,6 +6520,14 @@ msgstr ""
 
 #: src/components/reachability.ts
 msgid "probably closed"
+msgstr ""
+
+#: src/components/memory.ts
+msgid "Program"
+msgstr ""
+
+#: src/components/memory.ts
+msgid "Program code and mapped files"
 msgstr ""
 
 #: src/settings/ProgramsCard.tsx
@@ -7456,6 +7499,7 @@ msgstr ""
 msgid "Serve HTTPS with a self-signed certificate"
 msgstr ""
 
+#: src/components/memory.ts
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Server"
@@ -7889,6 +7933,7 @@ msgstr ""
 msgid "Space: {name} ({slug})"
 msgstr ""
 
+#: src/components/memory.ts
 #: src/settings/SettingsPage.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/Invitations.tsx
@@ -7975,6 +8020,7 @@ msgstr ""
 msgid "Starting…"
 msgstr ""
 
+#: src/components/memory.ts
 #: src/rules/RulesPage.tsx
 msgid "State"
 msgstr ""
@@ -8437,6 +8483,10 @@ msgstr ""
 msgid "The server's certificate is trusted."
 msgstr ""
 
+#: src/components/MemoryStatus.tsx
+msgid "The server's memory"
+msgstr ""
+
 #: src/auth/flow.ts
 msgid "The setup token is wrong or has expired."
 msgstr ""
@@ -8766,6 +8816,7 @@ msgstr ""
 msgid "Torrent traffic uses {name} ({addresses})."
 msgstr ""
 
+#: src/components/memory.ts
 #: src/components/MultiDetailPane.tsx
 #: src/components/StorageStatus.tsx
 msgid "Torrents"
@@ -9261,6 +9312,10 @@ msgstr ""
 #: src/settings/SettingsPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Users"
+msgstr ""
+
+#: src/components/memory.ts
+msgid "uTP connections"
 msgstr ""
 
 #: src/components/TlsSection.tsx

@@ -77,9 +77,27 @@ pub struct PluginHttpResponse {
     pub body: Vec<u8>,
 }
 
+/// What one running plugin instance holds in memory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstanceMemory {
+    /// The plugin's id.
+    pub plugin: String,
+    /// Its display name.
+    pub name: String,
+    /// The space of a space-aware plugin's instance; `None` for a plugin's one instance.
+    pub space: Option<SpaceId>,
+    /// Bytes its JavaScript engine holds outside Rust's allocator: the JavaScript heap and
+    /// the engine's own allocations.
+    pub engine: u64,
+    /// Bytes it holds through Rust's allocator: its `ArrayBuffer`s and kept log entries.
+    pub rust: u64,
+}
+
 /// Plugin management and routing, as the HTTP server uses it.
 pub trait PluginService: Send + Sync + 'static {
     fn list(&self) -> Vec<PluginInfo>;
+    /// What each running instance holds in memory.
+    fn memory(&self) -> Vec<InstanceMemory>;
     fn get(&self, id: &str) -> Result<PluginInfo, PluginError>;
     /// Install a new plugin, or a new version of an installed one. A new plugin, or a
     /// version that asks for more than was granted, waits for [`Self::approve`].

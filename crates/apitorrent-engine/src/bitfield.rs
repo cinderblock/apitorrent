@@ -10,6 +10,11 @@ pub struct Bitfield {
 }
 
 impl Bitfield {
+    /// Bytes of heap memory it owns.
+    pub fn heap_bytes(&self) -> u64 {
+        apitorrent_memory::heap::vec(&self.bytes)
+    }
+
     pub fn new(len: u32) -> Self {
         Self {
             bytes: vec![0; len.div_ceil(8) as usize],

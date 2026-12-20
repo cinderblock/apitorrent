@@ -28,7 +28,7 @@ flate2 = "1"
 fs4.workspace = true
 # The speed schedule's time zone.
 jiff = "0.2"
-memory-stats.workspace = true
+apitorrent-memory.workspace = true
 rand.workspace = true
 regex.workspace = true
 ring.workspace = true

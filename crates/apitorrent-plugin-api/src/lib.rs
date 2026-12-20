@@ -33,7 +33,9 @@ mod tracker;
 pub use apitorrent_types::plugins::*;
 pub use app::{AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, TorrentControl};
 pub use credentials::{Credentials, VerifiedToken};
-pub use service::{PluginError, PluginHttpRequest, PluginHttpResponse, PluginService};
+pub use service::{
+    InstanceMemory, PluginError, PluginHttpRequest, PluginHttpResponse, PluginService,
+};
 pub use sources::SourceFetcher;
 pub use tracker::{
     PackFile, PackQuery, TorrentUpdate, TrackerAdapters, UnregisteredQuery, UpdateFetch,

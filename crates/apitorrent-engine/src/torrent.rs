@@ -546,6 +546,25 @@ pub struct TorrentHandle {
     pub(crate) storage: Arc<dyn Storage>,
     /// Bytes of piece data the torrent holds in memory.
     pub(crate) memory: Arc<AtomicU64>,
+    pub(crate) heap: Arc<HeapCounters>,
+}
+
+/// What a torrent holds on the heap besides its pieces and metadata. Its task writes it about
+/// once a tick; the handles read it.
+#[derive(Debug, Default)]
+pub(crate) struct HeapCounters {
+    state: AtomicU64,
+    connections: AtomicU64,
+}
+
+/// A torrent's heap memory besides its pieces and metadata (see [`TorrentHandle::heap`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TorrentHeap {
+    /// Its live state: the piece picker, hashes, file table, trackers, and the peers it
+    /// knows of but isn't connected to.
+    pub state: u64,
+    /// Its connections: what it keeps for each, and their read and write buffers.
+    pub connections: u64,
 }
 
 impl TorrentHandle {
@@ -553,6 +572,15 @@ impl TorrentHandle {
     /// [`crate::Session::memory_used`].
     pub fn memory_used(&self) -> u64 {
         self.memory.load(Ordering::Relaxed)
+    }
+
+    /// Heap memory the torrent holds besides its pieces and metadata, as of its last tick
+    /// (every second while active, every 30 while idle).
+    pub fn heap(&self) -> TorrentHeap {
+        TorrentHeap {
+            state: self.heap.state.load(Ordering::Relaxed),
+            connections: self.heap.connections.load(Ordering::Relaxed),
+        }
     }
 
     pub fn info_hashes(&self) -> InfoHashes {
@@ -986,6 +1014,8 @@ struct Peer {
     _slots: Vec<Slot>,
     /// A half-open unit, held until the handshake completes.
     half_open: Option<Slot>,
+    /// The connection task's buffers, once connected.
+    buffers: Option<Arc<peer::Buffers>>,
 }
 
 impl Peer {
@@ -1033,7 +1063,27 @@ impl Peer {
             shown: HashSet::new(),
             _slots: slots,
             half_open: None,
+            buffers: None,
         }
+    }
+
+    /// Heap bytes this connection holds: our state for it and its task's buffers.
+    fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let extensions = self.extensions.as_ref().map_or(0, |e| {
+            heap::btree_map(&e.extensions)
+                + e.extensions.keys().map(heap::string).sum::<u64>()
+                + e.client.as_ref().map_or(0, heap::string)
+        });
+        heap::set(&self.pex_sent)
+            + extensions
+            + self.has.heap_bytes()
+            + heap::set(&self.requests)
+            + heap::deque(&self.upload_queue)
+            + heap::set(&self.cancelled)
+            + heap::vec(&self.offered)
+            + heap::set(&self.shown)
+            + self.buffers.as_ref().map_or(0, |b| b.bytes())
     }
 
     fn send(&self, m: Message) {
@@ -1065,6 +1115,13 @@ struct Entry {
 }
 
 impl Entry {
+    fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        heap::set(&self.urls)
+            + self.urls.iter().map(heap::string).sum::<u64>()
+            + self.announcer.heap_bytes()
+    }
+
     fn new(params: EntryParams, torrent: &Torrent, keys: &[Sha1Hash], shared: &Shared) -> Self {
         let trackers = params.trackers.unwrap_or_else(|| torrent.trackers.clone());
         Self {
@@ -1158,6 +1215,8 @@ pub(crate) struct TorrentActor {
     /// Bytes this torrent has counted against the session's memory budget. Only the actor
     /// writes it; the handles read it.
     memory_held: Arc<AtomicU64>,
+    /// What it holds on the heap besides pieces and metadata (see [`Self::sync_heap`]).
+    heap: Arc<HeapCounters>,
     /// Pieces verified and being written.
     writing: usize,
     /// Set by a shutdown, which finishes once the writes under way are done.
@@ -1313,6 +1372,7 @@ impl TorrentActor {
         }
         let flusher = spawn_flusher(storage.clone(), shared.files.clone(), info_hashes);
         let memory = Arc::new(AtomicU64::new(0));
+        let heap = Arc::new(HeapCounters::default());
         let mut actor = TorrentActor {
             info_hashes,
             short_hash: info_hashes.primary_short(),
@@ -1356,6 +1416,7 @@ impl TorrentActor {
             unwanted: params.unwanted,
             moving: HashSet::new(),
             memory_held: memory.clone(),
+            heap: heap.clone(),
             writing: 0,
             stopping: None,
             started_path: partial::path_for(&paths.parts),
@@ -1423,6 +1484,7 @@ impl TorrentActor {
                 checked: checked_rx,
                 storage,
                 memory,
+                heap,
             },
             keys,
         )
@@ -2180,6 +2242,8 @@ impl TorrentActor {
         self.shared
             .memory
             .sub(self.memory_held.swap(0, Ordering::Relaxed));
+        self.heap.state.store(0, Ordering::Relaxed);
+        self.heap.connections.store(0, Ordering::Relaxed);
         self.shared.unregister(&self.info_hashes);
     }
 
@@ -2910,9 +2974,11 @@ impl TorrentActor {
                 peer_id,
                 link,
                 tx,
+                buffers,
             } => {
                 if let Some(p) = self.peers.get_mut(&key) {
                     p.link = link;
+                    p.buffers = Some(buffers);
                 }
                 self.on_ready(key, reserved, peer_id, tx);
             }
@@ -4611,6 +4677,78 @@ impl TorrentActor {
             e.last_downloaded = e.downloaded;
             e.last_uploaded = e.uploaded;
         }
+        self.sync_heap();
+    }
+
+    /// Measure what the torrent holds on the heap, for the memory breakdown. Piece buffers
+    /// are left out: [`Self::sync_memory`] counts them. So is the metadata, which the
+    /// session's owner counts.
+    fn sync_heap(&self) {
+        use apitorrent_memory::heap;
+        let connections =
+            heap::map(&self.peers) + self.peers.values().map(Peer::heap_bytes).sum::<u64>();
+        let addrs = heap::deque(&self.candidates)
+            + heap::map(&self.utp_hints)
+            + heap::map(&self.introducers)
+            + heap::set(&self.punched)
+            + heap::map(&self.retry_at)
+            + heap::set(&self.seed_addrs)
+            + heap::set(&self.known);
+        let block_from =
+            heap::map(&self.block_from) + self.block_from.values().map(heap::vec).sum::<u64>();
+        let layer_fetches = heap::map(&self.layer_fetches)
+            + self
+                .layer_fetches
+                .values()
+                .map(|f| {
+                    heap::vec(&f.chunks)
+                        + f.chunks.iter().flatten().map(heap::vec).sum::<u64>()
+                        + heap::map(&f.asked)
+                        + heap::set(&f.refused)
+                })
+                .sum::<u64>();
+        let webseeds = heap::map(&self.webseeds)
+            + self
+                .webseeds
+                .values()
+                .map(|w| heap::string(&w.url))
+                .sum::<u64>()
+            + heap::map(&self.webseed_pieces);
+        let library = heap::set(&self.offered)
+            + heap::set(&self.adopting)
+            + heap::vec(&self.reused)
+            + heap::vec(&self.bookends)
+            + self.bookends.iter().map(|(_, b)| heap::vec(b)).sum::<u64>()
+            + heap::set(&self.bookend_pieces)
+            + heap::set(&self.prefilling)
+            + heap::map(&self.prefilled)
+            + heap::set(&self.no_prefill);
+        let state = self.layout.heap_bytes()
+            + self.hashes.heap_bytes(&self.torrent.piece_layers)
+            + self.storage.heap_bytes()
+            + self.picker.as_ref().map_or(0, Picker::heap_bytes)
+            + addrs
+            + self
+                .checked
+                .borrow()
+                .as_ref()
+                .map_or(0, Bitfield::heap_bytes)
+            + heap::vec(&self.entries)
+            + self.entries.iter().map(Entry::heap_bytes).sum::<u64>()
+            + heap::vec(&self.keys)
+            + self.file_priorities.as_ref().map_or(0, heap::vec)
+            + self.file_order.as_ref().map_or(0, heap::vec)
+            + heap::vec(&self.streams)
+            + heap::set(&self.moving)
+            + block_from
+            + self.reputation.heap_bytes()
+            + layer_fetches
+            + webseeds
+            + library
+            + self.error.as_ref().map_or(0, heap::string)
+            + heap::path(&self.started_path);
+        self.heap.state.store(state, Ordering::Relaxed);
+        self.heap.connections.store(connections, Ordering::Relaxed);
     }
 
     /// Stops the torrent after a storage error: every further transfer would be wasted (or,
@@ -4987,6 +5125,9 @@ mod tests {
     struct Unreadable(std::io::ErrorKind);
 
     impl Storage for Unreadable {
+        fn heap_bytes(&self) -> u64 {
+            0
+        }
         fn read(&self, _: u64, _: &mut [u8]) -> std::io::Result<()> {
             Err(self.0.into())
         }

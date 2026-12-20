@@ -28,6 +28,7 @@ apitorrent-client.workspace = true
 apitorrent-core.workspace = true
 apitorrent-dht.workspace = true
 apitorrent-engine.workspace = true
+apitorrent-memory.workspace = true
 apitorrent-mse.workspace = true
 apitorrent-server.workspace = true
 apitorrent-tls.workspace = true

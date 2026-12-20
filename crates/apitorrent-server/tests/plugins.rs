@@ -43,6 +43,9 @@ impl PluginService for Fake {
     fn list(&self) -> Vec<PluginInfo> {
         vec![info("rss")]
     }
+    fn memory(&self) -> Vec<apitorrent_plugin_api::InstanceMemory> {
+        Vec::new()
+    }
     fn get(&self, id: &str) -> Result<PluginInfo, PluginError> {
         if id == "rss" {
             Ok(info(id))
