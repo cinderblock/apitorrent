@@ -224,6 +224,9 @@ pub struct DhtStats {
     pub unsolicited_queries: [u64; 2],
     /// When the last of those came.
     pub last_unsolicited: [Option<Instant>; 2],
+    /// Bytes of heap memory the node holds: routing tables, stored peers, lookups and
+    /// queries under way.
+    pub heap_bytes: u64,
 }
 
 /// One routing table's size.
@@ -1480,8 +1483,41 @@ impl Node {
             stored_peers: self.store.peer_count(),
             active_lookups: self.lookups.len(),
             pending_queries: self.pending.len(),
+            heap_bytes: self.heap_bytes(),
             ..self.stats.clone()
         }
+    }
+
+    fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let family = |f: &FamilyLookup| {
+            heap::vec(&f.candidates) + heap::vec(&f.seeds) + heap::set(&f.queried)
+        };
+        let lookups = heap::btree_map(&self.lookups)
+            + self
+                .lookups
+                .values()
+                .map(|l| {
+                    l.fams.iter().flatten().map(family).sum::<u64>() + heap::set(&l.peers_seen)
+                })
+                .sum::<u64>();
+        self.tables
+            .iter()
+            .flatten()
+            .map(RoutingTable::heap_bytes)
+            .sum::<u64>()
+            + self.store.heap_bytes()
+            + heap::map(&self.pending)
+            + heap::deque(&self.slow_queue)
+            + heap::deque(&self.timeout_queue)
+            + lookups
+            + heap::deque(&self.transmits)
+            + heap::deque(&self.events)
+            + heap::vec(&self.bootstrap_addrs)
+            + heap::vec(&self.saved_nodes)
+            + heap::map(&self.recent_verify)
+            + self.ip_votes.iter().map(heap::deque).sum::<u64>()
+            + self.contacted.heap_bytes()
     }
 
     /// The state to persist: our ID and the good nodes of each table.

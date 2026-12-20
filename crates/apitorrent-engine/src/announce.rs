@@ -272,6 +272,30 @@ pub(crate) struct Announcer {
 }
 
 impl Announcer {
+    /// Bytes of heap memory it owns: its tiers' tracker lists and statuses.
+    pub(crate) fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let status = |s: &TrackerStatus| {
+            heap::string(&s.url)
+                + s.error.as_ref().map_or(0, heap::string)
+                + s.warning.as_ref().map_or(0, heap::string)
+                + heap::vec(&s.quirks)
+        };
+        let tier = |t: &Tier| {
+            heap::vec(&t.urls)
+                + t.urls.iter().map(heap::string).sum::<u64>()
+                + t.tracker_id.as_ref().map_or(0, heap::string)
+                + heap::vec(&t.status)
+                + t.status.iter().map(status).sum::<u64>()
+        };
+        heap::vec(&self.lanes)
+            + self
+                .lanes
+                .iter()
+                .map(|l| heap::vec(&l.tiers) + l.tiers.iter().map(tier).sum::<u64>())
+                .sum::<u64>()
+    }
+
     /// `hashes` lists the torrent's info hashes, the one that reports transfer first (the v1
     /// hash of a hybrid). `private` is the torrent's private flag.
     pub(crate) fn new(

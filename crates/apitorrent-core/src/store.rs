@@ -82,6 +82,44 @@ impl Default for Store {
 }
 
 impl Store {
+    /// Heap bytes of each torrent's summary: its slot in the map and what it owns.
+    pub fn heap_by_key(&self) -> HashMap<Key, u64> {
+        use apitorrent_memory::heap;
+        let opt = |s: &Option<String>| s.as_ref().map_or(0, heap::string);
+        let strings = |v: &Vec<String>| heap::vec(v) + v.iter().map(heap::string).sum::<u64>();
+        let origin = |o: &Option<apitorrent_types::ImportOrigin>| {
+            o.as_ref().map_or(0, |o| heap::string(&o.config_dir))
+        };
+        // A B-tree node holds up to 11 entries and is about two thirds full.
+        let slot = (size_of::<(Key, TorrentSummary)>() as u64) * 3 / 2;
+        let inner = self.inner.read().expect("store lock poisoned");
+        inner
+            .torrents
+            .iter()
+            .map(|(k, s)| {
+                let bytes = slot
+                    + heap::string(&k.id)
+                    + heap::string(&s.id)
+                    + heap::string(&s.name)
+                    + opt(&s.root)
+                    + opt(&s.unfinished_dir)
+                    + opt(&s.low_space_on)
+                    + opt(&s.info_hash_v1)
+                    + opt(&s.info_hash_v2)
+                    + opt(&s.label)
+                    + strings(&s.tags)
+                    + heap::string(&s.save_path)
+                    + opt(&s.error)
+                    + opt(&s.group)
+                    + opt(&s.superseded_by)
+                    + origin(&s.waiting_in)
+                    + origin(&s.leftover_in)
+                    + strings(&s.trackers);
+                (k.clone(), bytes)
+            })
+            .collect()
+    }
+
     pub fn new() -> Self {
         Self {
             inner: RwLock::new(Inner::default()),

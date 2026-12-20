@@ -34,10 +34,11 @@ pub use announce::{AnnounceNow, AnnounceRefused, TrackerStatus};
 pub use apitorrent_netif as netif;
 pub use apitorrent_proxy::{Credentials, Proxy, ProxyKind};
 pub use session::{
-    AddError, ProxySettings, Session, SessionConfig, listen_everywhere, peer_port_free,
+    AddError, ProxySettings, Session, SessionConfig, SessionHeap, listen_everywhere, peer_port_free,
 };
 pub use storage::{AdoptMode, Adopted};
 pub use torrent::{
     AddTorrent, AdoptRefused, Adoption, EntryKey, EntryParams, EntryStats, FileEvent, Offered,
-    PeerInfo, PieceEvent, PieceOrigin, TorrentHandle, TorrentState, TorrentStats, UnwantedPolicy,
+    PeerInfo, PieceEvent, PieceOrigin, TorrentHandle, TorrentHeap, TorrentState, TorrentStats,
+    UnwantedPolicy,
 };

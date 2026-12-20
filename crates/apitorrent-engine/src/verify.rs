@@ -38,6 +38,20 @@ pub struct PieceHashes {
 }
 
 impl PieceHashes {
+    /// Bytes of heap memory it owns. The v1 hashes and the piece layers that came with the
+    /// torrent are shared with its metadata, which counts them; layers fetched from peers
+    /// are counted here.
+    pub fn heap_bytes(&self, from_metadata: &HashMap<Sha256Hash, Arc<[Sha256Hash]>>) -> u64 {
+        use apitorrent_memory::heap;
+        let fetched: u64 = self
+            .layers
+            .iter()
+            .filter(|(root, _)| !from_metadata.contains_key(*root))
+            .map(|(_, layer)| heap::slice(layer))
+            .sum();
+        heap::vec(&self.v2_pieces) + heap::vec(&self.files) + heap::map(&self.layers) + fetched
+    }
+
     pub fn new(torrent: &Torrent) -> Self {
         Self::from_info(&torrent.info, torrent.piece_layers.clone())
     }

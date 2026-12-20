@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use apitorrent_auth::{ClientMeta, CreateTokenRequest, PasswordMode, TokenScope};
 use apitorrent_server::AuthMode;
 use apitorrent_types::TorrentSummary;
-use apitorrent_types::memory::MemoryUsage;
+use apitorrent_types::memory::{MemoryKind, MemoryUsage};
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceContext};
 
 use common::{AuthFixture, PASSWORD, Req, app, core, send, torrent_json};
@@ -128,13 +128,30 @@ async fn requests_land_in_their_space() {
     let m: MemoryUsage = r.typed();
     let ids: Vec<i64> = m.spaces.iter().map(|s| s.id).collect();
     assert_eq!(ids, [tv, DEFAULT_SPACE]);
-    assert!(m.spaces.iter().all(|s| s.metadata > 0), "{m:?}");
-    assert!(m.process.unwrap() > m.other.unwrap(), "{m:?}");
+    assert!(
+        m.spaces.iter().all(|s| s.metadata > 0 && s.torrents > 0),
+        "{m:?}"
+    );
+    // One swarm in both spaces.
+    assert!(m.shared, "{m:?}");
+    // This test binary doesn't count Rust's allocations, so the rest isn't split.
+    let kinds: Vec<MemoryKind> = m.server.iter().map(|p| p.kind).collect();
+    assert_eq!(kinds.last(), Some(&MemoryKind::Unmeasured), "{m:?}");
+    let other = |m: &MemoryUsage| {
+        m.server
+            .iter()
+            .find(|p| p.kind == MemoryKind::OtherSpaces)
+            .unwrap()
+            .bytes
+    };
+    assert_eq!(other(&m), 0, "{m:?}");
     let r = send(&app, Req::get("/api/v1/memory").bearer(&tv_token)).await;
     let m: MemoryUsage = r.typed();
     let ids: Vec<i64> = m.spaces.iter().map(|s| s.id).collect();
     assert_eq!(ids, [tv]);
     assert!(!m.shared);
+    // The default space's own record and metadata, not named to a token of `tv`.
+    assert!(other(&m) > 0, "{m:?}");
     let r = send(&app, Req::get("/api/v1/memory")).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 

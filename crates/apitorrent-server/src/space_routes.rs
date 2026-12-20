@@ -147,8 +147,9 @@ async fn list(State(s): State<AppState>, Extension(ctx): Extension<RequestCtx>) 
     }
 }
 
-/// The process's memory for the status bar, and what the torrents of each space the caller
-/// may use hold of it. Other spaces aren't mentioned: what they hold is in `other`.
+/// The process's memory for the status bar: what each space the caller may use holds of
+/// it, and the server's own parts. Other spaces aren't named: what they hold is counted
+/// together.
 async fn memory(
     State(s): State<AppState>,
     here: Here,
@@ -158,7 +159,8 @@ async fn memory(
     match principal(&ctx).and_then(|p| visible(&s, p, &no_stats)) {
         Ok(v) => {
             let ids: Vec<_> = v.iter().map(|v| v.id).collect();
-            Json(s.core.memory_usage(here.id(), &ids)).into_response()
+            let plugins = s.plugins.as_ref().map(|p| p.memory()).unwrap_or_default();
+            Json(s.core.memory_usage(here.id(), &ids, &plugins).await).into_response()
         }
         Err(r) => r,
     }

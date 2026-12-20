@@ -148,6 +148,41 @@ pub struct Picker {
 }
 
 impl Picker {
+    /// Bytes of heap memory it owns.
+    pub fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let partial: u64 = self
+            .partial
+            .values()
+            .map(|p| {
+                let requesters: u64 = p
+                    .blocks
+                    .iter()
+                    .map(|b| match b {
+                        Block::Requested(peers) => heap::vec(peers),
+                        Block::Missing | Block::Received => 0,
+                    })
+                    .sum();
+                heap::vec(&p.blocks) + requesters
+            })
+            .sum();
+        self.layout.heap_bytes()
+            + self.have.heap_bytes()
+            + self.held.heap_bytes()
+            + heap::vec(&self.priority)
+            + heap::vec(&self.availability)
+            + heap::map(&self.partial)
+            + partial
+            + heap::vec(&self.order)
+            + heap::vec(&self.pos)
+            + heap::vec(&self.bucket_start)
+            + self.file_order.as_ref().map_or(0, heap::vec)
+            + heap::vec(&self.tier)
+            + heap::vec(&self.file_missing)
+            + heap::vec(&self.completed)
+            + heap::vec(&self.streams)
+    }
+
     /// A picker for a torrent where we already have the pieces in `have`.
     pub fn new(layout: Layout, have: Bitfield, seed: u64) -> Self {
         let n = layout.piece_count();

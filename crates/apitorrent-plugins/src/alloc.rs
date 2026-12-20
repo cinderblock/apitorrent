@@ -30,6 +30,11 @@ pub(crate) struct Budget {
 }
 
 impl Budget {
+    /// Bytes allocated for buffers now.
+    pub(crate) fn used(&self) -> usize {
+        self.used.load(Ordering::Relaxed)
+    }
+
     /// Whether an allocation was refused since the last call. V8 answers a refusal with a
     /// last-resort garbage collection that also invokes the near-heap-limit callback; this
     /// tells that callback the pressure came from the buffer budget, not the heap.

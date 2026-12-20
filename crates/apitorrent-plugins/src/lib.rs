@@ -50,10 +50,10 @@ use tokio::sync::{mpsc, oneshot, watch};
 use apitorrent_plugin_api::mail::MailServers;
 use apitorrent_plugin_api::network::NetworkGrants;
 use apitorrent_plugin_api::{
-    AppApi, BoxFuture, Credentials, InstallPluginResponse, PendingPlugin, PluginBundle,
-    PluginCapabilities, PluginError, PluginHttpRequest, PluginHttpResponse, PluginInfo,
-    PluginLogEntry, PluginLogLevel, PluginManifest, PluginRole, PluginRouteAuth, PluginService,
-    PluginSettings, PluginStatus, capabilities, schema, validate,
+    AppApi, BoxFuture, Credentials, InstallPluginResponse, InstanceMemory, PendingPlugin,
+    PluginBundle, PluginCapabilities, PluginError, PluginHttpRequest, PluginHttpResponse,
+    PluginInfo, PluginLogEntry, PluginLogLevel, PluginManifest, PluginRole, PluginRouteAuth,
+    PluginService, PluginSettings, PluginStatus, capabilities, schema, validate,
 };
 
 pub use fetch::FetchConfig;
@@ -185,6 +185,8 @@ struct Slot {
 
 #[derive(Clone)]
 struct Run {
+    /// The space of a space-aware plugin's instance.
+    space: Option<SpaceId>,
     shared: Arc<RunShared>,
     tx: mpsc::UnboundedSender<HostMsg>,
     isolate: v8::IsolateHandle,
@@ -661,6 +663,7 @@ impl PluginHost {
             // The run may already have ended (a plugin that fails at once).
             if !*exited.borrow() {
                 slot.run = Some(Run {
+                    space,
                     shared,
                     tx,
                     isolate,
@@ -1205,6 +1208,23 @@ impl apitorrent_plugin_api::SourceFetcher for PluginHost {
 }
 
 impl PluginService for PluginHost {
+    fn memory(&self) -> Vec<InstanceMemory> {
+        let slots = self.inner.slots.lock().expect("slots lock poisoned");
+        slots
+            .values()
+            .filter_map(|slot| {
+                let run = slot.run.as_ref()?;
+                Some(InstanceMemory {
+                    plugin: run.manifest.id.clone(),
+                    name: run.manifest.name.clone(),
+                    space: run.space,
+                    engine: run.shared.engine_bytes.load(Ordering::Relaxed),
+                    rust: run.shared.buffer_bytes() + slot.logs.heap_bytes(),
+                })
+            })
+            .collect()
+    }
+
     fn list(&self) -> Vec<PluginInfo> {
         match self.inner.store.plugins() {
             Ok(rows) => rows

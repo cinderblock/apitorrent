@@ -56,6 +56,9 @@ pub trait Storage: Send + Sync + std::fmt::Debug {
     /// Each file's placement.
     fn placements(&self) -> Vec<Placement>;
 
+    /// Bytes of heap memory the storage owns: its file table and part store's index.
+    fn heap_bytes(&self) -> u64;
+
     /// Whether the part store holds a slot for `piece`.
     fn in_parts(&self, piece: u32) -> bool;
 
@@ -621,6 +624,27 @@ impl FileStorage {
 }
 
 impl Storage for FileStorage {
+    fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let files: u64 = self
+            .files
+            .iter()
+            .map(|f| {
+                let spot = f.placement.read().expect("placement lock poisoned");
+                let written = f.written.lock().expect("written lock poisoned");
+                heap::path(&spot.save)
+                    + heap::path(&spot.held)
+                    + written.as_ref().map_or(0, heap::vec)
+            })
+            .sum();
+        self.layout.heap_bytes()
+            + heap::path(&self.save_root)
+            + heap::path(&self.held_root)
+            + heap::vec(&self.files)
+            + files
+            + self.parts.heap_bytes()
+    }
+
     fn read(&self, offset: u64, buf: &mut [u8]) -> io::Result<()> {
         for Segment {
             file,

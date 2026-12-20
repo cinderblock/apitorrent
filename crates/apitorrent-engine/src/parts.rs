@@ -77,6 +77,13 @@ pub struct PartFile {
 }
 
 impl PartFile {
+    /// Bytes of heap memory it owns: its path and slot table.
+    pub fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let state = self.state.lock().expect("part file lock poisoned");
+        heap::path(&self.path) + heap::vec(&state.table) + heap::btree_set(&state.free)
+    }
+
     /// Open the part store at `path`, or prepare an empty one. The file is only created on
     /// the first write. A file with a different shape (another torrent's, or a damaged
     /// one) is treated as empty and replaced on the first write.

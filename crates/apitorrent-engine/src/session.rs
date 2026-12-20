@@ -650,6 +650,26 @@ impl Session {
         self.shared.memory.used()
     }
 
+    /// Heap memory the session holds outside its torrents.
+    pub async fn heap(&self) -> SessionHeap {
+        let sockets = self
+            .shared
+            .dialer
+            .utp
+            .read()
+            .expect("uTP sockets poisoned")
+            .clone();
+        let mut utp = 0;
+        for s in &sockets {
+            utp += s.heap_bytes().await;
+        }
+        SessionHeap {
+            utp,
+            filter: self.shared.filter.heap_bytes(),
+            dht: self.shared.dht().map(|d| d.stats().heap_bytes),
+        }
+    }
+
     /// Ban an address by hand. Its connections close within a second.
     pub fn ban(&self, ip: std::net::IpAddr) -> std::time::Duration {
         self.shared.filter.ban(ip, BanReason::Manual)
@@ -1068,6 +1088,18 @@ pub fn peer_port_free(ips: &[std::net::IpAddr], port: u16, utp: bool) -> bool {
 }
 
 /// The peer port's sockets: TCP listeners, and uTP sockets on the same addresses.
+/// Heap memory the session holds outside its torrents (see [`Session::heap`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SessionHeap {
+    /// The uTP sockets' connections: their send, receive and reorder buffers. A uTP
+    /// connection's buffers are counted here rather than with its torrent.
+    pub utp: u64,
+    /// Bans and blocklists.
+    pub filter: u64,
+    /// The DHT's routing tables, stored peers and lookups, while it runs.
+    pub dht: Option<u64>,
+}
+
 pub(crate) type PeerSockets = (Vec<TcpListener>, Vec<apitorrent_utp::UtpSocket>);
 
 /// Why binding the peer port failed.

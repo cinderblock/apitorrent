@@ -165,6 +165,21 @@ pub struct Connection {
 }
 
 impl Connection {
+    /// Bytes of heap memory it owns: its send, receive and reorder buffers.
+    pub(crate) fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        heap::deque(&self.send_queue)
+            + heap::deque(&self.in_flight)
+            + self
+                .in_flight
+                .iter()
+                .map(|s| heap::vec(&s.payload))
+                .sum::<u64>()
+            + heap::deque(&self.readable)
+            + heap::map(&self.reorder)
+            + self.reorder.values().map(heap::vec).sum::<u64>()
+    }
+
     fn new(cfg: &Config, now: Instant, epoch: Instant, state: State) -> Self {
         let cfg = cfg.sanitized();
         let mss = cfg.packet_size;

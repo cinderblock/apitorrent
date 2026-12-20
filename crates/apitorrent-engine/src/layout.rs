@@ -35,6 +35,11 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// Bytes of heap memory it owns.
+    pub fn heap_bytes(&self) -> u64 {
+        apitorrent_memory::heap::vec(&self.files)
+    }
+
     pub fn from_info(info: &Info) -> Self {
         Self {
             piece_length: info.piece_length,

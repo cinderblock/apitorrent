@@ -208,6 +208,7 @@ dependencies = [
  "apitorrent-dht",
  "apitorrent-engine",
  "apitorrent-import",
+ "apitorrent-memory",
  "apitorrent-metainfo",
  "apitorrent-mse",
  "apitorrent-plugin-api",
@@ -218,7 +219,6 @@ dependencies = [
  "flate2",
  "fs4",
  "jiff",
- "memory-stats",
  "rand 0.10.3",
  "reflink-copy",
  "regex",
@@ -267,6 +267,7 @@ dependencies = [
  "apitorrent-core",
  "apitorrent-dht",
  "apitorrent-engine",
+ "apitorrent-memory",
  "apitorrent-mse",
  "apitorrent-server",
  "apitorrent-tls",
@@ -303,6 +304,7 @@ name = "apitorrent-dht"
 version = "0.3.0"
 dependencies = [
  "apitorrent-bencode",
+ "apitorrent-memory",
  "apitorrent-netif",
  "futures-util",
  "proptest",
@@ -320,6 +322,7 @@ version = "0.3.0"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-dht",
+ "apitorrent-memory",
  "apitorrent-metainfo",
  "apitorrent-mse",
  "apitorrent-netif",
@@ -374,6 +377,14 @@ dependencies = [
  "tracing",
  "url",
  "x509-parser",
+]
+
+[[package]]
+name = "apitorrent-memory"
+version = "0.3.0"
+dependencies = [
+ "memory-stats",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -435,6 +446,7 @@ dependencies = [
 name = "apitorrent-plugins"
 version = "0.3.0"
 dependencies = [
+ "apitorrent-memory",
  "apitorrent-netif",
  "apitorrent-plugin-api",
  "apitorrent-tls",
@@ -621,6 +633,7 @@ dependencies = [
 name = "apitorrent-utp"
 version = "0.3.0"
 dependencies = [
+ "apitorrent-memory",
  "apitorrent-netif",
  "proptest",
  "rand 0.10.3",
@@ -661,6 +674,7 @@ dependencies = [
  "apitorrent-core",
  "apitorrent-dht",
  "apitorrent-engine",
+ "apitorrent-memory",
  "apitorrent-metainfo",
  "apitorrent-mse",
  "apitorrent-plugin-api",

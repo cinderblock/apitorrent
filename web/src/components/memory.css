@@ -13,10 +13,18 @@
 }
 
 .tip-bubble.memory-tip {
-  max-width: min(440px, calc(100vw - 16px));
+  max-width: min(560px, calc(100vw - 16px));
 }
 
 .memory-detail {
+  /* The bar's groups: the first five categorical slots, stepped for each theme (checked for
+     colour-blind separation against both surfaces). Names and amounts sit beside each
+     swatch, so no colour stands alone. */
+  --memory-spaces: light-dark(#257de0, #338ced);
+  --memory-plugins: light-dark(#f47230, #e76624);
+  --memory-server: light-dark(#00b894, #00a888);
+  --memory-allocator: light-dark(#f2a600, #d28e05);
+  --memory-program: light-dark(#ee7fac, #e24d8b);
   display: grid;
   gap: 8px;
   font-variant-numeric: tabular-nums;
@@ -29,9 +37,62 @@
   font-weight: 600;
 }
 
+/* A thin segmented bar: one whole, 2px gaps of the bubble's surface between the parts. */
+.memory-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+
+.memory-bar-part {
+  min-width: 2px;
+  flex-basis: 0;
+}
+
+.memory-bar-part:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.memory-bar-part:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.memory-bar-part:only-child {
+  border-radius: 4px;
+}
+
+.memory-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: 0;
+}
+
+.memory-spaces {
+  background: var(--memory-spaces);
+}
+
+.memory-plugins {
+  background: var(--memory-plugins);
+}
+
+.memory-server {
+  background: var(--memory-server);
+}
+
+.memory-allocator {
+  background: var(--memory-allocator);
+}
+
+.memory-program {
+  background: var(--memory-program);
+}
+
 .memory-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 14px;
 }
 
@@ -45,12 +106,19 @@
 }
 
 .memory-head > span,
-.memory-other > span {
+.memory-muted > span,
+.memory-item > span {
   color: var(--muted);
 }
 
-.memory-here > span {
+.memory-here > span,
+.memory-group > span {
   font-weight: 500;
+}
+
+/* A group's parts, under its heading and in line with its name. */
+.memory-item > span:first-child {
+  padding-left: 14px;
 }
 
 .memory-name {

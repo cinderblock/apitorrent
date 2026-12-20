@@ -1,0 +1,19 @@
+[package]
+name = "apitorrent-memory"
+description = "The process's memory as the system sees it, and the bytes in Rust's live allocations"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+# Where neither /proc nor GetProcessMemoryInfo is: the total only.
+[target.'cfg(not(any(target_os = "linux", windows)))'.dependencies]
+memory-stats.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[lints]
+workspace = true

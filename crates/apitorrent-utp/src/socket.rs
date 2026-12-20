@@ -84,6 +84,8 @@ enum Control {
     /// A stream has something for the driver: data to send, a window update, a close.
     Wake(Key),
     Abort,
+    /// How many bytes of heap memory the connections hold.
+    HeapBytes(oneshot::Sender<u64>),
 }
 
 /// A connection's state, shared between the driver and the stream.
@@ -241,6 +243,16 @@ impl UtpSocket {
 
     pub fn local_addr(&self) -> SocketAddr {
         self.inner.local_addr
+    }
+
+    /// Bytes of heap memory the socket's connections hold: their send, receive and reorder
+    /// buffers. 0 once the socket has stopped.
+    pub async fn heap_bytes(&self) -> u64 {
+        let (tx, rx) = oneshot::channel();
+        if self.inner.control.send(Control::HeapBytes(tx)).is_err() {
+            return 0;
+        }
+        rx.await.unwrap_or(0)
     }
 
     /// Open a connection.
@@ -427,6 +439,9 @@ impl Driver {
                     lock(s).abandon(now);
                 }
             }
+            Control::HeapBytes(reply) => {
+                let _ = reply.send(self.heap_bytes());
+            }
             Control::Wake(key) => {
                 if let Some(s) = self.conns.get(&key) {
                     lock(s).notified = false;
@@ -451,6 +466,22 @@ impl Driver {
                 self.touched.push(key);
             }
         }
+    }
+
+    fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let shared = size_of::<Shared>() as u64;
+        heap::map(&self.conns)
+            + self
+                .conns
+                .values()
+                .map(|s| shared + lock(s).conn.heap_bytes())
+                .sum::<u64>()
+            + heap::map(&self.connecting)
+            + heap::map(&self.scheduled)
+            + heap::vec(&self.touched)
+            + heap::vec(&self.outbox)
+            + self.outbox.iter().map(|(d, _)| heap::vec(d)).sum::<u64>()
     }
 
     fn insert(&mut self, key: Key, conn: Connection) -> SharedRef {
