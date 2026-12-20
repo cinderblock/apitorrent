@@ -61,7 +61,7 @@ working. Until then recheck and the rest still do nothing.
   "download directory" in the README and errors (the rest of the README says directory).
 - [x] All checks green
 - [x] On master (`0ffdb72`, `790dca5`), CI green (2026-12-19); step 7 ticked
-- [ ] Deployed
+- [x] Deployed 2026-12-19; version 1.2.0 waits for approval there
 
 ## Findings
 
