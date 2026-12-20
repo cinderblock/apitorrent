@@ -140,8 +140,12 @@ const BATCH_FILES: usize = 256;
 const BATCH_BYTES: u64 = 1 << 30;
 
 impl Core {
-    /// Write down what is about to move. Nothing may move when this fails.
+    /// Write down what is about to move. Nothing may move when this fails. The caller holds
+    /// `recording` until the record is closed; nothing new is begun once the server stops.
     pub(crate) async fn begin_move(&self, key: &Key, record: Record) -> Result<(), CoreError> {
+        if self.stopping() {
+            return Err(CoreError::Busy("the server is stopping".into()));
+        }
         let record = tokio::task::spawn_blocking(move || {
             let mut record = record;
             record.mark();
@@ -211,7 +215,11 @@ impl Core {
                 files: batch.iter().map(Job::record).collect(),
                 ..Record::default()
             };
+            let _open = self.inner.recording.read().await;
             if let Err(e) = self.begin_move(key, record).await {
+                if self.stopping() {
+                    return changed;
+                }
                 tracing::warn!(torrent = %key, error = %e, "could not write down which files are about to move, so they stay");
                 return changed;
             }
@@ -438,5 +446,42 @@ impl FilesInPlace {
     /// Not held, and not only in the part store.
     pub fn saved(&self, file: usize) -> bool {
         self.saved.get(file).copied().unwrap_or(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn stopping_waits_for_an_open_record_and_begins_no_more() {
+        let root = tempfile::tempdir().unwrap();
+        let core = Core::start(crate::CoreConfig {
+            data_dir: root.path().join("data"),
+            download_dir: root.path().join("downloads"),
+            session: apitorrent_engine::SessionConfig {
+                listen: vec!["127.0.0.1:0".parse().unwrap()],
+                ..Default::default()
+            },
+        })
+        .await
+        .unwrap();
+        let closed = Arc::new(AtomicBool::new(false));
+        let (tx, opened) = tokio::sync::oneshot::channel();
+        let (c, done) = (core.clone(), closed.clone());
+        tokio::spawn(async move {
+            let _open = c.inner.recording.read().await;
+            tx.send(()).unwrap();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            done.store(true, Ordering::SeqCst);
+        });
+        opened.await.unwrap();
+        core.shutdown().await.unwrap();
+        assert!(closed.load(Ordering::SeqCst));
+        let key = Key::new(apitorrent_types::spaces::DEFAULT_SPACE, "a".repeat(40));
+        assert!(core.begin_move(&key, Record::default()).await.is_err());
     }
 }
