@@ -1237,6 +1237,40 @@ async fn a_bound_session_stops_and_resumes_over_utp() {
     stops_and_resumes_with_its_interface(true).await;
 }
 
+/// A dial takes a connection slot, but counts as a connection only once the peer has shaken
+/// hands: one that never answers never does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_finished_handshakes_count_as_connections() {
+    let fx = fixture(Version::V1);
+    let seed_dir = tempfile::tempdir().unwrap();
+    let leech_dir = tempfile::tempdir().unwrap();
+    let (seeder, _seed) = seed_fixture(&fx, seed_dir.path()).await;
+    // Takes connections (the system does, up to its backlog) and says nothing.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let leecher = Session::start(SessionConfig {
+        utp: false,
+        // Slow enough that the seeder is still connected when we look.
+        download_rate: 16 * 1024,
+        ..local_config()
+    })
+    .await
+    .unwrap();
+    let _leech = leecher
+        .add_torrent(AddTorrent {
+            peers: vec![silent.local_addr().unwrap(), seeder.listen_addr()],
+            ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
+        })
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while (leecher.connections(), leecher.connection_slots()) != (1, 2) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("one connection and one attempt");
+    assert_eq!(leecher.half_open(), 1);
+}
+
 /// With a session limit of one connection, two seeders are never connected at once, and
 /// the download still completes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1266,7 +1300,10 @@ async fn connection_limit_holds() {
         let (leecher, peak) = (leecher.clone(), peak.clone());
         tokio::spawn(async move {
             loop {
-                peak.fetch_max(leecher.connections(), std::sync::atomic::Ordering::Relaxed);
+                peak.fetch_max(
+                    leecher.connection_slots(),
+                    std::sync::atomic::Ordering::Relaxed,
+                );
                 tokio::time::sleep(Duration::from_micros(200)).await;
             }
         })

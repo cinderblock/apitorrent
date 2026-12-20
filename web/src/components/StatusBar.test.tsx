@@ -16,10 +16,12 @@ import {
 function connStats(extra: Partial<ConnectionStats> = {}): ConnectionStats {
   return {
     max: 500,
+    slots: 14,
     halfOpen: 2,
     maxHalfOpen: 64,
     connectRate: 30,
     space: 12,
+    spaceSlots: 14,
     spaceMax: 0,
     seeds: 8,
     leechers: 4,
@@ -78,10 +80,12 @@ describe("PortStatusButton", () => {
 
 describe("status bar tones", () => {
   test("connectionTone warns at instance or space limit", () => {
-    expect(connectionTone(12, connStats())).toBe("default");
-    expect(connectionTone(500, connStats())).toBe("warn");
-    expect(connectionTone(40, connStats({ space: 20, spaceMax: 20 }))).toBe("warn");
-    expect(connectionTone(12, null)).toBe("default");
+    expect(connectionTone(connStats())).toBe("default");
+    // Slots still connecting count toward the limit, not just open connections.
+    expect(connectionTone(connStats({ slots: 500 }))).toBe("warn");
+    expect(connectionTone(connStats({ space: 12, spaceSlots: 20, spaceMax: 20 }))).toBe("warn");
+    expect(connectionTone(connStats({ space: 12, spaceSlots: 14, spaceMax: 20 }))).toBe("default");
+    expect(connectionTone(null)).toBe("default");
   });
 
   test("dhtTone is muted when off or still bootstrapping", () => {
@@ -94,10 +98,11 @@ describe("status bar tones", () => {
 describe("ConnectionsTip", () => {
   test("shows instance breakdown and collapses single-space counts", () => {
     const html = renderToStaticMarkup(<ConnectionsTip connections={12} detail={connStats({ space: 12, spaceMax: 0 })} banned={0} />);
-    expect(html).toContain("Open");
-    expect(html).toContain("12 / 500");
-    expect(html).not.toContain("This space");
-    expect(html).toContain("2 / 64");
+    expect(html).toContain("Connected");
+    expect(html).toContain("Total");
+    expect(html).toContain("14 / 500");
+    expect(html).not.toContain("this space");
+    expect(html).toContain("2 (max 64)");
     expect(html).toContain("30/s");
     expect(html).toContain("8 seeds · 4 leechers");
     expect(html).toContain("5 in · 7 out");
@@ -108,12 +113,17 @@ describe("ConnectionsTip", () => {
 
   test("shows space and instance separately when space has a limit or differs", () => {
     const html = renderToStaticMarkup(
-      <ConnectionsTip connections={42} detail={connStats({ space: 15, spaceMax: 20, forceProxy: true, proxyPeers: true })} banned={2} />,
+      <ConnectionsTip
+        connections={42}
+        detail={connStats({ slots: 60, space: 15, spaceSlots: 18, spaceMax: 20, forceProxy: true, proxyPeers: true })}
+        banned={2}
+      />,
     );
-    expect(html).toContain("This space");
-    expect(html).toContain("15 / 20");
-    expect(html).toContain("Instance");
-    expect(html).toContain("42 / 500");
+    expect(html).toContain("Connected, this space");
+    expect(html).toContain("Connected, all spaces");
+    expect(html).toContain("Total, this space");
+    expect(html).toContain("18 / 20");
+    expect(html).toContain("60 / 500");
     expect(html).toContain("force proxy");
     expect(html).toContain("Banned IPs");
     expect(html).toContain("incoming connections and uTP are disabled");
@@ -142,6 +152,7 @@ describe("DhtTip", () => {
     expect(disabled).toContain("discovery settings");
     const offline = renderToStaticMarkup(<DhtTip nodes={null} detail={null} offReason="offline" />);
     expect(offline).toContain("no network");
+    expect(offline).toContain("paused");
   });
 });
 

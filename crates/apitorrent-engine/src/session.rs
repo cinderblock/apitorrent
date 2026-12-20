@@ -17,7 +17,7 @@ use apitorrent_wire::PeerId;
 
 use crate::ban::{BanInfo, BanPolicy, BanReason, Blocklist, BlocklistSource, IpFilter};
 use crate::filepool::FilePool;
-use crate::limits::{Bucket, Counter, Group, GroupLimits};
+use crate::limits::{Bucket, Counter, Group, GroupLimits, SpaceConnections};
 use crate::online::{self, Online};
 use crate::peer;
 use crate::reachability::{Reachability, ReachabilityReport};
@@ -233,7 +233,11 @@ pub(crate) struct Shared {
     pub(crate) dialer: Arc<peer::Dialer>,
     pub(crate) download: Arc<Bucket>,
     pub(crate) upload: Arc<Bucket>,
+    /// Connection slots: open connections plus ones still connecting. `max_connections`
+    /// applies here.
     pub(crate) connections: Arc<Counter>,
+    /// Connections whose handshake has finished. Counted only, never limited.
+    pub(crate) established: Arc<Counter>,
     pub(crate) half_open: Arc<Counter>,
     pub(crate) connect_rate: Bucket,
     groups: Mutex<HashMap<String, Arc<Group>>>,
@@ -436,6 +440,7 @@ impl Session {
             download: Arc::new(Bucket::new(config.download_rate)),
             upload: Arc::new(Bucket::new(config.upload_rate)),
             connections: Counter::new(config.max_connections),
+            established: Counter::new(0),
             half_open: Counter::new(config.max_half_open),
             // Torrents try connecting once a tick, so the bucket holds a tick's worth.
             // With a quarter second, torrents added together (ticking together) got a
@@ -811,12 +816,18 @@ impl Session {
         self.shared.config.memory_limit
     }
 
-    /// Open peer connections right now, across all torrents.
+    /// Peer connections whose handshake has finished, across all torrents.
     pub fn connections(&self) -> usize {
+        self.shared.established.used()
+    }
+
+    /// Connection slots in use across all torrents: open connections plus ones still
+    /// connecting, outgoing or incoming. This is what [`Self::max_connections`] limits.
+    pub fn connection_slots(&self) -> usize {
         self.shared.connections.used()
     }
 
-    /// Maximum open peer connections across all torrents (0 is unlimited).
+    /// Maximum connection slots across all torrents (0 is unlimited).
     pub fn max_connections(&self) -> usize {
         self.shared.connections.limit()
     }
@@ -836,14 +847,19 @@ impl Session {
         self.shared.connect_rate.rate()
     }
 
-    /// Open peer connections and limit (0 is no limit of its own) for one space.
-    pub fn space_connections(&self, name: &str) -> (usize, usize) {
+    /// One space's connections: finished handshakes, slots in use (those plus ones still
+    /// connecting) and its slot limit (0 is no limit of its own).
+    pub fn space_connections(&self, name: &str) -> SpaceConnections {
         self.shared
             .spaces
             .lock()
             .expect("spaces poisoned")
             .get(name)
-            .map_or((0, 0), |g| (g.connections.used(), g.connections.limit()))
+            .map_or_else(SpaceConnections::default, |g| SpaceConnections {
+                established: g.established.used(),
+                slots: g.connections.used(),
+                limit: g.connections.limit(),
+            })
     }
 
     /// Whether uTP sockets are active for peer connections.

@@ -413,6 +413,8 @@ pub enum TrackerNote {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SessionStats {
+    /// Peer connections whose handshake has finished. Ones still connecting are in
+    /// `connection_stats`.
     pub connections: u32,
     #[ts(type = "number")]
     pub memory_used: u64,
@@ -456,8 +458,11 @@ pub struct SessionStats {
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct ConnectionStats {
-    /// Instance-wide open connection limit (0 is unlimited).
+    /// Instance-wide connection slot limit (0 is unlimited).
     pub max: u32,
+    /// Connection slots in use across the instance: open connections plus ones still
+    /// connecting. `max` limits these.
+    pub slots: u32,
     /// Outgoing connection attempts currently in progress.
     pub half_open: u32,
     /// Half-open limit (0 is unlimited).
@@ -466,7 +471,10 @@ pub struct ConnectionStats {
     pub connect_rate: u32,
     /// Open connections in the caller's space, when the request is scoped to a space.
     pub space: Option<u32>,
-    /// The caller's space connection limit (0 is no limit of its own).
+    /// Connection slots in use in the caller's space (open plus connecting), when the
+    /// request is scoped to a space. `space_max` limits these.
+    pub space_slots: Option<u32>,
+    /// The caller's space connection slot limit (0 is no limit of its own).
     pub space_max: u32,
     /// Connected seeds across the instance's torrents.
     pub seeds: u32,

@@ -24,7 +24,7 @@ use crate::bitfield::Bitfield;
 use crate::foreign_parts::ForeignParts;
 use crate::hashreq::LayerShape;
 use crate::layout::{BLOCK_LEN, Layout};
-use crate::limits::{Slot, Throttle, TorrentLimits};
+use crate::limits::{Counter, Slot, Throttle, TorrentLimits};
 use crate::metadata::{Carried, TrackerSession};
 use crate::partial::{self, Started};
 use crate::peer::{self, PeerCmd, PeerEvent};
@@ -1020,6 +1020,8 @@ struct Peer {
     half_open: Option<Slot>,
     /// The connection task's buffers, once connected.
     buffers: Option<Arc<peer::Buffers>>,
+    /// Units of the session's and space's established counters, held from the handshake on.
+    established: Vec<Slot>,
 }
 
 impl Peer {
@@ -1068,6 +1070,7 @@ impl Peer {
             _slots: slots,
             half_open: None,
             buffers: None,
+            established: Vec::new(),
         }
     }
 
@@ -2816,6 +2819,16 @@ impl TorrentActor {
         Some(slots)
     }
 
+    /// Count a finished handshake in the session's and space's established counters, which
+    /// have no limit.
+    fn established_slots(&self, key: EntryKey) -> Vec<Slot> {
+        let space = self.entry(key).and_then(|e| e.throttle.space());
+        std::iter::once(&self.shared.established)
+            .chain(space.as_ref().map(|s| &s.established))
+            .filter_map(Counter::try_acquire)
+            .collect()
+    }
+
     fn connect_more(&mut self) {
         if !self.running()
             || self.picker.is_none()
@@ -3102,12 +3115,18 @@ impl TorrentActor {
         // Brought up to date first, so this peer hears the same as the others.
         self.sync_upload_only();
         let have = self.picker.as_ref().expect("checked").have().clone();
+        let established = self
+            .peers
+            .get(&key)
+            .map(|p| self.established_slots(p.entry))
+            .unwrap_or_default();
         let Some(peer) = self.peers.get_mut(&key) else {
             let _ = tx.send(PeerCmd::Close);
             return;
         };
         peer.tx = Some(tx);
         peer.half_open = None;
+        peer.established = established;
         peer.peer_id = Some(peer_id);
         peer.fast = reserved.fast();
         peer.v2 = reserved.v2();

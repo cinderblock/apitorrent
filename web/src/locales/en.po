@@ -218,6 +218,10 @@ msgstr "{client}'s tracker lists"
 msgid "{clients} first"
 msgstr "{clients} first"
 
+#: src/components/StatusTips.tsx
+msgid "{connecting} (max {max})"
+msgstr "{connecting} (max {max})"
+
 #: src/components/StatusBar.tsx
 #: src/settings/ServerSections.tsx
 msgid "{connections, plural, one {# connection} other {# connections}}"
@@ -1133,6 +1137,10 @@ msgstr "{totalItemCount, plural, one {Add torrent} other {Add torrents}}"
 #: src/components/DetailPane.tsx
 msgid "{uploaded} (ratio {ratio})"
 msgstr "{uploaded} (ratio {ratio})"
+
+#: src/components/StatusTips.tsx
+msgid "{used} (no limit)"
+msgstr "{used} (no limit)"
 
 #: src/components/StatusTips.tsx
 msgid "{utp} uTP · {tcp} TCP"
@@ -2718,10 +2726,19 @@ msgstr "connect to the hosts you enter in its `{p}` setting"
 msgid "Connect with this profile to check mappings against the server."
 msgstr "Connect with this profile to check mappings against the server."
 
+#: src/components/StatusTips.tsx
 #: src/desktop/DesktopGate.tsx
 #: src/desktop/ProfilesPanel.tsx
 msgid "Connected"
 msgstr "Connected"
+
+#: src/components/StatusTips.tsx
+msgid "Connected, all spaces"
+msgstr "Connected, all spaces"
+
+#: src/components/StatusTips.tsx
+msgid "Connected, this space"
+msgstr "Connected, this space"
 
 #: src/components/StatusTips.tsx
 msgid "Connecting"
@@ -2734,6 +2751,10 @@ msgstr "Connecting at once"
 #: src/desktop/DesktopGate.tsx
 msgid "Connecting to {name}…"
 msgstr "Connecting to {name}…"
+
+#: src/components/StatusTips.tsx
+msgid "Connecting, all spaces"
+msgstr "Connecting, all spaces"
 
 #: src/App.tsx
 #: src/components/TorrentWindow.tsx
@@ -4526,10 +4547,6 @@ msgstr "Installing, approving and removing plugins needs a fresh sign-in."
 msgid "Installing…"
 msgstr "Installing…"
 
-#: src/components/StatusTips.tsx
-msgid "Instance"
-msgstr "Instance"
-
 #: src/settings/BindCard.tsx
 msgid "Interface name"
 msgstr "Interface name"
@@ -5789,10 +5806,6 @@ msgstr "No sign-in (development mode)"
 msgid "No source has offered anything yet."
 msgstr "No source has offered anything yet."
 
-#: src/components/StatusTips.tsx
-msgid "no space limit"
-msgstr "no space limit"
-
 #: src/users/format.ts
 msgid "no spaces"
 msgstr "no spaces"
@@ -6000,10 +6013,6 @@ msgstr "not listening"
 #: src/components/ImportWizard.tsx
 msgid "not running"
 msgstr "not running"
-
-#: src/components/StatusTips.tsx
-msgid "Not running while torrents have no network. Returns when the network does."
-msgstr "Not running while torrents have no network. Returns when the network does."
 
 #: src/settings/SettingsPage.tsx
 msgid "Not saved:"
@@ -6242,7 +6251,6 @@ msgid "open"
 msgstr "open"
 
 #: src/components/FilesTreeTab.tsx
-#: src/components/StatusTips.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/PathActions.tsx
 #: src/spaces/SpacesPage.tsx
@@ -6500,12 +6508,20 @@ msgstr "Pause or resume selected torrents"
 msgid "Pause them"
 msgstr "Pause them"
 
+#: src/components/StatusTips.tsx
+msgid "paused"
+msgstr "paused"
+
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
 msgid "Paused"
 msgstr "Paused"
+
+#: src/components/StatusTips.tsx
+msgid "Paused while torrents have no network. Resumes when the network is back."
+msgstr "Paused while torrents have no network. Resumes when the network is back."
 
 #: src/components/clients.ts
 msgid "pauses {count} in {from} first"
@@ -9058,7 +9074,6 @@ msgstr "This server reports no storage roots."
 msgid "This session ends by <0/>."
 msgstr "This session ends by <0/>."
 
-#: src/components/StatusTips.tsx
 #: src/settings/SettingsPage.tsx
 msgid "This space"
 msgstr "This space"
@@ -9243,12 +9258,21 @@ msgid "total"
 msgstr "total"
 
 #: src/components/MemoryStatus.tsx
+#: src/components/StatusTips.tsx
 msgid "Total"
 msgstr "Total"
 
 #: src/components/ConfirmRemove.tsx
 msgid "Total size: {sizeText}"
 msgstr "Total size: {sizeText}"
+
+#: src/components/StatusTips.tsx
+msgid "Total, all spaces"
+msgstr "Total, all spaces"
+
+#: src/components/StatusTips.tsx
+msgid "Total, this space"
+msgstr "Total, this space"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "Totals and seeding time"

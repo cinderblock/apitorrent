@@ -6,9 +6,14 @@ import type { EncryptionPolicy } from "./EncryptionPolicy";
  */
 export type ConnectionStats = { 
 /**
- * Instance-wide open connection limit (0 is unlimited).
+ * Instance-wide connection slot limit (0 is unlimited).
  */
 max: number, 
+/**
+ * Connection slots in use across the instance: open connections plus ones still
+ * connecting. `max` limits these.
+ */
+slots: number, 
 /**
  * Outgoing connection attempts currently in progress.
  */
@@ -26,7 +31,12 @@ connectRate: number,
  */
 space: number | null, 
 /**
- * The caller's space connection limit (0 is no limit of its own).
+ * Connection slots in use in the caller's space (open plus connecting), when the
+ * request is scoped to a space. `space_max` limits these.
+ */
+spaceSlots: number | null, 
+/**
+ * The caller's space connection slot limit (0 is no limit of its own).
  */
 spaceMax: number, 
 /**

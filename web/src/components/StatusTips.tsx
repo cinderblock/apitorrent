@@ -64,10 +64,11 @@ export function IconPort(props: IconProps) {
   );
 }
 
-export function connectionTone(connections: number, cs: ConnectionStats | null): StatusTone {
+/** Warn when the instance or space has no free connection slot (open plus connecting). */
+export function connectionTone(cs: ConnectionStats | null): StatusTone {
   if (!cs) return "default";
-  const atInstance = cs.max > 0 && connections >= cs.max;
-  const atSpace = cs.spaceMax > 0 && cs.space !== null && cs.space >= cs.spaceMax;
+  const atInstance = cs.max > 0 && cs.slots >= cs.max;
+  const atSpace = cs.spaceMax > 0 && cs.spaceSlots !== null && cs.spaceSlots >= cs.spaceMax;
   return atInstance || atSpace ? "warn" : "default";
 }
 
@@ -77,8 +78,8 @@ export function dhtTone(dhtNodes: number | null, detail: DhtDetail | null): Stat
   return good < 8 ? "muted" : "default";
 }
 
-function formatCountLimit(used: number, max: number, unlimited = t`unlimited`): string {
-  return max > 0 ? `${used} / ${max}` : `${used} (${unlimited})`;
+function formatCountLimit(used: number, max: number): string {
+  return max > 0 ? `${used} / ${max}` : t`${used} (no limit)`;
 }
 
 function encryptionPolicy(policy: EncryptionPolicy): string {
@@ -111,18 +112,25 @@ export function ConnectionsTip({
   detail: ConnectionStats | null;
   banned: number;
 }) {
-  const badge = connectionBadge(connectionTone(connections, detail), detail);
+  const badge = connectionBadge(connectionTone(detail), detail);
 
   const rows: [string, string][] = [];
   if (detail) {
     const showSpace = detail.space !== null && (detail.spaceMax > 0 || detail.space !== connections);
-    if (showSpace && detail.space !== null) {
-      rows.push([t`This space`, formatCountLimit(detail.space, detail.spaceMax, t`no space limit`)]);
-      rows.push([t`Instance`, formatCountLimit(connections, detail.max)]);
+    const connecting =
+      detail.maxHalfOpen > 0 ? t`${{ connecting: detail.halfOpen }} (max ${{ max: detail.maxHalfOpen }})` : t`${{ used: detail.halfOpen }} (no limit)`;
+    // The limits count connections still connecting too.
+    if (showSpace && detail.space !== null && detail.spaceSlots !== null) {
+      rows.push([t`Connected, this space`, `${detail.space}`]);
+      rows.push([t`Connected, all spaces`, `${connections}`]);
+      rows.push([t`Connecting, all spaces`, connecting]);
+      rows.push([t`Total, this space`, formatCountLimit(detail.spaceSlots, detail.spaceMax)]);
+      rows.push([t`Total, all spaces`, formatCountLimit(detail.slots, detail.max)]);
     } else {
-      rows.push([t`Open`, formatCountLimit(connections, detail.max)]);
+      rows.push([t`Connected`, `${connections}`]);
+      rows.push([t`Connecting`, connecting]);
+      rows.push([t`Total`, formatCountLimit(detail.slots, detail.max)]);
     }
-    rows.push([t`Connecting`, formatCountLimit(detail.halfOpen, detail.maxHalfOpen)]);
     rows.push([t`Connect rate`, detail.connectRate > 0 ? t`${{ rate: detail.connectRate }}/s` : t`unlimited`]);
 
     const active = detail.seeds + detail.leechers;
@@ -135,7 +143,7 @@ export function ConnectionsTip({
     const transport = detail.proxyPeers ? t`TCP only (proxy)` : detail.utp ? t`TCP + uTP` : t`TCP only`;
     rows.push([t`Policy`, `${transport} · ${encryptionPolicy(detail.encryption)}`]);
   } else {
-    rows.push([t`Open`, `${connections}`]);
+    rows.push([t`Connected`, `${connections}`]);
   }
   if (banned > 0) {
     rows.push([t`Banned IPs`, `${banned}`]);
@@ -173,7 +181,7 @@ function dhtOffNote(reason: DhtOffReason | null): string {
     case "forceProxy":
       return t`Turned off while force proxy is active. Returns on restart once force proxy is off.`;
     case "offline":
-      return t`Not running while torrents have no network. Returns when the network does.`;
+      return t`Paused while torrents have no network. Resumes when the network is back.`;
     default:
       return t`Disabled in discovery settings or by daemon flags.`;
   }
@@ -194,7 +202,7 @@ export function DhtTip({
       <span className="status-detail">
         <span className="status-detail-head">
           <span className="status-detail-title">DHT</span>
-          <span className="status-detail-badge"><Trans>off</Trans></span>
+          <span className="status-detail-badge">{offReason === "offline" ? t`paused` : t`off`}</span>
         </span>
         <span className="status-note">{dhtOffNote(offReason)}</span>
       </span>

@@ -5632,24 +5632,18 @@ impl Core {
                 encrypted = encrypted.saturating_add(es.encrypted);
             }
         }
-        let (space_used, space_max) = match space {
-            Some(id) => {
-                let (used, limit) = s.space_connections(&engine_space(id));
-                (
-                    Some(u32::try_from(used).unwrap_or(u32::MAX)),
-                    u32::try_from(limit).unwrap_or(u32::MAX),
-                )
-            }
-            None => (None, 0),
-        };
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let space_conns = space.map(|id| s.space_connections(&engine_space(id)));
         let proxy_peers = s.proxy().is_some_and(|p| p.peers || p.force);
         let connection_stats = Some(apitorrent_types::ConnectionStats {
-            max: u32::try_from(s.max_connections()).unwrap_or(u32::MAX),
-            half_open: u32::try_from(s.half_open()).unwrap_or(u32::MAX),
-            max_half_open: u32::try_from(s.max_half_open()).unwrap_or(u32::MAX),
+            max: count(s.max_connections()),
+            slots: count(s.connection_slots()),
+            half_open: count(s.half_open()),
+            max_half_open: count(s.max_half_open()),
             connect_rate: u32::try_from(s.connect_rate()).unwrap_or(u32::MAX),
-            space: space_used,
-            space_max,
+            space: space_conns.map(|c| count(c.established)),
+            space_slots: space_conns.map(|c| count(c.slots)),
+            space_max: space_conns.map_or(0, |c| count(c.limit)),
             seeds,
             leechers,
             incoming,
