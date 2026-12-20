@@ -27,12 +27,12 @@ use lettre::transport::smtp::client::{AsyncSmtpConnection, AsyncTokioStream};
 use lettre::transport::smtp::extension::ClientId;
 use serde::Deserialize;
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, ReadBuf};
-use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
 use tokio_rustls::rustls::ClientConfig;
 use tokio_rustls::rustls::pki_types::ServerName;
 use url::Host;
 
+use apitorrent_netif::Connection;
 use apitorrent_tracker::guarded::{is_local_host, keep_reachable};
 
 use crate::fetch::FetchConfig;
@@ -215,7 +215,7 @@ impl Mailer {
         net: &Net,
         host: &Host<String>,
         port: u16,
-    ) -> Result<TcpStream, MailError> {
+    ) -> Result<Connection, MailError> {
         let addresses = match host {
             Host::Ipv4(ip) => vec![SocketAddr::new(IpAddr::V4(*ip), port)],
             Host::Ipv6(ip) => vec![SocketAddr::new(IpAddr::V6(*ip), port)],
@@ -302,7 +302,7 @@ fn compose(email: &Email) -> Result<Message, MailError> {
 
 /// Encrypt the connection.
 async fn secure(
-    mut tcp: TcpStream,
+    mut tcp: Connection,
     host: &Host<String>,
     tls: Arc<ClientConfig>,
     security: Security,
@@ -329,7 +329,7 @@ async fn secure(
 }
 
 /// Ask for STARTTLS. Nothing else is said in plain text.
-async fn start_tls(tcp: &mut TcpStream) -> Result<(), MailError> {
+async fn start_tls(tcp: &mut Connection) -> Result<(), MailError> {
     expect(&plain_reply(tcp).await?, "220")?;
     let hello = format!("EHLO {HELLO}\r\n");
     tcp.write_all(hello.as_bytes()).await.map_err(lost)?;
@@ -372,7 +372,7 @@ fn expect(reply: &str, code: &str) -> Result<(), MailError> {
 /// One reply, read a byte at a time: whatever somebody on the way put after it, before the
 /// encryption starts, is then taken for TLS and breaks the handshake, rather than being
 /// read as if the server had said it.
-async fn plain_reply(tcp: &mut TcpStream) -> Result<String, MailError> {
+async fn plain_reply(tcp: &mut Connection) -> Result<String, MailError> {
     let mut reply = Vec::new();
     let mut line = 0;
     loop {
@@ -441,7 +441,7 @@ fn smtp_error(
 /// An encrypted connection, as lettre takes it.
 #[derive(Debug)]
 struct Secure {
-    tls: TlsStream<TcpStream>,
+    tls: TlsStream<Connection>,
     /// Read before anything the server sends.
     greeting: &'static [u8],
 }

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use apitorrent_metainfo::Sha1Hash;
+use apitorrent_netif::{Binding, Net};
 use apitorrent_tracker::udp::{
     ACTION_ANNOUNCE, ACTION_CONNECT, ACTION_ERROR, ACTION_SCRAPE, PROTOCOL_ID,
 };
@@ -50,6 +51,25 @@ fn fast_config() -> TrackerConfig {
 
 fn client() -> TrackerClient {
     TrackerClient::with_config(fast_config()).unwrap()
+}
+
+/// This machine's loopback interface, to be bound to.
+fn loopback() -> Net {
+    let interface = apitorrent_netif::interfaces()
+        .into_iter()
+        .find(|i| i.loopback && i.up)
+        .expect("a loopback interface")
+        .name;
+    Net::bound(Binding {
+        interface,
+        dns: vec![],
+    })
+}
+
+/// A client that goes anywhere, and one bound to a network interface: HTTP takes another
+/// way there, and must behave the same.
+fn both(config: &TrackerConfig) -> [TrackerClient; 2] {
+    [Net::unbound(), loopback()].map(|net| TrackerClient::on(net, config.clone()).unwrap())
 }
 
 // ---------------------------------------------------------------------------------------
@@ -313,33 +333,33 @@ async fn http_response_size_is_bounded() {
         max_response_size: 1024,
         ..fast_config()
     };
-    let client = TrackerClient::with_config(config).unwrap();
+    for client in both(&config) {
+        // Refused up front from Content-Length …
+        let (addr, _) = http_tracker(Reply::ok(vec![b'x'; 4096])).await;
+        let err = client
+            .announce(&format!("http://{addr}/announce"), &request(HASH))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, TrackerError::ResponseTooLarge { limit: 1024 }),
+            "{err:?}"
+        );
 
-    // Refused up front from Content-Length …
-    let (addr, _) = http_tracker(Reply::ok(vec![b'x'; 4096])).await;
-    let err = client
-        .announce(&format!("http://{addr}/announce"), &request(HASH))
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(err, TrackerError::ResponseTooLarge { limit: 1024 }),
-        "{err:?}"
-    );
-
-    // … and while reading a body of unknown length.
-    let (addr, _) = http_tracker(Reply {
-        content_length: false,
-        ..Reply::ok(vec![b'x'; 4096])
-    })
-    .await;
-    let err = client
-        .announce(&format!("http://{addr}/announce"), &request(HASH))
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(err, TrackerError::ResponseTooLarge { limit: 1024 }),
-        "{err:?}"
-    );
+        // … and while reading a body of unknown length.
+        let (addr, _) = http_tracker(Reply {
+            content_length: false,
+            ..Reply::ok(vec![b'x'; 4096])
+        })
+        .await;
+        let err = client
+            .announce(&format!("http://{addr}/announce"), &request(HASH))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, TrackerError::ResponseTooLarge { limit: 1024 }),
+            "{err:?}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -359,13 +379,48 @@ async fn http_redirects_are_limited() {
             tokio::spawn(serve_one(stream, reply.clone(), log.clone(), false));
         }
     });
-    let err = client()
-        .announce(&format!("http://{addr}/announce"), &request(HASH))
-        .await
-        .unwrap_err();
-    assert!(matches!(err, TrackerError::Network(_)), "{err:?}");
-    // The original request plus five redirects.
-    assert_eq!(seen.lock().unwrap().len(), 6);
+    for client in both(&fast_config()) {
+        let err = client
+            .announce(&format!("http://{addr}/announce"), &request(HASH))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, TrackerError::Network(_)), "{err:?}");
+        // The original request plus five redirects.
+        assert_eq!(std::mem::take(&mut *seen.lock().unwrap()).len(), 6);
+    }
+}
+
+#[tokio::test]
+async fn a_bound_client_sends_the_same_request() {
+    let (addr, seen) = http_tracker_heads(Reply::ok(compact_body())).await;
+    let url = format!("http://me:pa%3Ass@{addr}/announce?passkey=s3cr3t");
+    for client in both(&fast_config()) {
+        let r = client.announce(&url, &request(HASH)).await.unwrap();
+        assert_eq!(r.seeders, Some(3));
+    }
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0], seen[1]);
+    // "me:pa:ss"
+    let basic = "authorization: Basic bWU6cGE6c3M=";
+    assert!(seen[0].contains(basic), "{}", seen[0]);
+}
+
+/// A connection given up on is closed by us, not left to the system (see
+/// `apitorrent_netif::Connection`).
+#[tokio::test]
+async fn a_bound_client_closes_what_it_gives_up_on() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/announce", listener.local_addr().unwrap());
+    let client = TrackerClient::on(loopback(), fast_config()).unwrap();
+    let request = request(HASH);
+    let announce = client.announce(&url, &request);
+    let mut stream = tokio::select! {
+        _ = announce => panic!("nothing answered"),
+        accepted = listener.accept() => accepted.unwrap().0,
+    };
+    // The announce is dropped. What it sent may still come, then the end, not a reset.
+    let mut sent = Vec::new();
+    stream.read_to_end(&mut sent).await.unwrap();
 }
 
 #[tokio::test]
@@ -379,16 +434,17 @@ async fn http_timeout() {
             held.push(stream);
         }
     });
-    let client = TrackerClient::with_config(TrackerConfig {
+    let config = TrackerConfig {
         http_timeout: Duration::from_millis(300),
         ..fast_config()
-    })
-    .unwrap();
-    let err = client
-        .announce(&format!("http://{addr}/announce"), &request(HASH))
-        .await
-        .unwrap_err();
-    assert!(matches!(err, TrackerError::Timeout), "{err:?}");
+    };
+    for client in both(&config) {
+        let err = client
+            .announce(&format!("http://{addr}/announce"), &request(HASH))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, TrackerError::Timeout), "{err:?}");
+    }
 }
 
 #[tokio::test]
@@ -441,23 +497,25 @@ async fn https_rejects_self_signed_certificate() {
         }
     });
 
-    let err = client()
-        .announce(&format!("https://{addr}/announce"), &request(HASH))
-        .await
-        .unwrap_err();
-    assert!(matches!(err, TrackerError::Network(_)), "{err:?}");
-    let mut chain = String::new();
-    let mut source: Option<&dyn std::error::Error> = Some(&err);
-    while let Some(e) = source {
-        chain.push_str(&e.to_string());
-        chain.push('\n');
-        source = e.source();
+    for client in both(&fast_config()) {
+        let err = client
+            .announce(&format!("https://{addr}/announce"), &request(HASH))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, TrackerError::Network(_)), "{err:?}");
+        let mut chain = String::new();
+        let mut source: Option<&dyn std::error::Error> = Some(&err);
+        while let Some(e) = source {
+            chain.push_str(&e.to_string());
+            chain.push('\n');
+            source = e.source();
+        }
+        assert!(
+            chain.to_lowercase().contains("certificate"),
+            "error chain should name the certificate:\n{chain}"
+        );
+        assert_eq!(served.load(Ordering::SeqCst), 0);
     }
-    assert!(
-        chain.to_lowercase().contains("certificate"),
-        "error chain should name the certificate:\n{chain}"
-    );
-    assert_eq!(served.load(Ordering::SeqCst), 0);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -703,13 +761,15 @@ async fn http_announce_through_each_kind_of_proxy() {
         TestProxy::http(None).await.unwrap(),
         TestProxy::http(Some(("me", "pa:ss"))).await.unwrap(),
     ] {
-        let client = client();
-        client.set_proxy(Some(proxy.proxy())).unwrap();
-        let r = client.announce(&url, &request(HASH)).await.unwrap();
-        assert_eq!(r.seeders, Some(3));
+        for client in both(&fast_config()) {
+            client.set_proxy(Some(proxy.proxy())).unwrap();
+            let r = client.announce(&url, &request(HASH)).await.unwrap();
+            assert_eq!(r.seeders, Some(3));
+        }
         let log = proxy.requests();
         let kind = proxy.proxy().kind;
-        assert_eq!(log.len(), 1, "{kind:?}: {log:?}");
+        assert_eq!(log.len(), 2, "{kind:?}: {log:?}");
+        assert_eq!(log[0], log[1], "{kind:?}");
         // SOCKS tunnels; an HTTP proxy is handed plain HTTP requests whole.
         let want = if kind == apitorrent_proxy::ProxyKind::Http {
             format!("GET http://{addr}/announce?passkey=s3cr3t&")
@@ -718,7 +778,7 @@ async fn http_announce_through_each_kind_of_proxy() {
         };
         assert!(log[0].starts_with(&want), "{kind:?}: {log:?}");
     }
-    assert_eq!(seen.lock().unwrap().len(), 5);
+    assert_eq!(seen.lock().unwrap().len(), 10);
 }
 
 #[tokio::test]
@@ -767,19 +827,20 @@ async fn a_dead_proxy_is_not_bypassed() {
     let dead = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = dead.local_addr().unwrap().port();
     drop(dead);
-    let client = client();
-    client
-        .set_proxy(Some(apitorrent_proxy::Proxy {
-            kind: apitorrent_proxy::ProxyKind::Socks5,
-            host: "127.0.0.1".into(),
-            port,
-            credentials: None,
-            remote_dns: true,
-        }))
-        .unwrap();
-    let err = client
-        .announce(&format!("http://{addr}/announce"), &request(HASH))
-        .await
-        .unwrap_err();
-    assert!(matches!(err, TrackerError::Network(_)), "{err}");
+    for client in both(&fast_config()) {
+        client
+            .set_proxy(Some(apitorrent_proxy::Proxy {
+                kind: apitorrent_proxy::ProxyKind::Socks5,
+                host: "127.0.0.1".into(),
+                port,
+                credentials: None,
+                remote_dns: true,
+            }))
+            .unwrap();
+        let err = client
+            .announce(&format!("http://{addr}/announce"), &request(HASH))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, TrackerError::Network(_)), "{err}");
+    }
 }

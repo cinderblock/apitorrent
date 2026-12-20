@@ -48,7 +48,9 @@ that traffic stops, the UI says why, and it resumes by itself.
 6. [x] Leak test in network namespaces (`crates/apitorrentd/tests/interface_leak.rs`): Linux CI, and a container on sentinel
 7. [x] Docs, `features.md`, tick step 2
 8. [x] Push, CI, local builds, clean up
-9. [ ] **Left:** Gemini review of the new UI text and the README bullet (out of quota on 2026-12-19)
+9. [x] Gemini review of the new UI text and the README bullet
+10. [x] Follow-up: the leak test failed once in CI on Linux. Cause and fix below. Repeated runs
+    on sentinel: 32 of 40 passed without the fix, 60 of 60 with it
 
 ## Findings
 
@@ -78,6 +80,16 @@ that traffic stops, the UI says why, and it resumes by itself.
   ordinary network, answering a peer's FIN again and again. Linux answers for a socket the
   program has closed (FIN_WAIT2, TIME_WAIT), and over IPv6 it takes the bound interface only as
   a preference. `Connection` keeps the socket until the peer closes.
+- The follow-up (step 10): the test now prints the whole conversation of a connection that
+  leaks, and each one was a socket closed before the other side was done: announces dropped
+  as the daemon stopped (the tracker resends its FIN, and about 13 s later, once the test
+  has taken the VPN away, Linux resets it without the pin: CI's failure), a peer connection
+  dropped between connecting and its first use, and a DNS answer after its socket was closed
+  (ICMP "unreachable" to the DNS server).
+- reqwest can't be given a socket: `connector_layer` wraps its connector, but the connection
+  type can't be made outside reqwest. So bound requests use hyper-util's client with a
+  connector of ours, and reqwest's request, response, and body types. This also ends the
+  one-family limit on Windows, above.
 - On Linux an accepted socket is already pinned, and pinning it again is refused (`EPERM`).
 
 ## Things not to do

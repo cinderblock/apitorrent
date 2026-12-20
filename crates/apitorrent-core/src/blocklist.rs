@@ -19,7 +19,7 @@ use tokio::sync::Notify;
 
 use apitorrent_engine::ban::{Blocklist, BlocklistSource};
 use apitorrent_engine::netif::Net;
-use apitorrent_tracker::{Http, Strict};
+use apitorrent_tracker::{Http, RequestError, Strict};
 use apitorrent_types::blocklist::{BlocklistSettings, BlocklistStatus};
 
 use crate::{Core, CoreError, now_ms};
@@ -210,20 +210,14 @@ async fn fetch(
         .unwrap_or_else(|e| Err(format!("the download failed: {e}")))
 }
 
-async fn get(client: apitorrent_tracker::reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
-    // The URL may hold a subscription's credentials: errors leave it out.
-    let failed = |e: apitorrent_tracker::reqwest::Error| {
-        format!(
-            "the download failed: {}",
-            crate::roots::describe(&e.without_url())
-        )
-    };
-    let mut response = client.get(url).send().await.map_err(failed)?;
+async fn get(client: apitorrent_tracker::Client, url: &str) -> Result<Vec<u8>, String> {
+    let failed = |e: RequestError| format!("the download failed: {}", crate::roots::describe(&e));
+    let mut response = client.get(url).await.map_err(failed)?;
     if !response.status().is_success() {
         return Err(format!("the server answered HTTP {}", response.status()));
     }
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(failed)? {
+    while let Some(chunk) = response.chunk().await.map_err(|e| failed(e.into()))? {
         body.extend_from_slice(&chunk);
         if body.len() as u64 > MAX_BYTES {
             return Err(format!(

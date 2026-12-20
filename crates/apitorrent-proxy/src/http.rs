@@ -3,9 +3,9 @@
 
 use std::io;
 
+use apitorrent_netif::Connection;
 use base64::Engine as _;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 
 use crate::{Proxy, Target};
 
@@ -13,10 +13,10 @@ use crate::{Proxy, Target};
 const MAX_HEAD: usize = 8 * 1024;
 
 pub(crate) async fn connect(
-    mut stream: TcpStream,
+    mut stream: Connection,
     proxy: &Proxy,
     target: &Target,
-) -> io::Result<TcpStream> {
+) -> io::Result<Connection> {
     stream.write_all(&request(proxy, target)).await?;
     stream.flush().await?;
     let head = read_head(&mut stream).await?;
@@ -40,7 +40,7 @@ fn request(proxy: &Proxy, target: &Target) -> Vec<u8> {
 
 /// Read the response head, up to and including the blank line, one byte at a time: the
 /// tunnel's first bytes may follow at once, and they belong to the caller.
-async fn read_head(stream: &mut TcpStream) -> io::Result<Vec<u8>> {
+async fn read_head(stream: &mut Connection) -> io::Result<Vec<u8>> {
     let mut head = Vec::with_capacity(128);
     loop {
         let b = stream.read_u8().await.map_err(|e| {

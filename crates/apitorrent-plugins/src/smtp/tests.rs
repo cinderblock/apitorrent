@@ -6,7 +6,7 @@ use apitorrent_netif::{Binding, Net};
 use apitorrent_plugin_api::{PluginApiScope, PluginCapabilities};
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt as _, BufReader};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsAcceptor;
 use tokio_rustls::rustls::pki_types::PrivateKeyDer;
 use tokio_rustls::rustls::{RootCertStore, ServerConfig, crypto::ring};

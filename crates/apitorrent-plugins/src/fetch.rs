@@ -18,7 +18,7 @@ use apitorrent_netif::Net;
 use apitorrent_tracker::guarded::{
     PublicOnly, describe, is_local_host, is_redirect, next_hop, read_capped,
 };
-use apitorrent_tracker::{Http, Strict, reqwest};
+use apitorrent_tracker::{Http, Rules, Strict, reqwest};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -138,12 +138,12 @@ impl Fetcher {
                 timeout: config.timeout,
                 connect_timeout: config.connect_timeout,
             };
-            Http::tightened(net.clone(), strict, move |builder, _| {
-                Ok(builder
-                    .redirect(reqwest::redirect::Policy::none())
-                    .dns_resolver(Arc::new(PublicOnly::new(net.clone(), LOCAL_NEEDS_A_GRANT))))
-            })
-            .map_err(|e| e.to_string())
+            let rules = Rules {
+                redirects: None,
+                names: Some(Arc::new(PublicOnly::new(net.clone(), LOCAL_NEEDS_A_GRANT))),
+                ..Rules::default()
+            };
+            Http::with_rules(net, strict, rules).map_err(|e| e.to_string())
         };
         Ok(Self {
             http: client(config.net.clone())?,
@@ -229,15 +229,12 @@ impl Fetcher {
             let (generation, client) = http
                 .client()
                 .map_err(|e| FetchError::Failed(e.to_string()))?;
-            let mut req = client
-                .request(method.clone(), url.clone())
-                .headers(headers.clone());
-            if let Some(b) = &body {
-                req = req.body(b.clone());
-            }
+            let mut req = reqwest::Request::new(method.clone(), url.clone());
+            *req.headers_mut() = headers.clone();
+            *req.body_mut() = body.clone().map(Into::into);
             let resp = http
                 .net()
-                .hold_from(generation, req.send())
+                .hold_from(generation, client.send(req))
                 .await
                 .map_err(|e| FetchError::Failed(e.to_string()))?
                 .map_err(|e| FetchError::Failed(describe(&e)))?;

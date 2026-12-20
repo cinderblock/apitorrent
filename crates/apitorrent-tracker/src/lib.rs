@@ -27,6 +27,7 @@
 //! [BEP 23]: https://www.bittorrent.org/beps/bep_0023.html
 //! [BEP 48]: https://www.bittorrent.org/beps/bep_0048.html
 
+mod bound;
 mod client;
 mod error;
 pub mod guarded;
@@ -38,10 +39,10 @@ mod types;
 pub mod udp;
 
 pub use client::{TrackerClient, TrackerConfig};
-pub use error::TrackerError;
+pub use error::{RequestError, TrackerError};
 /// Re-exported so users of [`Http`] share the exact same version.
 pub use reqwest;
-pub use strict::{Http, Strict, unbound_http_client};
+pub use strict::{Client, Http, Rules, Strict, unbound_http_client};
 pub use tls::strict_tls;
 pub use types::{
     AnnounceEvent, AnnounceRequest, AnnounceResponse, MAX_PEERS, MAX_SCRAPE_HASHES, ResponseQuirk,

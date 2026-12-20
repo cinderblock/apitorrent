@@ -13,7 +13,7 @@ use url::{Host, Url};
 
 use crate::error::TrackerError;
 use crate::http;
-use crate::strict::{Http, Strict, redirect_policy, with_proxy};
+use crate::strict::{Http, Rules, Strict};
 use crate::types::{AnnounceRequest, AnnounceResponse, ScrapeResponse};
 use crate::udp::{self, ConnectionCache, PeerFamily, RetryPolicy};
 
@@ -102,17 +102,17 @@ fn build_http(
         timeout: config.http_timeout,
         connect_timeout: config.connect_timeout,
     };
-    let max_redirects = config.max_redirects;
-    Http::tightened(net, strict, move |builder, _| {
-        // No kept-alive connections: a tracker that closes an idle connection as we reuse it
-        // fails the announce ("error sending request"). libtorrent doesn't reuse them either
-        // (it sends `Connection: close`), and announces are minutes apart, so this costs a
-        // handshake nobody would have saved.
-        let builder = builder
-            .pool_max_idle_per_host(0)
-            .redirect(redirect_policy(max_redirects));
-        with_proxy(builder, proxy.as_ref())
-    })
+    let rules = Rules {
+        proxy,
+        redirects: Some(config.max_redirects),
+        // A tracker that closes an idle connection as we reuse it fails the announce ("error
+        // sending request"). libtorrent doesn't reuse them either (it sends `Connection:
+        // close`), and announces are minutes apart, so this costs a handshake nobody would
+        // have saved.
+        keep_alive: false,
+        ..Rules::default()
+    };
+    Http::with_rules(net, strict, rules)
 }
 
 impl TrackerClient {
@@ -264,7 +264,7 @@ impl TrackerClient {
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         http.run(|http| async move {
-            let mut resp = http.get(url).send().await?;
+            let mut resp = http.get(url).await?;
             let status = resp.status();
             if resp
                 .content_length()

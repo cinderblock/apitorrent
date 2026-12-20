@@ -190,8 +190,8 @@ impl World {
             .map(|(name, ns)| Internet::start(ns, &dir.path().join(name), &batches));
         let w = Self {
             token: make_admin(&dir.path().join("data")),
-            on_clear: Capture::start(&clear, HOME_MAC),
-            on_vpn: Capture::start(&vpn, VPN_MAC),
+            on_clear: Capture::start("ordinary", &clear, HOME_MAC),
+            on_vpn: Capture::start("VPN", &vpn, VPN_MAC),
             dir,
             home,
             clear,

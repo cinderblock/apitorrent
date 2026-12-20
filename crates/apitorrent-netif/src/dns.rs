@@ -5,6 +5,7 @@ use std::future::Future;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use hickory_resolver::Resolver;
@@ -12,10 +13,10 @@ use hickory_resolver::config::{
     LookupIpStrategy, NameServerConfig, ResolveHosts, ResolverConfig, ResolverOpts,
 };
 use hickory_resolver::net::runtime::iocompat::AsyncIoTokioAsStd;
-use hickory_resolver::net::runtime::{RuntimeProvider, TokioHandle, TokioTime};
-use tokio::net::{TcpStream, UdpSocket};
+use hickory_resolver::net::runtime::{DnsUdpSocket, RuntimeProvider, TokioHandle, TokioTime};
+use tokio::net::UdpSocket;
 
-use crate::{Link, Net};
+use crate::{Connection, Datagrams, Link, Net};
 
 /// How long one server has to answer, and a connection to it to open.
 const TIMEOUT: Duration = Duration::from_secs(4);
@@ -30,8 +31,8 @@ pub(crate) struct Provider {
 impl RuntimeProvider for Provider {
     type Handle = TokioHandle;
     type Timer = TokioTime;
-    type Udp = UdpSocket;
-    type Tcp = AsyncIoTokioAsStd<TcpStream>;
+    type Udp = Datagrams;
+    type Tcp = AsyncIoTokioAsStd<Connection>;
 
     fn create_handle(&self) -> Self::Handle {
         self.tasks.clone()
@@ -59,6 +60,27 @@ impl RuntimeProvider for Provider {
     ) -> Pin<Box<dyn Send + Future<Output = io::Result<Self::Udp>>>> {
         let net = self.net.clone();
         Box::pin(async move { net.udp_on(server.is_ipv6(), local.port()) })
+    }
+}
+
+impl DnsUdpSocket for Datagrams {
+    type Time = TokioTime;
+
+    fn poll_recv_from(
+        &self,
+        cx: &mut Context<'_>,
+        buf: &mut [u8],
+    ) -> Poll<io::Result<(usize, SocketAddr)>> {
+        <UdpSocket as DnsUdpSocket>::poll_recv_from(self, cx, buf)
+    }
+
+    fn poll_send_to(
+        &self,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+        target: SocketAddr,
+    ) -> Poll<io::Result<usize>> {
+        <UdpSocket as DnsUdpSocket>::poll_send_to(self, cx, buf, target)
     }
 }
 

@@ -21,7 +21,7 @@ use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use url::{Host, Url};
 
 use crate::TrackerError;
-use crate::strict::{Http, Strict, with_proxy};
+use crate::strict::{Http, Rules, Strict};
 
 /// How many redirects a [`PublicFetch`] follows.
 const MAX_REDIRECTS: usize = 10;
@@ -188,12 +188,13 @@ impl PublicFetch {
             proxy: host.clone(),
             ..PublicOnly::new(net.clone(), "")
         });
-        let http = Http::tightened(net, strict, move |builder, _| {
-            let builder = builder
-                .redirect(reqwest::redirect::Policy::none())
-                .dns_resolver(resolver.clone());
-            with_proxy(builder, proxy.as_ref())
-        })?;
+        let rules = Rules {
+            proxy,
+            redirects: None,
+            names: Some(resolver),
+            ..Rules::default()
+        };
+        let http = Http::with_rules(net, strict, rules)?;
         Ok(Self {
             http,
             proxy: host,
@@ -219,11 +220,7 @@ impl PublicFetch {
             self.check(&url)?;
             let (generation, client) = self.http.client().map_err(|e| e.to_string())?;
             let hop = async {
-                let resp = client
-                    .get(url.clone())
-                    .send()
-                    .await
-                    .map_err(|e| describe(&e.without_url()))?;
+                let resp = client.get(&url).await.map_err(|e| describe(&e))?;
                 let location = resp
                     .headers()
                     .get(reqwest::header::LOCATION)

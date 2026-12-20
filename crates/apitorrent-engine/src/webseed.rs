@@ -12,7 +12,10 @@ use std::time::Duration;
 use bytes::Bytes;
 use tokio::sync::{mpsc, oneshot};
 
-use apitorrent_tracker::{Http, reqwest};
+use apitorrent_tracker::guarded::describe;
+use apitorrent_tracker::reqwest::header::{HeaderValue, RANGE};
+use apitorrent_tracker::reqwest::{Method, Request};
+use apitorrent_tracker::{Client, Http, RequestError, reqwest};
 
 use crate::layout::Layout;
 use crate::limits::{Direction, Throttle};
@@ -150,7 +153,7 @@ async fn fetch_piece(
     base: &str,
     t: &WebSeedTorrent,
     piece: u32,
-    client: reqwest::Client,
+    client: Client,
     throttle: &Throttle,
 ) -> Result<Bytes, String> {
     let offset = t.layout.piece_offset(piece);
@@ -162,15 +165,13 @@ async fn fetch_piece(
         }
         let url = file_url(base, &t.name, t.single_file, &t.paths[seg.file]);
         let end = seg.file_offset + seg.len as u64 - 1;
-        let resp = client
-            .get(&url)
-            .header(
-                reqwest::header::RANGE,
-                format!("bytes={}-{end}", seg.file_offset),
-            )
-            .send()
-            .await
-            .map_err(|e| format!("{url}: {e}"))?;
+        let failed = |e: RequestError| format!("{url}: {}", describe(&e));
+        let mut request =
+            Request::new(Method::GET, url.parse().map_err(|e| format!("{url}: {e}"))?);
+        let range = format!("bytes={}-{end}", seg.file_offset);
+        let range = HeaderValue::from_str(&range).expect("digits");
+        request.headers_mut().insert(RANGE, range);
+        let resp = client.send(request).await.map_err(failed)?;
         let status = resp.status();
         // 206 is the answer to a range request. A 200 is only usable when the range is
         // the whole file (some servers ignore ranges that cover everything).
@@ -185,7 +186,7 @@ async fn fetch_piece(
         let dst = &mut buf[seg.buf_offset..seg.buf_offset + seg.len];
         let mut filled = 0usize;
         let mut resp = resp;
-        while let Some(chunk) = resp.chunk().await.map_err(|e| format!("{url}: {e}"))? {
+        while let Some(chunk) = resp.chunk().await.map_err(|e| failed(e.into()))? {
             if filled + chunk.len() > dst.len() {
                 return Err(format!("{url}: more data than asked for"));
             }
