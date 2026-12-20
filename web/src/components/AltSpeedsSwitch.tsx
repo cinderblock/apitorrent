@@ -26,7 +26,7 @@ export function AltSpeedsSwitch({ status, busy, onChange }: { status: AltSpeedsS
           type="button"
           role="switch"
           aria-checked={status.on}
-          aria-label={t`Alternative speed limits`}
+          aria-label={t`Alternative speed limits: ${{ state: text }}`}
           className={status.on ? "statusbar-alt-on" : undefined}
           disabled={busy}
           onClick={() => onChange(!status.on)}
@@ -37,19 +37,25 @@ export function AltSpeedsSwitch({ status, busy, onChange }: { status: AltSpeedsS
         <span className="statusbar-alt-on">{text}</span>
       )}{" "}
       <Tip label={t`About the alternative speed limits`}>
-        <Trans>Download {ph({ downloadRate: limit(status.downloadRate) })}, upload {ph({ uploadRate: limit(status.uploadRate) })}, for the whole server.</Trans>
+        <Trans>When on: download {ph({ downloadRate: limit(status.downloadRate) })}, upload {ph({ uploadRate: limit(status.uploadRate) })}, for the whole server.</Trans>
         {status.nextChangeAt !== null && (
           <>
             {" "}
             {status.held && <Trans>Switched by hand.</Trans>}{" "}
             {status.on ? (
               <Trans>
-                The schedule turns them off {ph({ at: formatDateTime(status.nextChangeAt) })} <small>({ph({ utc: formatUtc(status.nextChangeAt) })})</small>.
+                Scheduled to turn off: {ph({ at: formatDateTime(status.nextChangeAt) })} <small>({ph({ utc: formatUtc(status.nextChangeAt) })})</small>.
               </Trans>
             ) : (
               <Trans>
-                The schedule turns them on {ph({ at: formatDateTime(status.nextChangeAt) })} <small>({ph({ utc: formatUtc(status.nextChangeAt) })})</small>.
+                Scheduled to turn on: {ph({ at: formatDateTime(status.nextChangeAt) })} <small>({ph({ utc: formatUtc(status.nextChangeAt) })})</small>.
               </Trans>
+            )}
+            {onChange && !status.held && (
+              <>
+                {" "}
+                <Trans>Switching by hand lasts until then.</Trans>
+              </>
             )}
           </>
         )}

@@ -984,8 +984,8 @@ msgid "{uploaded} (ratio {ratio})"
 msgstr "{uploaded} (ratio {ratio})"
 
 #: src/components/announce.ts
-msgid "{who} {trackers, plural, one {asks} other {ask}} for more time between announces, so the next {announces, plural, one {one goes} other {ones go}} {when}."
-msgstr "{who} {trackers, plural, one {asks} other {ask}} for more time between announces, so the next {announces, plural, one {one goes} other {ones go}} {when}."
+msgid "{who} {trackers, plural, one {requires} other {require}} a wait between announces. Next {announces, plural, one {announce} other {announces}} {when}."
+msgstr "{who} {trackers, plural, one {requires} other {require}} a wait between announces. Next {announces, plural, one {announce} other {announces}} {when}."
 
 #: src/components/DetailPane.tsx
 msgid "{working} working"
@@ -1131,6 +1131,10 @@ msgstr "1 year"
 msgid "1080p, 2160p, S01"
 msgstr "1080p, 2160p, S01"
 
+#: src/settings/altSpeeds.ts
+msgid "24 hours, ending the next day"
+msgstr "24 hours, ending the next day"
+
 #: src/auth/AccountPage.tsx
 msgid "30 days"
 msgstr "30 days"
@@ -1162,10 +1166,6 @@ msgstr "A folder for a label"
 #: src/settings/WatchFoldersCard.tsx
 msgid "A folder on the server. Its subfolders aren't watched."
 msgstr "A folder on the server. Its subfolders aren't watched."
-
-#: src/settings/altSpeeds.ts
-msgid "A full 24 hours"
-msgstr "A full 24 hours"
 
 #: src/components/MoveCompletedFields.tsx
 msgid "A full path on the server. Files keep their folders from the torrent under it, and keep seeding from there. Empty: only the rules move files."
@@ -1406,8 +1406,8 @@ msgid "Add a tag"
 msgstr "Add a tag"
 
 #: src/settings/AltSpeedsCard.tsx
-msgid "Add a time"
-msgstr "Add a time"
+msgid "Add a time range"
+msgstr "Add a time range"
 
 #: src/components/EmptyStart.tsx
 msgid "Add a torrent…"
@@ -1576,6 +1576,10 @@ msgstr "All come over paused and keep running in {client}. Close {client} before
 msgid "All come over paused and keep running in {client}. Resuming one here pauses it there first."
 msgstr "All come over paused and keep running in {client}. Resuming one here pauses it there first."
 
+#: src/settings/altSpeeds.ts
+msgid "All day"
+msgstr "All day"
+
 #: src/components/FilesTreeTab.tsx
 msgid "All high"
 msgstr "All high"
@@ -1657,10 +1661,13 @@ msgstr "Also serve the web UI and API to other devices, like the daemon does"
 msgid "Alt+Click"
 msgstr "Alt+Click"
 
-#: src/components/AltSpeedsSwitch.tsx
 #: src/settings/AltSpeedsCard.tsx
 msgid "Alternative speed limits"
 msgstr "Alternative speed limits"
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Alternative speed limits: {state}"
+msgstr "Alternative speed limits: {state}"
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "Alternative speeds:"
@@ -1975,6 +1982,10 @@ msgstr "Beyond the trackers. Private torrents never use the DHT or local discove
 #: src/desktop/ProfileEditor.tsx
 msgid "BitTorrent port <0>(empty: picked once, then kept)</0>"
 msgstr "BitTorrent port <0>(empty: picked once, then kept)</0>"
+
+#: src/settings/BlocklistCard.tsx
+msgid "Block peer connections to and from the IP addresses on a list. If a refresh fails, the last good list stays in use."
+msgstr "Block peer connections to and from the IP addresses on a list. If a refresh fails, the last good list stays in use."
 
 #: src/settings/model.ts
 msgid "Blocked peers"
@@ -3023,10 +3034,6 @@ msgstr "Download"
 msgid "Download (KiB/s)"
 msgstr "Download (KiB/s)"
 
-#: src/components/AltSpeedsSwitch.tsx
-msgid "Download {downloadRate}, upload {uploadRate}, for the whole server."
-msgstr "Download {downloadRate}, upload {uploadRate}, for the whole server."
-
 #: src/components/AddTorrent.tsx
 msgid "Download {path}"
 msgstr "Download {path}"
@@ -3174,8 +3181,8 @@ msgid "Each space has its own torrents, folders, limits, labels, rules and membe
 msgstr "Each space has its own torrents, folders, limits, labels, rules and members, behind one peer port. Its pages are at <0>/s/<slug>/</0>; an API token made in a space works there only, which is how a qBittorrent client (Sonarr, Radarr) lands in the right one. The same torrent in two spaces is downloaded once, and each space gets its own copy of the files (a hard link where the disk allows)."
 
 #: src/settings/altSpeeds.ts
-msgid "Each time in the speed schedule needs a day."
-msgstr "Each time in the speed schedule needs a day."
+msgid "Each time range in the speed schedule needs at least one day."
+msgstr "Each time range in the speed schedule needs at least one day."
 
 #: src/components/DetailPane.tsx
 msgid "Each wanted file's first and last piece come before the rest, so a video or archive can be opened to check it before it completes."
@@ -3236,8 +3243,8 @@ msgid "Empty uses the system cap. Mainly for very large torrent lists or a low s
 msgstr "Empty uses the system cap. Mainly for very large torrent lists or a low system limit."
 
 #: src/settings/BlocklistCard.tsx
-msgid "Empty: only when you press Refresh now"
-msgstr "Empty: only when you press Refresh now"
+msgid "Empty: only when the source changes, or you press Refresh now"
+msgstr "Empty: only when the source changes, or you press Refresh now"
 
 #: src/settings/ServerSections.tsx
 msgid "Empty: only when you press Rescan"
@@ -5067,10 +5074,6 @@ msgstr "never"
 msgid "Never"
 msgstr "Never"
 
-#: src/settings/BlocklistCard.tsx
-msgid "Never connect to the addresses on a list. The server keeps its own copy, so the last good list stays in use when a refresh fails."
-msgstr "Never connect to the addresses on a list. The server keeps its own copy, so the last good list stays in use when a refresh fails."
-
 #: src/settings/ServerSections.tsx
 msgid "Never encrypt"
 msgstr "Never encrypt"
@@ -6463,6 +6466,14 @@ msgstr "Recovery link…"
 msgid "Refresh every"
 msgstr "Refresh every"
 
+#: src/settings/blocklist.ts
+msgid "Refresh failed ({when}): {error}."
+msgstr "Refresh failed ({when}): {error}."
+
+#: src/settings/blocklist.ts
+msgid "Refresh failed: {error}."
+msgstr "Refresh failed: {error}."
+
 #: src/settings/BlocklistCard.tsx
 msgid "Refresh now"
 msgstr "Refresh now"
@@ -6629,8 +6640,8 @@ msgid "Remove this condition"
 msgstr "Remove this condition"
 
 #: src/settings/AltSpeedsCard.tsx
-msgid "Remove this time"
-msgstr "Remove this time"
+msgid "Remove this time range"
+msgstr "Remove this time range"
 
 #: src/components/DetailPane.tsx
 msgid "Remove tier {number}"
@@ -6983,6 +6994,10 @@ msgstr "Save and leave"
 msgid "Save changes"
 msgstr "Save changes"
 
+#: src/settings/AltSpeedsCard.tsx
+msgid "Save first to use the new limits"
+msgstr "Save first to use the new limits"
+
 #: src/settings/BlocklistCard.tsx
 msgid "Save first to use the new settings"
 msgstr "Save first to use the new settings"
@@ -7049,6 +7064,18 @@ msgstr "Saved."
 #: src/settings/SettingsPage.tsx
 msgid "Saving…"
 msgstr "Saving…"
+
+#: src/settings/altSpeeds.ts
+msgid "Schedule times use the server's time zone ({zone}), where it's {there} now."
+msgstr "Schedule times use the server's time zone ({zone}), where it's {there} now."
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Scheduled to turn off: {at} <0>({utc})</0>."
+msgstr "Scheduled to turn off: {at} <0>({utc})</0>."
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Scheduled to turn on: {at} <0>({utc})</0>."
+msgstr "Scheduled to turn on: {at} <0>({utc})</0>."
 
 #: src/components/ActiveFiltersBar.tsx
 msgid "Search"
@@ -7893,6 +7920,10 @@ msgstr "Switched by hand; the schedule takes over again at its next change."
 msgid "Switched by hand."
 msgstr "Switched by hand."
 
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Switching by hand lasts until then."
+msgstr "Switching by hand lasts until then."
+
 #: src/settings/ServerSections.tsx
 msgid "System cap"
 msgstr "System cap"
@@ -7966,8 +7997,8 @@ msgid "The blocklist needs a file or a URL."
 msgstr "The blocklist needs a file or a URL."
 
 #: src/settings/blocklist.ts
-msgid "The blocklist's URL can't be used."
-msgstr "The blocklist's URL can't be used."
+msgid "The blocklist's URL isn't valid."
+msgstr "The blocklist's URL isn't valid."
 
 #: src/auth/flow.ts
 msgid "The browser refused: passkeys need https, or http://localhost."
@@ -8093,14 +8124,6 @@ msgstr "The proxy's name or address"
 msgid "the publication date"
 msgstr "the publication date"
 
-#: src/settings/blocklist.ts
-msgid "The refresh at {when} failed: {error}."
-msgstr "The refresh at {when} failed: {error}."
-
-#: src/settings/blocklist.ts
-msgid "The refresh failed: {error}."
-msgstr "The refresh failed: {error}."
-
 #: src/desktop/ProfileEditor.tsx
 msgid "The registration token expired."
 msgstr "The registration token expired."
@@ -8124,14 +8147,6 @@ msgstr "The same folder, as apitorrent sees it now. Every save path that starts 
 #: src/settings/ServerSections.tsx
 msgid "The same, for routers that speak NAT-PMP; tried before UPnP"
 msgstr "The same, for routers that speak NAT-PMP; tried before UPnP"
-
-#: src/components/AltSpeedsSwitch.tsx
-msgid "The schedule turns them off {at} <0>({utc})</0>."
-msgstr "The schedule turns them off {at} <0>({utc})</0>."
-
-#: src/components/AltSpeedsSwitch.tsx
-msgid "The schedule turns them on {at} <0>({utc})</0>."
-msgstr "The schedule turns them on {at} <0>({utc})</0>."
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "The server adds the <0>.torrent</0> and <1>.magnet</1> files put in these folders, each folder with its own options. A <2>.magnet</2> file holds magnet links, one per line. One that isn't valid is renamed to end in <3>.failed</3>; other files are left alone."
@@ -8356,6 +8371,10 @@ msgstr "This link doesn't work: it was already used, was revoked, or has expired
 msgid "This link registers new sign-in credentials for <0>{displayName}</0> ({username}). Your old passkeys and password stop working, and every device signed in to the account is signed out. It works once, until {expires}."
 msgstr "This link registers new sign-in credentials for <0>{displayName}</0> ({username}). Your old passkeys and password stop working, and every device signed in to the account is signed out. It works once, until {expires}."
 
+#: src/settings/blocklist.ts
+msgid "This list isn't loaded yet."
+msgstr "This list isn't loaded yet."
+
 #: src/spaces/SpacesPage.tsx
 msgid "this page"
 msgstr "this page"
@@ -8431,10 +8450,6 @@ msgstr "Tier {number}"
 #: src/components/DetailPane.tsx
 msgid "Tier {number} trackers"
 msgstr "Tier {number} trackers"
-
-#: src/settings/altSpeeds.ts
-msgid "Times are in the server's time zone ({zone}), where it's {there} now."
-msgstr "Times are in the server's time zone ({zone}), where it's {there} now."
 
 #: src/components/ShortcutsDialog.tsx
 msgid "Tip: Hold <0>Shift</0> while right-clicking anywhere to open the browser menu."
@@ -8706,21 +8721,21 @@ msgstr "Tue"
 msgid "Tuesday"
 msgstr "Tuesday"
 
+#: src/settings/AltSpeedsCard.tsx
+msgid "Turn alternative limits off"
+msgstr "Turn alternative limits off"
+
+#: src/settings/AltSpeedsCard.tsx
+msgid "Turn alternative limits on"
+msgstr "Turn alternative limits on"
+
 #: src/rules/RulesPage.tsx
 msgid "Turn off"
 msgstr "Turn off"
 
-#: src/settings/AltSpeedsCard.tsx
-msgid "Turn off now"
-msgstr "Turn off now"
-
 #: src/rules/RulesPage.tsx
 msgid "Turn on"
 msgstr "Turn on"
-
-#: src/settings/AltSpeedsCard.tsx
-msgid "Turn on now"
-msgstr "Turn on now"
 
 #: src/plugins/settingsSchema.ts
 msgid "turn the alternative speed limits on and off for the whole server"
@@ -9182,6 +9197,10 @@ msgstr "When a tracker drops a torrent for a newer version, an enabled plugin fo
 #: src/spaces/SpacesPage.tsx
 msgid "When adding a torrent, matching any of these rules selects <0>{name}</0> by default. Separate entries with commas or new lines."
 msgstr "When adding a torrent, matching any of these rules selects <0>{name}</0> by default. Separate entries with commas or new lines."
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."
+msgstr "When on: download {downloadRate}, upload {uploadRate}, for the whole server."
 
 #: src/settings/ServerSections.tsx
 msgid "When the limit is reached"

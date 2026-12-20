@@ -21,6 +21,8 @@ export function AltSpeedsCard({ draft, saved, update, serverAdmin }: DraftProps)
   const alt = draft.altSpeeds;
   const set = (patch: Partial<AltSpeeds>) => update({ altSpeeds: { ...alt, ...patch } });
   const { enabled, periods } = alt.schedule;
+  // Switching them on uses the saved limits, not the ones typed above.
+  const unsaved = alt.downloadRate !== saved.altSpeeds.downloadRate || alt.uploadRate !== saved.altSpeeds.uploadRate;
   const setPeriods = (next: SpeedPeriod[]) => set({ schedule: { enabled, periods: next } });
 
   const [status, setStatus] = useState<AltSpeedsStatus | null>(null);
@@ -82,7 +84,7 @@ export function AltSpeedsCard({ draft, saved, update, serverAdmin }: DraftProps)
             />
           ))}
           <button type="button" className="s-period-add" onClick={() => setPeriods([...periods, NEW_PERIOD])}>
-            <IconPlus size={13} /> <Trans>Add a time</Trans>
+            <IconPlus size={13} /> <Trans>Add a time range</Trans>
           </button>
         </div>
       </ToggleRow>
@@ -93,7 +95,7 @@ export function AltSpeedsCard({ draft, saved, update, serverAdmin }: DraftProps)
               <>
                 <div className="s-row-label"><Trans>Right now</Trans></div>
                 <div className="s-row-desc">
-                  {altSpeedsText(status, (ms) => soon(ms, Date.now()))}
+                  {altSpeedsText(status, (ms) => soon(ms, Date.now(), true))}
                   {status.nextChangeAt !== null && <small> ({formatUtc(status.nextChangeAt)})</small>}
                   {status.held && ` · ${t`Switched by hand; the schedule takes over again at its next change.`}`}
                 </div>
@@ -103,8 +105,9 @@ export function AltSpeedsCard({ draft, saved, update, serverAdmin }: DraftProps)
           </div>
           {status && serverAdmin && (
             <div className="s-row-control">
-              <button type="button" disabled={busy} onClick={() => change(!status.on)}>
-                {status.on ? t`Turn off now` : t`Turn on now`}
+              {unsaved && !status.on && <span className="muted"><Trans>Save first to use the new limits</Trans></span>}
+              <button type="button" disabled={busy || (unsaved && !status.on)} onClick={() => change(!status.on)}>
+                {status.on ? t`Turn alternative limits off` : t`Turn alternative limits on`}
               </button>
             </div>
           )}
@@ -136,7 +139,7 @@ function PeriodRow({ period, onChange, onRemove }: { period: SpeedPeriod; onChan
         <TimeInput label={t`From`} value={period.start} onChange={(start) => onChange({ ...period, start })} />
         <span className="muted"><Trans>to</Trans></span>
         <TimeInput label={t`To`} value={period.end} onChange={(end) => onChange({ ...period, end })} />
-        <button type="button" className="icon-btn" aria-label={t`Remove this time`} onClick={onRemove}>
+        <button type="button" className="icon-btn" aria-label={t`Remove this time range`} onClick={onRemove}>
           <IconX size={14} />
         </button>
         {period.days.length === 0 ? <span className="error-text"><Trans>Pick a day</Trans></span> : note && <span className="muted">{note}</span>}
