@@ -123,5 +123,7 @@ Found 2026-12-19. `same_length_torrents_add_as_fast_as_distinct_ones`
 (`crates/apitorrent-core/tests/add_many.rs`) failed once in a full `cargo test` on a machine
 with a load of about 30: "same length 1.284801302s, distinct lengths 321.060255ms". Run alone
 on the same machine it passed 6 of 6, at 0.9 to 2.8 times the distinct-length time; the limit
-is 3 times plus 200 ms. To reproduce: run it while other work keeps every core busy. Why it
-matters: a red run that says nothing about the change under test.
+is 3 times plus 200 ms. Later that day, run alone 50 times on that machine (24 threads, load
+about 17), it failed 6 times, at 0.4 to 7.1 times the distinct-length time. To reproduce: run
+it while other work keeps the cores busy. Why it matters: a red run that says nothing about the
+change under test.
