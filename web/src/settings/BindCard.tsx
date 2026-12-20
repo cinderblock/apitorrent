@@ -83,14 +83,14 @@ export function BindFields({
   const gone = savedName !== "" && !shown.some((i) => i.name === savedName);
   const other = typing || (!listed && !(gone && b.interface === savedName));
   const options: Choice<string>[] = [
-    { value: "", label: t`Any interface`, description: t`The server's own routes decide, as for any other program.` },
+    { value: "", label: t`Any interface`, description: t`The server picks the connection, as it does for any other program.` },
     ...shown.map((i) => ({
       value: i.name,
       label: i.name,
       description: !i.up ? t`Down now` : i.addresses.length === 0 ? t`No IP address now` : i.addresses.join(", "),
     })),
-    ...(gone ? [{ value: savedName, label: savedName, description: t`Not there now` }] : []),
-    { value: OTHER, label: t`Another interface`, description: t`One that isn't there now, such as a VPN that isn't connected. Type its name.` },
+    ...(gone ? [{ value: savedName, label: savedName, description: t`Not found now` }] : []),
+    { value: OTHER, label: t`Another interface`, description: t`Type the name of one that isn't listed, such as a VPN that isn't connected.` },
   ];
   const bound = b.interface !== "";
   return (
@@ -98,7 +98,7 @@ export function BindFields({
       title={t`Network interface`}
       description={
         <Trans>
-          Keep torrent traffic on one network interface, such as a VPN. While that interface is down, torrents stop. They never use another one instead.
+          Keep torrent traffic on one network interface, such as a VPN's. While that interface is down or missing, torrents stop instead of using another interface. They resume by themselves when it is available again.
         </Trans>
       }
     >
@@ -113,7 +113,7 @@ export function BindFields({
         }}
       />
       {other && (
-        <SettingRow label={t`Interface name`} description={t`As the server's system shows it, such as wg0 or tun0`} htmlFor="s-bind-name">
+        <SettingRow label={t`Interface name`} description={t`The name the server's operating system shows, such as wg0 or tun0`} htmlFor="s-bind-name">
           <input
             id="s-bind-name"
             className="s-text"
@@ -128,7 +128,7 @@ export function BindFields({
       {bound && (
         <SettingRow
           label={t`DNS servers`}
-          description={t`Names are looked up through the interface too. Leave empty for the DNS servers this server's system has for it.`}
+          description={t`These turn the names of trackers and websites into IP addresses, through this interface. Leave empty to use the ones the server has for it.`}
           htmlFor="s-bind-dns"
         >
           <ListInput id="s-bind-dns" value={b.dns} placeholder={t`For example: 10.2.0.1`} onChange={(dns) => onChange({ ...b, dns })} />
@@ -139,9 +139,9 @@ export function BindFields({
       {bound && (
         <Note>
           <Trans>
-            This covers peers, the DHT, local discovery, trackers, web seeds, port forwarding (NAT-PMP only), the blocklist download, what plugins fetch from the internet, and the
-            connection to a proxy. This web page, its HTTPS certificate, update checks, and imports from other clients don't use the interface, so you can still open this page while
-            it is down.
+            These use the interface: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, what
+            plugins fetch from the internet, and the connection to a proxy. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use it, so you can
+            still reach apitorrent while the interface is down.
           </Trans>
         </Note>
       )}

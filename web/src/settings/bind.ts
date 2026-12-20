@@ -19,9 +19,9 @@ function isAddress(text: string): boolean {
 
 /** What has to be fixed before the setting can be saved, as the daemon would say. */
 export function bindProblem(b: BindSettings): string | null {
-  if (b.interface !== "" && b.interface.trim() === "") return t`Type the network interface's name, or pick another.`;
+  if (b.interface !== "" && b.interface.trim() === "") return t`Type the network interface's name, or choose a different option.`;
   const bad = b.dns.find((d) => !isAddress(d));
-  if (bad !== undefined) return t`DNS servers are given by IP address, and "${bad}" isn't one.`;
+  if (bad !== undefined) return t`Enter DNS servers as IP addresses. "${bad}" is not an IP address.`;
   return null;
 }
 
@@ -30,13 +30,13 @@ export function stoppedShort(s: NetworkStatus): string | null {
   const name = s.interface;
   switch (s.state) {
     case "up":
-      return s.problem === null ? null : t`Peer port can't open on ${name}`;
+      return s.problem === null ? null : t`Can't open the peer port on ${name}`;
     case "missing":
-      return t`Stopped: no interface ${name}`;
+      return t`Stopped: ${name} not found`;
     case "off":
       return t`Stopped: ${name} is down`;
     case "noAddress":
-      return t`Stopped: ${name} has no address`;
+      return t`Stopped: ${name} has no IP address`;
   }
 }
 
@@ -45,11 +45,11 @@ export function bindLines(s: NetworkStatus): { text: string[]; problem: string |
   const name = s.interface;
   switch (s.state) {
     case "missing":
-      return { text: [], problem: t`Torrents are stopped: this server has no network interface called ${name} now. They continue when it appears.` };
+      return { text: [], problem: t`Torrents are stopped because this server has no network interface named ${name} now. They resume by themselves when it is available.` };
     case "off":
-      return { text: [], problem: t`Torrents are stopped: ${name} is down. They continue when it is back.` };
+      return { text: [], problem: t`Torrents are stopped because ${name} is down. They resume by themselves when it is up again.` };
     case "noAddress":
-      return { text: [], problem: t`Torrents are stopped: ${name} has no IP address. They continue when it gets one.` };
+      return { text: [], problem: t`Torrents are stopped because ${name} has no IP address. They resume by themselves when it has one again.` };
     case "up":
       break;
   }
@@ -60,14 +60,14 @@ export function bindLines(s: NetworkStatus): { text: string[]; problem: string |
     problem = t`${name} is up, but the peer port can't be opened on it: ${why}. apitorrent keeps trying.`;
   }
   const addresses = [s.ipv4, s.ipv6].filter((a) => a !== null).join(", ");
-  text.push(t`Torrent traffic uses ${name}, from ${addresses}.`);
+  text.push(t`Torrent traffic uses ${name} (${addresses}).`);
   if (s.ipv6 === null) text.push(t`${name} has no IPv6 address, so torrents use IPv4 only.`);
   if (s.ipv4 === null) text.push(t`${name} has no IPv4 address, so torrents use IPv6 only.`);
   if (s.dns.length > 0) {
     const servers = s.dns.join(", ");
-    text.push(t`Names are looked up through it, by ${servers}.`);
+    text.push(t`DNS lookups go through ${name} too, to ${servers}.`);
   } else {
-    problem ??= t`There is no DNS server to ask through ${name}, so trackers can't be found by name. Enter one above.`;
+    problem ??= t`No DNS server can be used through ${name}, so trackers can't be found by name. Enter a DNS server's IP address above.`;
   }
   return { text, problem };
 }

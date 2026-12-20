@@ -26,7 +26,7 @@ BiglyBT 4.2.
 | UPnP and NAT-PMP port forwarding | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |  |
 | IPv6 | ✅ | ✅ | ✅ | ✅ |  | ✅ | ✅ |  |
 | SOCKS5 or HTTP proxy for peers | ✅ | ✅ | ✅ |  | ✅ | ✅ | ✅ |  |
-| Bind to a network interface (VPN) | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | Everything torrents send and receive, DNS too. While the interface is down, torrents stop and the UI says why. |
+| Bind to a network interface (VPN) | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | Everything torrents send and receive, DNS too. While the interface is down, torrents stop instead of using another one, the UI says why, and they resume without a restart. |
 | IP blocklist | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | From a file or a URL, refreshed on its own. The last good list stays when a refresh fails. |
 | Ban a peer | ✅ | ✅ | ✅ |  |  | ✅ | ✅ |  |
 | I2P | ⬜ | ✅ | ✅ |  | ✅ |  | 🧩 |  |
