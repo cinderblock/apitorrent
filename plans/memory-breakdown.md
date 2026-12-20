@@ -60,10 +60,11 @@ Split the resident memory the OS reports into parts that are each measured, not 
 6. [x] API type (`MemoryUsage.server: Vec<MemoryPart>`) and core assembly; tests.
 7. [x] Web hover: spaces table (columns with data), thin segmented bar of five groups,
    server parts grouped with swatches.
-8. [ ] **Current:** checks on sentinel; then measure with the `scale` example (~700
-   torrents) on glibc; find waste.
-9. [ ] Fix waste found; decide allocator and plugin runtime questions with the user.
-10. [ ] Docs (architecture.md), checks, push, desktop app rebuild.
+8. [x] Checks on sentinel; measured with the `scale` example (700 torrents) on glibc.
+9. [x] Fixed the picker's fixed 56 KiB per torrent.
+10. [ ] **Current:** push; CI deploys pokol and the desktop app; read pokol's hover.
+11. [ ] Decide the allocator and plugin runtime questions with the user, from pokol's
+    numbers (Open questions 1–2).
 
 ## Findings
 
@@ -96,10 +97,24 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
   `Node::stats()`.
 - Four long-lived SQLite connections, default cache (≤ ~2 MiB each).
 
+- Measured, `scale` example on sentinel (Linux, glibc), 700 single-file seeding torrents,
+  no peers, plugins or DHT, before the picker fix: 133.6 MiB resident = torrents' state
+  41.3 (≈60 KiB each, ≈56 of it the picker's bucket table), metadata 0.8, database 1.1,
+  rest of heap 19.9, kept by the allocator 52.6, program 17.9.
+- Fixed: the picker's bucket table is allocated only while a torrent has pieces to fetch.
+  Same run after: 52.2 MiB resident (torrents' state 3.0, kept by the allocator 9.7).
+
 ## Open questions
 
-1. Combine plugin runtimes? Recommendation pending the per-isolate numbers from step 3.
-2. Switch the global allocator (jemalloc or mimalloc) on Linux? Pending step 8's numbers.
+1. Combine plugin runtimes? Recommendation: wait for pokol's per-plugin numbers in the
+   hover. If an instance costs tens of MiB, run a space-aware plugin's instances in one
+   isolate per plugin (a V8 context per space): keeps one plugin's crash or memory limit
+   from reaching another plugin, saves an isolate per extra space. Combining different
+   plugins into one isolate would lose that isolation; not recommended.
+2. Switch the global allocator? glibc kept 37% of the `scale` run's memory for reuse.
+   Recommendation: read pokol's "Freed, kept for reuse" row first; if it is large, switch
+   to mimalloc on every platform (one allocator for Linux and Windows; `Counting` wraps it
+   instead of `System`).
 
 ## Not to do
 
