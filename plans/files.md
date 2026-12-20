@@ -143,6 +143,14 @@ All three are off until someone sets them, and existing torrents stay where they
 - Removing empty folders stopped at the first one that was already gone. So a stop between the
   inner and the outer folder left the torrent's own folder in the unfinished folder, empty
   (`killed_on_the_way`, once, on macOS in CI, 2026-12-19).
+- A move's record closes, and empty folders go, a moment after the last file is at its new
+  place. Stopping didn't wait for that (`file_moves` failed once on macOS in CI, 2026-12-19).
+  Where a server starts again in the same process, as the desktop app can, work left over from
+  the old one could even close the new one's record: a file that had moved then read as missing
+  and was downloaded again. Stopping now waits for open records, and begins no more.
+- Found on the way, older than this step: two refreshes of the torrent list at once could end
+  in the wrong order, and the older state stayed until the torrent changed again. Reading the
+  torrents and showing them is one step now (`Inner::showing`).
 - A peer is asked for up to 3 seconds' worth of data ahead. A test of the floor with a small
   torrent finished anyway, since all of it had been asked for already.
 - The free-space check asks one folder per disk use, not one per torrent: torrents in the

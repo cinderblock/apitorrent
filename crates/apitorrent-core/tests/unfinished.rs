@@ -226,6 +226,19 @@ fn under_way(cfg: &CoreConfig) -> i64 {
         .unwrap()
 }
 
+/// Wait until every move is done with: its record is closed last, a moment after the files
+/// are at their new place.
+async fn moves_done(cfg: &CoreConfig) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    while under_way(cfg) > 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "a move is still written down as under way"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn files_are_in_the_folder_until_all_are_complete() {
     let root = tempfile::tempdir().unwrap();
@@ -269,6 +282,7 @@ async fn files_are_in_the_folder_until_all_are_complete() {
     assert_there(&cfg.download_dir, &renamed);
     assert!(d.files.iter().all(|f| f.unfinished_path.is_none()));
     assert_eq!(d.files[0].path, "Show/b.mkv");
+    moves_done(&cfg).await;
     assert_eq!(tree(&folder), Vec::<PathBuf>::new());
 
     core.shutdown().await.unwrap();

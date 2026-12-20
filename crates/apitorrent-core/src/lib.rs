@@ -478,6 +478,11 @@ struct Inner {
     /// Held while files move (to another save path, or completed files where their
     /// setting sends them), so moves run one at a time and never overlap.
     move_lock: tokio::sync::Mutex<()>,
+    /// Held (shared) by whatever moves a torrent's files, from before it writes that down
+    /// until that record is closed. Stopping waits for it: work left over from a server that
+    /// has stopped must not touch what the next one wrote down. Taken after `move_lock` and
+    /// the files lock.
+    recording: tokio::sync::RwLock<()>,
     /// Held while one torrent's files move or get other names (see `Core::files_lock`).
     files_locks: Mutex<HashMap<TorrentId, Arc<tokio::sync::Mutex<()>>>>,
     /// What is known about the disks' free space.
@@ -623,6 +628,7 @@ impl Core {
                 jobs: Arc::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
+                recording: tokio::sync::RwLock::new(()),
                 files_locks: Mutex::new(HashMap::new()),
                 floor: disk_floor::Floor::default(),
                 catching_up: tokio::sync::Mutex::new(()),
@@ -4393,12 +4399,16 @@ impl Core {
         } else {
             None
         };
+        let _open = self.inner.recording.read().await;
         let record = journal::Record {
             files: files.clone(),
             save_path: Some(new.to_path_buf()),
             held: held_move.clone(),
         };
         if let Err(e) = self.begin_move(key, record).await {
+            if self.stopping() {
+                return Err(e.to_string());
+            }
             let resume = resume.map(|r| SwarmResume {
                 held_path: old_held,
                 ..r
@@ -4464,7 +4474,8 @@ impl Core {
         moved.map_err(|f| f.error)
     }
 
-    /// Start a primary's swarm again after its files moved (or failed to).
+    /// Start a primary's swarm again after its files moved (or failed to), unless the server
+    /// is stopping.
     fn restart_after_move(
         &self,
         key: &Key,
@@ -4472,7 +4483,7 @@ impl Core {
         others: &[(Key, i64)],
         resume: Option<SwarmResume>,
     ) {
-        if !primary {
+        if !primary || self.stopping() {
             return;
         }
         let entries: Vec<Key> = std::iter::once(key.clone())
@@ -5901,6 +5912,13 @@ impl Core {
                 "torrents didn't stop in time; the pieces they hadn't saved download again"
             );
             stopping.abort_all();
+        }
+        // Moves stop by themselves; the record of the last one closes after it.
+        if tokio::time::timeout_at(deadline, self.inner.recording.write())
+            .await
+            .is_err()
+        {
+            tracing::warn!("a file move didn't stop in time; the next start finishes it");
         }
         self.save_resume(Some(&finals)).await?;
         self.flush_reuse().await;

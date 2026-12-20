@@ -361,6 +361,7 @@ impl Core {
             e.file_paths.get_or_insert_with(|| planned.names.clone());
         }
         self.save_layout(key).await?;
+        let _open = self.inner.recording.read().await;
         let record = Record {
             files: moves.clone(),
             ..Record::default()
