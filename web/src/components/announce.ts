@@ -23,10 +23,11 @@ function torrents(n: number): string {
 export function announceMessage(report: AnnounceReport, time: (ms: number) => string): { text: string; waits: boolean } | null {
   const { torrents: asked } = report;
   if (asked.length === 0) return null;
-  const now = asked.reduce((n, t) => n + t.announcing, 0);
+  const now = asked.filter((t) => t.announcing > 0);
+  const heard = now.reduce((n, t) => n + t.announcing, 0);
   const waits = asked.flatMap((t) => t.waiting);
   const parts: string[] = [];
-  if (now > 0) parts.push(asked.length > 1 ? tr`Announcing for ${{ torrents: torrents(asked.length) }}.` : tr`Announcing to ${{ trackers: trackers(now) }}.`);
+  if (heard > 0) parts.push(asked.length > 1 ? tr`Announcing for ${{ torrents: torrents(now.length) }}.` : tr`Announcing to ${{ trackers: trackers(heard) }}.`);
   if (waits.length > 0) {
     const hosts = [...new Set(waits.map((w) => w.tracker))];
     const who = hosts.length === 1 ? hosts[0]! : trackers(hosts.length);
@@ -34,7 +35,7 @@ export function announceMessage(report: AnnounceReport, time: (ms: number) => st
     const last = Math.max(...waits.map((w) => w.at));
     const when = time(first) === time(last) ? tr`at ${{ time: time(first) }}` : tr`between ${{ first: time(first) }} and ${{ last: time(last) }}`;
     parts.push(
-      tr`${who} ${plural({ trackers: hosts.length }, { one: "asks", other: "ask" })} for more time between announces, so the next ${plural({ announces: waits.length }, { one: "one goes", other: "ones go" })} ${when}.`,
+      tr`${who} ${plural({ trackers: hosts.length }, { one: "requires", other: "require" })} a wait between announces. Next ${plural({ announces: waits.length }, { one: "announce", other: "announces" })} ${when}.`,
     );
   }
   if (parts.length === 0) parts.push(tr`Nothing to announce yet.`);
