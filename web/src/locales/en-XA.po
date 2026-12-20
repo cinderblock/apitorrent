@@ -218,6 +218,10 @@ msgstr ""
 msgid "{clients} first"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "{connecting} (max {max})"
+msgstr ""
+
 #: src/components/StatusBar.tsx
 #: src/settings/ServerSections.tsx
 msgid "{connections, plural, one {# connection} other {# connections}}"
@@ -1132,6 +1136,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "{uploaded} (ratio {ratio})"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{used} (no limit)"
 msgstr ""
 
 #: src/components/StatusTips.tsx
@@ -2718,9 +2726,18 @@ msgstr ""
 msgid "Connect with this profile to check mappings against the server."
 msgstr ""
 
+#: src/components/StatusTips.tsx
 #: src/desktop/DesktopGate.tsx
 #: src/desktop/ProfilesPanel.tsx
 msgid "Connected"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Connected, all spaces"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Connected, this space"
 msgstr ""
 
 #: src/components/StatusTips.tsx
@@ -2733,6 +2750,10 @@ msgstr ""
 
 #: src/desktop/DesktopGate.tsx
 msgid "Connecting to {name}…"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Connecting, all spaces"
 msgstr ""
 
 #: src/App.tsx
@@ -4526,10 +4547,6 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
-#: src/components/StatusTips.tsx
-msgid "Instance"
-msgstr ""
-
 #: src/settings/BindCard.tsx
 msgid "Interface name"
 msgstr ""
@@ -5789,10 +5806,6 @@ msgstr ""
 msgid "No source has offered anything yet."
 msgstr ""
 
-#: src/components/StatusTips.tsx
-msgid "no space limit"
-msgstr ""
-
 #: src/users/format.ts
 msgid "no spaces"
 msgstr ""
@@ -5999,10 +6012,6 @@ msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "not running"
-msgstr ""
-
-#: src/components/StatusTips.tsx
-msgid "Not running while torrents have no network. Returns when the network does."
 msgstr ""
 
 #: src/settings/SettingsPage.tsx
@@ -6242,7 +6251,6 @@ msgid "open"
 msgstr ""
 
 #: src/components/FilesTreeTab.tsx
-#: src/components/StatusTips.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/PathActions.tsx
 #: src/spaces/SpacesPage.tsx
@@ -6500,11 +6508,19 @@ msgstr ""
 msgid "Pause them"
 msgstr ""
 
+#: src/components/StatusTips.tsx
+msgid "paused"
+msgstr ""
+
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
 msgid "Paused"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Paused while torrents have no network. Resumes when the network is back."
 msgstr ""
 
 #: src/components/clients.ts
@@ -9058,7 +9074,6 @@ msgstr ""
 msgid "This session ends by <0/>."
 msgstr ""
 
-#: src/components/StatusTips.tsx
 #: src/settings/SettingsPage.tsx
 msgid "This space"
 msgstr ""
@@ -9243,11 +9258,20 @@ msgid "total"
 msgstr ""
 
 #: src/components/MemoryStatus.tsx
+#: src/components/StatusTips.tsx
 msgid "Total"
 msgstr ""
 
 #: src/components/ConfirmRemove.tsx
 msgid "Total size: {sizeText}"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Total, all spaces"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "Total, this space"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx

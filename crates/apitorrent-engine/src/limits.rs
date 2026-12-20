@@ -165,7 +165,22 @@ impl Drop for Slot {
 pub struct Group {
     pub download: Bucket,
     pub upload: Bucket,
+    /// Connection slots: open connections plus ones still connecting. The limit applies
+    /// here.
     pub connections: Arc<Counter>,
+    /// Connections whose handshake has finished. Counted only, never limited.
+    pub established: Arc<Counter>,
+}
+
+/// A space's peer connections right now.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SpaceConnections {
+    /// Connections whose handshake has finished.
+    pub established: usize,
+    /// Slots in use: established connections plus ones still connecting.
+    pub slots: usize,
+    /// The space's slot limit (0 is no limit of its own).
+    pub limit: usize,
 }
 
 /// Limits for a group. 0 means unlimited.
@@ -182,6 +197,7 @@ impl Group {
             download: Bucket::new(limits.download_rate),
             upload: Bucket::new(limits.upload_rate),
             connections: Counter::new(limits.max_connections),
+            established: Counter::new(0),
         })
     }
 

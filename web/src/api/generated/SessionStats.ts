@@ -10,7 +10,12 @@ import type { Reachability } from "./Reachability";
 /**
  * Session-wide numbers for a status bar.
  */
-export type SessionStats = { connections: number, memoryUsed: number, memoryLimit: number, banned: number, 
+export type SessionStats = { 
+/**
+ * Peer connections whose handshake has finished. Ones still connecting are in
+ * `connection_stats`.
+ */
+connections: number, memoryUsed: number, memoryLimit: number, banned: number, 
 /**
  * The port peers connect to.
  */

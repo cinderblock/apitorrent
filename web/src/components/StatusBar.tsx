@@ -179,7 +179,7 @@ export function StatusBar({
   const connDetail = stats.connectionStats ?? null;
   const dhtDetail = stats.dht ?? null;
   const dhtOffReason = stats.dhtOffReason ?? null;
-  const connTone = connectionTone(stats.connections, connDetail);
+  const connTone = connectionTone(connDetail);
   const dTone = dhtTone(stats.dhtNodes, dhtDetail);
   const portTrigger = (
     <>
