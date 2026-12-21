@@ -190,6 +190,45 @@ async fn a_dropped_reader_ends_its_priority() {
     assert!(!new.iter().any(|i| (128..220).contains(i)), "{new:?}");
 }
 
+/// A reader can say where what it needs ends, and ask for something without waiting for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reader_fetches_no_more_than_it_says() {
+    // In order from the start, but for what is read, and the end, which players want early.
+    let p = pair(Version::V1, RATE / 2, |a| a.streams = vec![(1, 0)]).await;
+    assert_eq!(p.film, 1);
+    let film = &p.fx.film;
+    let header = p.leech.read_file(p.film);
+    let from = 128 * PIECE + 10;
+    let got = header.read_until(from as u64, 100, 0).await.unwrap();
+    assert!(got == film[from..from + 100]);
+    let later = p.leech.read_file(p.film);
+    let (start, end) = (200 * PIECE as u64, 204 * PIECE as u64);
+    later.prepare(start, end).await.unwrap();
+    assert_eq!(
+        later.read_here(start, 100).await,
+        Err(CantRead::Stopped),
+        "it was waited for"
+    );
+    later.prepare(start, end).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let have = p.leech.have().await.unwrap();
+    // The notes are two pieces, the second of which the film starts in.
+    let first = |byte: usize| u32::try_from((p.fx.notes.len() + byte) / PIECE).unwrap();
+    let prepared = first(200 * PIECE)..=first(204 * PIECE - 1);
+    assert!(prepared.clone().all(|i| have.get(i)));
+    let others = |from: usize, to: usize| {
+        (first(from)..=first(to))
+            .filter(|&i| have.get(i))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(others(130 * PIECE, 199 * PIECE), [0; 0]);
+    assert_eq!(others(205 * PIECE, 220 * PIECE), [0; 0]);
+    assert_eq!(
+        later.prepare(FILM as u64, u64::MAX).await,
+        Err(CantRead::OutOfRange)
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_torrent_serves_what_it_has() {
     let p = pair(Version::V1, RATE, |_| {}).await;
