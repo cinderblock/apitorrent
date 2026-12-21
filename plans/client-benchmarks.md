@@ -874,8 +874,9 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    `BENCH_RESULTS=~/apitorrent-bench/bench/results/<date>-smoke`:
    `bench/bench.sh build`, `bench/bench.sh fixtures smoke`, `bench/bench.sh run smoke`,
    `bench/bench.sh analyze "$BENCH_RESULTS"`, `bench/bench.sh clean`.
-5. Here: copy the results directory back over `scp` and commit it.
-6. Teardown when the whole effort ends: `docker network rm apitorrent-bench-mgmt`; remove
+5. Here: copy the results directory back over `scp` and commit it, right after each run.
+   (Done 2026-12-20 for every run so far: all 2,228 files match the build host by SHA-256.)
+6. Teardown when the whole effort ends (benchmark data only with the user's yes, below): `docker network rm apitorrent-bench-mgmt`; remove
    `apitorrent-bench/*` images and their build cache; `sudo umount /mnt/apitorrent-bench`;
    `sudo losetup -d "$dev"`;
    `sudo rmdir /mnt/apitorrent-bench`; `rm ~/apitorrent-bench.img`; `rm -r ~/apitorrent-bench`;
@@ -889,6 +890,30 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    ~/apitorrent-bench-s4budget.sh ~/apitorrent-bench-trthreads.sh ~/apitorrent-bench.bundle
    ~/apitorrent-bench-wait-start.sh ~/apitorrent-bench-night4b-wait.log
    ~/apitorrent-bench-night4b-stuck.log ~/apitorrent-bench-night4b-guard.log ~/apitorrent-bench-debug/db/`.
+
+### Footprint on the build host
+
+The user, 2026-12-20 (relayed by another thread): "don't delete benchmark data, but ask
+that thread to keep its footprint small as reasonable". The build host is short of space (38 GB
+free of 1.8 TB at 7:10 PM PST, against a 150 GB floor).
+
+- Check `df -h /` before writing anything there, and before starting a run.
+- No packet captures by default. When a debug run needs one, keep it short with a small
+  snap length, and compress it when the run ends.
+- New ad-hoc work goes in `~/ephemeral/apitorrent/<task>/`, which is cleaned after 7 idle
+  days: nothing that must be kept goes there.
+- Removing captures, results or the disk image needs the user's yes.
+
+Measured 2026-12-20 (nothing written or removed on the build host):
+
+| What | On disk | Could be | How |
+| --- | --- | --- | --- |
+| 31 captures in `~/apitorrent-bench-debug` | 45.6 GB | 17.4 GB | `zstd -6`, lossless (each file measured in full) |
+| `~/apitorrent-bench.img` | 32.0 GB | about 17 GB | `fstrim`: 15.7 GB inside is free space, still allocated on the host |
+| `apitorrent-bench/*` images | about 3.5 GB | | needed for the next run |
+| `~/apitorrent-bench` | 227 MB | | the clone; its results are committed |
+
+Both shrinks are proposed, waiting for the user's yes (open question 9).
 
 ## Open questions
 
@@ -994,6 +1019,14 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    on this branch (not on master until the A/B shows it helps); A/B queued on the build host
    (`~/apitorrent-bench-s4mem.sh`, results `~/apitorrent-bench-debug/s4-nopool/` and
    `s4-pool/`).
+
+9. Shrink the benchmark footprint on the build host by about 44 GB without losing data?
+   Recommendation: yes to both.
+   (a) Compress the 31 captures: smallest first, one at a time, checking that each
+   decompresses to the original's SHA-256 before removing the uncompressed file.
+   (b) `fstrim` the disk image: `losetup` and mount it as in the setup steps (its journal
+   needs recovery, so mounting also replays that), `sudo fstrim /mnt/apitorrent-bench`,
+   then unmount and detach. A later run grows it again as it writes.
 
 ## Things not to do
 

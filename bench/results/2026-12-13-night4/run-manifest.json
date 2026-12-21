@@ -1,0 +1,132 @@
+{
+  "suite": "night4",
+  "seed": "night4-2026-12-13T12:01:49.750Z",
+  "startedAt": "2026-12-13T12:01:49.750Z",
+  "commit": "a99d5ffbbbd13a18d56cc96c748808a0f24f4c8e",
+  "images": {
+    "apitorrent-bench/apitorrent": "sha256:169049eaf75fdf0c2bbb584eb963a8f8a636b86029bc770f8547f9c3cd215978",
+    "apitorrent-bench/base": "sha256:1be8cac364754d4773db88958ffd10d5066f8ed95a03c1b7147f82fdb00e5d04",
+    "apitorrent-bench/controller": "sha256:2ea27681e408e4616faf322a6a61b2417dfa4c69a82094cc7474aced882845d7",
+    "apitorrent-bench/deluge": "sha256:1db801a8f8392d713e215ec7befdf677a8a5cea747f17a7d4c656552c42b84f1",
+    "apitorrent-bench/qbittorrent": "sha256:e21c58ea883319d20dd82ddd383bd10e51451921f07db31682c71574f648e659",
+    "apitorrent-bench/qbittorrent-lt12": "sha256:df34514a5b039bad2730ce9d70cf1d7e2a969a73402f290444d71b0dd6253515",
+    "apitorrent-bench/rqbit": "sha256:179917a49764f8531170d46e4c74f89a1efbd98f3d17ac58815965b0c9e5f384",
+    "apitorrent-bench/rtorrent": "sha256:788649a87074f620c5d7c4beaec9146259cd4061e9bbfed4496e0decf8a44041",
+    "apitorrent-bench/tracker": "sha256:b99133e1849b137fbacf8a4c99655818be29d8a782a671814692216c74996dcb",
+    "apitorrent-bench/transmission": "sha256:20f5018895b5ef563e4e07410f33bc7d9e42d5319376155de2ac5f36040da0d4"
+  },
+  "host": {
+    "kernel": "Linux version 7.0.0-48-generic (buildd@lcy02-amd64-070) (x86_64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #48-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 13:12:37 UTC 2026",
+    "cpu": "AMD Ryzen 9 7900X3D 12-Core Processor",
+    "memTotal": "128619696 kB",
+    "cpus": {
+      "cut": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "cutOne": [
+        6
+      ],
+      "idle": [
+        18,
+        19,
+        20,
+        21
+      ],
+      "aux": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "note": "client under test on the L3 group 6-11,18-23 (32768 KiB L3); others on the rest"
+    },
+    "governor": "powersave",
+    "epp": "balance_performance",
+    "sysctl": {
+      "net.core.rmem_max": "4194304",
+      "net.core.wmem_max": "4194304",
+      "net.ipv4.tcp_congestion_control": "cubic",
+      "net.ipv4.tcp_rmem": "4096\t131072\t33554432",
+      "net.ipv4.tcp_wmem": "4096\t16384\t4194304",
+      "vm.dirty_ratio": "20",
+      "vm.dirty_background_ratio": "10"
+    },
+    "disk": "/dev/loop18 ext4 rw,noatime",
+    "docker": "29.1.3",
+    "versions": {
+      "comment": "Everything the benchmark images are built from. Base images by digest, source tarballs by SHA-256, git sources by commit. Debian packages come from snapshot.debian.org at `debianSnapshot`, so a rebuild gets the same package versions. Resolved 2026-12-07.",
+      "debian": "debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+      "debianSnapshot": "20261201T000000Z",
+      "rust": "rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578",
+      "bun": "oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa",
+      "dockerCli": "docker:29.1.3-cli@sha256:4fa0ee1f3a7e4354c4ea34558b6d4ee32859baf4973d4c8ccc8e7fe3dd730c04",
+      "sources": {
+        "libtorrent-rasterbar-2.1.3": {
+          "url": "https://github.com/arvidn/libtorrent/releases/download/v2.1.3/libtorrent-rasterbar-2.1.3.tar.gz",
+          "sha256": "de05681acc564651211b4351af7d633a7a225587f0604611d657729dec299ae6"
+        },
+        "libtorrent-rasterbar-2.0.16": {
+          "url": "https://github.com/arvidn/libtorrent/releases/download/v2.0.16/libtorrent-rasterbar-2.0.16.tar.gz",
+          "sha256": "8463b8d786141c3923dbf54ab34e5c3312af9913b591239cb0e30f66ead34b9b"
+        },
+        "libtorrent-rasterbar-1.2.20": {
+          "url": "https://github.com/arvidn/libtorrent/releases/download/v1.2.20/libtorrent-rasterbar-1.2.20.tar.gz",
+          "sha256": "ccbf8e8c21dc81635de95166b498922b4725f9725a23b2cfe2a6b2fead6fb9fc"
+        },
+        "qbittorrent-5.3.1": {
+          "url": "https://github.com/qbittorrent/qBittorrent/releases/download/release-5.3.1/qbittorrent-5.3.1.tar.xz",
+          "sha256": "426da2ff89f4e9642e5ed1f2ce2d3c6e14f85a663fa9ffbe79692aca0a5e978f"
+        },
+        "transmission-4.1.4": {
+          "url": "https://github.com/transmission/transmission/releases/download/4.1.4/transmission-4.1.4.tar.xz",
+          "sha256": "86e7aa020cdf64826447034bc85f4d3b7c848d8c0891d9dc9b9fddfb2c805d22"
+        },
+        "deluge-2.2.0": {
+          "url": "https://ftp.osuosl.org/pub/deluge/source/2.2/deluge-2.2.0.tar.xz",
+          "sha256": "b9ba272b5ba42aaf1c694e6c29628ab816cc1a700a37bac08aacb52571606acd"
+        },
+        "libtorrent-0.16.29": {
+          "url": "https://github.com/rakshasa/rtorrent/releases/download/v0.16.29/libtorrent-0.16.29.tar.gz",
+          "sha256": "6e920be2d548d1b4a57221566d7297c656812f1ffade38f0e633d05a3fc12583"
+        },
+        "rtorrent-0.16.29": {
+          "url": "https://github.com/rakshasa/rtorrent/releases/download/v0.16.29/rtorrent-0.16.29.tar.gz",
+          "sha256": "baaa11030634bae737659f0ba55b62cba19e9cb3da48654b45eb295e14ea5d51"
+        }
+      },
+      "git": {
+        "rqbit": {
+          "repo": "https://github.com/ikatson/rqbit.git",
+          "tag": "v9.1.0",
+          "commit": "4309d38769ef93f6ee4f01a1ab147009a197fa8f"
+        }
+      },
+      "debianPackages": {
+        "opentracker": "0.0~git20240622.c854b3d-2"
+      }
+    }
+  },
+  "ceilings": {
+    "P1": {
+      "downBps": 948637884.8676708,
+      "upBps": 956386643.5225768,
+      "rttMs": [
+        20.032,
+        20.08,
+        20.103,
+        0.013
+      ]
+    }
+  }
+}
