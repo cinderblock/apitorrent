@@ -21,6 +21,7 @@
         "maxItems": 100,
         "items": {
           "type": "object",
+          "title": "Endpoint",
           "required": ["name", "url"],
           "properties": {
             "name": { "type": "string", "title": "Name", "minLength": 1, "maxLength": 100 },

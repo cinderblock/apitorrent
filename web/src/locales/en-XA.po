@@ -346,6 +346,10 @@ msgstr ""
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "{count, plural, one {# torrent found} other {# torrents found}}"
+msgstr ""
+
 #: src/components/ImportWizard.tsx
 msgid "{count, plural, one {# torrent in {folder}.} other {# torrents in {folder}.}}"
 msgstr ""
@@ -420,6 +424,10 @@ msgstr ""
 
 #: src/App.tsx
 msgid "{count, plural, one {save path} other {# save paths}}"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "{count, plural, one {Searches # source} other {Searches # sources at once}}"
 msgstr ""
 
 #: src/App.tsx
@@ -546,6 +554,7 @@ msgstr ""
 msgid "{d}d {hours}h"
 msgstr ""
 
+#: src/components/torrentSearchModel.ts
 #: src/rules/cleanup.ts
 msgid "{days, plural, one {# day} other {# days}}"
 msgstr ""
@@ -719,6 +728,10 @@ msgstr ""
 msgid "{hours, plural, one {in # hour} other {in # hours}}"
 msgstr ""
 
+#: src/components/torrentSearchModel.ts
+msgid "{hours} h"
+msgstr ""
+
 #: src/components/reachability.ts
 msgid "{hours} h ago"
 msgstr ""
@@ -804,12 +817,17 @@ msgstr ""
 msgid "{minutes, plural, one {in # minute} other {in # minutes}}"
 msgstr ""
 
+#: src/components/torrentSearchModel.ts
 #: src/rules/cleanup.ts
 msgid "{minutes} min"
 msgstr ""
 
 #: src/components/reachability.ts
 msgid "{minutes} min ago"
+msgstr ""
+
+#: src/components/torrentSearchModel.ts
+msgid "{months, plural, one {# month} other {# months}}"
 msgstr ""
 
 #: src/settings/RestoreBackup.tsx
@@ -1174,6 +1192,10 @@ msgstr ""
 msgid "{shared, plural, one {# file shared across selected torrents} other {# files shared across selected torrents}}"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "{shown} of {total} torrents shown"
+msgstr ""
+
 #: src/components/ImportWizardOptions.tsx
 msgid "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
 msgstr ""
@@ -1466,6 +1488,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "{working} working"
+msgstr ""
+
+#: src/components/torrentSearchModel.ts
+msgid "{years, plural, one {# year} other {# years}}"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -2140,6 +2166,10 @@ msgstr ""
 msgid "Again"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "Age"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "all"
 msgstr ""
@@ -2225,6 +2255,10 @@ msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "Already in the space"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Already in this space"
 msgstr ""
 
 #: src/settings/blocklist.ts
@@ -2338,6 +2372,10 @@ msgstr ""
 
 #: src/components/SaveFilters.tsx
 msgid "Another saved filter has this name."
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "answer searches for torrents, and give links that the server downloads them from"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -3284,6 +3322,10 @@ msgstr ""
 msgid "connect to the hosts you enter in its `{p}` setting"
 msgstr ""
 
+#: src/plugins/settingsSchema.ts
+msgid "connect to the hosts you enter in its `{p}` setting, on your own network too"
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Connect with this profile to check mappings against the server."
 msgstr ""
@@ -3855,6 +3897,7 @@ msgid "Detail"
 msgstr ""
 
 #: src/components/DetailPane.tsx
+#: src/components/TorrentSearch.tsx
 msgid "Details"
 msgstr ""
 
@@ -4667,6 +4710,10 @@ msgstr ""
 msgid "Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "Filter by name…"
+msgstr ""
+
 #: src/components/FilesTreeTab.tsx
 msgid "Filter by path. Prefix a term with - to exclude (e.g. -sample)."
 msgstr ""
@@ -4678,6 +4725,10 @@ msgstr ""
 
 #: src/components/AddTorrent.tsx
 msgid "Filter files…"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Filter results by name"
 msgstr ""
 
 #: src/spaces/SpaceSwitcher.tsx
@@ -4906,6 +4957,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Forward ports with UPnP"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Found"
 msgstr ""
 
 #: src/components/OtherMachine.tsx
@@ -5342,6 +5397,10 @@ msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "Incomplete"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Indexer"
 msgstr ""
 
 #: src/settings/LogSection.tsx
@@ -6304,6 +6363,10 @@ msgstr ""
 msgid "Metadata pattern"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "Min. seeders"
+msgstr ""
+
 #: src/components/PackForm.tsx
 msgid "Missing episodes: {episodes}"
 msgstr ""
@@ -6570,6 +6633,7 @@ msgstr ""
 #: src/components/ImportWizard.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
+#: src/components/TorrentSearch.tsx
 #: src/components/TorrentTable.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/ChannelsSection.tsx
@@ -7289,6 +7353,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "nothing"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Nothing found for “{query}”."
 msgstr ""
 
 #: src/rules/CleanupPreview.tsx
@@ -9208,7 +9276,16 @@ msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
+#: src/components/TorrentSearch.tsx
 msgid "Search"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Search for torrents"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Search isn't available: {sourcesError}"
 msgstr ""
 
 #: src/App.tsx
@@ -9255,6 +9332,10 @@ msgstr ""
 
 #: src/rules/CleanupEditor.tsx
 msgid "Seeded for this many hours"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Seeders"
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
@@ -9506,6 +9587,10 @@ msgstr ""
 msgid "set the label {label}"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "Set up a search plugin…"
+msgstr ""
+
 #: src/auth/SetupPage.tsx
 msgid "Set up apitorrent"
 msgstr ""
@@ -9581,6 +9666,10 @@ msgstr ""
 msgid "Show"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "Show {count} more"
+msgstr ""
+
 #: src/rules/CleanupPreview.tsx
 msgid "Show all {count}"
 msgstr ""
@@ -9629,6 +9718,10 @@ msgstr ""
 
 #: src/settings/LogSection.tsx
 msgid "Show only lines with these words"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Show only results from"
 msgstr ""
 
 #: src/rules/RulesPage.tsx
@@ -9737,6 +9830,7 @@ msgstr ""
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/StorageStatus.tsx
+#: src/components/TorrentSearch.tsx
 #: src/components/TorrentTable.tsx
 msgid "Size"
 msgstr ""
@@ -10516,6 +10610,10 @@ msgstr ""
 
 #: src/components/PiecesTab.tsx
 msgid "The pieces show here once the magnet link's metadata has arrived."
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "The plugin {plugin} can't search: {error}"
 msgstr ""
 
 #: src/plugins/PluginsPage.tsx
@@ -11746,6 +11844,10 @@ msgstr ""
 msgid "Waiting"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "waiting for {names}"
+msgstr ""
+
 #: src/rules/RulesPage.tsx
 msgid "waiting for a completed release"
 msgstr ""
@@ -11807,6 +11909,10 @@ msgstr ""
 
 #: src/rules/cleanup.ts
 msgid "Waits: reported unregistered for {time} of {of}"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Want to search for torrents here?"
 msgstr ""
 
 #: src/settings/LogSection.tsx

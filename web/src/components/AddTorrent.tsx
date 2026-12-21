@@ -25,13 +25,12 @@ import {
   filePriority,
   formatMatchReason,
   isPathWithinRoots,
-  isWebUrl,
   normalizeTrackerHost,
-  parseMagnetQuick,
   resolveEffectiveSavePath,
   selectedFilesSummary,
-  urlName,
+  wantedLink,
   type AddAdvancedState,
+  type Wanted,
 } from "./addTorrentModel";
 import { showCreateTorrent } from "./createTorrentDialog";
 import { moveProblems } from "./fileSettings";
@@ -39,6 +38,7 @@ import { withTags } from "../state/tags";
 import { IconX } from "./Icons";
 import { TagField } from "./TagField";
 import { showToast } from "./Toast";
+import { TorrentSearch } from "./TorrentSearch";
 import "./addTorrent.css";
 
 interface Props {
@@ -69,8 +69,8 @@ interface FileEntry {
   name: string;
   /** Where its bytes come from, until `base64` holds them. */
   file: File | null;
-  /** The URL it was downloaded from, for as long as that is among the links. */
-  url: string | null;
+  /** The link or search result it was downloaded for (its key), for as long as that is wanted. */
+  wanted: string | null;
   base64: string | null;
   preview: TorrentPreview | null;
   inspecting: boolean;
@@ -80,18 +80,18 @@ interface FileEntry {
   fileFilter: string;
 }
 
-interface LinkState {
+/** What the server says of a link or search result. */
+interface Lookup {
   preview: TorrentPreview | null;
-  /** The magnet link a URL redirected to. One that led to a file becomes a `FileEntry`. */
+  /** The magnet link it redirected to. One that led to a file becomes a `FileEntry`. */
   source: AddSource | null;
   inspecting: boolean;
   error: string | null;
 }
 
-/** How long the links must stay unchanged before they are looked at. A URL is asked for over
- * the network, so not while someone types it. */
-const MAGNET_PAUSE_MS = 200;
-const URL_PAUSE_MS = 1000;
+/** How long what is wanted must stay unchanged before it is looked at. A URL is asked for
+ * over the network, so not while someone types it. */
+const LOOKUP_PAUSE_MS: Record<Wanted["kind"], number> = { magnet: 200, url: 1000, result: 400 };
 
 const describeError = (err: unknown) => (err instanceof ApiRequestError ? err.message : String(err));
 
@@ -109,7 +109,7 @@ function makeFileEntry(file: File): FileEntry {
     key: `f-${nextFileKey++}`,
     name: file.name,
     file,
-    url: null,
+    wanted: null,
     base64: null,
     preview: null,
     inspecting: true,
@@ -118,11 +118,6 @@ function makeFileEntry(file: File): FileEntry {
     filesOpen: false,
     fileFilter: "",
   };
-}
-
-/** What a link itself says, before the server has looked at it. */
-function quickLook(link: string): ReturnType<typeof parseMagnetQuick> {
-  return isWebUrl(link) ? { name: urlName(link), trackers: [], totalSize: null } : parseMagnetQuick(link);
 }
 
 /** How many files the server's patterns skip, and that none are left when that's so. */
@@ -180,7 +175,9 @@ export function AddTorrent({
 
   const [fileEntries, setFileEntries] = useState<FileEntry[]>(() => initialFiles.map(makeFileEntry));
   const [linkText, setLinkText] = useState(initialMagnet);
-  const [linkStates, setLinkStates] = useState<Map<string, LinkState>>(() => new Map());
+  /** The search results that were picked. */
+  const [picked, setPicked] = useState<Wanted[]>([]);
+  const [lookups, setLookups] = useState<Map<string, Lookup>>(() => new Map());
   const [dragOver, setDragOver] = useState(false);
 
   const [spaceSlug, setSpaceSlug] = useState<string | null>(defaultSpaceSlug);
@@ -198,8 +195,8 @@ export function AddTorrent({
   const [busy, setBusy] = useState(false);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
 
-  // Track which files and links have already kicked off inspection so we don't duplicate
-  // requests. A link's promise gives what to add for it.
+  // Track which files, links, and search results have already kicked off inspection so we
+  // don't duplicate requests. A promise gives what to add for a link or result.
   const inspectedFilesRef = useRef<Set<string>>(new Set());
   const lookupsRef = useRef<Map<string, Promise<AddSource>>>(new Map());
   // Answers that come once the dialog is gone are dropped; those that come after another file
@@ -277,28 +274,29 @@ export function AddTorrent({
     }
   }, [fileEntries]);
 
-  const links = useMemo(() => extractLinks(linkText), [linkText]);
-  // What to add: the files, with those that the links led to, and the links that haven't
-  // led to one.
+  const wanted = useMemo(() => [...extractLinks(linkText).map(wantedLink), ...picked], [linkText, picked]);
+  const pickedKeys = useMemo(() => new Set(picked.map((p) => p.key)), [picked]);
+  // What to add: the files, with those that the links and search results led to, and the links
+  // and results that haven't led to one.
   const entries = useMemo(
-    () => fileEntries.filter((e) => e.url === null || links.includes(e.url)),
-    [fileEntries, links],
+    () => fileEntries.filter((e) => e.wanted === null || wanted.some((w) => w.key === e.wanted)),
+    [fileEntries, wanted],
   );
-  const openLinks = useMemo(
-    () => links.filter((link) => !fileEntries.some((e) => e.url === link)),
-    [fileEntries, links],
+  const unopened = useMemo(
+    () => wanted.filter((w) => !fileEntries.some((e) => e.wanted === w.key)),
+    [fileEntries, wanted],
   );
 
-  // Look at links once the user has stopped typing or has pasted them.
+  // Look at links once the user has stopped typing or has pasted them, and at search results
+  // once they are picked.
   useEffect(() => {
-    const fresh = links.filter((link) => !lookupsRef.current.has(link));
+    const fresh = wanted.filter((w) => !lookupsRef.current.has(w.key));
     if (fresh.length === 0) return;
-    const setLink = (link: string, state: LinkState) => {
-      if (open.current) setLinkStates((prev) => new Map(prev).set(link, state));
+    const setLookup = (key: string, state: Lookup) => {
+      if (open.current) setLookups((prev) => new Map(prev).set(key, state));
     };
-    const look = async (link: string): Promise<AddSource> => {
-      const asked: AddSource = isWebUrl(link) ? { kind: "url", url: link } : { kind: "magnet", uri: link };
-      setLink(link, { preview: null, source: null, inspecting: true, error: null });
+    const look = async ({ key, source: asked }: Wanted): Promise<AddSource> => {
+      setLookup(key, { preview: null, source: null, inspecting: true, error: null });
       try {
         const preview = await api.inspect(asked);
         const source = preview.source ?? null;
@@ -307,7 +305,7 @@ export function AddTorrent({
             key: `f-${nextFileKey++}`,
             name: preview.name,
             file: null,
-            url: link,
+            wanted: key,
             base64: source.data,
             preview,
             inspecting: false,
@@ -318,33 +316,33 @@ export function AddTorrent({
           };
           setFileEntries((prev) => [...prev, entry]);
         }
-        setLink(link, { preview, source, inspecting: false, error: null });
+        setLookup(key, { preview, source, inspecting: false, error: null });
         return source ?? asked;
       } catch (err) {
         // Older daemon without /torrents/inspect: stay usable without preview.
         const unsupported = err instanceof ApiRequestError && err.status === 404;
-        setLink(link, { preview: null, source: null, inspecting: false, error: unsupported ? null : describeError(err) });
+        setLookup(key, { preview: null, source: null, inspecting: false, error: unsupported ? null : describeError(err) });
         return asked;
       }
     };
-    const timers = fresh.map((link) =>
-      setTimeout(() => lookupsRef.current.set(link, look(link)), isWebUrl(link) ? URL_PAUSE_MS : MAGNET_PAUSE_MS),
+    const timers = fresh.map((w) =>
+      setTimeout(() => lookupsRef.current.set(w.key, look(w)), LOOKUP_PAUSE_MS[w.kind]),
     );
     return () => timers.forEach(clearTimeout);
-  }, [links]);
+  }, [wanted]);
 
-  // All available previews across files and links.
+  // All available previews across files, links, and search results.
   const allPreviews = useMemo(() => {
     const out: TorrentPreview[] = [];
     for (const e of entries) {
       if (e.preview) out.push(e.preview);
     }
-    for (const link of openLinks) {
-      const p = linkStates.get(link)?.preview;
+    for (const w of unopened) {
+      const p = lookups.get(w.key)?.preview;
       if (p) out.push(p);
     }
     return out;
-  }, [entries, openLinks, linkStates]);
+  }, [entries, unopened, lookups]);
 
   // Combined space auto-match suggestion across queued items.
   const suggestion = useMemo(
@@ -401,12 +399,11 @@ export function AddTorrent({
     for (const p of allPreviews) {
       if (p.trackers.length > 0) return p.trackers[0]!;
     }
-    for (const link of openLinks) {
-      const { trackers } = quickLook(link);
+    for (const { trackers } of unopened) {
       if (trackers.length > 0) return trackers[0]!;
     }
     return null;
-  }, [allPreviews, openLinks]);
+  }, [allPreviews, unopened]);
 
   const canEditSpaceRules = Boolean(
     selectedSpace && (spaceCtx?.serverAdmin || selectedSpace.role === "admin"),
@@ -440,7 +437,7 @@ export function AddTorrent({
 
 
   // Totals for footer summary.
-  const totalItemCount = entries.length + openLinks.length;
+  const totalItemCount = entries.length + unopened.length;
   const totalSelectedBytes = useMemo(() => {
     let bytes = 0;
     let known = false;
@@ -450,15 +447,15 @@ export function AddTorrent({
         bytes += selectedFilesSummary(e.preview, e.priorities, advanced.skipFiles).selectedBytes;
       }
     }
-    for (const link of openLinks) {
-      const size = linkStates.get(link)?.preview?.totalSize ?? quickLook(link).totalSize;
+    for (const w of unopened) {
+      const size = lookups.get(w.key)?.preview?.totalSize ?? w.totalSize;
       if (size != null) {
         known = true;
         bytes += size;
       }
     }
     return known ? bytes : null;
-  }, [entries, openLinks, linkStates, advanced.skipFiles]);
+  }, [entries, unopened, lookups, advanced.skipFiles]);
 
   function addFiles(incoming: File[]) {
     const valid = incoming.filter((f) => f.size > 0);
@@ -477,18 +474,22 @@ export function AddTorrent({
   }
 
   function removeFile(entry: FileEntry) {
-    // A URL's file stays known, in case the URL is pasted again.
-    if (entry.url !== null) removeLink(entry.url);
+    // A link's file stays known, in case the link is pasted or the result picked again.
+    if (entry.wanted !== null) removeWanted(entry.wanted);
     else setFileEntries((prev) => prev.filter((e) => e.key !== entry.key));
   }
 
-  function removeLink(link: string) {
+  function removeWanted(key: string) {
+    if (pickedKeys.has(key)) {
+      setPicked((now) => now.filter((p) => p.key !== key));
+      return;
+    }
     const remaining = linkText
       .split(/\r?\n/)
       .map((line) =>
         line
           .split(/\s+/)
-          .filter((tok) => tok.trim() !== link)
+          .filter((tok) => tok.trim() !== key)
           .join(" "),
       )
       .filter((line) => line.trim() !== "");
@@ -554,11 +555,11 @@ export function AddTorrent({
     }
 
     const linkOptions = buildAddOptions({ savePath, paused, label, tags }, advanced, null);
-    for (const link of openLinks) {
-      const displayName = linkStates.get(link)?.preview?.name ?? quickLook(link).name;
+    for (const w of unopened) {
+      const displayName = lookups.get(w.key)?.preview?.name ?? w.name;
       try {
-        // A URL being looked at is waited for: one that works once must not be asked twice.
-        const source: AddSource = (await lookupsRef.current.get(link)) ?? (isWebUrl(link) ? { kind: "url", url: link } : { kind: "magnet", uri: link });
+        // One being looked at is waited for: a URL that works once must not be asked twice.
+        const source: AddSource = (await lookupsRef.current.get(w.key)) ?? w.source;
         await api.add({ source, ...linkOptions }, targetSlug);
         results.push({ name: displayName, error: null });
       } catch (err) {
@@ -676,6 +677,14 @@ export function AddTorrent({
                 spellCheck={false}
               />
             </label>
+
+            <TorrentSearch
+              picked={pickedKeys}
+              onPick={(p) => setPicked((now) => [...now.filter((other) => other.key !== p.key), p])}
+              onUnpick={removeWanted}
+              serverAdmin={spaceCtx?.serverAdmin ?? false}
+              onClose={onClose}
+            />
 
             {totalItemCount > 0 && (
               <ul className="add-items" aria-label={tr`Torrents to add`}>
@@ -885,14 +894,13 @@ export function AddTorrent({
                   );
                 })}
 
-                {openLinks.map((link) => {
-                  const inspect = linkStates.get(link);
+                {unopened.map((w) => {
+                  const inspect = lookups.get(w.key);
                   const p = inspect?.preview ?? null;
-                  const quick = quickLook(link);
-                  const url = isWebUrl(link) && !p;
-                  const displayName = p?.name ?? quick.name;
-                  const trackers = p ? p.trackers : quick.trackers;
-                  const size = p?.totalSize ?? quick.totalSize;
+                  const kind = p ? "magnet" : w.kind;
+                  const displayName = p?.name ?? w.name;
+                  const trackers = p ? p.trackers : w.trackers;
+                  const size = p?.totalSize ?? w.totalSize;
                   const inSelected = Boolean(
                     selectedSpace && p?.alreadyInSpaces.includes(selectedSpace.id),
                   );
@@ -902,19 +910,21 @@ export function AddTorrent({
 
                   return (
                     <li
-                      key={link}
+                      key={w.key}
                       className={`add-item ${inspect?.error ? "is-error" : ""}`}
                     >
                       <div className="add-item-head">
                         <div className="add-item-main">
                           <div className="add-item-title-row">
-                            <span className="add-item-kind">{url ? <Trans>URL</Trans> : <Trans>Magnet</Trans>}</span>
+                            <span className="add-item-kind">
+                              {kind === "magnet" ? <Trans>Magnet</Trans> : kind === "url" ? <Trans>URL</Trans> : <Trans>Found</Trans>}
+                            </span>
                             <span className="add-item-name" title={displayName}>
                               {displayName}
                             </span>
                           </div>
                           <div className="add-item-meta">
-                            {inspect?.inspecting && <span>{url ? <Trans>The server is downloading the .torrent file…</Trans> : <Trans>Inspecting…</Trans>}</span>}
+                            {inspect?.inspecting && <span>{kind === "magnet" ? <Trans>Inspecting…</Trans> : <Trans>The server is downloading the .torrent file…</Trans>}</span>}
                             {inspect?.error && (
                               <span className="error-text">{inspect.error}</span>
                             )}
@@ -947,7 +957,7 @@ export function AddTorrent({
                             type="button"
                             className="add-item-remove"
                             aria-label={tr`Remove ${displayName}`}
-                            onClick={() => removeLink(link)}
+                            onClick={() => removeWanted(w.key)}
                           >
                             <IconX size={14} />
                           </button>

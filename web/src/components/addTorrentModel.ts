@@ -3,10 +3,12 @@
 import { t as tr } from "@lingui/core/macro";
 
 import type { AddOptions } from "../api/generated/AddOptions";
+import type { AddSource } from "../api/generated/AddSource";
 import type { AddTorrentRequest } from "../api/generated/AddTorrentRequest";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { PreviewFile } from "../api/generated/PreviewFile";
+import type { SearchResult } from "../api/generated/SearchResult";
 import type { SeedLimits } from "../api/generated/SeedLimits";
 import type { SpaceMatchReason } from "../api/generated/SpaceMatchReason";
 import type { SpaceMatchRules } from "../api/generated/SpaceMatchRules";
@@ -110,6 +112,29 @@ export function urlName(url: string): string {
   } catch {
     return file;
   }
+}
+
+/** Something to add that the server looks at first: a link, or a search result. */
+export interface Wanted {
+  /** The link itself, or the search's id and the result's. */
+  key: string;
+  kind: "magnet" | "url" | "result";
+  source: AddSource;
+  /** What is known before the server has looked at it. */
+  name: string;
+  trackers: string[];
+  totalSize: number | null;
+}
+
+export function wantedLink(link: string): Wanted {
+  return isWebUrl(link)
+    ? { key: link, kind: "url", source: { kind: "url", url: link }, name: urlName(link), trackers: [], totalSize: null }
+    : { key: link, kind: "magnet", source: { kind: "magnet", uri: link }, ...parseMagnetQuick(link) };
+}
+
+/** A result of the search with id `search`. */
+export function wantedResult(search: string, { id, title, size }: SearchResult): Wanted {
+  return { key: `${search}/${id}`, kind: "result", source: { kind: "search", search, result: id }, name: title, trackers: [], totalSize: size };
 }
 
 /** Extract a lowercase hostname from a tracker URL or bare domain. */
