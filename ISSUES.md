@@ -2,6 +2,16 @@
 
 Problems found while working on something else. Each entry is enough to start a fix.
 
+## Daemon: a Windows debug build overflows its stack at start
+
+Found 2026-12-21 1:55 PM PST (21:55Z). `apitorrentd.exe` built on sentinel with
+`cargo xwin build -p apitorrentd --target x86_64-pc-windows-msvc` (debug), master at `98822be6`,
+stops right after `listening addr=127.0.0.1:18742` with `thread 'main' (…) has overflowed its
+stack`; `/health` never answers. To reproduce: start it with a new `--data-dir`, `--api
+127.0.0.1:18742 --no-dht --no-lsd --no-utp --no-plugins --no-update-check
+--insecure-no-auth-loopback`. A debug build from 2026-12-19 (MSVC, built on Windows) starts with
+the same options. Why it matters: Windows debug builds can't be run for tests or interop checks.
+
 ## Web: native `title=` tooltips left over
 
 Found 2026-11-20. The browser's own tooltips are slow, look out of place and never show on
