@@ -559,7 +559,7 @@ export function ImportWizard({
                             <span className="chip chip-leftover"><Trans>Not in {name}&apos;s list</Trans></span>{" "}
                             <Tip label={tr`What is a leftover .torrent file?`}>
                               <Trans>
-                                Only its .torrent file is in {name}&apos;s folder: {name} doesn&apos;t list it and never ran it. It comes over paused, dated when that file
+                                Only its .torrent file is in {name}&apos;s folder: {name} doesn&apos;t list it, so it doesn&apos;t run there. It comes over paused, dated when that file
                                 was written, and marked as a leftover.
                               </Trans>
                             </Tip>
