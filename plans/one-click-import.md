@@ -82,6 +82,8 @@ By the agent (the user can overrule):
 6. [x] README, `docs/architecture.md`, `docs/features.md`; tick it in
    `plans/client-imports.md`.
 7. [x] Checks, push, and CI: on master as `328d0f3`, every CI job green.
+8. [x] 2026-12-20: shared pieces, read-only files, and a real µTorrent 3.6.0. Every CI job
+   green (https://github.com/cinderblock/apitorrent/actions/runs/50720130089).
 
 ## Findings
 
