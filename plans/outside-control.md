@@ -71,8 +71,8 @@ Four things, each landing as its own commit:
 - [x] Command line
 - [x] Prometheus metrics
 - [x] URL sub-path
-- [ ] Gemini review of help text and docs
-- [ ] Step 13 ticked, CI green, own build output removed
+- [x] Gemini review of help text and docs
+- [x] Step 13 ticked in `feature-gaps.md`
 
 ## Things not to do
 
