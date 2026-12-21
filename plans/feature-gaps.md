@@ -43,6 +43,29 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
    - API and UI over `apitorrent_metainfo::TorrentBuilder`. See
      [`create-torrents.md`](create-torrents.md).
 
+9. [ ] **Blocklists from plugins** (branch `plugin-blocklists`)
+   - Built and tested. To do: merge with master, review the UI text, and land it.
+10. [ ] **Keeping data safe** (branch `gaps/safety`)
+    - Delete files to the trash; find files that belong to no torrent; back up and restore
+      torrents; export the `.torrent` of any torrent.
+11. [ ] **Adding and cleaning up** (branch `gaps/adding-cleanup`)
+    - Skip files by pattern, and add or strip the top folder, on every add; stop after idle
+      seeding; clean up by rules; saved filters.
+12. [ ] **Seeing what's going on** (branch `gaps/visibility`)
+    - Piece map, peer countries, speed history that survives a reload, all-time totals, and a
+      log viewer.
+13. [ ] **Control from outside** (branch `gaps/outside-control`)
+    - Control torrents from the command line; an OpenAPI document; Prometheus metrics; the web
+      UI under a URL sub-path.
+14. [ ] **Files in the browser** (branch `gaps/browser-files`)
+    - Download finished files directly; stream a file while it downloads.
+15. [ ] **Plugins** (branch `gaps/plugins`)
+    - Torrent search through Torznab; unpack archives.
+16. [ ] **Reach** (branch `gaps/reach`)
+    - The interface in other languages; phone apps through the qBittorrent-compatible API;
+      packages for Linux distros, Homebrew, and NAS systems. Submitting a package to someone
+      else's project needs the user's yes for each one.
+
 The other open rows on `docs/features.md` aren't scheduled yet.
 
 ## Rules for every step
@@ -53,17 +76,11 @@ The other open rows on `docs/features.md` aren't scheduled yet.
   to your own thread). When it's blocked on the user, go on, unless this step needs it.
 - **Check who else is working** (`t3_thread_list`, unsettled) before touching a file. If
   another thread is changing the same area, do the rest first, and wait for it on that part.
-  Known overlaps:
-  - the add dialog: "when adding a torrent, it deserves way more option…"
-  - the queue: "Top Bar Tooltips and Seeding Queue"
-  - the file tree and the selection panel: "Torrent Multi-Select Panel, File Tree"
-  - core, API routes, importers, and a database migration: branch `client-imports`
-  - every UI string: the translation thread
 - **Scope**: only this step's list. Something else that needs fixing goes in `ISSUES.md`.
 - **UI** goes in the pages, dialogs, and menus that exist. A new page needs the user's yes.
 - **Database migrations**: number yours after rebasing, just before pushing.
-- **Land it in small commits**, each one complete, with its row in `docs/features.md` updated
-  and `bun run features` run. Don't push over a red master that you caused.
+- **Land it in small commits**, each one complete, with its entry in `docs/features.json`
+  updated and `bun run features` run. Don't push over a red master that you caused.
 - **Finish**: checks pass, pushed to master, CI watched to the end, the local-build steps in
   `CLAUDE.md` followed, the step ticked here, and your own build output removed.
 
