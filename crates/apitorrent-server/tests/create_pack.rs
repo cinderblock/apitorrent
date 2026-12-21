@@ -241,6 +241,8 @@ async fn what_can_t_be_a_pack_leaves_nothing_behind() {
     let mut left: Vec<_> = std::fs::read_dir(&downloads)
         .unwrap()
         .map(|e| e.unwrap().path())
+        // The storage folder's own marker.
+        .filter(|p| !p.ends_with(".apitorrent-root"))
         .collect();
     left.sort();
     assert_eq!(left, [one.clone(), two.clone()]);
