@@ -23,6 +23,7 @@ use apitorrent_types::{
 };
 
 use crate::AppState;
+use crate::auth_routes::enabled;
 use crate::authn::RequestCtx;
 use crate::download::{file_body, save_as};
 use crate::listen::{ChangeError, Local};
@@ -136,8 +137,6 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "piece-map",
         // `GET /torrents/{id}/files/{index}/content` and `GET /torrents/{id}/archive`.
         "file-content",
-        // `/links`: links to one file, for programs that can't sign in.
-        "file-links",
         // `GET /transfer`.
         "transfer-history",
         // `GET /log` and `GET /log/file` (server admins).
@@ -145,6 +144,10 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
     ]
     .map(str::to_owned)
     .into();
+    if enabled(&s).is_ok() {
+        // `/links`: links to one file, for programs that can't sign in. Each is somebody's.
+        capabilities.push("file-links".to_owned());
+    }
     if s.core.has_system_trash() {
         // The trash is the system's own (the Recycle Bin on Windows).
         capabilities.push("system-trash".to_owned());

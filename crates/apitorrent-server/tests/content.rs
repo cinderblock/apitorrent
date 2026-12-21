@@ -630,6 +630,19 @@ async fn a_link_opens_one_file_for_a_while() {
     assert_eq!(send(&s.app, r).await.status, StatusCode::NOT_FOUND);
 }
 
+/// A link is somebody's, so there are none where nobody signs in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_links_without_sign_in() {
+    let s = Server::new().await;
+    let open = app(&s.core, AuthMode::DisabledOnLoopback);
+    for (app, has) in [(&s.app, true), (&open, false)] {
+        let info = send(app, Req::get("/api/v1/info")).await.json();
+        let capabilities = info["capabilities"].as_array().unwrap();
+        assert_eq!(capabilities.contains(&"file-links".into()), has);
+        assert!(capabilities.contains(&"file-content".into()));
+    }
+}
+
 /// A link gives no more than its maker has.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_link_goes_with_its_maker() {
