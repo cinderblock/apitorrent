@@ -43,8 +43,8 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
    - API and UI over `apitorrent_metainfo::TorrentBuilder`. See
      [`create-torrents.md`](create-torrents.md).
 
-9. [ ] **Blocklists from plugins** (branch `plugin-blocklists`)
-   - Built and tested. To do: merge with master, review the UI text, and land it.
+9. [x] **Blocklists from plugins** (branch `plugin-blocklists`)
+   - `blocklist:write` and `api.blocklist`. See [`plugin-blocklists.md`](plugin-blocklists.md).
 10. [ ] **Keeping data safe** (branch `gaps/safety`)
     - Delete files to the trash; find files that belong to no torrent; back up and restore
       torrents; export the `.torrent` of any torrent.

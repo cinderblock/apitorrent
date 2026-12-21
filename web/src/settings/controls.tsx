@@ -188,7 +188,6 @@ export function RateInput({
     }
   }, [value]);
   const bad = text.trim() !== "" && !/^\d*([.,]\d*)?$/.test(text.trim());
-  const unitId = useId();
   return (
     <span className={`s-amount s-rate${bad ? " invalid" : ""}`}>
       <input
@@ -205,23 +204,22 @@ export function RateInput({
           onChange(rateFrom(parseAmount(e.target.value), unit));
         }}
       />
-      <select
-        id={unitId}
-        aria-label={tr`Unit`}
-        value={unit}
-        onChange={(e) => {
-          // The number stays; it now means the new unit.
-          const u = e.target.value as RateUnit;
-          setUnit(u);
-          onChange(rateFrom(parseAmount(text), u));
-        }}
-      >
+      <span className="s-units" role="group" aria-label={tr`Unit`}>
         {(Object.keys(RATE_UNIT_BYTES) as RateUnit[]).map((u) => (
-          <option key={u} value={u}>
+          <button
+            key={u}
+            type="button"
+            aria-pressed={u === unit}
+            onClick={() => {
+              // The number stays; it now means the new unit.
+              setUnit(u);
+              onChange(rateFrom(parseAmount(text), u));
+            }}
+          >
             {u}/s
-          </option>
+          </button>
         ))}
-      </select>
+      </span>
     </span>
   );
 }

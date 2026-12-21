@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "../../test/render";
 
 import type { AltSpeedsStatus } from "../api/generated/AltSpeedsStatus";
+import { AltSpeedsPanel } from "../components/AltSpeedsPanel";
 import { AltSpeedsSwitch } from "../components/AltSpeedsSwitch";
 import { altSpeedsText, formatMinutes, offsetText, parseMinutes, periodNote, toggleDay, zoneText } from "./altSpeeds";
 
@@ -51,11 +52,13 @@ describe("the speed schedule", () => {
 
 describe("AltSpeedsSwitch", () => {
   const show = (patch: Partial<AltSpeedsStatus>, mayChange: boolean) =>
-    renderToStaticMarkup(<AltSpeedsSwitch status={{ ...STATUS, ...patch }} busy={false} onChange={mayChange ? () => {} : undefined} />);
+    renderToStaticMarkup(<AltSpeedsSwitch status={{ ...STATUS, ...patch }} busy={false} onChange={mayChange ? async () => {} : undefined} onSaved={async () => {}} />);
 
   test("is a switch for those who may change it, and text for others while on", () => {
     expect(show({}, true)).toContain('role="switch"');
     expect(show({ nextChangeAt: Date.UTC(2020, 0, 6, 12) }, true)).toMatch(/>Off until [A-Z]/);
+    // The switch has its own on and off: the name doesn't repeat it.
+    expect(show({ nextChangeAt: null }, true)).toContain('aria-label="Alternative speeds"');
     expect(show({ on: true }, true)).toContain('aria-checked="true"');
     expect(show({ on: true }, false)).not.toContain('role="switch"');
     expect(show({ on: true }, false)).toContain("Alternative speeds");
@@ -64,5 +67,34 @@ describe("AltSpeedsSwitch", () => {
 
   test("hides when there's nothing to switch", () => {
     expect(show({ differs: false }, true)).toBe("");
+  });
+
+  test("its panel starts closed", () => {
+    expect(show({}, true)).toContain('aria-expanded="false"');
+    expect(show({}, true)).not.toContain('role="dialog"');
+  });
+});
+
+describe("AltSpeedsPanel", () => {
+  const nothing = async () => {};
+  const show = (patch: Partial<AltSpeedsStatus>) =>
+    renderToStaticMarkup(
+      <AltSpeedsPanel status={{ ...STATUS, ...patch }} busy={false} hasSchedule={false} onSwitch={nothing} onChanged={nothing} onDirty={() => {}} onClose={() => {}} />,
+    );
+
+  test("has the limits as they're saved, and links to the rest", () => {
+    const html = show({});
+    expect(html).toContain('value="100"');
+    expect(html).toContain('href="/settings/transfers"');
+    expect(html).not.toContain(">Save<");
+  });
+
+  test("says when the schedule acts next, and what a switch by hand does to it", () => {
+    expect(show({})).toContain("Scheduled to turn on:");
+    expect(show({})).toContain("Switching by hand lasts until then.");
+    expect(show({ on: true, held: true })).toContain("Scheduled to turn off:");
+    expect(show({ held: true })).toContain("Switched by hand.");
+    expect(show({ held: true })).not.toContain("Switching by hand");
+    expect(show({ scheduled: false, nextChangeAt: null })).not.toContain("schedule");
   });
 });

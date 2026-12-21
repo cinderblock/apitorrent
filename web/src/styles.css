@@ -1424,26 +1424,6 @@ code {
   color: var(--text);
 }
 
-.statusbar-alt > button {
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font-size: 12px;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-}
-
-.statusbar-alt > button:hover:not(:disabled) {
-  background: none;
-  text-decoration-style: solid;
-}
-
-.statusbar-alt > .statusbar-alt-on {
-  color: var(--accent);
-  font-weight: 600;
-}
-
 .statusbar-check-note {
   color: var(--text);
 }

@@ -27,6 +27,11 @@ export type SectionId =
   | "import"
   | "appearance";
 
+/** The app path of a section, or of the page. */
+export function settingsPath(id?: SectionId): string {
+  return id ? `/settings/${id}` : "/settings";
+}
+
 export type SectionGroup = "server" | "space" | "device";
 
 /** What the person may see and do here. */
