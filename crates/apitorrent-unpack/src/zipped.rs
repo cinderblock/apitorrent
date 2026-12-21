@@ -1,11 +1,15 @@
 //! ZIP archives, with the `zip` crate.
 
+pub(crate) mod place;
+
 use std::io::BufReader;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use zip::ZipArchive;
 use zip::extra_fields::ExtraField;
+use zip::read::ZipFileEntry;
 use zip::result::ZipError;
 
 use crate::contents::{Entry, Planned, What};
@@ -35,31 +39,39 @@ fn failed(e: ZipError) -> Error {
     }
 }
 
+/// What the list at the end of the archive says about a file. The time isn't in it.
+fn entry(file: &ZipFileEntry<'_>) -> Result<Entry, Error> {
+    let decoded = file.name().map_err(failed)?;
+    // Programs that write UTF-8 without saying so.
+    let name = match std::str::from_utf8(file.name_raw()) {
+        Ok(utf8) if !utf8.is_ascii() => utf8.to_owned(),
+        _ => decoded.into_owned(),
+    };
+    let folder = file.is_dir() || name.ends_with('\\');
+    Ok(Entry {
+        what: What::of_mode(file.unix_mode().unwrap_or(0), folder),
+        name,
+        size: file.size(),
+        modified: None,
+        encrypted: file.encrypted(),
+    })
+}
+
 impl Zip {
     pub fn open(parts: &[PathBuf], password: Option<&str>) -> Result<Self, Error> {
-        let joined = Joined::new(parts).map_err(read_failed)?;
+        let joined = Joined::new(Arc::new(parts.to_vec())).map_err(read_failed)?;
         let mut archive = ZipArchive::new(BufReader::new(joined)).map_err(failed)?;
         let entries = (0..archive.len())
             .map(|i| {
                 let file = archive.by_index_raw(i).map_err(failed)?;
-                let decoded = file.name().map_err(failed)?;
-                // Programs that write UTF-8 without saying so.
-                let name = match std::str::from_utf8(file.name_raw()) {
-                    Ok(utf8) if !utf8.is_ascii() => utf8.to_owned(),
-                    _ => decoded.into_owned(),
-                };
-                let folder = file.is_dir() || name.ends_with('\\');
                 let modified = file.extra_data_fields().find_map(|f| match f {
                     ExtraField::ExtendedTimestamp(t) => t.mod_time(),
                     _ => None,
                 });
                 Ok(Entry {
-                    name,
-                    what: What::of_mode(file.unix_mode().unwrap_or(0), folder),
-                    size: file.size(),
                     modified: modified
                         .map(|secs| UNIX_EPOCH + Duration::from_secs(u64::from(secs))),
-                    encrypted: file.encrypted(),
+                    ..entry(&file.entry())?
                 })
             })
             .collect::<Result<_, Error>>()?;

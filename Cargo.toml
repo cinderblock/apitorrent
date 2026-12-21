@@ -137,6 +137,16 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+# A RAR's password goes through a quarter of a million rounds.
+[profile.dev.package.rars]
+opt-level = 3
+
+[profile.dev.package.sha1]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
