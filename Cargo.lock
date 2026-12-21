@@ -144,7 +144,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "apitorrent-auth"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-types",
  "argon2",
@@ -167,7 +167,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-bencode"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "proptest",
  "thiserror 2.0.21",
@@ -175,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-client"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-tls",
  "apitorrent-types",
@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-client",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-deluge"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-import",
@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-desktop"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-client",
@@ -307,7 +307,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-dht"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-memory",
@@ -324,7 +324,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-engine"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-dht",
@@ -359,7 +359,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-import"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -387,7 +387,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-memory"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "memory-stats",
  "windows-sys 0.61.2",
@@ -395,7 +395,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-metainfo"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "data-encoding",
@@ -409,7 +409,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-mse"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-metainfo",
  "crypto-bigint",
@@ -425,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-netif"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "hickory-resolver",
  "netdev",
@@ -437,7 +437,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-plugin-api"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-types",
  "serde",
@@ -450,7 +450,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-plugins"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-memory",
  "apitorrent-netif",
@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-portmap"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-netif",
  "igd-next",
@@ -495,7 +495,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-proxy"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-netif",
  "base64 0.23.1",
@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-server"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-core",
@@ -548,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-tls"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bytes",
  "data-encoding",
@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-tracker"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-types"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -614,7 +614,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-update"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-types",
  "axum",
@@ -639,7 +639,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-utp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-memory",
  "apitorrent-netif",
@@ -654,7 +654,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-webui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "brotli",
  "flate2",
@@ -664,7 +664,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-wire"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -675,7 +675,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrentd"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-auth",
  "apitorrent-client",
