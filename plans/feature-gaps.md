@@ -50,9 +50,9 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 10. [x] **Keeping data safe** (branch `gaps/safety`)
     - Delete files to the trash; find files that belong to no torrent; back up and restore
       torrents; export the `.torrent` of any torrent. See [`data-safety.md`](data-safety.md).
-11. [ ] **Adding and cleaning up** (branch `gaps/adding-cleanup`)
+11. [x] **Adding and cleaning up** (branch `gaps/adding-cleanup`)
     - Skip files by pattern, and add or strip the top folder, on every add; stop after idle
-      seeding; clean up by rules; saved filters.
+      seeding; clean up by rules; saved filters. See [`adding-cleanup.md`](adding-cleanup.md).
 12. [ ] **Seeing what's going on** (branch `gaps/visibility`)
     - Piece map, peer countries, speed history that survives a reload, all-time totals, and a
       log viewer.
