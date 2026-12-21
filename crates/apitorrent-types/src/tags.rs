@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 /// The longest tag, in characters.
 pub const MAX_TAG_CHARS: usize = 100;
@@ -14,7 +15,7 @@ pub const MAX_TAGS: usize = 100;
 
 /// A change to a torrent's tags: replace them, then take some off, then put some on. What
 /// isn't named stays, so many torrents can change without losing their other tags.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct TagEdit {

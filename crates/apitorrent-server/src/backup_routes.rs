@@ -16,13 +16,23 @@ use apitorrent_types::backup::{PreviewRestoreRequest, RestoreRequest};
 use crate::AppState;
 use crate::authn::RequestCtx;
 use crate::download::{file_body, save_as};
+use crate::openapi::Binary;
 use crate::routes::{Failure, error};
 use crate::space::server_admin;
 
 /// Written to the disk at a time.
 const CHUNK: usize = 1024 * 1024;
 
-/// `GET /backups`: the backups on the server, and how far a restore is.
+/// The backups on the server, and how far a restore is.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/backups",
+    operation_id = "listBackups",
+    tag = "Trash and backups",
+    responses((status = 200, body = apitorrent_types::backup::Backups))
+)]
 pub(crate) async fn list(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -33,7 +43,16 @@ pub(crate) async fn list(
     Json(s.core.backups().await).into_response()
 }
 
-/// `POST /backups`: make one, in the background (202).
+/// Make a backup, in the background.
+///
+/// Server admins only.
+#[utoipa::path(
+    post,
+    path = "/backups",
+    operation_id = "makeBackup",
+    tag = "Trash and backups",
+    responses((status = 202))
+)]
 pub(crate) async fn make(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -45,8 +64,16 @@ pub(crate) async fn make(
     StatusCode::ACCEPTED.into_response()
 }
 
-/// `GET /backups/{name}`: the file. Not for a credential that may only read: what is in it
-/// can do more.
+/// A backup's file.
+///
+/// Server admins only, and not with a credential that may only read: a backup holds secrets.
+#[utoipa::path(
+    get,
+    path = "/backups/{name}",
+    operation_id = "downloadBackup",
+    tag = "Trash and backups",
+    responses((status = 200, body = Binary, content_type = "application/zip"))
+)]
 pub(crate) async fn download(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -70,7 +97,16 @@ pub(crate) async fn download(
     }
 }
 
-/// `DELETE /backups/{name}`
+/// Delete a backup.
+///
+/// Server admins only.
+#[utoipa::path(
+    delete,
+    path = "/backups/{name}",
+    operation_id = "deleteBackup",
+    tag = "Trash and backups",
+    responses((status = 204))
+)]
 pub(crate) async fn delete(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -85,8 +121,16 @@ pub(crate) async fn delete(
     }
 }
 
-/// `POST /backups/{name}/open`: read a backup that is on the server, and say what restoring it
-/// would do. Nothing changes yet.
+/// Open a backup on the server, and see what restoring it would do.
+///
+/// Server admins only. Nothing changes yet.
+#[utoipa::path(
+    post,
+    path = "/backups/{name}/open",
+    operation_id = "openBackup",
+    tag = "Trash and backups",
+    responses((status = 200, body = apitorrent_types::backup::RestorePreview))
+)]
 pub(crate) async fn open(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -102,7 +146,17 @@ pub(crate) async fn open(
     }
 }
 
-/// `POST /backups/upload`: the same for one in the request's body.
+/// Send a backup, and see what restoring it would do.
+///
+/// Server admins only. Nothing changes yet.
+#[utoipa::path(
+    post,
+    path = "/backups/upload",
+    operation_id = "uploadBackup",
+    tag = "Trash and backups",
+    request_body(content = Binary, content_type = "application/zip"),
+    responses((status = 200, body = apitorrent_types::backup::RestorePreview))
+)]
 pub(crate) async fn upload(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -154,8 +208,16 @@ async fn receive(s: &AppState, body: Body) -> Result<std::fs::File, CoreError> {
     Ok(upload.reopen()?)
 }
 
-/// `POST /backups/preview`: what restoring the backup that was opened would do, with folders
-/// at other places.
+/// What restoring the opened backup would do, with folders in other places.
+///
+/// Server admins only.
+#[utoipa::path(
+    post,
+    path = "/backups/preview",
+    operation_id = "previewRestore",
+    tag = "Trash and backups",
+    responses((status = 200, body = apitorrent_types::backup::RestorePreview))
+)]
 pub(crate) async fn preview(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -170,7 +232,16 @@ pub(crate) async fn preview(
     }
 }
 
-/// `POST /backups/restore`: restore it, in the background (202).
+/// Restore the opened backup, in the background.
+///
+/// Server admins only.
+#[utoipa::path(
+    post,
+    path = "/backups/restore",
+    operation_id = "restoreBackup",
+    tag = "Trash and backups",
+    responses((status = 202))
+)]
 pub(crate) async fn restore(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,

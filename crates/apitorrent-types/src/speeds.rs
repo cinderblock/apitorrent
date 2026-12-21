@@ -4,10 +4,11 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 /// The alternative limits, and when they replace the usual ones. Limits of spaces, groups
 /// and torrents apply either way.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct AltSpeeds {
@@ -20,7 +21,7 @@ pub struct AltSpeeds {
 }
 
 /// The times of the week the alternative limits are on, in the server's time zone.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct SpeedSchedule {
@@ -30,7 +31,7 @@ pub struct SpeedSchedule {
 }
 
 /// A part of the day, on some days of the week.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SpeedPeriod {
@@ -43,7 +44,7 @@ pub struct SpeedPeriod {
     pub end: u16,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum Weekday {
@@ -57,7 +58,7 @@ pub enum Weekday {
 }
 
 /// Which limits are in force, and until when.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools)] // independent facts about one switch
@@ -89,7 +90,7 @@ pub struct AltSpeedsStatus {
 
 /// `PUT /alt-speeds`: turn the alternative limits on or off. With a schedule, it holds until
 /// the schedule's next change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AltSpeedsRequest {

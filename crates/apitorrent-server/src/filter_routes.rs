@@ -9,8 +9,9 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, put};
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use apitorrent_types::filters::{SaveFilterRequest, SavedFilter};
 
@@ -19,10 +20,10 @@ use crate::authn::RequestCtx;
 use crate::routes::{Failure, error};
 use crate::space::Here;
 
-pub(crate) fn router() -> Router<AppState> {
-    Router::new()
-        .route("/filters", get(list).post(create))
-        .route("/filters/{id}", put(change).delete(remove))
+pub(crate) fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::default()
+        .routes(routes!(list, create))
+        .routes(routes!(change, remove))
 }
 
 /// Whose they are.
@@ -39,6 +40,14 @@ fn fail(e: apitorrent_core::CoreError) -> Response {
     Failure::from(e).into_response()
 }
 
+/// Your saved filters in this space.
+#[utoipa::path(
+    get,
+    path = "/filters",
+    operation_id = "listFilters",
+    tag = "Filters",
+    responses((status = 200, body = Vec<SavedFilter>))
+)]
 async fn list(
     State(s): State<AppState>,
     here: Here,
@@ -48,6 +57,14 @@ async fn list(
     found.map(Json).map_err(fail)
 }
 
+/// Save a filter.
+#[utoipa::path(
+    post,
+    path = "/filters",
+    operation_id = "createFilter",
+    tag = "Filters",
+    responses((status = 201, body = SavedFilter))
+)]
 async fn create(
     State(s): State<AppState>,
     here: Here,
@@ -58,6 +75,14 @@ async fn create(
     saved.map(|f| (StatusCode::CREATED, Json(f))).map_err(fail)
 }
 
+/// Change a saved filter.
+#[utoipa::path(
+    put,
+    path = "/filters/{id}",
+    operation_id = "updateFilter",
+    tag = "Filters",
+    responses((status = 200, body = SavedFilter))
+)]
 async fn change(
     State(s): State<AppState>,
     here: Here,
@@ -72,6 +97,14 @@ async fn change(
     saved.map(Json).map_err(fail)
 }
 
+/// Delete a saved filter.
+#[utoipa::path(
+    delete,
+    path = "/filters/{id}",
+    operation_id = "deleteFilter",
+    tag = "Filters",
+    responses((status = 204))
+)]
 async fn remove(
     State(s): State<AppState>,
     here: Here,

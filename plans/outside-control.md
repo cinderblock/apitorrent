@@ -1,0 +1,55 @@
+# Control from outside
+
+Step 13 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/outside-control`.
+
+## Goal
+
+Four things, each landing as its own commit:
+
+1. **OpenAPI document** of the whole API, made from the Rust types and routes.
+2. **Command line** to control a running daemon, here or on another machine.
+3. **Prometheus metrics** at `/metrics`.
+4. **A URL sub-path** (`https://example.com/torrents/`) for everything the server serves.
+
+## Decisions
+
+### OpenAPI
+- `utoipa` 6: `ToSchema` beside ts-rs's `TS` on the same types, and `#[utoipa::path]` on the
+  handlers. Routes are registered from those attributes (`routes!`), so a path or method can't
+  differ from the document.
+- `clippy.toml` refuses plain `.route` on that router, so a new route can't be left out.
+- What requests and answers hold is checked by tests: the shared test helper compares every
+  request that was accepted, and every answer, with the document.
+- Served at `/api/v1/openapi.json`, signed in like the rest. A copy is in the repo as
+  `docs/openapi.json`; a test fails when it is out of date.
+- Not in it: plugins' own routes, which each plugin defines.
+
+### Command line
+- Its own crate, `crates/apitorrent-cli`, a client of the API through `apitorrent-client`. A
+  library with a thin `apitorrent` binary, so a computer without a server needs only that.
+- `apitorrentd` started under the name `apitorrent` is the same command (as rustup does it), so
+  on a server the installer and the image only add a link, and a self-update brings it along.
+- Signs in as a paired device (approved in the browser), or with a token that is typed without
+  being shown, piped in, or in a file (`APITORRENT_TOKEN_FILE`). No option takes a secret.
+
+## Findings
+
+- `utoipa` infers bodies and simple path parameters from a handler's arguments, but not
+  `Query<T>` or a path of a type of ours: name those in `params(…)`. The tests refuse a query
+  parameter that isn't described, and a path whose parameters don't match.
+- Schemas used only in parameters aren't collected; `openapi::document` adds them.
+
+## Progress
+
+- [x] OpenAPI document
+- [ ] Command line
+- [ ] Prometheus metrics
+- [ ] URL sub-path
+- [ ] Gemini review of help text and docs
+- [ ] Step 13 ticked, CI green, own build output removed
+
+## Things not to do
+
+- Never open a route without sign-in, or loosen the Host and Origin checks.
+- Never touch the user's real proxy or server config.
+- No page of its own in the UI without asking the user.

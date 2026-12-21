@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 /// A space's id. The `default` space, which holds everything from before spaces, is 1.
 pub type SpaceId = i64;
@@ -18,7 +19,7 @@ pub fn default_space() -> SpaceId {
 /// The slug of [`DEFAULT_SPACE`].
 pub const DEFAULT_SLUG: &str = "default";
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Space {
@@ -33,7 +34,7 @@ pub struct Space {
 
 /// A space's storage and limits. Zero means "no limit of its own" (the instance's still
 /// apply).
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct SpaceSettings {
@@ -67,7 +68,7 @@ pub struct SpaceSettings {
 
 /// Criteria that associate incoming torrents with a space by default when adding.
 /// Any non-empty list matches when any of its entries matches the torrent.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct SpaceMatchRules {
@@ -84,7 +85,7 @@ pub struct SpaceMatchRules {
 }
 
 /// Which criterion matched a space's auto-match rules.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum SpaceMatchKind {
@@ -94,7 +95,7 @@ pub enum SpaceMatchKind {
 }
 
 /// One matched rule that contributed to a space suggestion.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SpaceMatchReason {
@@ -104,7 +105,7 @@ pub struct SpaceMatchReason {
 }
 
 /// A space matched by its auto-match rules for an incoming torrent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SpaceSuggestion {
@@ -118,7 +119,7 @@ pub struct SpaceSuggestion {
 }
 
 /// `PUT /api/v1/spaces/{slug}/match-rules`: replace a space's auto-match rules.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct UpdateSpaceMatchRulesRequest {
@@ -127,7 +128,7 @@ pub struct UpdateSpaceMatchRulesRequest {
 
 /// Torrents with `label` go to `folder` (absolute, or relative to the space's download
 /// directory).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct FolderRule {
@@ -137,7 +138,9 @@ pub struct FolderRule {
 
 /// A space's role, held per space. Server admins (the instance's `admin` role) act as
 /// `admin` in every space.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS, ToSchema,
+)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum SpaceRole {
@@ -166,7 +169,7 @@ impl SpaceRole {
 }
 
 /// Live counts and transfer rates for a space, shown in the space switcher.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct SpaceStats {
@@ -182,7 +185,7 @@ pub struct SpaceStats {
 
 /// A space as one caller sees it: with their role, storage summary, auto-match rules,
 /// and live stats there.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SpaceView {
@@ -210,7 +213,7 @@ pub struct SpaceView {
 
 /// `GET /api/v1/space`: the space this request is in, and every space the caller may use
 /// (for the switcher).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SpaceContext {
@@ -220,7 +223,7 @@ pub struct SpaceContext {
     pub server_admin: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CreateSpaceRequest {
@@ -232,7 +235,7 @@ pub struct CreateSpaceRequest {
     pub settings: SpaceSettings,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct UpdateSpaceRequest {
@@ -243,7 +246,7 @@ pub struct UpdateSpaceRequest {
 }
 
 /// One member of a space.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SpaceMember {
@@ -253,7 +256,7 @@ pub struct SpaceMember {
     pub role: SpaceRole,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetMemberRequest {

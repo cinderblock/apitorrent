@@ -14,11 +14,12 @@
 // Refusals are whole responses, built once per refused request; boxing them buys nothing.
 #![allow(clippy::result_large_err)]
 
+use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, put};
-use axum::{Json, Router};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use apitorrent_auth::Principal;
 use apitorrent_types::spaces::{
@@ -31,18 +32,15 @@ use crate::routes::{Failure, error};
 use crate::space::{Here, server_admin};
 use crate::{AppState, AuthMode};
 
-pub(crate) fn router() -> Router<AppState> {
-    Router::new()
-        .route("/space", get(current))
-        .route("/memory", get(memory))
-        .route("/spaces", get(list).post(create))
-        .route("/spaces/{slug}", get(one).put(update).delete(delete_space))
-        .route("/spaces/{slug}/match-rules", put(set_match_rules))
-        .route("/spaces/{slug}/members", get(members))
-        .route(
-            "/spaces/{slug}/members/{user}",
-            put(set_member).delete(remove_member),
-        )
+pub(crate) fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::default()
+        .routes(routes!(current))
+        .routes(routes!(memory))
+        .routes(routes!(list, create))
+        .routes(routes!(one, update, delete_space))
+        .routes(routes!(set_match_rules))
+        .routes(routes!(members))
+        .routes(routes!(set_member, remove_member))
 }
 
 fn not_found() -> Response {
@@ -108,6 +106,14 @@ fn principal(ctx: &RequestCtx) -> Result<&Principal, Response> {
     })
 }
 
+/// The space this request is in, your role there, and the spaces you can use.
+#[utoipa::path(
+    get,
+    path = "/space",
+    operation_id = "getCurrentSpace",
+    tag = "Spaces",
+    responses((status = 200, body = SpaceContext))
+)]
 async fn current(
     State(s): State<AppState>,
     here: Here,
@@ -139,6 +145,14 @@ async fn current(
     .into_response()
 }
 
+/// The spaces you can use.
+#[utoipa::path(
+    get,
+    path = "/spaces",
+    operation_id = "listSpaces",
+    tag = "Spaces",
+    responses((status = 200, body = Vec<SpaceView>))
+)]
 async fn list(State(s): State<AppState>, Extension(ctx): Extension<RequestCtx>) -> Response {
     let stats = s.core.space_stats();
     match principal(&ctx).and_then(|p| visible(&s, p, &stats)) {
@@ -147,9 +161,16 @@ async fn list(State(s): State<AppState>, Extension(ctx): Extension<RequestCtx>) 
     }
 }
 
-/// The process's memory for the status bar: what each space the caller may use holds of
-/// it, and the server's own parts. Other spaces aren't named: what they hold is counted
-/// together.
+/// The memory the server uses, and what for.
+///
+/// Spaces you can't use are counted together, without their names.
+#[utoipa::path(
+    get,
+    path = "/memory",
+    operation_id = "getMemory",
+    tag = "Server",
+    responses((status = 200, body = apitorrent_types::memory::MemoryUsage))
+)]
 async fn memory(
     State(s): State<AppState>,
     here: Here,
@@ -194,6 +215,16 @@ fn member_space(s: &AppState, ctx: &RequestCtx, slug: &str) -> Result<Space, Res
     }
 }
 
+/// Create a space.
+///
+/// Server admins only.
+#[utoipa::path(
+    post,
+    path = "/spaces",
+    operation_id = "createSpace",
+    tag = "Spaces",
+    responses((status = 201, body = Space))
+)]
 async fn create(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -214,6 +245,16 @@ async fn create(
     }
 }
 
+/// A space's settings.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/spaces/{slug}",
+    operation_id = "getSpace",
+    tag = "Spaces",
+    responses((status = 200, body = Space))
+)]
 async fn one(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -225,6 +266,16 @@ async fn one(
     }
 }
 
+/// Change a space's settings.
+///
+/// Server admins only.
+#[utoipa::path(
+    put,
+    path = "/spaces/{slug}",
+    operation_id = "updateSpace",
+    tag = "Spaces",
+    responses((status = 200, body = Space))
+)]
 async fn update(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -241,6 +292,16 @@ async fn update(
     }
 }
 
+/// Set which new torrents belong in a space.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    put,
+    path = "/spaces/{slug}/match-rules",
+    operation_id = "setMatchRules",
+    tag = "Spaces",
+    responses((status = 200, body = apitorrent_types::spaces::SpaceMatchRules))
+)]
 async fn set_match_rules(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -261,6 +322,16 @@ async fn set_match_rules(
     }
 }
 
+/// Delete a space.
+///
+/// Server admins only.
+#[utoipa::path(
+    delete,
+    path = "/spaces/{slug}",
+    operation_id = "deleteSpace",
+    tag = "Spaces",
+    responses((status = 204))
+)]
 async fn delete_space(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -296,6 +367,16 @@ fn enabled(s: &AppState) -> Result<&apitorrent_auth::Auth, Response> {
     }
 }
 
+/// A space's members.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    get,
+    path = "/spaces/{slug}/members",
+    operation_id = "listMembers",
+    tag = "Spaces",
+    responses((status = 200, body = Vec<SpaceMember>))
+)]
 async fn members(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -311,6 +392,16 @@ async fn members(
     }
 }
 
+/// Change a member's role, or add a user.
+///
+/// Admins of the space only. Only server admins add users.
+#[utoipa::path(
+    put,
+    path = "/spaces/{slug}/members/{user}",
+    operation_id = "setMember",
+    tag = "Spaces",
+    responses((status = 204))
+)]
 async fn set_member(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -332,6 +423,16 @@ async fn set_member(
     }
 }
 
+/// Take a member out of a space.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    delete,
+    path = "/spaces/{slug}/members/{user}",
+    operation_id = "removeMember",
+    tag = "Spaces",
+    responses((status = 204))
+)]
 async fn remove_member(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,

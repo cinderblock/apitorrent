@@ -390,7 +390,15 @@ Resume state is a versioned, serialisable struct that the core stores.
   exact new one at the last part. Older clients, which don't ask, get one message.
 - **Versioning**: `/api/v1` stays stable once released, and capabilities are negotiated in
   the hello message (`server_capabilities`).
-- An **OpenAPI** document is generated for the HTTP surface.
+- **The reference** is an OpenAPI 3.1 document: [`openapi.json`](openapi.json) here, and
+  `GET /api/v1/openapi.json` from a server, for the version it runs. It is made from the code
+  (`utoipa`): the schemas from the types in `apitorrent-types`, as the TypeScript ones are, and
+  the operations from the handlers in `apitorrent-server`, whose `#[utoipa::path]` is also
+  their route, so a route can't be left out (clippy refuses a plain `.route`). Tests keep the
+  rest true: every request and answer in the server's tests is checked against the document
+  (`tests/common/contract.rs`), and `tests/openapi.rs` fails while the copy here is out of
+  date. After a change to the API, write it again:
+  `UPDATE_OPENAPI=1 cargo test -p apitorrent-server --test openapi`.
 
 ## Adding torrents
 

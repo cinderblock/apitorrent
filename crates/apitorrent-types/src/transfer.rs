@@ -2,9 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::{IntoParams, ToSchema};
 
 /// How far back a history goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum HistoryRange {
@@ -21,8 +22,10 @@ pub enum HistoryRange {
 }
 
 /// `GET /transfer`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct TransferQuery {
+    /// How far back.
     pub range: HistoryRange,
     /// The whole server's rather than the space's. Server admins only.
     #[serde(default)]
@@ -33,7 +36,7 @@ pub struct TransferQuery {
 
 /// Everything transferred since counting began. Removing a torrent takes nothing from it, and
 /// one that is imported brings nothing along.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TransferTotals {
@@ -55,7 +58,7 @@ pub struct TransferTotals {
 
 /// What was transferred over time. The lists are as long as each other: `downloaded[i]` bytes
 /// came between `starts[i]` and `starts[i + 1]`, and the last ones until `until`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TransferHistory {

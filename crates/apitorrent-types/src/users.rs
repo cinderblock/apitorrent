@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 use crate::auth::{PasswordMode, Role};
 use crate::spaces::{SpaceId, SpaceRole};
@@ -17,7 +18,7 @@ pub const DEFAULT_LINK_DAYS: u32 = 7;
 /// The longest a link may last.
 pub const MAX_LINK_DAYS: u32 = 30;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum EnrollmentKind {
@@ -30,7 +31,7 @@ pub enum EnrollmentKind {
     Browser,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum EnrollmentState {
@@ -43,7 +44,7 @@ pub enum EnrollmentState {
 }
 
 /// A space an invitation grants, with the role there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct GrantedSpace {
@@ -55,7 +56,7 @@ pub struct GrantedSpace {
 }
 
 /// An invitation or recovery link, as its issuers see it. The secret is never shown again.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct InvitationInfo {
@@ -81,7 +82,7 @@ pub struct InvitationInfo {
 }
 
 /// One space and role in a [`CreateInvitationRequest`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct InviteSpace {
@@ -90,7 +91,7 @@ pub struct InviteSpace {
 }
 
 /// `POST /api/v1/invitations`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CreateInvitationRequest {
@@ -106,7 +107,7 @@ pub struct CreateInvitationRequest {
 }
 
 /// `POST /api/v1/users/{id}/recovery`.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CreateRecoveryRequest {
@@ -116,7 +117,7 @@ pub struct CreateRecoveryRequest {
 }
 
 /// A new invitation or recovery link. The link is shown this once.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CreatedInvitation {
@@ -126,7 +127,7 @@ pub struct CreatedInvitation {
 }
 
 /// The body of the public enrollment calls that take the link's secret.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct EnrollTokenRequest {
@@ -134,7 +135,7 @@ pub struct EnrollTokenRequest {
 }
 
 /// A space, as the enrollment page names it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct EnrollSpace {
@@ -143,7 +144,7 @@ pub struct EnrollSpace {
 }
 
 /// `POST /api/v1/auth/enroll/info`: what a link does, for the page that opens it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct EnrollInfo {
@@ -167,7 +168,7 @@ pub struct EnrollInfo {
 
 /// `POST /api/v1/auth/enroll/accept`: the spaces joining gave the signed-in account (those
 /// it already had at that role or higher are left out).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct JoinedInvitation {
@@ -175,7 +176,7 @@ pub struct JoinedInvitation {
 }
 
 /// `POST /api/v1/auth/enroll/start`. A recovery link ignores `username`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct EnrollStartRequest {
@@ -187,7 +188,7 @@ pub struct EnrollStartRequest {
 }
 
 /// `POST /api/v1/auth/enroll/finish`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct EnrollFinishRequest {
@@ -201,7 +202,7 @@ pub struct EnrollFinishRequest {
 
 /// `POST /api/v1/auth/enroll/password`: enroll with a password instead of a passkey
 /// (`--passwords fallback` only).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct EnrollPasswordRequest {
@@ -214,7 +215,7 @@ pub struct EnrollPasswordRequest {
 }
 
 /// A user's membership, for the Users page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct UserSpace {
@@ -226,7 +227,7 @@ pub struct UserSpace {
 }
 
 /// A user, as server admins manage them (`GET /api/v1/users`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ManagedUser {
@@ -251,7 +252,7 @@ pub struct ManagedUser {
 }
 
 /// `PATCH /api/v1/users/{id}`: change what is given, leave the rest.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct UpdateUserRequest {

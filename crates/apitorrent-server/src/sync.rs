@@ -44,7 +44,8 @@ const COMPRESS_FROM: usize = 32 * 1024;
 const FIRST_PART: usize = 100;
 const PART: usize = 1000;
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub(crate) struct SyncQuery {
     /// `gzip`: send large messages gzip-compressed, as binary.
     compress: Option<String>,
@@ -57,6 +58,17 @@ pub(crate) struct SyncQuery {
 /// Close code: the credential the socket was opened with is no longer valid.
 pub const CLOSE_UNAUTHORIZED: u16 = 4401;
 
+/// The live connection: a WebSocket with every change as it happens.
+///
+/// The server sends `SyncMessage` objects as JSON: a snapshot first, then the changes.
+#[utoipa::path(
+    get,
+    path = "/sync",
+    operation_id = "sync",
+    tag = "Server",
+    params(SyncQuery),
+    responses((status = 101))
+)]
 pub(crate) async fn handler(
     ws: WebSocketUpgrade,
     State(s): State<AppState>,

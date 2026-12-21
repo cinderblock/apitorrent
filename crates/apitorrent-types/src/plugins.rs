@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 use crate::auth::Role;
 
@@ -17,7 +18,7 @@ pub const PLUGIN_API_VERSION: u32 = 1;
 pub const PLUGIN_BUNDLE_FORMAT: u32 = 1;
 
 /// What a plugin declares about itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PluginManifest {
@@ -51,7 +52,7 @@ pub struct PluginManifest {
 }
 
 /// Everything a plugin may do beyond pure computation. Undeclared calls fail.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PluginCapabilities {
@@ -90,7 +91,9 @@ pub struct PluginCapabilities {
 }
 
 /// A call into apitorrent a plugin may make.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS, ToSchema,
+)]
 #[ts(export)]
 pub enum PluginApiScope {
     /// List torrents and read their details.
@@ -125,7 +128,7 @@ pub enum PluginApiScope {
 }
 
 /// An HTTP route a plugin serves.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PluginRoute {
@@ -143,7 +146,19 @@ pub struct PluginRoute {
 
 /// Who authenticates the requests to a plugin route.
 #[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS,
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
+    TS,
+    ToSchema,
 )]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -161,7 +176,9 @@ pub enum PluginRouteAuth {
 }
 
 /// A role a plugin fills: it provides an object of handlers the host calls.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS, ToSchema,
+)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
 pub enum PluginRole {
@@ -176,7 +193,7 @@ pub enum PluginRole {
 }
 
 /// The install file: a manifest plus the bundled code (`*.plugin.json`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PluginBundle {
@@ -187,7 +204,7 @@ pub struct PluginBundle {
     pub code: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum PluginStatus {
@@ -202,7 +219,7 @@ pub enum PluginStatus {
 }
 
 /// An installed plugin.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PluginInfo {
@@ -224,7 +241,7 @@ pub struct PluginInfo {
 }
 
 /// A version waiting for approval.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PendingPlugin {
@@ -233,7 +250,7 @@ pub struct PendingPlugin {
     pub new_capabilities: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct InstallPluginResponse {
@@ -244,14 +261,16 @@ pub struct InstallPluginResponse {
 }
 
 /// Approve exactly the pending version the admin looked at.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ApprovePluginRequest {
     pub version: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS, ToSchema,
+)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum PluginLogLevel {
@@ -262,7 +281,7 @@ pub enum PluginLogLevel {
 }
 
 /// One line of a plugin's log: its `console` output and what the host says about it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PluginLogEntry {
@@ -278,7 +297,7 @@ pub struct PluginLogEntry {
 }
 
 /// A plugin's settings: the schema, and the current values.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PluginSettings {
@@ -293,7 +312,7 @@ pub struct PluginSettings {
 }
 
 /// New settings. A secret left out keeps its value; set it to `null` to clear it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PutPluginSettingsRequest {
@@ -302,7 +321,7 @@ pub struct PutPluginSettingsRequest {
 }
 
 /// Who called a plugin's HTTP route, as the plugin sees it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PluginCaller {

@@ -1,1 +1,5 @@
-doc-valid-idents = ["BitTorrent", "BiglyBT", "WebAuthn", "WebSocket", "TypeScript", "IPv6", "IPv4", "..", "SQLite", "SemVer", "WebView2", "DevTools", "UPnP", "SOCKS4a"]
+# Routes that clients may use are described in the OpenAPI document (`apitorrent-server/src/openapi.rs`).
+disallowed-methods = [
+  { path = "utoipa_axum::router::OpenApiRouter::route", reason = "use `.routes(routes!(handler))`, so the route is in the OpenAPI document" },
+]
+doc-valid-idents = ["BitTorrent", "BiglyBT", "OpenAPI", "WebAuthn", "WebSocket", "TypeScript", "IPv6", "IPv4", "..", "SQLite", "SemVer", "WebView2", "DevTools", "UPnP", "SOCKS4a"]

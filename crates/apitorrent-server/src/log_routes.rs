@@ -10,12 +10,24 @@ use crate::authn::RequestCtx;
 use crate::download::save_as;
 use crate::space::server_admin;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub(crate) struct LinesQuery {
+    /// Only lines after this one, by its `seq`.
     after: Option<u64>,
 }
 
-/// `GET /log?after=…`: the newest lines, or those after one already seen.
+/// The server's own log.
+///
+/// Server admins only. Secrets were taken out of it.
+#[utoipa::path(
+    get,
+    path = "/log",
+    operation_id = "getLog",
+    tag = "Server",
+    params(LinesQuery),
+    responses((status = 200, body = apitorrent_types::log::ServerLogPage))
+)]
 pub(crate) async fn lines(
     Extension(ctx): Extension<RequestCtx>,
     Query(q): Query<LinesQuery>,
@@ -26,7 +38,16 @@ pub(crate) async fn lines(
     Json(apitorrent_log::server_log().since(q.after)).into_response()
 }
 
-/// `GET /log/file`: the same lines as a text file.
+/// The server's own log, as a text file.
+///
+/// Server admins only. Secrets were taken out of it.
+#[utoipa::path(
+    get,
+    path = "/log/file",
+    operation_id = "getLogFile",
+    tag = "Server",
+    responses((status = 200, body = String, content_type = "text/plain; charset=utf-8"))
+)]
 pub(crate) async fn file(Extension(ctx): Extension<RequestCtx>) -> Response {
     if let Err(e) = server_admin(&ctx) {
         return e.into_response();

@@ -30,8 +30,9 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Extension, OriginalUri, Path, Query, Request, State};
 use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
 use serde::Deserialize;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use apitorrent_auth::Principal;
 use apitorrent_plugin_api::{
@@ -51,15 +52,17 @@ const PLUGIN_CSP: &str = "sandbox; default-src 'none'; frame-ancestors 'none'";
 /// The largest request body handed to a plugin route.
 const MAX_PLUGIN_BODY: usize = 8 * 1024 * 1024;
 
-pub(crate) fn router() -> axum::Router<AppState> {
-    axum::Router::new()
-        .route("/plugins", get(list).post(install))
-        .route("/plugins/{id}", get(detail).delete(uninstall))
-        .route("/plugins/{id}/-/approve", post(approve))
-        .route("/plugins/{id}/-/enable", post(enable))
-        .route("/plugins/{id}/-/disable", post(disable))
-        .route("/plugins/{id}/-/logs", get(logs))
-        .route("/plugins/{id}/-/settings", get(settings).put(put_settings))
+// What each plugin serves is its own to describe.
+#[allow(clippy::disallowed_methods, reason = "not in the OpenAPI document")]
+pub(crate) fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::default()
+        .routes(routes!(list, install))
+        .routes(routes!(detail, uninstall))
+        .routes(routes!(approve))
+        .routes(routes!(enable))
+        .routes(routes!(disable))
+        .routes(routes!(logs))
+        .routes(routes!(settings, put_settings))
         .route("/plugins/{id}/-/{*rest}", axum::routing::any(no_action))
         .route("/plugins/{id}/{*rest}", axum::routing::any(plugin_route))
 }
@@ -169,6 +172,16 @@ fn admin_here(ctx: &RequestCtx) -> PluginResult<&Principal> {
     }
 }
 
+/// The installed plugins.
+///
+/// Server admins, and admins of the space.
+#[utoipa::path(
+    get,
+    path = "/plugins",
+    operation_id = "listPlugins",
+    tag = "Plugins",
+    responses((status = 200, body = Vec<PluginInfo>))
+)]
 async fn list(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -177,6 +190,16 @@ async fn list(
     Ok(Json(service(&s)?.list()))
 }
 
+/// One plugin.
+///
+/// Server admins, and admins of the space.
+#[utoipa::path(
+    get,
+    path = "/plugins/{id}",
+    operation_id = "getPlugin",
+    tag = "Plugins",
+    responses((status = 200, body = PluginInfo))
+)]
 async fn detail(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -186,6 +209,17 @@ async fn detail(
     Ok(Json(service(&s)?.get(&id)?))
 }
 
+/// Install a plugin.
+///
+/// Server admins only, in a browser session with a recent sign-in. It doesn't run until it is
+/// approved.
+#[utoipa::path(
+    post,
+    path = "/plugins",
+    operation_id = "installPlugin",
+    tag = "Plugins",
+    responses((status = 201, body = InstallPluginResponse))
+)]
 async fn install(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -198,6 +232,16 @@ async fn install(
     Ok((StatusCode::CREATED, Json(r)))
 }
 
+/// Approve what a plugin asks for.
+///
+/// Server admins only, in a browser session with a recent sign-in.
+#[utoipa::path(
+    post,
+    path = "/plugins/{id}/-/approve",
+    operation_id = "approvePlugin",
+    tag = "Plugins",
+    responses((status = 200, body = PluginInfo))
+)]
 async fn approve(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -236,6 +280,16 @@ async fn set_enabled(
     Ok(Json(info))
 }
 
+/// Turn a plugin on.
+///
+/// Server admins only.
+#[utoipa::path(
+    post,
+    path = "/plugins/{id}/-/enable",
+    operation_id = "enablePlugin",
+    tag = "Plugins",
+    responses((status = 200, body = PluginInfo))
+)]
 async fn enable(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -244,6 +298,16 @@ async fn enable(
     set_enabled(&s, &ctx, id, true).await
 }
 
+/// Turn a plugin off.
+///
+/// Server admins only.
+#[utoipa::path(
+    post,
+    path = "/plugins/{id}/-/disable",
+    operation_id = "disablePlugin",
+    tag = "Plugins",
+    responses((status = 200, body = PluginInfo))
+)]
 async fn disable(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -252,6 +316,16 @@ async fn disable(
     set_enabled(&s, &ctx, id, false).await
 }
 
+/// Uninstall a plugin, and delete its data.
+///
+/// Server admins only, in a browser session with a recent sign-in.
+#[utoipa::path(
+    delete,
+    path = "/plugins/{id}",
+    operation_id = "uninstallPlugin",
+    tag = "Plugins",
+    responses((status = 204))
+)]
 async fn uninstall(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -263,8 +337,10 @@ async fn uninstall(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub(crate) struct LogsQuery {
+    /// Only lines after this one, by its `seq`.
     after: Option<u64>,
 }
 
@@ -286,6 +362,17 @@ fn space_of(ctx: &RequestCtx) -> apitorrent_types::spaces::SpaceId {
         .map_or(apitorrent_types::spaces::DEFAULT_SPACE, |h| h.id)
 }
 
+/// A plugin's log.
+///
+/// Server admins; for a plugin that runs in each space, the space's admins too.
+#[utoipa::path(
+    get,
+    path = "/plugins/{id}/-/logs",
+    operation_id = "getPluginLogs",
+    tag = "Plugins",
+    params(LogsQuery),
+    responses((status = 200, body = Vec<PluginLogEntry>))
+)]
 async fn logs(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -296,6 +383,17 @@ async fn logs(
     Ok(Json(service(&s)?.logs(&id, space_of(&ctx), q.after)?))
 }
 
+/// A plugin's settings.
+///
+/// Secrets are left out. Server admins; for a plugin that runs in each space, the space's
+/// admins too.
+#[utoipa::path(
+    get,
+    path = "/plugins/{id}/-/settings",
+    operation_id = "getPluginSettings",
+    tag = "Plugins",
+    responses((status = 200, body = PluginSettings))
+)]
 async fn settings(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -305,6 +403,16 @@ async fn settings(
     Ok(Json(service(&s)?.settings(&id, space_of(&ctx))?))
 }
 
+/// Change a plugin's settings.
+///
+/// Server admins; for a plugin that runs in each space, the space's admins too.
+#[utoipa::path(
+    put,
+    path = "/plugins/{id}/-/settings",
+    operation_id = "setPluginSettings",
+    tag = "Plugins",
+    responses((status = 200, body = PluginSettings))
+)]
 async fn put_settings(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
