@@ -354,6 +354,7 @@ async fn an_unfinished_file_is_read_where_it_is() {
     s.core.set_settings(settings).await.unwrap();
     let (id, seeder) = downloading(&s, &film).await;
     let r = s.part(&id, 0, "bytes=-100000").await;
+    assert_eq!(r.status, StatusCode::PARTIAL_CONTENT, "{}", r.code());
     assert!(r.body == film[film.len() - 100_000..]);
     assert_eq!(header(&r, "content-type"), "video/x-matroska");
     assert!(header(&r, "content-disposition").contains("filename=\"film.mkv\""));

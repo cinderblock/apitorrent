@@ -5,7 +5,7 @@
 //! space gets what it wanted itself: a file it skipped stays closed to it, even when another
 //! space with the same torrent has it.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 pub use apitorrent_engine::CantRead;
@@ -244,19 +244,27 @@ async fn stays_inside(found: &Found, index: usize) -> Result<(), ContentError> {
 
 /// Whether `path`, with every link in it followed, is in one of `folders`. Touches the disk.
 fn inside(path: &Path, folders: &[PathBuf]) -> bool {
-    // A file that isn't there yet leads where its folder does.
-    let real = path.ancestors().find_map(|p| match p.symlink_metadata() {
-        Ok(_) => Some(p.canonicalize()),
-        Err(_) => None,
-    });
-    let Some(Ok(real)) = real else {
+    let Some(path) = real(path) else {
         return false;
     };
-    folders.iter().any(|f| {
-        f.canonicalize()
-            // A folder to come: nothing in it can be a link yet.
-            .map_or_else(|_| f.starts_with(&real), |f| real.starts_with(f))
-    })
+    folders
+        .iter()
+        .filter_map(|f| real(f))
+        .any(|f| path.starts_with(f))
+}
+
+/// `path` with every link in it followed. What of it isn't there yet can't be a link, and is
+/// kept as it is below the real name of the rest: on Windows and macOS even a plain folder's
+/// real name differs from the one it is known by. `None` for a link to nowhere.
+fn real(path: &Path) -> Option<PathBuf> {
+    let there = path.ancestors().find(|p| p.symlink_metadata().is_ok())?;
+    let to_come = path.strip_prefix(there).ok()?;
+    // Without the folders before it on disk, there is no telling where a `..` leads.
+    let plain = |c| matches!(c, Component::Normal(_));
+    if !to_come.components().all(plain) {
+        return None;
+    }
+    Some(there.canonicalize().ok()?.join(to_come))
 }
 
 #[cfg(test)]
@@ -276,7 +284,23 @@ mod tests {
         assert!(inside(&ours.join("pack/not there yet"), &only));
         assert!(!inside(&theirs.join("secret"), &only));
         assert!(!inside(&ours.join("pack/../../theirs/secret"), &only));
+        assert!(!inside(&ours.join("not there/../../theirs/secret"), &only));
         assert!(inside(&theirs.join("secret"), &[ours, theirs]));
+    }
+
+    /// Such as the one for unfinished files, before the first piece.
+    #[test]
+    fn a_folder_may_be_yet_to_come() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("unfinished");
+        let only = [folder.clone()];
+        for _ in 0..2 {
+            assert!(inside(&folder.join("pack/a.part"), &only));
+            assert!(!inside(&dir.path().join("beside"), &only));
+            assert!(!inside(&dir.path().join("unfinished too/a"), &only));
+            // And once it is there.
+            std::fs::create_dir_all(&folder).unwrap();
+        }
     }
 
     #[cfg(unix)]
@@ -302,6 +326,9 @@ mod tests {
         assert!(inside(&ours.join("fine"), &only));
         // The folder itself may be reached through a link.
         let alias = dir.path().join("alias");
-        assert!(inside(&alias.join("pack/a"), &[alias]));
+        assert!(inside(&alias.join("pack/a"), std::slice::from_ref(&alias)));
+        // Also when it isn't there yet.
+        let to_come = alias.join("to come");
+        assert!(inside(&to_come.join("a"), &[to_come]));
     }
 }
