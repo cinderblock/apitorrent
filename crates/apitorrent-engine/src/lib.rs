@@ -10,6 +10,7 @@ pub mod bitfield;
 mod disk;
 pub mod fileid;
 pub mod filepool;
+pub mod foreign_parts;
 pub mod hashreq;
 pub mod layout;
 pub mod limits;

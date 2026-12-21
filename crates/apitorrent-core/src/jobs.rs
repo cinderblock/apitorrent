@@ -206,6 +206,13 @@ impl Progress {
         }
     }
 
+    /// Count from 0 again, for a job that goes over the same things a second time.
+    pub(crate) fn restart(&self) {
+        if let Some(jobs) = &self.jobs {
+            jobs.update(self.id, |j| j.progress.done = 0);
+        }
+    }
+
     /// Start a phase measured in bytes, from 0.
     pub(crate) fn bytes_phase(&self, phase: &str, total: u64) {
         if let Some(jobs) = &self.jobs {

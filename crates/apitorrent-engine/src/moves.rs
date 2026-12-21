@@ -390,7 +390,7 @@ impl Copy {
         // Two volumes as the rename sees it can still be one filesystem (subvolumes, bind
         // mounts), which may clone. Tests of copying mustn't (macOS always could).
         if across_volumes().is_none() && reflink_copy::reflink(from, &self.path).is_ok() {
-            return OpenOptions::new().write(true).open(&self.path)?.sync_all();
+            return crate::storage::flush_copy(&self.path);
         }
         let mut src = File::open(from)?;
         let mut dst = OpenOptions::new()

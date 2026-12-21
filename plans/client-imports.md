@@ -236,7 +236,14 @@ No official description. Read from what three independent readers agree on
   hybrid torrents, the first of which counts. `order`: -1 once finished.
 - `started`: 0 stopped, 1 forced, 2 started, 3 paused, else an error.
 - Characters outside the basic plane are CESU-8 (two encoded surrogates).
-- Skipped files' parts of shared pieces are in `~uTorrentPartFile_<size>.dat`.
+- Skipped files' parts of shared pieces are in `~uTorrentPartFile_<size>.dat`, in the
+  torrent's folder, `<size>` being the torrent's in uppercase hex. Read from what 3.6.0
+  writes: a little-endian `u32` per piece (its slot + 1, or 0), then the slots, a piece long
+  each. In a slot only the skipped files' bytes mean anything.
+- **It marks finished files read-only.** Seen on 3.6.0. Opening them for writing fails with
+  "Access is denied. (os error 5)", which used to stop the check and the seeding here. The
+  engine now opens such a file for reading only, and clears the mark when a piece has to be
+  written.
 - Seeding goal (`seed_ratio` in thousandths, `seed_time` in seconds, `seed_num`; a torrent's
   own in `wanted_*` with `override_seedsettings`): reached when **all** are. It stops then
   only if `seed_prio_limitul_flag` is on with `seed_prio_limitul` 0; else it uploads slower.
@@ -385,6 +392,8 @@ killed, without the plugin, and closed. All pass after these:
   every job, macOS included, at `83a67c6`
   (https://github.com/cinderblock/apitorrent/actions/runs/50470455897), and the wizard
   passed again on Windows. Still untried: a real µTorrent or BitTorrent `resume.dat`.
+- [x] 2026-12-20: a real µTorrent 3.6.0 (`plans/one-click-import.md`). BitTorrent is still
+  untried.
 
 ## Open questions
 
