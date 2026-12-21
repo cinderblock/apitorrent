@@ -68,6 +68,26 @@ function describeApiError(e: ApiRequestError): string {
       });
     case "invalid_setup_token":
       return t`The setup token is wrong or has expired.`;
+    case "file_checking":
+      return t`The torrent's files are still being checked. Try again in a moment.`;
+    case "file_stopped":
+      return t`This part isn't downloaded yet, and the torrent is paused.`;
+    case "file_no_space":
+      return t`This part isn't downloaded yet, because the server's disk is full. Free up some space, and try again.`;
+    case "file_skipped":
+      return t`This file is set to Skip, so it isn't downloading. Give it another priority to download it.`;
+    case "file_no_peers":
+      return t`This part isn't downloaded yet, and no connected peer has it.`;
+    case "file_stalled":
+      return t`This part is taking too long to download. Try again in a moment.`;
+    case "file_leads_outside":
+      return t`This file points outside the torrent's folder, so the server won't send it.`;
+    case "file_unfinished":
+      return t`Some of these files aren't finished yet.`;
+    case "nothing_finished":
+      return t`None of these files are finished yet.`;
+    case "too_many_downloads":
+      return t`Too many files are being sent at once. Close a player, or wait for a download to finish.`;
   }
   return e.message;
 }

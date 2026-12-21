@@ -2,7 +2,7 @@
 // check `isDesktop()` first. Types mirror `apps/desktop/src-tauri/src` (profiles.rs,
 // mapping.rs, commands.rs).
 
-import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import type { RestorePreview } from "../api/generated/RestorePreview";
@@ -172,6 +172,12 @@ export type PairingStatus =
   | { status: "denied" }
   | { status: "expired" };
 
+/** How far saving a file is (saving.rs); `total` null when the server didn't say. */
+export interface SaveProgress {
+  done: number;
+  total: number | null;
+}
+
 /** Command errors arrive as plain strings; make them Errors. */
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -234,6 +240,21 @@ export const desktop = {
   saveTorrents: (path: string, name: string, ids: string[]) => call<boolean>("save_torrent", { path, name, ids }),
   /** Save the backup at an API path (`…/backups/<name>`) where the user says. false when cancelled. */
   saveBackup: (path: string) => call<boolean>("save_backup", { path }),
+  /**
+   * Save a torrent's file, or a zip of several, at an API path (`…/files/<n>/content`,
+   * `…/archive`) where the user says. Resolves when it is saved, with false when cancelled.
+   * `id` is the page's own number for it, to stop it by.
+   */
+  saveContent: (path: string, name: string, id: number, progress: Channel<SaveProgress>) =>
+    call<boolean>("save_content", { path, name, id, progress }),
+  stopSaving: (id: number) => call<void>("stop_saving", { id }),
+  /** The window's player of the file at an API path closed. */
+  closeMedia: (path: string) => call<void>("media_close", { path }),
+  /** Ask for the byte at `at` of what is there: null when it can be sent, else why not. */
+  checkContent: (path: string, at: number) =>
+    call<{ status: number; code: string; message: string } | null>("check_content", { path, at }),
+  /** Save a playlist the page made. false when cancelled. */
+  savePlaylist: (name: string, text: string) => call<boolean>("save_playlist", { name, text }),
   /** Save the server's log, at an API path (`…/log/file`), where the user says. false when cancelled. */
   saveLog: (path: string) => call<boolean>("save_log", { path }),
   /**
@@ -260,5 +281,10 @@ export const desktop = {
   /** Called when the OS hands the app magnet links or .torrent files. */
   onLinks: (handler: () => void) => listen("apitorrent://links", handler),
 };
+
+/** Where the window's player finds a file at an API path: the app answers for the server. */
+export function mediaUrl(path: string): string {
+  return convertFileSrc(path, "apitorrent-media");
+}
 
 export { Channel };

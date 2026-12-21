@@ -683,6 +683,10 @@ msgstr ""
 msgid "{have} of {n}"
 msgstr ""
 
+#: src/components/FilesTreeTab.tsx
+msgid "{have} of {n} finished"
+msgstr ""
+
 #: src/components/torrentMenuModel.tsx
 msgid "{have} of {n} ready"
 msgstr ""
@@ -1067,6 +1071,10 @@ msgstr ""
 
 #: src/components/StatusTips.tsx
 msgid "{peers} peers · {swarms} swarms"
+msgstr ""
+
+#: src/components/PlayerDialog.tsx
+msgid "{percent} of this file is downloaded. The part you're playing downloads first."
 msgstr ""
 
 #: src/components/storage.ts
@@ -1596,6 +1604,18 @@ msgstr ""
 msgid "⧉ Window"
 msgstr ""
 
+#: src/components/FileLinks.tsx
+msgid "1 day"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "1 hour"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "1 week"
+msgstr ""
+
 #: src/auth/AccountPage.tsx
 msgid "1 year"
 msgstr ""
@@ -1671,6 +1691,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "A hard link to the file (a copy if it's on another drive), replaced in one step when a newer release finishes. It stays valid after the old torrent is removed."
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -2324,6 +2348,10 @@ msgstr ""
 #: src/settings/NetworkCard.tsx
 #: src/spaces/SpaceNetworks.tsx
 msgid "Any interface"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Anyone with one of these links can download its file, without signing in. You make them in a torrent's Files tab."
 msgstr ""
 
 #: src/rules/RuleEditor.tsx
@@ -3116,6 +3144,7 @@ msgstr ""
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/CreateTorrent.tsx
+#: src/components/PlayerDialog.tsx
 #: src/components/Updates.tsx
 #: src/desktop/DesktopGate.tsx
 msgid "Close"
@@ -3345,6 +3374,7 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
+#: src/components/FileLinks.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/ProfilesPanel.tsx
@@ -3452,6 +3482,11 @@ msgstr ""
 
 #: src/components/Toast.tsx
 msgid "Couldn't copy {what}"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/FilesTreeTab.tsx
+msgid "Couldn't download: {error}"
 msgstr ""
 
 #: src/App.tsx
@@ -3967,6 +4002,7 @@ msgstr ""
 #: src/auth/AccountPage.tsx
 #: src/components/ColumnChooser.tsx
 #: src/components/CreateTorrent.tsx
+#: src/components/FileLinks.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/TransferDialog.tsx
@@ -3999,6 +4035,7 @@ msgstr ""
 
 #: src/components/AltSpeedsPanel.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/PlayerDialog.tsx
 #: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/BackupsCard.tsx
@@ -4016,11 +4053,16 @@ msgid "Download (KiB/s)"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Download {path}"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
 msgid "Download anyway"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Download as a zip"
 msgstr ""
 
 #: src/components/AddAdvancedOptions.tsx
@@ -4063,6 +4105,10 @@ msgstr ""
 
 #: src/components/clientImport.ts
 msgid "Download speed"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Download the finished files in {name} as a zip"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -4518,6 +4564,7 @@ msgstr ""
 msgid "field (flavor)"
 msgstr ""
 
+#: src/auth/AccountPage.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "File"
 msgstr ""
@@ -4659,6 +4706,10 @@ msgstr ""
 
 #: src/settings/LeftoversCard.tsx
 msgid "Finds files in the storage folders that no torrent in apitorrent uses, such as those a removed torrent left behind. Nothing moves until you choose what goes to the trash. Watch folders, library folders, and unfinished files are left out. Files of another torrent client are left out only if apitorrent can see that client, so check the list first."
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Finished files only"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -4948,6 +4999,10 @@ msgstr ""
 
 #: src/plugins/SchemaForm.tsx
 msgid "Generate"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Get a link…"
 msgstr ""
 
 #: src/components/Jobs.tsx
@@ -5967,6 +6022,22 @@ msgstr ""
 msgid "Line for authorized_keys"
 msgstr ""
 
+#: src/components/FileLinks.tsx
+msgid "link"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "Link to {name}"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Links to files"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "Links to this file that work now"
+msgstr ""
+
 #: src/components/trackerTiers.ts
 msgid "Listed twice: {urls}"
 msgstr ""
@@ -6018,6 +6089,7 @@ msgstr ""
 #: src/App.tsx
 #: src/auth/AuthGate.tsx
 #: src/components/PiecesTab.tsx
+#: src/components/PlayerDialog.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TlsSection.tsx
 #: src/components/TorrentWindow.tsx
@@ -6146,6 +6218,10 @@ msgstr ""
 msgid "Main"
 msgstr ""
 
+#: src/components/FileLinks.tsx
+msgid "Make a link"
+msgstr ""
+
 #: src/components/CreateTorrent.tsx
 #: src/components/JobProgress.tsx
 msgid "Make a pack"
@@ -6154,6 +6230,10 @@ msgstr ""
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Make a pack…"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "Make another link"
 msgstr ""
 
 #: src/components/PackForm.tsx
@@ -7013,6 +7093,10 @@ msgstr ""
 msgid "None (set up groups in Settings → Groups)"
 msgstr ""
 
+#: src/components/fileContent.ts
+msgid "None of its files are finished yet."
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "None of its own"
 msgstr ""
@@ -7047,6 +7131,10 @@ msgstr ""
 
 #: src/components/BulkEdit.tsx
 msgid "None of them lists a tracker."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "None of these files are finished yet."
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
@@ -7479,6 +7567,10 @@ msgstr ""
 
 #: src/components/ShortcutsDialog.tsx
 msgid "Open focused torrent in a window"
+msgstr ""
+
+#: src/components/PlayerDialog.tsx
+msgid "Open in another player…"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -7939,6 +8031,14 @@ msgstr ""
 
 #: src/components/ServerFolders.tsx
 msgid "Places"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Play"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Play {path}"
 msgstr ""
 
 #: src/components/Sidebar.tsx
@@ -8753,6 +8853,10 @@ msgstr ""
 msgid "Resume it by hand to seed on; its limits then leave it alone."
 msgstr ""
 
+#: src/components/PlayerDialog.tsx
+msgid "Resume the torrent"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Retire torrents a pack has replaced"
 msgstr ""
@@ -8794,8 +8898,17 @@ msgid "Revision"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
+#: src/components/FileLinks.tsx
 #: src/users/Invitations.tsx
 msgid "Revoke"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "Revoke the link that works until {time}"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Revoke the link to {name}"
 msgstr ""
 
 #: src/users/format.ts
@@ -8965,8 +9078,16 @@ msgstr ""
 msgid "Save and turn on"
 msgstr ""
 
+#: src/components/FileLinks.tsx
+msgid "Save as a playlist"
+msgstr ""
+
 #: src/settings/SettingsPage.tsx
 msgid "Save changes"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Save files to this device"
 msgstr ""
 
 #: src/settings/AltSpeedsCard.tsx
@@ -9037,6 +9158,10 @@ msgstr ""
 msgid "saved"
 msgstr ""
 
+#: src/desktop/saves.ts
+msgid "Saved {name}"
+msgstr ""
+
 #: src/components/SaveFilters.tsx
 msgid "Saved as <0>{name}</0>"
 msgstr ""
@@ -9052,6 +9177,10 @@ msgstr ""
 #: src/components/StorageRootsSection.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Saved."
+msgstr ""
+
+#: src/desktop/DesktopNotices.tsx
+msgid "Saving {name}"
 msgstr ""
 
 #: src/components/AltSpeedsPanel.tsx
@@ -9681,6 +9810,10 @@ msgstr ""
 msgid "Some networks throttle or block plain BitTorrent traffic."
 msgstr ""
 
+#: src/auth/flow.ts
+msgid "Some of these files aren't finished yet."
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Some routers struggle with many at once"
 msgstr ""
@@ -9912,6 +10045,10 @@ msgstr ""
 
 #: src/settings/blocklist.ts
 msgid "Still using the list from the earlier source."
+msgstr ""
+
+#: src/desktop/DesktopNotices.tsx
+msgid "Stop"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -10211,6 +10348,10 @@ msgstr ""
 
 #: src/components/PiecesTab.tsx
 msgid "The connected peers don't have every missing piece between them."
+msgstr ""
+
+#: src/components/PlayerDialog.tsx
+msgid "The connection to the server was lost."
 msgstr ""
 
 #: src/components/Updates.tsx
@@ -10521,8 +10662,16 @@ msgstr ""
 msgid "the title"
 msgstr ""
 
+#: src/components/PlayerDialog.tsx
+msgid "The torrent is paused, so only the downloaded parts play."
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "The torrent stays as is, and its details name the newer version."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "The torrent's files are still being checked. Try again in a moment."
 msgstr ""
 
 #: src/components/storage.ts
@@ -10631,6 +10780,10 @@ msgstr ""
 msgid "This authenticator already has a passkey for this account."
 msgstr ""
 
+#: src/components/PlayerDialog.tsx
+msgid "This browser can't play this file's format. Try another player."
+msgstr ""
+
 #: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
 msgid "This browser doesn't support passkeys."
@@ -10666,6 +10819,14 @@ msgstr ""
 
 #: src/settings/SettingsPage.tsx
 msgid "This device"
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This file is set to Skip, so it isn't downloading. Give it another priority to download it."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This file points outside the torrent's folder, so the server won't send it."
 msgstr ""
 
 #: src/settings/RestoreBackup.tsx
@@ -10704,6 +10865,10 @@ msgstr ""
 msgid "This link registers new sign-in credentials for <0>{displayName}</0> ({username}). Your old passkeys and password stop working, and every device signed in to the account is signed out. It works once, until {expires}."
 msgstr ""
 
+#: src/components/FileLinks.tsx
+msgid "This link won't be shown again. The playlist is a small file that opens it in your player."
+msgstr ""
+
 #: src/settings/blocklist.ts
 msgid "This list isn't loaded yet."
 msgstr ""
@@ -10714,6 +10879,22 @@ msgstr ""
 
 #: src/auth/EnrollPage.tsx
 msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This part is taking too long to download. Try again in a moment."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This part isn't downloaded yet, and no connected peer has it."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This part isn't downloaded yet, and the torrent is paused."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This part isn't downloaded yet, because the server's disk is full. Free up some space, and try again."
 msgstr ""
 
 #: src/plugins/PluginsPage.tsx
@@ -10851,6 +11032,10 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 msgid "Token name"
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "Too many files are being sent at once. Close a player, or wait for a download to finish."
 msgstr ""
 
 #: src/components/JobProgress.tsx
@@ -11135,6 +11320,7 @@ msgstr ""
 #: src/components/FoundClients.tsx
 #: src/components/Jobs.tsx
 #: src/components/OtherMachine.tsx
+#: src/components/PlayerDialog.tsx
 #: src/desktop/DesktopProblem.tsx
 #: src/desktop/ProfileEditor.tsx
 msgid "Try again"
@@ -11564,6 +11750,10 @@ msgstr ""
 msgid "waiting for a completed release"
 msgstr ""
 
+#: src/components/PlayerDialog.tsx
+msgid "Waiting for a peer to download this part from…"
+msgstr ""
+
 #: src/components/Sidebar.tsx
 #: src/plugins/PluginsPage.tsx
 msgid "Waiting for approval"
@@ -11582,6 +11772,10 @@ msgstr ""
 msgid "Waiting for the first certificate from ACME."
 msgstr ""
 
+#: src/components/PlayerDialog.tsx
+msgid "Waiting for this part: {rate} from {peers, plural, one {# peer} other {# peers}}"
+msgstr ""
+
 #: src/components/reachability.ts
 msgid "waiting for tracker or DHT announce"
 msgstr ""
@@ -11597,6 +11791,10 @@ msgstr ""
 
 #: src/components/library.ts
 msgid "Waiting to be walked."
+msgstr ""
+
+#: src/components/PlayerDialog.tsx
+msgid "Waiting until the torrent's files are checked…"
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -11946,8 +12144,20 @@ msgstr ""
 msgid "Working"
 msgstr ""
 
+#: src/components/FileLinks.tsx
+msgid "Works for"
+msgstr ""
+
 #: src/auth/AccountPage.tsx
 msgid "Works on"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Works until"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "Works until {time}"
 msgstr ""
 
 #: src/components/Sidebar.tsx

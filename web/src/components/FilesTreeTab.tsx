@@ -16,6 +16,9 @@ import { formatBytes, formatPercent } from "../format";
 import { describeReuse } from "../library";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
+import { useCapability, useFileLinks } from "./capabilities";
+import { fileWebUrl, isFinished, mediaKind, saveArchive, saveTorrentFile } from "./fileContent";
+import { FileLinkDialog } from "./FileLinks";
 import { placeOf, splitMovedPath } from "./fileSettings";
 import {
   buildFileTree,
@@ -39,13 +42,15 @@ import {
   IconExternal,
   IconFiles,
   IconFolder,
+  IconLink,
+  IconPlay,
 } from "./Icons";
+import { PlayerDialog } from "./PlayerDialog";
 import { RenameEditor } from "./RenameEditor";
 import { foldersAbove } from "./renameModel";
 import { Tip } from "./Tip";
 import { copyText, showToast } from "./Toast";
 import { openWebUrl, useStorageRoots, WebLink } from "./WebLink";
-import { webUrl } from "./webLinks";
 
 const PRIORITIES: Array<[number, string]> = [
   [0, tr`Skip`],
@@ -121,6 +126,11 @@ type MenuState =
   | { kind: "file"; anchor: Point; node: TreeFileNode }
   | { kind: "folder"; anchor: Point; node: TreeFolderNode };
 
+/** The entry to read a file on disk by: one whose torrent has all of it, if there is one. */
+function readable(node: TreeFileNode): TreeFileEntry {
+  return node.entries.find((e) => isFinished(e.file)) ?? node.entries.find((e) => e.file.priority > 0) ?? node.entries[0]!;
+}
+
 export interface FilesTreeTabProps {
   /** One torrent (single-select) or many torrents (multi-select). */
   sources: readonly TorrentFilesSource[];
@@ -140,8 +150,12 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<RenameState | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [opened, setOpened] = useState<{ as: "player" | "link"; torrentId: string; index: number } | null>(null);
 
   const roots = useStorageRoots();
+  const serves = useCapability("file-content");
+  const links = useFileLinks();
+  const saveDirAvailable = usePathAvailable(single?.summary.savePath ?? null);
   const menuDir =
     menu?.kind === "file"
       ? placeOf(menu.node.entries[0]!.file, menu.node.entries[0]!.savePath).dir
@@ -267,6 +281,19 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     }
   };
 
+  function save(saving: Promise<void>) {
+    saving.catch((e: unknown) => showToast(tr`Couldn't download: ${{ error: describeError(e) ?? "" }}`, "err"));
+  }
+
+  /** A folder's finished files, when they are all one torrent's: a zip is made of one. */
+  function folderDownload(folder: TreeFolderNode): { count: number; start: () => void } | null {
+    const id = folder.torrentIds.length === 1 ? folder.torrentIds[0]! : null;
+    const done = folder.entries.filter((e) => isFinished(e.file)).map((e) => e.file.index);
+    if (!serves || id === null || done.length === 0) return null;
+    const all = sources.find((s) => s.summary.id === id)?.detail.files.filter(isFinished).length;
+    return { count: done.length, start: () => save(saveArchive(id, done.length === all ? null : done, folder.name)) };
+  }
+
   function fileMenuEntries(node: TreeFileNode): ContextMenuEntry[] {
     const entries: ContextMenuEntry[] = [];
     const primary = node.entries[0]!;
@@ -357,17 +384,33 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         },
       );
     }
-    const downloadUrl =
-      f.movedTo !== null || (f.placement === "save" && f.progress >= 1)
-        ? webUrl(roots, localDir, localFile, false)
-        : null;
-    if (downloadUrl) {
+    const from = readable(node);
+    if (serves && from.file.priority > 0 && mediaKind(from.file.path)) {
+      entries.push({
+        kind: "action",
+        id: "file-play",
+        label: tr`Play`,
+        icon: <IconPlay size={14} />,
+        onSelect: () => setOpened({ as: "player", torrentId: from.torrentId, index: from.file.index }),
+      });
+    }
+    const downloadUrl = fileWebUrl(roots, f, primary.savePath);
+    if (downloadUrl || (serves && !canLocal && isFinished(from.file))) {
       entries.push({
         kind: "action",
         id: "file-download",
         label: tr`Download`,
         icon: <IconDownload size={14} />,
-        onSelect: () => openWebUrl(downloadUrl),
+        onSelect: () => (downloadUrl ? openWebUrl(downloadUrl) : save(saveTorrentFile(from.torrentId, from.file))),
+      });
+    }
+    if (links && from.file.priority > 0) {
+      entries.push({
+        kind: "action",
+        id: "file-link",
+        label: tr`Get a link…`,
+        icon: <IconLink size={14} />,
+        onSelect: () => setOpened({ as: "link", torrentId: from.torrentId, index: from.file.index }),
       });
     }
     entries.push(
@@ -416,6 +459,20 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
       }
       entries.push({ kind: "separator" });
     }
+    const download = saveDirAvailable === null ? null : folderDownload(folder);
+    if (download) {
+      entries.push(
+        {
+          kind: "action",
+          id: "folder-download",
+          label: tr`Download as a zip`,
+          icon: <IconDownload size={14} />,
+          hint: download.count < folder.entries.length ? tr`${{ have: download.count }} of ${{ n: folder.entries.length }} finished` : undefined,
+          onSelect: download.start,
+        },
+        { kind: "separator" },
+      );
+    }
     entries.push(
       {
         kind: "action",
@@ -449,6 +506,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     const isRenaming = renaming?.rowId === node.id;
     const displayPath = inTree ? node.name : multi ? node.fullPath : f.path;
     const placed = placeOf(f, primary.savePath);
+    const from = readable(node);
 
     return (
       <tr
@@ -507,6 +565,26 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                   <WebLink savePath={placed.dir} path={placed.name}>
                     <Trans>Download</Trans>
                   </WebLink>
+                )}
+                {serves && from.file.priority > 0 && mediaKind(from.file.path) && (
+                  <button
+                    type="button"
+                    className="link file-action"
+                    aria-label={tr`Play ${{ path: displayPath }}`}
+                    onClick={() => setOpened({ as: "player", torrentId: from.torrentId, index: from.file.index })}
+                  >
+                    <Trans>Play</Trans>
+                  </button>
+                )}
+                {serves && isFinished(from.file) && saveDirAvailable !== null && fileWebUrl(roots, f, primary.savePath) === null && (
+                  <button
+                    type="button"
+                    className="link file-action"
+                    aria-label={tr`Download ${{ path: displayPath }}`}
+                    onClick={() => save(saveTorrentFile(from.torrentId, from.file))}
+                  >
+                    <Trans>Download</Trans>
+                  </button>
                 )}
                 {!readOnly && singleEntry && !isRenaming && (
                   <button
@@ -614,6 +692,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
   function renderFolderRow(folder: TreeFolderNode, expanded: boolean) {
     const isRenaming = renaming?.kind === "folder" && renaming.rowId === folder.id;
     const renameTarget = folder.renameTarget;
+    const download = saveDirAvailable === null ? null : folderDownload(folder);
 
     return (
       <tr
@@ -671,6 +750,16 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                   <span className="chip chip-shared">
                     {plural({ torrents: folder.torrentIds.length }, { one: "# torrent", other: "# torrents" })}
                   </span>
+                )}
+                {download && (
+                  <button
+                    type="button"
+                    className="link file-action"
+                    aria-label={tr`Download the finished files in ${{ name: folder.name }} as a zip`}
+                    onClick={download.start}
+                  >
+                    <Trans>Download</Trans>
+                  </button>
                 )}
                 {!readOnly && renameTarget && !isRenaming && (
                   <button
@@ -740,6 +829,9 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
       </tr>
     );
   }
+
+  const openedIn = opened && sources.find((s) => s.summary.id === opened.torrentId);
+  const openedFile = openedIn?.detail.files.find((f) => f.index === opened?.index);
 
   // Flat list of unique file nodes when Flat mode is selected.
   const flatFileNodes = useMemo(() => {
@@ -963,6 +1055,15 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
           }}
           entries={folderMenuEntries(menu.node)}
           onClose={() => setMenu(null)}
+        />
+      )}
+      {openedIn && openedFile && opened?.as === "player" && (
+        <PlayerDialog torrent={openedIn.summary} file={openedFile} links={links} readOnly={readOnly} onClose={() => setOpened(null)} />
+      )}
+      {openedIn && openedFile && opened?.as === "link" && (
+        <FileLinkDialog
+          file={{ torrentId: opened.torrentId, space: openedIn.summary.space, index: openedFile.index, path: openedFile.path }}
+          onClose={() => setOpened(null)}
         />
       )}
     </>

@@ -36,7 +36,10 @@ import type { ApiError } from "./generated/ApiError";
 import type { ApiTokenInfo } from "./generated/ApiTokenInfo";
 import type { AuthStatus } from "./generated/AuthStatus";
 import type { CeremonyStart } from "./generated/CeremonyStart";
+import type { CreatedLink } from "./generated/CreatedLink";
 import type { CreatedToken } from "./generated/CreatedToken";
+import type { CreateLinkRequest } from "./generated/CreateLinkRequest";
+import type { FileLink } from "./generated/FileLink";
 import type { CreateTokenRequest } from "./generated/CreateTokenRequest";
 import type { CreatePackRequest } from "./generated/CreatePackRequest";
 import type { CreateTorrentRequest } from "./generated/CreateTorrentRequest";
@@ -92,6 +95,7 @@ import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { UpdateStatus } from "./generated/UpdateStatus";
 import type { RemovedFiles } from "../components/trash";
 import { currentPrefix, serverBase } from "../spaces/prefix";
+import { desktop, isDesktop } from "../desktop/bridge";
 import { transport } from "./transport";
 import type { ConnectMachineAnswer } from "./generated/ConnectMachineAnswer";
 import type { ConnectMachineRequest } from "./generated/ConnectMachineRequest";
@@ -157,6 +161,31 @@ export function torrentFilePath(id: string): string {
   return `${base()}/torrents/${encodeURIComponent(id)}/torrent`;
 }
 
+/** Where the content of one of a torrent's files is. */
+export function fileContentPath(id: string, index: number): string {
+  return `${base()}/torrents/${encodeURIComponent(id)}/files/${index}/content`;
+}
+
+/** Where a torrent's finished files are, as a zip: the `files` named (`0-9,12`), or all of them. */
+export function archivePath(id: string, files: string | null): string {
+  return `${base()}/torrents/${encodeURIComponent(id)}/archive${files === null ? "" : `?files=${files}`}`;
+}
+
+/**
+ * Ask for the byte at `at` of a file, or for the start of an archive, and throw what the server
+ * says when it can't send it.
+ */
+export async function checkContent(path: string, at = 0): Promise<void> {
+  if (isDesktop()) {
+    const refused = await desktop.checkContent(path, at);
+    if (refused) throw new ApiRequestError(refused.status, refused.code, refused.message);
+    return;
+  }
+  const resp = await send(path, "GET", undefined, { range: `bytes=${at}-${at}` });
+  // An archive has no ranges, and would go on.
+  await resp.body?.cancel();
+}
+
 /** Where the `.torrent` files of several are asked for, as a zip. */
 export function torrentsZipPath(): string {
   return `${base()}/torrents/export`;
@@ -169,14 +198,14 @@ async function requestAt<T>(apiBase: string, method: string, path: string, body?
 }
 
 /** The answer to a request that went well. */
-async function send(url: string, method: string, body?: unknown): Promise<Response> {
-  const init: RequestInit = { method, headers: {}, credentials: "same-origin" };
+async function send(url: string, method: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
+  const init: RequestInit = { method, headers, credentials: "same-origin" };
   if (body instanceof Blob) {
     init.body = body;
-    init.headers = { "content-type": "application/octet-stream" };
+    init.headers = { ...headers, "content-type": "application/octet-stream" };
   } else if (body !== undefined) {
     init.body = JSON.stringify(body);
-    init.headers = { "content-type": "application/json" };
+    init.headers = { ...headers, "content-type": "application/json" };
   }
   const resp = await transport.fetch(url, init);
   if (!resp.ok) {
@@ -210,6 +239,11 @@ export const api = {
   /** Its piece map, or what changed in it since a revision. null while that isn't known. */
   pieces: (id: string, since?: number) =>
     request<PieceMapUpdate | null>("GET", `/torrents/${enc(id)}/pieces${since === undefined ? "" : `?since=${since}`}`),
+  /** Your links to files that still work, in every space. */
+  links: () => request<FileLink[]>("GET", "/links"),
+  /** Make a link to one file, for programs that can't sign in. */
+  createLink: (req: CreateLinkRequest) => request<CreatedLink>("POST", "/links", req),
+  revokeLink: (id: string) => request<void>("DELETE", `/links/${enc(id)}`),
   pause: (id: string) => request<void>("POST", `/torrents/${enc(id)}/pause`),
   resume: (id: string) => request<void>("POST", `/torrents/${enc(id)}/resume`),
   /** Verify its pieces on disk again; it shows as checking meanwhile. */
