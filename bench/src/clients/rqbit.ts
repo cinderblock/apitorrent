@@ -77,7 +77,8 @@ class Api implements ClientApi {
   }
 
   async listForLatency() {
-    return (await (await this.req('/torrents')).arrayBuffer()).byteLength;
+    // With live status, which the other clients' lists include.
+    return (await (await this.req('/torrents?with_stats=true')).arrayBuffer()).byteLength;
   }
 
   async recheck() {
