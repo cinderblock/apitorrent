@@ -395,7 +395,7 @@ async fn main() -> ExitCode {
             .with_writer(std::io::stderr)
             .init();
     } else {
-        tracing_subscriber::fmt().with_env_filter(filter).init();
+        apitorrent_log::init(filter);
     }
     let defaults = default_dirs();
     let (Some(data_dir), Some(download_dir)) = (

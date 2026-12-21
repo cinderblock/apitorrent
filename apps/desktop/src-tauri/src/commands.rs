@@ -773,6 +773,11 @@ fn file_name(name: &str) -> String {
         .collect()
 }
 
+/// The server's path for its log as a text file.
+fn is_log_file(path: &str) -> bool {
+    apitorrent_client::is_api_path(path) && path.ends_with("/api/v1/log/file")
+}
+
 /// The name of the backup at an API path, and `None` for any other path.
 fn backup_name(path: &str) -> Option<&str> {
     let (_, name) = path.split_once("/api/v1/backups/")?;
@@ -906,10 +911,36 @@ pub async fn save_torrent<R: Runtime>(
         }
         _ => return Err(format!("not a .torrent's path: {path}")),
     };
+    save_answer(&window, r, &name, kind, extension).await
+}
+
+/// Save the server's log, at an API path, where the user says. `false` when the user cancels.
+#[tauri::command]
+pub async fn save_log<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    state: State<'_, AppState>,
+    path: String,
+) -> CmdResult<bool> {
+    if !is_log_file(&path) {
+        return Err(format!("not the log's path: {path}"));
+    }
+    let backend = state.backend().await?;
+    let r = backend.request("GET", &path, None, None).await?;
+    save_answer(&window, r, "apitorrent-log.txt", "Text", "txt").await
+}
+
+/// Write what the server answered where the user says. `false` when the user cancels.
+async fn save_answer<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    r: apitorrent_client::RawResponse,
+    name: &str,
+    kind: &str,
+    extension: &str,
+) -> CmdResult<bool> {
     if r.status != 200 {
         return Err(crate::backend::problem(&r));
     }
-    let Some(to) = ask_where(&window, &name, kind, extension).await? else {
+    let Some(to) = ask_where(window, name, kind, extension).await? else {
         return Ok(false);
     };
     tokio::task::spawn_blocking(move || std::fs::write(&to, r.body).map_err(|e| (to, e)))
@@ -965,6 +996,9 @@ mod tests {
         ] {
             assert_eq!(backup_name(other), None, "{other}");
         }
+        assert!(is_log_file("/s/tv/api/v1/log/file"));
+        assert!(!is_log_file("/api/v1/settings"));
+        assert!(!is_log_file("https://example.com/api/v1/log/file"));
         assert!(is_backup_upload("/s/tv/api/v1/backups/upload"));
         assert!(!is_backup_upload("/api/v1/backups/restore"));
         assert!(!is_backup_upload(

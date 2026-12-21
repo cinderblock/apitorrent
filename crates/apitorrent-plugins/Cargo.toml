@@ -9,6 +9,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-log.workspace = true
 apitorrent-memory.workspace = true
 apitorrent-netif.workspace = true
 apitorrent-plugin-api.workspace = true

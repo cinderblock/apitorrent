@@ -1,0 +1,20 @@
+[package]
+name = "apitorrent-log"
+description = "apitorrent's logs in memory: a bounded ring, the server's own log, and hiding secrets in it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+apitorrent-memory.workspace = true
+apitorrent-types.workspace = true
+# Times in the log saved as a file.
+jiff = "0.2"
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

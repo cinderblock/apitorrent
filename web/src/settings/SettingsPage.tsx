@@ -18,6 +18,7 @@ import { TlsSection } from "../components/TlsSection";
 import { TrackerPasskeysSection } from "../components/TrackerPasskeysSection";
 import { UpdatesSection } from "../components/Updates";
 import { isDesktop } from "../desktop/bridge";
+import { LogSection } from "./LogSection";
 import { navigate, onAppLink, usePath } from "../router";
 import { useWindowTitle } from "../windowTitle";
 import { useSpaceContext } from "../spaces/context";
@@ -422,6 +423,8 @@ function SectionBody({
       return <TlsSection />;
     case "updates":
       return <UpdatesSection />;
+    case "log":
+      return <LogSection />;
     case "passkeys":
       return <TrackerPasskeysSection />;
     case "import":

@@ -1161,3 +1161,99 @@ button.danger-outline {
   max-height: 16rem;
   overflow: auto;
 }
+
+/* Settings → Log */
+
+.log-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.log-tools .segmented button {
+  white-space: nowrap;
+}
+
+.log-filter {
+  flex: 1 1 10rem;
+  min-width: 8rem;
+}
+
+.log-box {
+  position: relative;
+}
+
+.log-lines {
+  height: min(60vh, 40rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  padding: 6px 14px;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.log-day {
+  position: sticky;
+  top: -6px;
+  background: var(--bg);
+  color: var(--muted);
+  padding: 4px 0;
+}
+
+.log-line {
+  display: grid;
+  grid-template-columns: max-content 4.5rem 1fr;
+  gap: 10px;
+}
+
+.log-line time,
+.log-target {
+  color: var(--muted);
+}
+
+.log-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log-warn .log-level {
+  color: var(--warn);
+}
+
+.log-error .log-level,
+.log-error .log-message {
+  color: var(--err);
+}
+
+.log-debug,
+.log-trace {
+  color: var(--muted);
+}
+
+.log-more {
+  display: block;
+  margin: 4px 0;
+}
+
+.log-follow {
+  position: absolute;
+  right: 22px;
+  bottom: 10px;
+}
+
+@media (max-width: 640px) {
+  .log-line {
+    grid-template-columns: max-content 1fr;
+    column-gap: 8px;
+    padding: 3px 0;
+  }
+
+  .log-message {
+    grid-column: 1 / -1;
+  }
+}

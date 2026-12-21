@@ -116,6 +116,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "trash",
         // `/backups` (server admins) and `Settings.backup`.
         "backup",
+        // `GET /log` and `GET /log/file` (server admins).
+        "log",
     ]
     .map(str::to_owned)
     .into();

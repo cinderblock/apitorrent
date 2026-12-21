@@ -103,6 +103,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to a network interface and failing while it is down or not in use. |
 | `crates/apitorrent-proxy` | Outgoing connections through SOCKS4/4a, SOCKS5 (`tokio-socks`) and HTTP `CONNECT`, and SOCKS5 UDP associations. Test proxy servers behind the `testing` feature. |
 | `crates/apitorrent-dht` | The Mainline DHT: BEP 5, 32 (IPv6), 33 (scrape), 42 (secure IDs) and 43 (read-only). A sans-IO node plus a tokio driver; persistence as opaque bytes the core stores. |
+| `crates/apitorrent-log` | Logs in memory: the ring that plugins' logs and the server's own share, and taking secrets out of the server's. |
 | `crates/apitorrent-types` | Shared domain and API DTO types. Exported to TypeScript. |
 | `crates/apitorrent-core` | Orchestration: registry, persistence, queue, labels, tags, seed limits, content library, the event store, and automation (candidates, rules, aliases, channels and subscriptions). |
 | `crates/apitorrent-auth` | Users, passkeys (WebAuthn), optional passwords (Argon2id), sessions, scoped API tokens, device pairing. |
@@ -500,6 +501,23 @@ is checked at start, and a wrong one stops the daemon. Torrent values are passed
 variables only. Names come from strangers, and on a command line one could be read as an option;
 nothing goes through a shell, and batch files and `cmd` are refused. The daemon's own
 `APITORRENT_*` variables aren't passed on. The desktop app's local server has no such options.
+
+## Seeing what's going on
+
+### The server's log
+
+Server admins read the server's own log in the settings (`GET /log`, and `GET /log/file` for a
+text file). `apitorrent_log::init` sends each `tracing` event the filter lets through to the
+console, as ever, and to a ring in memory: the newest 8,192 lines, and at most 1 MiB of text. The
+console, the journal, or the container's log is the full record, so nothing is written to disk
+for this. The page asks for what came after the last line it has, and filters by itself.
+
+A line's secrets are taken out before it is kept, whatever the code that logged it did: tokens in
+URLs' paths and queries, who signs in to a proxy, `Authorization` and `Cookie` headers, and the
+value of anything named like a password, a token, or a key. It would rather hide a word too many.
+Libraries' debug lines, which can hold whole requests, go to the console alone. A test signs in,
+sets a proxy, and announces to a tracker with a passkey, all with the finest logging there is,
+and looks for each secret in what an admin gets.
 
 ## Security model
 

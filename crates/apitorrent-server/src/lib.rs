@@ -31,6 +31,7 @@ mod folder_routes;
 mod guard;
 mod library_routes;
 mod listen;
+mod log_routes;
 mod plugin_credentials;
 mod plugin_listener;
 mod plugin_routes;
@@ -335,6 +336,8 @@ pub(crate) fn build_router(
         .route("/watch-folders", get(routes::watch_folders))
         .route("/programs", get(routes::programs))
         .route("/blocklist/refresh", post(routes::refresh_blocklist))
+        .route("/log", get(log_routes::lines))
+        .route("/log/file", get(log_routes::file))
         .route("/trash", get(trash_routes::status))
         .route("/trash/empty", post(trash_routes::empty))
         .route("/trash/{id}/put-back", post(trash_routes::put_back))

@@ -23,6 +23,7 @@ pub mod filters;
 pub mod folders;
 pub mod leftovers;
 pub mod library;
+pub mod log;
 pub mod memory;
 pub mod moves;
 pub mod network;

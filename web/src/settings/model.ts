@@ -24,6 +24,7 @@ export type SectionId =
   | "library"
   | "https"
   | "updates"
+  | "log"
   | "passkeys"
   | "import"
   | "appearance";
@@ -137,6 +138,15 @@ export const SECTIONS: readonly Section[] = [
     group: "server",
     summary: t`New releases of apitorrent`,
     keywords: t`update upgrade version release install automatic`,
+    fields: [],
+    visible: (a) => a.serverAdmin,
+  },
+  {
+    id: "log",
+    title: t`Log`,
+    group: "server",
+    summary: t`What the server has been doing, as it happens`,
+    keywords: t`log logs messages errors warnings events debug journal console diagnose troubleshoot download`,
     fields: [],
     visible: (a) => a.serverAdmin,
   },
