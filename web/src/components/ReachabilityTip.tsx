@@ -6,8 +6,7 @@ import type { Reachability } from "../api/generated/Reachability";
 import { portForwardDetail, reachSections } from "./reachability";
 
 /**
- * Tabular breakdown inside the status bar's peer-port ⓘ tooltip. Uses phrasing elements
- * (`<span>`) with ARIA table roles because `Tip` itself renders inside inline spans.
+ * Tabular breakdown in the panel of the status bar's peer port, above the buttons that check it.
  */
 export function ReachabilityTip({
   reachability,
@@ -93,8 +92,7 @@ export function ReachabilityTip({
       {footnote && <span className="reach-footnote">
         <Trans>
           An incoming connection proves a port open. Until one comes, apitorrent can&apos;t tell a closed port from a quiet
-          swarm, unless you check the port (click its status): the service you pick connects back to this port at the
-          daemon&apos;s public address.
+          swarm. A check asks the service you pick to connect back to this port at the server&apos;s public address.
         </Trans>
       </span>}
     </span>

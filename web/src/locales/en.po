@@ -2271,8 +2271,8 @@ msgid "Always, with force proxy."
 msgstr "Always, with force proxy."
 
 #: src/components/ReachabilityTip.tsx
-msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm, unless you check the port (click its status): the service you pick connects back to this port at the daemon's public address."
-msgstr "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm, unless you check the port (click its status): the service you pick connects back to this port at the daemon's public address."
+msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
+msgstr "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
 
 #: src/components/FoundClients.tsx
 msgid "and {count} more"
@@ -2950,6 +2950,10 @@ msgstr "Check every (minutes)"
 msgid "Check for a new release once a day"
 msgstr "Check for a new release once a day"
 
+#: src/components/StatusBar.tsx
+msgid "Check from outside with"
+msgstr "Check from outside with"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Check mappings"
 msgstr "Check mappings"
@@ -2975,10 +2979,6 @@ msgstr "Check the changed folders first."
 msgid "Check these folders"
 msgstr "Check these folders"
 
-#: src/components/StatusBar.tsx
-msgid "Check with {host}"
-msgstr "Check with {host}"
-
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
@@ -2994,13 +2994,10 @@ msgid "Checking the link…"
 msgstr "Checking the link…"
 
 #: src/components/StatusBar.tsx
-msgid "Checking the peer port with {checking}"
-msgstr "Checking the peer port with {checking}"
+msgid "Checking with {checking}…"
+msgstr "Checking with {checking}…"
 
 #: src/components/StatusBar.tsx
-msgid "checking with {checking}…"
-msgstr "checking with {checking}…"
-
 #: src/components/StorageRootsSection.tsx
 msgid "checking…"
 msgstr "checking…"
@@ -7801,11 +7798,8 @@ msgstr "Peer port {peerPort}: {state}."
 msgid "Peer port {peerPort}."
 msgstr "Peer port {peerPort}."
 
-#: src/components/StatusBar.tsx
-msgid "Peer port {text}. Check it with a public service"
-msgstr "Peer port {text}. Check it with a public service"
-
 #: src/components/ReachabilityTip.tsx
+#: src/components/StatusBar.tsx
 msgid "Peer port reachability"
 msgstr "Peer port reachability"
 
