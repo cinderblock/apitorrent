@@ -44,8 +44,8 @@ Discord, email), and can run a program when one is added or finishes.
 5. [x] Docs, `features.md`, tick step 3
 6. [x] Push and CI (green on `360af2d`), local builds, clean up
 7. [x] Email: built, tested, and pushed (CI green on `49d12d9`)
-8. [ ] Gemini's review of the texts (README, the plugin's form, the UI). Its quota is back on
-   2026-12-19 at 1:51 PM PST (21:51Z)
+8. [x] Gemini's review of the texts (README, the plugin's form, the UI), 2026-12-20. The plugin
+   is 1.1.1 for it, since a daemon is offered each version once; it asks for nothing more
 
 ## Findings
 

@@ -107,7 +107,7 @@ test("capabilities in words", () => {
     "connect to https://changelogs.ubuntu.com",
     "connect to http://127.0.0.1:8080",
     "connect to the hosts you enter in its `feeds[].url` setting",
-    "send email through the server you enter in its `emailServer` setting",
+    "send encrypted email through the mail server you enter in its `emailServer` setting",
     "add torrents and magnet links",
     "serve GET /status under its API path",
     "store its own data",

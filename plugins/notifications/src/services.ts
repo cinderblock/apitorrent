@@ -209,9 +209,9 @@ function safeText(error: unknown, settings: Settings): string {
 }
 
 function hint(status: number): string {
-  if (status === 401 || status === 403) return ": the key or token is wrong, or isn't allowed to send";
-  if (status === 404) return ": nothing is at this address";
-  if (status >= 300 && status < 400) return ": it redirects, so use the address it redirects to";
+  if (status === 401 || status === 403) return ": access was denied. Check the access token, the Authorization header, or the webhook URL";
+  if (status === 404) return ": nothing was found there. Check the address for typos, and that the webhook wasn't deleted";
+  if (status >= 300 && status < 400) return ": it redirects, and redirects aren't followed. Use the address it redirects to";
   return "";
 }
 
@@ -224,7 +224,7 @@ async function sendEmail(api: Api<Settings>, message: Email, timeoutMs: number):
     return { ok: true };
   } catch (e) {
     const code = isApitorrentError(e) ? e.code : "";
-    const what = code === "sign_in_refused" ? "the username or password was refused: " : "";
+    const what = code === "sign_in_refused" ? "sign-in was refused. Check the username and password, and whether it needs an app password: " : "";
     return {
       ok: false,
       problem: `${message.server}: ${what}${safeText(e, api.settings.get())}`,

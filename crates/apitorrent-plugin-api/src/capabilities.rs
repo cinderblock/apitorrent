@@ -73,7 +73,7 @@ pub fn expansion(wanted: &PluginCapabilities, granted: &PluginCapabilities) -> V
     for path in &wanted.smtp_from_settings {
         if !granted.smtp_from_settings.contains(path) {
             out.push(format!(
-                "send email through the server you enter in its `{path}` setting"
+                "send encrypted email through the mail server you enter in its `{path}` setting"
             ));
         }
     }
@@ -201,7 +201,7 @@ mod tests {
             [
                 "connect to http://example.com",
                 "connect to the hosts you enter in its `feeds[].url` setting",
-                "send email through the server you enter in its `emailServer` setting",
+                "send encrypted email through the mail server you enter in its `emailServer` setting",
                 "remove torrents, and delete their data",
                 "check the apitorrent API tokens its clients sign in with, and learn whose they are",
                 "serve GET /x under its API path",

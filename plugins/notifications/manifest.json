@@ -1,8 +1,8 @@
 {
   "id": "notifications",
   "name": "Notifications",
-  "version": "1.1.0",
-  "description": "Sends a message when a torrent is added, finishes, or has an error: to your phone or computer through ntfy, by email, to a Discord channel, or to a web address of yours (a webhook). Fill in the ones you want, save, and send a test. Each space has its own settings.",
+  "version": "1.1.1",
+  "description": "Sends a message when a torrent is added, finishes, or has an error: to your phone or computer through ntfy, by email, to a Discord channel, or to a web address of yours (a webhook). Fill in the ones you want, save, and press Send a test. What you enter in a secret field isn't shown again once saved. Each space has its own settings.",
   "author": "apitorrent",
   "apiVersion": 1,
   "spaceAware": true,
@@ -29,6 +29,7 @@
       "ntfyServer": {
         "type": "string",
         "title": "ntfy server",
+        "description": "Change it only if you use another server. For one on your own network, use its IP address.",
         "default": "https://ntfy.sh",
         "format": "uri",
         "maxLength": 500
@@ -36,7 +37,7 @@
       "ntfyToken": {
         "type": "string",
         "title": "ntfy access token",
-        "description": "Only for a topic that needs one.",
+        "description": "Only for a topic that needs one. Enter the token by itself, without Bearer.",
         "writeOnly": true,
         "maxLength": 500
       },
@@ -49,13 +50,13 @@
       "emailServer": {
         "type": "string",
         "title": "Mail server",
-        "description": "The one your email account sends through, such as smtp.example.com. Add a port if it isn't 465, or 587 for STARTTLS.",
+        "description": "The SMTP server your email account sends through, such as smtp.example.com. The port is 465 for TLS and 587 for STARTTLS. For another, add it: smtp.example.com:2525. For a server on your own network, use its IP address.",
         "maxLength": 300
       },
       "emailSecurity": {
         "type": "string",
         "title": "Mail server encryption",
-        "description": "Use STARTTLS if your provider gives port 587.",
+        "description": "Email is always encrypted. Use STARTTLS if your provider gives port 587.",
         "enum": ["TLS", "STARTTLS"],
         "default": "TLS"
       },
@@ -75,7 +76,7 @@
       "emailFrom": {
         "type": "string",
         "title": "Send email from",
-        "description": "Only if it isn't the username's address.",
+        "description": "If this is empty, email comes from the username if that is an email address, and otherwise from the first address it goes to.",
         "maxLength": 300
       },
       "discordWebhookUrl": {
@@ -89,7 +90,7 @@
       "webhookUrl": {
         "type": "string",
         "title": "Webhook URL",
-        "description": "For a program of yours. It gets a POST with JSON for every event.",
+        "description": "For a program of yours. It gets a POST with JSON for every event. On your own network, use its IP address.",
         "writeOnly": true,
         "format": "uri",
         "maxLength": 2000

@@ -152,7 +152,7 @@ async fn a_torrent_is_announced_to_every_service() {
     )
     .unwrap();
     host.install(bundle).await.unwrap();
-    host.approve("notifications".into(), "1.1.0".into())
+    host.approve("notifications".into(), "1.1.1".into())
         .await
         .unwrap();
     let [topic, token, discord, hook, hook_token, password] = SECRETS;
@@ -224,7 +224,10 @@ async fn a_torrent_is_announced_to_every_service() {
             {
                 "name": "Discord",
                 "ok": false,
-                "problem": format!("{web} answered 404: nothing is at this address"),
+                "problem": format!(
+                    "{web} answered 404: nothing was found there. Check the address for typos, \
+                     and that the webhook wasn't deleted"
+                ),
             },
             { "name": "Webhook", "ok": true },
         ])
