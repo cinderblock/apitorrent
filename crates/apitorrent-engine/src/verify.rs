@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use apitorrent_metainfo::merkle::{self, BLOCK_SIZE};
-use apitorrent_metainfo::{Info, Sha1Hash, Sha256Hash, Torrent};
+use apitorrent_metainfo::{Info, Sha1Hash, Sha256Hash, Torrent, V1Pieces};
 
 /// The outcome of checking one piece.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,7 +29,7 @@ struct V2Piece {
 #[derive(Debug, Clone)]
 pub struct PieceHashes {
     piece_length: u64,
-    v1: Arc<[Sha1Hash]>,
+    v1: V1Pieces,
     /// For each piece, the v2 file it belongs to, or `None` for pieces covered only by pad
     /// data (they never are; kept for robustness). Empty for v1-only torrents: a table
     /// costs 24 bytes a piece, more than the v1 hashes themselves.
@@ -118,7 +118,7 @@ impl PieceHashes {
     pub fn verify(&self, piece: u32, data: &[u8]) -> Verdict {
         let idx = piece as usize;
         if let Some(expected) = self.v1.get(idx)
-            && Sha1Hash::digest(data) != *expected
+            && Sha1Hash::digest(data) != expected
         {
             return Verdict::Invalid;
         }

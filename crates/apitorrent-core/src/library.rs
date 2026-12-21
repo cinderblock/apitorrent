@@ -338,11 +338,8 @@ impl<'a> Prefilter<'a> {
         {
             return true;
         }
-        let hash = |pieces: &[apitorrent_metainfo::Sha1Hash], at: u64| {
-            usize::try_from(at)
-                .ok()
-                .and_then(|at| pieces.get(at))
-                .copied()
+        let hash = |pieces: &apitorrent_metainfo::V1Pieces, at: u64| {
+            usize::try_from(at).ok().and_then(|at| pieces.get(at))
         };
         picks.iter().any(|&p| {
             // The other torrent's piece over the same bytes of the file.
