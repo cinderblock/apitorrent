@@ -87,7 +87,7 @@ Each lands complete, with its tests.
 4. [x] Web UI and API on several addresses and interfaces
 5. [x] Leak test: two VPNs and an ordinary network; two spaces on different sets; a main one
        going down and returning; nothing of one space on the other's interface
-6. [ ] Docs, `features.md`, CI, local builds
+6. [x] Docs, `features.md`, CI, local builds (on master 2026-12-20: `d0f8ee18`, `e1c5e10b`)
 
 ## Findings
 
@@ -106,6 +106,10 @@ Each lands complete, with its tests.
   And the new one, finding the port taken, looked whether the other was there to stay before
   the change was complete, and took a random port for good. Now it waits for the change, and a
   port given up that way comes back once it is free (`Shared::reclaim_ports`).
+- Windows lets one program hold a port on every address and on a single one at once, so there
+  both uplinks keep the usual port. A connection goes to the socket bound to its address.
+- The DHT runs once per interface. `/stats` adds up only those the space uses, with a routing
+  table for each, so a space on a VPN isn't shown the server's own public address there.
 - The build host's disk was full (`rbuild` exit 73) and the local queue long while this was built,
   so the checks ran on GitHub's runners from `gaps/bind-interface*` branches.
 

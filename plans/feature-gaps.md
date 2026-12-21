@@ -21,6 +21,8 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
    - Listening and outgoing traffic alike: peers (TCP and uTP), DHT, trackers, web seeds.
    - Fails closed: when the interface is down, traffic stops and the UI says why. It never
      falls back to another interface.
+   - Several at once, backups, a choice per space, and the web UI on its own interfaces:
+     [`network-sets.md`](network-sets.md).
 3. [x] **Notifications** (branch `gaps/notifications`)
    - A plugin for webhook, email, ntfy, and Discord, on the plugin events that exist.
      See [`notifications.md`](notifications.md).
