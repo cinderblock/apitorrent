@@ -142,7 +142,7 @@ export function formatSeedLimitsBrief(l: SeedLimits | null): string {
 }
 
 export function seedLimitsKey(l: SeedLimits | null): string {
-  return l === null ? "inherit" : `${l.ratio}|${l.seedMinutes}|${l.action}`;
+  return l === null ? "inherit" : `${l.ratio}|${l.seedMinutes}|${l.idleMinutes}|${l.action}`;
 }
 
 /** Group items by key into either a single shared bucket or frequency-sorted buckets. */

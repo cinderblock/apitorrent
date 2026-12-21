@@ -47,7 +47,7 @@ const BASE: Settings = {
     shareRate: 0,
   },
   encryption: "enabled",
-  seedLimits: { ratio: 0, seedMinutes: 0, action: "pause" },
+  seedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
   peerPort: 51413,
   dhtPort: 51414,
   discovery: { dht: true, lsd: true, upnp: true, natpmp: true },

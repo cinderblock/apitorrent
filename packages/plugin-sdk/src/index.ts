@@ -79,6 +79,8 @@ export interface TagEdit {
 export interface SeedLimitsInput {
   ratio?: number;
   seedMinutes?: number;
+  /** Minutes of seeding on end without uploading anything. */
+  idleMinutes?: number;
   /** What happens when they are reached; `pause` by default. */
   action?: SeedLimitAction;
 }

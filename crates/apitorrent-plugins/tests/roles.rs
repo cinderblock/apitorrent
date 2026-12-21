@@ -289,6 +289,7 @@ async fn app_info_and_the_wider_torrent_controls() {
             TorrentControl::SetSeedLimits(Some(SeedLimits {
                 ratio: 1.5,
                 seed_minutes: 90,
+                idle_minutes: 0,
                 action: SeedLimitAction::Pause,
             })),
             TorrentControl::SetSeedLimits(None),

@@ -302,6 +302,7 @@ pub(super) fn ratio_limit(ratio: f64) -> SeedLimits {
     SeedLimits {
         ratio: ratio.max(0.0),
         seed_minutes: u32::from(ratio <= 0.0),
+        idle_minutes: 0,
         action: SeedLimitAction::Pause,
     }
 }

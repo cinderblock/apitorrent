@@ -38,6 +38,10 @@ effectiveSeedLimits: SeedLimits,
  */
 seedingSecs: number, 
 /**
+ * How much of that has gone by since it last uploaded anything.
+ */
+idleSecs: number, 
+/**
  * The limits were reached and acted on. A torrent resumed by hand afterwards seeds on
  * until its own limits change.
  */

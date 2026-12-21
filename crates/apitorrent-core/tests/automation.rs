@@ -125,6 +125,7 @@ fn rule() -> RuleSpec {
             limits: SeedLimits {
                 ratio: 5.0,
                 seed_minutes: 0,
+                idle_minutes: 0,
                 action: SeedLimitAction::Remove,
             },
         },
@@ -326,6 +327,7 @@ async fn rules_take_the_latest_supersede_and_keep_an_alias() {
         Some(SeedLimits {
             ratio: 5.0,
             seed_minutes: 0,
+            idle_minutes: 0,
             action: SeedLimitAction::Remove
         })
     );

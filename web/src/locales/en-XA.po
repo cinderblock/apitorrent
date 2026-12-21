@@ -683,6 +683,10 @@ msgstr ""
 msgid "{hours} hours of seeding"
 msgstr ""
 
+#: src/components/SeedLimitsFields.tsx
+msgid "{hours} hours without an upload"
+msgstr ""
+
 #: src/components/StatusTips.tsx
 msgid "{incoming} in · {outgoing} out"
 msgstr ""
@@ -3324,6 +3328,10 @@ msgstr ""
 msgid "count against the limits"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Counted while it seeds. Any upload starts it over."
+msgstr ""
+
 #: src/rules/ChannelsSection.tsx
 #: src/rules/RuleEditor.tsx
 #: src/spaces/SpacesPage.tsx
@@ -4813,6 +4821,10 @@ msgstr ""
 msgid "hours"
 msgstr ""
 
+#: src/components/SeedLimitsFields.tsx
+msgid "Hours without an upload <0>(0 is none)</0>"
+msgstr ""
+
 #: src/settings/NetworkCard.tsx
 msgid "How {name} is used"
 msgstr ""
@@ -5286,9 +5298,8 @@ msgstr ""
 msgid "Kept"
 msgstr ""
 
-#. placeholder {0}: detail.topFolderClash
 #: src/components/DetailPane.tsx
-msgid "Kept as the torrent has it: something else was already at <0>{0}</0>"
+msgid "Kept as the torrent has it: something else was already at <0>{path}</0>"
 msgstr ""
 
 #: src/components/memory.ts
@@ -7005,6 +7016,10 @@ msgid "Options…"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
+msgid "Or after no uploads for"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
 msgid "Or after seeding for"
 msgstr ""
 
@@ -7684,7 +7699,7 @@ msgid "Ratio <0>(0 is none)</0>"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "ratio seed time hours pause remove limits"
+msgid "ratio seed time hours idle inactive pause remove limits"
 msgstr ""
 
 #: src/settings/WebNetworkCard.tsx
@@ -11086,6 +11101,10 @@ msgstr ""
 
 #: src/auth/EnrollPage.tsx
 msgid "With your account"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Without an upload for"
 msgstr ""
 
 #: src/components/DetailPane.tsx

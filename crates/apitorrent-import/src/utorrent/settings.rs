@@ -311,6 +311,7 @@ impl Goal {
             // With nothing to reach it stops as soon as it is done. Zero is no limit here, and
             // a minute is the nearest there is.
             seed_minutes: if parts.is_empty() { 1 } else { minutes },
+            idle_minutes: 0,
             action: SeedLimitAction::Pause,
         }))
     }

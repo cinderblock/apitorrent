@@ -467,7 +467,7 @@
         },
         {
           "name": "Stop after idle seeding",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",

@@ -608,6 +608,13 @@ impl TorrentHandle {
         self.stats.borrow().state
     }
 
+    /// Just the state and what one entry has uploaded, likewise.
+    pub fn state_and_uploaded(&self, entry: EntryKey) -> (TorrentState, u64) {
+        let stats = self.stats.borrow();
+        let mine = stats.entries.iter().find(|e| e.key == entry);
+        (stats.state, mine.map_or(0, |e| e.uploaded))
+    }
+
     /// The pieces the torrent's starting check found (or its validated resume data), once
     /// the check is done: what was on disk before anything was downloaded.
     pub fn checked(&self) -> Option<Bitfield> {

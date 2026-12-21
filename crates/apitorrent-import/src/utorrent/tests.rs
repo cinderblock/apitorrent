@@ -439,6 +439,7 @@ fn seeding_goals_become_limits() {
     let limits = |ratio: f64, seed_minutes: u32| SeedLimits {
         ratio,
         seed_minutes,
+        idle_minutes: 0,
         action: SeedLimitAction::Pause,
     };
     let m = metadata("film");

@@ -2,8 +2,8 @@
 import type { SeedLimitAction } from "./SeedLimitAction";
 
 /**
- * When a finished torrent stops seeding. 0 means no limit of that kind; with neither
- * limit set it seeds for ever.
+ * When a finished torrent stops seeding: at the first of these it reaches. 0 means no limit
+ * of that kind; with none set it seeds for ever.
  */
 export type SeedLimits = { 
 /**
@@ -14,4 +14,10 @@ ratio: number,
 /**
  * Stop after seeding this many minutes in total, across restarts.
  */
-seedMinutes: number, action: SeedLimitAction, };
+seedMinutes: number, 
+/**
+ * Stop after seeding this many minutes on end without uploading anything. Time spent
+ * stopped doesn't count, a restart of the server doesn't start it over, and resuming the
+ * torrent by hand does.
+ */
+idleMinutes: number, action: SeedLimitAction, };

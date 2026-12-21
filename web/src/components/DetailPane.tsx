@@ -1200,6 +1200,7 @@ export function DetailPane({
             {detail && <Row label={tr`Limits`} value={<LimitsEditor id={summary.id} limits={detail.limits} refetch={refetch} readOnly={readOnly} />} />}
             {detail && <Row label={tr`Seeding limits`} value={<SeedLimitsEditor key={summary.id} id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />} />}
             {detail && detail.seedingSecs > 0 && <Row label={tr`Seeding time`} value={formatSeedingTime(detail.seedingSecs)} />}
+            {detail && detail.idleSecs >= 60 && <Row label={tr`Without an upload for`} value={formatSeedingTime(detail.idleSecs)} />}
             {detail && <Row label={tr`Download order`} value={<FileOrderEditor id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />} />}
             {detail && (
               <Row

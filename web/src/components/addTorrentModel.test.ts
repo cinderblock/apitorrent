@@ -221,7 +221,7 @@ describe("addTorrentModel", () => {
       downloadKib: "500",
       maxConnections: "50",
       seedMode: "custom" as const,
-      seedLimits: { ratio: 2, seedMinutes: 60, action: "pause" as const },
+      seedLimits: { ratio: 2, seedMinutes: 60, idleMinutes: 0, action: "pause" as const },
       moveMode: "custom" as const,
       moveCompleted: { enabled: true, to: "/srv/done", when: "wholeTorrent" as const, rules: [] },
     };
@@ -237,7 +237,7 @@ describe("addTorrentModel", () => {
       topFolder: "never",
       unwantedPolicy: "hold",
       limits: { downloadRate: 500 * 1024, uploadRate: 0, maxConnections: 50, uploadSlots: null },
-      seedLimits: { ratio: 2, seedMinutes: 60, action: "pause" },
+      seedLimits: { ratio: 2, seedMinutes: 60, idleMinutes: 0, action: "pause" },
       fileOrder: { by: "name" },
       sequential: true,
       firstLast: true,

@@ -202,7 +202,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         return {
           version: "0.1.0",
           downloadDir: "/downloads",
-          seedLimits: { ratio: 0, seedMinutes: 0, action: "pause" },
+          seedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
           queue: {
             maxActiveDownloads: 0,
             maxActiveSeeds: 0,

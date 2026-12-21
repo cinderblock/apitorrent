@@ -222,12 +222,14 @@ export const api = Object.freeze({
       const ratio = Number(limits.ratio ?? 0);
       const seedMinutes = Math.round(Number(limits.seedMinutes ?? 0));
       if (!Number.isFinite(ratio) || ratio < 0) throw new RangeError("ratio is 0 or more");
-      if (!Number.isFinite(seedMinutes) || seedMinutes < 0 || seedMinutes > 0xffffffff) {
-        throw new RangeError("seedMinutes is a whole number of minutes, 0 or more");
+      const idleMinutes = Math.round(Number(limits.idleMinutes ?? 0));
+      for (const [name, minutes] of Object.entries({ seedMinutes, idleMinutes })) {
+        if (Number.isFinite(minutes) && minutes >= 0 && minutes <= 0xffffffff) continue;
+        throw new RangeError(`${name} is a whole number of minutes, 0 or more`);
       }
       return control(id, {
         action: "setSeedLimits",
-        limits: { ratio, seedMinutes, action: limits.action ?? "pause" },
+        limits: { ratio, seedMinutes, idleMinutes, action: limits.action ?? "pause" },
       });
     },
     setRateLimits: (id, { download = 0, upload = 0 } = {}) =>
