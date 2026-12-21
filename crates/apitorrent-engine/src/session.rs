@@ -62,6 +62,9 @@ pub struct SessionConfig {
     pub connect_rate: u64,
     /// How often to send peer exchange messages. BEP 11 asks for at most once a minute.
     pub pex_interval: std::time::Duration,
+    /// How long a [`FileReader`](crate::FileReader) waits while nothing of what it needs
+    /// arrives.
+    pub reader_patience: std::time::Duration,
     /// Local service discovery (BEP 14). Off unless set: listening on the LSD port makes
     /// some systems ask the user about firewall access.
     pub lsd: Option<crate::lsd::LsdConfig>,
@@ -111,6 +114,7 @@ impl Default for SessionConfig {
             max_open_files: 512,
             connect_rate: 30,
             pex_interval: std::time::Duration::from_secs(60),
+            reader_patience: std::time::Duration::from_secs(30),
             lsd: None,
             dht: None,
             utp: true,
