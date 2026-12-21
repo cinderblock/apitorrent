@@ -20,6 +20,7 @@ function summary(id: string, overrides: Partial<TorrentSummary> = {}): TorrentSu
     root: null,
     unfinishedDir: null,
     lowSpaceOn: null,
+    allSkipped: false,
     infoHashV1: null,
     infoHashV2: null,
     state: "seeding",

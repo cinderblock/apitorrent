@@ -67,6 +67,7 @@ pub enum TorrentState {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+#[allow(clippy::struct_excessive_bools, reason = "independent facts")]
 pub struct TorrentSummary {
     pub id: TorrentId,
     /// The space the torrent is in (see [`spaces`]). The same torrent can be in several,
@@ -90,6 +91,10 @@ pub struct TorrentSummary {
     /// send it.
     #[serde(default)]
     pub low_space_on: Option<String>,
+    /// Nothing is downloaded, because every file matched a pattern of
+    /// [`Settings::skip_files`]. Daemons from before this don't send it.
+    #[serde(default)]
+    pub all_skipped: bool,
     pub info_hash_v1: Option<String>,
     pub info_hash_v2: Option<String>,
     pub state: TorrentState,
@@ -224,6 +229,9 @@ pub struct TorrentFile {
     /// Why moving it failed, the last time it was tried.
     #[serde(default)]
     pub move_error: Option<String>,
+    /// The pattern of [`Settings::skip_files`] that skipped it, while it is skipped.
+    #[serde(default)]
+    pub skipped_by: Option<String>,
 }
 
 /// How much of a file the content library supplied, and from where.
@@ -691,6 +699,9 @@ pub struct Settings {
     /// Where new torrents' files are, and what they are called, until they are complete.
     #[serde(default)]
     pub unfinished: files::UnfinishedFiles,
+    /// Files new torrents leave out.
+    #[serde(default)]
+    pub skip_files: files::SkipFiles,
     /// Trackers every new torrent also announces to, in tiers after its own. Never a private
     /// torrent, nor one imported from another client. Torrents already here keep theirs.
     #[serde(default)]
@@ -1266,6 +1277,11 @@ pub struct AddTorrentRequest {
     /// One per file. Omit to download everything.
     #[serde(default)]
     pub file_priorities: Option<Vec<u8>>,
+    /// Whether [`Settings::skip_files`] applies. `None`: yes, unless `file_priorities` says
+    /// which files to download. `true`: also on top of those. `false`: not this time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub skip_files: Option<bool>,
     #[serde(default)]
     pub unwanted_policy: UnwantedPolicy,
     /// Per-torrent rate and peer limits (`None`: no limit of its own).
@@ -1313,6 +1329,7 @@ impl AddTorrentRequest {
             label: None,
             tags: Vec::new(),
             file_priorities: None,
+            skip_files: None,
             unwanted_policy: UnwantedPolicy::default(),
             limits: None,
             seed_limits: None,
@@ -1352,6 +1369,9 @@ pub struct PreviewFile {
     pub path: String,
     #[ts(type = "number")]
     pub length: u64,
+    /// The pattern of [`Settings::skip_files`] that skips it, unless the request says not to.
+    #[serde(default)]
+    pub skipped_by: Option<String>,
 }
 
 /// What the daemon learned from inspecting a `.torrent` file or magnet link before adding.

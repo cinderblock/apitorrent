@@ -284,7 +284,7 @@ export function preferences(app: AppInfo) {
   const action = { pause: 0, remove: 1, removeWithData: 3 }[l.action] ?? 0;
   const q = app.queue;
   const limit = (n: number) => (n > 0 ? n : -1);
-  const { speeds, unfinished } = app;
+  const { speeds, unfinished, skipFiles } = app;
   return {
     alt_dl_limit: speeds.alt.downloadRate,
     alt_up_limit: speeds.alt.uploadRate,
@@ -292,6 +292,8 @@ export function preferences(app: AppInfo) {
     create_subfolder_enabled: true,
     dht: true,
     dl_limit: speeds.downloadRate,
+    excluded_file_names: skipFiles.patterns.join("\n"),
+    excluded_file_names_enabled: skipFiles.enabled,
     incomplete_files_ext: unfinished.ending,
     listen_port: app.peerPort,
     lsd: true,

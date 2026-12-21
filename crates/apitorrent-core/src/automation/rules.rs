@@ -562,6 +562,8 @@ impl Core {
             label: spec.label.clone().filter(|l| !l.trim().is_empty()),
             tags: spec.tags.clone(),
             file_priorities: priorities,
+            // The rule's own choice of files doesn't stand in for the server's.
+            skip_files: Some(true),
             ..AddTorrentRequest::new(source)
         };
         match self.add(space, req).await {
@@ -665,7 +667,11 @@ impl Core {
                 .iter()
                 .map(|f| FilePriority {
                     index: f.index,
-                    priority: if rule.files.wants(&f.path) { 4 } else { 0 },
+                    priority: if f.skipped_by.is_none() && rule.files.wants(&f.path) {
+                        4
+                    } else {
+                        0
+                    },
                 })
                 .collect();
             if updates.iter().all(|u| u.priority == 0) {

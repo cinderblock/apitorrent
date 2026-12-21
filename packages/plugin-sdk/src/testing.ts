@@ -229,6 +229,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
             },
           },
           unfinished: { folder: "", ending: false },
+          skipFiles: { enabled: false, patterns: [] },
           ...options.app,
         };
       },

@@ -43,4 +43,8 @@ unfinishedPath: string | null,
 /**
  * Why moving it failed, the last time it was tried.
  */
-moveError: string | null, };
+moveError: string | null, 
+/**
+ * The pattern of [`Settings::skip_files`] that skipped it, while it is skipped.
+ */
+skippedBy: string | null, };

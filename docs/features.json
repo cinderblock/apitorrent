@@ -347,13 +347,13 @@
         },
         {
           "name": "Skip files by pattern on every add",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
             "biglybt": "yes"
           },
-          "notes": "In rules. To do: for every add."
+          "notes": "For every way a torrent arrives, magnet links too. The Add dialog shows which files match and can keep any of them."
         },
         {
           "name": "Add or strip the top folder",

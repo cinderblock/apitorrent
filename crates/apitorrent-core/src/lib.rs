@@ -43,6 +43,7 @@ mod roots;
 pub mod seeding;
 pub mod settings;
 mod share;
+mod skip;
 pub mod spaces;
 mod speeds;
 pub mod storage;
@@ -2255,6 +2256,8 @@ impl Core {
                         paused: m.row.paused,
                         label: m.row.label.clone(),
                         tags: m.row.tags.clone(),
+                        // It keeps the choices made in the other client.
+                        skip_files: Some(false),
                         ..AddTorrentRequest::new(AddSource::Magnet { uri: m.uri.clone() })
                     },
                 )
@@ -3025,11 +3028,17 @@ impl Core {
             .read()
             .expect("pending lock poisoned")
             .get(key)
-            .map(|p| (p.magnet.clone(), p.save_path.clone(), p.naming))
+            .map(|p| {
+                let skip = match p.imported_at {
+                    Some(_) => Some(false),
+                    None => p.files.skip_files,
+                };
+                (p.magnet.clone(), p.save_path.clone(), p.naming, skip)
+            })
         else {
             return Ok(()); // removed meanwhile
         };
-        let (magnet, save_path, naming) = magnet;
+        let (magnet, save_path, naming, skip) = magnet;
         let bytes = apitorrent_engine::metadata::torrent_file(
             &fetched.info,
             &magnet.trackers,
@@ -3038,7 +3047,8 @@ impl Core {
         let torrent = Arc::new(
             Torrent::from_bytes(&bytes).map_err(|e| CoreError::InvalidTorrent(e.to_string()))?,
         );
-        let prios = select_only_priorities(&torrent, magnet.select_only.as_deref());
+        let mut prios = select_only_priorities(&torrent, magnet.select_only.as_deref());
+        let skipped = self.skip_files(&torrent, skip, false, &mut prios);
         let hashes = torrent.info.info_hashes();
         let (k, name, stored) = (key.clone(), torrent.info.name.clone(), prios.clone());
         let (v1, v2) = (
@@ -3081,7 +3091,16 @@ impl Core {
         else {
             return Ok(()); // removed meanwhile
         };
-        if snapshot.files.expand_sequential_all(&torrent, &prios) {
+        let asked_paused = snapshot.paused;
+        if skip::nothing_left(&torrent, &prios, &skipped) && !snapshot.paused {
+            // Stopped, so it doesn't pass for a finished one.
+            snapshot.paused = true;
+            let k = key.clone();
+            self.db(move |db| db.set_paused(&k, true)).await?;
+        }
+        let skip_settled = !skipped.is_empty() || snapshot.files.skip_files.take().is_some();
+        snapshot.files.skipped = skipped;
+        if snapshot.files.expand_sequential_all(&torrent, &prios) || skip_settled {
             let json = serde_json::to_string(&snapshot.files).expect("file options serialize");
             let k = key.clone();
             let _ = self
@@ -3150,7 +3169,7 @@ impl Core {
             }
             // Changed in that moment: carry the change over.
             Some(p) => {
-                if p.paused != snapshot.paused {
+                if p.paused != asked_paused {
                     self.set_paused(key, p.paused).await?;
                 }
                 if p.forced != snapshot.forced {
@@ -3373,6 +3392,7 @@ impl Core {
                 .filter(|&space| self.taken(&Key::new(space, id.to_owned())))
                 .collect()
         };
+        let skip = skip::Skip::new(&self.settings().skip_files);
         let preview_from_torrent =
             |torrent: &Torrent, extra_trackers: &[String]| -> TorrentPreview {
                 let id = torrent.info.info_hashes().id_string();
@@ -3388,6 +3408,7 @@ impl Core {
                     match_files.push((path.clone(), f.length));
                     files.push(PreviewFile {
                         index: u32::try_from(i).expect("fits"),
+                        skipped_by: skip.as_ref().and_then(|s| s.by(&path)).map(str::to_owned),
                         path,
                         length: f.length,
                     });
@@ -3502,6 +3523,10 @@ impl Core {
                     space,
                     bytes,
                     AddTorrentRequest {
+                        // The link's own selection doesn't stand in for the server's.
+                        skip_files: req
+                            .skip_files
+                            .or(req.file_priorities.is_none().then_some(true)),
                         file_priorities: req.file_priorities.clone().or(prios),
                         ..req
                     },
@@ -3533,6 +3558,7 @@ impl Core {
             first_last: req.first_last,
             super_seed: req.super_seed,
             sequential_all: req.sequential,
+            skip_files: req.skip_files,
             ..crate::files::FileOptions::default()
         };
         let row = TorrentRow {
@@ -3840,7 +3866,8 @@ impl Core {
         let files = torrent.info.files.len();
         self.validate_add_options(space, &req, Some(files))?;
         let tags = tags::checked(&req.tags)?;
-        let prios = match req.file_priorities {
+        let chosen = req.file_priorities.is_some();
+        let mut prios = match req.file_priorities {
             Some(p) if p.len() == files => p,
             Some(p) => {
                 return Err(CoreError::InvalidRequest(format!(
@@ -3850,6 +3877,9 @@ impl Core {
             }
             None => vec![4; files],
         };
+        let skipped = self.skip_files(&torrent, req.skip_files, chosen, &mut prios);
+        // One with nothing to download is stopped, so it doesn't pass for a finished one.
+        let paused = req.paused || skip::nothing_left(&torrent, &prios, &skipped);
         let save_path =
             self.resolve_save_path(space, req.save_path.as_deref(), req.label.as_deref())?;
         let hashes = torrent.info.info_hashes();
@@ -3872,6 +3902,7 @@ impl Core {
             first_last: req.first_last,
             super_seed: req.super_seed,
             sequential_all: req.sequential,
+            skipped,
             ..crate::files::FileOptions::default()
         };
         file_options.expand_sequential_all(&torrent, &prios);
@@ -3888,7 +3919,7 @@ impl Core {
             tags: tags.clone(),
             added_at: now_ms(),
             completed: Completed::NotYet,
-            paused: req.paused,
+            paused,
             have: None,
             file_priorities: Some(prios.clone()),
             downloaded_total: 0,
@@ -3941,7 +3972,7 @@ impl Core {
                 have: None,
                 check_missing: false,
                 placements: None,
-                paused: req.paused,
+                paused,
                 file_priorities: prios,
                 unwanted: req.unwanted_policy,
                 label: req.label,
@@ -3951,7 +3982,7 @@ impl Core {
                 totals: (0, 0),
                 queue_position,
                 limits,
-                queued: !req.paused && self.queue_limited(),
+                queued: !paused && self.queue_limited(),
                 naming,
                 linked,
                 file_paths,
@@ -4923,6 +4954,7 @@ impl Core {
         let stored = prios.clone();
         self.db(move |db| db.set_file_priorities(&k, &stored))
             .await?;
+        let mut unskipped = false;
         if let Some(e) = self
             .inner
             .torrents
@@ -4930,7 +4962,13 @@ impl Core {
             .expect("torrents lock poisoned")
             .get_mut(key)
         {
+            let before = e.files.skipped.len();
+            e.files.skipped.retain(|(f, _)| prios[*f as usize] == 0);
+            unskipped = e.files.skipped.len() != before;
             e.file_priorities.clone_from(&prios);
+        }
+        if unskipped {
+            self.save_file_options(key).await?;
         }
         self.sync_priorities(&key.id).await;
         // Deselected files leave the file order, selected ones join it.
@@ -5552,6 +5590,7 @@ impl Core {
                     moved_to: file_options.moved_to(i).map(str::to_owned),
                     unfinished_path: for_now.get(i).cloned().flatten(),
                     move_error: move_errors.get(&i).cloned(),
+                    skipped_by: file_options.skipped_by(i).map(str::to_owned),
                 }
             })
             .collect();
@@ -6334,6 +6373,7 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
                 dir.to_string_lossy().into_owned()
             },
         ),
+        all_skipped: skip::nothing_left(&e.torrent, &e.file_priorities, &e.files.skipped),
         unfinished_dir: e
             .files
             .unfinished_dir
@@ -6404,6 +6444,7 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         root: None,
         unfinished_dir: None,
         low_space_on: None,
+        all_skipped: false,
         info_hash_v1: hashes.get_v1().map(|h| h.to_hex()),
         info_hash_v2: hashes.get_v2().map(|h| h.to_hex()),
         state: if p.paused {

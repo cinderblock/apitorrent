@@ -7,6 +7,7 @@ import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { MoveRule } from "../api/generated/MoveRule";
 import type { MoveWhen } from "../api/generated/MoveWhen";
+import type { SkipFiles } from "../api/generated/SkipFiles";
 import type { UnfinishedFiles } from "../api/generated/UnfinishedFiles";
 
 export type FileOrderBy = FileOrder["by"];
@@ -106,6 +107,12 @@ export function placeOf(f: { path: string; movedTo: string | null; unfinishedPat
 export function unfinishedProblem(u: UnfinishedFiles): string | null {
   const folder = u.folder.trim();
   return folder !== "" && !isFullPath(folder) ? t`The folder for unfinished files must be a full path: ${folder}` : null;
+}
+
+/** What the daemon would refuse in the patterns that skip files (`skip::validate`). */
+export function skipFilesProblem(s: SkipFiles): string | null {
+  const open = s.patterns.find((p) => /\[[^\]]*$/.test(p));
+  return open === undefined ? null : t`A pattern to skip has a [ without a closing ]: ${open}`;
 }
 
 /** A moved file's folder and name, for the links that open it where it now is. */

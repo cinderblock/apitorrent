@@ -14,7 +14,12 @@ savePath: string | null, paused: boolean, label: string | null, tags?: Array<str
 /**
  * One per file. Omit to download everything.
  */
-filePriorities: Array<number> | null, unwantedPolicy: UnwantedPolicy, 
+filePriorities: Array<number> | null, 
+/**
+ * Whether [`Settings::skip_files`] applies. `None`: yes, unless `file_priorities` says
+ * which files to download. `true`: also on top of those. `false`: not this time.
+ */
+skipFiles?: boolean, unwantedPolicy: UnwantedPolicy, 
 /**
  * Per-torrent rate and peer limits (`None`: no limit of its own).
  */

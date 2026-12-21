@@ -109,6 +109,7 @@ impl AppApi for CorePluginApi {
                 alt: self.core.alt_speeds_status(),
             },
             unfinished: settings.unfinished,
+            skip_files: settings.skip_files,
         }
     }
 

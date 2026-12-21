@@ -7,12 +7,12 @@ import {
   advancedFrom,
   advancedOptions,
   buildAddOptions,
-  buildFilePrioritiesArray,
   buildFolderPresets,
   combineSpaceSuggestions,
   countCustomizedAdvanced,
   DEFAULT_ADVANCED,
   extractLinks,
+  fileChoice,
   formatMatchReason,
   isPathWithinRoots,
   isWebUrl,
@@ -80,7 +80,7 @@ describe("addTorrentModel", () => {
       name: "Movie",
       totalSize: 100,
       fileCount: 1,
-      files: [{ index: 0, path: "a.mkv", length: 100 }],
+      files: [{ index: 0, path: "a.mkv", length: 100, skippedBy: null }],
       trackers: ["movies.example"],
       private: false,
       comment: null,
@@ -227,7 +227,7 @@ describe("addTorrentModel", () => {
     expect(countCustomizedAdvanced(adv)).toBe(8);
     // Saved and shown again, they are the same: `moveMode: "off"` too.
     for (const a of [DEFAULT_ADVANCED, adv, { ...DEFAULT_ADVANCED, moveMode: "off" as const }]) expect(advancedFrom(advancedOptions(a))).toEqual(a);
-    const built = buildAddOptions({ savePath: " /srv/dl ", paused: true, label: " tv " }, adv, [7, 0]);
+    const built = buildAddOptions({ savePath: " /srv/dl ", paused: true, label: " tv " }, adv, { filePriorities: [7, 0] });
     expect(built).toEqual({
       savePath: "/srv/dl",
       paused: true,
@@ -251,8 +251,8 @@ describe("addTorrentModel", () => {
       totalSize: 300,
       fileCount: 3, // index 1 is a pad file
       files: [
-        { index: 0, path: "a.mkv", length: 200 },
-        { index: 2, path: "b.nfo", length: 100 },
+        { index: 0, path: "a.mkv", length: 200, skippedBy: null },
+        { index: 2, path: "b.nfo", length: 100, skippedBy: null },
       ],
       trackers: [],
       private: false,
@@ -262,18 +262,32 @@ describe("addTorrentModel", () => {
       source: null,
       suggestedSpace: null,
     };
-    expect(buildFilePrioritiesArray(preview, new Map())).toBeNull();
+    expect(fileChoice(preview, new Map(), true)).toBeNull();
     const overrides = new Map<number, number>([
       [0, 7],
       [2, 0],
     ]);
-    expect(buildFilePrioritiesArray(preview, overrides)).toEqual([7, 4, 0]);
-    expect(selectedFilesSummary(preview, overrides)).toEqual({
+    expect(fileChoice(preview, overrides, true)).toEqual({ filePriorities: [7, 4, 0], skipFiles: false });
+    expect(selectedFilesSummary(preview, overrides, true)).toEqual({
       selectedCount: 1,
       totalCount: 2,
       selectedBytes: 200,
       totalBytes: 300,
+      skippedByPattern: 0,
     });
+
+    // The server's patterns skip the .nfo: it does that itself, and remembers why.
+    const matched = { ...preview, files: preview.files.map((f) => ({ ...f, skippedBy: f.index === 2 ? "*.nfo" : null })) };
+    expect(selectedFilesSummary(matched, new Map(), true)).toMatchObject({ selectedCount: 1, skippedByPattern: 1 });
+    expect(fileChoice(matched, new Map(), true)).toBeNull();
+    expect(fileChoice(matched, new Map([[0, 7]]), true)).toEqual({ filePriorities: [7, 4, 4], skipFiles: true });
+    // Ticked again: every file is sent, so the patterns don't apply.
+    expect(fileChoice(matched, new Map([[2, 4]]), true)).toEqual({ filePriorities: [4, 4, 4], skipFiles: false });
+    // Left out this time.
+    expect(selectedFilesSummary(matched, new Map(), false)).toMatchObject({ selectedCount: 2, skippedByPattern: 0 });
+    expect(fileChoice(matched, new Map(), false)).toBeNull();
+    const off = { ...DEFAULT_ADVANCED, skipFiles: false };
+    expect(buildAddOptions({ savePath: "", paused: false, label: "" }, off, null).skipFiles).toBe(false);
   });
 
   test("appends remembered tracker rules without duplicates", () => {

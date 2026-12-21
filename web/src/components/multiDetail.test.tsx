@@ -18,6 +18,7 @@ function makeSummary(id: string, overrides: Partial<TorrentSummary> = {}): Torre
     root: null,
     unfinishedDir: null,
     lowSpaceOn: null,
+    allSkipped: false,
     infoHashV1: null,
     infoHashV2: null,
     state: "seeding",
@@ -68,6 +69,7 @@ function makeFile(partial: Partial<TorrentFile> & { index: number; path: string;
     movedTo: null,
     unfinishedPath: null,
     moveError: null,
+    skippedBy: null,
     ...partial,
   };
 }

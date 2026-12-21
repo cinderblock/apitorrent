@@ -327,6 +327,10 @@ msgid "{count, plural, one {# file (metadata on server)} other {# files (metadat
 msgstr ""
 
 #: src/components/AddTorrent.tsx
+msgid "{count, plural, one {# file matches a pattern to skip.} other {# files match a pattern to skip.}}"
+msgstr ""
+
+#: src/components/AddTorrent.tsx
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr ""
 
@@ -1099,6 +1103,10 @@ msgstr ""
 msgid "{state} here, in {client}"
 msgstr ""
 
+#: src/components/DetailPane.tsx
+msgid "{state}. Every file matched a pattern to skip."
+msgstr ""
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "{status}, {when}"
 msgstr ""
@@ -1577,6 +1585,10 @@ msgstr ""
 msgid "A password can sign you in where passkeys don't work."
 msgstr ""
 
+#: src/components/fileSettings.ts
+msgid "A pattern to skip has a [ without a closing ]: {open}"
+msgstr ""
+
 #: src/plugins/PluginsPage.tsx
 msgid "A plugin marked <0>per space</0> runs separately in each space, with its own settings and data: you manage this space's settings here and can read its logs. A <1>shared</1> plugin runs once for the whole server; only a server admin installs, approves, enables or configures plugins."
 msgstr ""
@@ -1973,6 +1985,11 @@ msgstr ""
 
 #: src/settings/altSpeeds.ts
 msgid "All day"
+msgstr ""
+
+#: src/components/multiDetailModel.ts
+#: src/format.ts
+msgid "All files skipped"
 msgstr ""
 
 #: src/components/FilesTreeTab.tsx
@@ -3739,6 +3756,10 @@ msgstr ""
 msgid "Download {path}"
 msgstr ""
 
+#: src/components/AddTorrent.tsx
+msgid "Download anyway"
+msgstr ""
+
 #: src/components/AddAdvancedOptions.tsx
 msgid "Download behavior"
 msgstr ""
@@ -4084,6 +4105,22 @@ msgstr ""
 msgid "Every connection goes straight to the peer or tracker."
 msgstr ""
 
+#: src/components/StatusCell.tsx
+msgid "every file matched a pattern"
+msgstr ""
+
+#: src/components/multiDetailModel.ts
+msgid "Every file matched a pattern to skip"
+msgstr ""
+
+#: src/components/StatusCell.tsx
+msgid "Every file matched a pattern to skip in Settings → Files. To download some of them, tick them under Files, then start the torrent."
+msgstr ""
+
+#: src/components/AddTorrent.tsx
+msgid "Every file matches a pattern to skip, so nothing would download. The torrent will be added stopped."
+msgstr ""
+
 #: src/users/UsersPage.tsx
 msgid "Every space, as a server admin."
 msgstr ""
@@ -4250,6 +4287,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Files open at once"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Files to skip"
 msgstr ""
 
 #: src/components/ConfirmRemove.tsx
@@ -4451,6 +4492,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "For dedupe, and to fingerprint v1 torrents' files so a later v2 torrent of the same file is found without reading it again. Empty turns it off."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "For every new torrent, however it is added: here, from a watch folder, by a rule, or by another program. The Add dialog shows what is skipped, and you can tick any file again. Torrents already added, and imported ones, stay as they are."
 msgstr ""
 
 #: src/settings/NetworkCard.tsx
@@ -5676,6 +5721,10 @@ msgstr ""
 msgid "Map folders on the server to where this computer reaches them (a network share, say) to open downloads in your file manager. Verified by the server's <0>.apitorrent-root</0> marker."
 msgstr ""
 
+#: src/components/AddTorrent.tsx
+msgid "Matches <0>{pattern}</0>"
+msgstr ""
+
 #: src/rules/ruleForm.ts
 msgid "matches the pattern"
 msgstr ""
@@ -6777,6 +6826,10 @@ msgid "One label for all of them"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
+msgid "One per line. <0>*.nfo</0> matches a name in any folder, and <1>**/Sample/**</1> everything in a folder called Sample. Capital letters don't matter."
+msgstr ""
+
+#: src/settings/ServerSections.tsx
 msgid "One URL per line. A blank line starts a new tier, tried when the tiers above it fail."
 msgstr ""
 
@@ -7075,6 +7128,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "Path inside the download directory"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Patterns"
 msgstr ""
 
 #: src/rules/ruleForm.ts
@@ -8863,12 +8920,24 @@ msgstr ""
 msgid "Skip all"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Skip files that match a pattern"
+msgstr ""
+
+#: src/components/AddAdvancedOptions.tsx
+msgid "Skip files that match the patterns in settings"
+msgstr ""
+
 #: src/components/FilesTreeTab.tsx
 msgid "Skip matching ({count})"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "skipped {count}"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Skipped because it matches <0>{pattern}</0>"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
@@ -10727,7 +10796,7 @@ msgid "Watch folder {number} needs a path."
 msgstr ""
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -10735,7 +10804,7 @@ msgid "Watch folders"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
+msgid "Watch folders, files to skip, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx

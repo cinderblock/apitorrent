@@ -1135,6 +1135,7 @@ export function DetailPane({
               value={
                 summary.error ? <span className="error-text"><Trans>Error: {ph({ error: summary.error })}</Trans></span>
                 : summary.waitingIn ? tr`${{ state: STATE_LABEL[summary.state] }} here, in ${{ client: clientName(summary.waitingIn.client) }}`
+                : summary.allSkipped ? tr`${{ state: STATE_LABEL[summary.state] }}. Every file matched a pattern to skip.`
                 : summary.lowSpaceOn ? tr`Waiting for free space on the disk holding ${{ folder: summary.lowSpaceOn }}`
                 : STATE_LABEL[summary.state]
               }

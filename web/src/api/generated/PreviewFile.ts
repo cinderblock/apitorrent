@@ -11,4 +11,8 @@ index: number,
 /**
  * Path inside the save directory, joined with `/`.
  */
-path: string, length: number, };
+path: string, length: number, 
+/**
+ * The pattern of [`Settings::skip_files`] that skips it, unless the request says not to.
+ */
+skippedBy: string | null, };

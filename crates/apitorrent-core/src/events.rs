@@ -252,6 +252,7 @@ pub(crate) mod tests {
             root: None,
             unfinished_dir: None,
             low_space_on: None,
+            all_skipped: false,
             trackers: Vec::new(),
             tracker_seeds: None,
             tracker_leechers: None,

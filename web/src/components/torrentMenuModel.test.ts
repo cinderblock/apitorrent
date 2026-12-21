@@ -35,7 +35,7 @@ function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: st
     supersededBy: null,
     supersededByUpdate: false,
     waitingIn: null,
-    leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null,
+    leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, allSkipped: false,
     trackers: [],
     trackerSeeds: null,
     trackerLeechers: null,

@@ -6,6 +6,7 @@ import type { AddOptions } from "../api/generated/AddOptions";
 import type { AddTorrentRequest } from "../api/generated/AddTorrentRequest";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
+import type { PreviewFile } from "../api/generated/PreviewFile";
 import type { SeedLimits } from "../api/generated/SeedLimits";
 import type { SpaceMatchReason } from "../api/generated/SpaceMatchReason";
 import type { SpaceMatchRules } from "../api/generated/SpaceMatchRules";
@@ -18,6 +19,8 @@ import { NO_MOVE, fileOrderOf, trimMove, type FileOrderBy } from "./fileSettings
 import { NO_SEED_LIMITS } from "./SeedLimitsFields";
 
 export interface AddAdvancedState {
+  /** Leave out the files the server's patterns skip. */
+  skipFiles: boolean;
   fileOrder: "follow" | FileOrderBy;
   sequential: boolean;
   firstLast: boolean;
@@ -42,6 +45,7 @@ export interface AddAdvancedState {
 type AdvancedOptions = Omit<AddOptions, "savePath" | "paused" | "label" | "tags">;
 
 export const DEFAULT_ADVANCED: AddAdvancedState = {
+  skipFiles: true,
   fileOrder: "follow",
   sequential: false,
   firstLast: false,
@@ -312,6 +316,7 @@ function shortFolderName(path: string): string {
 /** Count how many advanced options differ from their defaults. */
 export function countCustomizedAdvanced(adv: AddAdvancedState): number {
   let n = 0;
+  if (!adv.skipFiles) n++;
   if (adv.fileOrder !== "follow") n++;
   if (adv.sequential) n++;
   if (adv.firstLast) n++;
@@ -364,6 +369,7 @@ export function advancedOptions(adv: AddAdvancedState): AdvancedOptions {
         : { ...adv.moveCompleted, enabled: true };
 
   return {
+    ...(adv.skipFiles ? {} : { skipFiles: false }),
     unwantedPolicy: adv.unwantedPolicy,
     ...(limits ? { limits } : {}),
     ...(seedLimits ? { seedLimits } : {}),
@@ -382,6 +388,7 @@ export function advancedFrom(o: AdvancedOptions): AddAdvancedState {
   const move = o.moveCompleted;
   return {
     ...DEFAULT_ADVANCED,
+    skipFiles: o.skipFiles ?? true,
     fileOrder: o.fileOrder && o.fileOrder.by !== "manual" ? o.fileOrder.by : "follow",
     sequential: o.sequential ?? false,
     firstLast: o.firstLast ?? false,
@@ -401,7 +408,7 @@ export function advancedFrom(o: AdvancedOptions): AddAdvancedState {
 export function buildAddOptions(
   base: { savePath: string; paused: boolean; label: string; tags?: readonly string[] },
   adv: AddAdvancedState,
-  filePriorities: number[] | null,
+  files: FileChoice | null,
 ): Omit<AddTorrentRequest, "source"> {
   const { moveCompleted, ...options } = advancedOptions(adv);
   return {
@@ -409,50 +416,60 @@ export function buildAddOptions(
     paused: base.paused,
     label: base.label.trim() || null,
     ...(base.tags && base.tags.length > 0 ? { tags: [...base.tags] } : {}),
-    filePriorities,
+    filePriorities: files?.filePriorities ?? null,
     ...options,
+    ...(files?.skipFiles === undefined ? {} : { skipFiles: files.skipFiles }),
     unwantedPolicy: adv.unwantedPolicy,
     ...(moveCompleted ? { moveCompleted: trimMove(moveCompleted) } : {}),
   };
 }
 
-/**
- * Build the `filePriorities` array matching `preview.fileCount` (including pad slots),
- * returning `null` when every non-pad file is at the default priority (4).
- */
-export function buildFilePrioritiesArray(
-  preview: TorrentPreview | null | undefined,
-  overrides: ReadonlyMap<number, number>,
-): number[] | null {
-  if (!preview || !preview.hasMetadata || preview.fileCount === 0) return null;
-  let customized = false;
-  for (const f of preview.files) {
-    if ((overrides.get(f.index) ?? 4) !== 4) {
-      customized = true;
-      break;
-    }
-  }
-  if (!customized) return null;
-  const out = new Array<number>(preview.fileCount).fill(4);
-  for (const f of preview.files) {
-    out[f.index] = overrides.get(f.index) ?? 4;
-  }
-  return out;
+/** Which files to download, as it is sent. */
+type FileChoice = Pick<AddTorrentRequest, "filePriorities" | "skipFiles">;
+
+/** A file's priority in the dialog: as picked, else skipped by the server's patterns (unless
+ * they are left out this time), else normal. */
+export function filePriority(file: PreviewFile, picked: ReadonlyMap<number, number>, skip: boolean): number {
+  return picked.get(file.index) ?? (skip && file.skippedBy ? 0 : 4);
 }
 
-/** Count selected files and bytes for a preview given per-file priority overrides. */
+/**
+ * What to send for the files picked: `null` when that is what the server does by itself. The
+ * array matches `preview.fileCount`, pad slots included. As long as every file its patterns skip
+ * stays skipped, the server skips those itself, so that it remembers why.
+ */
+export function fileChoice(
+  preview: TorrentPreview | null | undefined,
+  picked: ReadonlyMap<number, number>,
+  skip: boolean,
+): FileChoice | null {
+  if (!preview || !preview.hasMetadata || preview.fileCount === 0) return null;
+  const matched = skip ? preview.files.filter((f) => f.skippedBy) : [];
+  const asMatched = matched.every((f) => filePriority(f, picked, skip) === 0);
+  const wanted = (f: PreviewFile) => (asMatched && skip && f.skippedBy ? 4 : filePriority(f, picked, skip));
+  if (asMatched && preview.files.every((f) => wanted(f) === 4)) return null;
+  const filePriorities = new Array<number>(preview.fileCount).fill(4);
+  for (const f of preview.files) filePriorities[f.index] = wanted(f);
+  return { filePriorities, skipFiles: asMatched && matched.length > 0 };
+}
+
+/** Count selected files and bytes for a preview, and those the server's patterns skip. */
 export function selectedFilesSummary(
   preview: TorrentPreview,
-  overrides: ReadonlyMap<number, number>,
-): { selectedCount: number; totalCount: number; selectedBytes: number; totalBytes: number } {
+  picked: ReadonlyMap<number, number>,
+  skip: boolean,
+): { selectedCount: number; totalCount: number; selectedBytes: number; totalBytes: number; skippedByPattern: number } {
   let selectedCount = 0;
+  let skippedByPattern = 0;
   let selectedBytes = 0;
   let totalBytes = 0;
   for (const f of preview.files) {
     totalBytes += f.length;
-    if ((overrides.get(f.index) ?? 4) > 0) {
+    if (filePriority(f, picked, skip) > 0) {
       selectedCount++;
       selectedBytes += f.length;
+    } else if (skip && f.skippedBy) {
+      skippedByPattern++;
     }
   }
   return {
@@ -460,6 +477,7 @@ export function selectedFilesSummary(
     totalCount: preview.files.length,
     selectedBytes,
     totalBytes,
+    skippedByPattern,
   };
 }
 

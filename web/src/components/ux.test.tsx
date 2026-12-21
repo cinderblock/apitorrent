@@ -194,7 +194,7 @@ function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate =
       trackerSeeds: null,
       trackerLeechers: null,
       waitingIn: null,
-      leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null,
+      leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, allSkipped: false,
       supersededBy: null,
       supersededByUpdate: false,
     },
