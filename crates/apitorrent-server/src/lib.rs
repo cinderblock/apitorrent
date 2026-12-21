@@ -261,6 +261,7 @@ pub(crate) fn build_router(
         .route("/torrents/export", post(routes::export_many))
         .route("/torrents/{id}", get(routes::detail).delete(routes::remove))
         .route("/torrents/{id}/torrent", get(routes::export))
+        .route("/torrents/{id}/pieces", get(routes::pieces))
         .route("/torrents/{id}/pause", post(routes::pause))
         .route("/torrents/{id}/resume", post(routes::resume))
         .route("/torrents/{id}/recheck", post(routes::recheck))

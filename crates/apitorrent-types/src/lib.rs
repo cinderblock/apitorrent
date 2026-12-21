@@ -28,6 +28,7 @@ pub mod memory;
 pub mod moves;
 pub mod network;
 pub mod pack;
+pub mod pieces;
 pub mod plugins;
 pub mod programs;
 pub mod share;

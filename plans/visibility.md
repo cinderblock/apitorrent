@@ -56,7 +56,7 @@ Five things a person expects to be able to see, each landing as its own commit:
 ## Progress
 
 - [x] Log viewer
-- [ ] Piece map
+- [x] Piece map
 - [ ] Totals and speed history
 - [ ] Peer countries
 - [ ] Memory measured

@@ -11,6 +11,7 @@ use apitorrent_core::trash::RemovedFiles;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
 use apitorrent_types::moves;
 use apitorrent_types::network::{ConfirmWebNetwork, SetWebNetwork};
+use apitorrent_types::pieces::{PieceMapQuery, PieceMapUpdate};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest, ClientKind,
@@ -116,6 +117,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "trash",
         // `/backups` (server admins) and `Settings.backup`.
         "backup",
+        // `GET /torrents/{id}/pieces`.
+        "piece-map",
         // `GET /log` and `GET /log/file` (server admins).
         "log",
     ]
@@ -241,6 +244,17 @@ pub(crate) async fn detail(
     Path(id): Path<String>,
 ) -> ApiResult<Json<TorrentDetail>> {
     Ok(Json(s.core.detail(&here.key(id)).await?))
+}
+
+/// `GET /torrents/{id}/pieces?since=…`: its piece map, or what changed in it. Null while its
+/// files are being checked, or it has no metadata yet.
+pub(crate) async fn pieces(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Query(q): Query<PieceMapQuery>,
+) -> ApiResult<Json<Option<PieceMapUpdate>>> {
+    Ok(Json(s.core.piece_map(&here.key(id), q.since).await?))
 }
 
 /// What a `.torrent` file is sent as.

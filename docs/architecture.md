@@ -519,6 +519,18 @@ Libraries' debug lines, which can hold whole requests, go to the console alone. 
 sets a proxy, and announces to a tracker with a passkey, all with the finest logging there is,
 and looks for each secret in what an admin gets.
 
+### A torrent's pieces
+
+`GET /torrents/{id}/pieces` is a byte for each piece: here, on its way, missing, or not wanted,
+and how many connected peers have it (up to 63). It comes as run lengths, so 100,000 pieces of
+which few are missing take a few hundred bytes. With `?since=` and the revision an answer gave,
+it is only what changed since. The server keeps a torrent's last map, and the revision each byte
+changed at, only while someone looks at it: 30 seconds after the last question it is dropped.
+
+The page draws at most a few thousand squares, each for one piece or as many as needed. A
+square's fill height, stripes, and cross say what its colour does, and the same numbers are there
+in words.
+
 ## Security model
 
 ### Transport

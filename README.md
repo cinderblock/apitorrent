@@ -118,6 +118,9 @@ Most of this is built.
   removes a torrent, and never touches your downloaded files. The file also has your tracker
   passkeys and proxy password in it, so store it as safely as a password. Users, API tokens,
   automation rules, and plugins aren't in it.
+- **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
+  missing, and how many connected peers have the missing ones. It updates live, and stays fast
+  at 100,000 pieces.
 - **See what the server is doing.** Server admins can read the server's log live in Settings,
   filter it by level or words, and download it. Passwords, tokens, and tracker passkeys are left
   out.

@@ -974,6 +974,22 @@ msgstr "{name}'s role"
 msgid "{name}'s server role"
 msgstr "{name}'s server role"
 
+#: src/components/PiecesTab.tsx
+msgid "{number} downloading"
+msgstr "{number} downloading"
+
+#: src/components/PiecesTab.tsx
+msgid "{number} here"
+msgstr "{number} here"
+
+#: src/components/PiecesTab.tsx
+msgid "{number} missing"
+msgstr "{number} missing"
+
+#: src/components/PiecesTab.tsx
+msgid "{number} not wanted"
+msgstr "{number} not wanted"
+
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{otherErrors, plural, one {# error} other {# errors}} in other spaces"
 msgstr "{otherErrors, plural, one {# error} other {# errors}} in other spaces"
@@ -1010,6 +1026,10 @@ msgstr "{path}, or the folder with resume.dat"
 msgid "{paused} paused"
 msgstr "{paused} paused"
 
+#: src/components/PiecesTab.tsx
+msgid "{peers, plural, one {# connected peer has it} other {# connected peers have it}}"
+msgstr "{peers, plural, one {# connected peer has it} other {# connected peers have it}}"
+
 #: src/components/DetailPane.tsx
 msgid "{peers, plural, one {# peer returned} other {# peers returned}}"
 msgstr "{peers, plural, one {# peer returned} other {# peers returned}}"
@@ -1023,6 +1043,14 @@ msgstr "{peers, plural, one {# peer} other {# peers}}"
 #: src/components/MultiDetailPane.tsx
 msgid "{peers, plural, one {peer} other {peers}}"
 msgstr "{peers, plural, one {peer} other {peers}}"
+
+#: src/components/PiecesTab.tsx
+msgid "{peers, plural, one {Rarest missing: # connected peer} other {Rarest missing: # connected peers}}"
+msgstr "{peers, plural, one {Rarest missing: # connected peer} other {Rarest missing: # connected peers}}"
+
+#: src/components/PiecesTab.tsx
+msgid "{peers, plural, one {The rarest missing piece is with # connected peer.} other {The rarest missing piece is with # connected peers.}}"
+msgstr "{peers, plural, one {The rarest missing piece is with # connected peer.} other {The rarest missing piece is with # connected peers.}}"
 
 #: src/components/MultiDetailPane.tsx
 msgid "{peers} ({seeds} seeds)"
@@ -1045,9 +1073,21 @@ msgstr "{peers} peers · {swarms} swarms"
 msgid "{percent} used"
 msgstr "{percent} used"
 
+#: src/components/PiecesTab.tsx
+msgid "{pieces, plural, one {# piece of {size}.} other {# pieces of {size} each.}}"
+msgstr "{pieces, plural, one {# piece of {size}.} other {# pieces of {size} each.}}"
+
 #: src/components/CreateTorrent.tsx
 msgid "{pieces, plural, one {# piece of {size}} other {# pieces of {size}}}"
 msgstr "{pieces, plural, one {# piece of {size}} other {# pieces of {size}}}"
+
+#: src/components/PiecesTab.tsx
+msgid "{pieces, plural, one {# piece.} other {# pieces.}}"
+msgstr "{pieces, plural, one {# piece.} other {# pieces.}}"
+
+#: src/components/PiecesTab.tsx
+msgid "{pieces, plural, one {Each square is # piece.} other {Each square is # pieces, filled as they arrive.}}"
+msgstr "{pieces, plural, one {Each square is # piece.} other {Each square is # pieces, filled as they arrive.}}"
 
 #: src/components/ImportWizard.tsx
 msgid "{problem}. If you start it here, any missing data is downloaded again."
@@ -1089,6 +1129,10 @@ msgstr "{s}s"
 #: src/components/MultiDetailPane.tsx
 msgid "{seeders, plural, one {seed} other {seeds}}"
 msgstr "{seeders, plural, one {seed} other {seeds}}"
+
+#: src/components/PiecesTab.tsx
+msgid "{seeds, plural, one {# connected peer has every piece.} other {# connected peers have every piece.}}"
+msgstr "{seeds, plural, one {# connected peer has every piece.} other {# connected peers have every piece.}}"
 
 #: src/components/StatusTips.tsx
 msgid "{seeds} seeds · {leechers} leechers"
@@ -4011,6 +4055,7 @@ msgid "Downloaded"
 msgstr "Downloaded"
 
 #: src/components/ActiveFiltersBar.tsx
+#: src/components/PiecesTab.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
 msgid "Downloading"
@@ -4961,6 +5006,7 @@ msgid "Held"
 msgstr "Held"
 
 #: src/components/ImportWizardOptions.tsx
+#: src/components/PiecesTab.tsx
 msgid "Here"
 msgstr "Here"
 
@@ -5923,6 +5969,7 @@ msgstr "Loading the list for the first time."
 
 #: src/App.tsx
 #: src/auth/AuthGate.tsx
+#: src/components/PiecesTab.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TlsSection.tsx
 #: src/components/TorrentWindow.tsx
@@ -6131,6 +6178,22 @@ msgstr "Metadata pattern"
 #: src/components/PackForm.tsx
 msgid "Missing episodes: {episodes}"
 msgstr "Missing episodes: {episodes}"
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, 1 peer has it"
+msgstr "Missing, 1 peer has it"
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, 2 to 4 peers have it"
+msgstr "Missing, 2 to 4 peers have it"
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, 5 or more peers have it"
+msgstr "Missing, 5 or more peers have it"
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, and no connected peer has it"
+msgstr "Missing, and no connected peer has it"
 
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
@@ -6619,6 +6682,10 @@ msgstr "No channels yet."
 msgid "No client that this account can read was found on {machine}. apitorrent looks in the usual folders of the account you signed in with."
 msgstr "No client that this account can read was found on {machine}. apitorrent looks in the usual folders of the account you signed in with."
 
+#: src/components/PiecesTab.tsx
+msgid "No connected peer has it"
+msgstr "No connected peer has it"
+
 #: src/users/UsersPage.tsx
 msgid "no credentials"
 msgstr "no credentials"
@@ -7062,6 +7129,10 @@ msgstr "not tagged {tags}"
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not tracker"
 msgstr "Not tracker"
+
+#: src/components/PiecesTab.tsx
+msgid "Not wanted"
+msgstr "Not wanted"
 
 #: src/rules/ChannelsSection.tsx
 msgid "not yet"
@@ -7754,6 +7825,14 @@ msgstr "Pick Report or On and save first."
 msgid "Picked at random on the first start and kept, so they don't clash with another client's usual 6881."
 msgstr "Picked at random on the first start and kept, so they don't clash with another client's usual 6881."
 
+#: src/components/PiecesTab.tsx
+msgid "Piece {first}"
+msgstr "Piece {first}"
+
+#: src/components/PiecesTab.tsx
+msgid "Piece map: {said}"
+msgstr "Piece map: {said}"
+
 #: src/library.ts
 msgid "piece sharing"
 msgstr "piece sharing"
@@ -7762,10 +7841,15 @@ msgstr "piece sharing"
 msgid "Piece size"
 msgstr "Piece size"
 
+#: src/components/DetailPane.tsx
 #: src/components/memory.ts
 #: src/components/TorrentTable.tsx
 msgid "Pieces"
 msgstr "Pieces"
+
+#: src/components/PiecesTab.tsx
+msgid "Pieces {first} to {last}"
+msgstr "Pieces {first} to {last}"
 
 #: src/components/MemoryStatus.tsx
 msgid "Pieces being downloaded use {piecesUsed} of the server's {piecesLimit} limit."
@@ -8065,6 +8149,10 @@ msgstr "Queued in the order they were added to {client}."
 #: src/components/AltSpeedsSwitch.tsx
 msgid "Quick settings for the alternative speed limits"
 msgstr "Quick settings for the alternative speed limits"
+
+#: src/components/PiecesTab.tsx
+msgid "Rarest missing: no connected peer"
+msgstr "Rarest missing: no connected peer"
 
 #: src/components/DetailPane.tsx
 msgid "Rates in KiB/s; empty means no limit of its own."
@@ -10029,6 +10117,10 @@ msgstr "The browser refused: passkeys need https, or http://localhost."
 msgid "The change is kept. Use this address from now on. You may need to sign in here."
 msgstr "The change is kept. Use this address from now on. You may need to sign in here."
 
+#: src/components/PiecesTab.tsx
+msgid "The connected peers don't have every missing piece between them."
+msgstr "The connected peers don't have every missing piece between them."
+
 #: src/components/Updates.tsx
 msgid "The daemon hasn't come back as the new version after 5 minutes. Check its log."
 msgstr "The daemon hasn't come back as the new version after 5 minutes. Check its log."
@@ -10172,6 +10264,14 @@ msgstr "The passwords don't match."
 #: src/settings/model.ts
 msgid "The peer port and the DHT port must differ."
 msgstr "The peer port and the DHT port must differ."
+
+#: src/components/PiecesTab.tsx
+msgid "The pieces show here once the files have been checked."
+msgstr "The pieces show here once the files have been checked."
+
+#: src/components/PiecesTab.tsx
+msgid "The pieces show here once the magnet link's metadata has arrived."
+msgstr "The pieces show here once the magnet link's metadata has arrived."
 
 #: src/plugins/PluginsPage.tsx
 msgid "The plugin isn't running."

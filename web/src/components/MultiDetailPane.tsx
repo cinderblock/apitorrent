@@ -51,12 +51,19 @@ import {
 } from "./multiDetailModel";
 import { copyText, showToast } from "./Toast";
 
-const TAB_NAMES: Record<DetailTab, string> = {
+/** The tabs that make sense for several torrents at once. */
+type MultiTab = Exclude<DetailTab, "pieces">;
+
+const TAB_NAMES: Record<MultiTab, string> = {
   general: tr`General`,
   files: tr`Files`,
   peers: tr`Peers`,
   trackers: tr`Trackers`,
 };
+
+function multiTab(tab: DetailTab | undefined): MultiTab {
+  return tab === undefined || tab === "pieces" ? "general" : tab;
+}
 
 function copy(text: string, what?: string) {
   void copyText(text, what);
@@ -1845,7 +1852,7 @@ export function MultiDetailPane({
   onSelectSubset,
   onEditAll,
 }: MultiDetailPaneProps) {
-  const [tab, setTab] = useState<DetailTab>(() => tabRequest?.tab ?? "general");
+  const [tab, setTab] = useState<MultiTab>(() => multiTab(tabRequest?.tab));
   const [height, setHeight] = useState<number>(loadDetailHeight);
   const [resizing, setResizing] = useState(false);
   const [settingsRev, setSettingsRev] = useState(0);
@@ -1859,7 +1866,7 @@ export function MultiDetailPane({
   }, [selectionKey]);
 
   useEffect(() => {
-    if (tabRequest) setTab(tabRequest.tab);
+    if (tabRequest) setTab(multiTab(tabRequest.tab));
   }, [tabRequest]);
 
   const ids = useMemo(() => torrents.map((t) => t.id), [torrents]);
@@ -1924,7 +1931,7 @@ export function MultiDetailPane({
     [loadedSources],
   );
 
-  const tabCounts: Partial<Record<DetailTab, number>> = {
+  const tabCounts: Partial<Record<MultiTab, number>> = {
     files: loadedFilesCount,
     peers: loadedDetailList.length > 0 ? aggregatePeers(loadedDetailList).length : totalSummaryPeers,
     trackers: trackerCount,

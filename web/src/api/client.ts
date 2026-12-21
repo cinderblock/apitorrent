@@ -72,6 +72,7 @@ import type { StorageVolume } from "./generated/StorageVolume";
 import type { StorageRoot } from "./generated/StorageRoot";
 import type { TorrentLimits } from "./generated/TorrentLimits";
 import type { PasskeyInfo } from "./generated/PasskeyInfo";
+import type { PieceMapUpdate } from "./generated/PieceMapUpdate";
 import type { ServerInfo } from "./generated/ServerInfo";
 import type { ServerLogPage } from "./generated/ServerLogPage";
 import type { SessionInfo } from "./generated/SessionInfo";
@@ -203,6 +204,9 @@ export const api = {
   torrentFile: async (id: string) => (await send(torrentFilePath(id), "GET")).blob(),
   /** The `.torrent` files of several, in a zip. */
   torrentsZip: async (ids: string[]) => (await send(torrentsZipPath(), "POST", { ids } satisfies ExportTorrentsRequest)).blob(),
+  /** Its piece map, or what changed in it since a revision. null while that isn't known. */
+  pieces: (id: string, since?: number) =>
+    request<PieceMapUpdate | null>("GET", `/torrents/${enc(id)}/pieces${since === undefined ? "" : `?since=${since}`}`),
   pause: (id: string) => request<void>("POST", `/torrents/${enc(id)}/pause`),
   resume: (id: string) => request<void>("POST", `/torrents/${enc(id)}/resume`),
   /** Verify its pieces on disk again; it shows as checking meanwhile. */
