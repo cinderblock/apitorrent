@@ -41,7 +41,7 @@ use apitorrent_plugin_api::{
     PutPluginSettingsRequest,
 };
 
-use crate::authn::{PLAIN_COOKIE, RequestCtx, SECURE_COOKIE};
+use crate::authn::{RequestCtx, is_session_cookie};
 use crate::routes::error;
 use crate::{AppState, AuthMode};
 
@@ -453,7 +453,7 @@ fn plugin_cookies(headers: &axum::http::HeaderMap) -> Option<String> {
         .map(str::trim)
         .filter(|pair| {
             let name = pair.split_once('=').map_or(*pair, |(k, _)| k).trim();
-            !pair.is_empty() && name != SECURE_COOKIE && name != PLAIN_COOKIE
+            !pair.is_empty() && !is_session_cookie(name)
         })
         .collect();
     (!kept.is_empty()).then(|| kept.join("; "))
@@ -470,14 +470,28 @@ fn plugin_cookie_allowed(value: &str) -> bool {
     let Some(name) = name.filter(|n| !n.is_empty()) else {
         return false;
     };
-    let ours = name.eq_ignore_ascii_case(SECURE_COOKIE) || name.eq_ignore_ascii_case(PLAIN_COOKIE);
     let domain = parts.any(|a| {
         a.split_once('=')
             .map_or(a, |(k, _)| k)
             .trim()
             .eq_ignore_ascii_case("domain")
     });
-    !ours && !domain
+    !is_session_cookie(name) && !domain
+}
+
+/// A plugin's `Set-Cookie` where the server is under a path. The plugin knows nothing of that,
+/// so the path goes in front of its cookie's.
+fn cookie_below(base: &str, value: &str) -> String {
+    let parts: Vec<String> = value
+        .split(';')
+        .map(|part| match part.split_once('=') {
+            Some((k, path)) if k.trim().eq_ignore_ascii_case("path") && path.starts_with('/') => {
+                format!("{k}={base}{}", path.trim_end().trim_end_matches('/'))
+            }
+            _ => part.to_owned(),
+        })
+        .collect();
+    parts.join(";")
 }
 
 /// Response headers a plugin can't set: cookies, hop-by-hop headers, and the security
@@ -525,14 +539,13 @@ async fn plugin_route(
     });
     let method = req.method().as_str().to_owned();
     let query = req.uri().query().map(str::to_owned);
-    let url = format!(
-        "{}://{}{}",
-        if ctx.secure { "https" } else { "http" },
-        ctx.host,
-        original
-            .path_and_query()
-            .map_or("/", axum::http::uri::PathAndQuery::as_str)
-    );
+    let asked = original
+        .path_and_query()
+        .map_or("/", axum::http::uri::PathAndQuery::as_str);
+    // The proxy may have taken the path off already.
+    let below = asked.strip_prefix(&*ctx.base);
+    let asked = below.filter(|p| p.starts_with('/')).unwrap_or(asked);
+    let url = format!("{}{asked}", ctx.here());
     let mut headers: Vec<(String, String)> = req
         .headers()
         .iter()
@@ -580,6 +593,11 @@ async fn plugin_route(
         if !allowed_response_header(&k) && !cookie {
             continue;
         }
+        let v = if cookie && !ctx.base.is_empty() {
+            cookie_below(&ctx.base, &v)
+        } else {
+            v
+        };
         if let (Ok(name), Ok(value)) = (HeaderName::try_from(k), HeaderValue::try_from(v)) {
             out.append(name, value);
         }

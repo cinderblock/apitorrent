@@ -20,4 +20,10 @@ export default defineConfig({
     target: "es2022",
     sourcemap: true,
   },
+  experimental: {
+    // The page names its files from the root, since it is served for every path. Scripts and
+    // styles name theirs from where they are, so that a server below a path of its host only
+    // has the page to change (crates/apitorrent-server/src/base_path.rs).
+    renderBuiltUrl: (filename, { hostType }) => (hostType === "html" ? `/${filename}` : { relative: true }),
+  },
 });

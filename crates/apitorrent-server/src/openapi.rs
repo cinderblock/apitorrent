@@ -6,12 +6,14 @@
 //! (`tests/common`). This module adds what holds for all of them: signing in, errors, and
 //! where the API is.
 
-use axum::Json;
+use axum::{Extension, Json};
 use serde_json::{Map, Value, json};
 use utoipa::{PartialSchema as _, ToSchema as _};
 
 use apitorrent_types::transfer::HistoryRange;
 use apitorrent_types::{API_VERSION, ApiError};
+
+use crate::authn::RequestCtx;
 
 /// A file, as an answer or a request's body.
 #[derive(Debug, utoipa::ToSchema)]
@@ -99,9 +101,15 @@ const PARAMETERS: &[(&str, &str, &str)] = &[
     tag = "Server",
     responses((status = 200, body = Object))
 )]
-pub(crate) async fn handler() -> Json<Value> {
+pub(crate) async fn handler(Extension(ctx): Extension<RequestCtx>) -> Json<Value> {
     // Made when it is asked for: it is large, and hardly ever needed.
-    Json(document())
+    let mut doc = document();
+    for server in doc["servers"].as_array_mut().into_iter().flatten() {
+        if let Some(url) = server["url"].as_str() {
+            server["url"] = format!("{}{url}", ctx.base).into();
+        }
+    }
+    Json(doc)
 }
 
 /// The document.

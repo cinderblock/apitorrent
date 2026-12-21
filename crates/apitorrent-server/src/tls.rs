@@ -112,7 +112,7 @@ impl TlsServe {
 }
 
 /// The request's host, from `Host` (HTTP/1.1) or the URI authority (HTTP/2).
-fn request_host(req: &Request) -> Option<&str> {
+pub(crate) fn request_host(req: &Request) -> Option<&str> {
     req.headers()
         .get(header::HOST)
         .and_then(|v| v.to_str().ok())

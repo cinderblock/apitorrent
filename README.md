@@ -846,6 +846,64 @@ a restart. That list replaces `--api` and keeps its first port. If the change cl
 address you are using, open one of the links shown within 60 seconds, or the change is undone.
 `127.0.0.1` always stays open, so you can always get back in through an SSH tunnel to it.
 
+### Under a path of a site you already have
+
+apitorrent can share a host name with other things, such as at `https://example.com/torrents/`.
+Give the path in `--public-url` (or `APITORRENT_PUBLIC_URLS`); there is nothing else to set:
+
+```sh
+apitorrentd --public-url https://example.com/torrents/ --trusted-proxy 127.0.0.1
+```
+
+With nginx:
+
+```nginx
+# Beside your server blocks, once. It passes the live connection on.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# In the server block for example.com.
+location /torrents/ {
+    proxy_pass http://127.0.0.1:8742;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    client_max_body_size 64m;  # large .torrent files
+}
+```
+
+With Caddy:
+
+```caddyfile
+example.com {
+    redir /torrents /torrents/
+    handle /torrents/* {
+        reverse_proxy 127.0.0.1:8742
+    }
+    # The rest of your site.
+}
+```
+
+A proxy that removes the path before passing a request on works too.
+
+- **Everything is under the path**: the web UI, the API (`https://example.com/torrents/api/v1`),
+  `/torrents/metrics`, and invitation links. In the desktop app and the command line, the
+  server's address is `https://example.com/torrents`. For Sonarr and the like, put the path in
+  front of the [URL base](#qbittorrent-clients-sonarr-radarr-prowlarr-autobrr-cross-seed):
+  `/torrents/api/v1/plugins/qbittorrent-api`.
+- **At its other addresses**, such as `http://localhost:8742`, nothing changes: there is no path
+  there.
+- **Share a host only with things you trust.** To a browser, everything on one host name is the
+  same site, so a page from another app there can act as you in apitorrent while you are signed
+  in. A host name of its own, such as `torrents.example.com`, keeps them apart.
+- The path can't begin with `/api`, `/assets`, `/health`, `/metrics`, or `/s`, which apitorrent
+  uses itself.
+
 ### Built-in HTTPS
 
 The daemon can also serve HTTPS itself. With built-in TLS a non-loopback `--api` needs no

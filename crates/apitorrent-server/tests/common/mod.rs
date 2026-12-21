@@ -164,6 +164,7 @@ pub fn server_config(auth: AuthMode) -> ServerConfig {
         listen: vec!["127.0.0.1:0".parse().unwrap()],
         interfaces_in_settings: true,
         public_hosts: vec!["torrents.example.com".into()],
+        base_paths: apitorrent_server::BasePaths::default(),
         web_ui: WebUi::None,
         auth,
         trusted_proxies: TrustedProxies::parse(&["10.0.0.0/8".into()]).unwrap(),

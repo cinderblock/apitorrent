@@ -1081,14 +1081,15 @@
         },
         {
           "name": "Works under a URL sub-path",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
             "tr": "yes",
             "deluge": "yes",
             "rt": "yes"
-          }
+          },
+          "notes": "Such as `https://example.com/torrents/`, with one setting. The README has examples for nginx and Caddy."
         },
         {
           "name": "API reference",

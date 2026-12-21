@@ -12,7 +12,7 @@ import { ApiRequestError } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { EnrollInfo } from "../api/generated/EnrollInfo";
 import { navigate } from "../router";
-import { spaceHome } from "../spaces/prefix";
+import { serverBase, spaceHome } from "../spaces/prefix";
 import { enrollApi } from "../users/api";
 import { ROLE_TEXT, SPACE_ROLE_WORD, enrollLinkAt, validUsername } from "../users/format";
 import { formatDateTime, formatUtc } from "../format";
@@ -97,7 +97,7 @@ export function EnrollPage({ status, onSignedIn }: Props) {
       const joined = await enrollApi.accept(token);
       // A full load, so the space switcher and roles start afresh in the new space.
       const first = joined.spaces[0];
-      location.assign(first ? spaceHome(first.slug) : "/");
+      location.assign(first ? spaceHome(first.slug) : `${serverBase()}/`);
     } catch (e) {
       setError(describeError(e));
       setBusy(false);

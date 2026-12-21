@@ -590,6 +590,14 @@ of one's own; then nothing is downloaded. Without a database the list simply has
   honoured only from those peers. The client address is the right-most untrusted entry of
   `X-Forwarded-For`. The proxy must pass the `Host` header through, because the Host,
   Origin and passkey checks all use it. `--public-url https://…` names the public origin.
+- **Under a path** (`--public-url https://example.com/torrents/`, `base_path.rs`): the path
+  belongs to requests whose `Host` is that URL's, and is taken off before routing, if the proxy
+  hasn't done so. Nothing behind that knows of it, and the Host, Origin and sign-in checks are
+  the same ones. What a browser is given has the path back on: the web UI's page (its files'
+  addresses, and a `<meta name="apitorrent-base">` that `spaces/prefix.ts` reads), cookies'
+  `Path`, a plugin's cookies and the `url` it is told, links, and the OpenAPI document's
+  `servers`. Other apps on that host are the same origin to a browser, which no check of ours
+  can tell apart; the README says so.
 - **Built-in TLS** (rustls, `crates/apitorrent-tls`) is for direct exposure. It runs on the
   **ring** provider, always passed explicitly: ring builds on Windows MSVC with only a C
   compiler, where aws-lc-rs needs CMake and NASM, and nothing depends on rustls's
@@ -638,7 +646,7 @@ of one's own; then nothing is downloaded. Without a database the list simply has
   - Responses carry `Strict-Transport-Security: max-age=31536000`, except for loopback
     names and IP literals: HSTS covers every port of a host, so on `localhost` it would
     force the user's other local servers to HTTPS.
-  - Session cookies are `__Host-…; Secure`.
+  - Session cookies are `__Host-…; Secure` (under a path, `__Secure-…; Secure`).
   - Passkey relying parties follow the TLS origin: each ACME domain, and each
     non-wildcard DNS name in a bring-your-own certificate (read at startup), becomes an
     `https://name[:port]` public URL unless `--public-url` already names that host. Pass
@@ -735,6 +743,9 @@ from the torrent database.
   deletes it; users can list their sessions and end any of them.
   - Over HTTPS (built-in TLS, or a trusted proxy reporting `X-Forwarded-Proto: https`)
     the cookie is `__Host-apitorrent-session` with `Secure; HttpOnly; SameSite=Strict; Path=/`.
+    Under a path (`--public-url https://example.com/torrents/`) it is
+    `__Secure-apitorrent-session` with `Path=/torrents`, since `__Host-` allows no other path
+    than `/`: the other things on that host aren't sent it.
   - Over plain HTTP (loopback, or a LAN with `--allow-insecure-lan`) it is
     `apitorrent-session` with the same attributes minus `Secure`: browsers reject
     `__Host-` without `Secure`, and Safari refuses `Secure` cookies on `http://localhost`
@@ -824,8 +835,8 @@ from the torrent database.
   role held **per space** (`admin`, `user`, `viewer`; see "Spaces"); viewers may only
   read. An instance role of `viewer` caps a user at reading everywhere.
 - **Invitations**: everyone after the first admin joins with a one-time link,
-  `<origin>/enroll#token=<secret>`. The origin is the first `--public-url` when there is
-  one (passkeys work there), else the one the inviter is using. The secret (256 bits) sits
+  `<server>/enroll#token=<secret>`. The server is the first `--public-url` when there is
+  one (passkeys work there), else the address the inviter is using. The secret (256 bits) sits
   in the fragment, as the setup token does, so it never reaches a server or access log;
   the enrollment page reads it, removes it from the address bar, and sends it in request
   bodies only. `auth.db` keeps only its SHA-256 (`enrollments`, with the spaces and roles

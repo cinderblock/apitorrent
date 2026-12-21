@@ -31,6 +31,7 @@ use apitorrent_types::users::{
 
 use crate::auth_routes::{Failure, blocking, signed_in};
 use crate::authn::RequestCtx;
+use crate::base_path::base_of;
 use crate::routes::error;
 use crate::{AppState, AuthMode};
 
@@ -100,17 +101,14 @@ fn info(s: &AppState, r: EnrollmentRecord) -> InvitationInfo {
     }
 }
 
-/// `<origin>/enroll#token=…`: the first public URL (passkeys work there), else the origin
+/// `<server>/enroll#token=…`: the first public URL (passkeys work there), else the address
 /// this request came to.
 fn link(auth: &Auth, ctx: &RequestCtx, secret: &str) -> String {
-    let origin = auth.public_url().map_or_else(
-        || {
-            let scheme = if ctx.secure { "https" } else { "http" };
-            format!("{scheme}://{}", ctx.host)
-        },
-        |u| u.origin().ascii_serialization(),
+    let server = auth.public_url().map_or_else(
+        || ctx.here(),
+        |u| format!("{}{}", u.origin().ascii_serialization(), base_of(u)),
     );
-    format!("{origin}/enroll#token={secret}")
+    format!("{server}/enroll#token={secret}")
 }
 
 fn created(s: &AppState, auth: &Auth, ctx: &RequestCtx, issued: IssuedLink) -> Response {
