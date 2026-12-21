@@ -38,6 +38,7 @@ mod webseed;
 pub use announce::{AnnounceNow, AnnounceRefused, TrackerStatus};
 pub use apitorrent_netif as netif;
 pub use apitorrent_proxy::{Credentials, Proxy, ProxyKind};
+pub use picker::PieceMap;
 pub use route::{NetworkMember, NetworkSet, Networks};
 pub use session::{
     AddError, DhtReport, PortAnswers, ProxySettings, Session, SessionConfig, SessionHeap,

@@ -974,6 +974,22 @@ msgstr ""
 msgid "{name}'s server role"
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "{number} downloading"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{number} here"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{number} missing"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{number} not wanted"
+msgstr ""
+
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{otherErrors, plural, one {# error} other {# errors}} in other spaces"
 msgstr ""
@@ -1010,6 +1026,10 @@ msgstr ""
 msgid "{paused} paused"
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "{peers, plural, one {# connected peer has it} other {# connected peers have it}}"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "{peers, plural, one {# peer returned} other {# peers returned}}"
 msgstr ""
@@ -1022,6 +1042,14 @@ msgstr ""
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "{peers, plural, one {peer} other {peers}}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{peers, plural, one {Rarest missing: # connected peer} other {Rarest missing: # connected peers}}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{peers, plural, one {The rarest missing piece is with # connected peer.} other {The rarest missing piece is with # connected peers.}}"
 msgstr ""
 
 #: src/components/MultiDetailPane.tsx
@@ -1045,8 +1073,20 @@ msgstr ""
 msgid "{percent} used"
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "{pieces, plural, one {# piece of {size}.} other {# pieces of {size} each.}}"
+msgstr ""
+
 #: src/components/CreateTorrent.tsx
 msgid "{pieces, plural, one {# piece of {size}} other {# pieces of {size}}}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{pieces, plural, one {# piece.} other {# pieces.}}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{pieces, plural, one {Each square is # piece.} other {Each square is # pieces, filled as they arrive.}}"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -1088,6 +1128,10 @@ msgstr ""
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "{seeders, plural, one {seed} other {seeds}}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{seeds, plural, one {# connected peer has every piece.} other {# connected peers have every piece.}}"
 msgstr ""
 
 #: src/components/StatusTips.tsx
@@ -4011,6 +4055,7 @@ msgid "Downloaded"
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
+#: src/components/PiecesTab.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
 msgid "Downloading"
@@ -4961,6 +5006,7 @@ msgid "Held"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
+#: src/components/PiecesTab.tsx
 msgid "Here"
 msgstr ""
 
@@ -5923,6 +5969,7 @@ msgstr ""
 
 #: src/App.tsx
 #: src/auth/AuthGate.tsx
+#: src/components/PiecesTab.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TlsSection.tsx
 #: src/components/TorrentWindow.tsx
@@ -6130,6 +6177,22 @@ msgstr ""
 
 #: src/components/PackForm.tsx
 msgid "Missing episodes: {episodes}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, 1 peer has it"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, 2 to 4 peers have it"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, 5 or more peers have it"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, and no connected peer has it"
 msgstr ""
 
 #: src/components/FilesTreeTab.tsx
@@ -6619,6 +6682,10 @@ msgstr ""
 msgid "No client that this account can read was found on {machine}. apitorrent looks in the usual folders of the account you signed in with."
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "No connected peer has it"
+msgstr ""
+
 #: src/users/UsersPage.tsx
 msgid "no credentials"
 msgstr ""
@@ -7061,6 +7128,10 @@ msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not tracker"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Not wanted"
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -7754,6 +7825,14 @@ msgstr ""
 msgid "Picked at random on the first start and kept, so they don't clash with another client's usual 6881."
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "Piece {first}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Piece map: {said}"
+msgstr ""
+
 #: src/library.ts
 msgid "piece sharing"
 msgstr ""
@@ -7762,9 +7841,14 @@ msgstr ""
 msgid "Piece size"
 msgstr ""
 
+#: src/components/DetailPane.tsx
 #: src/components/memory.ts
 #: src/components/TorrentTable.tsx
 msgid "Pieces"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Pieces {first} to {last}"
 msgstr ""
 
 #: src/components/MemoryStatus.tsx
@@ -8064,6 +8148,10 @@ msgstr ""
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "Quick settings for the alternative speed limits"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Rarest missing: no connected peer"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -10029,6 +10117,10 @@ msgstr ""
 msgid "The change is kept. Use this address from now on. You may need to sign in here."
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "The connected peers don't have every missing piece between them."
+msgstr ""
+
 #: src/components/Updates.tsx
 msgid "The daemon hasn't come back as the new version after 5 minutes. Check its log."
 msgstr ""
@@ -10171,6 +10263,14 @@ msgstr ""
 
 #: src/settings/model.ts
 msgid "The peer port and the DHT port must differ."
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "The pieces show here once the files have been checked."
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "The pieces show here once the magnet link's metadata has arrived."
 msgstr ""
 
 #: src/plugins/PluginsPage.tsx

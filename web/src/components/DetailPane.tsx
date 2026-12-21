@@ -35,6 +35,7 @@ import { rootOf } from "./renameModel";
 import { TagField, TagList } from "./TagField";
 import { Tip } from "./Tip";
 import { copyText, showToast } from "./Toast";
+import { PiecesTab } from "./PiecesTab";
 import { WebLink } from "./WebLink";
 import { fromDrafts, moveTier, newTier, sameTiers, tiersProblem, toDrafts, type TierDraft } from "./trackerTiers";
 import { parseTrackerUrl, summarizeTrackers, trackerState } from "./trackerView";
@@ -43,9 +44,9 @@ import "./detailUx.css";
 /** Explains trailing data after a tracker's reply, for the tracker's operator. */
 const TRACKER_TRAILING_DATA_URL = "https://github.com/cinderblock/apitorrent/issues/25";
 
-export type DetailTab = "general" | "files" | "peers" | "trackers";
+export type DetailTab = "general" | "files" | "pieces" | "peers" | "trackers";
 
-const TAB_NAMES: Record<DetailTab, string> = { general: tr`General`, files: tr`Files`, peers: tr`Peers`, trackers: tr`Trackers` };
+const TAB_NAMES: Record<DetailTab, string> = { general: tr`General`, files: tr`Files`, pieces: tr`Pieces`, peers: tr`Peers`, trackers: tr`Trackers` };
 
 /** How often the Trackers tab reads its statuses: an announce doesn't change the summary. */
 const TRACKERS_MS = 3000;
@@ -1098,7 +1099,7 @@ export function DetailPane({
         </div>
       )}
       <div className="tabs" role="tablist">
-        {(["general", "files", "peers", "trackers"] as const).map((t) => {
+        {(["general", "files", "pieces", "peers", "trackers"] as const).map((t) => {
           const count = tabCounts[t];
           return (
             <button key={t} type="button" role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "active" : ""}`} onClick={() => setTab(t)}>
@@ -1309,6 +1310,7 @@ export function DetailPane({
         {tab === "files" && detail && summary.state !== "metadata" && (
           <FilesTreeTab sources={singleFileSource} refetch={refetch} readOnly={readOnly} />
         )}
+        {tab === "pieces" && <PiecesTab key={`pieces-${summary.id}`} summary={summary} pieceLength={detail?.pieceLength ?? 0} />}
         {tab === "peers" && detail && <PeersTab detail={detail} readOnly={readOnly} refetch={refetch} />}
         {tab === "trackers" && detail && (
           <TrackersTab key={`trackers-${summary.id}`} detail={detail} id={summary.id} mayEdit={!readOnly && summary.state !== "metadata"} refetch={refetch} />

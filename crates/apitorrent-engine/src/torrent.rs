@@ -28,7 +28,7 @@ use crate::limits::{Counter, Slot, Throttle, TorrentLimits};
 use crate::metadata::{Carried, TrackerSession};
 use crate::partial::{self, Started};
 use crate::peer::{self, PeerCmd, PeerEvent};
-use crate::picker::{PeerKey, Picker, Received};
+use crate::picker::{PeerKey, Picker, PieceMap, Received};
 use crate::reputation::Reputation;
 use crate::route::{Lease, Route, Routes};
 use crate::session::{CameIn, Claims, Shared};
@@ -453,6 +453,7 @@ pub(crate) enum Command {
         oneshot::Sender<Result<AnnounceNow, AnnounceRefused>>,
     ),
     Peers(oneshot::Sender<Vec<PeerInfo>>),
+    PieceMap(oneshot::Sender<PieceMap>),
     /// One priority per file (0 = skip, up to [`crate::picker::MAX_PRIORITY`]).
     FilePriorities(Vec<u8>),
     FileOrder(Option<Vec<usize>>),
@@ -652,6 +653,16 @@ impl TorrentHandle {
         let (tx, rx) = oneshot::channel();
         self.tx
             .send(ActorMsg::Command(Command::Have(tx)))
+            .await
+            .ok()?;
+        rx.await.ok()
+    }
+
+    /// Where every piece stands. `None` while its files are being checked.
+    pub async fn piece_map(&self) -> Option<PieceMap> {
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(ActorMsg::Command(Command::PieceMap(tx)))
             .await
             .ok()?;
         rx.await.ok()
@@ -2431,6 +2442,11 @@ impl TorrentActor {
                     // bitfield someone could save as "none of it is there".
                     if let Some(p) = &self.picker {
                         let _ = reply.send(p.have().clone());
+                    }
+                }
+                Command::PieceMap(reply) => {
+                    if let Some(p) = &self.picker {
+                        let _ = reply.send(p.piece_map());
                     }
                 }
                 Command::HaveFlushed(reply) => {

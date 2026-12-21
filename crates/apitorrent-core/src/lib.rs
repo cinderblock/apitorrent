@@ -33,6 +33,7 @@ mod memory;
 mod moving;
 mod pack;
 pub mod passkeys;
+mod piece_map;
 pub mod plugin_api;
 pub mod ports;
 pub mod programs;
@@ -498,6 +499,8 @@ struct Inner {
     jobs: Arc<jobs::Jobs>,
     /// Torrents moving here from other machines (see `moving`).
     moving: moving::Moving,
+    /// The piece maps being looked at (see `piece_map`).
+    piece_maps: piece_map::PieceMaps,
     /// Held while a pack's files are linked, until its job runs (see `pack`).
     pack_starting: tokio::sync::Mutex<()>,
     /// Completed files being moved right now (see `files`), by torrent id and file.
@@ -662,6 +665,7 @@ impl Core {
                 reuse: share::ReuseBook::default(),
                 jobs: Arc::default(),
                 moving: moving::Moving::default(),
+                piece_maps: piece_map::PieceMaps::default(),
                 pack_starting: tokio::sync::Mutex::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
@@ -6270,6 +6274,7 @@ impl Core {
                     self.notice_finished();
                     self.note_completed().await;
                     self.refresh();
+                    self.inner.piece_maps.tidy();
                 }
                 _ = save.tick() => {
                     if let Err(e) = self.save_resume(None).await {

@@ -117,6 +117,28 @@ pub enum Received {
     Unwanted,
 }
 
+/// Where every piece of a torrent stands, a byte each: its state in the high two bits, and
+/// for a piece still to come, how many connected peers have it (besides `seeds`) in the low
+/// six, where 63 stands for 63 or more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PieceMap {
+    pub pieces: Vec<u8>,
+    /// Connected peers that have every piece. Counted apart, so that one coming or going
+    /// doesn't change every byte.
+    pub seeds: u32,
+}
+
+impl PieceMap {
+    /// The bits that say the state.
+    pub const STATE: u8 = 0b1100_0000;
+    pub const MISSING: u8 = 0;
+    /// Started, and not verified yet.
+    pub const DOWNLOADING: u8 = 1 << 6;
+    pub const HERE: u8 = 2 << 6;
+    /// Missing, and only files that are skipped need it.
+    pub const SKIPPED: u8 = 3 << 6;
+}
+
 #[derive(Debug)]
 pub struct Picker {
     layout: Layout,
@@ -785,6 +807,32 @@ impl Picker {
         self.partial.contains_key(&piece)
     }
 
+    /// Where every piece stands, for display.
+    pub fn piece_map(&self) -> PieceMap {
+        let mut pieces: Vec<u8> = (0..)
+            .zip(self.availability.iter().zip(&self.priority))
+            .map(|(p, (&peers, &priority))| {
+                if self.have.get(p) {
+                    PieceMap::HERE
+                } else if priority == 0 {
+                    PieceMap::SKIPPED
+                } else {
+                    PieceMap::MISSING | u8::try_from(peers.min(63)).expect("at most 63")
+                }
+            })
+            .collect();
+        for &p in self.partial.keys() {
+            let piece = &mut pieces[p as usize];
+            if *piece & PieceMap::STATE == PieceMap::MISSING {
+                *piece |= PieceMap::DOWNLOADING;
+            }
+        }
+        PieceMap {
+            pieces,
+            seeds: self.seeds,
+        }
+    }
+
     /// The pieces in progress that have blocks in, each with those blocks' indices.
     pub fn received_blocks(&self) -> Vec<(u32, Vec<u32>)> {
         let mut out: Vec<(u32, Vec<u32>)> = self
@@ -1004,6 +1052,35 @@ mod tests {
 
     fn picker(pieces: u32) -> Picker {
         Picker::new(layout(pieces, 32 * 1024), Bitfield::new(pieces), 7)
+    }
+
+    #[test]
+    fn piece_map_says_where_each_piece_stands() {
+        let mut p = picker(5);
+        p.mark_have(0);
+        p.set_priority(4, 0);
+        p.peer_bitfield(&has(5, &[1, 2, 4]));
+        p.peer_has(1);
+        p.peer_seed_added();
+        // One block of piece 2 is on its way.
+        let peer = has(5, &[2]);
+        assert_eq!(p.pick(1, &peer, 1, usize::MAX).len(), 1);
+        let map = p.piece_map();
+        assert_eq!(map.seeds, 1);
+        assert_eq!(
+            map.pieces,
+            [
+                PieceMap::HERE,
+                PieceMap::MISSING | 2,
+                PieceMap::DOWNLOADING | 1,
+                PieceMap::MISSING,
+                PieceMap::SKIPPED,
+            ]
+        );
+        for _ in 0..100 {
+            p.peer_has(3);
+        }
+        assert_eq!(p.piece_map().pieces[3], 63);
     }
 
     fn has(n: u32, pieces: &[u32]) -> Bitfield {
