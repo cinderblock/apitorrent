@@ -9,6 +9,7 @@ use serde::Deserialize;
 use apitorrent_core::CoreError;
 use apitorrent_core::trash::RemovedFiles;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
+use apitorrent_types::moves;
 use apitorrent_types::network::{ConfirmWebNetwork, SetWebNetwork};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
@@ -752,6 +753,109 @@ pub(crate) async fn preview_import(
     }
     match s.core.preview_import(here.id(), client, req).await {
         Ok(p) => Json(p).into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// Sign in to another machine to move torrents here from a client there (this space's admins).
+pub(crate) async fn connect_machine(
+    State(s): State<AppState>,
+    here: Here,
+    Json(req): Json<moves::ConnectMachineRequest>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    match s.core.connect_machine(here.id(), req).await {
+        Ok(a) => Json(a).into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// The key to sign in to another machine with, made the first time (this space's admins).
+pub(crate) async fn machine_key(
+    State(s): State<AppState>,
+    here: Here,
+    Json(machine): Json<moves::RemoteMachine>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    match s.core.machine_key(here.id(), &machine).await {
+        Ok(k) => Json(k).into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// Start moving torrents here from a client on another machine (this space's admins).
+/// Answers at once.
+pub(crate) async fn start_move(
+    State(s): State<AppState>,
+    here: Here,
+    Path(client): Path<ClientKind>,
+    Json(req): Json<moves::MoveRequest>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    match s.core.start_move(here.id(), client, req).await {
+        Ok(m) => (StatusCode::ACCEPTED, Json(m)).into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// The moves into the space from other machines (its admins).
+pub(crate) async fn moves(State(s): State<AppState>, here: Here) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    match s.core.moves(here.id()).await {
+        Ok(m) => Json(m).into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+pub(crate) async fn get_move(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<i64>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    match s.core.get_move(here.id(), id).await {
+        Ok(m) => Json(m).into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// Go on with a move that has stopped (the space's admins). Answers at once.
+pub(crate) async fn resume_move(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<i64>,
+    Json(req): Json<moves::ResumeMoveRequest>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    match s.core.resume_move(here.id(), id, req).await {
+        Ok(m) => (StatusCode::ACCEPTED, Json(m)).into_response(),
+        Err(e) => Failure(e).into_response(),
+    }
+}
+
+/// Clear a move away that doesn't run (the space's admins). What it moved stays.
+pub(crate) async fn forget_move(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<i64>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::Admin) {
+        return e.into_response();
+    }
+    match s.core.forget_move(here.id(), id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => Failure(e).into_response(),
     }
 }

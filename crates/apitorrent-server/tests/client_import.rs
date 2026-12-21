@@ -226,7 +226,41 @@ async fn imports_run_as_jobs_a_spaces_admins_follow() {
         Req::post("/s/tv/api/v1/import/take-over/jobs")
             .bearer(&bob_tv)
             .json(&json!({})),
+        Req::post("/s/tv/api/v1/import/machines")
+            .bearer(&bob_tv)
+            .json(&json!({ "machine": { "host": "x", "username": "me" } })),
+        Req::post("/s/tv/api/v1/import/machines/key")
+            .bearer(&bob_tv)
+            .json(&json!({ "host": "x", "username": "me" })),
+        Req::post("/s/tv/api/v1/import/deluge/move")
+            .bearer(&bob_tv)
+            .json(&json!({ "connection": "x", "configDir": "x", "destination": "/x" })),
+        Req::get("/s/tv/api/v1/import/moves").bearer(&bob_tv),
+        Req::get("/s/tv/api/v1/import/moves/1").bearer(&bob_tv),
+        Req::new("DELETE", "/s/tv/api/v1/import/moves/1").bearer(&bob_tv),
+        Req::post("/s/tv/api/v1/import/moves/1/resume")
+            .bearer(&bob_tv)
+            .json(&json!({})),
     ] {
         assert_eq!(send(&app, req).await.status, StatusCode::FORBIDDEN);
     }
+
+    // The space's admins can. Each space has a key of its own for a machine.
+    let key = |path: &str, bearer: &str| {
+        let req = Req::post(path)
+            .bearer(bearer)
+            .json(&json!({ "host": "old-box", "username": "me" }));
+        let app = &app;
+        async move { send(app, req).await.json()["authorizedLine"].clone() }
+    };
+    let of_tv = key("/s/tv/api/v1/import/machines/key", &admin_tv).await;
+    assert!(of_tv.as_str().unwrap().contains("ssh-ed25519"), "{of_tv}");
+    let of_default = key("/api/v1/import/machines/key", &admin_default).await;
+    assert_ne!(of_tv, of_default);
+    let r = send(
+        &app,
+        Req::get("/s/tv/api/v1/import/moves").bearer(&admin_tv),
+    )
+    .await;
+    assert_eq!((r.status, r.json()), (StatusCode::OK, json!([])));
 }

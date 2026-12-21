@@ -3,13 +3,14 @@
 mod bundled;
 mod health;
 mod import;
+mod move_here;
 mod plugins;
 mod register;
 mod tls;
 mod update;
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -335,6 +336,52 @@ fn print_setup_token(token: &SetupToken, urls: &[String], now_ms: i64) {
     eprintln!("{msg}");
 }
 
+/// How the engine reaches peers.
+fn session(args: &Args, data_dir: &Path) -> Result<SessionConfig, String> {
+    let mut session = SessionConfig {
+        listen: args.peer_listen.clone(),
+        memory_limit: args.memory_limit_mib.saturating_mul(1024 * 1024),
+        lsd: (!args.no_lsd).then(apitorrent_engine::lsd::LsdConfig::default),
+        dht: (!args.no_dht).then(|| apitorrent_dht::DhtConfig {
+            bind_v4: Some(SocketAddr::from(([0, 0, 0, 0], args.dht_port))),
+            bind_v6: Some(SocketAddr::from((
+                std::net::Ipv6Addr::UNSPECIFIED,
+                args.dht_port,
+            ))),
+            ..apitorrent_dht::DhtConfig::default()
+        }),
+        utp: !args.no_utp,
+        prefer_utp: !args.prefer_tcp,
+        encryption: args.encryption.into(),
+        ..SessionConfig::default()
+    };
+    apitorrent_core::ports::apply_discovery(data_dir, &mut session)
+        .map_err(|e| format!("could not read the discovery settings: {e}"))?;
+    apitorrent_core::ports::resolve(data_dir, &mut session)
+        .map_err(|e| format!("could not choose the peer and DHT ports: {e}"))?;
+    Ok(session)
+}
+
+/// `import --from`: torrents start here as they move, so this runs them as the daemon would,
+/// with its settings.
+async fn move_here(
+    cmd: &import::ImportCommand,
+    args: &Args,
+    data_dir: PathBuf,
+    download_dir: PathBuf,
+) -> Result<String, String> {
+    let session = session(args, &data_dir)?;
+    let config = CoreConfig {
+        data_dir,
+        download_dir,
+        session,
+    };
+    let core = Core::start(config).await.map_err(|e| e.to_string())?;
+    let done = import::run_from(cmd, &core).await;
+    core.shutdown().await.map_err(|e| e.to_string())?;
+    done
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let args = Args::parse();
@@ -353,15 +400,22 @@ async fn main() -> ExitCode {
     let defaults = default_dirs();
     let (Some(data_dir), Some(download_dir)) = (
         args.data_dir
+            .clone()
             .or_else(|| defaults.as_ref().map(|d| d.0.clone())),
         args.download_dir
+            .clone()
             .or_else(|| defaults.as_ref().map(|d| d.1.clone())),
     ) else {
         eprintln!("could not determine default directories; pass --data-dir and --download-dir");
         return ExitCode::FAILURE;
     };
     if let Some(Command::Import(cmd)) = &args.command {
-        return match import::run(cmd, &data_dir, &download_dir) {
+        let done = if import::is_elsewhere(cmd) {
+            move_here(cmd, &args, data_dir, download_dir).await
+        } else {
+            import::run(cmd, &data_dir, &download_dir)
+        };
+        return match done {
             Ok(report) => {
                 print!("{report}");
                 ExitCode::SUCCESS
@@ -382,6 +436,13 @@ async fn main() -> ExitCode {
         return update::run_cli(u, data_dir, args.no_update_check).await;
     }
     tracing::info!(data_dir = %data_dir.display(), download_dir = %download_dir.display(), "starting");
+    let session = match session(&args, &data_dir) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::error!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let updater = if args.no_update_check {
         tracing::info!("update checks are off (--no-update-check)");
         None
@@ -484,31 +545,6 @@ async fn main() -> ExitCode {
         });
     }
 
-    let mut session = SessionConfig {
-        listen: args.peer_listen,
-        memory_limit: args.memory_limit_mib.saturating_mul(1024 * 1024),
-        lsd: (!args.no_lsd).then(apitorrent_engine::lsd::LsdConfig::default),
-        dht: (!args.no_dht).then(|| apitorrent_dht::DhtConfig {
-            bind_v4: Some(SocketAddr::from(([0, 0, 0, 0], args.dht_port))),
-            bind_v6: Some(SocketAddr::from((
-                std::net::Ipv6Addr::UNSPECIFIED,
-                args.dht_port,
-            ))),
-            ..apitorrent_dht::DhtConfig::default()
-        }),
-        utp: !args.no_utp,
-        prefer_utp: !args.prefer_tcp,
-        encryption: args.encryption.into(),
-        ..SessionConfig::default()
-    };
-    if let Err(e) = apitorrent_core::ports::apply_discovery(&data_dir, &mut session) {
-        tracing::error!(error = %e, "could not read the discovery settings");
-        return ExitCode::FAILURE;
-    }
-    if let Err(e) = apitorrent_core::ports::resolve(&data_dir, &mut session) {
-        tracing::error!(error = %e, "could not choose the peer and DHT ports");
-        return ExitCode::FAILURE;
-    }
     // Torrents keep files open; systemd's default soft limit (1,024) runs out first.
     match apitorrent_engine::filepool::raise_open_file_limit() {
         Ok(Some((before, after))) if after > before => {

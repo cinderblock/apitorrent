@@ -310,7 +310,16 @@ pub(crate) fn build_router(
         .route("/import/waiting", get(routes::imports_waiting))
         .route("/import/take-over", post(routes::take_over))
         .route("/import/take-over/jobs", post(routes::start_take_over))
+        .route("/import/machines", post(routes::connect_machine))
+        .route("/import/machines/key", post(routes::machine_key))
+        .route("/import/moves", get(routes::moves))
+        .route(
+            "/import/moves/{id}",
+            get(routes::get_move).delete(routes::forget_move),
+        )
+        .route("/import/moves/{id}/resume", post(routes::resume_move))
         .route("/import/{client}", post(routes::import_client))
+        .route("/import/{client}/move", post(routes::start_move))
         .route("/import/{client}/preview", post(routes::preview_import))
         .route("/import/{client}/jobs", post(routes::start_import))
         .route("/tracker-passkeys", get(routes::tracker_passkeys))
