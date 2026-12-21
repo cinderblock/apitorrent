@@ -817,8 +817,8 @@ mod tests {
         assert_eq!(
             paths(&subs, false),
             [
-                "Show.S01E01/Subs/en.srt",
                 "Show.S01E01/a.mkv",
+                "Show.S01E01/Subs/en.srt",
                 "Show.S01E02.mkv"
             ]
         );
