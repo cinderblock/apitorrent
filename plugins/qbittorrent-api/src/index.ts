@@ -43,6 +43,7 @@ import {
   preferences,
   rateLimits,
   qbHash,
+  topFolder,
   torrentFiles,
   torrentInfo,
   torrentProperties,
@@ -352,6 +353,7 @@ async function add({ api, params }: Call): Promise<Response> {
     tags,
     paused,
     savePath: savePath || undefined,
+    topFolder: topFolder(params.get("contentLayout"), params.get("root_folder")),
   };
 
   const sources: ({ magnet: string } | { torrent: Uint8Array } | { url: string })[] = [];

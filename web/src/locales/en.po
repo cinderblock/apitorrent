@@ -1548,6 +1548,10 @@ msgstr "A channel is a signed list of torrents, chosen by a rule, a label, or a 
 msgid "A folder for a label"
 msgstr "A folder for a label"
 
+#: src/components/fileSettings.ts
+msgid "A folder for several files, none for a single one."
+msgstr "A folder for several files, none for a single one."
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "A folder on the server. Its subfolders aren't watched."
 msgstr "A folder on the server. Its subfolders aren't watched."
@@ -1616,6 +1620,10 @@ msgstr "a self-signed certificate"
 #: src/users/Invitations.tsx
 msgid "A server admin uses every space without joining it."
 msgstr "A server admin uses every space without joining it."
+
+#: src/components/fileSettings.ts
+msgid "A single file gets a folder too, named after it."
+msgstr "A single file gets a folder too, named after it."
 
 #: src/settings/ServerSections.tsx
 msgid "A slow torrent keeps running, but the next one in the queue starts. It still counts toward the total."
@@ -2098,6 +2106,7 @@ msgstr "Alternative speeds, until {time}"
 msgid "Alternative speeds:"
 msgstr "Alternative speeds:"
 
+#: src/components/fileSettings.ts
 #: src/components/ImportWizardOptions.tsx
 msgid "Always"
 msgstr "Always"
@@ -2282,6 +2291,10 @@ msgstr "As listed in the torrent"
 #: src/settings/WebNetworkCard.tsx
 msgid "As the server was started"
 msgstr "As the server was started"
+
+#: src/components/fileSettings.ts
+msgid "As the torrent has it"
+msgstr "As the torrent has it"
 
 #: src/settings/ServerSections.tsx
 msgid "Asks the router to open the peer and DHT ports, so peers outside can connect in"
@@ -4281,6 +4294,10 @@ msgstr "Files"
 msgid "Files and progress"
 msgstr "Files and progress"
 
+#: src/components/fileSettings.ts
+msgid "Files go straight into the save folder. Folders inside the top one stay."
+msgstr "Files go straight into the save folder. Folders inside the top one stay."
+
 #: src/components/FilesTreeTab.tsx
 msgid "Files layout"
 msgstr "Files layout"
@@ -5269,6 +5286,11 @@ msgstr "Keeps the latest {keepLatest}"
 msgid "Kept"
 msgstr "Kept"
 
+#. placeholder {0}: detail.topFolderClash
+#: src/components/DetailPane.tsx
+msgid "Kept as the torrent has it: something else was already at <0>{0}</0>"
+msgstr "Kept as the torrent has it: something else was already at <0>{0}</0>"
+
 #: src/components/memory.ts
 msgid "Kept for reuse"
 msgstr "Kept for reuse"
@@ -6119,6 +6141,7 @@ msgid "never"
 msgstr "never"
 
 #: src/auth/AccountPage.tsx
+#: src/components/fileSettings.ts
 #: src/settings/BlocklistCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/TrashCard.tsx
@@ -8631,6 +8654,10 @@ msgstr "Server admins can use every space without being members."
 msgid "Server certificate"
 msgstr "Server certificate"
 
+#: src/components/AddAdvancedOptions.tsx
+msgid "Server default"
+msgstr "Server default"
+
 #: src/auth/DevicesSection.tsx
 msgid "Server key"
 msgstr "Server key"
@@ -10082,6 +10109,12 @@ msgstr "Took over {moved}; {skipped} couldn't be taken over."
 msgid "Took over {moved}."
 msgstr "Took over {moved}."
 
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/DetailPane.tsx
+#: src/settings/ServerSections.tsx
+msgid "Top folder"
+msgstr "Top folder"
+
 #: src/components/AddTorrent.tsx
 msgid "Torrent"
 msgstr "Torrent"
@@ -10796,16 +10829,16 @@ msgid "Watch folder {number} needs a path."
 msgstr "Watch folder {number} needs a path."
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
-msgstr "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgstr "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"
 msgstr "Watch folders"
 
 #: src/settings/model.ts
-msgid "Watch folders, files to skip, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
-msgstr "Watch folders, files to skip, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
+msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
+msgstr "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch this folder"
@@ -10973,6 +11006,10 @@ msgstr "Where this computer reaches {remote}"
 #: src/settings/WatchFoldersCard.tsx
 msgid "Where torrents from this folder are added"
 msgstr "Where torrents from this folder are added"
+
+#: src/settings/ServerSections.tsx
+msgid "Whether a new torrent's files are in a folder of their own. If something else is already where a file would go, the torrent keeps the folder it has, and its details say so. The Add dialog can choose for each torrent."
+msgstr "Whether a new torrent's files are in a folder of their own. If something else is already where a file would go, the torrent keeps the folder it has, and its details say so. The Add dialog can choose for each torrent."
 
 #: src/rules/RuleEditor.tsx
 msgid "Which are newest"

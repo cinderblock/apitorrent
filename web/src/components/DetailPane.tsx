@@ -1160,6 +1160,16 @@ export function DetailPane({
                 </>
               }
             />
+            {detail?.topFolderClash && (
+              <Row
+                label={tr`Top folder`}
+                value={
+                  <Trans>
+                    Kept as the torrent has it: something else was already at <code>{ph({ path: detail.topFolderClash })}</code>
+                  </Trans>
+                }
+              />
+            )}
             {summary.unfinishedDir && (
               <Row
                 label={tr`Unfinished files`}

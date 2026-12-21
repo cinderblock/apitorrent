@@ -153,6 +153,22 @@ pub struct SkipFiles {
     pub patterns: Vec<String>,
 }
 
+/// The folder a new torrent's files share at the top. Where leaving it out, or adding one, would
+/// put a file where something else is, the torrent keeps the layout it has itself (see
+/// [`crate::TorrentDetail::top_folder_clash`]). Imported torrents keep theirs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum TopFolder {
+    /// As the torrent has it: a folder for several files, and none for a single one.
+    #[default]
+    AsIs,
+    /// A single file gets one too, named after it.
+    Always,
+    /// The files go straight into the save folder. Folders inside the top one stay.
+    Never,
+}
+
 /// `PUT /torrents/{id}/name`: show the torrent under another name. `null` (or nothing but
 /// spaces) goes back to its own. Its files keep their names, and peers and trackers see no
 /// difference.

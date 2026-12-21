@@ -77,7 +77,7 @@ function makeFile(partial: Partial<TorrentFile> & { index: number; path: string;
 function makeDetail(summary: TorrentSummary, overrides: Partial<TorrentDetail> = {}): TorrentDetail {
   return {
     summary,
-    originalName: null,
+    originalName: null, topFolderClash: null,
     files: [],
     trackers: [],
     comment: null,

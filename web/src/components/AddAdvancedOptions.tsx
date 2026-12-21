@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 
 import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { countCustomizedAdvanced, DEFAULT_ADVANCED, type AddAdvancedState } from "./addTorrentModel";
-import { FILE_ORDERS } from "./fileSettings";
+import { FILE_ORDERS, topFolders } from "./fileSettings";
 import { IconChevronDown } from "./Icons";
 import { MoveCompletedFields } from "./MoveCompletedFields";
 import { SeedLimitsFields } from "./SeedLimitsFields";
@@ -149,6 +149,32 @@ export function AddAdvancedOptions({
                 />
                 <Trans>Super-seeding (BEP 16)</Trans>
               </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="add-adv-group">
+            <legend><Trans>Top folder</Trans></legend>
+            <div className="add-radio-row" role="radiogroup" aria-label={tr`Top folder`}>
+              <label className="check">
+                <input
+                  type="radio"
+                  name={`${idPrefix}-top`}
+                  checked={advanced.topFolder === "follow"}
+                  onChange={() => set("topFolder", "follow")}
+                />
+                <Trans>Server default</Trans>
+              </label>
+              {topFolders().map(({ value, label }) => (
+                <label key={value} className="check">
+                  <input
+                    type="radio"
+                    name={`${idPrefix}-top`}
+                    checked={advanced.topFolder === value}
+                    onChange={() => set("topFolder", value)}
+                  />
+                  {label}
+                </label>
+              ))}
             </div>
           </fieldset>
 

@@ -44,6 +44,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         move_completed: apitorrent_types::files::MoveCompleted::default(),
         unfinished: apitorrent_types::files::UnfinishedFiles::default(),
         skip_files: apitorrent_types::files::SkipFiles::default(),
+        top_folder: apitorrent_types::files::TopFolder::default(),
         new_torrent_trackers: Vec::new(),
         watch_folders: Vec::new(),
         proxy: apitorrent_types::ProxySettings::default(),

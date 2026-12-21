@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 use apitorrent_types::automation::{ReleaseCandidate, SubmitCandidatesOutcome};
 use apitorrent_types::blocklist::PluginBlocklist;
-use apitorrent_types::files::{SkipFiles, UnfinishedFiles};
+use apitorrent_types::files::{SkipFiles, TopFolder, UnfinishedFiles};
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::speeds::AltSpeedsStatus;
 use apitorrent_types::tags::TagEdit;
@@ -116,6 +116,8 @@ pub struct AppInfo {
     pub unfinished: UnfinishedFiles,
     /// Files new torrents leave out.
     pub skip_files: SkipFiles,
+    /// The folder new torrents' files are in.
+    pub top_folder: TopFolder,
 }
 
 /// Something that happened to a torrent. Rate and progress ticks are not events; poll

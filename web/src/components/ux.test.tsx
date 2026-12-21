@@ -157,7 +157,7 @@ describe("ToastHost", () => {
 
 function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate = false): TorrentDetail {
   return {
-    originalName: null,
+    originalName: null, topFolderClash: null,
     summary: {
       id: "abc",
       space: 1,

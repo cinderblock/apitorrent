@@ -78,7 +78,7 @@ function makeSource(id: string, name: string, savePath: string, files: TorrentFi
   };
   const detail: TorrentDetail = {
     summary,
-    originalName: null,
+    originalName: null, topFolderClash: null,
     files,
     trackers: [],
     comment: null,

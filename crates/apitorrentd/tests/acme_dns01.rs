@@ -55,6 +55,7 @@ impl AppApi for NoApp {
             speeds: apitorrent_plugin_api::AppSpeeds::default(),
             unfinished: apitorrent_types::files::UnfinishedFiles::default(),
             skip_files: apitorrent_types::files::SkipFiles::default(),
+            top_folder: apitorrent_types::files::TopFolder::default(),
         }
     }
     fn torrents(&self) -> Vec<TorrentSummary> {

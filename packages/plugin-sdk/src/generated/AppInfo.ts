@@ -2,6 +2,8 @@
 import type { AppSpeeds } from "./AppSpeeds";
 import type { QueueSettings } from "./QueueSettings";
 import type { SeedLimits } from "./SeedLimits";
+import type { SkipFiles } from "./SkipFiles";
+import type { TopFolder } from "./TopFolder";
 import type { UnfinishedFiles } from "./UnfinishedFiles";
 
 /**
@@ -30,4 +32,12 @@ peerPort: number, speeds: AppSpeeds,
 /**
  * What happens to new torrents' files until they are complete.
  */
-unfinished: UnfinishedFiles, };
+unfinished: UnfinishedFiles, 
+/**
+ * Files new torrents leave out.
+ */
+skipFiles: SkipFiles, 
+/**
+ * The folder new torrents' files are in.
+ */
+topFolder: TopFolder, };

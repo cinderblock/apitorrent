@@ -12,7 +12,7 @@
  *   always false.
  */
 
-import type { AppInfo, SeedLimits, TorrentDetail, TorrentState, TorrentSummary } from "@apitorrent/plugin-sdk";
+import type { AppInfo, SeedLimits, TopFolder, TorrentDetail, TorrentState, TorrentSummary } from "@apitorrent/plugin-sdk";
 
 import { joinPath } from "./paths";
 
@@ -279,17 +279,27 @@ export function rateLimits(app: AppInfo) {
 }
 
 /** `app/preferences`: what the *arr apps and friends read, from apitorrent's settings. */
+const CONTENT_LAYOUTS: Record<TopFolder, string> = { asIs: "Original", always: "Subfolder", never: "NoSubfolder" };
+
+/** The top folder a client asks for: `contentLayout`, or `root_folder` from before 4.3.2. */
+export function topFolder(layout: string | undefined, rootFolder: string | undefined): TopFolder | undefined {
+  const named = (Object.keys(CONTENT_LAYOUTS) as TopFolder[]).find((k) => CONTENT_LAYOUTS[k].toLowerCase() === layout?.toLowerCase());
+  if (named) return named;
+  if (rootFolder === "true") return "asIs";
+  return rootFolder === "false" ? "never" : undefined;
+}
+
 export function preferences(app: AppInfo) {
   const l = app.seedLimits;
   const action = { pause: 0, remove: 1, removeWithData: 3 }[l.action] ?? 0;
   const q = app.queue;
   const limit = (n: number) => (n > 0 ? n : -1);
-  const { speeds, unfinished, skipFiles } = app;
+  const { speeds, unfinished, skipFiles, topFolder } = app;
   return {
     alt_dl_limit: speeds.alt.downloadRate,
     alt_up_limit: speeds.alt.uploadRate,
     auto_tmm_enabled: false,
-    create_subfolder_enabled: true,
+    create_subfolder_enabled: topFolder !== "never",
     dht: true,
     dl_limit: speeds.downloadRate,
     excluded_file_names: skipFiles.patterns.join("\n"),
@@ -314,7 +324,7 @@ export function preferences(app: AppInfo) {
     start_paused_enabled: false,
     temp_path: unfinished.folder,
     temp_path_enabled: unfinished.folder !== "",
-    torrent_content_layout: "Original",
+    torrent_content_layout: CONTENT_LAYOUTS[topFolder],
     up_limit: speeds.uploadRate,
     web_ui_address: "*",
   };

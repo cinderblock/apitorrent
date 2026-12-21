@@ -213,6 +213,7 @@ describe("addTorrentModel", () => {
 
     const adv = {
       ...DEFAULT_ADVANCED,
+      topFolder: "never" as const,
       fileOrder: "name" as const,
       sequential: true,
       firstLast: true,
@@ -224,7 +225,7 @@ describe("addTorrentModel", () => {
       moveMode: "custom" as const,
       moveCompleted: { enabled: true, to: "/srv/done", when: "wholeTorrent" as const, rules: [] },
     };
-    expect(countCustomizedAdvanced(adv)).toBe(8);
+    expect(countCustomizedAdvanced(adv)).toBe(9);
     // Saved and shown again, they are the same: `moveMode: "off"` too.
     for (const a of [DEFAULT_ADVANCED, adv, { ...DEFAULT_ADVANCED, moveMode: "off" as const }]) expect(advancedFrom(advancedOptions(a))).toEqual(a);
     const built = buildAddOptions({ savePath: " /srv/dl ", paused: true, label: " tv " }, adv, { filePriorities: [7, 0] });
@@ -233,6 +234,7 @@ describe("addTorrentModel", () => {
       paused: true,
       label: "tv",
       filePriorities: [7, 0],
+      topFolder: "never",
       unwantedPolicy: "hold",
       limits: { downloadRate: 500 * 1024, uploadRate: 0, maxConnections: 50, uploadSlots: null },
       seedLimits: { ratio: 2, seedMinutes: 60, action: "pause" },

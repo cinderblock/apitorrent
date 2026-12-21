@@ -13,7 +13,7 @@ use std::time::Duration;
 use apitorrent_engine::FileEvent;
 use apitorrent_engine::storage::Placement;
 use apitorrent_types::Settings;
-use apitorrent_types::files::{FileOrder, MoveCompleted, MoveWhen, SequentialFile};
+use apitorrent_types::files::{FileOrder, MoveCompleted, MoveWhen, SequentialFile, TopFolder};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
@@ -201,6 +201,12 @@ pub struct FileOptions {
     /// leaves the list.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<(u32, String)>,
+    /// What a magnet's request says about [`Settings::top_folder`], until its files are known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_folder: Option<TopFolder>,
+    /// See [`apitorrent_types::TorrentDetail::top_folder_clash`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_folder_clash: Option<String>,
     /// What the client it was imported from adds to the names of unfinished files
     /// (`.!qB`, `.part`). Each file that has it loses it once complete; `None` when no
     /// file has it.
