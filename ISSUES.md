@@ -136,3 +136,11 @@ not reproduced. Import from a config folder that is mounted (sshfs, NFS) or copi
 machine, without giving the client's address. Whether it runs is judged by this machine's
 processes, so it looks closed. Why it matters: torrents start here while the client there still
 runs them, on the same files if those are mounted too.
+
+## Two API tests can fail on a busy machine
+
+Seen 2026-12-21 on the build host, in a full `cargo test` with other builds running:
+`announcing_now_respects_the_trackers_minimum_interval` (`crates/apitorrent-server/tests/announce.rs`:
+`announcing` was 1, not 0) and `requests_land_in_their_space` (`…/tests/spaces.rs`: `shared` was
+false). Run alone right after, both passed 8 of 8. To reproduce: run the whole suite while other
+work keeps the cores busy. Why it matters: a red run that says nothing about the change under test.
