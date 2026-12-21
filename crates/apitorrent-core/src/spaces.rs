@@ -519,6 +519,11 @@ impl Core {
                 "save path must not contain `..`".into(),
             ));
         }
+        if crate::trash::inside(path) {
+            return Err(CoreError::InvalidRequest(
+                "a torrent can't be saved in the trash".into(),
+            ));
+        }
         if !within_roots(&s.settings.storage_roots, path) {
             return Err(CoreError::InvalidRequest(format!(
                 "{} is outside space {}'s storage roots",

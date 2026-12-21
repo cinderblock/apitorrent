@@ -8,6 +8,7 @@ use apitorrent_engine::SessionConfig;
 use apitorrent_engine::limits::GroupLimits;
 use apitorrent_engine::netif::{self, Net};
 use apitorrent_types::network::{self, BindSettings};
+use apitorrent_types::trash::MAX_KEEP_DAYS;
 use apitorrent_types::{GroupSettings, QueueSettings, Settings};
 use serde::Deserialize as _;
 
@@ -47,6 +48,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         proxy: apitorrent_types::ProxySettings::default(),
         blocklist: apitorrent_types::blocklist::BlocklistSettings::default(),
         alt_speeds: apitorrent_types::speeds::AltSpeeds::default(),
+        trash: apitorrent_types::trash::TrashSettings::default(),
         bind: Some(BindSettings::default()),
     }
 }
@@ -287,6 +289,11 @@ pub fn validate(s: &Settings) -> Result<(), String> {
         }
     }
     crate::unfinished::validate(&s.unfinished)?;
+    if s.trash.keep_days > MAX_KEEP_DAYS {
+        return Err(format!(
+            "files can stay in the trash for at most {MAX_KEEP_DAYS} days; 0 keeps them until someone empties it"
+        ));
+    }
     if s.peer_port != 0 && s.peer_port == s.dht_port {
         return Err("the peer port and the DHT port must differ".into());
     }

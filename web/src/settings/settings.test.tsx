@@ -70,6 +70,7 @@ const BASE: Settings = {
   bind: { interface: "", dns: [] },
   newTorrentTrackers: [],
   watchFolders: [],
+  trash: { byDefault: false, keepDays: 30 },
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };

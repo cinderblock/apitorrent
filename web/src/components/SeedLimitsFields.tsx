@@ -11,7 +11,7 @@ export const NO_SEED_LIMITS: SeedLimits = { ratio: 0, seedMinutes: 0, action: "p
 const THEN: Record<SeedLimitAction, (at: string) => string> = {
   pause: (at) => t`${at}, then pause`,
   remove: (at) => t`${at}, then remove it (files stay)`,
-  removeWithData: (at) => t`${at}, then remove it and delete its files`,
+  removeWithData: (at) => t`${at}, then remove it and its files`,
 };
 
 function hours(minutes: number): string {
@@ -75,7 +75,7 @@ export function SeedLimitsFields({ value, onChange, idPrefix }: { value: SeedLim
         <select id={`${idPrefix}-action`} value={value.action} onChange={(e) => onChange({ ...value, action: e.target.value as SeedLimitAction })}>
           <option value="pause"><Trans>Pause</Trans></option>
           <option value="remove"><Trans>Remove it, keep the files</Trans></option>
-          <option value="removeWithData"><Trans>Remove it and delete the files</Trans></option>
+          <option value="removeWithData"><Trans>Remove it and its files</Trans></option>
         </select>
       </label>
     </div>

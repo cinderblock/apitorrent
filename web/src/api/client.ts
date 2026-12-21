@@ -57,6 +57,8 @@ import type { RenamePathRequest } from "./generated/RenamePathRequest";
 import type { ReplacePasskeyReport } from "./generated/ReplacePasskeyReport";
 import type { ReplacePasskeyRequest } from "./generated/ReplacePasskeyRequest";
 import type { TrackerPasskey } from "./generated/TrackerPasskey";
+import type { TrashReport } from "./generated/TrashReport";
+import type { TrashStatus } from "./generated/TrashStatus";
 import type { SetNameRequest } from "./generated/SetNameRequest";
 import type { Settings } from "./generated/Settings";
 import type { StorageVolume } from "./generated/StorageVolume";
@@ -76,6 +78,7 @@ import type { TorrentPreview } from "./generated/TorrentPreview";
 import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
 import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { UpdateStatus } from "./generated/UpdateStatus";
+import type { RemovedFiles } from "../components/trash";
 import { currentPrefix } from "../spaces/prefix";
 import { transport } from "./transport";
 
@@ -168,8 +171,9 @@ export const api = {
   recheck: (id: string) => request<void>("POST", `/torrents/${enc(id)}/recheck`),
   /** Announce these to their trackers now, or as soon as each tracker allows. */
   announce: (ids: string[]) => request<AnnounceReport>("POST", "/torrents/announce", { ids }),
-  remove: (id: string, deleteFiles: boolean) =>
-    request<void>("DELETE", `/torrents/${enc(id)}?deleteFiles=${deleteFiles}`),
+  /** Remove a torrent. A server without a trash ignores `trash=true` and keeps the files. */
+  remove: (id: string, files: RemovedFiles) =>
+    request<void>("DELETE", `/torrents/${enc(id)}${{ keep: "", trash: "?trash=true", delete: "?deleteFiles=true&trash=false" }[files]}`),
   setFilePriorities: (id: string, priorities: FilePriority[]) =>
     request<void>("PUT", `/torrents/${enc(id)}/files/priorities`, { priorities }),
   settings: () => request<Settings>("GET", "/settings"),
@@ -289,6 +293,15 @@ export const libraryApi = {
   addFolder: (path: string) => request<LibraryFolder>("POST", "/library/folders", { path }),
   removeFolder: (id: number) => request<void>("DELETE", `/library/folders/${id}`),
   rescanFolder: (id: number) => request<void>("POST", `/library/folders/${id}/scan`),
+};
+
+/** `/api/v1/trash`: what is in the server's trash (server admins only). */
+export const trashApi = {
+  status: () => request<TrashStatus>("GET", "/trash"),
+  /** Delete these items for good. */
+  empty: (ids: number[]) => request<TrashReport>("POST", "/trash/empty", { ids }),
+  /** Move an item's files back to where they were. */
+  putBack: (id: number) => request<TrashReport>("POST", `/trash/${id}/put-back`),
 };
 
 /** `/api/v1/system/update`: the daemon's own updates (admins only). */

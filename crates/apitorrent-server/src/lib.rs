@@ -35,6 +35,7 @@ mod space;
 mod space_routes;
 mod sync;
 mod tls;
+mod trash_routes;
 mod update_routes;
 mod user_routes;
 mod webui;
@@ -301,6 +302,9 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/watch-folders", get(routes::watch_folders))
         .route("/programs", get(routes::programs))
         .route("/blocklist/refresh", post(routes::refresh_blocklist))
+        .route("/trash", get(trash_routes::status))
+        .route("/trash/empty", post(trash_routes::empty))
+        .route("/trash/{id}/put-back", post(trash_routes::put_back))
         .route("/library", get(library_routes::status))
         .route("/library/dedupe", post(library_routes::dedupe))
         .route("/library/folders", post(library_routes::add_folder))

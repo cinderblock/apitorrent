@@ -13,6 +13,7 @@
 //! save directory, say, once it is complete). The torrent keeps reading and writing it
 //! there.
 
+use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::ops::Range;
@@ -161,9 +162,9 @@ pub trait Storage: Send + Sync + std::fmt::Debug {
         Err(io::ErrorKind::Unsupported.into())
     }
 
-    /// Delete the torrent's held area and part store, and its files in the save directory
-    /// too when `save_files` is set.
-    fn delete(&self, save_files: bool) -> io::Result<()>;
+    /// Delete the torrent's held area and part store, and with `save_files` its files in the
+    /// save directory too, but not those it names (another torrent uses them).
+    fn delete(&self, save_files: Option<&HashSet<usize>>) -> io::Result<()>;
 }
 
 /// What [`Storage::adopt`] may do.
@@ -1140,7 +1141,7 @@ impl Storage for FileStorage {
         Ok(done)
     }
 
-    fn delete(&self, save_files: bool) -> io::Result<()> {
+    fn delete(&self, save_files: Option<&HashSet<usize>>) -> io::Result<()> {
         self.stop_moves();
         let _one_at_a_time = self.moving.lock().expect("moving lock poisoned");
         let mut first_error = None;
@@ -1150,7 +1151,9 @@ impl Storage for FileStorage {
                 .write()
                 .expect("placement lock poisoned");
             self.close(i);
-            let save = save_files.then_some((&spot.save, &self.save_root));
+            let save = save_files
+                .is_some_and(|keep| !keep.contains(&i))
+                .then_some((&spot.save, &self.save_root));
             let held = Some((&spot.held, &self.held_root));
             for (path, root) in [save, held].into_iter().flatten() {
                 match std::fs::remove_file(path) {
@@ -1816,7 +1819,7 @@ mod tests {
             assert_eq!(back[..100], [9; 100]);
             assert!(back[100..] == all[100..]);
         }
-        s.delete(true).unwrap();
+        s.delete(Some(&HashSet::new())).unwrap();
         assert!(!path.exists());
     }
 

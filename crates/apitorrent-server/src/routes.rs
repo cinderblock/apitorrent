@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
 use apitorrent_core::CoreError;
+use apitorrent_core::trash::RemovedFiles;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
@@ -48,7 +49,8 @@ impl IntoResponse for Failure {
             CoreError::Duplicate
             | CoreError::OtherOwner(_)
             | CoreError::Busy(_)
-            | CoreError::NeedsCopy(_) => StatusCode::CONFLICT,
+            | CoreError::NeedsCopy(_)
+            | CoreError::Trash(_) => StatusCode::CONFLICT,
             CoreError::NotFound => StatusCode::NOT_FOUND,
             // Not 502: a reverse proxy may put its own error page in its place.
             CoreError::Fetch(_) => StatusCode::UNPROCESSABLE_ENTITY,
@@ -103,9 +105,16 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "create-torrent",
         // `POST /torrents/packs/preview` and `POST /torrents/packs/jobs`.
         "make-pack",
+        // `DELETE /torrents/{id}?trash=true`, `GET /trash` (server admins) and
+        // `Settings.trash`.
+        "trash",
     ]
     .map(str::to_owned)
     .into();
+    if s.core.has_system_trash() {
+        // The trash is the system's own (the Recycle Bin on Windows).
+        capabilities.push("system-trash".to_owned());
+    }
     if s.updates.is_some() {
         // `/system/update` (admins).
         capabilities.push("updates".to_owned());
@@ -770,8 +779,13 @@ pub(crate) async fn set_alt_speeds(
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RemoveQuery {
+    /// Remove the files too: to the trash or for good, whichever the settings say, unless
+    /// `trash` does.
     #[serde(default)]
     delete_files: bool,
+    /// `true` moves the files to the trash, also without `deleteFiles`: a server that doesn't
+    /// know it then keeps them. `false` with `deleteFiles` deletes them for good.
+    trash: Option<bool>,
 }
 
 pub(crate) async fn remove(
@@ -780,7 +794,13 @@ pub(crate) async fn remove(
     Path(id): Path<String>,
     Query(q): Query<RemoveQuery>,
 ) -> ApiResult<StatusCode> {
-    s.core.remove(&here.key(id), q.delete_files).await?;
+    let files = match (q.delete_files, q.trash) {
+        (_, Some(true)) => RemovedFiles::Trash,
+        (true, Some(false)) => RemovedFiles::Delete,
+        (true, None) => s.core.default_removal(),
+        (false, _) => RemovedFiles::Keep,
+    };
+    s.core.remove_with(&here.key(id), files).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

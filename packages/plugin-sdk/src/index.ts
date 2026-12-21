@@ -121,7 +121,11 @@ export interface Torrents {
    * `get()` lists them, with `/`, so a file can also go to another folder of the torrent.
    */
   rename(id: string, from: string, to: string): Promise<void>;
-  /** Needs `torrents:remove`. */
+  /**
+   * Needs `torrents:remove`. With `deleteFiles`, its files go to the trash or are deleted for
+   * good, as the server's settings say. It fails, and the torrent stays, if they can't go to
+   * the trash. Files that another torrent uses stay.
+   */
   remove(id: string, options?: { deleteFiles?: boolean }): Promise<void>;
 }
 

@@ -163,6 +163,9 @@ impl LocalNode {
             format!("the torrent engine couldn't start: {e}")
         })?;
 
+        #[cfg(any(windows, target_os = "macos"))]
+        core.use_system_trash(Arc::new(crate::system_trash::System));
+
         let embedded = Embedded::new(core.clone(), AuthMode::Enabled(auth.clone()));
         let node = Arc::new(Self {
             core,

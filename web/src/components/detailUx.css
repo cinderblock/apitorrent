@@ -349,6 +349,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ConfirmRemove: where the files go, under its checkbox */
+.remove-files {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 8px 0 0 24px;
+}
+
+.remove-files .segmented {
+  margin: 0;
+}
+
+.remove-files p {
+  margin: 0;
+  font-size: 12px;
+}
+
 /* Keyboard shortcuts dialog */
 .shortcuts-dialog {
   width: min(30rem, calc(100vw - 24px));

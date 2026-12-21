@@ -1194,8 +1194,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
           names={removing.map((id) => state.torrents.get(id)?.name).filter((n): n is string => Boolean(n))}
           totalSize={removing.reduce((acc, id) => acc + (state.torrents.get(id)?.size ?? 0), 0)}
           onClose={() => setRemoving(null)}
-          onConfirm={(deleteFiles) => {
-            runOnEach("remove", removing, (id) => api.remove(id, deleteFiles));
+          onConfirm={(files) => {
+            runOnEach("remove", removing, (id) => api.remove(id, files));
             setRemoving(null);
           }}
         />
