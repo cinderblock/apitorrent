@@ -1,0 +1,20 @@
+# apitorrent for TrueNAS: Apps → Discover Apps → Install via YAML. Steps: README.md in this folder.
+services:
+  apitorrent:
+    image: ghcr.io/cinderblock/apitorrent:latest
+    restart: unless-stopped
+    # TrueNAS's own `apps` user.
+    user: "568:568"
+    ports:
+      - "8742:8742" # web interface
+      - "28742:28742/tcp" # peers
+      - "28742:28742/udp" # peers over uTP
+      - "28743:28743/udp" # DHT
+    environment:
+      APITORRENT_TLS_SELF_SIGNED: "true"
+      APITORRENT_PASSWORDS: fallback
+      # The NAS's own address, and its name if you use one: "192.168.1.5,nas.local".
+      APITORRENT_PUBLIC_HOSTS: "192.168.1.5"
+    volumes:
+      - /mnt/tank/apitorrent/config:/config
+      - /mnt/tank/apitorrent/downloads:/downloads

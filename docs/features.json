@@ -1584,7 +1584,7 @@
         },
         {
           "name": "Linux distro, Homebrew, or NAS packages",
-          "apitorrent": "no",
+          "apitorrent": "partly",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -1592,7 +1592,8 @@
             "deluge": "yes",
             "rt": "yes",
             "biglybt": "yes"
-          }
+          },
+          "notes": "[Homebrew](https://github.com/cinderblock/apitorrent#installing) and [Docker files for Synology, Unraid, TrueNAS, and QNAP](https://github.com/cinderblock/apitorrent/blob/master/packaging/nas/README.md). To do: publish the apt and dnf repositories."
         }
       ]
     }

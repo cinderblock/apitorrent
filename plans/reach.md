@@ -24,7 +24,7 @@ through the package manager they use. Three parts, each pushed to `master` when 
 
 ## Steps
 
-**1. Phone apps** (in progress)
+**1. Phone apps**
 - [x] Read qBitController's and qBitControl's source; list what they need
 - [x] Plugin API: file priorities, order, super seeding, trackers, speed limits, bans, pieces, stats,
   and export
@@ -42,12 +42,13 @@ through the package manager they use. Three parts, each pushed to `master` when 
 - [x] Docs: machine-made, and how to send a correction
 
 **3. Packages**
-- [ ] Check what is done; fix the plan
-- [ ] Portable Linux binaries, `.deb`, `.rpm`
-- [ ] apt and dnf repository on GitHub Pages
-- [ ] Homebrew formula and cask
-- [ ] Synology, Unraid, TrueNAS, QNAP
-- [ ] Install, upgrade, and removal tested in containers
+- [x] Check what is done; fix the plan
+- [x] Portable Linux binaries, `.deb`, `.rpm`
+- [ ] apt and dnf repository on GitHub Pages: ready, waits for the user's yes to make the signing key, then for a release
+- [x] Homebrew formula and cask, tapped from this repository
+- [x] Synology, Unraid, TrueNAS, QNAP
+- [x] Install, upgrade, and removal tested in containers (x86-64): Debian 12 and 13, Ubuntu 22.04 and 26.04, Rocky
+  Linux 8 and 10, Fedora. The ARM64 program builds, and needs the same glibc 2.28; its packages weren't installed anywhere
 
 **4. End**: tick step 16, check the deploy, check that all 16 are ticked, list the open rows.
 
@@ -57,6 +58,17 @@ through the package manager they use. Three parts, each pushed to `master` when 
 - qBitController 2.3.1's flatpak runs headless: its launcher crashes, but the same classes start with a normal
   Java 21 under Xvfb (`SKIKO_RENDER_API=SOFTWARE`), and `servers.json` sets the server up without clicking.
 - The plugin showed every file at the normal priority as "high": 4 is normal here.
+
+## Open questions for the user
+
+1. **Make the package signing key:** `bun scripts/package-signing-key.ts` stores two Actions secrets and writes
+   `release/package-signing.asc`. Recommended: yes. Without it there is no apt or dnf repository.
+2. **Turn on GitHub Pages** for the repository (source: GitHub Actions), at `https://cinderblock.github.io/apitorrent/`.
+   Recommended: yes, together with 1.
+3. **Cut the next release.** It brings the first daemon packages, the portable Linux programs, and the `apitorrent`
+   command to Homebrew.
+4. **A repository `homebrew-apitorrent`** would shorten the tap to `brew tap cinderblock/apitorrent`. Recommended: no, the
+   longer command works.
 
 ## Things not to do
 

@@ -1,0 +1,41 @@
+#!/bin/sh
+# What debhelper's dh_installsystemd writes, and the settings file.
+set -e
+
+if [ "$1" = configure ]; then
+	if [ -z "$2" ] && [ ! -e /etc/apitorrent/apitorrentd.env ]; then
+		install -d -m 755 /etc/apitorrent
+		install -m 640 /usr/share/apitorrentd/apitorrentd.env /etc/apitorrent/apitorrentd.env
+	fi
+	deb-systemd-helper unmask apitorrentd.service >/dev/null || true
+	# Enabled on the first install; after that, as the admin left it.
+	if deb-systemd-helper --quiet was-enabled apitorrentd.service; then
+		deb-systemd-helper enable apitorrentd.service >/dev/null || true
+	else
+		deb-systemd-helper update-state apitorrentd.service >/dev/null || true
+	fi
+	if [ -d /run/systemd/system ]; then
+		systemctl --system daemon-reload >/dev/null || true
+		if [ -n "$2" ]; then
+			deb-systemd-invoke try-restart apitorrentd.service >/dev/null || true
+		else
+			deb-systemd-invoke start apitorrentd.service >/dev/null || true
+			echo
+			if systemctl is-active --quiet apitorrentd.service; then
+				echo "apitorrentd is running."
+			else # the system's policy (policy-rc.d) can forbid it
+				echo "apitorrentd is installed. Start it with"
+				echo "  sudo systemctl start apitorrentd"
+			fi
+			cat <<'EOF'
+To create the first admin, read the setup token with
+  sudo cat /var/lib/apitorrent/setup-token
+From another computer, forward the port from there:
+  ssh -N -L 8742:localhost:8742 this-server
+Then enter the token at http://localhost:8742/setup, or in the desktop app.
+Settings: /etc/apitorrent/apitorrentd.env
+
+EOF
+		fi
+	fi
+fi

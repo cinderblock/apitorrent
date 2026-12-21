@@ -20,6 +20,14 @@ describe("release manifests", () => {
     expect(daemonTarget("apitorrentd-v1.2.2-x86_64-unknown-linux-gnu", "v1.2.3")).toBeNull();
   });
 
+  test("the daemon's packages aren't the desktop app's", () => {
+    for (const name of ["apitorrentd_1.2.3_amd64.deb", "apitorrentd-1.2.3-1.x86_64.rpm"]) {
+      expect(desktopPlatforms(name)).toEqual([]);
+      expect(daemonTarget(name, "v1.2.3")).toBeNull();
+    }
+    expect(desktopPlatforms("apitorrent_1.2.3_amd64.deb")).toEqual(["linux-x86_64-deb"]);
+  });
+
   test("the daemon manifest hashes each build", () => {
     const m = daemonManifest(release, [
       { name: "apitorrentd-v1.2.3-x86_64-unknown-linux-gnu", bytes: new TextEncoder().encode("abc") },

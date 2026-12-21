@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>apitorrent</Name>
+  <Repository>ghcr.io/cinderblock/apitorrent:latest</Repository>
+  <Registry>https://github.com/cinderblock/apitorrent/pkgs/container/apitorrent</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/cinderblock/apitorrent/issues</Support>
+  <Project>https://github.com/cinderblock/apitorrent</Project>
+  <ReadMe>https://github.com/cinderblock/apitorrent/blob/master/packaging/nas/README.md</ReadMe>
+  <Overview>A BitTorrent client for a server, with a web interface, a desktop app, and plugins. To create the first admin, open the setup link in the container's log with your server's address in place of localhost, https://[address]:8742/setup#token=..., and accept the browser's warning about the certificate.</Overview>
+  <Category>Downloaders:</Category>
+  <WebUI>https://[IP]:[PORT:8742]</WebUI>
+  <Icon>https://raw.githubusercontent.com/cinderblock/apitorrent/master/apps/desktop/src-tauri/icons/128x128@2x.png</Icon>
+  <ExtraParams>--user 99:100 --restart unless-stopped</ExtraParams>
+  <Config Name="Server address" Target="APITORRENT_PUBLIC_HOSTS" Default="" Mode="" Description="This server's IP address, and its name if you use one, without https:// or a port: 192.168.1.5,tower.local. The web interface answers only at these" Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Web interface" Target="8742" Default="8742" Mode="tcp" Description="HTTPS, with a certificate apitorrent makes itself" Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Peers (TCP)" Target="28742" Default="28742" Mode="tcp" Description="Forward it in your router. To change it, change APITORRENT_PEER_LISTEN too" Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Peers (UDP)" Target="28742" Default="28742" Mode="udp" Description="The same port, for uTP" Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="DHT" Target="28743" Default="28743" Mode="udp" Description="For finding peers without a tracker" Type="Port" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Configuration" Target="/config" Default="/mnt/user/appdata/apitorrent" Mode="rw" Description="The database and settings. The folder must exist, and nobody:users must be able to write to it" Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Downloads" Target="/downloads" Default="/mnt/user/downloads" Mode="rw" Description="Where new downloads go" Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Built-in HTTPS" Target="APITORRENT_TLS_SELF_SIGNED" Default="true|false" Mode="" Description="Turn it off only behind a reverse proxy with HTTPS" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Passwords" Target="APITORRENT_PASSWORDS" Default="fallback|off|second-factor" Mode="" Description="fallback: a password or a passkey signs in. off: passkeys only. second-factor: a passkey, then a password" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+</Container>

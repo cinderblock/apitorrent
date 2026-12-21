@@ -445,7 +445,7 @@ async fn main() -> ExitCode {
         return health::run(&args.api, &args.tls, &data_dir).await;
     }
     if let Some(Command::Update(u)) = &args.command {
-        return update::run_cli(u, data_dir, args.no_update_check).await;
+        return update::run_cli(u, data_dir, args.no_update_check || update::packaged()).await;
     }
     tracing::info!(data_dir = %data_dir.display(), download_dir = %download_dir.display(), "starting");
     let session = match session(&args, &data_dir) {
@@ -457,6 +457,9 @@ async fn main() -> ExitCode {
     };
     let updater = if args.no_update_check {
         tracing::info!("update checks are off (--no-update-check)");
+        None
+    } else if update::packaged() {
+        tracing::info!("updates come from the package manager");
         None
     } else {
         update::updater(data_dir.clone())

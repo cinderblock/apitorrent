@@ -1,0 +1,41 @@
+# The unit of the .deb and .rpm packages; install.sh writes its own.
+#
+# Settings go in /etc/apitorrent/apitorrentd.env. To run as another user (moving from
+# Deluge, use Deluge's, so apitorrent can read its config and share its files), run
+# `systemctl edit apitorrentd` and add
+#
+#   [Service]
+#   User=deluge
+#
+# then restart. systemd hands /var/lib/apitorrent to that user.
+[Unit]
+Description=apitorrent daemon
+Documentation=https://github.com/cinderblock/apitorrent#readme
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=apitorrent
+StateDirectory=apitorrent apitorrent/downloads
+StateDirectoryMode=0750
+Environment=APITORRENT_DATA_DIR=/var/lib/apitorrent
+Environment=APITORRENT_DOWNLOAD_DIR=/var/lib/apitorrent/downloads
+EnvironmentFile=-/etc/apitorrent/apitorrentd.env
+ExecStart=/usr/bin/apitorrentd
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=60
+LimitNOFILE=65536
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Not ProtectHome: torrents often live in home directories.
+
+[Install]
+WantedBy=multi-user.target
