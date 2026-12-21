@@ -30,7 +30,7 @@
           "^[A-Z]$"
         ],
         "ignoreNames": ["className", "buttonClassName"],
-        "ignoreFunctions": ["console.*", "Error", "TypeError", "request", "requestIn", "*.querySelector", "*.closest", "*.types.includes"]
+        "ignoreFunctions": ["console.*", "Error", "TypeError", "request", "requestIn", "send", "*.querySelector", "*.closest", "*.types.includes"]
       }
     ],
     "lingui/no-single-variables-to-translate": "error",

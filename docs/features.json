@@ -682,7 +682,7 @@
         },
         {
           "name": "Export the `.torrent` or magnet",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -691,7 +691,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Magnet links, and the `.torrent` of a torrent you just created. To do: the `.torrent` of any torrent in the list."
+          "notes": "One, or several at once in a zip. The `.torrent` has the trackers the torrent has now."
         },
         {
           "name": "Add trackers to every new torrent",

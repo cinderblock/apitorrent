@@ -12,14 +12,15 @@ use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSetti
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest, ClientKind,
-    ImportReport, ImportRequest, InspectTorrentRequest, QueueMoveRequest, QueuePlaceRequest,
-    ReleaseHeldRequest, ServerInfo, SessionStats, SetFilePrioritiesRequest, SetLabelRequest,
-    SetTagsRequest, SetTrackersRequest, SetUnwantedPolicyRequest, Settings, TorrentDetail,
-    TorrentLimits,
+    ExportTorrentsRequest, ImportReport, ImportRequest, InspectTorrentRequest, QueueMoveRequest,
+    QueuePlaceRequest, ReleaseHeldRequest, ServerInfo, SessionStats, SetFilePrioritiesRequest,
+    SetLabelRequest, SetTagsRequest, SetTrackersRequest, SetUnwantedPolicyRequest, Settings,
+    TorrentDetail, TorrentLimits,
 };
 
 use crate::AppState;
 use crate::authn::RequestCtx;
+use crate::download::{file_body, save_as};
 use crate::space::{Here, server_admin};
 use apitorrent_types::spaces::SpaceRole;
 
@@ -105,6 +106,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "create-torrent",
         // `POST /torrents/packs/preview` and `POST /torrents/packs/jobs`.
         "make-pack",
+        // `GET /torrents/{id}/torrent` and `POST /torrents/export`.
+        "export-torrent",
         // `DELETE /torrents/{id}?trash=true`, `GET /trash` (server admins) and
         // `Settings.trash`.
         "trash",
@@ -231,6 +234,41 @@ pub(crate) async fn detail(
     Path(id): Path<String>,
 ) -> ApiResult<Json<TorrentDetail>> {
     Ok(Json(s.core.detail(&here.key(id)).await?))
+}
+
+/// What a `.torrent` file is sent as.
+pub(crate) const TORRENT: &str = "application/x-bittorrent";
+
+/// `GET /torrents/{id}/torrent`: its `.torrent` file, with the trackers it has now. For those
+/// who may change torrents here: the space's tracker passkeys are in it.
+pub(crate) async fn export(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::User) {
+        return e.into_response();
+    }
+    match s.core.export_torrent(&here.key(id)).await {
+        Ok((name, bytes)) => save_as(&format!("{name}.torrent"), TORRENT, bytes),
+        Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+/// `POST /torrents/export`: the same of several torrents, in a zip.
+pub(crate) async fn export_many(
+    State(s): State<AppState>,
+    here: Here,
+    Json(req): Json<ExportTorrentsRequest>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::User) {
+        return e.into_response();
+    }
+    let keys: Vec<_> = req.ids.into_iter().map(|id| here.key(id)).collect();
+    match s.core.export_torrents(&keys).await {
+        Ok(zip) => save_as("torrents.zip", "application/zip", file_body(zip)),
+        Err(e) => Failure::from(e).into_response(),
+    }
 }
 
 pub(crate) async fn pause(

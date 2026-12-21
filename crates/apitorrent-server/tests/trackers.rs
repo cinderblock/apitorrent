@@ -123,6 +123,30 @@ async fn a_spaces_users_edit_their_entrys_trackers() {
     assert!(d.magnet.contains("tracker-a.invalid"), "{}", d.magnet);
     // The other space's entry keeps its own list.
     assert!(detail(&admin_default).await.trackers.is_empty());
+
+    // So do their `.torrent` files, which those who may only look can't have.
+    let export = |t: &str, zip: bool| {
+        let req = if zip {
+            Req::post("/api/v1/torrents/export").json(&json!({ "ids": [id] }))
+        } else {
+            Req::get(format!("/api/v1/torrents/{id}/torrent"))
+        };
+        let (app, req) = (app.clone(), req.bearer(t));
+        async move { send(&app, req).await }
+    };
+    for zip in [false, true] {
+        assert_eq!(export(&vic_tv, zip).await.status, StatusCode::FORBIDDEN);
+        assert_eq!(export(&bob_tv, zip).await.status, StatusCode::OK);
+    }
+    let r = export(&bob_tv, false).await;
+    assert_eq!(r.headers["content-type"], "application/x-bittorrent");
+    assert_eq!(r.headers["cache-control"], "no-store");
+    let named = r.headers["content-disposition"].to_str().unwrap();
+    assert!(named.contains("\"hello.txt.torrent\""), "{named}");
+    let has_a = |body: &[u8]| String::from_utf8_lossy(body).contains(A);
+    assert!(has_a(&r.body));
+    assert!(!has_a(&export(&admin_default, false).await.body));
+    assert!(export(&bob_tv, true).await.body.starts_with(b"PK"));
     // Bob can't reach default's entry at all.
     let r = send(
         &app,

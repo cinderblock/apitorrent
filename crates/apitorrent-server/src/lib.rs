@@ -23,6 +23,7 @@ mod auth_routes;
 mod authn;
 mod automation_routes;
 mod create_routes;
+mod download;
 mod embed;
 mod folder_routes;
 mod guard;
@@ -238,7 +239,9 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/torrents/inspect", post(routes::inspect))
         .route("/torrents/queue", post(routes::queue_place))
         .route("/torrents/announce", post(routes::announce_many))
+        .route("/torrents/export", post(routes::export_many))
         .route("/torrents/{id}", get(routes::detail).delete(routes::remove))
+        .route("/torrents/{id}/torrent", get(routes::export))
         .route("/torrents/{id}/pause", post(routes::pause))
         .route("/torrents/{id}/resume", post(routes::resume))
         .route("/torrents/{id}/recheck", post(routes::recheck))

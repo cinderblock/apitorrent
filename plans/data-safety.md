@@ -60,7 +60,7 @@ Step 10 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/safety`.
 
 1. [x] Trash
 2. [x] Leftover files
-3. [ ] Export the `.torrent`
+3. [x] Export the `.torrent`
 4. [ ] Backup and restore
 5. [ ] Gemini review of the new UI text, CI, local build, clean up, tick step 10
 

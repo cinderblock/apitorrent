@@ -225,10 +225,12 @@ export const desktop = {
   /** The OS's folder picker; null when cancelled. Opens at `start` when it exists. */
   pickFolder: (title: string, start?: string) => call<string | null>("pick_folder", { title, start: start ?? null }),
   /**
-   * Save the `.torrent` file at an API path (`…/jobs/<id>/torrent`) where the user says, with
-   * the OS's own dialog. false when cancelled.
+   * Save the `.torrent` file at an API path (`…/torrents/<id>/torrent`) where the user says,
+   * with the OS's own dialog. false when cancelled.
    */
-  saveTorrent: (path: string, name: string) => call<boolean>("save_torrent", { path, name }),
+  saveTorrent: (path: string, name: string) => call<boolean>("save_torrent", { path, name, ids: null }),
+  /** The same for several, as a zip. */
+  saveTorrents: (path: string, name: string, ids: string[]) => call<boolean>("save_torrent", { path, name, ids }),
   /**
    * Open an app page (a space-prefixed path such as `/torrent/<id>`) in a window of its
    * own, or bring that page's window forward if it's open already.

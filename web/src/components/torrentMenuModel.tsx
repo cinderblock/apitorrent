@@ -5,11 +5,13 @@ import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
 import { primaryTracker } from "../state/torrents";
 import { clientNames, startsAfter } from "./clients";
+import { hasTorrentFile } from "./exportTorrents";
 import { looksLikeEpisode } from "./packModel";
 import type { ContextMenuEntry, ContextMenuHeader } from "./contextMenuModel";
 import {
   IconBan,
   IconCopy,
+  IconDownload,
   IconEdit,
   IconExternal,
   IconFiles,
@@ -96,6 +98,8 @@ export interface TorrentMenuActions {
   onRename: (id: string) => void;
   /** Make one torrent of these; of one episode, the rest of its season comes along. */
   onMakePack: (ids: string[]) => void;
+  /** Save their `.torrent` files. */
+  onExport: (torrents: TorrentSummary[]) => void;
   onSetLabel: (ids: string[], label: string | null) => void;
   onNewLabel: (ids: string[]) => void;
   onEditTags: (ids: string[], edit: TagEdit) => void;
@@ -287,6 +291,16 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         onSelect: () => actions.onMakePack(ids),
       });
     }
+    const files = torrents.filter(hasTorrentFile).length;
+    entries.push({
+      kind: "action",
+      id: "export",
+      label: single ? tr`Save .torrent file…` : tr`Save .torrent files…`,
+      icon: <IconDownload size={14} />,
+      disabled: files === 0,
+      hint: files === 0 ? tr`No metadata yet` : files < torrents.length ? tr`${{ have: files }} of ${{ n: torrents.length }} ready` : undefined,
+      onSelect: () => actions.onExport(torrents),
+    });
 
     // Label submenu: 1-click assignment to existing space labels, clear, or new.
     const uniqueLabels = new Set(torrents.map((t) => t.label));

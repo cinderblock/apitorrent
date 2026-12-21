@@ -75,7 +75,8 @@ Most of this is built.
   private torrents never get it.
 - **Create torrents.** Pick a file or folder on the server to get a `.torrent` file and a
   magnet link: v1, v2, or hybrid, with tracker tiers and web seeds. Hashing runs in the
-  background. Then seed the files from where they are, without copying them.
+  background. Then seed the files from where they are, without copying them. You can save the
+  `.torrent` file of any torrent in the list, or of several at once.
 - **Make a pack.** Right-click any episode of a season to combine its episodes into one
   torrent. apitorrent finds the other episodes of the same release, points out any that are
   missing, and suggests the name and trackers. The files are hard-linked, so the pack takes

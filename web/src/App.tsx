@@ -50,6 +50,7 @@ import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { ThemeButton } from "./components/ThemePicker";
 import { copyText, showToast, ToastHost } from "./components/Toast";
+import { exportTorrents } from "./components/exportTorrents";
 import { MenuButton, ToolbarMore } from "./components/ToolbarMore";
 import { TorrentCards } from "./components/TorrentCards";
 import { showMakePack } from "./components/createTorrentDialog";
@@ -518,6 +519,12 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onEdit: (ids: string[]) => setEditing(ids),
       onRename: (id: string) => setRenaming(id),
       onMakePack: showMakePack,
+      onExport: (ts: TorrentSummary[]) => {
+        void exportTorrents(ts).then(
+          (said) => said && showToast(said),
+          (e: unknown) => showToast(tr`Couldn't save the .torrent: ${{ error: describeError(e) ?? "" }}`, "err"),
+        );
+      },
       onSetLabel: applyLabel,
       onNewLabel: (ids: string[]) => setLabeling(ids),
       onEditTags: applyTags,
