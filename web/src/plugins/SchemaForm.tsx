@@ -7,8 +7,10 @@ import { Trans } from "@lingui/react/macro";
 import { useId, useState, type ReactNode } from "react";
 
 import {
+  editListSecret,
   emptyValue,
   generateToken,
+  isSavedSecret,
   labelFor,
   parseNumber,
   type JsonSchema,
@@ -186,7 +188,7 @@ function ObjectFields({
   schema: JsonSchema;
   value: Values;
   onChange: (v: Values) => void;
-  /** Draws the field when it is a secret (only a form's top level has them). */
+  /** Draws the secrets of a form's top level, whose values aren't among `value`. */
   secret?: (name: string, schema: JsonSchema) => ReactNode;
 }) {
   const required = new Set(schema.required ?? []);
@@ -194,7 +196,10 @@ function ObjectFields({
     <>
       {Object.entries(schema.properties ?? {}).map(
         ([k, sub]) =>
-          secret?.(k, sub) ?? (
+          secret?.(k, sub) ??
+          (sub.writeOnly ? (
+            <ListSecret key={k} name={k} schema={sub} value={value[k]} onChange={(v) => onChange({ ...value, [k]: v })} />
+          ) : (
             <Field
               key={k}
               name={k}
@@ -203,10 +208,21 @@ function ObjectFields({
               required={required.has(k)}
               onChange={(v) => onChange({ ...value, [k]: v })}
             />
-          ),
+          )),
       )}
     </>
   );
+}
+
+/** A secret of one item of a list. */
+function ListSecret({ value, onChange, ...field }: Omit<FieldProps, "required">) {
+  const saved = isSavedSecret(value);
+  const edit: SecretEdit = saved
+    ? (value.edit ?? { kind: "keep" })
+    : typeof value === "string" && value !== ""
+      ? { kind: "set", value }
+      : { kind: "keep" };
+  return <SecretField {...field} isSet={saved} edit={edit} onEdit={(e) => onChange(editListSecret(value, e))} />;
 }
 
 function SecretField({

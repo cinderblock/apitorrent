@@ -880,3 +880,77 @@ async fn sources_submit_candidates_and_links_are_fetched_with_their_grants() {
             .is_err()
     );
 }
+
+/// Secrets in lists don't leave the host either, and none shows up in what a plugin logs or
+/// says went wrong.
+#[tokio::test(flavor = "multi_thread")]
+async fn secrets_in_lists_stay_with_the_plugin() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = host(dir.path(), FakeApp::new());
+    let mut b = probing("keys", probe_caps(), "return api.settings.get();");
+    b.manifest.settings = Some(json!({
+        "type": "object",
+        "properties": {
+            "token": { "type": "string", "writeOnly": true },
+            "servers": { "type": "array", "default": [], "items": { "type": "object", "properties": {
+                "name": { "type": "string" },
+                "key": { "type": "string", "writeOnly": true },
+            } } },
+        }
+    }));
+    b.code = "export default { start(api) { \
+        api.settings.onChange((s) => { for (const x of s.servers) console.log(`asking /?key=${encodeURIComponent(x.key)}`); }); \
+        api.http.route('GET', '/probe', () => api.settings.get()); \
+        api.http.route('POST', '/probe', () => { throw new Error(`no: ${api.settings.get().token}`); }); } };"
+        .into();
+    b.manifest.capabilities.routes[0]
+        .methods
+        .push("POST".into());
+    run(&h, b).await;
+    let set = async |v: Value| h.set_settings("keys".into(), 1, v).await;
+    let given = json!({ "token": "tok-tok", "servers": [
+        { "name": "a", "key": "first key" }, { "name": "b", "key": "second/key" }, { "name": "c" },
+    ] });
+    let shown = set(given.clone()).await.unwrap().values;
+    let text = shown.to_string();
+    assert!(
+        !text.contains("first") && !text.contains("second"),
+        "{text}"
+    );
+    assert_eq!(shown["servers"][2], json!({ "name": "c" }));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(probe(&h, "keys").await, given);
+
+    // Sent back in another order, each stays with its own.
+    let list = [&shown["servers"][1], &shown["servers"][0]];
+    set(json!({ "servers": list })).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let now = probe(&h, "keys").await;
+    assert_eq!(now["servers"][0]["key"], "second/key");
+    assert_eq!(
+        now["servers"][1],
+        json!({ "name": "a", "key": "first key" })
+    );
+    // Neither a gone one's handle nor one made up works, and nothing changes.
+    set(json!({ "servers": [shown["servers"][0]] }))
+        .await
+        .unwrap();
+    for bad in [
+        shown["servers"][1].clone(),
+        json!({ "key": { "secret": "0" } }),
+    ] {
+        assert!(matches!(
+            set(json!({ "servers": [bad] })).await,
+            Err(PluginError::InvalidRequest(m)) if m.contains("isn't there any more")
+        ));
+    }
+
+    let failed = call(&h, "keys", "POST", "/probe", b"").await;
+    let logs = format!("{:?}", h.logs("keys", 1, None).unwrap());
+    assert!(logs.contains("asking /?key=[secret]"), "{logs}");
+    assert!(logs.contains("no: [secret]"), "{logs}");
+    for secret in ["first", "second", "tok-tok"] {
+        assert!(!logs.contains(secret), "{secret}: {logs}");
+    }
+    assert!(!format!("{failed:?}").contains("tok-tok"), "{failed:?}");
+}

@@ -469,6 +469,8 @@ fn op_at_reply_role(state: &mut OpState, #[smi] id: u32, #[string] value: &str) 
 
 #[op2(fast)]
 fn op_at_reply_error(state: &mut OpState, #[smi] id: u32, #[string] message: &str) {
+    // Its caller sees this, and a plugin may have put a key in it, such as one in a URL.
+    let message = &ctx(state).logs.scrub(message);
     match state.borrow_mut::<Replies>().pending.remove(&id) {
         Some(Reply::Http(tx)) => {
             let _ = tx.send(Err(PluginError::Internal(message.to_owned())));
@@ -940,7 +942,7 @@ async fn op_at_torrent_add(
     let c = ctx(&state.borrow());
     require(&c, PluginApiScope::TorrentsAdd)?;
     let req: AddTorrentRequest = from_json(&req, "torrent")?;
-    if matches!(req.source, AddSource::Url { .. }) {
+    if matches!(req.source, AddSource::Url { .. } | AddSource::Search { .. }) {
         // It would reach hosts nobody granted the plugin.
         return Err(not_capable(
             "a plugin can't have the server download a URL: fetch it, and add the file".to_owned(),

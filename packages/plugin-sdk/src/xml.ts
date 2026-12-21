@@ -1,5 +1,6 @@
 /**
- * A small, forgiving XML parser: enough for RSS and Atom, without a DOM. It keeps
+ * `@apitorrent/plugin-sdk/xml`: a small, forgiving XML parser, enough for RSS, Atom, and
+ * Torznab, as plugins have no DOM. It keeps
  * namespace prefixes in names (`torrent:magnetURI`), decodes entities and CDATA, skips
  * comments, processing instructions and DOCTYPEs, and recovers from mismatched tags the
  * way feeds in the wild need.

@@ -12,6 +12,7 @@
 //!   `apitorrent-plugins` implements it; the core's rules use it.
 //! - [`Credentials`]: how the host checks API tokens for plugins that sign clients in
 //!   themselves. The server implements it over the auth database.
+//! - [`TorrentSearch`]: what the core asks of `search` plugins. The host implements it.
 //! - [`TrackerAdapters`]: what the core asks of `tracker-adapter` plugins. The host
 //!   implements it.
 //!
@@ -26,6 +27,7 @@ pub mod validate;
 
 mod app;
 mod credentials;
+mod search;
 mod service;
 mod sources;
 mod tracker;
@@ -33,6 +35,7 @@ mod tracker;
 pub use apitorrent_types::plugins::*;
 pub use app::{AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, TorrentControl};
 pub use credentials::{Credentials, VerifiedToken};
+pub use search::{SearchFetch, SearchHit, SearchQuery, TorrentSearch};
 pub use service::{
     InstanceMemory, PluginError, PluginHttpRequest, PluginHttpResponse, PluginService,
 };
@@ -68,6 +71,8 @@ mod export {
             crate::TorrentUpdate::export_all(&cfg),
             crate::UpdateFetch::export_all(&cfg),
             crate::UnregisteredQuery::export_all(&cfg),
+            crate::SearchQuery::export_all(&cfg),
+            crate::SearchHit::export_all(&cfg),
             crate::PluginRouteAuth::export_all(&cfg),
             apitorrent_types::TorrentDetail::export_all(&cfg),
             apitorrent_types::AddTorrentRequest::export_all(&cfg),

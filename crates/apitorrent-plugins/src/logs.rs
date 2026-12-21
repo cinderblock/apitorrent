@@ -3,12 +3,14 @@
 use apitorrent_log::{Line, Ring, cut};
 use apitorrent_plugin_api::{PluginLogEntry, PluginLogLevel};
 
+use crate::secrets::Scrubber;
 use crate::store::now_ms;
 
 #[derive(Debug)]
 pub(crate) struct LogRing {
     plugin: String,
     ring: Ring<Kept>,
+    secrets: Scrubber,
 }
 
 #[derive(Debug)]
@@ -35,11 +37,22 @@ impl LogRing {
         Self {
             plugin: plugin.to_owned(),
             ring: Ring::new(capacity, usize::MAX),
+            secrets: Scrubber::default(),
         }
     }
 
+    /// Keep these out of the log from now on.
+    pub fn hide(&self, secrets: &[String]) {
+        self.secrets.set(secrets);
+    }
+
+    /// `text` without the plugin's secrets.
+    pub fn scrub(&self, text: &str) -> String {
+        self.secrets.scrub(text)
+    }
+
     pub fn push(&self, level: PluginLogLevel, host: bool, message: &str) {
-        let message = cut(message.to_owned());
+        let message = cut(self.scrub(message));
         let plugin = self.plugin.as_str();
         match (level, host) {
             (PluginLogLevel::Error, true) => tracing::warn!(plugin, "{message}"),

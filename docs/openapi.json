@@ -254,6 +254,31 @@
               "kind"
             ],
             "type": "object"
+          },
+          {
+            "description": "A result of a search (`POST /search`). The server knows where the torrent is, and\nfetches it.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "search"
+                ],
+                "type": "string"
+              },
+              "result": {
+                "description": "The result's id.",
+                "type": "string"
+              },
+              "search": {
+                "description": "The search's id.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "search",
+              "result",
+              "kind"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -7262,6 +7287,13 @@
             "description": "A private key-value store.",
             "type": "boolean"
           },
+          "localNetworkFromSettings": {
+            "description": "As `networkFromSettings`, for `http(s)` URLs only, and the hosts they name may also be\non this server's own network: by address, or by a name that leads there. For services\npeople run next to apitorrent. Only server admins may change the settings of a plugin\nthat has this, in any space.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "network": {
             "description": "Hosts `fetch` may reach: `example.com`, `*.example.com` (subdomains only),\n`example.com:8443`, or with `http://` in front to allow plain HTTP. Without a scheme\nonly HTTPS on the default port is allowed. A port of `*` allows any port.",
             "items": {
@@ -7472,7 +7504,8 @@
           "source",
           "api-compat",
           "dns-provider",
-          "tracker-adapter"
+          "tracker-adapter",
+          "search"
         ],
         "type": "string"
       },
@@ -7522,7 +7555,7 @@
             "type": "array"
           },
           "values": {
-            "description": "Current values, with defaults filled in. Secrets (`writeOnly` properties) are left\nout."
+            "description": "Current values, with defaults filled in. Secrets (`writeOnly` properties) are left\nout. One in a list is an object that stands for it, `{\"secret\": \"…\"}`: sent back in\nits place, it keeps the secret."
           }
         },
         "required": [
@@ -8686,6 +8719,222 @@
           "filters"
         ],
         "type": "object"
+      },
+      "SearchProblem": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "plugin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plugin",
+          "error"
+        ],
+        "type": "object"
+      },
+      "SearchProgress": {
+        "description": "How far one source is.",
+        "properties": {
+          "error": {
+            "description": "Why it failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "found": {
+            "description": "How many results it gave, before merging.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SearchSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SearchStatus"
+          }
+        },
+        "required": [
+          "source",
+          "status",
+          "found"
+        ],
+        "type": "object"
+      },
+      "SearchResult": {
+        "description": "A torrent that was found, by one source or several. To add it, give its id and the search's\nas an `AddSource` of kind `search`: links to the torrent stay on the server, as they often\nhold a key.",
+        "properties": {
+          "details": {
+            "description": "Its page on the indexer's website.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "indexers": {
+            "description": "Where it was found.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "leechers": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "published": {
+            "description": "When it was published, in milliseconds since the Unix epoch.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seeders": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "size": {
+            "description": "In bytes.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "torrent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/String",
+                "description": "The space has it already, under this id."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "indexers"
+        ],
+        "type": "object"
+      },
+      "SearchSource": {
+        "description": "Something that answers searches: an endpoint set up in a plugin's settings.",
+        "properties": {
+          "id": {
+            "description": "Which of the plugin's sources it is.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plugin": {
+            "description": "The plugin that asks it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plugin",
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "SearchSources": {
+        "description": "`GET /search/sources`.",
+        "properties": {
+          "problems": {
+            "description": "Search plugins that couldn't say what they search, and why.",
+            "items": {
+              "$ref": "#/components/schemas/SearchProblem"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SearchSource"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "problems"
+        ],
+        "type": "object"
+      },
+      "SearchState": {
+        "description": "A search, with what it found so far.",
+        "properties": {
+          "done": {
+            "description": "Every source has answered or failed.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "results": {
+            "description": "In the order they came.",
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SearchProgress"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "Goes up with every change. Send it as `since` to wait for the next one.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "query",
+          "version",
+          "done",
+          "sources",
+          "results"
+        ],
+        "type": "object"
+      },
+      "SearchStatus": {
+        "enum": [
+          "searching",
+          "done",
+          "failed"
+        ],
+        "type": "string"
       },
       "SeedLimitAction": {
         "description": "What happens to a torrent that reaches its seed limits.",
@@ -10006,6 +10255,18 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "StartSearchRequest": {
+        "description": "`POST /search`: ask every source at once.",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
         "type": "object"
       },
       "StorageRoot": {
@@ -16994,7 +17255,7 @@
         ]
       },
       "put": {
-        "description": "Server admins; for a plugin that runs in each space, the space's admins too.",
+        "description": "Server admins; for a plugin that runs in each space, the space's admins too, unless its\nsettings can open the server's own network to it. A secret in a list comes as an object\nthat stands for it: send that back to keep the secret, or null to remove it.",
         "operationId": "setPluginSettings",
         "parameters": [
           {
@@ -17529,6 +17790,168 @@
         "summary": "Change a rule.",
         "tags": [
           "Automation"
+        ]
+      }
+    },
+    "/search": {
+      "post": {
+        "description": "Asks every source at once, and answers right away. Get the results with\n`GET /search/{id}`. A search is kept for an hour after its last use.",
+        "operationId": "startSearch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchState"
+                }
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Search for torrents.",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/search/sources": {
+      "get": {
+        "description": "The endpoints set up in the space's search plugins.",
+        "operationId": "listSearchSources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchSources"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "What a search asks.",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/search/{id}": {
+      "delete": {
+        "description": "Stops asking, and forgets what it found.",
+        "operationId": "endSearch",
+        "parameters": [
+          {
+            "description": "The search's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "End a search.",
+        "tags": [
+          "Search"
+        ]
+      },
+      "get": {
+        "description": "Results come source by source. The same torrent from several is one result.",
+        "operationId": "getSearch",
+        "parameters": [
+          {
+            "description": "The `version` you have: the answer comes once there is a newer one, or after 20 seconds.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The search's id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchState"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "What a search has found so far.",
+        "tags": [
+          "Search"
         ]
       }
     },
@@ -18692,7 +19115,7 @@
         ]
       },
       "post": {
-        "description": "From a `.torrent` file, a magnet link, or a URL the server downloads it from. A torrent\nthe space already has is refused with 409 `duplicate`.",
+        "description": "From a `.torrent` file, a magnet link, a URL the server downloads it from, or a search\nresult. A torrent the space already has is refused with 409 `duplicate`.",
         "operationId": "addTorrent",
         "requestBody": {
           "content": {
@@ -20821,6 +21244,10 @@
     {
       "description": "Identical files on disk, and folders outside torrents.",
       "name": "Library"
+    },
+    {
+      "description": "Search for torrents through plugins.",
+      "name": "Search"
     },
     {
       "description": "Removed files, files no torrent uses, and backups.",

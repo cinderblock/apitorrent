@@ -54,24 +54,26 @@ impl Core {
             .map_err(CoreError::Fetch)?
         {
             Fetched::Magnet(uri) => Ok(AddSource::Magnet { uri }),
-            Fetched::Body(bytes) => {
-                // Every .torrent is a bencoded dictionary.
-                if bytes.first() != Some(&b'd') {
-                    let page = bytes.trim_ascii_start().first() == Some(&b'<');
-                    return Err(CoreError::Fetch(
-                        if page {
-                            "the URL leads to a web page, not a .torrent file. You may need \
-                             to sign in there: download the file in your browser and add it here"
-                        } else {
-                            "the URL doesn't lead to a .torrent file"
-                        }
-                        .into(),
-                    ));
-                }
-                Ok(AddSource::TorrentFile {
-                    data: base64::engine::general_purpose::STANDARD.encode(bytes),
-                })
-            }
+            Fetched::Body(bytes) => torrent_file(&bytes),
         }
     }
+}
+
+/// What was downloaded, if it is a `.torrent` file: every one is a bencoded dictionary.
+pub(crate) fn torrent_file(bytes: &[u8]) -> Result<AddSource, CoreError> {
+    if bytes.first() != Some(&b'd') {
+        let page = bytes.trim_ascii_start().first() == Some(&b'<');
+        return Err(CoreError::Fetch(
+            if page {
+                "the URL leads to a web page, not a .torrent file. You may need to sign in \
+                 there: download the file in your browser and add it here"
+            } else {
+                "the URL doesn't lead to a .torrent file"
+            }
+            .into(),
+        ));
+    }
+    Ok(AddSource::TorrentFile {
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
 }

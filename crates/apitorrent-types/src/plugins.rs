@@ -68,6 +68,12 @@ pub struct PluginCapabilities {
     /// is read as a grant pattern, as in `network`.
     #[serde(default)]
     pub network_from_settings: Vec<String>,
+    /// As `networkFromSettings`, for `http(s)` URLs only, and the hosts they name may also be
+    /// on this server's own network: by address, or by a name that leads there. For services
+    /// people run next to apitorrent. Only server admins may change the settings of a plugin
+    /// that has this, in any space.
+    #[serde(default)]
+    pub local_network_from_settings: Vec<String>,
     /// Settings fields that name a mail server `api.email.send` may use, as paths like those
     /// in `networkFromSettings`. `smtp.example.com` allows that server on the ports for
     /// sending mail, 465 and 587; `smtp.example.com:2525` only on that port.
@@ -190,6 +196,8 @@ pub enum PluginRole {
     DnsProvider,
     /// Tracker-specific behaviour: "unregistered" detection, pack lookups.
     TrackerAdapter,
+    /// Answers searches for torrents.
+    Search,
 }
 
 /// The install file: a manifest plus the bundled code (`*.plugin.json`).
@@ -304,7 +312,8 @@ pub struct PluginSettings {
     #[ts(type = "Record<string, unknown> | null")]
     pub schema: Option<serde_json::Value>,
     /// Current values, with defaults filled in. Secrets (`writeOnly` properties) are left
-    /// out.
+    /// out. One in a list is an object that stands for it, `{"secret": "…"}`: sent back in
+    /// its place, it keeps the secret.
     #[ts(type = "Record<string, unknown>")]
     pub values: serde_json::Value,
     /// The secrets that have a value.

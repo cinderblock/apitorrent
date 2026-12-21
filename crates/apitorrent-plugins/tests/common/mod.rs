@@ -58,7 +58,9 @@ impl FakeApp {
             .iter()
             .filter_map(|r| match &r.source {
                 AddSource::Magnet { uri } => Some(uri.clone()),
-                AddSource::TorrentFile { .. } | AddSource::Url { .. } => None,
+                AddSource::TorrentFile { .. }
+                | AddSource::Url { .. }
+                | AddSource::Search { .. } => None,
             })
             .collect()
     }

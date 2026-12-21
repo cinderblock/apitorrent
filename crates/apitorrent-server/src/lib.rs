@@ -41,6 +41,7 @@ mod plugin_credentials;
 mod plugin_listener;
 mod plugin_routes;
 mod routes;
+mod search_routes;
 mod space;
 mod space_routes;
 mod sync;
@@ -434,6 +435,9 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(backup_routes::restore))
         .routes(routes!(backup_routes::download, backup_routes::delete))
         .routes(routes!(backup_routes::open))
+        .routes(routes!(search_routes::sources))
+        .routes(routes!(search_routes::start))
+        .routes(routes!(search_routes::state, search_routes::end))
         .routes(routes!(library_routes::status))
         .routes(routes!(library_routes::dedupe))
         .routes(routes!(library_routes::add_folder))

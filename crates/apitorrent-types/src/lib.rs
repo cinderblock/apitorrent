@@ -34,6 +34,7 @@ pub mod pack;
 pub mod pieces;
 pub mod plugins;
 pub mod programs;
+pub mod search;
 pub mod share;
 pub mod spaces;
 pub mod speeds;
@@ -1287,6 +1288,14 @@ pub enum AddSource {
     /// addresses only). It may redirect to a magnet link.
     Url {
         url: String,
+    },
+    /// A result of a search (`POST /search`). The server knows where the torrent is, and
+    /// fetches it.
+    Search {
+        /// The search's id.
+        search: String,
+        /// The result's id.
+        result: String,
     },
 }
 

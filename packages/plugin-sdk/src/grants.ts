@@ -62,8 +62,8 @@ export function parseGrant(text: string): Grant | null {
   };
 }
 
-/** A settings value as a grant: a URL grants its origin, anything else is a pattern. */
-export function grantFromSetting(value: string): Grant | null {
+/** The origin of an `http(s)` URL, as a grant. */
+export function grantFromUrl(value: string): Grant | null {
   const url = URL.parse(value.trim());
   if (url && (url.protocol === "http:" || url.protocol === "https:") && url.hostname) {
     const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(url.hostname) || url.hostname.startsWith("[");
@@ -73,7 +73,12 @@ export function grantFromSetting(value: string): Grant | null {
       port: url.port ? Number(url.port) : "default",
     };
   }
-  return parseGrant(value);
+  return null;
+}
+
+/** A settings value as a grant: a URL grants its origin, anything else is a pattern. */
+export function grantFromSetting(value: string): Grant | null {
+  return grantFromUrl(value) ?? parseGrant(value);
 }
 
 export function allows(grant: Grant, target: string | URL): boolean {

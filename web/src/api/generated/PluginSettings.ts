@@ -6,7 +6,8 @@
 export type PluginSettings = { schema: Record<string, unknown> | null, 
 /**
  * Current values, with defaults filled in. Secrets (`writeOnly` properties) are left
- * out.
+ * out. One in a list is an object that stands for it, `{"secret": "…"}`: sent back in
+ * its place, it keeps the secret.
  */
 values: Record<string, unknown>, 
 /**

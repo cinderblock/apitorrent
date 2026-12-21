@@ -38,3 +38,28 @@ test("a plugin that serves POST /test can send one", () => {
   expect(sendsTests(plugin("/test", "GET"))).toBe(false);
   expect(sendsTests(plugin("/add", "POST"))).toBe(false);
 });
+
+test("a secret in a list shows only whether it is set", () => {
+  const schema: JsonSchema = {
+    type: "object",
+    properties: {
+      servers: {
+        type: "array",
+        items: { type: "object", properties: { name: { type: "string" }, key: { type: "string", title: "Key", writeOnly: true } } },
+      },
+    },
+  };
+  const html = renderToStaticMarkup(
+    <SchemaForm
+      schema={schema}
+      values={{ servers: [{ name: "a", key: { secret: "handle-1" } }, { name: "b" }] }}
+      onChange={() => {}}
+      secrets={{}}
+      secretsSet={[]}
+      onSecret={() => {}}
+    />,
+  );
+  expect(html.match(/type="password"/g)).toHaveLength(2);
+  expect(html.match(/Leave empty to keep the current value/g)).toHaveLength(1);
+  expect(html).not.toContain("handle-1");
+});

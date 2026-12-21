@@ -44,7 +44,7 @@ import type {
   TorrentDetail,
   TorrentSummary,
 } from "./index";
-import { allows, allowsMail, grantFromSetting, parseGrant, stringsAt } from "./grants";
+import { allows, allowsMail, grantFromSetting, grantFromUrl, parseGrant, stringsAt } from "./grants";
 import { withDefaults } from "./schema";
 
 export interface TestHostOptions<S> {
@@ -131,6 +131,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const caps: PluginCapabilities = {
     network: declared.network ?? [],
     networkFromSettings: declared.networkFromSettings ?? [],
+    localNetworkFromSettings: declared.localNetworkFromSettings ?? [],
     smtpFromSettings: declared.smtpFromSettings ?? [],
     api: declared.api ?? [],
     routes: declared.routes ?? [],
@@ -180,6 +181,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const grants = () => [
     ...caps.network.map(parseGrant),
     ...caps.networkFromSettings.flatMap((p) => stringsAt(settings, p)).map(grantFromSetting),
+    ...caps.localNetworkFromSettings.flatMap((p) => stringsAt(settings, p)).map(grantFromUrl),
   ].filter((g) => g !== null);
 
   const mockFetch = async (input: string | URL | Request, init?: RequestInit) => {

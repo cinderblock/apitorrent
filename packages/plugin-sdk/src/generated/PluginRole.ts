@@ -3,4 +3,4 @@
 /**
  * A role a plugin fills: it provides an object of handlers the host calls.
  */
-export type PluginRole = "source" | "api-compat" | "dns-provider" | "tracker-adapter";
+export type PluginRole = "source" | "api-compat" | "dns-provider" | "tracker-adapter" | "search";

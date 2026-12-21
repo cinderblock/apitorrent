@@ -14,8 +14,9 @@
 //!   `multiline`: a UI hint for a text area; `token`, on a secret only: the UI offers to
 //!   generate a random value, for keys the plugin checks rather than ones a service issues).
 //! - Numbers: `minimum`, `maximum`.
-//! - `writeOnly: true` on a top-level string property marks a secret: the API never sends it
-//!   back, and the UI shows only whether it is set.
+//! - `writeOnly: true` marks a secret: the API never sends it back, and the UI shows only
+//!   whether it is set. It goes on a top-level string property, or on one of the objects in a
+//!   top-level list (`servers[].apiKey`).
 //!
 //! Nesting is limited to [`MAX_DEPTH`] levels.
 
@@ -130,10 +131,17 @@ fn check_node(schema: &Value, path: &str, depth: usize, root: bool) -> Result<()
         ));
     }
     if let Some(w) = obj.get("writeOnly") {
-        let top_string = depth == 1 && t == "string";
-        if w != &Value::Bool(true) || !top_string {
+        // `token`, or `servers[].apiKey`: a list, its items, and the property.
+        let place = depth == 1 && !path.ends_with("[]")
+            || depth == 3
+                && path
+                    .split_once("[].")
+                    .is_some_and(|(list, name)| !list.contains('.') && !name.ends_with("[]"));
+        if w != &Value::Bool(true) || t != "string" || !place {
             return Err(at(
-                "`writeOnly` must be `true`, on a top-level string property".to_owned(),
+                "`writeOnly` must be `true`, on a top-level string property or one of the \
+                 objects in a top-level list"
+                    .to_owned(),
             ));
         }
     }
@@ -412,16 +420,47 @@ pub fn strings_at(value: &Value, path: &str) -> Vec<String> {
 
 /// The names of the secret (top-level `writeOnly`) properties.
 pub fn secrets(schema: &Value) -> Vec<String> {
+    properties(schema)
+        .filter(|(_, s)| is_secret(s))
+        .map(|(k, _)| k.clone())
+        .collect()
+}
+
+/// The secrets in the objects of top-level lists: the list's name, and the property's.
+pub fn list_secrets(schema: &Value) -> Vec<(String, String)> {
+    properties(schema)
+        .filter_map(|(list, s)| Some((list, s.get("items")?)))
+        .flat_map(|(list, items)| {
+            properties(items)
+                .filter(|(_, s)| is_secret(s))
+                .map(move |(k, _)| (list.clone(), k.clone()))
+        })
+        .collect()
+}
+
+fn is_secret(schema: &Value) -> bool {
+    schema.get("writeOnly") == Some(&Value::Bool(true))
+}
+
+fn properties(schema: &Value) -> impl Iterator<Item = (&String, &Value)> {
     schema
         .get("properties")
         .and_then(Value::as_object)
-        .map(|p| {
-            p.iter()
-                .filter(|(_, s)| s.get("writeOnly") == Some(&Value::Bool(true)))
-                .map(|(k, _)| k.clone())
-                .collect()
-        })
-        .unwrap_or_default()
+        .into_iter()
+        .flatten()
+}
+
+/// The values of all secrets in these settings.
+pub fn secret_values(schema: &Value, settings: &Value) -> Vec<String> {
+    secrets(schema)
+        .into_iter()
+        .chain(
+            list_secrets(schema)
+                .into_iter()
+                .map(|(list, k)| format!("{list}[].{k}")),
+        )
+        .flat_map(|path| strings_at(settings, &path))
+        .collect()
 }
 
 #[cfg(test)]
@@ -460,6 +499,38 @@ mod tests {
     fn accepts_the_subset() {
         check_schema(&rss_like()).unwrap();
         assert_eq!(secrets(&rss_like()), ["token"]);
+    }
+
+    #[test]
+    fn secrets_in_lists() {
+        let s = json!({
+            "type": "object",
+            "properties": {
+                "token": {"type": "string", "writeOnly": true},
+                "servers": {"type": "array", "items": {"type": "object", "properties": {
+                    "url": {"type": "string"},
+                    "apiKey": {"type": "string", "writeOnly": true}
+                }}}
+            }
+        });
+        check_schema(&s).unwrap();
+        assert_eq!(secrets(&s), ["token"]);
+        assert_eq!(
+            list_secrets(&s),
+            [("servers".to_owned(), "apiKey".to_owned())]
+        );
+        let v = json!({"token": "t", "servers": [{"url": "u", "apiKey": "a"}, {"url": "v"}, {"apiKey": "b"}]});
+        assert_eq!(secret_values(&s, &v), ["t", "a", "b"]);
+        // Anywhere deeper, or as the items themselves, it isn't kept from the API.
+        for bad in [
+            json!({"type": "array", "items": {"type": "string", "writeOnly": true}}),
+            json!({"type": "array", "items": {"type": "array", "items": {"type": "string", "writeOnly": true}}}),
+            json!({"type": "object", "properties": {"b": {"type": "array", "items": {"type": "string", "writeOnly": true}}}}),
+            json!({"type": "array", "items": {"type": "object", "properties": {"k": {"type": "integer", "writeOnly": true}}}}),
+        ] {
+            let s = json!({"type": "object", "properties": {"a": bad}});
+            assert!(check_schema(&s).is_err(), "{s}");
+        }
     }
 
     #[test]

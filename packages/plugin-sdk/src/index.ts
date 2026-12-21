@@ -8,7 +8,8 @@
  * and an admin approved; an undeclared call throws an error named `NotCapable`.
  *
  * Build with `apitorrent-plugin-build` (a single-file ESM bundle plus the manifest) and
- * test with `createTestHost` from `@apitorrent/plugin-sdk/testing`.
+ * test with `createTestHost` from `@apitorrent/plugin-sdk/testing`. For feeds and the like,
+ * `@apitorrent/plugin-sdk/xml` reads XML.
  */
 
 import type { AddOutcome } from "./generated/AddOutcome";
@@ -19,6 +20,8 @@ import type { TorrentUpdate } from "./generated/TorrentUpdate";
 import type { UpdateFetch } from "./generated/UpdateFetch";
 import type { PluginBlocklist } from "./generated/PluginBlocklist";
 import type { PluginCaller } from "./generated/PluginCaller";
+import type { SearchHit } from "./generated/SearchHit";
+import type { SearchQuery } from "./generated/SearchQuery";
 import type { SubmitCandidatesOutcome } from "./generated/SubmitCandidatesOutcome";
 import type { SeedLimitAction } from "./generated/SeedLimitAction";
 import type { TopFolder } from "./generated/TopFolder";
@@ -40,6 +43,8 @@ export type { PluginManifest } from "./generated/PluginManifest";
 export type { SubmitCandidatesOutcome } from "./generated/SubmitCandidatesOutcome";
 export type { PluginRouteAuth } from "./generated/PluginRouteAuth";
 export type { QueueSettings } from "./generated/QueueSettings";
+export type { SearchHit } from "./generated/SearchHit";
+export type { SearchQuery } from "./generated/SearchQuery";
 export type { SeedLimitAction } from "./generated/SeedLimitAction";
 export type { SeedLimits } from "./generated/SeedLimits";
 export type { TopFolder } from "./generated/TopFolder";
@@ -375,10 +380,35 @@ export interface TrackerAdapterRole {
   fetchUpdate?(fetch: UpdateFetch): PackSource | null | Promise<PackSource | null>;
 }
 
+/** Something a search plugin can ask, such as an indexer from its settings. */
+export interface SearchSource {
+  /** Unique within the plugin. */
+  id: string;
+  /** People see it next to its results. */
+  name: string;
+}
+
+/**
+ * Finds torrents for people who search in apitorrent. apitorrent asks every source at once
+ * and shows the results as they come, so answer for one source, and throw what went wrong
+ * with it: the message is shown next to its name.
+ *
+ * Links in the results stay on the server, which downloads the torrents people pick, with the
+ * plugin's network grants where they apply. A server that may be on the local network needs
+ * `localNetworkFromSettings`.
+ */
+export interface SearchRole {
+  /** What can be searched now. Answer from the settings, without asking anyone. */
+  sources(): SearchSource[] | Promise<SearchSource[]>;
+  /** Ask one source. At most 1000 results are read, and it may take 90 seconds. */
+  search(query: SearchQuery): SearchHit[] | Promise<SearchHit[]>;
+}
+
 export interface RoleImpls {
   source: SourceRole;
   "dns-provider": DnsProviderRole;
   "tracker-adapter": TrackerAdapterRole;
+  search: SearchRole;
   "api-compat": Record<string, (...args: never[]) => unknown>;
 }
 

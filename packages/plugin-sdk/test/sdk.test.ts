@@ -82,6 +82,7 @@ const manifest: PluginManifest = {
   capabilities: {
     network: ["feeds.example.com"],
     networkFromSettings: [],
+    localNetworkFromSettings: [],
     smtpFromSettings: [],
     api: ["torrents:add"],
     routes: [{ path: "/status", methods: ["GET"] }],
@@ -199,6 +200,7 @@ test("the harness signs clients in with tokens and keeps ordinary routes signed-
     capabilities: {
       network: [],
       networkFromSettings: [],
+      localNetworkFromSettings: [],
       smtpFromSettings: [],
       api: ["tokens:verify", "torrents:control"],
       routes: [
@@ -258,7 +260,7 @@ test("the harness keeps the blocklist a plugin sets, and checks the capability",
     author: null,
     homepage: null,
     apiVersion: 1,
-    capabilities: { network: [], networkFromSettings: [], smtpFromSettings: [], api, routes: [], kv: false, schedule: false, roles: [] },
+    capabilities: { network: [], networkFromSettings: [], localNetworkFromSettings: [], smtpFromSettings: [], api, routes: [], kv: false, schedule: false, roles: [] },
     settings: null,
     spaceAware: false,
   });

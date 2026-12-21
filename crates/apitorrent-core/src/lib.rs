@@ -44,6 +44,7 @@ mod relocate;
 mod rename;
 mod roots;
 mod saved_filters;
+mod search;
 pub mod seeding;
 pub mod settings;
 mod share;
@@ -495,6 +496,8 @@ struct Inner {
     automation: automation::Automation,
     /// Tracker adapters for pack switchover (see `adapters`).
     adapters: adapters::AdapterState,
+    /// Searches for torrents (see `search`).
+    searches: search::Searches,
     /// Retroactive dedupe and library folders (see `library_index`).
     library: library_index::LibraryState,
     /// Where the content library supplied files' bytes from (see `share`).
@@ -667,6 +670,7 @@ impl Core {
                 roots: RwLock::new(vec![root]),
                 automation,
                 adapters: adapters::AdapterState::default(),
+                searches: search::Searches::default(),
                 library: library_index::LibraryState::default(),
                 reuse: share::ReuseBook::default(),
                 jobs: Arc::default(),
@@ -3404,22 +3408,30 @@ impl Core {
         visible_spaces: &[SpaceId],
         writable_spaces: &[SpaceId],
     ) -> Result<TorrentPreview, CoreError> {
-        let AddSource::Url { url } = source else {
+        if !matches!(source, AddSource::Url { .. } | AddSource::Search { .. }) {
             return self
                 .inspect_source(source, visible_spaces, writable_spaces)
                 .await;
-        };
+        }
         if writable_spaces.is_empty() {
             return Err(CoreError::InvalidRequest(
                 "only those who can add torrents can have the server download one".into(),
             ));
         }
-        // Which space it is for isn't chosen yet, unless there is only one.
-        let space = match writable_spaces {
-            [only] => Some(*only),
-            _ => None,
+        let led_to = match source {
+            AddSource::Search { search, result } => {
+                self.search_result(search, result, writable_spaces).await?
+            }
+            AddSource::Url { url } => {
+                // Which space it is for isn't chosen yet, unless there is only one.
+                let space = match writable_spaces {
+                    [only] => Some(*only),
+                    _ => None,
+                };
+                self.fetch_source(url, space).await?
+            }
+            AddSource::TorrentFile { .. } | AddSource::Magnet { .. } => unreachable!("done above"),
         };
-        let led_to = self.fetch_source(url, space).await?;
         let mut preview = self
             .inspect_source(&led_to, visible_spaces, writable_spaces)
             .await?;
@@ -3538,7 +3550,9 @@ impl Core {
                     source: None,
                 })
             }
-            AddSource::Url { .. } => Err(CoreError::Fetch("it leads to another URL".into())),
+            AddSource::Url { .. } | AddSource::Search { .. } => {
+                Err(CoreError::Fetch("it leads to another URL".into()))
+            }
         }
     }
 
@@ -3887,6 +3901,8 @@ impl Core {
         self.space(space)?;
         if let AddSource::Url { url } = &req.source {
             req.source = self.fetch_source(url, Some(space)).await?;
+        } else if let AddSource::Search { search, result } = &req.source {
+            req.source = self.search_result(search, result, &[space]).await?;
         }
         let bytes = match &req.source {
             AddSource::TorrentFile { data } => base64::engine::general_purpose::STANDARD
@@ -3896,7 +3912,7 @@ impl Core {
                 let uri = uri.clone();
                 return self.add_magnet(space, &uri, req).await;
             }
-            AddSource::Url { .. } => {
+            AddSource::Url { .. } | AddSource::Search { .. } => {
                 return Err(CoreError::Fetch("it leads to another URL".into()));
             }
         };

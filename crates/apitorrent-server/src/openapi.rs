@@ -49,6 +49,7 @@ const TAGS: &[(&str, &str)] = &[
         "Library",
         "Identical files on disk, and folders outside torrents.",
     ),
+    ("Search", "Search for torrents through plugins."),
     (
         "Trash and backups",
         "Removed files, files no torrent uses, and backups.",
@@ -70,6 +71,7 @@ const TAGS: &[(&str, &str)] = &[
 /// What a path's parameters are, by what the path starts with.
 const PARAMETERS: &[(&str, &str, &str)] = &[
     ("/torrents/", "id", "The torrent's id: its info-hash."),
+    ("/search/", "id", "The search's id."),
     (
         "/torrents/",
         "index",

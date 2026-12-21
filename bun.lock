@@ -7,7 +7,7 @@
     },
     "packages/plugin-sdk": {
       "name": "@apitorrent/plugin-sdk",
-      "version": "0.3.1",
+      "version": "0.4.0",
       "bin": {
         "apitorrent-plugin-build": "./src/build.ts",
       },
@@ -40,7 +40,7 @@
     },
     "plugins/qbittorrent-api": {
       "name": "@apitorrent/plugin-qbittorrent-api",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "dependencies": {
         "@apitorrent/plugin-sdk": "workspace:*",
       },
@@ -63,6 +63,17 @@
     "plugins/rss": {
       "name": "@apitorrent/plugin-rss",
       "version": "1.2.0",
+      "dependencies": {
+        "@apitorrent/plugin-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.4",
+        "typescript": "^7.0.2",
+      },
+    },
+    "plugins/torznab": {
+      "name": "@apitorrent/plugin-torznab",
+      "version": "1.0.0",
       "dependencies": {
         "@apitorrent/plugin-sdk": "workspace:*",
       },
@@ -95,6 +106,8 @@
     "@apitorrent/plugin-rss": ["@apitorrent/plugin-rss@workspace:plugins/rss"],
 
     "@apitorrent/plugin-sdk": ["@apitorrent/plugin-sdk@workspace:packages/plugin-sdk"],
+
+    "@apitorrent/plugin-torznab": ["@apitorrent/plugin-torznab@workspace:plugins/torznab"],
 
     "@apitorrent/plugin-ubuntu-releases": ["@apitorrent/plugin-ubuntu-releases@workspace:plugins/ubuntu-releases"],
 

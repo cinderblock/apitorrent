@@ -5,7 +5,8 @@
 //!   itself so it can check each hop.
 //! - **Addresses.** A granted host *name* must resolve to public addresses; loopback,
 //!   private and link-local answers are dropped (DNS rebinding). A grant that names an IP
-//!   address or `localhost` is how a plugin reaches local services.
+//!   address or `localhost` is how a plugin reaches local services, or a URL in a setting
+//!   listed in `localNetworkFromSettings`, whose name may lead anywhere.
 //! - **TLS** is the tracker crate's strict configuration: OS trust store, no exceptions.
 //! - No environment proxies, no `Referer`, no downgrade from HTTPS to HTTP on redirect, and
 //!   `Authorization` is dropped when a redirect leaves the origin.
@@ -16,11 +17,12 @@ use std::time::Duration;
 
 use apitorrent_netif::Net;
 use apitorrent_tracker::guarded::{
-    PublicOnly, describe, is_local_host, is_redirect, next_hop, read_capped,
+    LocalOnly, PublicOnly, describe, is_local_host, is_local_name, is_redirect, next_hop,
+    read_capped,
 };
 use apitorrent_tracker::{Http, Rules, Strict, reqwest};
 use serde::{Deserialize, Serialize};
-use url::Url;
+use url::{Host, Url};
 
 use apitorrent_plugin_api::network::NetworkGrants;
 
@@ -117,7 +119,17 @@ pub(crate) struct Fetcher {
     http: Http,
     /// For local ones, which a network interface the user bound to doesn't lead to.
     local: Http,
+    /// For names that lead to local ones, which only some grants may.
+    near: Http,
     config: FetchConfig,
+}
+
+/// How a `GET` whose redirects may leave the grants ended (see [`Fetcher::follow`]).
+#[derive(Debug)]
+pub(crate) enum Followed {
+    Answer(FetchMeta, Vec<u8>),
+    /// It leads to this URL, which the grants don't cover.
+    Elsewhere(Url),
 }
 
 /// Whether a URL names an address on this machine or its network. Grants decide whether a
@@ -126,13 +138,13 @@ fn is_local(u: &Url) -> bool {
     u.host().is_some_and(|h| is_local_host(&h))
 }
 
-fn origin(u: &Url) -> String {
+pub(crate) fn origin(u: &Url) -> String {
     u.origin().ascii_serialization()
 }
 
 impl Fetcher {
     pub fn new(config: FetchConfig) -> Result<Self, String> {
-        let client = |net: Net| {
+        let client = |net: Net, names: Arc<dyn reqwest::dns::Resolve>| {
             let strict = Strict {
                 user_agent: &config.user_agent,
                 timeout: config.timeout,
@@ -140,16 +152,67 @@ impl Fetcher {
             };
             let rules = Rules {
                 redirects: None,
-                names: Some(Arc::new(PublicOnly::new(net.clone(), LOCAL_NEEDS_A_GRANT))),
+                names: Some(names),
                 ..Rules::default()
             };
             Http::with_rules(net, strict, rules).map_err(|e| e.to_string())
         };
+        let public = |net: &Net| Arc::new(PublicOnly::new(net.clone(), LOCAL_NEEDS_A_GRANT));
+        let unbound = Net::unbound();
         Ok(Self {
-            http: client(config.net.clone())?,
-            local: client(Net::unbound())?,
+            http: client(config.net.clone(), public(&config.net))?,
+            local: client(unbound.clone(), public(&unbound))?,
+            near: client(unbound.clone(), Arc::new(LocalOnly::new(unbound)))?,
             config,
         })
+    }
+
+    /// Which client a granted URL is asked with.
+    async fn route(&self, grants: &NetworkGrants, url: &Url) -> &Http {
+        if is_local(url) {
+            return &self.local;
+        }
+        if let Some(Host::Domain(name)) = url.host()
+            && grants.allows_local(url)
+        {
+            // A public name is looked up, and asked, over the interface everything uses.
+            let public =
+                !is_local_name(name)
+                    && self.config.net.resolve(name, 0).await.is_ok_and(|found| {
+                        found.iter().any(|a| apitorrent_netif::is_public(a.ip()))
+                    });
+            if !public {
+                return &self.near;
+            }
+        }
+        &self.http
+    }
+
+    /// `GET` a URL, following redirects as far as the grants go.
+    pub async fn follow(&self, grants: &NetworkGrants, url: Url) -> Result<Followed, FetchError> {
+        let mut url = url;
+        for _ in 0..=self.config.max_redirects {
+            if !grants.allows(&url) {
+                return Ok(Followed::Elsewhere(url));
+            }
+            let args = FetchArgs {
+                url: url.to_string(),
+                method: "GET".to_owned(),
+                headers: Vec::new(),
+                redirect: RedirectMode::Manual,
+            };
+            let (meta, body) = self.fetch(grants, args, None).await?;
+            let to = meta
+                .headers
+                .iter()
+                .find(|(k, _)| k == "location")
+                .filter(|_| is_redirect(meta.status));
+            match to {
+                Some((_, to)) => url = next_hop(&url, to).map_err(FetchError::Failed)?,
+                None => return Ok(Followed::Answer(meta, body)),
+            }
+        }
+        Err(FetchError::Failed("too many redirects".to_owned()))
     }
 
     /// Run one `fetch`. The body arrives whole; responses over the size limit fail.
@@ -177,7 +240,8 @@ impl Fetcher {
         mut body: Option<Vec<u8>>,
     ) -> Result<(FetchMeta, Vec<u8>), FetchError> {
         let mut url = Url::parse(&args.url)
-            .map_err(|e| FetchError::Failed(format!("invalid URL {}: {e}", args.url)))?;
+            // Without the URL, as in every error here: it may hold a key.
+            .map_err(|e| FetchError::Failed(format!("invalid URL: {e}")))?;
         let mut method =
             reqwest::Method::from_bytes(args.method.to_ascii_uppercase().as_bytes())
                 .map_err(|_| FetchError::Failed(format!("invalid method {}", args.method)))?;
@@ -221,11 +285,7 @@ impl Fetcher {
                     origin(&url)
                 )));
             }
-            let http = if is_local(&url) {
-                &self.local
-            } else {
-                &self.http
-            };
+            let http = self.route(grants, &url).await;
             let (generation, client) = http
                 .client()
                 .map_err(|e| FetchError::Failed(e.to_string()))?;
@@ -250,7 +310,8 @@ impl Fetcher {
             {
                 if args.redirect == RedirectMode::Error {
                     return Err(FetchError::Failed(format!(
-                        "{url} redirected, and the request said redirect: \"error\""
+                        "{} redirected, and the request said redirect: \"error\"",
+                        origin(&url)
                     )));
                 }
                 hops += 1;
@@ -309,6 +370,40 @@ impl Fetcher {
                 .map_err(|e| FetchError::Failed(e.to_string()))?
                 .map_err(FetchError::Failed)?;
             return Ok((meta, body));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_named_servers_may_be_near() {
+        let f = Fetcher::new(FetchConfig::default()).unwrap();
+        let u = |s: &str| Url::parse(s).unwrap();
+        let near = NetworkGrants::default().with_local(&[
+            "http://nas.lan:9696/1/api".into(),
+            "http://10.0.0.5/".into(),
+        ]);
+        assert!(std::ptr::eq(
+            f.route(&near, &u("http://nas.lan:9696/x")).await,
+            &raw const f.near
+        ));
+        assert!(std::ptr::eq(
+            f.route(&near, &u("http://10.0.0.5/")).await,
+            &raw const f.local
+        ));
+        // An ordinary grant for a name doesn't reach the network, wherever the name leads.
+        let far = NetworkGrants::combine(&["http://nas.lan:9696".into()], &[]);
+        assert!(std::ptr::eq(
+            f.route(&far, &u("http://nas.lan:9696/x")).await,
+            &raw const f.http
+        ));
+        // Leaving the granted server is for the caller to decide about.
+        match f.follow(&near, u("http://nas.lan/")).await.unwrap() {
+            Followed::Elsewhere(url) => assert_eq!(url.as_str(), "http://nas.lan/"),
+            Followed::Answer(..) => panic!("nobody granted that"),
         }
     }
 }
