@@ -4,7 +4,8 @@
 //!   files (the program's code, its libraries, mapped files).
 //! - [`Counting`]: a global allocator that counts the bytes in Rust's live allocations, so
 //!   the private part can be split into what Rust holds and what the allocator keeps.
-//! - [`keep_trimmed`]: returns what the allocator keeps to the system when it is much.
+//! - [`keep_trimmed`]: returns what the allocator keeps to the system when it is much;
+//!   [`limit_pools`] keeps that little to begin with.
 //!
 //! Each binary that wants the count installs the allocator:
 //!
@@ -20,4 +21,4 @@ mod trim;
 
 pub use counting::{Counting, heap_live};
 pub use process::{ProcessMemory, process};
-pub use trim::keep_trimmed;
+pub use trim::{keep_trimmed, limit_pools};

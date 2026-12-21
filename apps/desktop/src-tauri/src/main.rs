@@ -6,6 +6,7 @@
 static ALLOC: apitorrent_memory::Counting = apitorrent_memory::Counting;
 
 fn main() {
+    apitorrent_memory::limit_pools();
     apitorrent_memory::keep_trimmed();
     apitorrent_desktop_lib::run();
 }

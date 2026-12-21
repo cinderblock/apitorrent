@@ -2239,7 +2239,8 @@ works as before, and the UI hides the switcher.
     Private memory left over is what the allocator keeps for reuse, and threads' stacks.
     glibc returns little of that by itself, so on Linux both look once a minute and
     calls `malloc_trim` when it has grown by 32 MiB since the last trim
-    (`apitorrent_memory::keep_trimmed`).
+    (`apitorrent_memory::keep_trimmed`). They also limit glibc to four memory pools, since
+    each one keeps scraps that a trim can't return.
   - Rust's allocations are split by owner from `heap_bytes()` estimates (capacities) of the
     structures that grow: each space gets its torrents' pieces being downloaded, metadata,
     live state (picker, hashes, file tables, trackers, known peers, the core's records and

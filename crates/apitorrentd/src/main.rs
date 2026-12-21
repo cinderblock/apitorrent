@@ -404,8 +404,14 @@ fn is_the_command() -> bool {
     name.is_some_and(|n| n.file_stem().is_some_and(|n| n == "apitorrent"))
 }
 
+fn main() -> ExitCode {
+    // Before the runtime starts its threads.
+    apitorrent_memory::limit_pools();
+    run()
+}
+
 #[tokio::main]
-async fn main() -> ExitCode {
+async fn run() -> ExitCode {
     if is_the_command() {
         return apitorrent_cli::main().await;
     }
