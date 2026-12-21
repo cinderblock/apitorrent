@@ -177,6 +177,7 @@ async fn imports_run_as_jobs_a_spaces_admins_follow() {
     .await;
     assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.json());
     assert_eq!(r.json()["kind"], "takeOver");
+    let of_tv = r.json()["id"].as_u64().unwrap();
 
     // A client it doesn't know.
     let r = send(
@@ -188,7 +189,7 @@ async fn imports_run_as_jobs_a_spaces_admins_follow() {
     .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
 
-    // A user of the space can't start or follow one.
+    // A user of the space can't start one, or see that there is one.
     let link = f
         .auth
         .create_invitation(
@@ -206,9 +207,19 @@ async fn imports_run_as_jobs_a_spaces_admins_follow() {
         .unwrap();
     let bob = f.auth.authenticate_session(&s.secret).unwrap().unwrap();
     let bob_tv = token(&bob, tv);
+    let one = format!("/s/tv/api/v1/jobs/{of_tv}");
+    let r = send(&app, Req::get(&one).bearer(&admin_tv)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = send(&app, Req::get("/s/tv/api/v1/jobs").bearer(&bob_tv)).await;
+    assert_eq!((r.status, r.json()), (StatusCode::OK, json!([])));
     for req in [
-        Req::get("/s/tv/api/v1/jobs").bearer(&bob_tv),
-        Req::get("/s/tv/api/v1/jobs/1").bearer(&bob_tv),
+        Req::get(&one).bearer(&bob_tv),
+        Req::new("DELETE", &one).bearer(&bob_tv),
+        Req::post(format!("{one}/cancel")).bearer(&bob_tv),
+    ] {
+        assert_eq!(send(&app, req).await.status, StatusCode::NOT_FOUND);
+    }
+    for req in [
         Req::post("/s/tv/api/v1/import/deluge/jobs")
             .bearer(&bob_tv)
             .json(&json!({ "configDir": "x" })),
