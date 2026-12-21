@@ -8,8 +8,41 @@ import { PIECE_LENGTHS, type OptionsDraft } from "./createTorrentModel";
 import { Tip } from "./Tip";
 
 /** What any torrent made here is asked for: format, trackers, and the rest. */
-export function OptionsFields({ draft, set }: { draft: OptionsDraft; set: (change: Partial<OptionsDraft>) => void }) {
+export function OptionsFields({
+  draft,
+  set,
+  flat = false,
+}: {
+  draft: OptionsDraft;
+  set: (change: Partial<OptionsDraft>) => void;
+  /** Shows them all, for a place that is folded away itself. */
+  flat?: boolean;
+}) {
   const id = useId();
+  const rest = (
+    <>
+      <label className="field">
+        <span>
+          <Trans>Web seeds: http or https URLs that serve the same files (one per line)</Trans>
+        </span>
+        <textarea rows={2} spellCheck={false} value={draft.webSeeds} onChange={(e) => set({ webSeeds: e.target.value })} />
+      </label>
+      <div className="field-row">
+        <label className="field grow">
+          <span>
+            <Trans>Source (a short name some private trackers ask for)</Trans>
+          </span>
+          <input value={draft.source} onChange={(e) => set({ source: e.target.value })} />
+        </label>
+        <label className="field grow">
+          <span>
+            <Trans>Comment</Trans>
+          </span>
+          <input value={draft.comment} onChange={(e) => set({ comment: e.target.value })} />
+        </label>
+      </div>
+    </>
+  );
   return (
     <>
       <div className="field-row">
@@ -60,31 +93,16 @@ export function OptionsFields({ draft, set }: { draft: OptionsDraft; set: (chang
         </span>
       </label>
 
-      <details className="create-more">
-        <summary>
-          <Trans>Web seeds, source, and comment</Trans>
-        </summary>
-        <label className="field">
-          <span>
-            <Trans>Web seeds: http or https URLs that serve the same files (one per line)</Trans>
-          </span>
-          <textarea rows={2} spellCheck={false} value={draft.webSeeds} onChange={(e) => set({ webSeeds: e.target.value })} />
-        </label>
-        <div className="field-row">
-          <label className="field grow">
-            <span>
-              <Trans>Source (a short name some private trackers ask for)</Trans>
-            </span>
-            <input value={draft.source} onChange={(e) => set({ source: e.target.value })} />
-          </label>
-          <label className="field grow">
-            <span>
-              <Trans>Comment</Trans>
-            </span>
-            <input value={draft.comment} onChange={(e) => set({ comment: e.target.value })} />
-          </label>
-        </div>
-      </details>
+      {flat ? (
+        rest
+      ) : (
+        <details className="create-more">
+          <summary>
+            <Trans>Web seeds, source, and comment</Trans>
+          </summary>
+          {rest}
+        </details>
+      )}
     </>
   );
 }

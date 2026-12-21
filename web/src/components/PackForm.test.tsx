@@ -68,7 +68,7 @@ test("what is missing, unfinished, or there twice is shown", () => {
       episode(3, { extras: 2 }),
     ],
   });
-  expect(html).toContain("S01: E02");
+  expect(html).toContain("S01 E02");
   expect(html).toMatch(/disabled=""\/><span class="pack-episode">S01E02/);
   expect(html).toContain("not finished");
   expect(html).toContain("another release is picked");

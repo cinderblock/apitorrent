@@ -2449,6 +2449,10 @@ msgstr ""
 msgid "Choose the folder to put it in."
 msgstr ""
 
+#: src/components/packModel.ts
+msgid "Choose the pack's tracker first."
+msgstr ""
+
 #: src/components/PackForm.tsx
 msgid "Choose the pack's tracker. The torrents have different trackers or settings."
 msgstr ""
@@ -8669,10 +8673,6 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "The torrent stays as is, and its details name the newer version."
-msgstr ""
-
-#: src/components/packModel.ts
-msgid "The torrents have different trackers or settings. Choose the pack's tracker."
 msgstr ""
 
 #: src/components/storage.ts

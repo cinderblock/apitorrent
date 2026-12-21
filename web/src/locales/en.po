@@ -2449,6 +2449,10 @@ msgstr "Choose columns…"
 msgid "Choose the folder to put it in."
 msgstr "Choose the folder to put it in."
 
+#: src/components/packModel.ts
+msgid "Choose the pack's tracker first."
+msgstr "Choose the pack's tracker first."
+
 #: src/components/PackForm.tsx
 msgid "Choose the pack's tracker. The torrents have different trackers or settings."
 msgstr "Choose the pack's tracker. The torrents have different trackers or settings."
@@ -8670,10 +8674,6 @@ msgstr "the title"
 #: src/settings/ServerSections.tsx
 msgid "The torrent stays as is, and its details name the newer version."
 msgstr "The torrent stays as is, and its details name the newer version."
-
-#: src/components/packModel.ts
-msgid "The torrents have different trackers or settings. Choose the pack's tracker."
-msgstr "The torrents have different trackers or settings. Choose the pack's tracker."
 
 #: src/components/storage.ts
 msgid "The torrents here still need {torrentsLeft}, but only {available} is available."
