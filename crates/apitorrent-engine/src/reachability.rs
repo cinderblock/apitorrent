@@ -32,7 +32,7 @@ use crate::port_check::PortChecker;
 
 /// How long to wait for proof after the swarms learned our address before calling a port
 /// probably closed.
-pub const PROBABLY_CLOSED_AFTER: Duration = Duration::from_secs(30 * 60);
+pub const PROBABLY_CLOSED_AFTER: Duration = Duration::from_mins(30);
 /// Votes on our address kept per family, one per peer IP.
 const MAX_VOTES: usize = 32;
 /// Votes needed before peers' majority counts.

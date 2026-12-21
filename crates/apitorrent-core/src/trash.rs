@@ -31,7 +31,7 @@ mod disk;
 pub use disk::{FOLDER, Trashed, inside};
 
 /// How often items whose time is up are deleted.
-const EXPIRE_EVERY: Duration = Duration::from_secs(60 * 60);
+const EXPIRE_EVERY: Duration = Duration::from_hours(1);
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// The most problems a report lists.
 const MAX_PROBLEMS: usize = 20;

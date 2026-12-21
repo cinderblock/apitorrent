@@ -33,7 +33,7 @@ use base64::Engine as _;
 use crate::{Core, CoreError, Key, library};
 
 /// How long before a torrent whose pack or newer version wasn't found is asked about again.
-pub const PACK_RETRY: Duration = Duration::from_secs(6 * 3600);
+pub const PACK_RETRY: Duration = Duration::from_hours(6);
 
 /// The core's tracker adapters, and which torrents it has asked them about.
 #[derive(Default)]

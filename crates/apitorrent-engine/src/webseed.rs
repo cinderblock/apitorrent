@@ -26,7 +26,7 @@ use crate::route::Lease;
 const MAX_RANGE: u64 = 64 * 1024 * 1024;
 /// Backoff after a failed request, doubling up to the maximum.
 const BACKOFF_START: Duration = Duration::from_secs(15);
-const BACKOFF_MAX: Duration = Duration::from_secs(10 * 60);
+const BACKOFF_MAX: Duration = Duration::from_mins(10);
 /// How long to wait before asking again when there's nothing to fetch.
 const IDLE_WAIT: Duration = Duration::from_secs(5);
 

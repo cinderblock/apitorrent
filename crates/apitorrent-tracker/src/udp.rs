@@ -401,7 +401,7 @@ mod tests {
         let mut v4 = resp.clone();
         v4.extend_from_slice(&[1, 2, 3, 4, 0x1a, 0xe1, 9, 9, 9, 9, 0, 0]);
         let r = decode_announce(&v4, 1, PeerFamily::V4).unwrap();
-        assert_eq!(r.interval, Duration::from_secs(1800));
+        assert_eq!(r.interval, Duration::from_mins(30));
         assert_eq!(r.leechers, Some(4));
         assert_eq!(r.seeders, Some(9));
         assert_eq!(r.peers, ["1.2.3.4:6881".parse::<SocketAddr>().unwrap()]);
@@ -475,7 +475,7 @@ mod tests {
         let p = RetryPolicy::default();
         let waits: Vec<_> = (0..p.attempts).map(|n| p.timeout(n).as_secs()).collect();
         assert_eq!(waits, [4, 8, 16]);
-        assert_eq!(RetryPolicy::BEP15.timeout(8), Duration::from_secs(3840));
+        assert_eq!(RetryPolicy::BEP15.timeout(8), Duration::from_mins(64));
         // Absurd attempt numbers don't overflow.
         let _ = RetryPolicy::BEP15.timeout(u32::MAX);
     }

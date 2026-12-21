@@ -109,7 +109,7 @@ const SAVE_EVERY: Duration = Duration::from_secs(30);
 /// inside the 90 s systemd allows before killing a service.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 /// How often the fingerprinter looks for files to fingerprint.
-const FINGERPRINT_EVERY: Duration = Duration::from_secs(5 * 60);
+const FINGERPRINT_EVERY: Duration = Duration::from_mins(5);
 /// How often superseded torrents are checked for retirement.
 const RETIRE_EVERY: Duration = Duration::from_secs(60);
 /// After a restart, how often and how long a client that doesn't answer yet (it may be

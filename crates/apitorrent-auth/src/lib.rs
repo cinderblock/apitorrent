@@ -66,17 +66,17 @@ use crate::store::{PasskeyRow, SessionRow, TokenRow, UserRow};
 pub const TOKEN_PREFIX: &str = "apt_";
 
 /// How long a passkey ceremony may take between its start and finish calls.
-const CEREMONY_TTL: Duration = Duration::from_secs(5 * 60);
+const CEREMONY_TTL: Duration = Duration::from_mins(5);
 /// Pending ceremonies beyond this are refused, so nobody can fill memory with them.
 const MAX_CEREMONIES: usize = 1024;
 /// A session waiting for its second factor lives this long.
-const PENDING_LIFETIME: Duration = Duration::from_secs(5 * 60);
+const PENDING_LIFETIME: Duration = Duration::from_mins(5);
 /// `last_seen_at` is written at most this often per session or token.
 const TOUCH_EVERY: Duration = Duration::from_secs(60);
 /// Wrong setup tokens tolerated before the current one is replaced.
 const SETUP_MAX_FAILURES: u32 = 10;
 /// Audit events are kept this long.
-const EVENT_RETENTION: Duration = Duration::from_secs(365 * 24 * 3600);
+const EVENT_RETENTION: Duration = Duration::from_hours(8760);
 const MAX_USER_AGENT: usize = 256;
 
 /// Called with each new setup token, so the daemon can print it.
@@ -113,11 +113,11 @@ impl AuthConfig {
             rp_name: "apitorrent".to_owned(),
             password_mode: PasswordMode::Off,
             password_cost: PasswordCost::default(),
-            session_idle: Duration::from_secs(7 * 24 * 3600),
-            session_lifetime: Duration::from_secs(30 * 24 * 3600),
-            reauth_window: Duration::from_secs(10 * 60),
+            session_idle: Duration::from_hours(168),
+            session_lifetime: Duration::from_hours(720),
+            reauth_window: Duration::from_mins(10),
             // Short: whoever reads the console in that window can make the first admin.
-            setup_token_ttl: Duration::from_secs(10 * 60),
+            setup_token_ttl: Duration::from_mins(10),
             setup_token_file: None,
             on_setup_token: None,
             clock: Arc::new(SystemClock),

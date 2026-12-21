@@ -26,7 +26,7 @@ use crate::{Core, CoreError, clients, now_ms, unfinished};
 const MAX_LISTED: usize = 10_000;
 /// A file that changed more recently isn't listed: something may still be writing it, or
 /// about to add its torrent.
-const SETTLED: Duration = Duration::from_secs(60 * 60);
+const SETTLED: Duration = Duration::from_hours(1);
 /// The scan pauses this long after every batch of entries, as a library folder's walk does.
 const PAUSE: Duration = Duration::from_millis(5);
 const BATCH: u64 = 200;

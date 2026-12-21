@@ -35,7 +35,7 @@ pub use semver;
 pub const TARGET: &str = env!("APITORRENT_UPDATE_TARGET");
 
 /// How often the daily check runs.
-const CHECK_EVERY: Duration = Duration::from_secs(24 * 3600);
+const CHECK_EVERY: Duration = Duration::from_hours(24);
 /// The first check after start waits this long, so a crash loop doesn't hammer GitHub.
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(60);
 

@@ -22,12 +22,12 @@ const DOWNLOADS: &str = "https://download.db-ip.com/free";
 /// Of a downloaded file's name, before its month.
 const NAME: &str = "dbip-country-lite-";
 /// How long the database stays in memory after it was last needed.
-const KEEP: Duration = Duration::from_secs(10 * 60);
+const KEEP: Duration = Duration::from_mins(10);
 const CHECK_EVERY: Duration = Duration::from_secs(60);
 /// After a file couldn't be read or downloaded, or this month's isn't out yet.
 const RETRY_FILE: Duration = Duration::from_secs(60);
-const RETRY_DOWNLOAD: Duration = Duration::from_secs(60 * 60);
-const RETRY_NEWER: Duration = Duration::from_secs(12 * 60 * 60);
+const RETRY_DOWNLOAD: Duration = Duration::from_hours(1);
+const RETRY_NEWER: Duration = Duration::from_hours(12);
 
 #[derive(Debug, Default)]
 pub(crate) struct CountriesState {

@@ -37,7 +37,7 @@ const FIRST_RETRY_MS: i64 = 5 * 60 * 1000;
 const LAST_RETRY_MS: i64 = 60 * 60 * 1000;
 const HOUR_MS: i64 = 60 * 60 * 1000;
 /// The longest the loop sleeps, so a clock that was set forward is noticed.
-const CHECK_EVERY: Duration = Duration::from_secs(15 * 60);
+const CHECK_EVERY: Duration = Duration::from_mins(15);
 /// What the cache file starts with, before its [`Loaded`] as JSON.
 const CACHE_HEADER: &str = "# apitorrent blocklist ";
 

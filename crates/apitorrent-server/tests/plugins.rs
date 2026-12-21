@@ -276,7 +276,7 @@ async fn management_needs_an_admin_and_recent_sign_in_for_grants() {
     .await;
     assert_eq!(r.status, StatusCode::OK);
     // Ten minutes later it needs to sign in again.
-    f.advance(Duration::from_secs(11 * 60));
+    f.advance(Duration::from_mins(11));
     let r = send(
         &app,
         Req::new("DELETE", "/api/v1/plugins/rss")

@@ -20,7 +20,7 @@ use crate::krpc::{BLOOM_LEN, canonical};
 
 /// How long an announced peer is kept without a fresh announce. Peers re-announce about
 /// every 15 to 30 minutes.
-pub const PEER_TTL: Duration = Duration::from_secs(30 * 60);
+pub const PEER_TTL: Duration = Duration::from_mins(30);
 
 #[derive(Debug, Clone, Copy)]
 struct Stored {

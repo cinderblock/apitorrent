@@ -102,7 +102,7 @@ async fn files_without_a_torrent() {
     let (admin, una) = f.admin_and_user();
     let dir = root.path().join("downloads");
     std::fs::create_dir_all(dir.join("Old")).unwrap();
-    let old = SystemTime::now() - Duration::from_secs(2 * 60 * 60);
+    let old = SystemTime::now() - Duration::from_hours(2);
     let outside = root.path().join("outside.txt");
     for (path, bytes) in [
         (dir.join("Old/a"), 30),

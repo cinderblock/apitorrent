@@ -433,7 +433,7 @@ mod tests {
         let out = v.due_where(now, totals, |_, _| true);
         for o in &out {
             let resp = AnnounceResponse {
-                interval: Duration::from_secs(1800),
+                interval: Duration::from_mins(30),
                 min_interval: None,
                 peers: Vec::new(),
                 seeders: Some(1),
@@ -555,7 +555,7 @@ mod tests {
         let goodbyes = v.fit(&route(&up[..1], 0, false), now, totals);
         assert_eq!(who(&goodbyes), [(Some(1), 1, AnnounceEvent::Stopped)]);
         // One cut off by its network is sent again there, and is not the tracker's failure.
-        let later = now + Duration::from_secs(1800);
+        let later = now + Duration::from_mins(30);
         let sent = v.due_where(later, totals, |_, _| true);
         v.on_cut_off(sent[0].voice, &sent[0].job, later);
         assert_eq!(v.due_where(later, totals, |_, _| true).len(), 1);

@@ -23,10 +23,10 @@ use crate::krpc::{NodeInfo, canonical};
 pub const K: usize = 8;
 
 /// A node that has answered within this long is good (BEP 5: 15 minutes).
-pub const GOOD_FOR: Duration = Duration::from_secs(15 * 60);
+pub const GOOD_FOR: Duration = Duration::from_mins(15);
 
 /// A bucket that hasn't changed for this long is refreshed (BEP 5: 15 minutes).
-pub const REFRESH_AFTER: Duration = Duration::from_secs(15 * 60);
+pub const REFRESH_AFTER: Duration = Duration::from_mins(15);
 
 /// After this many unanswered queries in a row, a node is bad.
 pub const MAX_FAILURES: u8 = 3;

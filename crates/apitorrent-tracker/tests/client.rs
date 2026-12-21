@@ -174,7 +174,7 @@ async fn http_announce_compact() {
     let url = format!("http://{addr}/announce?passkey=s3cr3t");
     let r = client().announce(&url, &request(HASH)).await.unwrap();
 
-    assert_eq!(r.interval, Duration::from_secs(1800));
+    assert_eq!(r.interval, Duration::from_mins(30));
     assert_eq!(r.seeders, Some(3));
     assert_eq!(r.leechers, Some(4));
     assert_eq!(r.tracker_id.as_deref(), Some("t-id"));

@@ -34,7 +34,7 @@ use crate::{Core, CoreError, Key, storage, tags};
 /// What failed is tried again after this long.
 const RETRY_MS: i64 = 10 * 60 * 1000;
 /// Trackers that weren't asked about for this long may have changed their mind meanwhile.
-const FORGET_WORD: Duration = Duration::from_secs(5 * 60);
+const FORGET_WORD: Duration = Duration::from_mins(5);
 /// The most trackers, labels or tags in one condition.
 const MAX_LISTED: usize = 200;
 

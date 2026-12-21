@@ -43,7 +43,7 @@ const MAX_LISTED: usize = 20;
 /// The longest a slow folder is left alone between looks.
 const MAX_REST: Duration = Duration::from_secs(60);
 /// The longest a file that couldn't be added waits for its next try.
-const MAX_RETRY: Duration = Duration::from_secs(5 * 60);
+const MAX_RETRY: Duration = Duration::from_mins(5);
 
 /// How often, and how patiently, folders are looked through.
 #[derive(Debug, Clone, Copy)]

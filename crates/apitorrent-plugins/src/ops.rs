@@ -593,7 +593,7 @@ fn op_at_schedule(
         ));
     }
     let min = c.config.min_schedule_interval;
-    let max = Duration::from_secs(30 * 24 * 3600);
+    let max = Duration::from_hours(720);
     let interval = Duration::from_millis(interval_ms);
     if interval < min || interval > max || interval.is_zero() {
         return Err(range_error(format!(

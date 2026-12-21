@@ -27,7 +27,7 @@ use crate::from_url::torrent_file;
 use crate::{Core, CoreError, Key, TorrentId};
 
 /// How long a search is kept after its last use.
-const KEEP: Duration = Duration::from_secs(60 * 60);
+const KEEP: Duration = Duration::from_hours(1);
 /// Searches kept at a time, over everyone. The one used longest ago goes first.
 const MAX_SEARCHES: usize = 50;
 /// How long whoever looks waits for the next change.

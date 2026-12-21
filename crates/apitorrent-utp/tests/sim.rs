@@ -125,7 +125,7 @@ impl Sim {
     fn new(seed: u64, link: Link, cfg: Config) -> Self {
         let now = Instant::now();
         // B's clock is far off A's: only differences between timestamps may matter.
-        let epoch_b = now.checked_sub(Duration::from_secs(3_000)).unwrap_or(now);
+        let epoch_b = now.checked_sub(Duration::from_mins(50)).unwrap_or(now);
         Self {
             now,
             epoch_a: now,
