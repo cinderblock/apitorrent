@@ -180,8 +180,9 @@ Most of this is built.
 - **Tells you when something happens.** A plugin sends a message through ntfy, email,
   Discord, or a webhook when a torrent is added, finishes, or has an error. The server can
   also run a program of yours when one is added or finishes.
-- **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr
-  and cross-seed work unchanged, signing in with apitorrent API tokens.
+- **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr,
+  cross-seed, and phone apps for qBittorrent work unchanged, signing in with apitorrent API
+  tokens.
 
 ## Installing
 
@@ -401,7 +402,7 @@ A search asks them all at once and shows results as they arrive. Sort and filter
 or several, and add them with the usual options. The server downloads the .torrent files, so API keys
 never reach the browser.
 
-### qBittorrent clients (Sonarr, Radarr, Prowlarr, autobrr, cross-seed)
+### qBittorrent clients (Sonarr, Radarr, Prowlarr, autobrr, cross-seed, phone apps)
 
 Approve and enable `qbittorrent-api` on the Plugins page, then add apitorrent to the client
 as a qBittorrent download client:
@@ -423,12 +424,21 @@ as a qBittorrent download client:
   always work.
 
 It reports itself as qBittorrent 4.6.7 (Web API 2.9.3). Clients can add, start, force start,
-pause, queue, recheck, reannounce, move, and remove torrents, rename a torrent or its files
-and folders, and change labels, tags, and limits. A server admin's token can also turn the
-alternative speed limits on and off. Anything else returns an error.
+pause, queue, recheck, reannounce, move, export, and remove torrents. They can also rename a
+torrent or its files and folders, choose its files and their order, and change labels, tags,
+trackers, and limits. A server admin's token can also change the server's speed limits, turn the
+alternative speed limits on and off, and ban peers. Anything else returns an error.
 
 What differs from qBittorrent: completion times are approximate, and `sync/maindata` always
 sends a full update.
+
+**Phone apps** for qBittorrent connect the same way. The API was checked against the source code of
+[qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS) and
+[qBitControl](https://github.com/Michael-128/qBitControl) (iPhone), covering every call they make for
+torrents, files, peers, trackers, categories, tags, and speeds. qBitController's desktop version was
+also tried with apitorrent; neither app has been tested on a phone yet. Their pages for RSS, search,
+the log, and qBittorrent's preferences stay empty or show an error, because those are handled on
+apitorrent's own pages, not in this API.
 
 ### Adding from a link (`remote-add`)
 
@@ -911,7 +921,7 @@ A proxy that removes the path before passing a request on works too.
 - **Everything is under the path**: the web UI, the API (`https://example.com/torrents/api/v1`),
   `/torrents/metrics`, and invitation links. In the desktop app and the command line, the
   server's address is `https://example.com/torrents`. For Sonarr and the like, put the path in
-  front of the [URL base](#qbittorrent-clients-sonarr-radarr-prowlarr-autobrr-cross-seed):
+  front of the [URL base](#qbittorrent-clients-sonarr-radarr-prowlarr-autobrr-cross-seed-phone-apps):
   `/torrents/api/v1/plugins/qbittorrent-api`. A space is at `/torrents/s/<slug>/`.
 - **At its other addresses**, such as `http://localhost:8742`, nothing changes: there is no path
   there.

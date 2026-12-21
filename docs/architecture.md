@@ -959,11 +959,14 @@ plugin runs. Undeclared calls throw `NotCapable`.
   plain text after the answer to STARTTLS is never read as SMTP. Errors have a code that
   says whether trying again can help, and never hold the password.
 - **`api`**: `torrents:read`, `torrents:add`, `torrents:control`, `torrents:files`,
-  `torrents:remove`, `events:read`, `speeds:control`, `tokens:verify`, `blocklist:write`.
+  `torrents:trackers`, `torrents:remove`, `events:read`, `speeds:control`, `speeds:limits`,
+  `peers:ban`, `tokens:verify`, `blocklist:write`.
   `torrents:control` changes nothing on disk; moving torrents' files and renaming them
   takes `torrents:files`, and goes through the core's own moves. A plugin's save path is
   relative to the download directory; absolute paths and `..` are refused.
-  `speeds:control` switches the alternative speed limits, which are the whole server's: a
+  `torrents:trackers` replaces a torrent's trackers, since a tracker learns the server's
+  address. `speeds:control` switches the alternative speed limits, `speeds:limits` sets the
+  limits in force, and `peers:ban` bans an address. Those three change the whole server: a
   plugin that does it for a caller must allow only server admins.
 - **`tokens:verify`** (only with the `api-compat` role): `api.auth.login(token)` checks an
   apitorrent API token a client presented (as a password, say) and returns an opaque
@@ -1109,16 +1112,24 @@ They prove the plugin API, and they ship in the box:
     instance, `-1` none); `topPrio` and friends move the queue (409 without queueing, as
     qBittorrent); `setLocation` and the renames go through the core, and paths outside the
     download directory are refused; the speed limits mode is the alternative speed limits,
-    which only a server admin's token can switch; `temp_path` is the folder for unfinished
-    files.
+    and `transfer/setDownloadLimit` and `setUploadLimit` set the limits in force; only a
+    server admin's token can change those or ban peers; `temp_path` is the folder for
+    unfinished files. qBittorrent's file priorities 1, 6, and 7 are 4 (normal), 6, and 7 here.
+  - **`server_state`** has the server's own numbers: totals, ratio, connections, DHT nodes,
+    and free space. For what apitorrent doesn't measure (wasted bytes, and the disk cache's
+    queue, hits, and overload), it has what qBittorrent sends when there is nothing to
+    report, because some clients can't read the answer without those fields.
   - **Errors**: 400 for a missing parameter, 404 for an unknown endpoint or torrent, 409 with
     the reason when apitorrent refuses. `reannounce` counts a torrent that hasn't started as
     done, since it announces when it starts.
-  - **Approximations**: completion time and last activity are approximate, session totals are
-    all-time totals, and `sync/maindata` is always a full update.
+  - **Approximations**: completion time and last activity are approximate, a torrent's session
+    totals are its all-time totals, a peer's relevance is 0 unless it has the whole torrent, and
+    `sync/maindata` and `sync/torrentPeers` are always full updates.
   - Tested by replaying pinned conversations of Sonarr (shared by Radarr and Prowlarr),
-    autobrr, cross-seed, qBitController (Android) and qBitControl (iPhone), multipart layouts
-    included, and end to end in Rust.
+    autobrr, cross-seed, qBitController (Android and iOS), and qBitControl (iPhone), multipart
+    layouts included, and end to end in Rust. The two phone apps' conversations are written from
+    their source, and check every field their models need. qBitController's desktop build was also run
+    against a daemon; neither app was run on a phone.
 - **`remote-add`** (built): `GET /add?key=…&url=…` fetches a `.torrent` and adds it, for
   links injected into a tracker's pages by the user's own script there, which can only
   open a URL: no `Authorization` header cross-site (no CORS preflight is ever granted) and

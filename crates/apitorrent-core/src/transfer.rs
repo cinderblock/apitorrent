@@ -212,6 +212,11 @@ impl Core {
         t.unsaved.retain(|(s, _), _| *s != space);
     }
 
+    /// Bytes a space has downloaded and uploaded since the server started.
+    pub fn session_transferred(&self, space: SpaceId) -> (u64, u64) {
+        self.inner.session.space_transferred(&engine_space(space))
+    }
+
     /// What a space, or the whole server (`None`), has transferred in all.
     pub fn transfer_totals(&self, space: Option<SpaceId>) -> TransferTotals {
         self.count_transfer();

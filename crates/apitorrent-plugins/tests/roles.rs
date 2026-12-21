@@ -405,6 +405,101 @@ async fn moving_renaming_and_the_speeds_switch_have_permissions_of_their_own() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn trackers_limits_and_bans_have_permissions_of_their_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = FakeApp::new();
+    let h = host_with(dir.path(), app.clone(), None);
+    let code = r"export default { start(api) {
+        const t = api.torrents;
+        const calls = {
+            files: () => t.setFilePriorities('aa', [{ index: 1, priority: 0, extra: 1 }]),
+            sequential: () => t.setSequential('aa'),
+            firstLast: () => t.setFirstLast('aa', false),
+            superSeed: () => t.setSuperSeed('aa', true),
+            trackers: () => t.setTrackers('aa', [['https://a.example/announce'], []]),
+            limits: () => api.app.setSpeedLimits({ download: 1000 }),
+            badLimits: () => api.app.setSpeedLimits({ upload: -1 }),
+            ban: () => api.app.banPeer('192.0.2.1'),
+            pieces: async () => [...await t.pieces('aa')],
+            exported: async () => {
+                const f = await t.exportFile('aa');
+                return [f.name, f.data instanceof Uint8Array, ...f.data];
+            },
+            stats: async () => (await api.app.stats()).freeSpace,
+        };
+        api.http.route('GET', '/probe', async () => {
+            const out = {};
+            for (const [name, call] of Object.entries(calls)) {
+                try { out[name] = await call() ?? null; } catch (e) { out[name] = e.name; }
+            }
+            return out;
+        });
+    } };";
+    let probe = async |id: &str, api: Vec<PluginApiScope>| -> Value {
+        let caps = PluginCapabilities {
+            api,
+            routes: vec![probe_route()],
+            ..PluginCapabilities::default()
+        };
+        run(&h, bundle(manifest(id, "1.0.0", caps), code)).await;
+        let r = call(&h, id, "GET", "/probe", b"").await.unwrap();
+        serde_json::from_slice(&r.body).unwrap()
+    };
+    let control = vec![
+        PluginApiScope::TorrentsRead,
+        PluginApiScope::TorrentsControl,
+    ];
+    assert_eq!(
+        probe("control", control).await,
+        json!({
+            "files": null, "sequential": null, "firstLast": null, "superSeed": null,
+            "trackers": "NotCapable", "limits": "NotCapable", "badLimits": "RangeError",
+            "ban": "NotCapable", "pieces": [0, 1, 2, 3], "exported": ["Show", true, 0, 255, 7],
+            "stats": null,
+        })
+    );
+    let controls: Vec<TorrentControl> = std::mem::take(&mut *app.controls.lock().unwrap())
+        .into_iter()
+        .map(|(_, c)| c)
+        .collect();
+    assert_eq!(
+        controls,
+        [
+            TorrentControl::SetFilePriorities(vec![apitorrent_types::FilePriority {
+                index: 1,
+                priority: 0
+            }]),
+            TorrentControl::SetSequential(true),
+            TorrentControl::SetFirstLast(false),
+            TorrentControl::SetSuperSeed(true),
+        ]
+    );
+    assert!(app.bans.lock().unwrap().is_empty());
+
+    let own = vec![
+        PluginApiScope::TorrentsTrackers,
+        PluginApiScope::SpeedsLimits,
+        PluginApiScope::PeersBan,
+    ];
+    assert_eq!(
+        probe("own", own).await,
+        json!({
+            "files": "NotCapable", "sequential": "NotCapable", "firstLast": "NotCapable",
+            "superSeed": "NotCapable", "trackers": null, "limits": null,
+            "badLimits": "RangeError", "ban": null, "pieces": "NotCapable",
+            "exported": "NotCapable", "stats": "NotCapable",
+        })
+    );
+    let (_, trackers) = app.controls.lock().unwrap().pop().unwrap();
+    assert_eq!(
+        trackers,
+        TorrentControl::SetTrackers(vec![vec!["https://a.example/announce".into()], vec![]])
+    );
+    assert_eq!(*app.speed_limits.lock().unwrap(), [(Some(1000), None)]);
+    assert_eq!(*app.bans.lock().unwrap(), ["192.0.2.1"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn tracker_adapters_answer_for_their_trackers() {
     let dir = tempfile::tempdir().unwrap();
     let h = host_with(dir.path(), FakeApp::new(), None);

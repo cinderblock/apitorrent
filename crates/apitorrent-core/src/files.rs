@@ -489,6 +489,24 @@ impl Core {
         Ok(())
     }
 
+    /// [`Core::set_sequential`] for every file of a torrent, each from its start.
+    pub async fn set_all_sequential(&self, key: &Key, on: bool) -> Result<(), CoreError> {
+        let updates: Vec<SequentialFile> = {
+            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+            let e = torrents.get(key).ok_or(CoreError::NotFound)?;
+            (0..)
+                .zip(&e.torrent.info.files)
+                .filter(|(_, f)| !f.is_pad())
+                .map(|(index, _)| SequentialFile {
+                    index,
+                    sequential: on,
+                    from: 0,
+                })
+                .collect()
+        };
+        self.set_sequential(key, &updates).await
+    }
+
     /// Set a torrent's own move-when-complete setting (`None` follows its group's or the
     /// instance's). Files already complete move straight away; files moved before stay
     /// where they are unless the new setting sends them elsewhere.

@@ -80,6 +80,7 @@ function makeDetail(summary: TorrentSummary, overrides: Partial<TorrentDetail> =
     originalName: null, topFolderClash: null,
     files: [],
     trackers: [],
+    webSeeds: [],
     comment: null,
     createdBy: null,
     creationDate: null,

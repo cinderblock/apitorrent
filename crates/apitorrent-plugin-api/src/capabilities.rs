@@ -10,16 +10,19 @@ pub fn describe_scope(s: PluginApiScope) -> &'static str {
         PluginApiScope::TorrentsRead => "see all torrents and their details",
         PluginApiScope::TorrentsAdd => "add torrents and magnet links",
         PluginApiScope::TorrentsControl => {
-            "start, pause, and recheck torrents, and change their display names, labels, tags, and limits"
+            "start, pause, and recheck torrents, choose their files, and change their display names, labels, tags, and limits"
         }
         PluginApiScope::TorrentsFiles => {
             "move torrent data within the download folder, and rename files and folders"
         }
+        PluginApiScope::TorrentsTrackers => "change which trackers torrents announce to",
         PluginApiScope::TorrentsRemove => "remove torrents, and delete their data",
         PluginApiScope::EventsRead => "be told when torrents are added, change state or finish",
         PluginApiScope::SpeedsControl => {
             "turn the alternative speed limits on and off for the whole server"
         }
+        PluginApiScope::SpeedsLimits => "change the speed limits for the whole server",
+        PluginApiScope::PeersBan => "ban peer IP addresses for the whole server",
         PluginApiScope::TokensVerify => {
             "check the apitorrent API tokens its clients sign in with, and learn whose they are"
         }

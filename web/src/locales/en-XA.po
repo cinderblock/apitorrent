@@ -2708,6 +2708,10 @@ msgstr ""
 msgid "ban block ip address unban blocklist ipfilter ip filter p2p dat cidr list refresh url"
 msgstr ""
 
+#: src/plugins/settingsSchema.ts
+msgid "ban peer IP addresses for the whole server"
+msgstr ""
+
 #: src/settings/model.ts
 msgid "bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week"
 msgstr ""
@@ -2978,6 +2982,14 @@ msgstr ""
 
 #: src/rules/cleanup.ts
 msgid "Change the label"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "change the speed limits for the whole server"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "change which trackers torrents announce to"
 msgstr ""
 
 #: src/components/TrackerPasskeysSection.tsx
@@ -10162,7 +10174,7 @@ msgid "Start the running ones here"
 msgstr ""
 
 #: src/plugins/settingsSchema.ts
-msgid "start, pause, and recheck torrents, and change their display names, labels, tags, and limits"
+msgid "start, pause, and recheck torrents, choose their files, and change their display names, labels, tags, and limits"
 msgstr ""
 
 #: src/components/JobProgress.tsx

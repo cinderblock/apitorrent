@@ -200,6 +200,7 @@ function sampleDetail(trackerStatus: TorrentDetail["trackerStatus"], isPrivate =
     },
     files: [],
     trackers: trackerStatus.length ? [trackerStatus.map((t) => t.url)] : [],
+    webSeeds: [],
     comment: null,
     createdBy: null,
     creationDate: null,

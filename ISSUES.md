@@ -2,17 +2,6 @@
 
 Problems found while working on something else. Each entry is enough to start a fix.
 
-## qBittorrent plugin: qBitController can't read the torrent list
-
-Found 2026-12-19, by reading the app's source (github.com/Bartuzen/qBitController,
-`ServerState.kt`). Its main list comes from `sync/maindata`, and it needs fields in
-`server_state` that `plugins/qbittorrent-api` doesn't send: `global_ratio`,
-`total_wasted_session`, `total_peer_connections`, `read_cache_hits`, `total_buffers_size`,
-`write_cache_overload`, `read_cache_overload`, `queued_io_jobs`, `average_time_queue`,
-`total_queued_size`, and `free_space_on_disk`. To reproduce: add apitorrent as a server in
-the app. Why it matters: it is a common Android app for qBittorrent. qBitControl (iPhone)
-takes all of them as optional.
-
 ## Web: native `title=` tooltips left over
 
 Found 2026-11-20. The browser's own tooltips are slow, look out of place and never show on

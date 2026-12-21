@@ -23,7 +23,12 @@ originalName: string | null,
  * The place that was taken when the torrent was added, so that it kept its own top folder
  * (or none) instead of what was asked for (see [`files::TopFolder`]). Below its save path.
  */
-topFolderClash: string | null, files: Array<TorrentFile>, trackers: Array<Array<string>>, comment: string | null, createdBy: string | null, creationDate: number | null, pieceLength: number, magnet: string, unwantedPolicy: UnwantedPolicy, limits: TorrentLimits, 
+topFolderClash: string | null, files: Array<TorrentFile>, trackers: Array<Array<string>>, 
+/**
+ * The addresses it can also be downloaded from over HTTP. Daemons from before this don't
+ * send them.
+ */
+webSeeds: Array<string>, comment: string | null, createdBy: string | null, creationDate: number | null, pieceLength: number, magnet: string, unwantedPolicy: UnwantedPolicy, limits: TorrentLimits, 
 /**
  * The naming the torrent's files were laid out with.
  */

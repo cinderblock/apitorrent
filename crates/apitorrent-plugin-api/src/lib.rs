@@ -33,7 +33,10 @@ mod sources;
 mod tracker;
 
 pub use apitorrent_types::plugins::*;
-pub use app::{AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, TorrentControl};
+pub use app::{
+    AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, AppStats, ExportedTorrent,
+    PieceStanding, TorrentControl,
+};
 pub use credentials::{Credentials, VerifiedToken};
 pub use search::{SearchFetch, SearchHit, SearchQuery, TorrentSearch};
 pub use service::{
@@ -67,6 +70,7 @@ mod export {
             crate::AppEvent::export_all(&cfg),
             crate::AddOutcome::export_all(&cfg),
             crate::AppInfo::export_all(&cfg),
+            crate::AppStats::export_all(&cfg),
             crate::PackQuery::export_all(&cfg),
             crate::TorrentUpdate::export_all(&cfg),
             crate::UpdateFetch::export_all(&cfg),

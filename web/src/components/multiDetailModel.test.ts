@@ -66,6 +66,7 @@ function detail(s: TorrentSummary, overrides: Partial<TorrentDetail> = {}): Torr
     originalName: null, topFolderClash: null,
     files: [],
     trackers: [],
+    webSeeds: [],
     comment: null,
     createdBy: null,
     creationDate: null,
