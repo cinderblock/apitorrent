@@ -4,9 +4,18 @@
 use std::sync::Arc;
 
 use apitorrent_client::{RawResponse, Remote, SyncSocket};
-use apitorrent_types::StorageRoot;
+use apitorrent_types::backup::RestorePreview;
+use apitorrent_types::{ApiError, StorageRoot};
 
 use crate::local::LocalNode;
+
+/// Why the server refused, in its own words when it gave any.
+pub fn problem(answer: &RawResponse) -> String {
+    serde_json::from_slice::<ApiError>(&answer.body).map_or_else(
+        |_| format!("the server answered {}", answer.status),
+        |e| e.message,
+    )
+}
 
 #[derive(Debug, Clone)]
 pub enum Backend {
@@ -42,6 +51,58 @@ impl Backend {
                     body: r.body,
                 })
             }
+        }
+    }
+
+    /// Write the backup `name`, at the API path `path`, to `out`.
+    pub async fn save_backup(
+        &self,
+        path: &str,
+        name: &str,
+        mut out: std::fs::File,
+    ) -> Result<(), String> {
+        match self {
+            Self::Remote(r) => {
+                let mut out = tokio::fs::File::from_std(out);
+                match r.download(path, &mut out).await {
+                    Ok(None) => Ok(()),
+                    Ok(Some(answer)) => Err(problem(&answer)),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+            Self::Local(node) => {
+                let mut from = node
+                    .core
+                    .open_backup(name)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                tokio::task::spawn_blocking(move || std::io::copy(&mut from, &mut out))
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .map_err(|e| e.to_string())?;
+                Ok(())
+            }
+        }
+    }
+
+    /// Have the server read a backup: what restoring it would do.
+    pub async fn open_backup(
+        &self,
+        path: &str,
+        file: std::fs::File,
+    ) -> Result<RestorePreview, String> {
+        match self {
+            Self::Remote(r) => {
+                let answer = r
+                    .upload(path, file, "application/zip")
+                    .await
+                    .map_err(|e| e.to_string())?;
+                if answer.status != 200 {
+                    return Err(problem(&answer));
+                }
+                serde_json::from_slice(&answer.body).map_err(|e| e.to_string())
+            }
+            Self::Local(node) => node.core.read_backup(file).await.map_err(|e| e.to_string()),
         }
     }
 

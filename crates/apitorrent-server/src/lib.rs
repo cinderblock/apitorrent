@@ -22,6 +22,7 @@
 mod auth_routes;
 mod authn;
 mod automation_routes;
+mod backup_routes;
 mod create_routes;
 mod download;
 mod embed;
@@ -332,6 +333,22 @@ pub(crate) fn build_router(
             get(trash_routes::leftovers).post(trash_routes::find_leftovers),
         )
         .route("/leftovers/trash", post(trash_routes::trash_leftovers))
+        .route(
+            "/backups",
+            get(backup_routes::list).post(backup_routes::make),
+        )
+        .route(
+            "/backups/upload",
+            // As large as it is: it goes to the disk as it comes, and only a server admin's.
+            post(backup_routes::upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route("/backups/preview", post(backup_routes::preview))
+        .route("/backups/restore", post(backup_routes::restore))
+        .route(
+            "/backups/{name}",
+            get(backup_routes::download).delete(backup_routes::delete),
+        )
+        .route("/backups/{name}/open", post(backup_routes::open))
         .route("/library", get(library_routes::status))
         .route("/library/dedupe", post(library_routes::dedupe))
         .route("/library/folders", post(library_routes::add_folder))

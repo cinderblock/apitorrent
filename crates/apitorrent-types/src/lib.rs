@@ -13,6 +13,7 @@ use ts_rs::TS;
 pub mod announce;
 pub mod auth;
 pub mod automation;
+pub mod backup;
 pub mod blocklist;
 pub mod bulk;
 pub mod create;
@@ -709,6 +710,9 @@ pub struct Settings {
     /// Whether removed files go to a trash, and how long they stay there.
     #[serde(default)]
     pub trash: trash::TrashSettings,
+    /// Automatic backups, and where backups go.
+    #[serde(default)]
+    pub backup: backup::BackupSettings,
     /// The network interfaces torrent traffic uses. Applies at once. A settings update
     /// without it keeps the stored ones, so a client that doesn't know this setting can't
     /// send traffic out another way; the API always gives it.

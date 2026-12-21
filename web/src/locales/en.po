@@ -107,6 +107,11 @@ msgstr "{0, plural, one {# file} other {# files}}"
 msgid "{0, plural, one {# identical copy} other {# identical copies}}"
 msgstr "{0, plural, one {# identical copy} other {# identical copies}}"
 
+#. placeholder {0}: preview.here
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# is already here and stays as it is.} other {# are already here and stay as they are.}}"
+msgstr "{0, plural, one {# is already here and stays as it is.} other {# are already here and stay as they are.}}"
+
 #. placeholder {0}: s.skipped
 #: src/settings/blocklist.ts
 msgid "{0, plural, one {# line couldn't be read and was left out.} other {# lines couldn't be read and were left out.}}"
@@ -127,10 +132,60 @@ msgstr "{0, plural, one {# rule} other {# rules}}"
 msgid "{0, plural, one {# set} other {# sets}}"
 msgstr "{0, plural, one {# set} other {# sets}}"
 
+#. placeholder {0}: preview.skippedTotal
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# torrent can't be added} other {# torrents can't be added}}"
+msgstr "{0, plural, one {# torrent can't be added} other {# torrents can't be added}}"
+
+#. placeholder {0}: status.withoutFiles
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# torrent is paused, because its files are missing or have changed since the backup. Put the files back before you resume it, or it downloads them again.} other {# torrents are paused, because their files are missing or have changed since the backup. Put the files back before you resume them, or they download them again.}}"
+msgstr "{0, plural, one {# torrent is paused, because its files are missing or have changed since the backup. Put the files back before you resume it, or it downloads them again.} other {# torrents are paused, because their files are missing or have changed since the backup. Put the files back before you resume them, or they download them again.}}"
+
+#. placeholder {0}: status.skippedTotal
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# torrent wasn't added} other {# torrents weren't added}}"
+msgstr "{0, plural, one {# torrent wasn't added} other {# torrents weren't added}}"
+
+#. placeholder {0}: preview.withoutFiles
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# torrent will be paused, because its files are missing or have changed since the backup.} other {# torrents will be paused, because their files are missing or have changed since the backup.}}"
+msgstr "{0, plural, one {# torrent will be paused, because its files are missing or have changed since the backup.} other {# torrents will be paused, because their files are missing or have changed since the backup.}}"
+
+#. placeholder {0}: f.torrents
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {# torrent} other {# torrents}}"
+msgstr "{0, plural, one {# torrent} other {# torrents}}"
+
+#. placeholder {0}: preview.toAdd
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Add # torrent} other {Add # torrents}}"
+msgstr "{0, plural, one {Add # torrent} other {Add # torrents}}"
+
+#. placeholder {0}: status.added
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Added # torrent.} other {Added # torrents.}}"
+msgstr "{0, plural, one {Added # torrent.} other {Added # torrents.}}"
+
+#. placeholder {0}: newSpaces.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Creates the space {spaces}.} other {Creates the spaces {spaces}.}}"
+msgstr "{0, plural, one {Creates the space {spaces}.} other {Creates the spaces {spaces}.}}"
+
 #. placeholder {0}: groups.length - SHOWN
 #: src/settings/LeftoversCard.tsx
 msgid "{0, plural, one {Show # more} other {Show # more}}"
 msgstr "{0, plural, one {Show # more} other {Show # more}}"
+
+#. placeholder {0}: preview.torrents
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {The backup has #.} other {The backup has #.}}"
+msgstr "{0, plural, one {The backup has #.} other {The backup has #.}}"
+
+#. placeholder {0}: spaces.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {The name, description, or settings of the space {spaces} change.} other {The names, descriptions, or settings of the spaces {spaces} change.}}"
+msgstr "{0, plural, one {The name, description, or settings of the space {spaces} change.} other {The names, descriptions, or settings of the spaces {spaces} change.}}"
 
 #. placeholder {0}: e.retryAfter
 #: src/auth/flow.ts
@@ -487,6 +542,10 @@ msgstr "{done} of {total}"
 msgid "{done} of {total} · "
 msgstr "{done} of {total} · "
 
+#: src/settings/RestoreBackup.tsx
+msgid "{done} of {total} torrents done"
+msgstr "{done} of {total} torrents done"
+
 #: src/components/ImportWizardOptions.tsx
 msgid "{downloaded} downloaded and {uploaded} uploaded in all, and the time spent seeding. Ratios and seed limits count from these. They aren't announced to trackers again."
 msgstr "{downloaded} downloaded and {uploaded} uploaded in all, and the time spent seeding. Ratios and seed limits count from these. They aren't announced to trackers again."
@@ -696,6 +755,10 @@ msgstr "{minutes, plural, one {in # minute} other {in # minutes}}"
 #: src/components/reachability.ts
 msgid "{minutes} min ago"
 msgstr "{minutes} min ago"
+
+#: src/settings/RestoreBackup.tsx
+msgid "{more, plural, one {…and # more} other {…and # more}}"
+msgstr "{more, plural, one {…and # more} other {…and # more}}"
 
 #: src/components/trash.ts
 msgid "{more, plural, one {(and # more problem)} other {(and # more problems)}}"
@@ -1006,6 +1069,10 @@ msgstr "{size} supplied from local files instead of downloaded."
 #: src/components/torrentMenuModel.tsx
 msgid "{size} total"
 msgstr "{size} total"
+
+#: src/settings/BackupsCard.tsx
+msgid "{size}, automatic"
+msgstr "{size}, automatic"
 
 #: src/components/DetailPane.tsx
 msgid "{slots, plural, one {# upload slot} other {# upload slots}}"
@@ -1388,6 +1455,14 @@ msgstr "30 days"
 msgid "90 days"
 msgstr "90 days"
 
+#: src/settings/BackupsCard.tsx
+msgid "A backup contains your tracker passkeys and the proxy password. Store it as safely as you would a password."
+msgstr "A backup contains your tracker passkeys and the proxy password. Store it as safely as you would a password."
+
+#: src/settings/BackupsCard.tsx
+msgid "A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It doesn't include downloaded files, users and their passwords, API tokens, HTTPS certificates, automation rules, or plugins."
+msgstr "A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It doesn't include downloaded files, users and their passwords, API tokens, HTTPS certificates, automation rules, or plugins."
+
 #: src/settings/model.ts
 msgid "A blocklist of addresses, and peers banned for bad data or by hand"
 msgstr "A blocklist of addresses, and peers banned for bad data or by hand"
@@ -1411,6 +1486,10 @@ msgstr "A folder for a label"
 #: src/settings/WatchFoldersCard.tsx
 msgid "A folder on the server. Its subfolders aren't watched."
 msgstr "A folder on the server. Its subfolders aren't watched."
+
+#: src/settings/BackupsCard.tsx
+msgid "A folder on the server. Leave blank to use apitorrent's data folder. A folder on another drive also protects against a drive failure."
+msgstr "A folder on the server. Leave blank to use apitorrent's data folder. A folder on another drive also protects against a drive failure."
 
 #: src/components/MoveCompletedFields.tsx
 msgid "A full path on the server. Files keep their folders from the torrent under it, and keep seeding from there. Empty: only the rules move files."
@@ -1696,6 +1775,10 @@ msgstr "Add tags, separated by commas or Enter"
 #: src/components/torrentMenuModel.tsx
 msgid "Add tags…"
 msgstr "Add tags…"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Add them all paused"
+msgstr "Add them all paused"
 
 #: src/auth/EnrollPage.tsx
 msgid "Add these spaces to <0>{displayName}</0> ({name}), the account you're signed in with. A role you already have that is higher stays."
@@ -2184,6 +2267,10 @@ msgstr "Auto-routing when adding torrents"
 msgid "Automatic"
 msgstr "Automatic"
 
+#: src/settings/BackupsCard.tsx
+msgid "Automatic backups to keep"
+msgstr "Automatic backups to keep"
+
 #: src/components/Updates.tsx
 msgid "Automatic updates"
 msgstr "Automatic updates"
@@ -2204,6 +2291,14 @@ msgstr "Back"
 msgid "Back to apitorrent"
 msgstr "Back to apitorrent"
 
+#: src/settings/BackupsCard.tsx
+msgid "Back up every"
+msgstr "Back up every"
+
+#: src/settings/BackupsCard.tsx
+msgid "Back up now"
+msgstr "Back up now"
+
 #: src/components/Jobs.tsx
 msgid "Background work"
 msgstr "Background work"
@@ -2211,6 +2306,14 @@ msgstr "Background work"
 #: src/settings/NetworkCard.tsx
 msgid "Backup"
 msgstr "Backup"
+
+#: src/settings/BackupsCard.tsx
+msgid "Backup folder"
+msgstr "Backup folder"
+
+#: src/settings/BackupsCard.tsx
+msgid "Backups"
+msgstr "Backups"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -2418,7 +2521,9 @@ msgstr "Can't use"
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/BackupsCard.tsx
 #: src/settings/NetworkCard.tsx
+#: src/settings/RestoreBackup.tsx
 #: src/settings/TrashCard.tsx
 #: src/settings/WebNetworkCard.tsx
 #: src/spaces/SpacesPage.tsx
@@ -2497,6 +2602,10 @@ msgstr "Changed"
 msgid "changed in {client}"
 msgstr "changed in {client}"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Changes are in {sections}."
+msgstr "Changes are in {sections}."
+
 #: src/auth/ReauthDialog.tsx
 msgid "Changing how you sign in needs a fresh sign-in."
 msgstr "Changing how you sign in needs a fresh sign-in."
@@ -2561,6 +2670,14 @@ msgstr "Check that the page shows the same code, then approve. <0>Open browser a
 #: src/plugins/settingsSchema.ts
 msgid "check the apitorrent API tokens its clients sign in with, and learn whose they are"
 msgstr "check the apitorrent API tokens its clients sign in with, and learn whose they are"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Check the changed folders first."
+msgstr "Check the changed folders first."
+
+#: src/settings/RestoreBackup.tsx
+msgid "Check these folders"
+msgstr "Check these folders"
 
 #: src/components/StatusBar.tsx
 msgid "Check with {host}"
@@ -3212,6 +3329,7 @@ msgstr "Dates (2026-11-08)"
 msgid "Dates added and completed"
 msgstr "Dates added and completed"
 
+#: src/settings/BackupsCard.tsx
 #: src/settings/TrashCard.tsx
 msgid "days"
 msgstr "days"
@@ -3295,7 +3413,12 @@ msgstr "Delete the rule"
 msgid "Delete the space"
 msgstr "Delete the space"
 
+#: src/settings/BackupsCard.tsx
+msgid "Delete this backup"
+msgstr "Delete this backup"
+
 #: src/rules/RulesPage.tsx
+#: src/settings/BackupsCard.tsx
 #: src/settings/TrashCard.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/UsersPage.tsx
@@ -3513,6 +3636,7 @@ msgstr "Down limit"
 #: src/components/AltSpeedsPanel.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/settings/AltSpeedsCard.tsx
+#: src/settings/BackupsCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "Download"
 msgstr "Download"
@@ -4545,6 +4669,10 @@ msgstr "Identical copies on one drive that torrents downloaded separately become
 msgid "If the files are in another folder, set the path in Options."
 msgstr "If the files are in another folder, set the path in Options."
 
+#: src/settings/RestoreBackup.tsx
+msgid "If your files are in another folder now, enter it here, and then check the folders."
+msgstr "If your files are in another folder now, enter it here, and then check the folders."
+
 #: src/components/JobProgress.tsx
 #: src/settings/model.ts
 msgid "Import"
@@ -4631,6 +4759,10 @@ msgstr "in {spaceName}"
 #: src/users/UsersPage.tsx
 msgid "In no space yet."
 msgstr "In no space yet."
+
+#: src/settings/RestoreBackup.tsx
+msgid "In the backup, torrents use only {interfaces}. On this server they can use any network interface. Add them paused, and choose the interfaces in Settings → Network before you resume them."
+msgstr "In the backup, torrents use only {interfaces}. On this server they can use any network interface. Add them paused, and choose the interfaces in Settings → Network before you resume them."
 
 #: src/settings/OtherSections.tsx
 msgid "In too many failed pieces"
@@ -4880,6 +5012,10 @@ msgstr "Keep as is (Mixed)"
 msgid "Keep as is <0>({seedNow})</0>"
 msgstr "Keep as is <0>({seedNow})</0>"
 
+#: src/settings/backupSettings.ts
+msgid "Keep at least one automatic backup."
+msgstr "Keep at least one automatic backup."
+
 #: src/rules/ruleForm.ts
 msgid "Keep between 0 (all) and 1000 releases."
 msgstr "Keep between 0 (all) and 1000 releases."
@@ -5096,6 +5232,10 @@ msgstr "latest at {path}"
 #: src/rules/RulesPage.tsx
 msgid "Latest: <0>{path}</0>"
 msgstr "Latest: <0>{path}</0>"
+
+#: src/settings/BackupsCard.tsx
+msgid "Leave blank to back up only when you choose to."
+msgstr "Leave blank to back up only when you choose to."
 
 #: src/settings/TrashCard.tsx
 msgid "Leave blank to keep files until you empty it."
@@ -5325,6 +5465,10 @@ msgstr "Low space"
 msgid "Low space ({folder})"
 msgstr "Low space ({folder})"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Made {madeAt} by apitorrent {version}. Restoring only adds torrents and spaces. It never removes any, and never changes your downloaded files."
+msgstr "Made {madeAt} by apitorrent {version}. Restoring only adds torrents and spaces. It never removes any, and never changes your downloaded files."
+
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
 msgid "Magnet"
@@ -5367,6 +5511,10 @@ msgstr "Make a pack…"
 #: src/components/PackForm.tsx
 msgid "Make pack"
 msgstr "Make pack"
+
+#: src/settings/BackupsCard.tsx
+msgid "Making a backup…"
+msgstr "Making a backup…"
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Manage spaces"
@@ -6071,6 +6219,10 @@ msgstr "No torrents match this view yet. {loading}"
 msgid "No torrents match this view."
 msgstr "No torrents match this view."
 
+#: src/settings/RestoreBackup.tsx
+msgid "No torrents to add"
+msgstr "No torrents to add"
+
 #: src/components/packModel.ts
 msgid "No tracker"
 msgstr "No tracker"
@@ -6334,6 +6486,7 @@ msgstr "off"
 
 #: src/components/fileSettings.ts
 #: src/settings/altSpeeds.ts
+#: src/settings/BackupsCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "Off"
 msgstr "Off"
@@ -7606,6 +7759,10 @@ msgstr "Replace saved API token"
 msgid "Replace the extra copies with links to one."
 msgstr "Replace the extra copies with links to one."
 
+#: src/settings/RestoreBackup.tsx
+msgid "Replace the settings with the ones in the backup"
+msgstr "Replace the settings with the ones in the backup"
+
 #: src/settings/ServerSections.tsx
 msgid "Report only"
 msgstr "Report only"
@@ -7654,6 +7811,26 @@ msgstr "Restart"
 #: src/components/Updates.tsx
 msgid "Restarting…"
 msgstr "Restarting…"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Restore"
+msgstr "Restore"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Restore a backup"
+msgstr "Restore a backup"
+
+#: src/settings/BackupsCard.tsx
+msgid "Restore from a file…"
+msgstr "Restore from a file…"
+
+#: src/settings/BackupsCard.tsx
+msgid "Restore…"
+msgstr "Restore…"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Restoring a backup"
+msgstr "Restoring a backup"
 
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
@@ -7908,6 +8085,10 @@ msgstr "Save first: a test uses the saved settings."
 msgid "Save folder"
 msgstr "Save folder"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Save or discard your changes on this page first."
+msgstr "Save or discard your changes on this page first."
+
 #: src/components/DetailPane.tsx
 msgid "save path"
 msgstr "save path"
@@ -7938,6 +8119,10 @@ msgstr "Save to"
 #: src/desktop/ProfileEditor.tsx
 msgid "Save without signing in"
 msgstr "Save without signing in"
+
+#: src/settings/BackupsCard.tsx
+msgid "Save your changes first to back up to the new folder."
+msgstr "Save your changes first to back up to the new folder."
 
 #: src/settings/SettingsPage.tsx
 msgid "Save your changes?"
@@ -8499,6 +8684,10 @@ msgstr "Slug (in URLs)"
 msgid "Smallest first"
 msgstr "Smallest first"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Some folders aren't on this server. If your files are in another folder now, enter it here, and then check the folders."
+msgstr "Some folders aren't on this server. If your files are in another folder now, enter it here, and then check the folders."
+
 #: src/settings/ServerSections.tsx
 msgid "Some networks throttle or block plain BitTorrent traffic."
 msgstr "Some networks throttle or block plain BitTorrent traffic."
@@ -8679,6 +8868,7 @@ msgstr "Starting it here pauses it in {client} first."
 #: src/components/PackForm.tsx
 #: src/components/TakeOverSection.tsx
 #: src/desktop/ProfileEditor.tsx
+#: src/settings/RestoreBackup.tsx
 msgid "Starting…"
 msgstr "Starting…"
 
@@ -8939,6 +9129,14 @@ msgstr "That didn't work. Check your passkey or password and try again."
 msgid "The alias path must be relative to the download directory, with no “..”."
 msgstr "The alias path must be relative to the download directory, with no “..”."
 
+#: src/settings/backupSettings.ts
+msgid "The backup folder must be a full path: {folder}"
+msgstr "The backup folder must be a full path: {folder}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "The backup was restored"
+msgstr "The backup was restored"
+
 #: src/settings/blocklist.ts
 msgid "The blocklist must be an http:// or https:// URL, or the full path of a file on the server."
 msgstr "The blocklist must be an http:// or https:// URL, or the full path of a file on the server."
@@ -9051,6 +9249,10 @@ msgstr "the magnet link"
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 
+#: src/settings/RestoreBackup.tsx
+msgid "The network interfaces stay as they are here."
+msgstr "The network interfaces stay as they are here."
+
 #: src/components/TrackerPasskeysSection.tsx
 msgid "The new passkey, as the tracker shows it"
 msgstr "The new passkey, as the tracker shows it"
@@ -9058,6 +9260,10 @@ msgstr "The new passkey, as the tracker shows it"
 #: src/components/ImportWizard.tsx
 msgid "The new space"
 msgstr "The new space"
+
+#: src/settings/BackupsCard.tsx
+msgid "The oldest is deleted when there are more. Backups you make yourself stay until you delete them."
+msgstr "The oldest is deleted when there are more. Backups you make yourself stay until you delete them."
 
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
@@ -9110,6 +9316,10 @@ msgstr "The request expired. Try again."
 #: src/desktop/ProfileEditor.tsx
 msgid "The request was refused on the server."
 msgstr "The request was refused on the server."
+
+#: src/settings/RestoreBackup.tsx
+msgid "The restore stopped"
+msgstr "The restore stopped"
 
 #: src/components/ImportWizard.tsx
 msgid "The same folder, as apitorrent sees it now. Every save path that starts with the first box starts with this instead: <0>/srv/torrents/tv</0> becomes <1>D:\\torrents\\tv</1>. The files themselves aren't moved."
@@ -9170,6 +9380,10 @@ msgstr "The server's certificate is trusted."
 #: src/components/MemoryStatus.tsx
 msgid "The server's memory"
 msgstr "The server's memory"
+
+#: src/settings/RestoreBackup.tsx
+msgid "The settings were replaced with the ones in the backup."
+msgstr "The settings were replaced with the ones in the backup."
 
 #: src/auth/flow.ts
 msgid "The setup token is wrong or has expired."
@@ -9257,6 +9471,10 @@ msgstr "theme dark light mode colour color details panel window popup select sel
 msgid "Then"
 msgstr "Then"
 
+#: src/settings/BackupsCard.tsx
+msgid "There are no backups yet."
+msgstr "There are no backups yet."
+
 #: src/plugins/PluginsPage.tsx
 msgid "There is nowhere to send to yet. Fill in a service and save."
 msgstr "There is nowhere to send to yet. Fill in a service and save."
@@ -9284,6 +9502,10 @@ msgstr "These turn the names of trackers and websites into IP addresses, through
 #: src/settings/NetworkCard.tsx
 msgid "These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, what plugins fetch from the internet, and the connection to a proxy. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use them, so you can still reach apitorrent while the interfaces are down."
 msgstr "These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, what plugins fetch from the internet, and the connection to a proxy. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use them, so you can still reach apitorrent while the interfaces are down."
+
+#: src/settings/RestoreBackup.tsx
+msgid "They already match."
+msgstr "They already match."
 
 #: src/settings/WebNetworkCard.tsx
 msgid "This address no longer opens the web UI. Use a new one:"
@@ -9337,6 +9559,10 @@ msgstr "this device"
 #: src/settings/SettingsPage.tsx
 msgid "This device"
 msgstr "This device"
+
+#: src/settings/RestoreBackup.tsx
+msgid "This folder doesn't exist."
+msgstr "This folder doesn't exist."
 
 #: src/auth/AccountPage.tsx
 msgid "This instance asks for your password after your passkey, if you set one."
@@ -10187,16 +10413,16 @@ msgid "Watch folder {number} needs a path."
 msgstr "Watch folder {number} needs a path."
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up"
-msgstr "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgstr "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"
 msgstr "Watch folders"
 
 #: src/settings/model.ts
-msgid "Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, and where other computers find downloads"
-msgstr "Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, and where other computers find downloads"
+msgid "Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
+msgstr "Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch this folder"
@@ -10336,6 +10562,10 @@ msgstr "Where a torrent's details show on a wide screen. Torrent windows stay op
 #: src/settings/ServerSections.tsx
 msgid "Where other computers reach each download folder over the network: <0>\\\\nas\\torrents</0>, <1>smb://</1> or <2>nfs://</2> (the desktop app suggests its folder mappings from these), or a web server listing its files, such as <3>https://files.example.com/downloads/</3> (files get download links; the first web address is used). Every user can see these, so don't put passwords here. Each folder saves on its own."
 msgstr "Where other computers reach each download folder over the network: <0>\\\\nas\\torrents</0>, <1>smb://</1> or <2>nfs://</2> (the desktop app suggests its folder mappings from these), or a web server listing its files, such as <3>https://files.example.com/downloads/</3> (files get download links; the first web address is used). Every user can see these, so don't put passwords here. Each folder saves on its own."
+
+#: src/settings/RestoreBackup.tsx
+msgid "Where the files are now"
+msgstr "Where the files are now"
 
 #: src/components/PackForm.tsx
 msgid "Where the pack goes"

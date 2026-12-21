@@ -120,6 +120,16 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
     }
   }, [draft, problems.length]);
 
+  const reload = useCallback(() => {
+    api.settings().then(
+      (s) => {
+        setSaved(s);
+        setDraft(s);
+      },
+      (e: unknown) => setLoadError(message(e)),
+    );
+  }, []);
+
   const discard = useCallback(() => {
     setDraft(saved);
     setSaveError(null);
@@ -273,6 +283,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
               loadError={loadError}
               update={update}
               serverAdmin={serverAdmin}
+              reload={reload}
               onImport={() => showImport()}
             />
           </main>
@@ -393,6 +404,7 @@ function SectionBody({
   loadError,
   update,
   serverAdmin,
+  reload,
   onImport,
 }: {
   section: Section;
@@ -401,6 +413,7 @@ function SectionBody({
   loadError: string | null;
   update: (patch: Partial<Settings>) => void;
   serverAdmin: boolean;
+  reload: () => void;
   onImport: () => void;
 }) {
   // Sections that don't need the instance's settings.
@@ -420,7 +433,7 @@ function SectionBody({
   }
   if (loadError) return <p className="error-text">{loadError}</p>;
   if (!draft || !saved) return <p className="muted"><Trans>Loading…</Trans></p>;
-  const props: DraftProps = { draft, saved, update, serverAdmin };
+  const props: DraftProps = { draft, saved, update, serverAdmin, reload };
   // A disabled fieldset makes every control read-only for those who can't change them.
   return (
     <fieldset className="s-fields" disabled={!serverAdmin}>

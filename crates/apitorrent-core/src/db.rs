@@ -12,6 +12,7 @@ use crate::Key;
 use crate::catch_up::ImportChoices;
 use crate::watch_folders::Stamp;
 
+pub(crate) mod backup;
 mod library;
 mod trash;
 pub use library::{FolderFile, FolderRow};
@@ -490,13 +491,14 @@ pub struct CaughtUp {
     pub completed: Completed,
 }
 
-/// Everything stored for one torrent as it is imported.
+/// Everything stored for one torrent as it is imported, or restored from a backup.
 #[derive(Debug)]
 pub struct NewImport {
     pub row: TorrentRow,
     pub seed: crate::seeding::SeedState,
     pub files: crate::files::FileOptions,
-    pub imported: ImportedRow,
+    /// Which client it came from; `None` if it was added here.
+    pub imported: Option<ImportedRow>,
 }
 
 fn imported_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ImportedRow> {
@@ -568,6 +570,47 @@ pub struct TorrentRow {
     pub file_paths: Option<String>,
     /// The entry's announce tiers as JSON, once edited; `None` uses the `.torrent`'s own.
     pub trackers: Option<String>,
+}
+
+const TORRENT_COLUMNS: &str = "id, info_hash_v1, info_hash_v2, name, torrent, save_path, \
+     label, added_at, paused, have, file_priorities, downloaded_total, uploaded_total, \
+     placements, held_path, unwanted_policy, queue_position, download_rate, upload_rate, \
+     max_connections, magnet, naming, linked, file_paths, space_id, trackers, upload_slots, \
+     completed_at, tags";
+
+fn torrent_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TorrentRow> {
+    let id: String = r.get(0)?;
+    Ok(TorrentRow {
+        space: r.get(24)?,
+        tags: tags_from(&id, r.get(28)?),
+        id,
+        info_hash_v1: r.get(1)?,
+        info_hash_v2: r.get(2)?,
+        name: r.get(3)?,
+        torrent: r.get(4)?,
+        save_path: r.get(5)?,
+        label: r.get(6)?,
+        added_at: r.get(7)?,
+        paused: r.get(8)?,
+        have: r.get(9)?,
+        file_priorities: r.get(10)?,
+        downloaded_total: from_i64(r.get(11)?),
+        uploaded_total: from_i64(r.get(12)?),
+        placements: r.get(13)?,
+        held_path: r.get(14)?,
+        unwanted_policy: r.get(15)?,
+        queue_position: r.get(16)?,
+        download_rate: from_i64(r.get(17)?),
+        upload_rate: from_i64(r.get(18)?),
+        max_connections: r.get(19)?,
+        magnet: r.get(20)?,
+        naming: r.get(21)?,
+        linked: r.get(22)?,
+        file_paths: r.get(23)?,
+        trackers: r.get(25)?,
+        upload_slots: r.get(26)?,
+        completed: r.get(27)?,
+    })
 }
 
 /// Resume state saved periodically for one torrent.
@@ -755,49 +798,23 @@ impl Database {
 
     /// Every torrent of every space, oldest first within each queue position.
     pub fn torrents(&self) -> rusqlite::Result<Vec<TorrentRow>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, info_hash_v1, info_hash_v2, name, torrent, save_path, label, added_at,
-                    paused, have, file_priorities, downloaded_total, uploaded_total,
-                    placements, held_path, unwanted_policy, queue_position, download_rate,
-                    upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                    trackers, upload_slots, completed_at, tags
-             FROM torrents ORDER BY queue_position, added_at, space_id",
-        )?;
-        stmt.query_map([], |r| {
-            let id: String = r.get(0)?;
-            Ok(TorrentRow {
-                space: r.get(24)?,
-                tags: tags_from(&id, r.get(28)?),
-                id,
-                info_hash_v1: r.get(1)?,
-                info_hash_v2: r.get(2)?,
-                name: r.get(3)?,
-                torrent: r.get(4)?,
-                save_path: r.get(5)?,
-                label: r.get(6)?,
-                added_at: r.get(7)?,
-                paused: r.get(8)?,
-                have: r.get(9)?,
-                file_priorities: r.get(10)?,
-                downloaded_total: from_i64(r.get(11)?),
-                uploaded_total: from_i64(r.get(12)?),
-                placements: r.get(13)?,
-                held_path: r.get(14)?,
-                unwanted_policy: r.get(15)?,
-                queue_position: r.get(16)?,
-                download_rate: from_i64(r.get(17)?),
-                upload_rate: from_i64(r.get(18)?),
-                max_connections: r.get(19)?,
-                magnet: r.get(20)?,
-                naming: r.get(21)?,
-                linked: r.get(22)?,
-                file_paths: r.get(23)?,
-                trackers: r.get(25)?,
-                upload_slots: r.get(26)?,
-                completed: r.get(27)?,
-            })
-        })?
-        .collect()
+        self.conn
+            .prepare(&format!(
+                "SELECT {TORRENT_COLUMNS} FROM torrents
+                 ORDER BY queue_position, added_at, space_id"
+            ))?
+            .query_map([], torrent_row)?
+            .collect()
+    }
+
+    /// One torrent.
+    pub(crate) fn torrent(&self, key: &Key) -> rusqlite::Result<Option<TorrentRow>> {
+        self.conn
+            .prepare_cached(&format!(
+                "SELECT {TORRENT_COLUMNS} FROM torrents WHERE space_id = ?1 AND id = ?2"
+            ))?
+            .query_row(params![key.space, key.id], torrent_row)
+            .optional()
     }
 
     /// Save resume state for many torrents in one transaction.
@@ -1141,9 +1158,13 @@ impl Database {
                 )?;
                 if *files != crate::files::FileOptions::default() {
                     let json = serde_json::to_string(files).expect("file options serialize");
-                    self.set_file_options(&imported.key, Some(&json))?;
+                    let key = Key::new(row.space, row.id.as_str());
+                    self.set_file_options(&key, Some(&json))?;
                 }
-                self.set_imported(imported)
+                match imported {
+                    Some(imported) => self.set_imported(imported),
+                    None => Ok(()),
+                }
             };
             let done = self
                 .conn

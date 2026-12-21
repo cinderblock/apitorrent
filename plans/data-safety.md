@@ -51,17 +51,38 @@ Step 10 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/safety`.
 
 ### Backups
 
-- In: torrents (`.torrent` data, resume state, labels, tags, limits, trackers), spaces, settings,
-  and automation rules. Tracker passkeys and the proxy's password are part of those.
+- In: torrents (`.torrent` data, resume state, labels, tags, limits, trackers), spaces, and
+  settings. Tracker passkeys and the proxy's password are part of those, and the page says so.
 - Not in: users, passwords, passkeys, sessions, API tokens, TLS keys, and plugins. A restored
   backup must not bring back a user or a token that was taken away.
+- Automation rules aren't in either. They are a database of their own, and rules that start by
+  themselves on another server are a decision of their own. Worth adding if someone asks.
+- Server admins only, and a read-only token can't download one.
+- Restoring adds: torrents and spaces that aren't here. Those that are stay as they are.
+  Settings are replaced only if asked. The network interfaces stay this server's, and those of
+  spaces that are here stay theirs. A space that is created brings its own from the backup:
+  while they aren't there, it sends nothing.
+- If the backup keeps torrents to some interfaces, and here they could use any, the page says so
+  and starts with "Add them all paused" checked.
+- Torrents whose files are missing or have changed since come back paused.
+- The schedule is off by default. Automatic backups replace the oldest of their own kind;
+  backups made by hand stay.
+- Backups open only on servers of the same version or newer.
+
+### Sharing a format with "Import from another machine"
+
+[That step](import-from-another-machine.md) starts from another client's own state, and copies
+the files too. This backup's reader could serve it for a move between two apitorrent servers:
+`backup::plan` already takes folders at other places, checks which files are there, and says
+what it would do. What it lacks is copying files, and making the old server stop. Backups here
+stay a way back for one server.
 
 ## Steps
 
 1. [x] Trash
 2. [x] Leftover files
 3. [x] Export the `.torrent`
-4. [ ] Backup and restore
+4. [x] Backup and restore
 5. [ ] Gemini review of the new UI text, CI, local build, clean up, tick step 10
 
 ## Findings
@@ -69,3 +90,7 @@ Step 10 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/safety`.
 - Removing a torrent with its files also deleted files that another torrent uses (two torrents
   saving to one folder, as when seeding one release on two trackers). Only the same torrent in
   another space was looked at.
+- A torrent two spaces share gets hard links in the second one's folder about a second after it is
+  added (`place_secondaries`). A backup made before that is restored to a server that then makes
+  them, as a restart would. That is new links where the space keeps its files; no file that is
+  there changes. A test that compares the folders has to wait for the links first.

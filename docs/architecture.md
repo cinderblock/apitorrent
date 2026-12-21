@@ -1443,6 +1443,45 @@ list goes to the trash. Looking never changes anything.
 - Before anything moves, each file is looked at again: it must be the same file as on the list,
   and still unused. Links are never followed.
 
+### Backups
+
+`core::backup`, `/api/v1/backups`, server admins only. A backup is a zip with a `manifest.json`
+and a copy of the database, made while the server runs.
+
+- The copy is one consistent snapshot (`VACUUM INTO`, after saving resume state). It keeps the
+  tables named in `db::backup::TABLES` and the settings, and every other table is emptied: a new
+  table stays out until someone adds it there.
+- In it: torrents with their `.torrent` data, resume state, labels, tags, limits, and trackers;
+  spaces; settings. Tracker passkeys and the proxy's password are part of those, so its file is
+  readable by the server's user only, and a read-only token can't download it.
+- Not in it: users, sign-ins, API tokens, TLS keys, automation rules, and plugins. Those are in
+  other files, and restoring must not bring back an account or a token that was taken away.
+- `Settings::backup` makes automatic ones every so many days. Those over the number to keep are
+  deleted, oldest first; ones a person made never are. Only files with a name apitorrent gives
+  backups are listed, sent, or deleted.
+
+Restoring has two steps. Reading a backup, from the server's folder or uploaded, unpacks it into
+a folder of its own and answers with what restoring would do (`RestorePreview`). Only
+`POST /backups/restore` changes anything, in the background.
+
+- It adds the torrents and spaces that aren't here. What is here stays as it is, and nothing is
+  removed. Settings are replaced only if asked. The network interfaces torrents use stay this
+  server's, and those of a space that is here stay its own. A space that is created brings its
+  own: while they aren't there, it sends nothing. If the backup keeps torrents to some
+  interfaces and here they could use any, `RestorePreview::networks` has them, and the page
+  adds the torrents paused unless told otherwise.
+- No file is written, moved, or deleted. Each torrent's files are looked at first. If files it
+  had are missing, or have changed since, it is added paused, so that it doesn't download over
+  them. Files that finished or were partly downloaded since are found and checked. A file with
+  more than one hard link counts as shared, and is copied before it is written to.
+- Folders can be given another place. A path has to be a full one inside the space's storage
+  roots, as for any torrent.
+- A backup may come from anywhere. Its ids are checked against its `.torrent` data, file names
+  that lead out of the torrent's folder are refused, and triggers and views aren't accepted. A
+  backup from a newer version is refused.
+- A torrent that was imported and may still run in the other client is only started once that
+  client was asked, as after a restart.
+
 ## Remote file access (thin client)
 
 - Each storage root on the daemon has an optional set of **share locators**: a UNC path

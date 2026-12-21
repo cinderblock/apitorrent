@@ -113,6 +113,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         // `DELETE /torrents/{id}?trash=true`, `GET /trash` (server admins) and
         // `Settings.trash`.
         "trash",
+        // `/backups` (server admins) and `Settings.backup`.
+        "backup",
     ]
     .map(str::to_owned)
     .into();

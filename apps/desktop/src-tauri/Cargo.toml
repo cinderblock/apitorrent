@@ -45,12 +45,13 @@ serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.12", features = ["tray-icon"] }
 tauri-plugin-deep-link = "2.6"
-# The native folder picker, used from Rust only (the `pick_folder` command).
+# The native file and folder pickers, used from Rust only (`commands`).
 tauri-plugin-dialog = "2.8"
 tauri-plugin-notification = "2.8"
 tauri-plugin-opener = "2.7"
 tauri-plugin-updater = "2.14"
 tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
+tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
@@ -81,9 +82,6 @@ windows-sys = { version = "0.61", features = [
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.3", features = ["NSError", "NSFileManager", "NSString", "NSURL"] }
-
-[dev-dependencies]
-tempfile.workspace = true
 
 [lints]
 workspace = true

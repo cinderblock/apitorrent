@@ -20,6 +20,7 @@ import { describeSeedLimits } from "../components/SeedLimitsFields";
 import { StorageRoots } from "../components/StorageRootsSection";
 import { AmountInput, ChoiceCards, ListInput, Note, RateInput, SettingCard, SettingRow, TiersInput, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
+import { BackupsCard } from "./BackupsCard";
 import { NetworkCards } from "./NetworkCard";
 import { ProgramsCard } from "./ProgramsCard";
 import { TrashCard } from "./TrashCard";
@@ -33,6 +34,8 @@ export type DraftProps = {
   /** The settings as the server has them (for status that depends on what's saved). */
   saved: Settings;
   serverAdmin: boolean;
+  /** Fetch the settings again, once something else changed them. Unsaved changes go. */
+  reload: () => void;
 };
 
 // Transfers
@@ -597,6 +600,7 @@ export function FilesSection(props: DraftProps) {
         <MoveRows idPrefix="s-move" value={draft.moveCompleted} onChange={(moveCompleted) => update({ moveCompleted })} />
       </SettingCard>
       <TrashCard {...props} />
+      {serverAdmin && <BackupsCard {...props} />}
       <SettingCard
         title={t`Open files`}
         description={t`How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database.`}
