@@ -69,7 +69,7 @@ Five things a person expects to be able to see, each landing as its own commit:
 - [x] Peer countries
 - [x] Memory measured
 - [x] Gemini review of the text
-- [x] Step 12 ticked. CI is watched after the push.
+- [x] Step 12 ticked. CI green and deployed, 2026-12-21.
 
 ## Things not to do
 
