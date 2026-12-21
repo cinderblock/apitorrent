@@ -8,8 +8,8 @@ import type { TorrentFormat } from "../api/generated/TorrentFormat";
 import { isPathWithinRoots } from "./addTorrentModel";
 import { tiersFromText, tiersProblem } from "./trackerTiers";
 
-export interface CreateDraft {
-  path: string;
+/** What any torrent made here is asked for, whatever it is made of. */
+export interface OptionsDraft {
   format: TorrentFormat;
   /** In bytes; `null`: picked for the size. */
   pieceLength: number | null;
@@ -20,6 +20,10 @@ export interface CreateDraft {
   private: boolean;
   source: string;
   comment: string;
+}
+
+export interface CreateDraft extends OptionsDraft {
+  path: string;
   seed: boolean;
 }
 
@@ -68,7 +72,7 @@ function isWebAddress(url: string): boolean {
 }
 
 /** What keeps the form from being sent, in words; the path is asked for by the button. */
-export function draftProblem(d: CreateDraft): string | null {
+export function draftProblem(d: OptionsDraft): string | null {
   const tiers = tiersFromText(d.trackers);
   const bad = webSeedList(d.webSeeds).filter((u) => !isWebAddress(u));
   if (bad.length > 0) return t`Web seeds must be http:// or https:// URLs: ${{ urls: bad.join(", ") }}`;
@@ -76,10 +80,10 @@ export function draftProblem(d: CreateDraft): string | null {
   return tiersProblem(tiers);
 }
 
-export function toRequest(d: CreateDraft, storageRoots: readonly string[]): CreateTorrentRequest {
+/** The part of a request that every torrent made here has. */
+export function optionsRequest(d: OptionsDraft): Omit<CreateTorrentRequest, "path" | "seed"> {
   const text = (s: string) => (s.trim() === "" ? null : s.trim());
   return {
-    path: d.path.trim(),
     format: d.format,
     pieceLength: d.pieceLength,
     trackers: tiersFromText(d.trackers),
@@ -87,6 +91,9 @@ export function toRequest(d: CreateDraft, storageRoots: readonly string[]): Crea
     private: d.private,
     source: text(d.source),
     comment: text(d.comment),
-    seed: d.seed && canSeedFrom(d.path, storageRoots),
   };
+}
+
+export function toRequest(d: CreateDraft, storageRoots: readonly string[]): CreateTorrentRequest {
+  return { path: d.path.trim(), ...optionsRequest(d), seed: d.seed && canSeedFrom(d.path, storageRoots) };
 }

@@ -30,6 +30,14 @@ struct State {
     made: BTreeMap<u64, Arc<Made>>,
 }
 
+impl State {
+    fn runs(&self, kind: JobKind, space: SpaceId) -> bool {
+        self.jobs
+            .values()
+            .any(|j| j.kind == kind && j.space == space && j.outcome.is_none())
+    }
+}
+
 impl Jobs {
     /// A new running job of `kind` in `space`, unless one of that kind already runs there.
     pub(crate) fn start(
@@ -39,10 +47,7 @@ impl Jobs {
         space: SpaceId,
     ) -> Option<Progress> {
         let mut s = self.inner.lock().expect("jobs lock poisoned");
-        if s.jobs
-            .values()
-            .any(|j| j.kind == kind && j.space == space && j.outcome.is_none())
-        {
+        if s.runs(kind, space) {
             return None;
         }
         s.next += 1;
@@ -64,6 +69,14 @@ impl Jobs {
             jobs: Some(Arc::clone(self)),
             id,
         })
+    }
+
+    /// Whether a job of `kind` runs in `space`.
+    pub(crate) fn runs(&self, kind: JobKind, space: SpaceId) -> bool {
+        self.inner
+            .lock()
+            .expect("jobs lock poisoned")
+            .runs(kind, space)
     }
 
     pub(crate) fn get(&self, id: u64) -> Option<Job> {

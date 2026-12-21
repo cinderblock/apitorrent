@@ -21,6 +21,7 @@ pub mod folders;
 pub mod library;
 pub mod memory;
 pub mod network;
+pub mod pack;
 pub mod plugins;
 pub mod programs;
 pub mod share;
@@ -2130,6 +2131,8 @@ pub enum JobKind {
     TakeOver,
     /// Making a torrent. Only server admins see these.
     Create,
+    /// Making a pack of torrents the space has. Its users see these.
+    Pack,
 }
 
 /// How far a job has got.
@@ -2164,6 +2167,7 @@ pub enum JobOutcome {
     TakeOver {
         report: TakeOverReport,
     },
+    /// A torrent was made (`create` and `pack` jobs).
     Create {
         torrent: create::CreatedTorrent,
     },

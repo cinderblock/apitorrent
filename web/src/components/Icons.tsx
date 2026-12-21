@@ -286,6 +286,16 @@ export function IconFilter(props: IconProps) {
   );
 }
 
+/** Several things in one box. */
+export function IconPack(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 5.25 8 2.5l5.5 2.75v5.5L8 13.5l-5.5-2.75z" />
+      <path d="M2.5 5.25 8 8l5.5-2.75M8 8v5.5" />
+    </Icon>
+  );
+}
+
 export function IconFiles(props: IconProps) {
   return (
     <Icon {...props}>

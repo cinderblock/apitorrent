@@ -45,9 +45,10 @@ impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         let status = match &self.0 {
             CoreError::InvalidTorrent(_) | CoreError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
-            CoreError::Duplicate | CoreError::OtherOwner(_) | CoreError::Busy(_) => {
-                StatusCode::CONFLICT
-            }
+            CoreError::Duplicate
+            | CoreError::OtherOwner(_)
+            | CoreError::Busy(_)
+            | CoreError::NeedsCopy(_) => StatusCode::CONFLICT,
             CoreError::NotFound => StatusCode::NOT_FOUND,
             // Not 502: a reverse proxy may put its own error page in its place.
             CoreError::Fetch(_) => StatusCode::UNPROCESSABLE_ENTITY,

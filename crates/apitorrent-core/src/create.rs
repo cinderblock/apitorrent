@@ -18,11 +18,12 @@ use apitorrent_metainfo::{FileSource, Magnet, Torrent, TorrentBuilder, Version};
 use apitorrent_types::create::{CreateTorrentRequest, CreatedTorrent, TorrentFormat};
 use apitorrent_types::files::MoveCompleted;
 use apitorrent_types::spaces::SpaceId;
-use apitorrent_types::{Job, JobKind, JobOutcome, TorrentLimits, UnwantedPolicy};
+use apitorrent_types::{Job, JobKind, JobOutcome, TorrentId, TorrentLimits, UnwantedPolicy};
 
 use crate::db::{Completed, TorrentRow};
 use crate::files::FileOptions;
 use crate::jobs::Progress;
+use crate::pack::PackFolder;
 use crate::{Core, CoreError, Key, Spawn, fingerprint, now_ms};
 
 const MIN_PIECE: u64 = 16 * 1024;
@@ -47,6 +48,11 @@ pub(crate) struct Made {
     /// Where each file is below the save path, when the torrent's own layout differs.
     file_paths: Option<Vec<Vec<String>>>,
     sources: Vec<Source>,
+    /// Which of its files other torrents have as well, as hard links.
+    linked: Vec<usize>,
+    label: Option<String>,
+    /// The torrents a pack has every file of.
+    replaces: Vec<TorrentId>,
 }
 
 /// One file to share, as it was before it was read.
@@ -73,7 +79,7 @@ struct Found {
 }
 
 /// Why no torrent was made.
-enum Stop {
+pub(crate) enum Stop {
     Cancelled,
     Failed(String),
 }
@@ -86,19 +92,19 @@ impl From<String> for Stop {
 
 /// When a job should give up: it was cancelled, or the server is stopping.
 #[derive(Clone)]
-struct Until {
+pub(crate) struct Until {
     cancelled: Arc<AtomicBool>,
     stopping: Arc<AtomicBool>,
 }
 
 impl Until {
-    fn now(&self) -> bool {
+    pub(crate) fn now(&self) -> bool {
         self.cancelled.load(Ordering::Relaxed) || self.stopping.load(Ordering::Relaxed)
     }
 }
 
 /// A request that was checked.
-struct Plan {
+pub(crate) struct Plan {
     path: PathBuf,
     name: String,
     save_path: PathBuf,
@@ -111,12 +117,12 @@ struct Plan {
     comment: Option<String>,
 }
 
-fn invalid(message: impl Into<String>) -> CoreError {
+pub(crate) fn invalid(message: impl Into<String>) -> CoreError {
     CoreError::InvalidRequest(message.into())
 }
 
 impl Plan {
-    fn new(req: &CreateTorrentRequest) -> Result<Self, CoreError> {
+    pub(crate) fn new(req: &CreateTorrentRequest) -> Result<Self, CoreError> {
         let path = PathBuf::from(&req.path);
         if !path.is_absolute() {
             return Err(invalid("give the full path of the file or folder to share"));
@@ -434,7 +440,35 @@ fn make(
         torrent: Arc::new(torrent),
         save_path,
         sources: found.sources,
+        linked: Vec::new(),
+        label: None,
+        replaces: Vec::new(),
     };
+    Ok((made, created))
+}
+
+/// Finish a pack's folder with what has to be copied, then make its torrent. When that
+/// fails, the folder goes again.
+fn make_pack(
+    plan: &Plan,
+    mut folder: PackFolder,
+    progress: &Arc<Progress>,
+    until: &Until,
+) -> Result<(Made, CreatedTorrent), Stop> {
+    folder.copy_rest(progress, until)?;
+    let (mut made, created) = make(plan, progress, until)?;
+    made.linked = made
+        .torrent
+        .info
+        .files
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| !f.is_pad())
+        .zip(&made.sources)
+        .filter(|(_, s)| folder.is_linked(&s.path))
+        .map(|((i, _), _)| i)
+        .collect();
+    (made.label, made.replaces) = folder.keep();
     Ok((made, created))
 }
 
@@ -490,6 +524,18 @@ impl Core {
             .ok_or_else(|| {
                 CoreError::Busy("another torrent is already being created in this space".into())
             })?;
+        Ok(self.run_create(space, progress, plan, None, req.seed))
+    }
+
+    /// Make the torrent on its own task, for the job that `progress` reports to.
+    pub(crate) fn run_create(
+        &self,
+        space: SpaceId,
+        progress: Progress,
+        plan: Plan,
+        folder: Option<PackFolder>,
+        seed: bool,
+    ) -> Job {
         let id = progress.id();
         let until = Until {
             cancelled: self.inner.jobs.cancellable(id),
@@ -500,12 +546,16 @@ impl Core {
         tokio::spawn(async move {
             let progress = Arc::new(progress);
             let shared = Arc::clone(&progress);
-            let result = tokio::task::spawn_blocking(move || make(&plan, &shared, &until)).await;
+            let result = tokio::task::spawn_blocking(move || match folder {
+                Some(folder) => make_pack(&plan, folder, &shared, &until),
+                None => make(&plan, &shared, &until),
+            })
+            .await;
             let outcome = match result {
                 Ok(Ok((made, mut torrent))) => {
                     let made = Arc::new(made);
                     core.inner.jobs.keep_made(id, Arc::clone(&made));
-                    if req.seed {
+                    if seed {
                         match core.seed_in_place(space, &made).await {
                             Ok(()) => torrent.seeding = true,
                             Err(e) => torrent.seed_problem = Some(e.to_string()),
@@ -527,7 +577,7 @@ impl Core {
                 progress.finish(outcome);
             }
         });
-        Ok(job)
+        job
     }
 
     /// What a finished job made.
@@ -594,8 +644,8 @@ impl Core {
         let now = now_ms();
         let trackers = self.trackers_for_new(&torrent);
         let options = FileOptions {
-            // These files were put where they are by hand: no group's or instance's setting
-            // moves them.
+            // These files are where someone chose: no group's or instance's setting moves
+            // them.
             move_completed: Some(MoveCompleted::default()),
             ..FileOptions::default()
         };
@@ -607,7 +657,7 @@ impl Core {
             name: torrent.info.name.clone(),
             torrent: made.bytes.clone(),
             save_path: made.save_path.to_string_lossy().into_owned(),
-            label: None,
+            label: made.label.clone(),
             tags: Vec::new(),
             added_at: now,
             completed: Completed::At(now),
@@ -626,7 +676,7 @@ impl Core {
             upload_slots: None,
             magnet: None,
             naming: 0,
-            linked: None,
+            linked: (!made.linked.is_empty()).then(|| crate::pack_indices(&made.linked)),
             file_paths: made
                 .file_paths
                 .as_ref()
@@ -655,7 +705,7 @@ impl Core {
                 paused: false,
                 file_priorities: priorities,
                 unwanted: UnwantedPolicy::default(),
-                label: None,
+                label: made.label.clone(),
                 tags: Vec::new(),
                 added_at: now,
                 completed: Completed::At(now),
@@ -664,7 +714,7 @@ impl Core {
                 limits: TorrentLimits::default(),
                 queued: self.queue_limited(),
                 naming: 0,
-                linked: Vec::new(),
+                linked: made.linked.clone(),
                 file_paths: made.file_paths.clone(),
                 files: options,
                 tracker_session: None,
@@ -675,6 +725,13 @@ impl Core {
             return Err(e);
         }
         tracing::info!(torrent = %key, "seeding a torrent made here, in place");
+        for id in &made.replaces {
+            self.superseded_by_pack(&Key::new(space, id.clone()), &key.id)
+                .await;
+        }
+        if made.label.is_some() {
+            self.regroup().await;
+        }
         if self.queue_limited() {
             self.apply_queue().await;
         }

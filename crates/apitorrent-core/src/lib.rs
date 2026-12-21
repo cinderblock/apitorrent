@@ -14,6 +14,7 @@ mod create;
 pub mod db;
 pub mod dedupe;
 mod disk_floor;
+mod episode;
 mod events;
 pub mod files;
 pub mod fingerprint;
@@ -26,6 +27,7 @@ mod journal;
 pub mod library;
 mod library_index;
 mod memory;
+mod pack;
 pub mod passkeys;
 pub mod plugin_api;
 pub mod ports;
@@ -162,6 +164,9 @@ pub enum CoreError {
     /// A URL didn't lead to a torrent.
     #[error("couldn't download the torrent: {0}")]
     Fetch(String),
+    /// A pack's files can't be linked where it goes, and copying them wasn't asked for.
+    #[error("{0}")]
+    NeedsCopy(String),
     #[error("database error: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("I/O error: {0}")]
@@ -180,6 +185,7 @@ impl CoreError {
             CoreError::OtherOwner(_) => "other_owner",
             CoreError::Busy(_) => "busy",
             CoreError::Fetch(_) => "fetch_failed",
+            CoreError::NeedsCopy(_) => "needs_copy",
             CoreError::Database(_) | CoreError::Io(_) => "internal",
         }
     }
@@ -474,6 +480,8 @@ struct Inner {
     reuse: share::ReuseBook,
     /// Long work running in the background, such as an import (see `jobs`).
     jobs: Arc<jobs::Jobs>,
+    /// Held while a pack's files are linked, until its job runs (see `pack`).
+    pack_starting: tokio::sync::Mutex<()>,
     /// Completed files being moved right now (see `files`), by torrent id and file.
     moving_files: Mutex<std::collections::HashSet<(TorrentId, usize)>>,
     /// Held while files move (to another save path, or completed files where their
@@ -627,6 +635,7 @@ impl Core {
                 library: library_index::LibraryState::default(),
                 reuse: share::ReuseBook::default(),
                 jobs: Arc::default(),
+                pack_starting: tokio::sync::Mutex::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
                 recording: tokio::sync::RwLock::new(()),
@@ -1692,30 +1701,7 @@ impl Core {
                 }
                 // A pack supersedes only its own space's copy of a torrent.
                 let source = Key::new(id.space, c.source_id.clone());
-                if !self
-                    .inner
-                    .torrents
-                    .read()
-                    .expect("torrents lock poisoned")
-                    .contains_key(&source)
-                {
-                    continue;
-                }
-                let (k, by) = (source.clone(), id.id.clone());
-                if self
-                    .db(move |db| db.set_superseded(&k, &by, false))
-                    .await
-                    .is_ok()
-                    && let Some(e) = self
-                        .inner
-                        .torrents
-                        .write()
-                        .expect("torrents lock poisoned")
-                        .get_mut(&source)
-                {
-                    tracing::info!(torrent = %source, by = %id, "torrent superseded by a pack");
-                    e.superseded = adapters::Link::Pack(id.id.clone());
-                }
+                self.superseded_by_pack(&source, &id.id).await;
             }
         }
         // Torrents removed before their check ended. (Locks in the same order as above:
@@ -1727,6 +1713,35 @@ impl Core {
             .expect("supersede lock poisoned");
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
         pending.retain(|id, _| torrents.contains_key(id));
+    }
+
+    /// Remember that the pack `by`, in the same space, has every file of `source`. Nothing
+    /// happens when the space doesn't have `source` any more.
+    async fn superseded_by_pack(&self, source: &Key, by: &str) {
+        if !self
+            .inner
+            .torrents
+            .read()
+            .expect("torrents lock poisoned")
+            .contains_key(source)
+        {
+            return;
+        }
+        let (k, pack) = (source.clone(), by.to_owned());
+        if self
+            .db(move |db| db.set_superseded(&k, &pack, false))
+            .await
+            .is_ok()
+            && let Some(e) = self
+                .inner
+                .torrents
+                .write()
+                .expect("torrents lock poisoned")
+                .get_mut(source)
+        {
+            tracing::info!(torrent = %source, %by, "torrent superseded by a pack");
+            e.superseded = adapters::Link::Pack(by.to_owned());
+        }
     }
 
     /// Remember that a torrent came from another client, so dedupe leaves its files to

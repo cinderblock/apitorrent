@@ -1,8 +1,10 @@
-//! Making a torrent from files on the daemon's machine: starting the job, and what can be
-//! done with the torrent it made. The hashing itself is a background job (`GET /jobs`).
+//! Making a torrent from files on the daemon's machine, or a pack of torrents the space has:
+//! starting the job, and what can be done with the torrent it made. The hashing itself is a
+//! background job (`GET /jobs`).
 //!
-//! It reads any file the server may read, so it takes what browsing the server's folders
-//! takes: a server admin, who must also be an admin of the space the job runs in.
+//! The first reads any file the server may read, so it takes what browsing the server's
+//! folders takes: a server admin, who must also be an admin of the space the job runs in. A
+//! pack reads and writes only what the space's users can: it takes what adding a torrent does.
 
 // Refusals are whole responses, built once per refused request; boxing them buys nothing.
 #![allow(clippy::result_large_err)]
@@ -15,6 +17,7 @@ use axum::{Json, Router};
 
 use apitorrent_core::CoreError;
 use apitorrent_types::create::CreateTorrentRequest;
+use apitorrent_types::pack::{CreatePackRequest, PackPreviewRequest};
 use apitorrent_types::spaces::SpaceRole;
 use apitorrent_types::{Job, JobKind};
 
@@ -26,6 +29,8 @@ use crate::space::{Here, server_admin};
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/torrents/create/jobs", post(start))
+        .route("/torrents/packs/preview", post(preview_pack))
+        .route("/torrents/packs/jobs", post(start_pack))
         .route("/jobs", get(jobs))
         .route("/jobs/{id}", get(job).delete(forget))
         .route("/jobs/{id}/cancel", post(cancel))
@@ -34,19 +39,24 @@ pub(crate) fn router() -> Router<AppState> {
 }
 
 /// May the caller see this job? What is being made into a torrent names files on the
-/// server, which only its admins may browse.
-fn shows(ctx: &RequestCtx, job: &Job) -> bool {
-    job.kind != JobKind::Create || server_admin(ctx).is_ok()
+/// server, which only its admins may browse. A pack is of the space's own torrents, so its
+/// users may see it. The rest is for the space's admins, who start it.
+fn shows(ctx: &RequestCtx, here: &Here, job: &Job) -> bool {
+    match job.kind {
+        JobKind::Pack => here.require(SpaceRole::User).is_ok(),
+        JobKind::Create => here.require(SpaceRole::Admin).is_ok() && server_admin(ctx).is_ok(),
+        JobKind::Import | JobKind::TakeOver => here.require(SpaceRole::Admin).is_ok(),
+    }
 }
 
 /// One of the space's jobs, if the caller may see it.
 fn visible(s: &AppState, ctx: &RequestCtx, here: &Here, id: u64) -> Result<Job, Response> {
-    here.require(SpaceRole::Admin)
+    here.require(SpaceRole::User)
         .map_err(IntoResponse::into_response)?;
     s.core
         .job(here.id(), id)
         .and_then(|job| {
-            if shows(ctx, &job) {
+            if shows(ctx, here, &job) {
                 Ok(job)
             } else {
                 Err(CoreError::NotFound)
@@ -55,18 +65,17 @@ fn visible(s: &AppState, ctx: &RequestCtx, here: &Here, id: u64) -> Result<Job, 
         .map_err(|e| Failure::from(e).into_response())
 }
 
-/// The space's background jobs, running and recently finished (its admins: only they
-/// start them).
+/// The space's background jobs, running and recently finished: those the caller may see.
 async fn jobs(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
     here: Here,
 ) -> Response {
-    if let Err(e) = here.require(SpaceRole::Admin) {
+    if let Err(e) = here.require(SpaceRole::User) {
         return e.into_response();
     }
     let mut jobs = s.core.jobs(here.id());
-    jobs.retain(|j| shows(&ctx, j));
+    jobs.retain(|j| shows(&ctx, &here, j));
     Json(jobs).into_response()
 }
 
@@ -129,6 +138,37 @@ async fn start(
         return e.into_response();
     }
     match s.core.start_create(here.id(), req).await {
+        Ok(job) => (StatusCode::ACCEPTED, Json(job)).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+/// What a pack of these torrents would be. One episode stands for its season.
+async fn preview_pack(
+    State(s): State<AppState>,
+    here: Here,
+    Json(req): Json<PackPreviewRequest>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::User) {
+        return e.into_response();
+    }
+    match s.core.preview_pack(here.id(), &req.torrents).await {
+        Ok(preview) => Json(preview).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+/// Link the torrents' files into a pack, and start making its torrent in the background.
+/// Answers with the job. 409 `needs_copy`: they can't be linked there, only copied.
+async fn start_pack(
+    State(s): State<AppState>,
+    here: Here,
+    Json(req): Json<CreatePackRequest>,
+) -> Response {
+    if let Err(e) = here.require(SpaceRole::User) {
+        return e.into_response();
+    }
+    match s.core.start_pack(here.id(), req).await {
         Ok(job) => (StatusCode::ACCEPTED, Json(job)).into_response(),
         Err(e) => Failure::from(e).into_response(),
     }

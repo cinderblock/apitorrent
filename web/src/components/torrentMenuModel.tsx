@@ -5,6 +5,7 @@ import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { formatBytes, formatPercent, formatRate, stateLabel } from "../format";
 import { primaryTracker } from "../state/torrents";
 import { clientNames, startsAfter } from "./clients";
+import { looksLikeEpisode } from "./packModel";
 import type { ContextMenuEntry, ContextMenuHeader } from "./contextMenuModel";
 import {
   IconBan,
@@ -15,6 +16,7 @@ import {
   IconFilter,
   IconFolder,
   IconMagnet,
+  IconPack,
   IconForceStart,
   IconPause,
   IconPeers,
@@ -92,6 +94,8 @@ export interface TorrentMenuActions {
   onBrowseWeb: (url: string) => void;
   onEdit: (ids: string[]) => void;
   onRename: (id: string) => void;
+  /** Make one torrent of these; of one episode, the rest of its season comes along. */
+  onMakePack: (ids: string[]) => void;
   onSetLabel: (ids: string[], label: string | null) => void;
   onNewLabel: (ids: string[]) => void;
   onEditTags: (ids: string[], edit: TagEdit) => void;
@@ -272,6 +276,15 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         icon: <IconEdit size={14} />,
         shortcut: tr`F2`,
         onSelect: () => actions.onRename(single.id),
+      });
+    }
+    if (!single || looksLikeEpisode(single.name)) {
+      entries.push({
+        kind: "action",
+        id: "make-pack",
+        label: tr`Make a pack…`,
+        icon: <IconPack size={14} />,
+        onSelect: () => actions.onMakePack(ids),
       });
     }
 
