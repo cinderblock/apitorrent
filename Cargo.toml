@@ -71,6 +71,8 @@ socket2 = "0.6"
 thiserror = "2"
 reflink-copy = "0.1"
 rustix = { version = "1", features = ["fs", "process"] }
+# malloc_trim, which rustix (no allocator) has no call for.
+libc = "0.2"
 # Free space and size of the filesystem holding a path (statvfs, GetDiskFreeSpaceExW).
 fs4 = "1"
 # The process's resident memory, on systems apitorrent-memory has no backend of its own for.

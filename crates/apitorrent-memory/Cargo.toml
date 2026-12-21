@@ -8,6 +8,13 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 
+[dependencies]
+tracing.workspace = true
+
+# malloc_trim.
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc.workspace = true
+
 # Where neither /proc nor GetProcessMemoryInfo is: the total only.
 [target.'cfg(not(any(target_os = "linux", windows)))'.dependencies]
 memory-stats.workspace = true

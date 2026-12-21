@@ -5,7 +5,7 @@
 //! adds the counters up. The count is of the sizes asked for: what the allocator rounds up
 //! to, and what it keeps after a free, show as the difference from the system's figure.
 //!
-//! This is the crate's only `unsafe` code: `GlobalAlloc` is an unsafe trait.
+//! It needs `unsafe` code: `GlobalAlloc` is an unsafe trait.
 
 #![allow(unsafe_code)]
 
