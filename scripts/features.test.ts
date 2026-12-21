@@ -33,6 +33,7 @@ describe("feature coverage", () => {
     expect(page).toContain(
       '| **Group** | **2/4** | <img src="icons/clients/qbt-key.svg" width="22" height="18" alt="" title="qBittorrent">',
     );
+    expect(page.match(/^\| ✨ .*$/gm)).toEqual([expect.stringMatching(/^\| ✨ D \| ✅ \|/)]);
     expect(page.match(/^\| Feature \|/gm)).toHaveLength(1);
     expect(page).toContain(
       '<img src="icons/clients/qbt.svg" width="22" height="18" alt="qBittorrent" title="qBittorrent">' +
