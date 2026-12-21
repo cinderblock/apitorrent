@@ -66,7 +66,7 @@ Most of this is built.
   Deluge-style queue limits how many torrents download and seed at once, and can let slow
   torrents stop holding a slot. "Force start" runs a torrent even when the queue's limits
   would make it wait.
-  Seeding stops at a ratio or a seeding time (for everything, a group or one torrent), then
+  Seeding stops at a ratio, a seeding time, or a time without uploading (for everything, a group or one torrent), then
   pauses or removes the torrent. A torrent can have its own number of upload slots, and the
   first seed of a new torrent can super-seed (BEP 16): peers see a piece or two at a time,
   so the first full copy gets out with less upload.
@@ -88,6 +88,9 @@ Most of this is built.
   new torrents. Tags only describe a torrent, so it can have many. Filter the list by label
   and tags: click a tag in the sidebar, Ctrl+click another to require both, or Alt+click to
   exclude one.
+- **Saved filters.** Save what the list is filtered by, the search included, under a name, and
+  bring it back from the sidebar. They are yours alone, and the server keeps them, so they are
+  there on your phone too.
 - **Edit many torrents at once.** Select torrents (a checkbox per row, or Ctrl- and
   Shift-click) and Edit sets their label, tags (add and remove), rate and connection limits, seed limits,
   trackers (add, remove, replace a URL), deselected-file policy and location for all of

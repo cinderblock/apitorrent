@@ -16,7 +16,8 @@
 //! its own, finer decisions.
 //!
 //! Then the request's space (see `space`): every signed-in request outside `/auth/` and
-//! [`PUBLIC`] gets one, or a 404. Writes need the `user` role there or better.
+//! [`PUBLIC`] gets one, or a 404. Writes need the `user` role there or better, except to what
+//! a person keeps for themselves ([`personal`]).
 //!
 //! The exception is a plugin route declared with `"auth": "plugin"` (a compatibility layer
 //! whose clients sign in their own way): requests pass without a caller, and the plugin
@@ -81,6 +82,12 @@ fn space_independent(path: &str) -> bool {
                     .strip_prefix(p)
                     .is_some_and(|rest| rest.starts_with('/'))
         })
+}
+
+/// Paths where a person keeps things of their own, which change nothing for anyone else: they
+/// may write there in a space they may only read. A `read` token still may not.
+fn personal(path: &str) -> bool {
+    path == "/filters" || path.starts_with("/filters/")
 }
 
 /// Endpoints a session waiting for its second factor may use.
@@ -375,7 +382,11 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
         Some(p) => {
             // Opening the sync socket is a read, whether by GET (HTTP/1.1) or CONNECT (h2).
             let reads = matches!(*req.method(), Method::GET | Method::HEAD | Method::CONNECT);
-            if path.starts_with("/auth/") || (reads && p.may_read()) || (!reads && p.may_write()) {
+            let own = personal(path) && p.may_read() && !p.read_only_credential();
+            if path.starts_with("/auth/")
+                || (reads && p.may_read())
+                || (!reads && (p.may_write() || own))
+            {
                 Ok(())
             } else {
                 Err(error(
@@ -418,7 +429,11 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
                 let here = crate::space::resolve(&s, &p, prefix.as_deref(), &ctx.host)?;
                 let reads = matches!(*req.method(), Method::GET | Method::HEAD | Method::CONNECT);
                 // A plugin-authenticated route decides for itself (it is told `mayWrite`).
-                if !reads && !plugin_auth && here.role < apitorrent_types::spaces::SpaceRole::User {
+                if !reads
+                    && !plugin_auth
+                    && !personal(path)
+                    && here.role < apitorrent_types::spaces::SpaceRole::User
+                {
                     return Err(error(
                         StatusCode::FORBIDDEN,
                         "read_only",

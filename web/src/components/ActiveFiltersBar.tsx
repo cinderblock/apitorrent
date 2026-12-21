@@ -1,6 +1,8 @@
 import { t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 
+import type { ReactNode } from "react";
+
 import type { ExcludeStateFilter, StateFilter, View } from "../state/torrents";
 import { IconBan, IconX } from "./Icons";
 import "./detailUx.css";
@@ -39,6 +41,8 @@ interface Props {
   onInvertGroup?: (g: string, excluded: boolean) => void;
   onInvertTracker?: (t: string, excluded: boolean) => void;
   onClearAll: () => void;
+  /** After the chips: saving these filters. */
+  children?: ReactNode;
 }
 
 export function hasActiveFilters(view: View): boolean {
@@ -88,6 +92,7 @@ export function ActiveFiltersBar({
   onInvertGroup,
   onInvertTracker,
   onClearAll,
+  children,
 }: Props) {
   if (!hasActiveFilters(view)) return null;
 
@@ -237,6 +242,7 @@ export function ActiveFiltersBar({
           </span>
         );
       })}
+      {children}
       {chips.length > 1 && (
         <button type="button" className="link active-filters-clear" onClick={onClearAll}>
           <Trans>Clear all</Trans>

@@ -40,6 +40,7 @@ mod queue_order;
 mod relocate;
 mod rename;
 mod roots;
+mod saved_filters;
 pub mod seeding;
 pub mod settings;
 mod share;

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "../../test/render";
 
 import type { StateFilter } from "../state/torrents";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, type SidebarSaved } from "./Sidebar";
 
 const ZERO_COUNTS: Record<StateFilter, number> = {
   all: 3,
@@ -58,6 +58,48 @@ describe("Sidebar", () => {
     expect(html).toContain("Plugins");
     expect(html).toContain("Settings");
     expect(html).toContain("Connections");
+  });
+
+  test("lists the person's saved filters, and nothing when there are none", () => {
+    const show = (saved: SidebarSaved[]) =>
+      renderToStaticMarkup(
+        <Sidebar
+          saved={saved}
+          open={false}
+          onClose={noop}
+          filter="all"
+          label={null}
+          tracker={null}
+          group={null}
+          counts={ZERO_COUNTS}
+          labels={[]}
+          includeTags={[]}
+          tags={[]}
+          trackers={[]}
+          groups={[]}
+          onFilter={noop}
+          onLabel={noop}
+          onTag={noop}
+          onAlsoTag={noop}
+          onTracker={noop}
+          onGroup={noop}
+          spaceAdmin={false}
+          sessionDown={[]}
+          sessionUp={[]}
+          connectionsHistory={[]}
+          totalDown={0}
+          totalUp={0}
+          connections={null}
+        />,
+      );
+    expect(show([])).not.toContain("Saved filters");
+    const html = show([
+      { id: 1, name: "Idle seeds", count: 12, active: true },
+      { id: 2, name: "New TV", count: 0, active: false },
+    ]);
+    expect(html).toContain("Saved filters");
+    expect(html).toContain('class="filter active" aria-pressed="true"><span class="filter-name">Idle seeds</span><span class="count">12</span>');
+    expect(html).toContain("New TV");
   });
 
   test("renders trackers and groups sections and hides Plugins nav for non-admins", () => {

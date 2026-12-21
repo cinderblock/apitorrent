@@ -276,6 +276,38 @@
   color: var(--err);
 }
 
+/* Saving the filters, after the chips */
+.save-filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.save-filters b {
+  overflow-wrap: anywhere;
+}
+
+.save-filters input {
+  width: 12rem;
+  padding: 2px 6px;
+  font-size: inherit;
+}
+
+@media (pointer: coarse) {
+  .save-filters button,
+  button.save-filters {
+    min-height: 32px;
+  }
+
+  /* Smaller text makes iOS zoom in on the field. */
+  .save-filters input {
+    font-size: 16px;
+  }
+}
+
 /* Excluded sidebar filters (Alt+click or right-click → Exclude) */
 .filter-label {
   display: inline-flex;
