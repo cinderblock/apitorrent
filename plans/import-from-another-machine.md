@@ -24,6 +24,8 @@ The bar: nothing lost, nothing downloaded again, nothing started that was stoppe
    chooses that.
 2. Resumable, with a disk space check first; pieces checked before anything stops there.
 3. It extends the one-click cards, the wizard, and the take-over. No new page.
+4. That torrents move one by one, each as soon as it is ready, has to be clear to users
+   (2026-12-20). See "What the user sees".
 
 ## What people have
 
@@ -116,6 +118,19 @@ What sits on it:
 A torrent appears in the list here only at 4.5. Before that, resuming it by hand would download
 what is still being copied. Until then the job shows it, with its progress.
 
+**What the user sees** (draft wording, for the Gemini review):
+
+- Before the click, on the card: "Torrents move one at a time. Each keeps running on old-box until
+  its files are copied and checked here. Then it stops there and starts here." And: "Until the move
+  is done, some run there and some run here."
+- During the move, a count of each: "12 moved, running here · 1 copying · 87 still on old-box".
+  Those stopped there are counted apart, as they stay stopped here.
+- Each torrent says where it is now: on old-box (waiting, copying, or being checked), switching,
+  or here.
+- Pausing or cancelling says what that leaves: "12 torrents stay here. 88 stay on old-box, as they
+  were."
+- The report lists what runs here now and what is still on old-box, with the reason.
+
 **Resuming.** The move is kept in the database: machine, client, choices, and where each torrent
 is. (Jobs are in memory only today.) A file is written under a temporary name, continues where it
 stopped, and gets its own name once complete. The piece check has the last word. After a crash
@@ -164,7 +179,7 @@ first), their pieces are checked, and only what is missing is copied.
 4. [ ] The move itself: database, space check, copying, checking, switching, resuming. Tests that
    stop it at every step.
 5. [ ] API and command line (`apitorrentd import <client> --from user@host`).
-6. [ ] Cards, wizard, and progress. Gemini review of the copy.
+6. [ ] Cards, wizard, and progress, as in "What the user sees". Gemini review of the copy.
 7. [ ] Every real client in containers: complete, unfinished, stopped, skipped files, cut
    connection, daemon killed, full disk, changed host key, no forwarding.
 8. [ ] README, `docs/architecture.md`, `docs/features.json`; tick it in `client-imports.md`.
