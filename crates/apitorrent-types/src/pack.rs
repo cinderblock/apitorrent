@@ -70,6 +70,7 @@ pub struct PackOrigin {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+#[allow(clippy::struct_excessive_bools)] // independent choices of one request
 pub struct CreatePackRequest {
     /// Two or more, all finished.
     pub torrents: Vec<TorrentId>,
