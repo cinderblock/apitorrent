@@ -59,7 +59,9 @@ const UNPACKING_MS = 1000;
 
 /** Fetch the detail for `id`, refreshing while it is shown; also every `everyMs`, if set. */
 function useDetail(id: string, revision: unknown, everyMs: number | null) {
-  const [detail, setDetail] = useState<TorrentDetail | null>(null);
+  const [fetched, setDetail] = useState<TorrentDetail | null>(null);
+  // Another torrent's, until this one's arrives: nothing is shown, and nothing asked of it.
+  const detail = fetched?.summary.id === id ? fetched : null;
   const [error, setError] = useState<string | null>(null);
   // Bumped after an action whose effect (a file moving, say) doesn't change the summary.
   const [nudge, setNudge] = useState(0);
