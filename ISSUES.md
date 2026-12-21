@@ -86,13 +86,14 @@ CPU-bound work (debug-build hashing) are the likely next flakes. To start: repro
 running several suites at once at idle priority, then decide whether those limits should
 scale or wait on progress instead of time.
 
-## Import: pieces shared by a wanted and a skipped file may be downloaded again
+## Windows: apitorrentd needs the Visual C++ runtime
 
-Found 2026-12-19 by reading the code, not reproduced. Import a torrent with a file skipped
-in the other client, where a piece it has spans that file and a wanted one. The skipped file
-starts out in the part store here, which has nothing in it yet, so that piece looks like it
-would be dropped. Why it matters: up to two pieces per skipped file are fetched again, and a
-torrent that was seeding there downloads a little here first.
+Found 2026-12-19 on a clean Windows Server VM: `apitorrentd.exe` from a release and from
+`cargo build` both end at once with exit code 0xC0000135 and no message, because
+`vcruntime140.dll` and `vcruntime140_1.dll` aren't there. With the Visual C++
+Redistributable installed, both run. Why it matters: on a new Windows machine the daemon
+doesn't start and doesn't say why. The desktop installers weren't tried. See open question 2
+in `plans/m8-plugins.md` (`+crt-static`).
 
 ## Port mapping through a VPN: no gateway to ask, and short leases
 

@@ -274,24 +274,16 @@ fn renamed_and_moved_files_are_followed() {
     assert_eq!(t.file_priorities, Some(vec![7]));
 }
 
-/// The part of a shared piece that is a skipped file's is in a file nothing here reads.
+/// The part of a shared piece that is a skipped file's may be in µTorrent's part file, where
+/// the engine finds it.
 #[test]
-fn a_piece_of_a_missing_skipped_file_is_fetched_again() {
+fn a_piece_shared_with_a_skipped_file_is_kept() {
     let mut home = Home::new(empty());
     let m = metadata("film");
     home.add(&m, item(&m, "/srv/film").insert("prio", vec![8u8, 128]));
     let t = home.one();
     assert_eq!(t.file_priorities, Some(vec![4, 0]));
-    assert_eq!(t.pieces, Some(vec![1, 0]));
-
-    let data = home.dir().join("film");
-    std::fs::create_dir(&data).unwrap();
-    std::fs::write(data.join("b.txt"), b"").unwrap();
-    home.add(
-        &m,
-        item(&m, &data.to_string_lossy()).insert("prio", vec![8u8, 0]),
-    );
-    assert_eq!(home.one().pieces, Some(vec![1, 1]));
+    assert_eq!(t.pieces, Some(vec![1, 1]));
 }
 
 /// With pad files in between, every other byte is one's.
