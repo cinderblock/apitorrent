@@ -111,6 +111,12 @@ Each part lands as its own commit:
   and zip identical to the source, a link in a playlist opens in ffprobe, over IPv6, under a URL
   path, and at phone width. The same in the desktop app's real window (WebView2), hidden: 5 s to
   the first picture, as each part of 1 MiB is sent once it is whole.
+- **Refused on Windows and macOS until the first piece** (found by CI on `1236e486`, fixed
+  after): a file in the folder for unfinished files got `file_leads_outside`. While that folder
+  wasn't there yet, its plain name was compared with the file's real one, and those differ there
+  (`\\?\C:\…`, and `/var` is a link on macOS). The same shortcut let a file *beside* a storage
+  folder that wasn't there yet through. Both sides are now resolved the same way. The tests on
+  Linux couldn't see it: run a change to paths on Windows too before landing it.
 - WebView2 can't open in a window on another Windows desktop ("Invalid window handle"): a test
   of the app needs a window that is never shown.
 - **Measured** (2026-12-21, release build, loopback, a 2 GiB torrent, films read at 10 Mbit/s):
