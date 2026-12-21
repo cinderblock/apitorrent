@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 apitorrent-import.workspace = true
+futures-util.workspace = true
 # SSH in Rust, on the ring that rustls already uses. RSA and ECDSA host keys and AES are what
 # older servers have.
 russh = { version = "0.66", default-features = false, features = ["ring", "key-rsa", "key-ecdsa", "kex-ecdh", "kex-dh", "kex-mlkem", "cipher-aes-gcm", "cipher-aes-ctr"] }
@@ -17,6 +18,7 @@ russh = { version = "0.66", default-features = false, features = ["ring", "key-r
 russh-sftp = { version = "4", features = ["raw-string"] }
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util = { version = "0.7", features = ["io"] }
 tracing.workspace = true
 
 [dev-dependencies]

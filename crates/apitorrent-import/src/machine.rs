@@ -9,6 +9,7 @@
 //! of [`Machine::list`], and can't be asked for.
 
 use std::fmt;
+use std::io;
 use std::pin::Pin;
 use std::time::SystemTime;
 
@@ -45,8 +46,10 @@ pub trait Machine: Send + Sync + fmt::Debug {
     /// Where a link points, as it is written in the link.
     fn read_link<'a>(&'a self, path: &'a str) -> Answer<'a, String>;
 
-    /// A file's contents, from the byte at `from` on.
-    fn read<'a>(&'a self, path: &'a str, from: u64) -> Answer<'a, Contents>;
+    /// A file's contents, from the byte at `from` on: `len` bytes, or all of them. Nothing
+    /// beyond is fetched. When the connection breaks, reading fails with an error that has
+    /// [`MachineError::Lost`] in it (see [`MachineError::behind`]).
+    fn read<'a>(&'a self, path: &'a str, from: u64, len: Option<u64>) -> Answer<'a, Contents>;
 
     /// Connect to something that listens there, as if from there.
     fn dial<'a>(&'a self, to: &'a Listener) -> Answer<'a, Box<dyn Stream>>;
@@ -112,4 +115,24 @@ pub enum MachineError {
     Lost(String),
     #[error("{0}")]
     Other(String),
+}
+
+impl MachineError {
+    /// What a machine said, when that is what is behind an error in reading a file.
+    #[must_use]
+    pub fn behind(e: &io::Error) -> Option<&Self> {
+        e.get_ref()?.downcast_ref()
+    }
+}
+
+impl From<MachineError> for io::Error {
+    fn from(e: MachineError) -> Self {
+        let kind = match &e {
+            MachineError::NotThere(_) => io::ErrorKind::NotFound,
+            MachineError::NoAccess(_) => io::ErrorKind::PermissionDenied,
+            MachineError::Lost(_) => io::ErrorKind::ConnectionAborted,
+            _ => io::ErrorKind::Other,
+        };
+        Self::new(kind, e)
+    }
 }

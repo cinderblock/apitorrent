@@ -6,8 +6,10 @@
 
 pub mod biglybt;
 pub mod files;
+mod http;
 pub mod ini;
 pub mod libtorrent;
+pub mod line;
 pub mod machine;
 mod paths;
 pub mod pin;

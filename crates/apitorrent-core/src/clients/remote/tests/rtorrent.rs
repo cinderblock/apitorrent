@@ -354,3 +354,38 @@ async fn it_is_reached_through_its_socket() {
         assert_eq!(fake.lock().unwrap().stops(), [A.to_uppercase()]);
     }
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn one_on_another_machine_is_stopped_there() {
+    let fake = shared(Fake::new(&[(A, 1, 1)]));
+    let m = listening(serve_scgi(fake.clone()).await);
+    assert_eq!(m.pause_there(&[A], None).await, Ok(TakeOver::Paused));
+    assert_eq!(fake.lock().unwrap().torrents[&A.to_uppercase()], (0, 0));
+
+    // On a socket, which is one there.
+    fake.lock()
+        .unwrap()
+        .torrents
+        .insert(A.to_uppercase(), (1, 1));
+    let m = machine("", true);
+    let socket = m.root.path().join("rpc.sock");
+    std::fs::write(
+        m.dir.parent().unwrap().join("rtorrent.rc"),
+        format!(
+            "session.path.set = {}\nnetwork.scgi.open_local = {}\n",
+            m.dir.display(),
+            socket.display()
+        ),
+    )
+    .unwrap();
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let answers = fake.clone();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(scgi(stream, answers.clone()));
+        }
+    });
+    assert_eq!(m.pause_there(&[A], None).await, Ok(TakeOver::Paused));
+    assert_eq!(fake.lock().unwrap().torrents[&A.to_uppercase()], (0, 0));
+}

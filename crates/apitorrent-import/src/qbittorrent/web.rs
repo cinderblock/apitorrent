@@ -16,14 +16,16 @@ use std::fmt;
 use std::path::PathBuf;
 
 use apitorrent_types::ClientLogin;
-use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, HeaderMap, HeaderValue, SET_COOKIE};
-use reqwest::{Method, StatusCode};
+use hyper::header::{AUTHORIZATION, COOKIE, HeaderMap, HeaderValue, SET_COOKIE};
+use hyper::{Method, StatusCode};
 use serde::Deserialize;
 use tokio::time::Instant;
 use url::Url;
 
 use super::Install;
+use crate::http::{Ask, Http};
 use crate::ini::Ini;
+use crate::line::Line;
 use crate::pin::PinnedCert;
 use crate::remote::{self, AskError, Listed, Remote};
 use crate::system::Invocation;
@@ -130,10 +132,70 @@ impl Tracker {
     }
 }
 
+/// How to reach one qBittorrent, and get in.
+pub struct Way {
+    /// `http://127.0.0.1:8080/`, or with the path a proxy put it under.
+    base: Url,
+    /// The user gave that address.
+    given: bool,
+    pin: Option<PinnedCert>,
+    api_key: Option<String>,
+    login: Option<ClientLogin>,
+}
+
+impl fmt::Debug for Way {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Way")
+            .field("base", &self.base.as_str())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Way {
+    /// To the qBittorrent of `install`, or the one at the login's address.
+    pub(super) fn find(
+        install: Option<&Install>,
+        run: Option<&Invocation>,
+        login: Option<&ClientLogin>,
+    ) -> Result<Self, AskError> {
+        let credentials = remote::credentials(login).cloned();
+        if let Some(u) = remote::given_address(login) {
+            return Ok(Self {
+                base: remote::parse_base(u)?,
+                given: true,
+                pin: None,
+                // Its key is for the one its settings describe, not for whatever is there.
+                api_key: None,
+                login: credentials,
+            });
+        }
+        let install =
+            install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
+        let ini = install
+            .settings()
+            .map_err(|e| AskError::Other(format!("its settings can't be read: {e}")))?;
+        let l = listens(&ini, run).ok_or(AskError::Off)?;
+        let scheme = if l.https { "https" } else { "http" };
+        let pin = match (l.https, &l.certificate) {
+            (true, Some(path)) => Some(
+                PinnedCert::from_pem_file(&install.files, path)
+                    .map_err(|e| AskError::Other(e.to_string()))?,
+            ),
+            _ => None,
+        };
+        Ok(Self {
+            base: remote::parse_base(&format!("{scheme}://{}:{}", l.host, l.port))?,
+            given: false,
+            pin,
+            api_key: l.api_key,
+            login: credentials,
+        })
+    }
+}
+
 /// A connection to one qBittorrent, let in.
 pub struct Web {
-    http: reqwest::Client,
-    /// `http://127.0.0.1:8080/`, or with the path a proxy put it under.
+    http: Http,
     base: Url,
     headers: HeaderMap,
     /// It gave us a session, to end when done.
@@ -149,42 +211,17 @@ impl fmt::Debug for Web {
 }
 
 impl Web {
-    /// Reach the qBittorrent of `install`, or the one at the login's address, and get in.
-    pub async fn connect(
-        install: Option<&Install>,
-        run: Option<&Invocation>,
-        login: Option<&ClientLogin>,
-    ) -> Result<Self, AskError> {
-        let (base, pin, key) = if let Some(u) = remote::given_address(login) {
-            // Its key is for the one its settings describe, not for whatever is there.
-            (remote::parse_base(u)?, None, None)
-        } else {
-            let install =
-                install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
-            let ini = install
-                .settings()
-                .map_err(|e| AskError::Other(format!("its settings can't be read: {e}")))?;
-            let l = listens(&ini, run).ok_or(AskError::Off)?;
-            let scheme = if l.https { "https" } else { "http" };
-            let base = remote::parse_base(&format!("{scheme}://{}:{}", l.host, l.port))?;
-            let pin = match (l.https, &l.certificate) {
-                (true, Some(path)) => Some(
-                    PinnedCert::from_pem_file(&install.files, path)
-                        .map_err(|e| AskError::Other(e.to_string()))?,
-                ),
-                _ => None,
-            };
-            (base, pin, l.api_key)
-        };
+    /// Reach it, and get in.
+    pub async fn connect(line: &Line, way: Way) -> Result<Self, AskError> {
+        let base = way.base;
+        let address = base.as_str().trim_end_matches('/');
         let mut web = Self {
-            http: remote::http_client(&base, pin.as_ref())?
-                .build()
-                .map_err(|e| remote::setup(&e))?,
+            http: Http::new(line, &base, address, way.given, way.pin.as_ref())?,
             base,
             headers: HeaderMap::new(),
             session: false,
         };
-        if let Some(key) = key {
+        if let Some(key) = way.api_key {
             let mut v = HeaderValue::from_str(&format!("Bearer {key}"))
                 .map_err(|_| AskError::Other("its API key can't be used".to_owned()))?;
             v.set_sensitive(true);
@@ -194,7 +231,7 @@ impl Web {
             }
             web.headers.clear();
         }
-        if let Some(l) = remote::credentials(login) {
+        if let Some(l) = &way.login {
             web.log_in(l).await?;
             return Ok(web);
         }
@@ -287,23 +324,22 @@ impl Web {
         let fields = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(form)
             .finish();
-        let mut request = if method == Method::GET {
+        let body = if method == Method::GET {
             if !form.is_empty() {
                 url.set_query(Some(&fields));
             }
-            self.http.get(url)
+            None
         } else {
-            self.http
-                .request(method, url)
-                .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-                .body(fields)
+            Some(("application/x-www-form-urlencoded", fields))
         };
-        request = request.headers(self.headers.clone());
-        let failed = |e| remote::request_failed(&self.address(), e);
-        let response = request.send().await.map_err(failed)?;
-        let (status, headers) = (response.status(), response.headers().clone());
-        let body = response.bytes().await.map_err(failed)?;
-        Ok((status, body.to_vec(), headers))
+        let ask = Ask {
+            method,
+            url: &url,
+            headers: self.headers.clone(),
+            body,
+        };
+        let answer = self.http.send(ask).await?;
+        Ok((answer.status, answer.body, answer.headers))
     }
 }
 

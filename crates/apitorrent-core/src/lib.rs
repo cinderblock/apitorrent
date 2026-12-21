@@ -30,6 +30,7 @@ pub mod leftovers;
 pub mod library;
 mod library_index;
 mod memory;
+mod moving;
 mod pack;
 pub mod passkeys;
 pub mod plugin_api;
@@ -1875,7 +1876,7 @@ impl Core {
             config_dir: req.config_dir.clone(),
         };
         let state = load_client(origin.clone()).await?;
-        let reach = clients::probe(&origin).await;
+        let reach = clients::probe(&clients::Host::here(), &origin).await;
         let map: Vec<(String, String)> = req
             .path_map
             .iter()
@@ -4004,8 +4005,10 @@ impl Core {
         login: Option<&apitorrent_types::ClientLogin>,
     ) -> Result<StoppedThere, String> {
         let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
-        let seen = clients::look(origin, &ids, login).await?;
-        let held = clients::until_closed(origin, &client_import::runs(&seen)).await;
+        let seen = clients::look(&clients::Host::here(), origin, &ids, login).await?;
+        let held =
+            clients::until_closed(&clients::Host::here(), origin, &client_import::runs(&seen))
+                .await;
         let rows: Vec<&db::ImportedRow> = rows
             .iter()
             .filter(|r| !held.contains(r.source_id()))
@@ -4023,7 +4026,7 @@ impl Core {
                 .await
                 .map_err(|e| e.to_string())?;
         }
-        clients::pause(origin, &ids, login).await?;
+        clients::pause(&clients::Host::here(), origin, &ids, login).await?;
         // Not before they have stopped: it saves what it downloaded then.
         let saved = catch_up::Saved::read(origin.clone(), ids).await;
         let start = rows
@@ -4071,7 +4074,7 @@ impl Core {
         let mut turns = Vec::new();
         for (origin, rows) in groups {
             let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
-            let held = clients::until_closed(&origin, &ids).await;
+            let held = clients::until_closed(&clients::Host::here(), &origin, &ids).await;
             let (alone, rows): (Vec<_>, Vec<_>) =
                 rows.into_iter().partition(|r| held.contains(r.source_id()));
             turns.push((origin.clone(), rows));
@@ -4150,9 +4153,9 @@ impl Core {
         &self,
         space: SpaceId,
     ) -> Result<Vec<apitorrent_types::ClientInstall>, CoreError> {
-        let found = tokio::task::spawn_blocking(clients::discover)
+        let found = clients::discover(&clients::Host::here())
             .await
-            .expect("client discovery panicked");
+            .map_err(CoreError::InvalidRequest)?;
         let rows = self.db(|db| db.imported()).await?;
         // Imports record the directory as it was typed: compare canonical forms.
         let canonical = |p: &str| apitorrent_import::system::canonical(Path::new(p));
@@ -4211,7 +4214,7 @@ impl Core {
         let mut out = Vec::new();
         for (origin, torrents) in by_origin {
             out.push(apitorrent_types::ImportSource {
-                reach: clients::probe(&origin).await,
+                reach: clients::probe(&clients::Host::here(), &origin).await,
                 client: origin.client,
                 config_dir: origin.config_dir,
                 torrents,

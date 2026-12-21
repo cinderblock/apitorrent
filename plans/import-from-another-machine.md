@@ -142,8 +142,29 @@ is. (Jobs are in memory only today.) A file is written under a temporary name, c
 stopped, and gets its own name once complete. The piece check has the last word. After a crash
 between stopping there and starting here, the record says it ran there, so it is started here.
 
-**Files already here** are never overwritten. If they are the torrent's (someone ran `rsync`
-first), their pieces are checked, and only what is missing is copied.
+**Files already here** are never overwritten. If a torrent's files are all there (someone ran
+`rsync` first), their pieces are checked and nothing is copied. If only some are, or they don't
+check out, that torrent stays on the other machine, and the report says what is in the way.
+
+### How it is built (step 4, `apitorrent-core/src/moving/`)
+
+- **Copying is by piece, not by file.** What the client says it has is fetched, checked against the
+  torrent's hashes in memory, and only then written (`PieceHashes`, `Layout`, and `FileStorage` from
+  the engine). Pieces it doesn't have aren't copied. A piece that is wrong three times is damaged
+  there: the torrent stays, with that reason.
+- **Resuming** checks what is here and fetches the rest. No list of what was copied is kept, so
+  none can be wrong.
+- **Until the switch**, files are in `.apitorrent-moving/<id>` in the folder they go to, on the same
+  volume. At the switch they are renamed into place, never over anything.
+- **Skipped files** aren't copied, apart from the pieces of them that the client has in full. Their
+  bytes in pieces shared with a wanted file come from the file or the client's part store there,
+  and go into apitorrent's.
+- **After the stop**, its state is read again. Pieces it has since are copied. In files written
+  after the state was saved, the other missing pieces are tried too, once.
+- **Database**: `moves` (machine, client, choices, never a login) and `move_torrents` (state, whether
+  it ran there, why it failed). That it ran is recorded before it is asked to stop.
+- **Afterwards** its row in `imported` names the machine and is marked released, so nothing asks the
+  old client again.
 
 ## Decisions (made by the agent; the user can overrule)
 

@@ -378,3 +378,13 @@ async fn it_is_reached_through_its_socket() {
     assert_eq!(m.pause(&[A], None).await, Ok(TakeOver::Paused));
     assert_eq!(fake.lock().unwrap().torrents[A], 0);
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn one_on_another_machine_is_stopped_there() {
+    let fake = shared(Fake::new(true, &[(A, 6), (B, 6)]));
+    let m = listening(serve(fake.clone()).await);
+    assert_eq!(m.pause_there(&[A], None).await, Ok(TakeOver::Paused));
+    let f = fake.lock().unwrap();
+    assert_eq!((f.torrents[A], f.torrents[B]), (0, 6));
+}

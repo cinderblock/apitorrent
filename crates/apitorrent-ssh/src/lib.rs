@@ -276,8 +276,11 @@ impl Machine for Ssh {
         Box::pin(async move { self.files.read_link(path).await.map_err(|e| self.told(e)) })
     }
 
-    fn read<'a>(&'a self, path: &'a str, from: u64) -> Answer<'a, Contents> {
-        Box::pin(async move { self.files.read(path, from).await.map_err(|e| self.told(e)) })
+    fn read<'a>(&'a self, path: &'a str, from: u64, len: Option<u64>) -> Answer<'a, Contents> {
+        Box::pin(async move {
+            let contents = self.files.read(path, from, len).await;
+            contents.map_err(|e| self.told(e))
+        })
     }
 
     fn dial<'a>(&'a self, to: &'a Listener) -> Answer<'a, Box<dyn Stream>> {

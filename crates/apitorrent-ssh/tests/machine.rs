@@ -173,9 +173,17 @@ async fn files_are_listed_and_read() {
 
     for from in [0, 1, 32 * 1024, 2_999_999, 3_000_001, 4_000_000] {
         let mut got = Vec::new();
-        let mut file = there.read(path, from as u64).await.unwrap();
+        let mut file = there.read(path, from as u64, None).await.unwrap();
         file.read_to_end(&mut got).await.unwrap();
         assert!(got == contents[from.min(contents.len())..], "from {from}");
+    }
+    for (from, len) in [(0, 0), (5, 100), (1, 2_000_000), (2_999_999, 50)] {
+        let mut got = Vec::new();
+        let mut file = there.read(path, from, Some(len)).await.unwrap();
+        file.read_to_end(&mut got).await.unwrap();
+        let from = usize::try_from(from).unwrap();
+        let to = (from + usize::try_from(len).unwrap()).min(contents.len());
+        assert!(got == contents[from..to], "{len} from {from}");
     }
 
     assert_eq!(there.stat("/data/nothing").await.unwrap(), None);
@@ -184,7 +192,7 @@ async fn files_are_listed_and_read() {
         Err(MachineError::NotThere(_))
     ));
     assert!(matches!(
-        there.read("/data/nothing", 0).await.err(),
+        there.read("/data/nothing", 0, None).await.err(),
         Some(MachineError::NotThere(_))
     ));
 }
@@ -247,6 +255,22 @@ async fn a_broken_connection_says_so() {
     assert!(!there.connected());
     let e = there.stat("/").await.unwrap_err();
     assert!(matches!(e, MachineError::Lost(_)), "{e}");
+}
+
+#[tokio::test]
+async fn a_connection_that_breaks_while_reading_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("big"), vec![7; 40 << 20]).unwrap();
+    for len in [None, Some(40 << 20)] {
+        let server = serve(dir.path(), Manner::default()).await;
+        let there = signed_in(&server).await;
+        let mut file = there.read("/big", 0, len).await.unwrap();
+        file.read_exact(&mut [0; 1000]).await.unwrap();
+        drop(server);
+        let e = file.read_to_end(&mut Vec::new()).await.unwrap_err();
+        let said = MachineError::behind(&e);
+        assert!(matches!(said, Some(MachineError::Lost(_))), "{e}");
+    }
 }
 
 #[test]

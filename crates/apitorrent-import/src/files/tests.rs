@@ -2,8 +2,8 @@ use std::fmt::Debug;
 use std::time::Duration;
 
 use super::*;
-use crate::system;
-use crate::system::Places;
+#[cfg(unix)]
+use crate::system::{self, Places};
 use crate::testing::Folder;
 
 /// A machine with these files (a directory when the name ends in `/`), and copies of it.

@@ -20,6 +20,7 @@ use apitorrent_deluge::rpc::{
     daemon_certificate,
 };
 use apitorrent_import::files::Files;
+use apitorrent_import::line::Line;
 use base64::Engine;
 use sha1::{Digest, Sha1};
 
@@ -238,7 +239,9 @@ async fn real_daemon() {
     // A wrong password.
     let opts = ConnectOptions::from_config_dir(&Files::here(), dir);
     let pin = daemon_certificate(&Files::here(), dir).unwrap();
-    let mut bad = DelugeClient::connect(&opts, &pin).await.unwrap();
+    let mut bad = DelugeClient::connect(&Line::here(), &opts, &pin)
+        .await
+        .unwrap();
     let e = bad
         .login(&Credentials::new("localclient", "not the password"))
         .await
@@ -253,7 +256,9 @@ async fn real_daemon() {
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ssl/b-daemon.cert"),
     )
     .unwrap();
-    let e = DelugeClient::connect(&opts, &other).await.unwrap_err();
+    let e = DelugeClient::connect(&Line::here(), &opts, &other)
+        .await
+        .unwrap_err();
     println!("another certificate: {e}");
     assert!(matches!(e, RpcError::Tls { .. }));
 }

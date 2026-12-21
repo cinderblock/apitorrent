@@ -12,9 +12,10 @@ use std::path::{Path, PathBuf};
 use apitorrent_types::{ClientKind, ClientLogin};
 
 use super::config::{self, Config};
-use super::rpc::Rpc;
+use super::rpc::{Rpc, Way};
 use crate::Found;
 use crate::files::Files;
+use crate::line::Line;
 use crate::remote::{AskError, Installation};
 use crate::system::{self, Client, Invocation, Places, Running, There, Uses};
 
@@ -200,16 +201,13 @@ fn signals_reach(_pid: u32) -> bool {
 
 impl Installation for Install {
     type Remote = Rpc;
+    type Way = Way;
 
     const KIND: ClientKind = ClientKind::Rtorrent;
     const REMOTE: &'static str = "remote control (SCGI)";
     // It saves them every 20 minutes, so a start may be missing for that long, and the files
     // are never older.
     const SAVES_STOPS: bool = false;
-
-    fn places() -> Places {
-        places()
-    }
 
     fn locate(places: &Places, dir: &Path) -> Option<Self> {
         Self::locate(places, dir)
@@ -230,12 +228,16 @@ impl Installation for Install {
         super::saved_states(self, ids).map_err(|e| e.to_string())
     }
 
-    async fn connect(
+    fn way(
         install: Option<&Self>,
         run: Option<&Invocation>,
         login: Option<&ClientLogin>,
-    ) -> Result<Rpc, AskError> {
-        Rpc::connect(install, run, login).await
+    ) -> Result<Way, AskError> {
+        Way::find(install, run, login)
+    }
+
+    async fn connect(line: &Line, way: Way) -> Result<Rpc, AskError> {
+        Rpc::connect(line, way).await
     }
 }
 

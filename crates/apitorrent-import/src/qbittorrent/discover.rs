@@ -20,11 +20,12 @@ use std::path::{Path, PathBuf};
 
 use apitorrent_types::{ClientKind, ClientLogin};
 
-use super::web::Web;
+use super::web::{Way, Web};
 use super::{Category, FOLLOW, ShareLimits, Unfinished, database};
 use crate::Found;
 use crate::files::Files;
 use crate::ini::Ini;
+use crate::line::Line;
 use crate::remote::{AskError, Installation};
 use crate::system::{self, Client, Invocation, Places, Running, There, Uses};
 
@@ -226,13 +227,10 @@ impl Install {
 
 impl Installation for Install {
     type Remote = Web;
+    type Way = Way;
 
     const KIND: ClientKind = ClientKind::Qbittorrent;
     const REMOTE: &'static str = "Web UI";
-
-    fn places() -> Places {
-        places()
-    }
 
     fn locate(places: &Places, dir: &Path) -> Option<Self> {
         Self::locate(&places.files, dir)
@@ -253,12 +251,16 @@ impl Installation for Install {
         super::saved_states(self, ids).map_err(|e| e.to_string())
     }
 
-    async fn connect(
+    fn way(
         install: Option<&Self>,
         run: Option<&Invocation>,
         login: Option<&ClientLogin>,
-    ) -> Result<Web, AskError> {
-        Web::connect(install, run, login).await
+    ) -> Result<Way, AskError> {
+        Way::find(install, run, login)
+    }
+
+    async fn connect(line: &Line, way: Way) -> Result<Web, AskError> {
+        Web::connect(line, way).await
     }
 }
 

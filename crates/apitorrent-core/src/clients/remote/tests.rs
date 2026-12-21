@@ -7,6 +7,10 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 
+use apitorrent_import::system::Places;
+#[cfg(target_os = "linux")]
+use apitorrent_import::testing::Folder;
+
 use super::*;
 
 mod biglybt;
@@ -116,14 +120,40 @@ impl<I: Installation> Machine<I> {
         }
     }
 
+    fn host(&self) -> Host {
+        Host::here().looking_in(self.places.clone())
+    }
+
+    /// The same, as another machine.
+    #[cfg(target_os = "linux")]
+    async fn elsewhere(&self, no_dialing: bool) -> Host {
+        let machine = Folder {
+            no_dialing,
+            ..Folder::new(Path::new("/"))
+        };
+        let host = Host::other(Arc::new(machine), self.root.path()).await;
+        host.unwrap().looking_in(self.places.clone())
+    }
+
     async fn pause(&self, ids: &[&str], login: Option<&ClientLogin>) -> Result<TakeOver, String> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
-        pause_on::<I>(&self.places, &self.dir, &ids, login).await
+        super::pause::<I>(&self.host(), &self.dir, &ids, login).await
+    }
+
+    /// [`Self::pause`], with the client on another machine.
+    #[cfg(target_os = "linux")]
+    async fn pause_there(
+        &self,
+        ids: &[&str],
+        login: Option<&ClientLogin>,
+    ) -> Result<TakeOver, String> {
+        let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
+        super::pause::<I>(&self.elsewhere(false).await, &self.dir, &ids, login).await
     }
 
     async fn look(&self, ids: &[&str]) -> Result<Vec<(String, bool)>, String> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
-        let seen = look_on::<I>(&self.places, &self.dir, &ids, None).await?;
+        let seen = super::look::<I>(&self.host(), &self.dir, &ids, None).await?;
         let mut seen: Vec<(String, bool)> = seen.into_iter().collect();
         seen.sort();
         Ok(seen)
@@ -131,13 +161,13 @@ impl<I: Installation> Machine<I> {
 
     async fn recheck(&self, ids: &[&str]) -> Result<Vec<String>, String> {
         let ids: Vec<String> = ids.iter().map(|&i| i.to_owned()).collect();
-        recheck_on::<I>(&self.places, &self.dir, &ids)
+        super::recheck::<I>(&self.host(), &self.dir, &ids)
             .await
             .map(|r| r.released)
     }
 
     async fn reach(&self) -> ClientReach {
-        probe_on::<I>(&self.places, &self.dir).await
+        super::probe::<I>(&self.host(), &self.dir).await
     }
 }
 

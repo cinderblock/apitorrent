@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use apitorrent_import::line::Line;
 use apitorrent_import::qbittorrent::Install;
 
 use super::*;
@@ -206,7 +207,8 @@ async fn one_that_keeps_running_is_seen() {
     fake.stubborn = true;
     let m = with_web_ui(serve(shared(fake)).await, "");
     let install = Install::locate(&m.places.files, &m.dir).unwrap();
-    let web = Install::connect(Some(&install), None, None).await.unwrap();
+    let way = Install::way(Some(&install), None, None).unwrap();
+    let web = Install::connect(&Line::here(), way).await.unwrap();
     let ids = [A.to_owned(), B.to_owned()];
     web.stop(&ids).await.unwrap();
     let running = wait_until_stopped(&web, &ids, Duration::from_millis(1))
@@ -240,7 +242,7 @@ async fn one_that_is_not_running_is_taken_over() {
     assert_eq!(m.recheck(&[A]).await, Ok(Vec::new()));
     let gone = m.root.path().join("gone");
     assert_eq!(
-        recheck_on::<Install>(&m.places, &gone, &[A.to_owned()]).await,
+        recheck::<Install>(&m.host(), &gone, &[A.to_owned()]).await,
         Ok(Rechecked::released(vec![A.to_owned()]))
     );
 }
@@ -272,7 +274,7 @@ async fn a_recheck_stops_what_was_resumed_there() {
     let gone = "c".repeat(40);
     let ids = [A.to_owned(), B.to_owned(), gone.clone()];
     assert_eq!(
-        recheck_on::<Install>(&m.places, &m.dir, &ids).await,
+        recheck::<Install>(&m.host(), &m.dir, &ids).await,
         Ok(Rechecked {
             released: vec![gone],
             stopped: vec![A.to_owned()],
@@ -302,4 +304,73 @@ async fn it_says_up_front_whether_it_can_be_asked() {
         let port = serve(shared(Fake::new(door, &[]))).await;
         assert_eq!(with_web_ui(port, "").reach().await, want);
     }
+}
+
+/// It is asked from there, also with what its files there say about getting in.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn one_on_another_machine_is_stopped_there() {
+    let fake = shared(Fake::new(Door::Key, &[(A, "uploading")]));
+    let m = with_web_ui(serve(fake.clone()).await, "APIKey=qbt_key\n");
+    save(&m, A, false);
+    let there = m.elsewhere(false).await;
+    let seen = look::<Install>(&there, &m.dir, &[A.to_owned()], None).await;
+    assert_eq!(seen, Ok(HashMap::from([(A.to_owned(), true)])));
+    assert_eq!(probe::<Install>(&there, &m.dir).await, ClientReach::Ready);
+    assert_eq!(m.pause_there(&[A], None).await, Ok(TakeOver::Paused));
+    assert_eq!(fake.lock().unwrap().torrents[A], "stoppedUP");
+}
+
+/// That machine connects to nothing for us: then what it saved says whether they stopped, as
+/// it is at that moment.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn where_it_cannot_be_asked_its_files_there_answer() {
+    let fake = shared(Fake::new(Door::Open, &[(A, "uploading")]));
+    let port = serve(fake).await;
+    let m = with_web_ui(port, "");
+    let there = m.elsewhere(true).await;
+    let ids = [A.to_owned()];
+    save(&m, A, false);
+    let e = pause::<Install>(&there, &m.dir, &ids, None).await;
+    let e = e.unwrap_err();
+    assert!(e.contains("doesn't allow connections"), "{e}");
+    // At an address the user gave it is asked from here, but here is another machine.
+    let given = ClientLogin {
+        url: Some(format!("http://127.0.0.1:{port}")),
+        ..ClientLogin::default()
+    };
+    let e = pause::<Install>(&there, &m.dir, &ids, Some(&given)).await;
+    assert!(e.unwrap_err().contains("doesn't allow connections"));
+    save(&m, A, true);
+    let done = pause::<Install>(&there, &m.dir, &ids, None).await;
+    assert_eq!(done, Ok(TakeOver::Paused));
+}
+
+/// Its process isn't seen there, and nothing says that all processes are.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn one_that_may_run_there_is_not_taken_over() {
+    let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let m = machine(&format!("[WebUI]\nEnabled=true\nPort={port}\n"), false);
+    save(&m, A, false);
+    assert_eq!(m.pause(&[A], None).await, Ok(TakeOver::NotRunning));
+    let e = m.pause_there(&[A], None).await.unwrap_err();
+    assert!(e.contains("nothing answers"), "{e}");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_lost_connection_is_no_answer() {
+    let m = machine("", false);
+    save(&m, A, true);
+    let machine = Arc::new(Folder::new(Path::new("/")));
+    let host = Host::other(machine.clone(), m.root.path()).await.unwrap();
+    machine
+        .lost
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let e = pause::<Install>(&host, &m.dir, &[A.to_owned()], None).await;
+    assert!(e.unwrap_err().contains("connection was lost"));
 }

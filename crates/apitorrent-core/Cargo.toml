@@ -26,6 +26,7 @@ base64.workspace = true
 # Blocklists come gzipped and zipped.
 flate2 = "1"
 fs4.workspace = true
+futures-util.workspace = true
 # The speed schedule's time zone.
 jiff = "0.2"
 apitorrent-memory.workspace = true
@@ -47,6 +48,7 @@ url.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
+apitorrent-import = { workspace = true, features = ["testing"] }
 tracing-subscriber.workspace = true
 
 [lints]

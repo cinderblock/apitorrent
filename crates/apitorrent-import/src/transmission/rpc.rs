@@ -14,18 +14,20 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use apitorrent_types::{ClientKind, ClientLogin};
-use reqwest::StatusCode;
-use reqwest::header::{CONTENT_TYPE, HeaderValue};
+use hyper::header::{AUTHORIZATION, HeaderMap, HeaderValue};
+use hyper::{Method, StatusCode};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 use url::Url;
 
 use super::discover::{Install, is_daemon};
 use super::settings::Settings;
+use crate::http::{self, Ask, Http};
+use crate::line::Line;
 use crate::remote::{self, AskError, Listed, Remote};
 use crate::system::Invocation;
 
-const SESSION_ID: &str = "X-Transmission-Session-Id";
+const SESSION_ID: &str = "x-transmission-session-id";
 const VERSION: &str = "X-Transmission-Rpc-Version";
 /// Torrents in one request.
 const AT_ONCE: usize = 500;
@@ -132,14 +134,98 @@ impl Protocol {
     }
 }
 
+/// How to reach one client, and get in.
+pub struct Way {
+    client: ClientKind,
+    endpoint: Url,
+    /// It listens on this instead.
+    socket: Option<String>,
+    /// For messages: the endpoint of a socket says nothing.
+    address: String,
+    /// The user gave that address.
+    given: bool,
+    login: Option<ClientLogin>,
+}
+
+impl fmt::Debug for Way {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Way")
+            .field("address", &self.address)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Way {
+    /// To the Transmission of `install`, or the one at the login's address.
+    pub(super) fn find(
+        install: Option<&Install>,
+        run: Option<&Invocation>,
+        login: Option<&ClientLogin>,
+    ) -> Result<Self, AskError> {
+        Self::to(ClientKind::Transmission, login, || {
+            let install =
+                install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
+            let settings = Settings::read(&install.files, &install.dir)
+                .map_err(|e| AskError::Other(format!("its settings can't be read: {e}")))?;
+            listens(&settings, is_daemon(Some(&install.dir), run), run).ok_or(AskError::Off)
+        })
+    }
+
+    /// To a client at the login's address, or where it `listens`.
+    pub(crate) fn to(
+        client: ClientKind,
+        login: Option<&ClientLogin>,
+        listens: impl FnOnce() -> Result<Listens, AskError>,
+    ) -> Result<Self, AskError> {
+        let given = remote::given_address(login);
+        let mut socket = None;
+        let (base, address) = if let Some(u) = given {
+            let base = from_typed(remote::parse_base(u)?);
+            let address = base.as_str().trim_end_matches('/').to_owned();
+            (base, address)
+        } else {
+            let (at, path, address) = match listens()? {
+                Listens::Tcp {
+                    secure,
+                    host,
+                    port,
+                    path,
+                } => {
+                    let scheme = if secure { "https" } else { "http" };
+                    let at = format!("{scheme}://{host}:{port}");
+                    (at.clone(), path, at)
+                }
+                Listens::Unix { socket: s, path } => {
+                    let s = s.display().to_string();
+                    socket = Some(s.clone());
+                    ("http://localhost".to_owned(), path, s)
+                }
+            };
+            let base = remote::parse_base(&format!("{at}/{}", path.trim_start_matches('/')))?;
+            (base, address)
+        };
+        Ok(Self {
+            client,
+            endpoint: base
+                .join("rpc")
+                .map_err(|e| AskError::Other(e.to_string()))?,
+            socket,
+            address,
+            given: given.is_some(),
+            login: remote::credentials(login).cloned(),
+        })
+    }
+}
+
 /// A connection to one client, let in.
 pub struct Rpc {
     client: ClientKind,
-    http: reqwest::Client,
+    http: Http,
     endpoint: Url,
     /// For messages: the endpoint of a socket says nothing.
     address: String,
-    login: Option<(String, String)>,
+    /// The login's header, if there is one.
+    login: Option<HeaderValue>,
     /// The session id requests must carry. Transmission changes it now and then.
     session: Mutex<Option<HeaderValue>>,
     protocol: Protocol,
@@ -156,65 +242,22 @@ impl fmt::Debug for Rpc {
 }
 
 impl Rpc {
-    /// Reach the Transmission of `install`, or the one at the login's address, and get in.
-    pub async fn connect(
-        install: Option<&Install>,
-        run: Option<&Invocation>,
-        login: Option<&ClientLogin>,
-    ) -> Result<Self, AskError> {
-        Self::reach(ClientKind::Transmission, login, || {
-            let install =
-                install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
-            let settings = Settings::read(&install.files, &install.dir)
-                .map_err(|e| AskError::Other(format!("its settings can't be read: {e}")))?;
-            listens(&settings, is_daemon(Some(&install.dir), run), run).ok_or(AskError::Off)
-        })
-        .await
-    }
-
-    /// Reach a client at the login's address, or where it `listens`, and get in.
-    pub(crate) async fn reach(
-        client: ClientKind,
-        login: Option<&ClientLogin>,
-        listens: impl FnOnce() -> Result<Listens, AskError>,
-    ) -> Result<Self, AskError> {
-        let (http, endpoint, address) = if let Some(u) = remote::given_address(login) {
-            let base = from_typed(remote::parse_base(u)?);
-            let address = base.as_str().trim_end_matches('/').to_owned();
-            (remote::http_client(&base, None)?, base, address)
-        } else {
-            match listens()? {
-                Listens::Tcp {
-                    secure,
-                    host,
-                    port,
-                    path,
-                } => {
-                    let scheme = if secure { "https" } else { "http" };
-                    let address = format!("{scheme}://{host}:{port}");
-                    let base =
-                        remote::parse_base(&format!("{address}/{}", path.trim_start_matches('/')))?;
-                    (remote::http_client(&base, None)?, base, address)
-                }
-                Listens::Unix { socket, path } => {
-                    let base = remote::parse_base(&format!(
-                        "http://localhost/{}",
-                        path.trim_start_matches('/')
-                    ))?;
-                    let address = socket.display().to_string();
-                    let http = remote::http_client(&base, None)?;
-                    (through(http, &socket)?, base, address)
-                }
-            }
-        };
+    /// Reach it, and get in.
+    pub async fn connect(line: &Line, way: Way) -> Result<Self, AskError> {
+        let client = way.client;
+        let mut http = Http::new(line, &way.endpoint, &way.address, way.given, None)?;
+        if let Some(socket) = way.socket {
+            http = http.at_socket(socket);
+        }
         let mut rpc = Self {
             client,
-            http: http.build().map_err(|e| remote::setup(&e))?,
-            endpoint: endpoint
-                .join("rpc")
-                .map_err(|e| AskError::Other(e.to_string()))?,
-            address,
-            login: remote::credentials(login).map(|l| (l.username.clone(), l.password.clone())),
+            http,
+            endpoint: way.endpoint,
+            address: way.address,
+            login: way
+                .login
+                .map(|l| http::basic(&l.username, &l.password))
+                .transpose()?,
             session: Mutex::new(None),
             protocol: Protocol::Older,
         };
@@ -315,13 +358,9 @@ impl Rpc {
         &self,
         request: &Value,
     ) -> Result<(StatusCode, Option<String>, Vec<u8>), AskError> {
-        let mut r = self
-            .http
-            .post(self.endpoint.clone())
-            .header(CONTENT_TYPE, "application/json")
-            .body(request.to_string());
-        if let Some((user, password)) = &self.login {
-            r = r.basic_auth(user, Some(password));
+        let mut headers = HeaderMap::new();
+        if let Some(login) = &self.login {
+            headers.insert(AUTHORIZATION, login.clone());
         }
         let session = self
             .session
@@ -329,22 +368,25 @@ impl Rpc {
             .expect("session id lock poisoned")
             .clone();
         if let Some(id) = session {
-            r = r.header(SESSION_ID, id);
+            headers.insert(SESSION_ID, id);
         }
-        let failed = |e| remote::request_failed(&self.address, e);
-        let response = r.send().await.map_err(failed)?;
-        let status = response.status();
-        let version = response
-            .headers()
+        let ask = Ask {
+            method: Method::POST,
+            url: &self.endpoint,
+            headers,
+            body: Some(("application/json", request.to_string())),
+        };
+        let answer = self.http.send(ask).await?;
+        let version = answer
+            .headers
             .get(VERSION)
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned);
-        if status == StatusCode::CONFLICT {
+        if answer.status == StatusCode::CONFLICT {
             *self.session.lock().expect("session id lock poisoned") =
-                response.headers().get(SESSION_ID).cloned();
+                answer.headers.get(SESSION_ID).cloned();
         }
-        let body = response.bytes().await.map_err(failed)?;
-        Ok((status, version, body.to_vec()))
+        Ok((answer.status, version, answer.body))
     }
 
     fn refusal(&self, status: StatusCode) -> AskError {
@@ -462,27 +504,4 @@ fn from_typed(mut base: Url) -> Url {
     };
     base.set_path(&path);
     base
-}
-
-#[cfg(unix)]
-#[allow(
-    clippy::unnecessary_wraps,
-    reason = "where there are no Unix sockets it fails"
-)]
-fn through(
-    http: reqwest::ClientBuilder,
-    socket: &std::path::Path,
-) -> Result<reqwest::ClientBuilder, AskError> {
-    Ok(http.unix_socket(socket))
-}
-
-#[cfg(not(unix))]
-fn through(
-    _http: reqwest::ClientBuilder,
-    socket: &std::path::Path,
-) -> Result<reqwest::ClientBuilder, AskError> {
-    Err(AskError::Other(format!(
-        "it listens on {}, a socket that can't be used on this system",
-        socket.display()
-    )))
 }

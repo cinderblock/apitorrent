@@ -5,22 +5,25 @@
 //! whoever reaches it is let in. A web server in front of it can offer the same over HTTP
 //! (usually at `/RPC2`), with a login of its own.
 
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use apitorrent_types::ClientLogin;
+use hyper::header::{AUTHORIZATION, HeaderMap, HeaderValue};
+use hyper::{Method, StatusCode};
 use quick_xml::Reader;
 use quick_xml::events::Event;
-use reqwest::StatusCode;
-use reqwest::header::CONTENT_TYPE;
-use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
-use tokio::net::TcpStream;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::time::{Instant, timeout};
 use url::Url;
 
 use super::config::Config;
 use super::discover::Install;
 use crate::files::Files;
-use crate::remote::{self, ANSWER_TIMEOUT, AskError, CONNECT_TIMEOUT, Listed, Remote};
+use crate::http::{self, Ask, Http};
+use crate::line::Line;
+use crate::machine::{Listener, Stream};
+use crate::remote::{self, ANSWER_TIMEOUT, AskError, Listed, Remote};
 use crate::system::Invocation;
 
 /// Torrents in one request: rTorrent takes requests up to a size.
@@ -38,8 +41,8 @@ pub enum Listens {
     Http(Url),
 }
 
-impl std::fmt::Display for Listens {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for Listens {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Tcp(a) => f.write_str(a),
             Self::Unix(p) => p.display().fmt(f),
@@ -101,33 +104,34 @@ fn from_typed(address: &str) -> Result<Listens, AskError> {
     Ok(Listens::Tcp(format!("{host}:{port}")))
 }
 
-/// A connection to one rTorrent. Over SCGI each request has its own.
-#[derive(Debug)]
-pub struct Rpc {
+/// How to reach one rTorrent, or what is in front of it.
+pub struct Way {
     at: Listens,
-    http: Option<Http>,
+    /// The user gave that address.
+    given: bool,
+    /// Its process was found.
+    seen: bool,
+    login: Option<ClientLogin>,
 }
 
-struct Http {
-    client: reqwest::Client,
-    login: Option<(String, String)>,
-}
-
-impl std::fmt::Debug for Http {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Http")
+impl fmt::Debug for Way {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Way")
+            .field("at", &self.at)
+            .finish_non_exhaustive()
     }
 }
 
-impl Rpc {
-    /// Reach the rTorrent of `install`, or the one at the login's address.
-    pub async fn connect(
+impl Way {
+    /// To the rTorrent of `install`, or the one at the login's address.
+    pub(super) fn find(
         install: Option<&Install>,
         run: Option<&Invocation>,
         login: Option<&ClientLogin>,
     ) -> Result<Self, AskError> {
         let files = install.map(|i| i.files.clone()).unwrap_or_default();
-        let at = match remote::given_address(login) {
+        let given = remote::given_address(login);
+        let at = match given {
             Some(address) => from_typed(address)?,
             None => run
                 .and_then(|r| Config::of(&files, r))
@@ -135,26 +139,12 @@ impl Rpc {
                 .and_then(|c| listens(&files, &c, install.map(|i| i.session.as_path())))
                 .ok_or_else(|| Self::unknown(install, run))?,
         };
-        let http = match &at {
-            Listens::Http(url) => Some(Http {
-                client: remote::http_client(url, None)?
-                    .build()
-                    .map_err(|e| remote::setup(&e))?,
-                login: remote::credentials(login).map(|l| (l.username.clone(), l.password.clone())),
-            }),
-            _ => None,
-        };
-        let rpc = Self { at, http };
-        // Something that answers, and as rTorrent does.
-        match rpc.call("system.client_version", &[]).await {
-            Ok(_) => Ok(rpc),
-            // Nobody was seen running it: the lock it left may be all there is.
-            Err(AskError::NoAnswer(at)) if run.is_none() => Err(AskError::Other(format!(
-                "nothing answers at {at}. If it isn't running, its session folder has an old \
-                 rtorrent.lock: remove that"
-            ))),
-            Err(e) => Err(e),
-        }
+        Ok(Self {
+            at,
+            given: given.is_some(),
+            seen: run.is_some(),
+            login: remote::credentials(login).cloned(),
+        })
     }
 
     /// Why there is no address to ask at.
@@ -167,6 +157,55 @@ impl Rpc {
                  found. Give that address"
                     .to_owned(),
             )
+        }
+    }
+}
+
+/// A connection to one rTorrent. Over SCGI each request has its own.
+pub struct Rpc {
+    line: Line,
+    at: Listens,
+    /// The user gave that address.
+    given: bool,
+    /// How to ask over HTTP, and the login's header, if there is one.
+    http: Option<(Http, Option<HeaderValue>)>,
+}
+
+impl fmt::Debug for Rpc {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Rpc")
+            .field("at", &self.at)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Rpc {
+    /// Reach it.
+    pub async fn connect(line: &Line, way: Way) -> Result<Self, AskError> {
+        let http = match &way.at {
+            Listens::Http(url) => Some((
+                Http::new(line, url, url.as_str(), true, None)?,
+                way.login
+                    .map(|l| http::basic(&l.username, &l.password))
+                    .transpose()?,
+            )),
+            _ => None,
+        };
+        let rpc = Self {
+            line: line.clone(),
+            at: way.at,
+            given: way.given,
+            http,
+        };
+        // Something that answers, and as rTorrent does.
+        match rpc.call("system.client_version", &[]).await {
+            Ok(_) => Ok(rpc),
+            // Nobody was seen running it: the lock it left may be all there is.
+            Err(AskError::NoAnswer(at)) if !way.seen => Err(AskError::Other(format!(
+                "nothing answers at {at}. If it isn't running, its session folder has an old \
+                 rtorrent.lock: remove that"
+            ))),
+            Err(e) => Err(e),
         }
     }
 
@@ -219,20 +258,18 @@ impl Rpc {
         let answer = match &self.at {
             Listens::Http(url) => self.over_http(url, body).await?,
             Listens::Tcp(address) => {
-                let stream = self.reached(TcpStream::connect(address)).await?;
-                self.over_scgi(stream, &body).await?
+                let (host, port) = address.rsplit_once(':').unwrap_or((address, ""));
+                let to = Listener::Tcp {
+                    host: host.trim_matches(['[', ']']).to_owned(),
+                    port: port
+                        .parse()
+                        .map_err(|_| self.unexpected("its port is wrong"))?,
+                };
+                self.over_scgi(&to, &body).await?
             }
-            #[cfg(unix)]
             Listens::Unix(path) => {
-                let stream = self.reached(tokio::net::UnixStream::connect(path)).await?;
-                self.over_scgi(stream, &body).await?
-            }
-            #[cfg(not(unix))]
-            Listens::Unix(path) => {
-                return Err(AskError::Other(format!(
-                    "it listens on {}, a socket that can't be used on this system",
-                    path.display()
-                )));
+                let path = path.display().to_string();
+                self.over_scgi(&Listener::Unix { path }, &body).await?
             }
         };
         // Names of torrents aren't always UTF-8.
@@ -241,29 +278,11 @@ impl Rpc {
         answer.map_err(|why| self.unexpected(&format!("it said: {why}")))
     }
 
-    /// A connection that is being made, or why it can't be.
-    async fn reached<S>(
-        &self,
-        connecting: impl Future<Output = std::io::Result<S>>,
-    ) -> Result<S, AskError> {
-        use std::io::ErrorKind::{ConnectionRefused, NotFound};
-        match timeout(CONNECT_TIMEOUT, connecting).await {
-            Ok(Ok(s)) => Ok(s),
-            Ok(Err(e)) if matches!(e.kind(), ConnectionRefused | NotFound) => {
-                Err(AskError::NoAnswer(self.at.to_string()))
-            }
-            Ok(Err(e)) => Err(self.unexpected(&e.to_string())),
-            Err(_) => Err(self.unexpected("it can't be reached in time")),
-        }
-    }
-
     /// One request over SCGI: headers as a netstring, then the body. rTorrent closes the
     /// connection after its answer.
-    async fn over_scgi(
-        &self,
-        mut stream: impl AsyncRead + AsyncWrite + Unpin,
-        body: &str,
-    ) -> Result<Vec<u8>, AskError> {
+    async fn over_scgi(&self, to: &Listener, body: &str) -> Result<Vec<u8>, AskError> {
+        let at = self.at.to_string();
+        let mut stream: Box<dyn Stream> = self.line.open(to, &at, self.given).await?;
         let headers = format!(
             "CONTENT_LENGTH\0{}\0SCGI\01\0REQUEST_METHOD\0POST\0CONTENT_TYPE\0text/xml\0",
             body.len()
@@ -290,20 +309,21 @@ impl Rpc {
     }
 
     async fn over_http(&self, url: &Url, body: String) -> Result<Vec<u8>, AskError> {
-        let http = self.http.as_ref().expect("set for an HTTP address");
-        let mut request = http
-            .client
-            .post(url.clone())
-            .header(CONTENT_TYPE, "text/xml")
-            .body(body);
-        if let Some((user, password)) = &http.login {
-            request = request.basic_auth(user, Some(password));
+        let (http, login) = self.http.as_ref().expect("set for an HTTP address");
+        let mut headers = HeaderMap::new();
+        if let Some(login) = login {
+            headers.insert(AUTHORIZATION, login.clone());
         }
-        let failed = |e| remote::request_failed(&self.at.to_string(), e);
-        let response = request.send().await.map_err(failed)?;
-        match response.status() {
-            s if s.is_success() => Ok(response.bytes().await.map_err(failed)?.to_vec()),
-            StatusCode::UNAUTHORIZED if http.login.is_some() => Err(AskError::Refused),
+        let ask = Ask {
+            method: Method::POST,
+            url,
+            headers,
+            body: Some(("text/xml", body)),
+        };
+        let answer = http.send(ask).await?;
+        match answer.status {
+            s if s.is_success() => Ok(answer.body),
+            StatusCode::UNAUTHORIZED if login.is_some() => Err(AskError::Refused),
             StatusCode::UNAUTHORIZED => Err(AskError::NeedsLogin),
             s => Err(self.unexpected(&format!(
                 "it answered {s}. Give the address of rTorrent's XML-RPC, which usually ends in \
