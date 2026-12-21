@@ -61,7 +61,7 @@ Step 15 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/plugins`.
 3. [x] Search: the add dialog
 4. [x] Unpack: core
 5. [x] Unpack: settings, API, web
-6. [ ] Gemini review of new text; step 15 ticked
+6. [x] Gemini review of new text; step 15 ticked
 
 ## Findings
 
