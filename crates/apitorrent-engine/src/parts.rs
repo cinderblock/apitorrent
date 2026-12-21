@@ -17,8 +17,8 @@
 //! slots    piece_length bytes each, holding a piece's bytes at their in-piece offsets
 //! ```
 //!
-//! Only the ranges that belong to unwanted files are written into a slot; the rest of it
-//! stays sparse or zero. A slot's data is written and flushed before its table entry, so a
+//! Only the ranges that belong to unwanted files count; the rest of a slot is usually sparse
+//! or zero. A slot's data is written and flushed before its table entry, so a
 //! crash can only lose a slot, never leave a table entry pointing at garbage. Resume
 //! validation then notices the missing slot and drops the piece.
 

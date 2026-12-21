@@ -585,3 +585,47 @@ async fn a_magnet_with_metadata_since_becomes_its_torrent() {
     assert_eq!(summary().waiting_in, None);
     core.shutdown().await.unwrap();
 }
+
+/// `a.bin` shares its last piece with `b.bin`, which was skipped there: qBittorrent keeps
+/// that part of it in a file of its own. The torrent comes over complete.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_skipped_file_costs_no_piece() {
+    let root = tempfile::tempdir().unwrap();
+    let save = root.path().join("torrents");
+    let (dir, id) = qbittorrent(root.path(), &save);
+    let resume = dir.join("BT_backup").join(format!("{id}.fastresume"));
+    let theirs = std::fs::read(&resume).unwrap();
+    let theirs = apitorrent_bencode::decode(&theirs)
+        .unwrap()
+        .to_owned_value();
+    let theirs = theirs
+        .insert(
+            "file_priority",
+            vec![OwnedValue::from(1i64), OwnedValue::from(0i64)],
+        )
+        .insert("pieces", vec![1u8, 1, 1, 0, 0]);
+    std::fs::write(&resume, theirs.to_bytes()).unwrap();
+    std::fs::remove_file(save.join("Show/b.bin.!qB")).unwrap();
+    // One slot, for piece 2: 32,768 to 49,152, of which `b.bin` has all from 40,000.
+    let mut parts: Vec<u8> = [5u32, 16 * 1024, !0, !0, 0, !0, !0]
+        .into_iter()
+        .flat_map(u32::to_be_bytes)
+        .collect();
+    parts.resize(1024 + 40_000 - 32_768, 0);
+    parts.extend(&data(30_000, 2)[..49_152 - 40_000]);
+    let theirs = save.join(format!(".{id}.parts"));
+    std::fs::write(&theirs, &parts).unwrap();
+
+    let core = Core::start(config(root.path())).await.unwrap();
+    let report = import_paused(&core, &dir).await;
+    assert_eq!(report.imported, ["Show"], "{report:?}");
+    let key = Key::new(DEFAULT_SPACE, id);
+    core.resume(&key).await.unwrap();
+    until("seeding", || {
+        core.store().get(&key).unwrap().state == TorrentState::Seeding
+    })
+    .await;
+    assert_eq!(std::fs::read(&theirs).unwrap(), parts, "left as it was");
+    assert!(!save.join("Show/b.bin").exists());
+    core.shutdown().await.unwrap();
+}
