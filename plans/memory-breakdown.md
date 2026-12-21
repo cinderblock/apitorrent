@@ -65,8 +65,10 @@ Split the resident memory the OS reports into parts that are each measured, not 
 10. [x] Pushed 9607df5. Pokol runs 9607df5 since
     2026-12-20 2:13 PM PST; the desktop app since 2:17 PM PST.
 11. [x] Read pokol's new hover (the user's yes, 2026-12-20; numbers under Findings).
-12. [ ] **Current:** v2 piece table only for torrents with v2 hashes; push; CI deploys.
-13. [ ] Decide the allocator and plugin runtime questions with the user, from pokol's
+12. [x] v2 piece table only for torrents with v2 hashes (1fff9b64). On pokol since
+    2026-12-20 7:25 PM PST, in the desktop app since 7:30 PM PST. Its effect on pokol
+    isn't measured yet: read the hover again.
+13. [ ] **Current:** Decide the allocator and plugin runtime questions with the user, from pokol's
     numbers (Open questions 1–2).
 
 ## Findings

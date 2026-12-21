@@ -8,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use apitorrent_engine::moves::{self, Settled};
+use apitorrent_engine::storage;
 
 /// Why [`move_all`] failed.
 #[derive(Debug)]
@@ -108,10 +109,7 @@ fn copy_folder(from: &Path, to: &Path, stop: &dyn Fn() -> bool) -> io::Result<()
         }
         std::fs::copy(&from, &to)?;
         // The copy must be on disk before the original goes.
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&to)?
-            .sync_all()?;
+        storage::flush_copy(&to)?;
     }
     moves::sync_dir(to);
     Ok(())

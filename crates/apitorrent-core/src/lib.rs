@@ -4158,6 +4158,8 @@ impl Core {
                 .map_or_else(|| key.id.clone(), |e| e.name().to_owned())
         };
         let mut report = apitorrent_types::TakeOverReport::default();
+        // An import has counted them once, adding them.
+        progress.restart();
         let total = u32::try_from(groups.values().map(Vec::len).sum::<usize>()).unwrap_or(u32::MAX);
         for (origin, rows) in groups {
             progress.phase(&format!("Pausing them in {}", origin.client), total);

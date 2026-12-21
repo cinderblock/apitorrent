@@ -21,6 +21,7 @@ use apitorrent_wire::{BlockRef, Decoder, Handshake, HashRequest, MAX_BLOCK_LEN, 
 use crate::announce::{AnnounceNow, AnnounceRefused, Announcer, Job, Totals, TrackerStatus};
 use crate::ban::BanReason;
 use crate::bitfield::Bitfield;
+use crate::foreign_parts::ForeignParts;
 use crate::hashreq::LayerShape;
 use crate::layout::{BLOCK_LEN, Layout};
 use crate::limits::{Slot, Throttle, TorrentLimits};
@@ -1324,7 +1325,7 @@ impl TorrentActor {
                 })
                 .collect()
         });
-        let file_storage = FileStorage::new(
+        let mut file_storage = FileStorage::new(
             &paths,
             layout.clone(),
             &relative,
@@ -1332,6 +1333,13 @@ impl TorrentActor {
             shared.open_files.clone(),
         );
         file_storage.set_linked(&params.linked);
+        let folder = relative.first().filter(|p| p.len() > 1);
+        file_storage.set_foreign_parts(ForeignParts::of(
+            &params.save_path,
+            folder.map(|p| p[0].as_str()),
+            &info_hashes,
+            &layout,
+        ));
         if let Some(locations) = &params.file_locations {
             file_storage.set_locations(locations);
         }
@@ -1463,16 +1471,21 @@ impl TorrentActor {
         }
         match params.have {
             Some(have) => {
+                let claimed = have.clone();
                 let have = validate_resume(actor.storage.as_ref(), &actor.layout, have);
+                let shared = lost_shared(actor.storage.as_ref(), &actor.layout, &claimed, &have);
                 if params.check_missing && !have.is_full() {
-                    actor.check_files(Some(have));
+                    actor.check_files(Some(have), None);
+                } else if !shared.is_empty() {
+                    actor.check_files(Some(have), Some(shared));
+                    actor.publish_stats();
                 } else {
                     actor.start(have);
                     actor.load_started();
                     actor.publish_stats();
                 }
             }
-            None => actor.check_files(None),
+            None => actor.check_files(None, None),
         }
         let storage = actor.storage.clone();
         tokio::spawn(actor.run());
@@ -1490,15 +1503,17 @@ impl TorrentActor {
         )
     }
 
-    /// Check every piece on disk, except those `known` to be there.
-    fn check_files(&self, known: Option<Bitfield>) {
+    /// Check every piece on disk, or only those in `pieces`, except those `known` to be
+    /// there.
+    fn check_files(&self, known: Option<Bitfield>, pieces: Option<Vec<u32>>) {
         let storage = self.storage.clone();
         let hashes = self.hashes.clone();
         let layout = self.layout.clone();
         let tx = self.tx.clone();
         let known = known.unwrap_or_else(|| Bitfield::new(layout.piece_count()));
         tokio::task::spawn_blocking(move || {
-            let have = check_existing(storage.as_ref(), &hashes, &layout, known)
+            let pieces = pieces.unwrap_or_else(|| (0..layout.piece_count()).collect());
+            let have = check_existing(storage.as_ref(), &hashes, &layout, known, &pieces)
                 .map_err(|e| format!("could not check the files: {e}"));
             let _ = tx.blocking_send(ActorMsg::Checked(have));
         });
@@ -1532,7 +1547,7 @@ impl TorrentActor {
         self.prefilled.clear();
         self.sync_memory();
         self.publish_stats();
-        self.check_files(None);
+        self.check_files(None, None);
     }
 
     /// The last of a stop, once no writes are under way: save the pieces started, flush,
@@ -1640,7 +1655,7 @@ impl TorrentActor {
     /// Forget a storage error, as resuming does. A check that failed runs again.
     fn clear_error(&mut self) {
         if self.error.take().is_some() && self.picker.is_none() {
-            self.check_files(None);
+            self.check_files(None, None);
             self.publish_stats();
         }
     }
@@ -2104,18 +2119,21 @@ impl TorrentActor {
             if to == Placement::Parts {
                 for piece in self.layout.file_pieces(file) {
                     let have = self.picker.as_ref().is_some_and(|p| p.have().get(piece));
-                    if !have || self.storage.in_parts(piece) {
+                    if !have {
                         continue;
                     }
-                    let shared_with_wanted = self
-                        .layout
-                        .segments(
-                            self.layout.piece_offset(piece),
-                            self.layout.piece_size(piece) as usize,
-                        )
-                        .iter()
-                        .any(|s| s.file != file && !s.pad && wanted_file(s.file));
-                    if shared_with_wanted {
+                    // Another skipped file may have a part of the piece in the store
+                    // already. This file's bytes still have to join it.
+                    let shared = self.storage.in_parts(piece)
+                        || self
+                            .layout
+                            .segments(
+                                self.layout.piece_offset(piece),
+                                self.layout.piece_size(piece) as usize,
+                            )
+                            .iter()
+                            .any(|s| s.file != file && !s.pad && wanted_file(s.file));
+                    if shared {
                         keep.push(piece);
                     } else if let Some(picker) = self.picker.as_mut() {
                         picker.mark_missing(piece);
@@ -5066,20 +5084,60 @@ fn verify_pieces(
     Ok(valid)
 }
 
-/// Hash whatever is already on disk and return the pieces that verify, with those in `have`,
-/// which aren't read.
+/// The pieces resume data claims that only lack a skipped file's part, which the part store
+/// doesn't have: another client may have left it (see [`Storage::recover_shared`]).
+fn lost_shared(
+    storage: &dyn Storage,
+    layout: &Layout,
+    claimed: &Bitfield,
+    known: &Bitfield,
+) -> Vec<u32> {
+    if claimed.len() != known.len() {
+        return Vec::new();
+    }
+    let placements = storage.placements();
+    claimed
+        .iter_ones()
+        .filter(|&p| !known.get(p) && !storage.in_parts(p) && is_shared(layout, &placements, p))
+        .collect()
+}
+
+/// Whether a skipped file and a wanted one both have a part of `piece`.
+fn is_shared(layout: &Layout, placements: &[Placement], piece: u32) -> bool {
+    let size = layout.piece_size(piece) as usize;
+    let segments = layout.segments(layout.piece_offset(piece), size);
+    let skipped = |s: &crate::layout::Segment| placements[s.file] == Placement::Parts;
+    let mut of_files = segments.iter().filter(|s| !s.pad).map(skipped);
+    let Some(first) = of_files.next() else {
+        return false;
+    };
+    of_files.any(|s| s != first)
+}
+
+/// Hash what is already on disk of `pieces` and return the pieces that verify, with those in
+/// `have`, which aren't read.
 fn check_existing(
     storage: &dyn Storage,
     hashes: &PieceHashes,
     layout: &Layout,
     mut have: Bitfield,
+    pieces: &[u32],
 ) -> std::io::Result<Bitfield> {
+    let mut recovered = false;
     let sizes = storage.file_sizes();
     let placements = storage.placements();
     let files = layout.files();
     let mut buf = Vec::new();
-    for piece in 0..layout.piece_count() {
+    for &piece in pieces {
         if have.get(piece) {
+            continue;
+        }
+        if !storage.in_parts(piece) && is_shared(layout, &placements, piece) {
+            let valid = |data: &[u8]| hashes.verify(piece, data) == Verdict::Valid;
+            if storage.recover_shared(piece, &valid)? {
+                have.set(piece);
+                recovered = true;
+            }
             continue;
         }
         let offset = layout.piece_offset(piece);
@@ -5102,6 +5160,9 @@ fn check_existing(
         {
             have.set(piece);
         }
+    }
+    if recovered {
+        storage.sync()?;
     }
     Ok(have)
 }
@@ -5172,13 +5233,15 @@ mod tests {
         let hashes = PieceHashes::from_info(&info, HashMap::new());
         let too_many = Unreadable(std::io::ErrorKind::Other);
         let none = || Bitfield::new(layout.piece_count());
-        assert!(check_existing(&too_many, &hashes, &layout, none()).is_err());
+        let all: Vec<u32> = (0..layout.piece_count()).collect();
+        assert!(check_existing(&too_many, &hashes, &layout, none(), &all).is_err());
         assert!(verify_pieces(&too_many, &hashes, &layout, &[0]).is_err());
         for missing in [
             std::io::ErrorKind::NotFound,
             std::io::ErrorKind::UnexpectedEof,
         ] {
-            let have = check_existing(&Unreadable(missing), &hashes, &layout, none()).unwrap();
+            let have =
+                check_existing(&Unreadable(missing), &hashes, &layout, none(), &all).unwrap();
             assert_eq!(have.count_ones(), 0);
             assert!(
                 verify_pieces(&Unreadable(missing), &hashes, &layout, &[0])

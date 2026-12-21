@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use crate::fileid;
 use crate::filepool::FilePool;
+use crate::foreign_parts::ForeignParts;
 use crate::layout::{Layout, Segment};
 use crate::moves;
 use crate::parts::PartFile;
@@ -61,6 +62,15 @@ pub trait Storage: Send + Sync + std::fmt::Debug {
 
     /// Whether the part store holds a slot for `piece`.
     fn in_parts(&self, piece: u32) -> bool;
+
+    /// Put `piece`, which a skipped file shares with a wanted one, in the part store, with
+    /// the skipped file's bytes from where another client left them: the file itself, or
+    /// that client's own part store. Those are only read. `valid` says whether the piece's
+    /// bytes are right; returns whether they were found.
+    fn recover_shared(&self, piece: u32, valid: &dyn Fn(&[u8]) -> bool) -> io::Result<bool> {
+        let _ = (piece, valid);
+        Ok(false)
+    }
 
     /// Move file `file` to a new placement, carrying its data along.
     ///
@@ -214,6 +224,9 @@ struct FileSlot {
     /// Serialises writes to a linked file, so two pieces can't both unshare it and lose
     /// one write to the other's copy.
     unshare: Mutex<()>,
+    /// The open handle can only read: the file is read-only, as µTorrent leaves finished
+    /// ones.
+    read_only: AtomicBool,
     /// While the file is copied to another volume: what was written to it since.
     written: Mutex<Option<Vec<Range<u64>>>>,
 }
@@ -229,6 +242,8 @@ pub struct FileStorage {
     held_root: PathBuf,
     files: Vec<FileSlot>,
     parts: PartFile,
+    /// Where another client may have kept its part store for this torrent.
+    foreign_parts: Vec<ForeignParts>,
     /// Placement changes run one at a time. Only its holder changes where a file is.
     moving: Mutex<()>,
     /// Copies to other volumes stop (see [`Storage::stop_moves`]).
@@ -266,6 +281,7 @@ impl FileStorage {
                 dirty: AtomicBool::new(false),
                 linked: AtomicBool::new(false),
                 unshare: Mutex::new(()),
+                read_only: AtomicBool::new(false),
                 written: Mutex::new(None),
             })
             .collect();
@@ -283,9 +299,16 @@ impl FileStorage {
             held_root: long_path(&paths.held),
             files,
             parts,
+            foreign_parts: Vec::new(),
             moving: Mutex::new(()),
             stop_moves: AtomicBool::new(false),
         }
+    }
+
+    /// Where another client may have kept its part store for this torrent (see
+    /// [`Storage::recover_shared`]).
+    pub fn set_foreign_parts(&mut self, parts: Vec<ForeignParts>) {
+        self.foreign_parts = parts;
     }
 
     /// Files relocated earlier (resume data): each `Some` is the file's path in place of
@@ -355,7 +378,7 @@ impl FileStorage {
             if reflink_copy::reflink(path, &tmp).is_err() {
                 std::fs::copy(path, &tmp)?;
             }
-            OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
+            flush_copy(&tmp)?;
             std::fs::rename(&tmp, path)?;
             slot.linked.store(false, Ordering::Release);
         }
@@ -506,23 +529,38 @@ impl FileStorage {
     /// `create` is false.
     fn handle(&self, file: usize, path: &Path, create: bool) -> io::Result<Option<Arc<File>>> {
         let key = (self.id, file);
-        if let Some(f) = self.pool.get(key) {
+        let slot = &self.files[file];
+        let open = || {
+            self.pool
+                .get(key)
+                .filter(|_| !(create && slot.read_only.load(Ordering::Acquire)))
+        };
+        if let Some(f) = open() {
             return Ok(Some(f));
         }
-        let _opening = self.files[file]
-            .opening
-            .lock()
-            .expect("opening lock poisoned");
-        if let Some(f) = self.pool.get(key) {
+        let _opening = slot.opening.lock().expect("opening lock poisoned");
+        if let Some(f) = open() {
             return Ok(Some(f));
         }
-        let opened = if create {
+        let denied = |r: &io::Result<File>| matches!(r, Err(e) if e.kind() == io::ErrorKind::PermissionDenied);
+        let mut read_only = false;
+        let mut opened = if create {
             open_or_create(path)
         } else {
             OpenOptions::new().read(true).write(true).open(path)
         };
+        if denied(&opened) {
+            if !create {
+                // Reading is all that seeding and checking need.
+                opened = File::open(path);
+                read_only = true;
+            } else if make_writable(path)? {
+                opened = open_or_create(path);
+            }
+        }
         match opened {
             Ok(f) => {
+                slot.read_only.store(read_only, Ordering::Release);
                 let f = Arc::new(f);
                 self.pool.insert(key, f.clone());
                 Ok(Some(f))
@@ -623,6 +661,16 @@ impl FileStorage {
     }
 }
 
+/// Whether a read found its data: `false` when the file is missing or too short.
+pub(crate) fn found(read: io::Result<()>) -> io::Result<bool> {
+    use io::ErrorKind::{NotFound, UnexpectedEof};
+    match read {
+        Ok(()) => Ok(true),
+        Err(e) if matches!(e.kind(), NotFound | UnexpectedEof) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
 impl Storage for FileStorage {
     fn heap_bytes(&self) -> u64 {
         use apitorrent_memory::heap;
@@ -643,6 +691,12 @@ impl Storage for FileStorage {
             + heap::vec(&self.files)
             + files
             + self.parts.heap_bytes()
+            + heap::vec(&self.foreign_parts)
+            + self
+                .foreign_parts
+                .iter()
+                .map(ForeignParts::heap_bytes)
+                .sum::<u64>()
     }
 
     fn read(&self, offset: u64, buf: &mut [u8]) -> io::Result<()> {
@@ -737,6 +791,68 @@ impl Storage for FileStorage {
 
     fn in_parts(&self, piece: u32) -> bool {
         self.parts.contains(piece)
+    }
+
+    fn recover_shared(&self, piece: u32, valid: &dyn Fn(&[u8]) -> bool) -> io::Result<bool> {
+        let start = self.layout.piece_offset(piece);
+        let mut buf = vec![0u8; self.layout.piece_size(piece) as usize];
+        // The wanted files' bytes, and which are missing.
+        let mut missing = Vec::new();
+        for seg in self.layout.segments(start, buf.len()) {
+            if seg.pad {
+                continue;
+            }
+            let range = seg.buf_offset..seg.buf_offset + seg.len;
+            let skipped = {
+                let spot = self.files[seg.file]
+                    .placement
+                    .read()
+                    .expect("placement lock poisoned");
+                (spot.placement == Placement::Parts).then(|| spot.save.clone())
+            };
+            if let Some(path) = skipped {
+                missing.push((path, seg.file_offset, range));
+            } else if !found(self.read(start + range.start as u64, &mut buf[range]))? {
+                return Ok(false);
+            }
+        }
+        // Each missing part is in the skipped file itself (some clients write to it for a
+        // shared piece, and it may have been there before it was skipped), or in the part
+        // store. The file can hold zeros where the part store has the bytes, or the other
+        // way around, so the hash decides. One that can't be read (the other client may
+        // have it locked) is no worse than one that isn't there.
+        let mut slots = vec![None];
+        for parts in &self.foreign_parts {
+            match parts.slot(piece, &self.layout) {
+                Ok(slot) => slots.extend(slot.map(Some)),
+                Err(e) => {
+                    tracing::warn!(?parts, error = %e, "could not read another client's part store");
+                }
+            }
+        }
+        for slot in &slots {
+            for files_first in [true, false] {
+                let mut all = true;
+                for (path, at, range) in &missing {
+                    let dst = &mut buf[range.clone()];
+                    let on_disk = files_first
+                        && File::open(path)
+                            .and_then(|f| read_exact_at(&f, dst, *at))
+                            .is_ok();
+                    all &= on_disk
+                        || match slot {
+                            Some(s) => s.read(range.start as u64, dst).is_ok(),
+                            None => false,
+                        };
+                }
+                if all && valid(&buf) {
+                    // All of it at once: a slot only counts once its data is there.
+                    self.parts.write(piece, 0, &buf)?;
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     fn set_placement(&self, file: usize, to: Placement, keep: &[u32]) -> io::Result<()> {
@@ -1087,6 +1203,30 @@ fn sync_together(handles: &[Arc<File>]) -> io::Result<()> {
             .into_iter()
             .try_for_each(|f| f.join().expect("flush thread panicked"))
     })
+}
+
+/// Take Windows' read-only mark off a file, which µTorrent puts on finished ones. Returns
+/// whether it had one. Elsewhere being read-only is a matter of permissions, which are left
+/// as they are.
+fn make_writable(path: &Path) -> io::Result<bool> {
+    let mut permissions = std::fs::metadata(path)?.permissions();
+    if !cfg!(windows) || !permissions.readonly() {
+        return Ok(false);
+    }
+    #[expect(
+        clippy::permissions_set_readonly_false,
+        reason = "only on Windows, where it clears the attribute and nothing else"
+    )]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(path, permissions)?;
+    Ok(true)
+}
+
+/// Flush a copy just made of a file. Copying keeps the read-only mark, and a file has to be
+/// open for writing to be flushed.
+pub fn flush_copy(path: &Path) -> io::Result<()> {
+    make_writable(path)?;
+    OpenOptions::new().write(true).open(path)?.sync_all()
 }
 
 /// Open a file for reading and writing, creating it (and its directory) if needed. A new
@@ -1649,6 +1789,35 @@ mod tests {
         s.rename(1, &d.join("c.bin"), &held.join("c.bin")).unwrap();
         assert_eq!(s.path(1), long_path(&d.join("c.bin")));
         assert!(!d.join("c.bin").exists());
+    }
+
+    /// Finished files can be read-only (µTorrent marks them so): they read as any other, and
+    /// are only written to when a piece has to be.
+    #[test]
+    fn read_only_files_can_be_read_and_repaired() {
+        let dir = tempfile::tempdir().unwrap();
+        let (s, all) = storage_of(&[("a.bin", 40_000), ("b.bin", 40_000)], dir.path());
+        s.write(0, &all).unwrap();
+        s.sync().unwrap();
+        s.close_all();
+        let path = dir.path().join("t").join("a.bin");
+        let read_only = || std::fs::metadata(&path).unwrap().permissions().readonly();
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&path, permissions).unwrap();
+        let mut back = vec![0; all.len()];
+        s.read(0, &mut back).unwrap();
+        assert!(back == all);
+        assert!(read_only(), "reading changes nothing");
+        if cfg!(windows) {
+            s.write(0, &[9; 100]).unwrap();
+            s.sync().unwrap();
+            s.read(0, &mut back).unwrap();
+            assert_eq!(back[..100], [9; 100]);
+            assert!(back[100..] == all[100..]);
+        }
+        s.delete(true).unwrap();
+        assert!(!path.exists());
     }
 
     /// Adopting replaces whatever the file held. A hard-linked adoption is copy-on-write

@@ -555,6 +555,134 @@ async fn skipped_file_bytes_go_to_the_part_store() {
     wait_for("the empty part store to be deleted", || !parts.exists()).await;
 }
 
+/// A libtorrent part store holding the bytes of file `skipped` in every piece it touches.
+fn libtorrent_parts(fx: &Fixture, skipped: usize) -> Vec<u8> {
+    let info = &fx.torrent.info;
+    let (f, length) = (&info.files[skipped], info.piece_length);
+    let (first, end) = (f.offset / length, f.end().div_ceil(length));
+    let word = |n: u64| u32::try_from(n).unwrap().to_be_bytes();
+    let count = info.piece_count();
+    let mut out: Vec<u8> = [word(count), word(length)].concat();
+    // Slots in reverse, so none is where its piece number would put it.
+    for p in 0..count {
+        let slot = (first..end).contains(&p).then(|| word(end - 1 - p));
+        out.extend(slot.unwrap_or([0xff; 4]));
+    }
+    out.resize(out.len().next_multiple_of(1024), 0);
+    let slots = out.len();
+    out.resize(
+        slots + usize::try_from((end - first) * length).unwrap(),
+        0xee,
+    );
+    for (i, b) in fx.files[skipped].1.iter().enumerate() {
+        let at = f.offset + i as u64;
+        let slot = end - 1 - at / length;
+        out[slots + usize::try_from(slot * length + at % length).unwrap()] = *b;
+    }
+    out
+}
+
+/// The same as µTorrent keeps it.
+fn utorrent_parts(fx: &Fixture, skipped: usize) -> Vec<u8> {
+    let theirs = libtorrent_parts(fx, skipped);
+    let count = usize::try_from(fx.torrent.info.piece_count()).unwrap();
+    let slot = |c: &[u8]| u32::from_be_bytes(c.try_into().unwrap()).wrapping_add(1);
+    let table = theirs[8..8 + count * 4].chunks(4).map(slot);
+    let mut out: Vec<u8> = table.flat_map(u32::to_le_bytes).collect();
+    out.extend(&theirs[(8 + count * 4).next_multiple_of(1024)..]);
+    out
+}
+
+/// Another client kept a skipped file's part of the pieces it shares with wanted files: in
+/// the file itself, or in a part store of libtorrent's or µTorrent's. The torrent starts complete, with those
+/// left as they were. Bytes that don't match their hash aren't taken.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn shared_pieces_come_from_what_another_client_left() {
+    let fx = fixture(Version::V1);
+    let id = fx.torrent.info.info_hashes().get_v1().unwrap().to_hex();
+    let pieces = u32::try_from(fx.torrent.info.piece_count()).unwrap();
+    let size: u64 = fx.torrent.info.files.last().unwrap().end();
+    let qb = (format!(".{id}.parts"), libtorrent_parts(&fx, 1));
+    let ut = (
+        format!("pack/~uTorrentPartFile_{size:X}.dat"),
+        utorrent_parts(&fx, 1),
+    );
+    let small = fx.files[1].1.clone();
+    let zeros = vec![0u8; small.len()];
+    // What is left of the skipped file and of the part store, and whether it is enough.
+    let cases = [
+        (Some(&small), None, true),
+        (None, Some(&qb), true),
+        (Some(&zeros), Some(&qb), true),
+        (None, Some(&ut), true),
+        (Some(&zeros), Some(&ut), true),
+        (Some(&zeros), None, false),
+        (None, None, false),
+    ];
+    for (n, (file, parts, enough)) in cases.into_iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        write_files(dir.path(), &fx);
+        let small_path = dir.path().join("pack").join("dir").join("small.txt");
+        std::fs::remove_file(&small_path).unwrap();
+        if let Some(bytes) = file {
+            std::fs::write(&small_path, bytes).unwrap();
+        }
+        let parts_path = dir.path().join(parts.map_or("none", |(name, _)| name));
+        if let Some((_, bytes)) = parts {
+            std::fs::write(&parts_path, bytes).unwrap();
+        }
+        let mut have = Bitfield::new(pieces);
+        for p in 0..pieces {
+            have.set(p);
+        }
+        let start = |have: Bitfield| {
+            let (fx, dir, state) = (&fx, dir.path().to_path_buf(), state.path().to_path_buf());
+            async move {
+                let session = Session::start(local_config()).await.unwrap();
+                let torrent = session
+                    .add_torrent(AddTorrent {
+                        have: Some(have),
+                        file_priorities: Some(skipping(fx, &["small.txt"])),
+                        parts_path: Some(state.join("t.parts")),
+                        held_path: Some(state.join("held")),
+                        ..AddTorrent::new(fx.torrent.clone(), dir)
+                    })
+                    .unwrap();
+                wait_for("the start", || {
+                    torrent.stats().state != TorrentState::Checking
+                })
+                .await;
+                (session, torrent)
+            }
+        };
+        let (_session, torrent) = start(have.clone()).await;
+        let stats = torrent.stats();
+        assert_eq!(stats.pieces_have == pieces, enough, "case {n}: {stats:?}");
+        assert_eq!(std::fs::read(&small_path).ok().as_ref(), file, "case {n}");
+        assert_eq!(
+            std::fs::read(&parts_path).ok().as_ref(),
+            parts.map(|(_, b)| b),
+            "case {n}"
+        );
+        torrent.shutdown().await;
+        if !enough {
+            continue;
+        }
+        // From here on the torrent's own part store has them.
+        std::fs::remove_file(&small_path).ok();
+        std::fs::remove_file(&parts_path).ok();
+        let (_session, torrent) = start(have).await;
+        assert_eq!(torrent.stats().pieces_have, pieces, "case {n}, again");
+        torrent.set_file_priorities(skipping(&fx, &[])).await;
+        wait_for("small.txt to come back", || {
+            std::fs::read(&small_path).ok().as_ref() == Some(&small)
+        })
+        .await;
+        torrent.shutdown().await;
+    }
+}
+
 /// Deselecting a downloaded file moves it out of the save directory: to the held area by
 /// default, or away entirely with the delete policy.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -627,6 +755,61 @@ async fn deselecting_a_file_holds_or_deletes_it() {
         std::fs::read(&big).ok().as_deref() == Some(fx.files[0].1.as_slice())
     })
     .await;
+}
+
+/// Files that share a piece and are skipped one after the other, their data deleted, all
+/// keep their part of it: the piece is still whole.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn skipping_files_in_turn_keeps_the_piece_they_share() {
+    let files = vec![
+        (vec!["a.txt".to_owned()], data(10_000, 1)),
+        (vec!["b.txt".to_owned()], data(10_000, 2)),
+        (vec!["c.bin".to_owned()], data(200_000, 3)),
+    ];
+    let mut b = TorrentBuilder::new("pack", Version::V1).piece_length(64 * 1024);
+    for (path, bytes) in &files {
+        b = b.file(FileSource::from_bytes(&[&path[0]], bytes.clone()));
+    }
+    let torrent = Arc::new(Torrent::from_bytes(&b.build().unwrap()).unwrap());
+    let fx = Fixture { torrent, files };
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    write_files(dir.path(), &fx);
+    let session = Session::start(local_config()).await.unwrap();
+    let torrent = session
+        .add_torrent(AddTorrent {
+            parts_path: Some(state.path().join("t.parts")),
+            held_path: Some(state.path().join("held")),
+            ..AddTorrent::new(fx.torrent.clone(), dir.path().to_path_buf())
+        })
+        .unwrap();
+    let have = |what: String, n: u32| {
+        let torrent = &torrent;
+        async move {
+            wait_for(&what, || {
+                let s = torrent.stats();
+                s.state != TorrentState::Checking && s.pieces_have == n
+            })
+            .await;
+        }
+    };
+    have("the start".into(), 4).await;
+    torrent
+        .set_unwanted_policy(apitorrent_engine::UnwantedPolicy::Delete)
+        .await;
+    // Skipping c.bin too leaves the first piece, which the part store has all of.
+    let mut skip = Vec::new();
+    for (name, left) in [("a.txt", 4), ("b.txt", 4), ("c.bin", 1)] {
+        skip.push(name);
+        torrent.set_file_priorities(skipping(&fx, &skip)).await;
+        let path = dir.path().join("pack").join(name);
+        wait_for("the file to go", || !path.exists()).await;
+        have(format!("the pieces without {name}"), left).await;
+        torrent.recheck().await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        have(format!("the check without {name}"), left).await;
+    }
+    torrent.shutdown().await;
 }
 
 /// Deleting a torrent's data removes its files, held copies and part store.

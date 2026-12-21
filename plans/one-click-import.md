@@ -82,6 +82,8 @@ By the agent (the user can overrule):
 6. [x] README, `docs/architecture.md`, `docs/features.md`; tick it in
    `plans/client-imports.md`.
 7. [x] Checks, push, and CI: on master as `328d0f3`, every CI job green.
+8. [x] 2026-12-20: shared pieces, read-only files, and a real µTorrent 3.6.0. Every CI job
+   green (https://github.com/cinderblock/apitorrent/actions/runs/50720130089).
 
 ## Findings
 
@@ -113,7 +115,15 @@ By the agent (the user can overrule):
 - A full debug build of the workspace with its tests takes about 50 GB, and filled the disk on
   both machines ("No space left on device", and `link.exe` exit codes 1318 and 1140). With
   `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0` it takes about 14 GB.
-- µTorrent was tried with a made-up folder and a stand-in process, not a real install.
+- µTorrent was first tried with a made-up folder and a stand-in process. Tried 2026-12-20
+  with a real 3.6.0 in a Windows VM; see `plans/client-imports.md` for its part store and
+  its read-only files, which couldn't be seeded until then.
+- **Pieces shared by a wanted and a skipped file** were dropped on import and downloaded
+  again, since the torrent's own part store starts out empty. The engine now fills it at the
+  start from the skipped file or from the other client's part store
+  (`foreign_parts.rs`, `Storage::recover_shared`), checked by hash, and only reads those.
+- Skipping two files that share a piece, one after the other, with the delete policy, kept
+  only the first one's part of it while the piece still counted as whole.
 
 ## Open questions
 

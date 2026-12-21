@@ -520,7 +520,6 @@ impl Reader<'_, '_> {
             ));
         }
         self.unfinished(t, torrent, &names);
-        self.without_skipped(t, torrent, &names);
         if !t.complete() {
             t.move_completed = self
                 .settings
@@ -559,36 +558,6 @@ impl Reader<'_, '_> {
                 None => self.settings.marks_unfinished() && !complete,
             },
         );
-    }
-
-    /// Forget the pieces that reach into a skipped file that isn't there: it keeps that part
-    /// in a file of its own (`~uTorrentPartFile_…`), which nothing here reads.
-    fn without_skipped(&self, t: &mut ClientTorrent, torrent: &Torrent, names: &[String]) {
-        let (Some(priorities), Some(pieces), Some(save)) =
-            (&t.file_priorities, &mut t.pieces, &t.save_path)
-        else {
-            return;
-        };
-        let length = torrent.info.piece_length.max(1);
-        for ((f, name), &priority) in torrent.info.files.iter().zip(names).zip(priorities) {
-            if priority != 0 || f.length == 0 || f.is_pad() {
-                continue;
-            }
-            let at = Path::new(save).join(name);
-            let marked = format!("{name}{}", unfinished_ending(self.kind));
-            if at.exists() || Path::new(save).join(marked).exists() {
-                continue;
-            }
-            let (Ok(first), Ok(end)) = (
-                usize::try_from(f.offset / length),
-                usize::try_from(f.end().div_ceil(length)),
-            ) else {
-                continue;
-            };
-            if let Some(span) = pieces.get_mut(first..end) {
-                span.fill(0);
-            }
-        }
     }
 }
 
