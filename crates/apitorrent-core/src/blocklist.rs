@@ -463,7 +463,7 @@ impl Core {
                 .proxy()
                 .filter(apitorrent_engine::ProxySettings::for_trackers);
             let net = self.inner.session.net();
-            Some(fetch(net, &source, proxy.map(|p| p.proxy)).await?)
+            Some(fetch(&net, &source, proxy.map(|p| p.proxy)).await?)
         } else {
             None
         };

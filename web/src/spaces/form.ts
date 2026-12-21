@@ -2,9 +2,11 @@
 
 import { t } from "@lingui/core/macro";
 
+import type { NetworkSettings } from "../api/generated/NetworkSettings";
 import type { SpaceMatchRules } from "../api/generated/SpaceMatchRules";
 import type { SpaceSettings } from "../api/generated/SpaceSettings";
 import { parseRuleList } from "../components/addTorrentModel";
+import { networkProblem, trimNetworks } from "../settings/networks";
 
 export interface SpaceForm {
   slug: string;
@@ -30,7 +32,12 @@ export interface SpaceForm {
   maxActive: string;
   maxActiveDownloads: string;
   maxActiveSeeds: string;
+  /** Its own network interfaces; null: the server's. */
+  networks: NetworkSettings | null;
 }
+
+/** The form's text fields. */
+export type SpaceTextField = Exclude<keyof SpaceForm, "networks">;
 
 export interface MatchRulesForm {
   trackers: string;
@@ -88,6 +95,7 @@ export function emptyForm(): SpaceForm {
     maxActive: "",
     maxActiveDownloads: "",
     maxActiveSeeds: "",
+    networks: null,
   };
 }
 
@@ -110,6 +118,7 @@ export function formOf(slug: string, name: string, description: string, s: Space
     maxActive: shown(s.maxActive),
     maxActiveDownloads: shown(s.maxActiveDownloads),
     maxActiveSeeds: shown(s.maxActiveSeeds),
+    networks: s.networks.own,
   };
 }
 
@@ -121,6 +130,8 @@ export function settingsOf(f: SpaceForm): SpaceSettings | string {
     if (eq <= 0) return t`Folder rules are "label = folder": ${l}`;
     folderRules.push({ label: l.slice(0, eq).trim(), folder: l.slice(eq + 1).trim() });
   }
+  const problem = f.networks && networkProblem(f.networks);
+  if (problem) return problem;
   return {
     storageRoots: lines(f.roots),
     downloadDir: f.downloadDir.trim() || null,
@@ -137,6 +148,7 @@ export function settingsOf(f: SpaceForm): SpaceSettings | string {
     maxActive: num(f.maxActive),
     maxActiveDownloads: num(f.maxActiveDownloads),
     maxActiveSeeds: num(f.maxActiveSeeds),
+    networks: { own: f.networks && trimNetworks(f.networks) },
   };
 }
 

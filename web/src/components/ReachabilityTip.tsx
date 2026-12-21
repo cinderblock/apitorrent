@@ -13,10 +13,15 @@ export function ReachabilityTip({
   reachability,
   portForward,
   now = Date.now(),
+  name,
+  footnote = true,
 }: {
   reachability: Reachability;
   portForward: PortForwardStatus | null;
   now?: number;
+  /** The network interface, when there are several. */
+  name?: string;
+  footnote?: boolean;
 }) {
   const sections = reachSections(reachability, now);
   const hasRows = sections.some((s) => s.rows.length > 0);
@@ -24,6 +29,7 @@ export function ReachabilityTip({
 
   return (
     <span className="reach-tip-body">
+      {name && <strong>{name}</strong>}
       {sections.length > 0 && (
         <span className="reach-grid" role={hasRows ? "table" : undefined} aria-label={hasRows ? t`Peer port reachability` : undefined}>
           {hasRows && (
@@ -84,13 +90,13 @@ export function ReachabilityTip({
           </span>
         </span>
       )}
-      <span className="reach-footnote">
+      {footnote && <span className="reach-footnote">
         <Trans>
           An incoming connection proves a port open. Until one comes, apitorrent can&apos;t tell a closed port from a quiet
           swarm, unless you check the port (click its status): the service you pick connects back to this port at the
           daemon&apos;s public address.
         </Trans>
-      </span>
+      </span>}
     </span>
   );
 }

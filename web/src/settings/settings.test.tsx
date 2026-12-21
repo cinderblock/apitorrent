@@ -21,6 +21,7 @@ import {
   visibleSections,
 } from "./model";
 import { FilesSection, GroupsSection, NetworkSection, TransfersSection } from "./ServerSections";
+import { newChoice } from "./networks";
 import { newWatchFolder } from "./watchFolders";
 import { WatchFoldersView } from "./WatchFoldersCard";
 
@@ -67,7 +68,7 @@ const BASE: Settings = {
   },
   blocklist: { enabled: false, source: "", refreshHours: 24 },
   altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
-  bind: { interface: "", dns: [] },
+  networks: { interfaces: [], privateOnAll: false },
   newTorrentTrackers: [],
   watchFolders: [],
   trash: { byDefault: false, keepDays: 30 },
@@ -107,7 +108,7 @@ describe("settings page model", () => {
       'Label "tv" is in two groups (TV and tv).',
     ]);
     // An interface still to be named isn't saved as "any interface".
-    expect(draftProblems({ ...BASE, bind: { interface: " ", dns: [] } }).map((p) => p.section)).toEqual(["network"]);
+    expect(draftProblems({ ...BASE, networks: { interfaces: [newChoice()], privateOnAll: false } }).map((p) => p.section)).toEqual(["network"]);
     expect(draftProblems({ ...BASE, newTorrentTrackers: [["udp://t.example:1"], ["t.example"]] })).toEqual([
       { section: "network", message: "Trackers for new torrents: Not an http, https or udp tracker URL: t.example" },
     ]);
@@ -212,7 +213,7 @@ describe("settings page model", () => {
     expect(s.groups[0]?.name).toBe("TV");
     expect(forSaving({ ...BASE, moveCompleted: { ...BASE.moveCompleted, to: " /srv/public " } }).moveCompleted.to).toBe("/srv/public");
     expect(forSaving({ ...BASE, proxy: { ...SOCKS5, host: " proxy.example " } }).proxy.host).toBe("proxy.example");
-    expect(forSaving({ ...BASE, bind: { interface: " wg0 ", dns: [] } }).bind.interface).toBe("wg0");
+    expect(forSaving({ ...BASE, networks: { interfaces: [newChoice(" wg0 ")], privateOnAll: false } }).networks.interfaces[0]?.interface).toBe("wg0");
   });
 
   test("a proxy password typed, kept or removed marks the network section", () => {

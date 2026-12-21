@@ -79,7 +79,7 @@ pub async fn start(
     let mut config = HostConfig::new(data_dir.join("plugins"));
     config.credentials = plugin_credentials(auth);
     // Plugins' requests follow the network interface in the settings.
-    config.fetch.net = core.net().clone();
+    config.fetch.net = core.net();
     let host = match PluginHost::start(config, CorePluginApi::new(core.clone())) {
         Ok(host) => host,
         Err(e) => {

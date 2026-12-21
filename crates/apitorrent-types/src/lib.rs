@@ -441,9 +441,11 @@ pub struct SessionStats {
     /// Which server-wide speed limits are in force.
     #[serde(default)]
     pub alt_speeds: speeds::AltSpeedsStatus,
-    /// The interface torrent traffic is bound to; null when it may use any.
+    /// The network interfaces the torrents here may use (the space's own, or the server's),
+    /// the main ones first; empty when they may use any. The peer port, the port forward, and
+    /// the reachability above are the first one's that is up.
     #[serde(default)]
-    pub network: Option<network::NetworkStatus>,
+    pub networks: Vec<network::NetworkStatus>,
     /// Breakdown of peer connections and limits for the status bar hover.
     #[serde(default)]
     pub connection_stats: Option<ConnectionStats>,
@@ -502,11 +504,13 @@ pub struct ConnectionStats {
     pub force_proxy: bool,
 }
 
-/// One DHT address family's routing table.
+/// One DHT address family's routing table on one network interface.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DhtTableStats {
+    /// The network interface it is on; null when torrents may use any.
+    pub interface: Option<String>,
     pub nodes: u32,
     pub good: u32,
     pub buckets: u32,
@@ -520,8 +524,9 @@ pub struct DhtTableStats {
 #[ts(export)]
 pub struct DhtDetail {
     pub read_only: bool,
-    pub ipv4: Option<DhtTableStats>,
-    pub ipv6: Option<DhtTableStats>,
+    /// The routing tables, one for each network interface the space's torrents use.
+    pub ipv4: Vec<DhtTableStats>,
+    pub ipv6: Vec<DhtTableStats>,
     pub active_lookups: u32,
     pub pending_queries: u32,
     pub stored_info_hashes: u32,
@@ -549,8 +554,8 @@ pub enum DhtOffReason {
     Disabled,
     /// Force proxy is active, which keeps the DHT off until restart.
     ForceProxy,
-    /// On, but not running now: the interface torrents are bound to is down, or its
-    /// sockets couldn't be opened.
+    /// On, but not running now: the network interfaces torrents may use are down, or the
+    /// sockets there couldn't be opened.
     Offline,
 }
 
@@ -704,12 +709,12 @@ pub struct Settings {
     /// Whether removed files go to a trash, and how long they stay there.
     #[serde(default)]
     pub trash: trash::TrashSettings,
-    /// The network interface torrent traffic uses. Applies at once. A settings update
-    /// without it keeps the stored one, so a client that doesn't know this setting can't
+    /// The network interfaces torrent traffic uses. Applies at once. A settings update
+    /// without it keeps the stored ones, so a client that doesn't know this setting can't
     /// send traffic out another way; the API always gives it.
     #[serde(default)]
-    #[ts(as = "network::BindSettings")]
-    pub bind: Option<network::BindSettings>,
+    #[ts(as = "network::NetworkSettings")]
+    pub networks: Option<network::NetworkSettings>,
 }
 
 impl Settings {
@@ -947,11 +952,21 @@ pub struct PortCheckRequest {
     pub service: PortCheckService,
 }
 
-/// The answer per family; null where the peer port doesn't listen.
+/// What the check found on each network interface the peer port listens on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PortCheckResponse {
+    pub interfaces: Vec<InterfacePortCheck>,
+}
+
+/// The answer per family; null where the peer port doesn't listen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct InterfacePortCheck {
+    /// Null: any interface.
+    pub interface: Option<String>,
     pub ipv4: Option<PortCheckAnswer>,
     pub ipv6: Option<PortCheckAnswer>,
 }

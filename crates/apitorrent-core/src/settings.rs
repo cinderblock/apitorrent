@@ -4,13 +4,13 @@
 use std::collections::HashSet;
 use std::net::IpAddr;
 
-use apitorrent_engine::SessionConfig;
 use apitorrent_engine::limits::GroupLimits;
-use apitorrent_engine::netif::{self, Net};
-use apitorrent_types::network::{self, BindSettings};
+use apitorrent_engine::netif;
+use apitorrent_engine::{NetworkMember, NetworkSet, Networks, SessionConfig, UplinkReport};
+use apitorrent_types::network::{self, NetworkChoice, NetworkSettings};
+use apitorrent_types::spaces::Space;
 use apitorrent_types::trash::MAX_KEEP_DAYS;
 use apitorrent_types::{GroupSettings, QueueSettings, Settings};
-use serde::Deserialize as _;
 
 /// The settings a fresh instance starts with, taken from the session configuration (the
 /// daemon's command line). Stored settings replace them after the first change.
@@ -49,97 +49,153 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         blocklist: apitorrent_types::blocklist::BlocklistSettings::default(),
         alt_speeds: apitorrent_types::speeds::AltSpeeds::default(),
         trash: apitorrent_types::trash::TrashSettings::default(),
-        bind: Some(BindSettings::default()),
+        networks: Some(NetworkSettings::default()),
     }
 }
 
 /// The settings as the database has them, or the defaults when it has none. Settings that
-/// don't parse are replaced by the defaults too, except for the network interface: losing
-/// that would send traffic out another way.
+/// don't parse are replaced by the defaults too, except for the network interfaces: losing
+/// those would send traffic out another way.
 ///
 /// # Errors
 ///
-/// The stored settings can't be read at all, so the interface to use isn't known.
+/// The stored settings can't be read at all, so the interfaces to use aren't known.
 pub fn from_stored(stored: Option<&str>, session: &SessionConfig) -> Result<Settings, String> {
     let Some(json) = stored else {
         return Ok(defaults(session));
     };
-    let error = match serde_json::from_str::<Settings>(json) {
-        Ok(mut s) => {
-            s.bind.get_or_insert_default();
-            return Ok(s);
-        }
-        Err(e) => e,
-    };
-    let unknown = |e: serde_json::Error| {
+    let networks = Some(stored_networks(json).map_err(|e| {
         format!(
-            "the stored settings can't be read, so the network interface to use isn't known: {e}"
+            "the stored settings can't be read, so the network interfaces to use aren't known: {e}"
         )
-    };
-    let raw: serde_json::Value = serde_json::from_str(json).map_err(unknown)?;
-    let bind = match raw.get("bind") {
-        None | Some(serde_json::Value::Null) => BindSettings::default(),
-        Some(b) => BindSettings::deserialize(b).map_err(unknown)?,
-    };
-    tracing::warn!(%error, "stored settings don't parse; using defaults");
+    })?);
+    let settings = serde_json::from_str::<Settings>(json).unwrap_or_else(|error| {
+        tracing::warn!(%error, "stored settings don't parse; using defaults");
+        defaults(session)
+    });
     Ok(Settings {
-        bind: Some(bind),
-        ..defaults(session)
+        networks,
+        ..settings
     })
 }
 
-/// What the engine binds to; `None` for any interface.
-pub fn binding(s: &Settings) -> Option<netif::Binding> {
-    let b = s.bind.as_ref()?;
-    let interface = b.interface.trim();
-    (!interface.is_empty()).then(|| netif::Binding {
-        interface: interface.to_owned(),
-        // Validated when they were set.
-        dns: b.dns.iter().filter_map(|d| d.trim().parse().ok()).collect(),
-    })
-}
-
-fn validate_bind(b: &BindSettings) -> Result<(), String> {
-    // An interface that isn't there now may come later, so only its form is checked.
-    // Blanks alone mustn't pass for "any".
-    let blank = !b.interface.is_empty() && b.interface.trim().is_empty();
-    if blank || b.interface.len() > 255 || b.interface.chars().any(char::is_control) {
-        return Err("that is not the name of a network interface".into());
+/// Which network interfaces the stored settings name. Those from before there could be
+/// several have one, as `bind`.
+fn stored_networks(json: &str) -> serde_json::Result<NetworkSettings> {
+    #[derive(serde::Deserialize)]
+    struct Stored {
+        networks: Option<NetworkSettings>,
+        bind: Option<NetworkChoice>,
     }
-    if let Some(bad) = b.dns.iter().find(|d| d.trim().parse::<IpAddr>().is_err()) {
+    let stored: Stored = serde_json::from_str(json)?;
+    Ok(stored.networks.unwrap_or_else(|| NetworkSettings {
+        interfaces: stored
+            .bind
+            .into_iter()
+            .filter(|b| !b.interface.is_empty())
+            .collect(),
+        ..NetworkSettings::default()
+    }))
+}
+
+/// The set the engine uses for these settings.
+pub fn network_set(s: &NetworkSettings) -> NetworkSet {
+    let member = |c: &NetworkChoice| NetworkMember {
+        binding: netif::Binding {
+            interface: c.interface.trim().to_owned(),
+            // Validated when they were set.
+            dns: c.dns.iter().filter_map(|d| d.trim().parse().ok()).collect(),
+        },
+        port: (c.peer_port != 0).then_some(c.peer_port),
+        backup: c.backup,
+    };
+    NetworkSet {
+        members: s.interfaces.iter().map(member).collect(),
+        private_on_all: s.private_on_all,
+    }
+}
+
+/// Which network interfaces the engine uses.
+pub fn networks<'a>(s: &Settings, spaces: impl IntoIterator<Item = &'a Space>) -> Networks {
+    let own = |s: &Space| {
+        let own = s.settings.networks.as_ref()?.own.as_ref()?;
+        Some((crate::engine_space(s.id), network_set(own)))
+    };
+    Networks {
+        server: s.networks.as_ref().map(network_set).unwrap_or_default(),
+        spaces: spaces.into_iter().filter_map(own).collect(),
+    }
+}
+
+/// At most this many interfaces in a set: each keeps sockets of its own open.
+const MAX_INTERFACES: usize = 16;
+
+pub(crate) fn validate_networks(s: &NetworkSettings) -> Result<(), String> {
+    if s.interfaces.len() > MAX_INTERFACES {
         return Err(format!(
-            "{bad:?} is not an IP address; DNS servers are given by address"
+            "at most {MAX_INTERFACES} network interfaces can be used"
         ));
+    }
+    let mut names = HashSet::new();
+    for c in &s.interfaces {
+        // An interface that isn't there now may come later, so only its form is checked.
+        let name = c.interface.trim();
+        if name.is_empty() || name.len() > 255 || name.chars().any(char::is_control) {
+            return Err(format!(
+                "{:?} is not the name of a network interface",
+                c.interface
+            ));
+        }
+        if !names.insert(name) {
+            return Err(format!("the network interface {name} is listed twice"));
+        }
+        if let Some(bad) = c.dns.iter().find(|d| d.trim().parse::<IpAddr>().is_err()) {
+            return Err(format!(
+                "{bad:?} is not an IP address; DNS servers are given by address"
+            ));
+        }
     }
     Ok(())
 }
 
-/// How the interface traffic is bound to is doing; `None` when it may use any.
-pub(crate) fn network_status(net: &Net, problem: Option<String>) -> Option<network::NetworkStatus> {
+/// How the interfaces of a set are doing; empty when it is any interface.
+pub(crate) fn network_statuses(uplinks: Vec<UplinkReport>) -> Vec<network::NetworkStatus> {
     use network::{NetworkState, NetworkStatus};
-    Some(match net.path() {
-        netif::Path::Any => return None,
-        netif::Path::Up(l) => NetworkStatus {
-            state: NetworkState::Up,
-            ipv4: l.v4.map(|ip| ip.to_string()),
-            ipv6: l.v6.map(|ip| ip.to_string()),
-            dns: l.dns_servers().map(|ip| ip.to_string()).collect(),
-            problem,
-            interface: l.interface,
-        },
-        netif::Path::Down { interface, why } => NetworkStatus {
-            interface,
-            state: match why {
-                netif::Why::Missing => NetworkState::Missing,
-                netif::Why::Off => NetworkState::Off,
-                netif::Why::NoAddress => NetworkState::NoAddress,
-            },
-            ipv4: None,
-            ipv6: None,
-            dns: Vec::new(),
-            problem: None,
-        },
-    })
+    uplinks
+        .into_iter()
+        .filter_map(|u| {
+            let (link, state) = match u.path {
+                netif::Path::Up(l) => (Some(l), NetworkState::Up),
+                netif::Path::Down { why, .. } => (
+                    None,
+                    match why {
+                        netif::Why::Missing => NetworkState::Missing,
+                        netif::Why::Off => NetworkState::Off,
+                        netif::Why::NoAddress => NetworkState::NoAddress,
+                    },
+                ),
+                netif::Path::Any | netif::Path::Standby => return None,
+            };
+            let address = |ip: Option<IpAddr>| ip.map(|ip| ip.to_string());
+            Some(NetworkStatus {
+                interface: u.interface?,
+                state,
+                backup: u.backup,
+                in_use: u.in_use,
+                ipv4: address(link.as_ref().and_then(|l| l.source(false))),
+                ipv6: address(link.as_ref().and_then(|l| l.source(true))),
+                dns: link
+                    .iter()
+                    .flat_map(netif::Link::dns_servers)
+                    .map(|ip| ip.to_string())
+                    .collect(),
+                problem: u.problem,
+                peer_port: u.peer_port,
+                port_forward: u.port_mapping.map(crate::port_forward),
+                reachability: crate::reachability(&u.reachability),
+            })
+        })
+        .collect()
 }
 
 /// This machine's network interfaces, the ones that can be used first. Reads the system's
@@ -298,8 +354,11 @@ pub fn validate(s: &Settings) -> Result<(), String> {
         return Err("the peer port and the DHT port must differ".into());
     }
     validate_proxy(&s.proxy)?;
-    if let Some(b) = &s.bind {
-        validate_bind(b)?;
+    if let Some(n) = &s.networks {
+        validate_networks(n)?;
+        if s.dht_port != 0 && n.interfaces.iter().any(|c| c.peer_port == s.dht_port) {
+            return Err("a peer port and the DHT port must differ".into());
+        }
     }
     crate::blocklist::validate(&s.blocklist)?;
     crate::speeds::validate(&s.alt_speeds)?;
@@ -432,52 +491,116 @@ mod tests {
         }
     }
 
+    fn choice(interface: &str, dns: &[&str]) -> NetworkChoice {
+        NetworkChoice {
+            interface: interface.into(),
+            dns: dns.iter().map(|d| (*d).to_owned()).collect(),
+            ..NetworkChoice::default()
+        }
+    }
+
     #[test]
-    fn unreadable_settings_keep_the_interface() {
+    fn unreadable_settings_keep_the_interfaces() {
         let session = SessionConfig::default();
         let read = |json: &str| from_stored(Some(json), &session);
-        assert_eq!(binding(&from_stored(None, &session).unwrap()), None);
-        // Settings from another version: they don't parse, but the interface is kept.
-        let kept = read(r#"{"bind": {"interface": "wg0", "dns": ["10.2.0.1"]}}"#).unwrap();
-        let expected = netif::Binding {
-            interface: "wg0".into(),
-            dns: vec!["10.2.0.1".parse().unwrap()],
+        let any = Networks::default();
+        assert_eq!(networks(&from_stored(None, &session).unwrap(), []), any);
+        // Settings from another version: they don't parse, but the interfaces are kept.
+        let json = r#"{"networks": {"interfaces": [
+            {"interface": "wg0", "dns": ["10.2.0.1"], "peerPort": 51000},
+            {"interface": "eth0", "backup": true}
+        ]}}"#;
+        let kept = read(json).unwrap();
+        let member = |interface: &str, dns: &[&str], port, backup| NetworkMember {
+            binding: netif::Binding {
+                interface: interface.into(),
+                dns: dns.iter().map(|d| d.parse().unwrap()).collect(),
+            },
+            port,
+            backup,
         };
-        assert_eq!(binding(&kept), Some(expected));
+        assert_eq!(
+            networks(&kept, []).server.members,
+            [
+                member("wg0", &["10.2.0.1"], Some(51000), false),
+                member("eth0", &[], None, true)
+            ]
+        );
         assert_eq!(
             Settings {
-                bind: defaults(&session).bind,
+                networks: defaults(&session).networks,
                 ..kept
             },
             defaults(&session)
         );
-        // Without one it was never set. When it can't be read, nothing may start.
-        assert_eq!(binding(&read("{}").unwrap()), None);
-        assert!(read(r#"{"bind": {"interface": 7}}"#).is_err());
+        // Without any they were never set. When they can't be read, nothing may start.
+        assert_eq!(networks(&read("{}").unwrap(), []), any);
+        assert!(read(r#"{"networks": {"interfaces": 7}}"#).is_err());
+        assert!(read(r#"{"networks": {"interfaces": [{"backup": true}]}}"#).is_err());
         assert!(read("{").is_err());
-        // Settings stored before there was one.
+        // Settings stored before there were any.
         let mut old = serde_json::to_value(defaults(&session)).unwrap();
-        old.as_object_mut().unwrap().remove("bind");
+        old.as_object_mut().unwrap().remove("networks");
         assert_eq!(read(&old.to_string()).unwrap(), defaults(&session));
     }
 
     #[test]
+    fn the_one_interface_stored_before_becomes_a_set() {
+        let session = SessionConfig::default();
+        let mut old = serde_json::to_value(defaults(&session)).unwrap();
+        let fields = old.as_object_mut().unwrap();
+        fields.remove("networks");
+        fields.insert(
+            "bind".into(),
+            serde_json::json!({ "interface": "wg0", "dns": ["10.2.0.1"] }),
+        );
+        let read = from_stored(Some(&old.to_string()), &session).unwrap();
+        let mut expected = defaults(&session);
+        expected.networks = Some(NetworkSettings {
+            interfaces: vec![choice("wg0", &["10.2.0.1"])],
+            private_on_all: false,
+        });
+        assert_eq!(read, expected);
+        // Also when the rest doesn't parse; and one that can't be read stops the start.
+        let rest = from_stored(Some(r#"{"bind": {"interface": "wg0"}}"#), &session).unwrap();
+        assert_eq!(rest.networks.unwrap().interfaces, [choice("wg0", &[])]);
+        assert!(from_stored(Some(r#"{"bind": {"interface": 7}}"#), &session).is_err());
+        // Any interface.
+        let any = from_stored(Some(r#"{"bind": {"interface": "", "dns": []}}"#), &session);
+        assert_eq!(any.unwrap(), defaults(&session));
+    }
+
+    #[test]
     fn interface_validation() {
-        let with = |interface: &str, dns: &[&str]| {
+        let with = |interfaces: &[NetworkChoice]| {
             let mut s = defaults(&SessionConfig::default());
-            s.bind = Some(BindSettings {
-                interface: interface.into(),
-                dns: dns.iter().map(|d| (*d).to_owned()).collect(),
+            s.networks = Some(NetworkSettings {
+                interfaces: interfaces.to_vec(),
+                private_on_all: false,
             });
             s
         };
         // One that isn't there now is fine.
-        assert_eq!(validate(&with("no such interface", &[])), Ok(()));
-        assert_eq!(validate(&with("wg0", &["10.2.0.1", "fd00::1"])), Ok(()));
-        assert!(validate(&with("wg0", &["dns.example"])).is_err());
-        assert!(validate(&with("wg\u{7}0", &[])).is_err());
-        assert!(validate(&with("  ", &[])).is_err());
-        assert_eq!(binding(&with("", &["10.2.0.1"])), None);
+        let good = [
+            choice("no such interface", &[]),
+            choice("wg0", &["10.2.0.1", "fd00::1"]),
+        ];
+        assert_eq!(validate(&with(&good)), Ok(()));
+        for bad in [
+            choice("wg1", &["dns.example"]),
+            choice("wg\u{7}0", &[]),
+            choice("  ", &[]),
+            choice("", &[]),
+            choice(" wg0", &[]),
+        ] {
+            assert!(validate(&with(&[good[1].clone(), bad])).is_err());
+        }
+        let mut s = with(&good);
+        s.dht_port = 5000;
+        s.networks.as_mut().unwrap().interfaces[1].peer_port = 5000;
+        assert!(validate(&s).is_err());
+        s.dht_port = 5001;
+        assert_eq!(validate(&s), Ok(()));
     }
 
     #[test]

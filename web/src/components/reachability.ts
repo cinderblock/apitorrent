@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 
 import type { FamilyReachability } from "../api/generated/FamilyReachability";
+import type { InterfacePortCheck } from "../api/generated/InterfacePortCheck";
 import type { PortCheckResponse } from "../api/generated/PortCheckResponse";
 import type { PortCheckService } from "../api/generated/PortCheckService";
 import type { PortForwardStatus } from "../api/generated/PortForwardStatus";
@@ -57,9 +58,18 @@ export function reachSummary(r: Reachability): { text: string; short: string; to
   return { text: t`not confirmed yet`, short: t`unconfirmed`, tone: "muted" };
 }
 
-/** What a port check found, one phrase per family it asked over: "IPv4 open, IPv6: <why>". */
+/** What a port check found, one phrase per family it asked over: "IPv4 open, IPv6: <why>",
+    by interface when it asked on several. */
 export function checkSummary(service: PortCheckService, r: PortCheckResponse): string {
-  const parts = (
+  const parts = r.interfaces.map((i) => {
+    const found = familyAnswers(i).join(", ");
+    return r.interfaces.length > 1 && i.interface !== null ? `${i.interface}: ${found}` : found;
+  });
+  return `${checkerHost(service)}: ${parts.join("; ")}`;
+}
+
+function familyAnswers(r: InterfacePortCheck): string[] {
+  return (
     [
       ["IPv4", r.ipv4],
       ["IPv6", r.ipv6],
@@ -70,7 +80,6 @@ export function checkSummary(service: PortCheckService, r: PortCheckResponse): s
     if (a.open === false) return [t`${label} closed`];
     return [t`${label} not checked (${{ reason: a.error ?? t`no answer` }})`];
   });
-  return `${checkerHost(service)}: ${parts.join(", ")}`;
 }
 
 /** "just now", "4 min ago", "2 h ago", "3 days ago". */

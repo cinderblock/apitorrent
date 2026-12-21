@@ -42,9 +42,11 @@ libraryBytes: number,
  */
 altSpeeds: AltSpeedsStatus, 
 /**
- * The interface torrent traffic is bound to; null when it may use any.
+ * The network interfaces the torrents here may use (the space's own, or the server's),
+ * the main ones first; empty when they may use any. The peer port, the port forward, and
+ * the reachability above are the first one's that is up.
  */
-network: NetworkStatus | null, 
+networks: Array<NetworkStatus>, 
 /**
  * Breakdown of peer connections and limits for the status bar hover.
  */

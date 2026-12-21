@@ -27,6 +27,7 @@ use apitorrent_metainfo::Sha1Hash;
 use apitorrent_netif::{Link, Net};
 
 use crate::session::Shared;
+use crate::uplink::Uplink;
 
 pub const MULTICAST_V4: Ipv4Addr = Ipv4Addr::new(239, 192, 152, 143);
 pub const PORT: u16 = 6771;
@@ -154,16 +155,17 @@ fn bind(config: &LsdConfig, net: &Net, link: Option<&Link>) -> std::io::Result<U
 /// address.
 pub(crate) fn start(
     shared: &Arc<Shared>,
+    uplink: &Arc<Uplink>,
     config: LsdConfig,
 ) -> std::io::Result<Option<(SocketAddr, impl Future<Output = ()> + Send + use<>)>> {
-    let state = shared.net.state();
+    let state = uplink.net.state();
     let link = state.link()?;
     if link.is_some_and(|l| l.v4.is_none()) {
         return Ok(None);
     }
-    let socket = Arc::new(bind(&config, &shared.net, link)?);
+    let socket = Arc::new(bind(&config, &uplink.net, link)?);
     let local = socket.local_addr()?;
-    let cookie = format!("{:08x}", rand::random::<u32>());
+    let uplink = uplink.clone();
     let weak = Arc::downgrade(shared);
     let mut forced = shared.forced.subscribe();
     let service = async move {
@@ -178,15 +180,15 @@ pub(crate) fn start(
                 () = crate::session::until_forced(&mut forced) => break,
                 _ = tick.tick() => {
                     let Some(shared) = weak.upgrade() else { break };
-                    announced = shared.public_hashes();
-                    send(&socket, &config, &shared, &announced, &cookie).await;
+                    announced = shared.public_hashes(&uplink);
+                    send(&socket, &config, &shared, uplink.port(), &announced).await;
                 }
                 _ = fresh.tick() => {
                     let Some(shared) = weak.upgrade() else { break };
-                    let now = shared.public_hashes();
+                    let now = shared.public_hashes(&uplink);
                     let new: HashSet<Sha1Hash> = now.difference(&announced).copied().collect();
                     if !new.is_empty() {
-                        send(&socket, &config, &shared, &new, &cookie).await;
+                        send(&socket, &config, &shared, uplink.port(), &new).await;
                     }
                     announced = now;
                 }
@@ -194,12 +196,12 @@ pub(crate) fn start(
                     let Ok((n, from)) = received else { continue };
                     let Some(shared) = weak.upgrade() else { break };
                     let Some(a) = decode(&buf[..n]) else { continue };
-                    if a.cookie.as_deref() == Some(cookie.as_str()) {
+                    if a.cookie.as_deref() == Some(shared.lsd_cookie.as_str()) {
                         continue; // our own announce, looped back
                     }
                     let peer = SocketAddr::new(canonical(from.ip()), a.port);
                     for h in a.info_hashes {
-                        shared.discovered(&h, vec![peer]).await;
+                        shared.discovered(&uplink, &h, vec![peer]).await;
                     }
                 }
             }
@@ -212,12 +214,12 @@ async fn send(
     socket: &UdpSocket,
     config: &LsdConfig,
     shared: &Shared,
+    port: u16,
     hashes: &HashSet<Sha1Hash>,
-    cookie: &str,
 ) {
     let hashes: Vec<Sha1Hash> = hashes.iter().copied().collect();
     for chunk in hashes.chunks(HASHES_PER_MESSAGE) {
-        let msg = encode(config.target, shared.listen_port(), chunk, cookie);
+        let msg = encode(config.target, port, chunk, &shared.lsd_cookie);
         if let Err(e) = socket.send_to(&msg, config.target).await {
             tracing::debug!(error = %e, "LSD announce failed");
         }

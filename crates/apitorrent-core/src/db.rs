@@ -1380,6 +1380,8 @@ impl Database {
     // ----- spaces ---------------------------------------------------------------------
 
     /// Every space, by id. Settings that don't parse read as the defaults.
+    /// Settings that don't parse are the defaults, except for the network interfaces: losing
+    /// those would send the space's traffic out another way, so not knowing them is an error.
     pub fn spaces(&self) -> rusqlite::Result<Vec<Space>> {
         let mut stmt = self
             .conn
@@ -1391,7 +1393,17 @@ impl Database {
                 slug: r.get(1)?,
                 name: r.get(2)?,
                 description: r.get(3)?,
-                settings: serde_json::from_str(&settings).unwrap_or_default(),
+                settings: space_settings(&settings).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        4,
+                        rusqlite::types::Type::Text,
+                        format!(
+                            "a space's settings can't be read, so the network interfaces to use \
+                             aren't known: {e}"
+                        )
+                        .into(),
+                    )
+                })?,
             })
         })?
         .collect()
@@ -1708,8 +1720,51 @@ fn from_i64(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
 
+fn space_settings(json: &str) -> serde_json::Result<SpaceSettings> {
+    #[derive(serde::Deserialize)]
+    struct Stored {
+        networks: Option<apitorrent_types::network::SpaceNetworks>,
+    }
+    let stored: Stored = serde_json::from_str(json)?;
+    let settings = serde_json::from_str::<SpaceSettings>(json).unwrap_or_else(|error| {
+        tracing::warn!(%error, "a space's stored settings don't parse; using defaults");
+        SpaceSettings::default()
+    });
+    Ok(SpaceSettings {
+        networks: Some(stored.networks.unwrap_or_default()),
+        ..settings
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_spaces_unreadable_settings_keep_its_interfaces() {
+        use apitorrent_types::network::{NetworkChoice, NetworkSettings, SpaceNetworks};
+        let own = SpaceNetworks {
+            own: Some(NetworkSettings {
+                interfaces: vec![NetworkChoice {
+                    interface: "wg0".into(),
+                    ..NetworkChoice::default()
+                }],
+                private_on_all: false,
+            }),
+        };
+        let networks = r#""networks": {"own": {"interfaces": [{"interface": "wg0"}]}}"#;
+        let read = |json: String| super::space_settings(&json);
+        // The rest doesn't parse.
+        let kept = read(format!(r#"{{"maxActive": "many", {networks}}}"#)).unwrap();
+        assert_eq!(kept.networks, Some(own));
+        // Stored before there were any.
+        let old = read(r#"{"maxActive": 3}"#.into()).unwrap();
+        assert_eq!(
+            (old.max_active, old.networks),
+            (3, Some(SpaceNetworks::default()))
+        );
+        assert!(read(r#"{"networks": {"own": 7}}"#.into()).is_err());
+        assert!(read("{".into()).is_err());
+    }
+
     use super::*;
 
     fn row(id: &str) -> TorrentRow {

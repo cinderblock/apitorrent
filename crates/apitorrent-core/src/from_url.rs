@@ -7,6 +7,7 @@ use std::time::Duration;
 use apitorrent_tracker::Strict;
 use apitorrent_tracker::guarded::{Fetched, PublicFetch};
 use apitorrent_types::AddSource;
+use apitorrent_types::spaces::SpaceId;
 use base64::Engine as _;
 
 use crate::automation::MAX_METAINFO;
@@ -21,8 +22,13 @@ static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
 
 impl Core {
     /// What `url` leads to: a `.torrent` file or a magnet link. Errors leave the URL out, as
-    /// it may hold a passkey.
-    pub(crate) async fn fetch_source(&self, url: &str) -> Result<AddSource, CoreError> {
+    /// it may hold a passkey. It is asked for over the network interfaces of `space`, or the
+    /// server's.
+    pub(crate) async fn fetch_source(
+        &self,
+        url: &str,
+        space: Option<SpaceId>,
+    ) -> Result<AddSource, CoreError> {
         let _slot = SLOTS.acquire().await.expect("never closed");
         let proxy = self
             .inner
@@ -35,7 +41,9 @@ impl Core {
             connect_timeout: CONNECT_TIMEOUT,
         };
         let http = PublicFetch::new(
-            self.inner.session.net().clone(),
+            self.inner
+                .session
+                .net_of(space.map(crate::engine_space).as_deref()),
             strict,
             proxy.map(|p| p.proxy),
         )

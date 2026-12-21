@@ -58,6 +58,11 @@ pub struct SpaceSettings {
     pub max_active: u32,
     pub max_active_downloads: u32,
     pub max_active_seeds: u32,
+    /// The network interfaces the space's torrents use. An update without it keeps the
+    /// stored ones, so a client that doesn't know this setting can't send traffic out another
+    /// way; the API always gives it.
+    #[ts(as = "crate::network::SpaceNetworks")]
+    pub networks: Option<crate::network::SpaceNetworks>,
 }
 
 /// Criteria that associate incoming torrents with a space by default when adding.

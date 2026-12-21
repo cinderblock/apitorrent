@@ -353,7 +353,7 @@ pub(crate) async fn release_held(
 }
 
 pub(crate) async fn stats(State(s): State<AppState>, here: Here) -> Json<SessionStats> {
-    Json(s.core.session_stats_in(here.id()))
+    Json(s.core.session_stats(here.id()))
 }
 
 /// The filesystems holding this space's storage folders and torrents, with their free
@@ -369,21 +369,22 @@ pub(crate) async fn storage(
 /// so the service tests the daemon's address; it names only the port.
 pub(crate) async fn check_port(
     State(s): State<AppState>,
+    here: Here,
     Json(req): Json<apitorrent_types::PortCheckRequest>,
 ) -> ApiResult<Json<apitorrent_types::PortCheckResponse>> {
-    Ok(Json(s.core.check_port(req.service).await?))
+    Ok(Json(s.core.check_port(req.service, here.id()).await?))
 }
 
-/// The server's network interfaces, for the setting that binds torrent traffic to one:
-/// server admins only, who can change it.
-pub(crate) async fn network_interfaces(
+/// The server's network interfaces, and how those that torrents may use are doing: server
+/// admins only, who can change which ones they use.
+pub(crate) async fn network(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
 ) -> Response {
     if let Err(e) = server_admin(&ctx) {
         return e.into_response();
     }
-    Json(s.core.network_interfaces().await).into_response()
+    Json(s.core.network_overview().await).into_response()
 }
 
 /// Which programs run when torrents are added or finish. Read only, and it stays that way:

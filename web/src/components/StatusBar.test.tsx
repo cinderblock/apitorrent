@@ -41,8 +41,8 @@ function connStats(extra: Partial<ConnectionStats> = {}): ConnectionStats {
 function dhtDetail(extra: Partial<DhtDetail> = {}): DhtDetail {
   return {
     readOnly: false,
-    ipv4: { nodes: 240, good: 210, buckets: 14, port: 6881, externalIp: "203.0.113.7" },
-    ipv6: { nodes: 64, good: 50, buckets: 6, port: 6881, externalIp: "2001:db8::1" },
+    ipv4: [{ interface: null, nodes: 240, good: 210, buckets: 14, port: 6881, externalIp: "203.0.113.7" }],
+    ipv6: [{ interface: null, nodes: 64, good: 50, buckets: 6, port: 6881, externalIp: "2001:db8::1" }],
     activeLookups: 3,
     pendingQueries: 9,
     storedInfoHashes: 42,
@@ -90,7 +90,7 @@ describe("status bar tones", () => {
 
   test("dhtTone is muted when off or still bootstrapping", () => {
     expect(dhtTone(null, null)).toBe("muted");
-    expect(dhtTone(4, dhtDetail({ ipv4: { nodes: 4, good: 3, buckets: 1, port: 6881, externalIp: null }, ipv6: null }))).toBe("muted");
+    expect(dhtTone(4, dhtDetail({ ipv4: [{ interface: null, nodes: 4, good: 3, buckets: 1, port: 6881, externalIp: null }], ipv6: [] }))).toBe("muted");
     expect(dhtTone(304, dhtDetail())).toBe("default");
   });
 });
@@ -143,6 +143,19 @@ describe("DhtTip", () => {
     expect(html).toContain("180 peers · 42 swarms");
     expect(html).toContain("203.0.113.7");
     expect(html).toContain("2001:db8::1");
+  });
+
+  test("names the network interface when there are several", () => {
+    const table = { nodes: 240, good: 210, buckets: 14, port: 6881 };
+    const eth0 = { ...table, interface: "eth0", externalIp: "203.0.113.7" };
+    const eth1 = { ...table, interface: "eth1", good: 99, externalIp: "198.51.100.2" };
+    const both = renderToStaticMarkup(<DhtTip nodes={480} detail={dhtDetail({ ipv4: [eth0, eth1], ipv6: [] })} offReason={null} />);
+    expect(both).toContain("eth0 IPv4");
+    expect(both).toContain("eth1 IPv4");
+    expect(both).toContain("99 / 240");
+    expect(both).toContain("Public eth1 IPv4");
+    const one = renderToStaticMarkup(<DhtTip nodes={240} detail={dhtDetail({ ipv4: [eth0], ipv6: [] })} offReason={null} />);
+    expect(one).not.toContain("eth0");
   });
 
   test("explains why DHT is off", () => {
