@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 
+use crate::move_here::{FromArgs, What};
+
 #[derive(Debug, Subcommand)]
 pub enum ImportCommand {
     /// Import a Deluge 2 installation's torrents (see `docs/architecture.md`).
@@ -64,6 +66,8 @@ pub struct ImportArgs {
     options: OptionArgs,
     #[command(flatten)]
     login: LoginArgs,
+    #[command(flatten)]
+    from: FromArgs,
 }
 
 /// The login of the client's web interface, for one that asks for it before it stops the
@@ -285,9 +289,8 @@ impl FilterArgs {
     }
 }
 
-/// Run an import command; returns the report to print.
-pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<String, String> {
-    let (client, a) = match cmd {
+fn parts(cmd: &ImportCommand) -> (apitorrent_types::ClientKind, &ImportArgs) {
+    match cmd {
         ImportCommand::Deluge(a) => (apitorrent_types::ClientKind::Deluge, a),
         ImportCommand::Qbittorrent(a) => (apitorrent_types::ClientKind::Qbittorrent, a),
         ImportCommand::Transmission(a) => (apitorrent_types::ClientKind::Transmission, a),
@@ -296,7 +299,31 @@ pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<
         ImportCommand::Bittorrent(a) => (apitorrent_types::ClientKind::Bittorrent, a),
         ImportCommand::Biglybt(a) => (apitorrent_types::ClientKind::Biglybt, a),
         ImportCommand::Vuze(a) => (apitorrent_types::ClientKind::Vuze, a),
+    }
+}
+
+/// Whether the client is on another machine: [`run_from`] is for those.
+pub fn is_elsewhere(cmd: &ImportCommand) -> bool {
+    parts(cmd).1.from.is_set()
+}
+
+/// Move torrents here from another machine; returns what to print at the end.
+pub async fn run_from(cmd: &ImportCommand, core: &apitorrent_core::Core) -> Result<String, String> {
+    let (client, a) = parts(cmd);
+    let what = What {
+        client,
+        config_dir: a.config.to_string_lossy().into_owned(),
+        space: a.space.clone(),
+        filter: a.filter.filter(),
+        options: a.options()?,
+        login: a.login.login()?,
     };
+    a.from.run(core, what).await
+}
+
+/// Run an import command; returns the report to print.
+pub fn run(cmd: &ImportCommand, data_dir: &Path, download_dir: &Path) -> Result<String, String> {
+    let (client, a) = parts(cmd);
     let map = a
         .map
         .iter()

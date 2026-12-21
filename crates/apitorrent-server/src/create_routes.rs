@@ -46,7 +46,9 @@ fn shows(ctx: &RequestCtx, here: &Here, job: &Job) -> bool {
     match job.kind {
         JobKind::Pack => here.require(SpaceRole::User).is_ok(),
         JobKind::Create => here.require(SpaceRole::Admin).is_ok() && server_admin(ctx).is_ok(),
-        JobKind::Import | JobKind::TakeOver => here.require(SpaceRole::Admin).is_ok(),
+        JobKind::Import | JobKind::TakeOver | JobKind::Move => {
+            here.require(SpaceRole::Admin).is_ok()
+        }
     }
 }
 
