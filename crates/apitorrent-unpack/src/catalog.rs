@@ -162,6 +162,11 @@ impl Catalog {
         self.password.is_none() && self.files.iter().any(|f| f.encrypted)
     }
 
+    /// The password that its files are read with, if they need one and it is known.
+    pub fn password(&self) -> Option<&str> {
+        self.password.as_deref()
+    }
+
     pub(crate) fn add(&mut self, listed: Listed, limits: &Limits) -> Result<(), Error> {
         let Listed { entry, .. } = listed;
         match entry.what {

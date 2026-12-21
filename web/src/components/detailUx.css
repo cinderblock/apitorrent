@@ -922,6 +922,23 @@
   background: color-mix(in srgb, var(--surface-2) 75%, transparent);
 }
 
+/* What is in an archive, below it. */
+.archived-row {
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+
+.archive-note-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: 23px;
+  font-family: var(--font);
+}
+
+.archive-note-body p {
+  margin: 0;
+}
+
 .tree-folder-btn {
   padding: 0;
   border: none;

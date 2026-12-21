@@ -58,20 +58,34 @@ stored twice.
 
 ### The read-only folder
 - Linux, with the `fuser` crate, which needs no C library. Off unless the server is started with
-  the folder's path, like `--on-finish` programs: where a server mounts something is not for the web UI.
+  the folder's path, like `--on-finished`: where a server mounts something is not for the web UI.
 - `<folder>/<space>/<torrent>/…`, the finished files, archives as folders with their files.
+- Only the daemon's own user reads it, unless `--mount-allow-other` is given.
+- No `auto_unmount`: it needs a recent `fusermount3`. What a killed daemon left is unmounted at the
+  next start instead.
+- Installed services are sandboxed by systemd (own mount namespace, `NoNewPrivileges`), so the folder
+  needs a drop-in that turns that off. The README also gives the way without: rclone mounts a
+  folder link.
+
+### Only some files of an archive
+- The archive stays selected and in the save folder, with gaps, and never counts as finished. The
+  engine is told the only pieces wanted of it (`FilePieces`): those with the chosen files, and
+  those with anything that is no file's data. Only for stored files.
+- The choice is kept in `FileOptions.picks`. Skipping the archive ends it; choosing all files is no
+  choice.
 
 ## Steps
 
-1. [ ] Crate: parts, catalogs for RAR, ZIP, 7z, and tar, direct and decoded reading
-2. [ ] Engine: a reader without reading ahead, and one that prepares the next volume
-3. [ ] Core: catalogs in the background, inner files as `Content`, passwords
-4. [ ] API: catalog, contents, links to inner files
-5. [ ] Web: the Files tab
-6. [ ] Links to folders
-7. [ ] Only some files of an archive
-8. [ ] The read-only folder
-9. [ ] Docs, `features.json`, Gemini review, translations
+1. [x] Crate: parts, catalogs for RAR, ZIP, 7z, and tar, direct and decoded reading
+2. [x] Engine: a reader without reading ahead, and one that prepares the next volume
+3. [x] Core: catalogs in the background, inner files as `Content`, passwords
+4. [x] API: catalog, contents, links to inner files
+5. [x] Web: the Files tab
+6. [x] Links to folders (with 3 to 7 in one commit)
+7. [x] Only some files of an archive
+8. [x] The read-only folder: `crates/apitorrent-mount`, its test mounts for real on sentinel and in CI
+9. [x] Docs, `features.json`, Gemini review, translations
+10. [ ] (current) Lint, a look at the Files tab, commit, push to `master`, CI, the desktop app
 
 ## Open questions
 
@@ -87,6 +101,19 @@ stored twice.
 - `zip`: `by_index_raw` reads each file's local header, all over the archive. `by_index_data` only
   uses the central directory. Where the data starts is known only from the local header.
 - `sevenz-rust2` has the pack offsets public, so a stored block can be mapped.
+
+- `fuser` 0.23 asks for `FUSE_ASYNC_READ` by default: the kernel then reads ahead with several
+  requests at once, in any order. Unpacking can't go back, so it is taken out in `init`.
+- On Windows, `ArchiveRows.tsx` and `archiveRows.ts` are the same file. The model is `insideArchive.ts`.
+- ts-rs writes LF, so `web/src/api/generated` needs `unix2dos` after a run on Windows.
+- apitorrent compiles only on sentinel since 2026-12-21 (a hook refuses local Cargo builds).
+- utoipa writes no parameter for a catch-all (`{*path}`): `params(("secret" = String, Path),
+  ("path" = String, Path))` on the route, or `every_operation_is_described` fails.
+- Tests read with 2 s of patience. A 1 MiB/s seeder has more than that queued, so a test that reads
+  while it downloads gets `file_stalled` ("no connected peer sends this part"): `Server::patient`.
+- `rbuild`'s floor check runs before the shared tree's size cap, so a full disk from an oversized
+  `apitorrent-shared/target` stops every run (exit 73). Cleared by hand with the script's own rule
+  (`gc.sh cap`) on 2026-12-21; told the thread that owns sentinel's disk.
 
 ## Things not to do
 

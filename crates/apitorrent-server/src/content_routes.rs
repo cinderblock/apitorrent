@@ -14,18 +14,20 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use axum::Extension;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use serde::Deserialize;
 use tokio::sync::watch;
 
 use apitorrent_auth::{Auth, Principal};
 use apitorrent_core::Key;
-use apitorrent_core::content::{CantRead, ContentError, OpenFile};
+use apitorrent_core::content::{CantRead, ContentError, Open};
+use apitorrent_core::inside::Which;
 use apitorrent_types::spaces::SpaceId;
+use apitorrent_types::unpack::{ArchiveContents, SetArchiveFilesRequest};
 
 use crate::authn::RequestCtx;
 use crate::download::attachment;
@@ -177,7 +179,120 @@ pub(crate) async fn file(
 ) -> Response {
     let key = here.key(id);
     let access = Access::of(&s, ctx.principal.as_ref(), key.space);
-    send_file(&s, &key, index, &method, &headers, &who(&ctx), access).await
+    send_file(
+        &s,
+        &key,
+        (index, None),
+        &method,
+        &headers,
+        &who(&ctx),
+        access,
+    )
+    .await
+}
+
+/// The most files of an archive in one answer.
+const MOST_LISTED: usize = 5000;
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct ContentsQuery {
+    /// Skip files with a lower number.
+    #[serde(default)]
+    from: usize,
+    /// The most files to list: 5000, which is also the limit, when it is left out.
+    limit: Option<usize>,
+}
+
+/// What is in an archive.
+///
+/// The file is the archive's first part, as `TorrentArchive.parts` has it. Its contents are read
+/// where they are, also while it downloads: what lists them is fetched before everything else,
+/// and nothing is unpacked to disk. Ask again while the state is `reading`; it stops being read
+/// half a minute after nobody asks.
+#[utoipa::path(
+    get,
+    path = "/torrents/{id}/files/{index}/archive",
+    operation_id = "getArchiveContents",
+    tag = "Torrents",
+    params(ContentsQuery),
+    responses((status = 200, body = ArchiveContents))
+)]
+pub(crate) async fn contents(
+    State(s): State<AppState>,
+    here: Here,
+    Path((id, index)): Path<(String, usize)>,
+    Query(q): Query<ContentsQuery>,
+) -> Response {
+    let most = q.limit.unwrap_or(MOST_LISTED).min(MOST_LISTED);
+    let key = here.key(id);
+    match s.core.archive_contents(&key, index, q.from, most).await {
+        Ok(c) => Json(c).into_response(),
+        Err(e) => refusal(&e),
+    }
+}
+
+/// Choose which files of an archive to download.
+///
+/// Only the pieces that those files take are downloaded, and those that say what is in the
+/// archive. A file in a solid block takes all that is before it in the block too. The archive
+/// itself keeps its priority, and is never finished; the torrent is, once it has what is wanted.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/files/{index}/archive/wanted",
+    operation_id = "setArchiveFiles",
+    tag = "Torrents",
+    responses((status = 204))
+)]
+pub(crate) async fn set_archive_files(
+    State(s): State<AppState>,
+    here: Here,
+    Path((id, index)): Path<(String, usize)>,
+    Json(req): Json<SetArchiveFilesRequest>,
+) -> Response {
+    let key = here.key(id);
+    match s.core.pick_inside(&key, index, req.files.as_deref()).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => refusal(&e),
+    }
+}
+
+/// A file in an archive, or a part of it.
+///
+/// It answers as `getFileContent` does. A file that is stored in the archive without
+/// compression, encrypted or not, is read at any place. Any other is unpacked from its start on
+/// while it is sent, so a part further on takes longer.
+#[utoipa::path(
+    get,
+    path = "/torrents/{id}/files/{index}/archive/{number}/content",
+    operation_id = "getArchivedFileContent",
+    tag = "Torrents",
+    responses(
+        (status = 200, description = "The whole file.", content(
+            (Binary = "application/octet-stream"),
+            (Binary = "video/*"),
+            (Binary = "audio/*"),
+        )),
+        (status = 206, description = "The part asked for.", content(
+            (Binary = "application/octet-stream"),
+            (Binary = "video/*"),
+            (Binary = "audio/*"),
+        )),
+        (status = 304, description = "The file is the one named in `If-None-Match`."),
+    )
+)]
+pub(crate) async fn archived_file(
+    State(s): State<AppState>,
+    here: Here,
+    Extension(ctx): Extension<RequestCtx>,
+    Path((id, index, number)): Path<(String, usize, usize)>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    let key = here.key(id);
+    let access = Access::of(&s, ctx.principal.as_ref(), key.space);
+    let what = (index, Some(Which::Number(number)));
+    send_file(&s, &key, what, &method, &headers, &who(&ctx), access).await
 }
 
 fn who(ctx: &RequestCtx) -> String {
@@ -185,22 +300,31 @@ fn who(ctx: &RequestCtx) -> String {
     format!("user {id}")
 }
 
-/// Answer a request for file `index` of `key` by someone who may have it.
+/// Answer a request for file `index` of `key`, or one in the archive that starts there, by
+/// someone who may have it.
 pub(crate) async fn send_file(
     s: &AppState,
     key: &Key,
-    index: usize,
+    (index, inside): (usize, Option<Which<'_>>),
     method: &Method,
     headers: &HeaderMap,
     who: &str,
     access: Access,
 ) -> Response {
-    let mut file = match s.core.open_file(key, index).await {
-        Ok(f) => f,
-        Err(e) => return refusal(&e),
+    let started = tokio::time::Instant::now();
+    let open = s.core.open(key, index, inside);
+    let mut file = match tokio::time::timeout_at(started + FIRST_WAIT, open).await {
+        Ok(Ok(f)) => f,
+        Ok(Err(e)) => return refusal(&e),
+        Err(_) => {
+            let message = "what is in the archive is still being read";
+            let r = error(StatusCode::SERVICE_UNAVAILABLE, "archive_reading", message);
+            return ([(header::RETRY_AFTER, "10")], r).into_response();
+        }
     };
     // What a torrent's file holds never changes: its hash is in the torrent's id.
-    let tag = format!("\"{}-{index}\"", key.id);
+    let number = file.number().map_or(String::new(), |n| format!("-{n}"));
+    let tag = format!("\"{}-{index}{number}\"", key.id);
     let given = |name| {
         headers
             .get(name)
@@ -211,9 +335,9 @@ pub(crate) async fn send_file(
     }
     let range = given(header::RANGE)
         .filter(|_| given(header::IF_RANGE).is_none_or(|v| v.trim() == tag))
-        .map_or(Asked::Whole, |v| asked(v, file.length));
+        .map_or(Asked::Whole, |v| asked(v, file.length()));
     let (status, part) = match range {
-        Asked::Whole => (StatusCode::OK, 0..file.length),
+        Asked::Whole => (StatusCode::OK, 0..file.length()),
         Asked::Part(part) => (StatusCode::PARTIAL_CONTENT, part),
         Asked::Beyond => {
             let mut r = error(
@@ -222,22 +346,22 @@ pub(crate) async fn send_file(
                 "the file is shorter than that",
             )
             .into_response();
-            let length = format!("bytes */{}", file.length);
+            let length = format!("bytes */{}", file.length());
             r.headers_mut().insert(header::CONTENT_RANGE, text(length));
             return r;
         }
     };
     let mut answer = Response::builder()
         .status(status)
-        .header(header::CONTENT_TYPE, content_type(&file.name))
+        .header(header::CONTENT_TYPE, content_type(file.name()))
         .header(header::CONTENT_LENGTH, part.end - part.start)
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::ETAG, tag);
     if status == StatusCode::PARTIAL_CONTENT {
-        let what = format!("bytes {}-{}/{}", part.start, part.end - 1, file.length);
+        let what = format!("bytes {}-{}/{}", part.start, part.end - 1, file.length());
         answer = answer.header(header::CONTENT_RANGE, what);
     }
-    let name = file.name.clone();
+    let name = file.name().to_owned();
     let body = if method == Method::HEAD || part.is_empty() {
         Body::empty()
     } else {
@@ -246,12 +370,14 @@ pub(crate) async fn send_file(
         };
         let first = (part.end - part.start).min(FIRST_CHUNK);
         let first = usize::try_from(first).expect("small");
-        let first = match tokio::time::timeout(FIRST_WAIT, file.read(part.start, first)).await {
-            Ok(Ok(bytes)) => Some(bytes),
-            Ok(Err(e)) => return refusal(&e),
-            // It comes, but slowly.
-            Err(_) => None,
-        };
+        let first =
+            match tokio::time::timeout_at(started + FIRST_WAIT, file.read(part.start, first)).await
+            {
+                Ok(Ok(bytes)) => Some(bytes),
+                Ok(Err(e)) => return refusal(&e),
+                // It comes, but slowly.
+                Err(_) => None,
+            };
         Sending {
             file,
             part,
@@ -308,7 +434,7 @@ pub(crate) fn busy() -> Response {
 
 /// An open file on its way out.
 struct Sending {
-    file: OpenFile,
+    file: Open,
     /// What is left to send.
     part: Range<u64>,
     first: Option<Bytes>,
@@ -352,26 +478,22 @@ impl Sending {
 pub(crate) fn refusal(e: &ContentError) -> Response {
     const LATER: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
     const NO: StatusCode = StatusCode::CONFLICT;
-    let (status, code) = match e {
-        ContentError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
-        ContentError::NoMetadata => (NO, "no_metadata"),
-        ContentError::LeadsOutside => (NO, "file_leads_outside"),
-        ContentError::Cant(e) => match e {
-            CantRead::Checking => (LATER, "file_checking"),
-            CantRead::Stopped => (NO, "file_stopped"),
-            CantRead::NoSpace => (NO, "file_no_space"),
-            CantRead::Skipped => (NO, "file_skipped"),
-            CantRead::NoPeers => (LATER, "file_no_peers"),
-            CantRead::Stalled | CantRead::Gone => (LATER, "file_stalled"),
-            CantRead::OutOfRange => (StatusCode::RANGE_NOT_SATISFIABLE, "bad_range"),
-            CantRead::Failed(why) => {
-                // The reason can name a path, which isn't for whoever has a link.
-                tracing::warn!(error = %why, "a file could not be sent");
-                return error(NO, "file_failed", "the torrent has an error").into_response();
-            }
-        },
+    let status = match e {
+        ContentError::NotFound => StatusCode::NOT_FOUND,
+        ContentError::Busy
+        | ContentError::Reading
+        | ContentError::Cant(
+            CantRead::Checking | CantRead::NoPeers | CantRead::Stalled | CantRead::Gone,
+        ) => LATER,
+        ContentError::Cant(CantRead::OutOfRange) => StatusCode::RANGE_NOT_SATISFIABLE,
+        ContentError::Cant(CantRead::Failed(why)) => {
+            // The reason can name a path, which isn't for whoever has a link.
+            tracing::warn!(error = %why, "a file could not be sent");
+            return error(NO, e.code(), "the torrent has an error").into_response();
+        }
+        _ => NO,
     };
-    let mut r = error(status, code, &e.to_string()).into_response();
+    let mut r = error(status, e.code(), &e.to_string()).into_response();
     if status == LATER {
         r.headers_mut()
             .insert(header::RETRY_AFTER, HeaderValue::from_static("10"));

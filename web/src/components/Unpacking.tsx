@@ -46,6 +46,7 @@ type Mode = "inherit" | "off" | "own";
 /** A torrent's own setting, its archives, and a way to unpack them now. */
 export function TorrentUnpacking({ id, detail, refetch, readOnly, whose }: { id: string; detail: TorrentDetail; refetch: () => void; readOnly: boolean; whose: ReactNode }) {
   const [editing, setEditing] = useState(false);
+  const archives = detail.archives.filter((a) => a.canUnpack);
   return (
     <div className="unpacking">
       {editing ? (
@@ -70,8 +71,8 @@ export function TorrentUnpacking({ id, detail, refetch, readOnly, whose }: { id:
           )}
         </span>
       )}
-      {detail.archives.length > 0 && <Archives archives={detail.archives} />}
-      {!readOnly && detail.archives.some(canUnpack) && <UnpackNow id={id} archives={detail.archives} refetch={refetch} />}
+      {archives.length > 0 && <Archives archives={archives} />}
+      {!readOnly && archives.some(canUnpack) && <UnpackNow id={id} archives={archives} refetch={refetch} />}
     </div>
   );
 }
@@ -154,7 +155,7 @@ function Archives({ archives }: { archives: readonly TorrentArchive[] }) {
       {archives.map((a) => (
         <li key={a.path}>
           <span className="mono">{a.path}</span>
-          {a.parts > 1 && <span className="muted"> {plural(a.parts, { one: "(# part)", other: "(# parts)" })}</span>}
+          {a.parts.length > 1 && <span className="muted"> {plural(a.parts.length, { one: "(# part)", other: "(# parts)" })}</span>}
           <div className={`file-note ${a.state === "failed" ? "error-text" : "muted"}`}>
             {stateWords(a)}
             {a.folder && (

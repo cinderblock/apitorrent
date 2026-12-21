@@ -7,11 +7,10 @@ import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { api, ApiRequestError } from "../api/client";
-import type { TorrentFile } from "../api/generated/TorrentFile";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { describeError } from "../auth/flow";
 import { formatPercent, formatRate } from "../format";
-import { baseName, closePlayer, isFinished, mediaKind, playerUrl, saveTorrentFile, tryFile } from "./fileContent";
+import { baseName, closePlayer, mediaKind, playerUrl, saveTorrentFile, tryFile, type ReadableFile } from "./fileContent";
 import { FileLinks } from "./FileLinks";
 import "./filePlayer.css";
 
@@ -39,7 +38,7 @@ export function waitingFor(t: Pick<TorrentSummary, "state" | "downloadRate" | "p
 
 interface Props {
   torrent: TorrentSummary;
-  file: TorrentFile;
+  file: ReadableFile;
   /** Links to files work with this server and connection. */
   links: boolean;
   readOnly: boolean;
@@ -58,11 +57,9 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
   const reached = useRef({ time: 0, share: 0 });
   // Only the last try's answer counts, and none after the dialog has closed.
   const tries = useRef(0);
-  const url = playerUrl(torrent.id, file.index);
+  const url = playerUrl(file);
   const kind = mediaKind(file.path) ?? "video";
-  const finished = isFinished(file);
-  const torrentId = torrent.id;
-  const { index } = file;
+  const { torrentId, index, number, finished } = file;
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -74,9 +71,9 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
       player.pause();
       player.removeAttribute("src");
       player.load();
-      closePlayer(torrentId, index);
+      closePlayer({ torrentId, index, number });
     };
-  }, [torrentId, index]);
+  }, [torrentId, index, number]);
 
   useEffect(() => {
     if (!waiting) {
@@ -96,7 +93,7 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
     const started = reached.current.time > 0;
     let found: Problem;
     try {
-      await tryFile(torrent.id, { index: file.index, length: file.length, finished }, reached.current.share);
+      await tryFile(file, reached.current.share);
       // The server has it: the player couldn't use it, or lost the connection.
       const broke = started && code === MediaError.MEDIA_ERR_NETWORK;
       found = !broke
@@ -181,8 +178,13 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
             </p>
           )
         )}
+        {!problem && !file.seekable && (
+          <p className="muted">
+            <Trans>This file is compressed in its archive, so skipping ahead or back takes longer.</Trans>
+          </p>
+        )}
       </div>
-      {sharing && <FileLinks file={{ torrentId: torrent.id, space: torrent.space, index: file.index, path: file.path }} />}
+      {sharing && <FileLinks to={{ torrentId, space: torrent.space, file: index, inside: number === null ? null : file.path, folder: null, name: baseName(file.path) }} />}
       <div className="actions">
         {links && !sharing && (
           <button type="button" className="actions-start" onClick={() => setSharing(true)}>
@@ -203,7 +205,7 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
           <button
             type="button"
             onClick={() =>
-              void saveTorrentFile(torrent.id, file).catch((e: unknown) =>
+              void saveTorrentFile(file).catch((e: unknown) =>
                 setProblem({ text: describeError(e) ?? "", again: false, paused: false }),
               )
             }

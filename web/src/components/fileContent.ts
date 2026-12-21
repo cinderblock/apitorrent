@@ -5,6 +5,7 @@
 import { t as tr } from "@lingui/core/macro";
 
 import { api, archivePath, checkContent, fileContentPath } from "../api/client";
+import type { ArchiveFile } from "../api/generated/ArchiveFile";
 import type { CreatedLink } from "../api/generated/CreatedLink";
 import type { StorageRoot } from "../api/generated/StorageRoot";
 import type { TorrentFile } from "../api/generated/TorrentFile";
@@ -28,6 +29,35 @@ export function mediaKind(path: string): "video" | "audio" | null {
 /** Whether all of a file is here, so that it can be saved. */
 export function isFinished(f: Pick<TorrentFile, "priority" | "progress">): boolean {
   return f.priority > 0 && f.progress >= 1;
+}
+
+/** A file that can be read: one of a torrent's, or one in an archive in it. */
+export interface ReadableFile {
+  torrentId: string;
+  /** The torrent's file, or the first part of the archive. */
+  index: number;
+  /** Its number in the archive. */
+  number: number | null;
+  path: string;
+  length: number;
+  progress: number;
+  finished: boolean;
+  /** Any place in it can be read at once. */
+  seekable: boolean;
+}
+
+export function ownFile(torrentId: string, f: TorrentFile): ReadableFile {
+  const { index, path, length, progress } = f;
+  return { torrentId, index, number: null, path, length, progress, finished: isFinished(f), seekable: true };
+}
+
+export function innerFile(torrentId: string, first: number, f: ArchiveFile): ReadableFile {
+  const { number, path, size: length, progress, seekable } = f;
+  return { torrentId, index: first, number, path, length, progress, finished: progress >= 1, seekable };
+}
+
+function contentPath(f: Pick<ReadableFile, "torrentId" | "index" | "number">): string {
+  return fileContentPath(f.torrentId, f.index, f.number);
 }
 
 /** File numbers the way the archive asks for them: `0-9,12`. */
@@ -68,8 +98,8 @@ async function save(path: string, name: string): Promise<void> {
   a.click();
 }
 
-export function saveTorrentFile(torrentId: string, f: Pick<TorrentFile, "index" | "path">): Promise<void> {
-  return save(fileContentPath(torrentId, f.index), baseName(f.path));
+export function saveTorrentFile(f: ReadableFile): Promise<void> {
+  return save(contentPath(f), baseName(f.path));
 }
 
 /** Save several files as one zip. `indexes` null: all that are finished. */
@@ -81,19 +111,19 @@ export function saveArchive(torrentId: string, indexes: readonly number[] | null
 export async function saveTorrentFiles(t: Pick<TorrentSummary, "id" | "name">): Promise<void> {
   const { files } = await api.detail(t.id);
   if (!files.some(isFinished)) throw new Error(tr`None of its files are finished yet.`);
-  await (files.length === 1 ? saveTorrentFile(t.id, files[0]!) : saveArchive(t.id, null, t.name));
+  await (files.length === 1 ? saveTorrentFile(ownFile(t.id, files[0]!)) : saveArchive(t.id, null, t.name));
 }
 
 /** Where the page's player finds a file. */
-export function playerUrl(torrentId: string, index: number): string {
-  const path = fileContentPath(torrentId, index);
+export function playerUrl(f: ReadableFile): string {
+  const path = contentPath(f);
   return isDesktop() ? mediaUrl(path) : path;
 }
 
 /** The page's player of a file closed. A browser ends its connection by itself. */
-export function closePlayer(torrentId: string, index: number): void {
+export function closePlayer(f: Pick<ReadableFile, "torrentId" | "index" | "number">): void {
   // Nothing to tell anyone when it fails: the app gives up on a silent player anyway.
-  if (isDesktop()) void desktop.closeMedia(fileContentPath(torrentId, index)).catch(() => {});
+  if (isDesktop()) void desktop.closeMedia(contentPath(f)).catch(() => {});
 }
 
 const PROBE_STEP = 2 ** 20;
@@ -112,10 +142,10 @@ export function probePlaces(length: number, share: number): number[] {
 }
 
 /** Throws what the server says about the first of a file's bytes from `share` on it can't send. */
-export async function tryFile(torrentId: string, file: { index: number; length: number; finished: boolean }, share: number): Promise<void> {
+export async function tryFile(file: ReadableFile, share: number): Promise<void> {
   const places = probePlaces(file.length, share);
   // One at a time: the first that is refused is the reason.
-  for (const at of file.finished ? places.slice(0, 1) : places) await checkContent(fileContentPath(torrentId, file.index), at);
+  for (const at of file.finished || !file.seekable ? places.slice(0, 1) : places) await checkContent(contentPath(file), at);
 }
 
 /** A playlist holding one link, which opens in the system's player. */

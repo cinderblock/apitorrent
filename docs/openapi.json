@@ -782,6 +782,117 @@
         ],
         "type": "object"
       },
+      "ArchiveContents": {
+        "description": "`GET /torrents/{id}/files/{index}/archive`: what is in an archive, read in place.",
+        "properties": {
+          "code": {
+            "description": "The code that a request for one of the files is refused with for the same reason, such\nas `file_no_peers`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ArchiveFile"
+            },
+            "type": "array"
+          },
+          "leftOut": {
+            "description": "Entries that aren't listed: links, devices, and those whose path makes no sense.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "needsPassword": {
+            "description": "Its files, or some of them, can't be read without a password that isn't known.",
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "Why they can't be read any further.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ContentsState"
+          },
+          "total": {
+            "description": "The files known so far. More can follow while the contents are read.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "needsPassword",
+          "leftOut",
+          "total",
+          "files"
+        ],
+        "type": "object"
+      },
+      "ArchiveFile": {
+        "description": "A file in an archive.",
+        "properties": {
+          "encrypted": {
+            "type": "boolean"
+          },
+          "modified": {
+            "description": "Unix time in milliseconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "number": {
+            "description": "Stands for it in requests. It never changes.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "description": "Its path in the archive, with `/`.",
+            "type": "string"
+          },
+          "pending": {
+            "description": "The part of the archive it ends in isn't read yet, so it can't be opened.",
+            "type": "boolean"
+          },
+          "progress": {
+            "description": "How much is here of what it takes to read it, from 0 to 1.",
+            "format": "double",
+            "type": "number"
+          },
+          "seekable": {
+            "description": "It isn't compressed: any place in it can be read at once. Otherwise a player can only\njump back and forth slowly.",
+            "type": "boolean"
+          },
+          "size": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wanted": {
+            "description": "It is downloaded. Not all are when only some of the archive's files were chosen.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "number",
+          "path",
+          "size",
+          "encrypted",
+          "pending",
+          "seekable",
+          "wanted",
+          "progress"
+        ],
+        "type": "object"
+      },
       "ArchiveState": {
         "description": "How far an archive is.",
         "enum": [
@@ -2776,6 +2887,15 @@
         },
         "type": "object"
       },
+      "ContentsState": {
+        "description": "How far the contents of an archive are known.",
+        "enum": [
+          "reading",
+          "complete",
+          "failed"
+        ],
+        "type": "string"
+      },
       "CountriesFrom": {
         "description": "Whose data the countries come from, for the credit it asks for where they show.",
         "enum": [
@@ -2847,13 +2967,23 @@
         "type": "object"
       },
       "CreateLinkRequest": {
-        "description": "Make a link to a file.",
+        "description": "Make a link to a file, a file in an archive, or a folder.",
         "properties": {
           "file": {
-            "description": "The file's number in the torrent, as in `TorrentFile.index`.",
+            "description": "The file's number in the torrent, as in `TorrentFile.index`. For a file in an archive,\nthe archive's first part.",
             "format": "int32",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "folder": {
+            "description": "Instead of a file: a folder's path in the torrent, with the torrent's own folder first,\nor nothing for all of the torrent. An archive is a folder too, named without its ending.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "hours": {
             "description": "How long it works, up to 720. 24 when it is left out.",
@@ -2864,14 +2994,20 @@
               "null"
             ]
           },
+          "inside": {
+            "description": "The file's path in that archive, as in `ArchiveFile.path`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "torrent": {
             "description": "The torrent's id.",
             "type": "string"
           }
         },
         "required": [
-          "torrent",
-          "file"
+          "torrent"
         ],
         "type": "object"
       },
@@ -3108,7 +3244,7 @@
             "type": "string"
           },
           "url": {
-            "description": "Where the file is, at the address this request came to. Whoever has it can download the\nfile until it expires or is revoked.",
+            "description": "Where the file or folder is, at the address this request came to. Whoever has it can\ndownload it until it expires or is revoked.",
             "type": "string"
           }
         },
@@ -4228,16 +4364,33 @@
             "type": "integer"
           },
           "file": {
-            "description": "The file's number in the torrent.",
+            "description": "The file's number in the torrent, or that of the first part of the archive it is in.\n`null` for a link to a folder.",
             "format": "int32",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "folder": {
+            "description": "The folder's path in the torrent.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "type": "string"
           },
+          "inside": {
+            "description": "The file's path in the archive.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
-            "description": "The file's name when the link was made.",
+            "description": "The file's or folder's name when the link was made.",
             "type": "string"
           },
           "space": {
@@ -4252,7 +4405,6 @@
           "id",
           "space",
           "torrent",
-          "file",
           "name",
           "createdAt",
           "expiresAt"
@@ -9319,6 +9471,36 @@
         ],
         "type": "object"
       },
+      "SetArchiveFilesRequest": {
+        "description": "`PUT /torrents/{id}/files/{index}/archive/wanted`: which files of an archive to download.",
+        "properties": {
+          "files": {
+            "description": "Their numbers, as in `ArchiveFile.number`. `null` downloads the whole archive.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SetArchivePasswordRequest": {
+        "description": "`PUT /torrents/{id}/archivePassword`: the password of a torrent's archives, tried before\nthose in the settings. It is stored with the torrent and never sent back. `null` forgets it.",
+        "properties": {
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "SetFileOrderRequest": {
         "description": "`PUT /torrents/{id}/file-order`: the torrent's own file order. `null` follows its\ngroup's or the instance's.",
         "properties": {
@@ -11016,6 +11198,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "canUnpack": {
+            "description": "It can be unpacked to a copy. TAR archives are only read in place, and so are those of\nwhich only some files are downloaded.",
+            "type": "boolean"
+          },
           "files": {
             "description": "The files in it, once it is unpacked, and their size.",
             "format": "int32",
@@ -11029,15 +11215,22 @@
               "null"
             ]
           },
+          "listedAs": {
+            "description": "The folder that stands for it in links to folders, by its path in the torrent.",
+            "type": "string"
+          },
           "needsPassword": {
             "description": "It couldn't be unpacked without a password, or not with one that is known.",
             "type": "boolean"
           },
           "parts": {
-            "description": "The files it consists of.",
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "description": "The files it consists of, by number, in order. The first one stands for the archive:\n`GET /torrents/{id}/files/{index}/archive` has its contents.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
           },
           "path": {
             "description": "The path in the torrent of the archive, or of its first part.",
@@ -11057,7 +11250,9 @@
         "required": [
           "path",
           "parts",
+          "canUnpack",
           "state",
+          "listedAs",
           "files",
           "bytes",
           "needsPassword"
@@ -16666,7 +16861,7 @@
         ]
       },
       "post": {
-        "description": "It opens in programs that can't sign in, such as video players, and works for that file\nonly, until it expires or is revoked. Everyone who has it can download the file.",
+        "description": "It opens in programs that can't sign in, such as video players, and works for that file or\nfolder only, until it expires or is revoked. Everyone who has it can download what is there.\n\nA folder opens as a page with links to its files, so browsers and programs such as `wget`\nand `rclone` can go through it. It has the finished ones, and archives are folders in it.",
         "operationId": "createLink",
         "requestBody": {
           "content": {
@@ -16700,7 +16895,7 @@
             "description": "It didn't work."
           }
         },
-        "summary": "Make a link to one file of a torrent.",
+        "summary": "Make a link to a file of a torrent, to one in an archive in it, or to a folder.",
         "tags": [
           "Torrents"
         ]
@@ -16742,9 +16937,9 @@
         ]
       }
     },
-    "/links/{secret}/{name}": {
+    "/links/{secret}/{path}": {
       "get": {
-        "description": "It answers as `getFileContent` does, and needs nothing but the link. The name at the end is\nfor the program that opens it, and can be anything.",
+        "description": "It needs nothing but the link. A file answers as `getFileContent` does; the name at the end\nis for the program that opens it, and can be anything.\n\nA folder answers with a page that links to what is finished in it. Below its name are the\npaths of its files and folders.",
         "operationId": "openLink",
         "parameters": [
           {
@@ -16757,9 +16952,9 @@
             }
           },
           {
-            "description": "The file's name, or anything else.",
+            "description": "The file's name, or anything else. For a folder: its name, a slash, and the path of what is in it. Slashes in it are plain ones.",
             "in": "path",
-            "name": "name",
+            "name": "path",
             "required": true,
             "schema": {
               "type": "string"
@@ -16779,13 +16974,18 @@
                   "$ref": "#/components/schemas/Binary"
                 }
               },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "video/*": {
                 "schema": {
                   "$ref": "#/components/schemas/Binary"
                 }
               }
             },
-            "description": "The whole file."
+            "description": "The whole file, or the page of a folder."
           },
           "206": {
             "content": {
@@ -16810,6 +17010,9 @@
           "304": {
             "description": "The file is the one named in `If-None-Match`."
           },
+          "308": {
+            "description": "It is a folder, whose address ends in a slash."
+          },
           "default": {
             "content": {
               "application/json": {
@@ -16822,7 +17025,7 @@
           }
         },
         "security": [],
-        "summary": "The file a link is for.",
+        "summary": "What a link is for.",
         "tags": [
           "Torrents"
         ]
@@ -19950,6 +20153,52 @@
         ]
       }
     },
+    "/torrents/{id}/archivePassword": {
+      "put": {
+        "description": "It is stored with the torrent, for reading what is in them and for unpacking them.",
+        "operationId": "setArchivePassword",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetArchivePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Set the password of a torrent's archives.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
     "/torrents/{id}/file-order": {
       "put": {
         "operationId": "setFileOrder",
@@ -20035,6 +20284,231 @@
           }
         },
         "summary": "Choose which files to download, and how urgently.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
+    "/torrents/{id}/files/{index}/archive": {
+      "get": {
+        "description": "The file is the archive's first part, as `TorrentArchive.parts` has it. Its contents are read\nwhere they are, also while it downloads: what lists them is fetched before everything else,\nand nothing is unpacked to disk. Ask again while the state is `reading`; it stops being read\nhalf a minute after nobody asks.",
+        "operationId": "getArchiveContents",
+        "parameters": [
+          {
+            "description": "Skip files with a lower number.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The most files to list: 5000, which is also the limit, when it is left out.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's number in the torrent, from 0.",
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveContents"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "What is in an archive.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
+    "/torrents/{id}/files/{index}/archive/wanted": {
+      "put": {
+        "description": "Only the pieces that those files take are downloaded, and those that say what is in the\narchive. A file in a solid block takes all that is before it in the block too. The archive\nitself keeps its priority, and is never finished; the torrent is, once it has what is wanted.",
+        "operationId": "setArchiveFiles",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's number in the torrent, from 0.",
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetArchiveFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Choose which files of an archive to download.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
+    "/torrents/{id}/files/{index}/archive/{number}/content": {
+      "get": {
+        "description": "It answers as `getFileContent` does. A file that is stored in the archive without\ncompression, encrypted or not, is read at any place. Any other is unpacked from its start on\nwhile it is sent, so a part further on takes longer.",
+        "operationId": "getArchivedFileContent",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's number in the torrent, from 0.",
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The file's number in the archive.",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The whole file."
+          },
+          "206": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The part asked for."
+          },
+          "304": {
+            "description": "The file is the one named in `If-None-Match`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "A file in an archive, or a part of it.",
         "tags": [
           "Torrents"
         ]

@@ -8,6 +8,7 @@ import type { ClientKind } from "./generated/ClientKind";
 import type { AddPasskeyFinishRequest } from "./generated/AddPasskeyFinishRequest";
 import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
+import type { ArchiveContents } from "./generated/ArchiveContents";
 import type { Backups } from "./generated/Backups";
 import type { Ban } from "./generated/Ban";
 import type { BlocklistStatus } from "./generated/BlocklistStatus";
@@ -25,6 +26,8 @@ import type { SeedLimits } from "./generated/SeedLimits";
 import type { TlsStatus } from "./generated/TlsStatus";
 import type { PeerCountriesStatus } from "./generated/PeerCountriesStatus";
 import type { SessionStats } from "./generated/SessionStats";
+import type { SetArchiveFilesRequest } from "./generated/SetArchiveFilesRequest";
+import type { SetArchivePasswordRequest } from "./generated/SetArchivePasswordRequest";
 import type { TransferHistory } from "./generated/TransferHistory";
 import type { HistoryRange } from "./generated/HistoryRange";
 import type { MemoryUsage } from "./generated/MemoryUsage";
@@ -165,9 +168,9 @@ export function torrentFilePath(id: string): string {
   return `${base()}/torrents/${encodeURIComponent(id)}/torrent`;
 }
 
-/** Where the content of one of a torrent's files is. */
-export function fileContentPath(id: string, index: number): string {
-  return `${base()}/torrents/${encodeURIComponent(id)}/files/${index}/content`;
+/** Where the content of one of a torrent's files is, or of file `number` in the archive that starts with it. */
+export function fileContentPath(id: string, index: number, number: number | null = null): string {
+  return `${base()}/torrents/${encodeURIComponent(id)}/files/${index}${number === null ? "" : `/archive/${number}`}/content`;
 }
 
 /** Where a torrent's finished files are, as a zip: the `files` named (`0-9,12`), or all of them. */
@@ -387,6 +390,15 @@ export const api = {
   setUnpack: (id: string, settings: Unpack | null) => request<void>("PUT", `/torrents/${enc(id)}/unpack`, { settings }),
   /** Unpack every complete archive in it that isn't, whatever the settings say. */
   unpackTorrent: (id: string, req: UnpackRequest) => request<void>("POST", `/torrents/${enc(id)}/unpack`, req),
+  /** What is in the archive that starts with file `first`: as much as is known, up to `limit` files. */
+  archiveContents: (id: string, first: number, limit: number | null) =>
+    request<ArchiveContents>("GET", `/torrents/${enc(id)}/files/${first}/archive${limit === null ? "" : `?limit=${limit}`}`),
+  /** Download only these files of an archive, by their numbers; null downloads all of it. */
+  setArchiveFiles: (id: string, first: number, files: number[] | null) =>
+    request<void>("PUT", `/torrents/${enc(id)}/files/${first}/archive/wanted`, { files } satisfies SetArchiveFilesRequest),
+  /** The password of a torrent's archives; null forgets it. */
+  setArchivePassword: (id: string, password: string | null) =>
+    request<void>("PUT", `/torrents/${enc(id)}/archivePassword`, { password } satisfies SetArchivePasswordRequest),
   /** Change settings on many torrents at once; answers per torrent. */
   bulkEdit: (edit: BulkEdit) => request<BulkReport>("PATCH", "/torrents", edit),
   /** Change torrents' tags; the ones the edit doesn't name stay. */

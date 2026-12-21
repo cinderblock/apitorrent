@@ -114,6 +114,12 @@ jobs:
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
         run: cargo test --locked --test interface_leak -- --ignored --nocapture
+      # The read-only folder, mounted for real. Root doesn't need fusermount3 for it.
+      - name: Read-only folder test
+        if: runner.os == 'Linux'
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
+        run: cargo test --locked -p apitorrent-mount --test mount -- --ignored --nocapture
       # A release daemon with the UI and the first-party plugins compiled in.
       - run: cargo build --locked -p apitorrentd --features embedded-ui,first-party-plugins
       - run: cargo test --locked -p apitorrentd --features first-party-plugins --bin apitorrentd

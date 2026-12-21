@@ -110,10 +110,17 @@ Most of this is built.
   server stops halfway through a move, it picks up where it left off, and it never replaces
   a file that is already there. Set how much space to keep free on each disk: downloads
   wait when space runs low, while seeding continues.
-- **Archives, unpacked.** RAR (including multi-part), ZIP, and 7z archives can unpack automatically
-  when a torrent finishes: for every torrent, for a label group, or for one torrent. Each archive
-  unpacks into a new folder, next to it or inside a folder you choose. The archives stay, so the
-  torrent keeps seeding. Nothing that is already there is replaced. No other program is needed.
+- **Archives that open like folders.** The Files tab lists the files in a torrent's RAR (including
+  multi-part), ZIP, 7z, and tar archives, often while they are still downloading. Play a file,
+  download it, or share a link to it, even if the archive has a password. Files are unpacked as
+  they are read, so nothing takes up space twice. In uncompressed archives, you can download only
+  the files you want. On Linux, media servers can read them too, through
+  [a read-only folder](#a-folder-for-media-servers).
+- **Archives, unpacked.** If you want unpacked copies on disk, RAR, ZIP, and 7z archives can also
+  unpack automatically when a torrent finishes: for every torrent, for a label group, or for one torrent. Each
+  archive unpacks into a new folder, next to it or inside a folder you choose. The archives stay,
+  so the torrent keeps seeding. Nothing that is already there is replaced. No other program is
+  needed.
 - **A trash for removed files.** Remove a torrent and keep its files, delete them for good, or
   move them to a trash folder on the same drive. Settings shows what is in the trash and how
   much space it takes. Put files back, empty the trash, or have old files deleted after a set
@@ -1040,10 +1047,89 @@ mpv "$(apitorrent link 3fa9 --file episode.02)"
 The desktop app does the same with the server it is connected to. With the server built into the
 app, the files are on your computer already, and **Open** opens them.
 
+**Archives** appear as folders in the Files tab. You can play, download, and share links to the
+files in them like any other. Compressed files are unpacked as you play or download them, so
+skipping ahead or back takes longer. If an archive has a password, enter it once in the Files tab,
+or save the ones you often need in Settings. In uncompressed archives, such as most multi-part RARs
+and all plain tar files, each file has a checkbox: clear the ones you don't want before the
+archive finishes downloading.
+
+**A folder**, such as a torrent's top one, can have a link too: right-click it in the Files tab
+and choose **Get a link…**, or **Get a link to its contents…** for an archive. It opens as a plain
+page that lists the finished files, with archives as folders, and works in a browser and in tools
+that follow links:
+
+```bash
+wget --recursive --no-parent "https://torrents.example.com/api/v1/links/…/Show/"
+rclone copy --http-url "https://torrents.example.com/api/v1/links/…/Show/" :http: ./here
+```
+
 Files sent this way don't count towards a torrent's upload or ratio, and the speed limits don't
 slow them. What the torrent downloads from its peers while you play counts as usual. If a
 reverse proxy in front of apitorrent keeps an access log, these links show up in it. Whoever
 reads that log can use them until they expire.
+
+#### A folder for media servers
+
+On Linux, the daemon can show every finished file in one read-only folder, for Jellyfin, Plex,
+backups, or anything else that reads files. Archives appear as folders, and their files are
+unpacked as they are read, with no second copy on disk.
+
+Create an empty folder that belongs to the daemon's user. Put it outside your download folders, and
+where other users can get to it (so not in `/var/lib/apitorrent`). Then start the daemon with it:
+
+```sh
+sudo install -d -o apitorrent -g apitorrent /srv/media
+apitorrentd --mount /srv/media --mount-allow-other
+```
+
+For the Linux service, put `APITORRENT_MOUNT=/srv/media` and `APITORRENT_MOUNT_ALLOW_OTHER=true` in
+`/etc/apitorrent/apitorrentd.env` instead, and see below.
+
+Files are at `/srv/media/<space>/<torrent>/…`; the first [space](#spaces) is called `default`. New
+ones show up within a few seconds. An archive with a password shows as the archive itself until you
+enter the password in the Files tab or in Settings. The daemon doesn't start if the folder is
+missing or isn't empty.
+
+- **It needs FUSE**: your distribution's `fuse3` package, unless the daemon runs as root.
+- **Who can read it**: only the daemon's own user, unless you add `--mount-allow-other`, which a
+  media server that runs as another user needs. Then every user of the machine can read the files
+  of every space, whoever has access to that space in apitorrent. Unless the daemon runs as root,
+  `/etc/fuse.conf` must have the line `user_allow_other` (it is often there, commented out).
+- **As a systemd service**: the service we install is sandboxed. It can't write to system folders,
+  can't gain rights through helpers such as `fusermount3`, and has its own view of the file system,
+  so other programs don't see what it mounts. `--mount` works only without these protections, which
+  leaves the normal permissions of the service's user. If that is fine with you, run
+  `sudo systemctl edit apitorrentd`, add the lines below, and then run
+  `sudo systemctl restart apitorrentd`:
+
+  ```ini
+  [Service]
+  NoNewPrivileges=no
+  PrivateTmp=no
+  ProtectSystem=no
+  ProtectKernelTunables=no
+  ProtectKernelModules=no
+  ProtectControlGroups=no
+  RestrictSUIDSGID=no
+  LockPersonality=no
+  ```
+
+- **In Docker**: the container has to run as root, with the right to mount and without AppArmor.
+  That removes most of what separates it from the host, and new files in `/config` and
+  `/downloads` then belong to root. Create an empty `/srv/media` on the host, and add this to
+  `docker run`:
+
+  ```sh
+  --user 0:0 --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
+  -v /srv/media:/media:rshared -e APITORRENT_MOUNT=/media -e APITORRENT_MOUNT_ALLOW_OTHER=true
+  ```
+
+  A media server in a container of its own needs `-v /srv/media:/media:ro,rslave`, or it won't see
+  the files after apitorrent restarts.
+- **Without giving up protection**, or on another machine: get a link to a folder, and let rclone
+  mount it, with `rclone mount --read-only --http-url "https://…/Show/" :http: /srv/media`. That is
+  one folder, for as long as the link works.
 
 #### From a web server you already run
 

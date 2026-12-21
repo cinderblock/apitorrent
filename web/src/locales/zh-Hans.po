@@ -72,7 +72,7 @@ msgstr "（{client} 保存其 .torrent 文件的时间）"
 msgid "{0, plural, one {…and # more file} other {…and # more files}}"
 msgstr "{0, plural, other {…以及另外 # 个文件}}"
 
-#. placeholder {0}: a.parts
+#. placeholder {0}: a.parts.length
 #: src/components/Unpacking.tsx
 msgid "{0, plural, one {(# part)} other {(# parts)}}"
 msgstr "{0, plural, other {（# 个分卷）}}"
@@ -615,6 +615,10 @@ msgstr "累计下载 {downloaded}、上传 {uploaded}，以及做种时间。分
 msgid "{encrypted} of {active}"
 msgstr "{encrypted}/{active}"
 
+#: src/components/ArchiveRows.tsx
+msgid "{entries, plural, one {# entry isn't listed because it isn't a regular file or has an invalid or duplicate path.} other {# entries aren't listed because they aren't regular files or have invalid or duplicate paths.}}"
+msgstr "{entries, plural, other {有 # 个条目未列出，因为它们不是普通文件，或者路径无效或重复。}}"
+
 #: src/rules/ChannelsSection.tsx
 msgid "{entries, plural, one {# entry} other {# entries}}"
 msgstr "{entries, plural, other {# 个条目}}"
@@ -653,6 +657,7 @@ msgstr "{files, plural, other {在 {client} 中重命名的 # 个文件会保留
 msgid "{files, plural, one {# file skipped in {client} stays skipped here.} other {# files skipped in {client} stay skipped here (in {torrents, plural, one {# torrent} other {# torrents}}).}}"
 msgstr "{files, plural, other {在 {client} 中跳过的 # 个文件在此处仍会跳过（涉及 {torrents, plural, other {# 个种子}}）。}}"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/unpackModel.ts
@@ -1058,6 +1063,14 @@ msgstr "{out}；{what}经由代理"
 msgid "{out}; {what} through it; forced"
 msgstr "{out}；{what}经由代理；强制"
 
+#: src/components/FilesTreeTab.tsx
+msgid "{parts, plural, one {# part} other {# parts}}"
+msgstr "{parts, plural, other {# 个分卷}}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "{parts, plural, one {The archive's # part} other {The archive's # parts}}"
+msgstr "{parts, plural, other {压缩包的 # 个分卷}}"
+
 #: src/users/UsersPage.tsx
 msgid "{passkeys, plural, one {# passkey} other {# passkeys}}"
 msgstr "{passkeys, plural, other {# 个通行密钥}}"
@@ -1212,6 +1225,10 @@ msgstr "{service}：已发送。"
 #: src/components/FilesTreeTab.tsx
 msgid "{shared, plural, one {# file shared across selected torrents} other {# files shared across selected torrents}}"
 msgstr "{shared, plural, other {所选种子共用 # 个文件}}"
+
+#: src/components/ArchiveRows.tsx
+msgid "{shown} of {total} files are listed."
+msgstr "已列出 {shown} 个文件，共 {total} 个。"
 
 #: src/components/TorrentSearch.tsx
 msgid "{shown} of {total} torrents shown"
@@ -1767,6 +1784,10 @@ msgstr "完整路径，例如 /srv/torrents"
 #: src/rules/RuleEditor.tsx
 msgid "A hard link to the file (a copy if it's on another drive), replaced in one step when a newer release finishes. It stays valid after the old torrent is removed."
 msgstr "指向该文件的硬链接（如果在其他驱动器上则为副本），较新的发布完成时会一步替换。移除旧种子后它仍然有效。"
+
+#: src/components/FileLinks.tsx
+msgid "A link opens a page listing this folder's finished files, including files in archives, without signing in. It works in browsers and tools such as wget and rclone. Anyone with the link can download all of them until it expires or you revoke it."
+msgstr "链接会打开一个页面，列出此文件夹中已完成的文件，包括压缩包里的文件，无需登录。浏览器以及 wget、rclone 等工具都可以使用。任何有链接的人都可以下载其中的全部文件，直到链接过期或被撤销。"
 
 #: src/components/FileLinks.tsx
 msgid "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
@@ -2453,8 +2474,8 @@ msgid "Any interface"
 msgstr "任意接口"
 
 #: src/auth/AccountPage.tsx
-msgid "Anyone with one of these links can download its file, without signing in. You make them in a torrent's Files tab."
-msgstr "任何人只要有这些链接，无需登录即可下载对应的文件。可在种子的“文件”选项卡中创建链接。"
+msgid "Anyone with one of these links can download its file or folder, without signing in. You make them in a torrent's Files tab."
+msgstr "任何人只要有这些链接，无需登录即可下载对应的文件或文件夹。可在种子的“文件”选项卡中创建链接。"
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
@@ -3313,7 +3334,7 @@ msgstr "可能关闭"
 msgid "Code from the app (ABCD-EFGH)"
 msgstr "应用显示的配对码（ABCD-EFGH）"
 
-#: src/components/FilesTreeTab.tsx
+#: src/components/ArchiveRows.tsx
 msgid "Collapse {name}"
 msgstr "折叠 {name}"
 
@@ -3559,6 +3580,7 @@ msgid "Copy it now: once saved, it isn't shown again."
 msgstr "请立即复制：保存后不会再显示。"
 
 #: src/auth/AccountPage.tsx
+#: src/components/FileLinks.tsx
 msgid "Copy it now. It won't be shown again."
 msgstr "请立即复制，之后不会再显示。"
 
@@ -3567,6 +3589,10 @@ msgstr "请立即复制，之后不会再显示。"
 #: src/components/TorrentWindow.tsx
 msgid "Copy magnet link"
 msgstr "复制磁力链接"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Copy path in the torrent"
+msgstr "复制种子内的路径"
 
 #: src/components/PackForm.tsx
 msgid "Copy the files instead"
@@ -3656,6 +3682,10 @@ msgstr "无法暂停"
 #: src/components/BulkEdit.tsx
 msgid "Couldn't read their settings: {loadError}"
 msgstr "无法读取它们的设置：{loadError}"
+
+#: src/components/ArchiveRows.tsx
+msgid "Couldn't read this archive: {problem}"
+msgstr "无法读取此压缩包：{problem}"
 
 #: src/components/TorrentWindow.tsx
 msgid "Couldn't recheck"
@@ -4202,6 +4232,7 @@ msgstr "下载限制"
 msgid "Download"
 msgstr "下载"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/PlayerDialog.tsx
 #: src/settings/BackupsCard.tsx
@@ -4219,9 +4250,14 @@ msgid "Download (KiB/s)"
 msgstr "下载（KiB/s）"
 
 #: src/components/AddTorrent.tsx
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Download {path}"
 msgstr "下载 {path}"
+
+#: src/components/ArchiveRows.tsx
+msgid "Download {path} from the torrent"
+msgstr "从种子下载 {path}"
 
 #: src/components/AddTorrent.tsx
 msgid "Download anyway"
@@ -4679,7 +4715,7 @@ msgstr "已排除：{name}"
 msgid "Excluded: {name} — click to include, Alt+click to remove"
 msgstr "已排除：{name} — 单击可包含，Alt+单击可移除"
 
-#: src/components/FilesTreeTab.tsx
+#: src/components/ArchiveRows.tsx
 msgid "Expand {name}"
 msgstr "展开 {name}"
 
@@ -5185,6 +5221,10 @@ msgid "Generate"
 msgstr "生成"
 
 #: src/components/FilesTreeTab.tsx
+msgid "Get a link to its contents…"
+msgstr "获取其内容的链接…"
+
+#: src/components/FilesTreeTab.tsx
 msgid "Get a link…"
 msgstr "获取链接…"
 
@@ -5669,9 +5709,17 @@ msgstr "它没有种子。"
 msgid "It is added again only if it changes."
 msgstr "只有文件更改后才会再次添加。"
 
+#: src/components/ArchiveRows.tsx
+msgid "It is empty."
+msgstr "压缩包是空的。"
+
 #: src/auth/DevicesSection.tsx
 msgid "It isn't bound to a server key (it trusts the server through a certificate authority)."
 msgstr "它未绑定服务器密钥（通过证书颁发机构信任服务器）。"
+
+#: src/components/ArchiveRows.tsx
+msgid "It needs a password."
+msgstr "需要密码。"
 
 #: src/rules/CleanupEditor.tsx
 msgid "It stops once free space plus what's in the trash reaches your target. Which torrents should go first?"
@@ -6239,6 +6287,14 @@ msgstr "文件链接"
 msgid "Links to this file that work now"
 msgstr "此文件当前有效的链接"
 
+#: src/components/FileLinks.tsx
+msgid "Links to this folder that work now"
+msgstr "此文件夹当前有效的链接"
+
+#: src/components/ArchiveRows.tsx
+msgid "List all"
+msgstr "全部列出"
+
 #: src/components/trackerTiers.ts
 msgid "Listed twice: {urls}"
 msgstr "重复列出：{urls}"
@@ -6537,6 +6593,7 @@ msgstr "缺少，5 个或更多节点拥有"
 msgid "Missing, and no connected peer has it"
 msgstr "缺少，且已连接的节点都没有"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Mixed"
@@ -7761,6 +7818,7 @@ msgstr "只应用更改过的内容，其余设置保持每个种子原样。"
 msgid "open"
 msgstr "开放"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/PathActions.tsx
@@ -7980,12 +8038,14 @@ msgstr "通行密钥、API 令牌和会话在浏览器中管理。以当前账�
 #: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
+#: src/components/ArchiveRows.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/Unpacking.tsx
 #: src/settings/ServerSections.tsx
 msgid "Password"
 msgstr "密码"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/Unpacking.tsx
 msgid "Password for the archives"
 msgstr "压缩包密码"
@@ -8001,6 +8061,10 @@ msgstr "这样，密码和会话 Cookie 会以未加密的方式通过网络，�
 #: src/desktop/ProfileEditor.tsx
 msgid "Paste token from the server"
 msgstr "粘贴服务器上的令牌"
+
+#: src/components/FilesTreeTab.tsx
+msgid "path"
+msgstr "路径"
 
 #: src/rules/RuleEditor.tsx
 msgid "Path inside the download directory"
@@ -8273,10 +8337,12 @@ msgstr "已固定密钥 <0>{spkiSha256}</0>"
 msgid "Places"
 msgstr "位置"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Play"
 msgstr "播放"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Play {path}"
 msgstr "播放 {path}"
@@ -8613,6 +8679,14 @@ msgstr "只读"
 #: src/components/StatusTips.tsx
 msgid "Read-only mode (BEP 43): queries peers without answering incoming lookups."
 msgstr "只读模式（BEP 43）：向其他节点查询，但不响应传入的查找。"
+
+#: src/components/ArchiveRows.tsx
+msgid "Reading archive contents…"
+msgstr "正在读取压缩包内容…"
+
+#: src/components/ArchiveRows.tsx
+msgid "Reading the rest of the archive…"
+msgstr "正在读取压缩包的其余部分…"
 
 #: src/components/BulkEdit.tsx
 msgid "Reading their settings…"
@@ -10042,6 +10116,10 @@ msgstr "跳过符合设置中规则的文件"
 msgid "Skip matching ({count})"
 msgstr "跳过符合项（{count}）"
 
+#: src/components/ArchiveRows.tsx
+msgid "Skipped"
+msgstr "已跳过"
+
 #: src/components/ImportWizard.tsx
 msgid "skipped {count}"
 msgstr "跳过 {count} 个"
@@ -10607,6 +10685,14 @@ msgstr "该文件夹不在此空间的存储根目录内。"
 msgid "The alias path must be relative to the download directory, with no “..”."
 msgstr "别名路径必须是相对于下载目录的路径，且不含“..”。"
 
+#: src/auth/flow.ts
+msgid "The archive is still being read. Try again in a moment."
+msgstr "压缩包仍在读取中。请稍后再试。"
+
+#: src/auth/flow.ts
+msgid "The archive needs a password. Enter it in the torrent's Files tab."
+msgstr "压缩包需要密码。请在种子的“文件”选项卡中输入。"
+
 #: src/settings/backupSettings.ts
 msgid "The backup folder must be a full path: {folder}"
 msgstr "备份文件夹必须是完整路径：{folder}"
@@ -10782,6 +10868,10 @@ msgstr "超出数量时会删除最旧的。手动创建的备份会一直保留
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
 msgstr "新版本响应后，页面会重新加载。"
+
+#: src/components/FilesTreeTab.tsx
+msgid "the parts of {name}"
+msgstr "{name} 的分卷"
 
 #: src/auth/flow.ts
 msgid "The passkey request was cancelled or timed out."
@@ -11077,6 +11167,10 @@ msgstr "此地址可用"
 msgid "This app wasn't paired with permission to manage your account, so it can't sign your browser in. Pair it again with that permission, or register it with a token from the server."
 msgstr "此应用配对时没有获得管理账号的权限，因此无法让浏览器登录。请重新配对并授予该权限，或用服务器上的令牌注册此应用。"
 
+#: src/components/ArchiveRows.tsx
+msgid "This archive needs a password, which can't be entered with read-only access."
+msgstr "此压缩包需要密码，但只读权限无法输入密码。"
+
 #: src/auth/flow.ts
 msgid "This authenticator already has a passkey for this account."
 msgstr "此验证器已有该账号的通行密钥。"
@@ -11121,6 +11215,10 @@ msgstr "此设备"
 #: src/settings/SettingsPage.tsx
 msgid "This device"
 msgstr "此设备"
+
+#: src/components/PlayerDialog.tsx
+msgid "This file is compressed in its archive, so skipping ahead or back takes longer."
+msgstr "此文件在压缩包中经过压缩，因此快进或快退需要更长时间。"
 
 #: src/auth/flow.ts
 msgid "This file is set to Skip, so it isn't downloading. Give it another priority to download it."
@@ -11342,6 +11440,10 @@ msgstr "令牌名称"
 #: src/auth/flow.ts
 msgid "Too many files are being sent at once. Close a player, or wait for a download to finish."
 msgstr "同时发送的文件过多。请关闭一个播放器，或等待某个下载完成。"
+
+#: src/auth/flow.ts
+msgid "Too many files are being unpacked at once. Close a player, or wait for a download to finish."
+msgstr "同时解压的文件过多。请关闭一个播放器，或等待一个下载完成。"
 
 #: src/components/JobProgress.tsx
 msgid "Took over {moved}; {skipped} couldn't be taken over."
@@ -12176,6 +12278,10 @@ msgstr "等待中：报告未注册已 {time}，需达到 {of}"
 msgid "Want to search for torrents here?"
 msgstr "想在这里搜索种子？"
 
+#: src/components/ArchiveRows.tsx
+msgid "Wanted"
+msgstr "需要"
+
 #: src/settings/LogSection.tsx
 msgid "Warning"
 msgstr "警告"
@@ -12550,6 +12656,10 @@ msgstr "将取代"
 #: src/rules/ruleForm.ts
 msgid "Would take"
 msgstr "将采用"
+
+#: src/components/ArchiveRows.tsx
+msgid "Wrong password. Try again."
+msgstr "密码错误。请重试。"
 
 #: src/components/TransferDialog.tsx
 msgid "Year"

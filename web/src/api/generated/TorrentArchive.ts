@@ -10,9 +10,19 @@ export type TorrentArchive = {
  */
 path: string, 
 /**
- * The files it consists of.
+ * The files it consists of, by number, in order. The first one stands for the archive:
+ * `GET /torrents/{id}/files/{index}/archive` has its contents.
  */
-parts: number, state: ArchiveState, 
+parts: Array<number>, 
+/**
+ * It can be unpacked to a copy. TAR archives are only read in place, and so are those of
+ * which only some files are downloaded.
+ */
+canUnpack: boolean, state: ArchiveState, 
+/**
+ * The folder that stands for it in links to folders, by its path in the torrent.
+ */
+listedAs: string, 
 /**
  * The folder with its files, once it is unpacked.
  */

@@ -43,6 +43,7 @@ apitorrent-proxy = { path = "crates/apitorrent-proxy" }
 apitorrent-memory = { path = "crates/apitorrent-memory" }
 apitorrent-log = { path = "crates/apitorrent-log" }
 apitorrent-unpack = { path = "crates/apitorrent-unpack" }
+apitorrent-mount = { path = "crates/apitorrent-mount" }
 
 # Core, server and daemon.
 axum = { version = "0.8", features = ["ws"] }
@@ -73,6 +74,8 @@ reflink-copy = "0.1"
 rustix = { version = "1", features = ["fs", "process"] }
 # malloc_trim, which rustix (no allocator) has no call for.
 libc = "0.2"
+# The read-only folder, on Linux. It speaks to the kernel itself, without libfuse.
+fuser = "0.23"
 # Free space and size of the filesystem holding a path (statvfs, GetDiskFreeSpaceExW).
 fs4 = "1"
 # The process's resident memory, on systems apitorrent-memory has no backend of its own for.

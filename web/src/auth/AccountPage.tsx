@@ -515,13 +515,13 @@ function TokensSection({
   );
 }
 
-/** Links to files that still work; they are made in a torrent's Files tab. */
+/** Links to files and folders that still work; they are made in a torrent's Files tab. */
 function LinksSection({ links, busy, change }: { links: FileLink[]; busy: boolean; change: Change }) {
   return (
     <section className="account-section">
       <h3><Trans>Links to files</Trans></h3>
       <p className="muted">
-        <Trans>Anyone with one of these links can download its file, without signing in. You make them in a torrent's Files tab.</Trans>
+        <Trans>Anyone with one of these links can download its file or folder, without signing in. You make them in a torrent's Files tab.</Trans>
       </p>
       <table className="list">
         <thead>
@@ -535,7 +535,10 @@ function LinksSection({ links, busy, change }: { links: FileLink[]; busy: boolea
         <tbody>
           {links.map((l) => (
             <tr key={l.id}>
-              <td className="cell-path">{l.name}</td>
+              <td className="cell-path">
+                {l.name}
+                {l.folder !== null && "/"}
+              </td>
               <td>
                 <When ms={l.expiresAt} />
               </td>

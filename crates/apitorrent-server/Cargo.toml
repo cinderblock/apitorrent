@@ -58,6 +58,8 @@ rcgen.workspace = true
 tracing-subscriber.workspace = true
 rustls.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+rars = { version = "0.13", default-features = false, features = ["encryption", "write"] }
+tar = { version = "0.4", default-features = false }
 # The ACME test runs Pebble.
 tokio = { workspace = true, features = ["process"] }
 

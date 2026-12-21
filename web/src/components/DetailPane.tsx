@@ -1258,7 +1258,7 @@ export function DetailPane({
                 value={<MoveCompletedEditor key={summary.id} id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />}
               />
             )}
-            {detail && (detail.archives.length > 0 || detail.unpack !== null) && (
+            {detail && (detail.archives.some((a) => a.canUnpack) || detail.unpack !== null) && (
               <Row
                 label={tr`Archives`}
                 value={
