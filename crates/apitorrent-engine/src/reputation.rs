@@ -47,6 +47,15 @@ pub struct Reputation {
 }
 
 impl Reputation {
+    /// Bytes of heap memory it owns.
+    pub fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        heap::map(&self.suspects)
+            + self.suspects.values().map(heap::vec).sum::<u64>()
+            + heap::map(&self.trust)
+            + heap::set(&self.parole)
+    }
+
     pub fn on_parole(&self, ip: IpAddr) -> bool {
         self.parole.contains(&ip)
     }

@@ -9,7 +9,7 @@ use apitorrent_engine::{AddTorrent, Session, SessionConfig};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 use apitorrent_types::files::{FileOrder, MoveCompleted, MoveRule, MoveWhen, SequentialFile};
 use apitorrent_types::spaces::DEFAULT_SPACE;
-use apitorrent_types::{AddSource, AddTorrentRequest, TorrentDetail, TorrentState, UnwantedPolicy};
+use apitorrent_types::{AddSource, AddTorrentRequest, TorrentDetail, TorrentState};
 use base64::Engine as _;
 
 fn config(root: &Path) -> CoreConfig {
@@ -34,16 +34,9 @@ fn data(len: usize, seed: u8) -> Vec<u8> {
 }
 
 fn add(bytes: &[u8]) -> AddTorrentRequest {
-    AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
-        save_path: None,
-        paused: false,
-        label: None,
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
-    }
+    AddTorrentRequest::new(AddSource::TorrentFile {
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
 }
 
 async fn wait_state(core: &Core, id: &str, state: TorrentState) {
@@ -383,6 +376,27 @@ async fn files_move_as_they_complete_while_downloading() {
             .sequential
     );
     assert!(d.files.iter().all(|f| f.move_error.is_none()));
+
+    // Another save path starts its swarm again, which keeps what was counted.
+    let downloaded = core.store().get(&k(&id)).unwrap().downloaded;
+    assert!(downloaded >= 500_000, "{downloaded}");
+    let elsewhere = cfg.download_dir.join("elsewhere");
+    core.move_storage(&k(&id), &elsewhere.to_string_lossy())
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let s = core.store().get(&k(&id)).unwrap();
+        if s.state == TorrentState::Seeding && Path::new(&s.save_path) == elsewhere {
+            assert_eq!(s.downloaded, downloaded);
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for the move: {s:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 
     core.shutdown().await.unwrap();
     drop(core);

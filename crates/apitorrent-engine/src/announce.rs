@@ -22,6 +22,9 @@
 //!   `started` again; a started tier whose trackers are all gone gets `stopped`.
 //! - A tier that was told `stopped` waits for that answer (or [`STOP_WAIT`]) before it
 //!   announces again, so a tracker never hears the next `started` first.
+//! - An announce asked for by hand ([`Announcer::announce_now`]) never goes sooner than the
+//!   tracker allows: after its `min interval`, or [`DEFAULT_MIN_INTERVAL`] when it names
+//!   none. Until then the next announce is planned for the first moment it may go.
 //! - uploaded and downloaded are reported per tracker session, as BEP 3 defines them: the
 //!   bytes since that tier's `started`, never the torrent's totals. A `started` after a
 //!   stop therefore never repeats bytes the `stopped` already reported, which trackers
@@ -32,10 +35,15 @@ use std::time::{Duration, Instant};
 use rand::seq::SliceRandom;
 
 use apitorrent_metainfo::Sha1Hash;
-use apitorrent_tracker::{AnnounceEvent, AnnounceResponse, passkey};
+use apitorrent_tracker::{AnnounceEvent, AnnounceResponse, ResponseQuirk, passkey};
 
 /// Never announce more often than this, whatever the tracker says.
 const MIN_INTERVAL: Duration = Duration::from_secs(60);
+/// How long a tracker that names no minimum interval is left alone before an announce asked
+/// for by hand, unless its regular interval is shorter. libtorrent's default.
+const DEFAULT_MIN_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// The same after a failed announce. Long enough that repeated clicks don't pile up.
+const AFTER_FAILURE: Duration = Duration::from_secs(10);
 /// Never wait longer than this between announces.
 const MAX_INTERVAL: Duration = Duration::from_secs(2 * 3600);
 const FIRST_BACKOFF: Duration = Duration::from_secs(60);
@@ -84,6 +92,34 @@ pub struct TrackerStatus {
     pub leechers: Option<u32>,
     pub error: Option<String>,
     pub warning: Option<String>,
+    /// What was wrong with the last successful response, worked around.
+    pub quirks: Vec<ResponseQuirk>,
+    /// When the next announce to it is planned. `None` while one is under way, while the
+    /// entry isn't running, and for a tracker its tier isn't using.
+    pub next: Option<Instant>,
+    /// Until when the tracker wants no announce, not even one asked for by hand.
+    pub not_before: Option<Instant>,
+}
+
+/// What asking for an announce right away did, by tracker URL.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AnnounceNow {
+    /// Announced to now (or an announce was already under way).
+    pub announcing: Vec<String>,
+    /// Too soon for these trackers. Their next announce goes at the time given, the first
+    /// moment they allow.
+    pub waiting: Vec<(String, Instant)>,
+}
+
+/// Why nothing was announced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum AnnounceRefused {
+    #[error("it isn't running, and only running torrents announce")]
+    NotRunning,
+    #[error("its files are being checked; it announces when that is done")]
+    Checking,
+    #[error("it has no trackers")]
+    NoTrackers,
 }
 
 #[derive(Debug)]
@@ -186,6 +222,9 @@ fn fresh_status(url: &str, tier: usize) -> TrackerStatus {
         leechers: None,
         error: None,
         warning: None,
+        quirks: Vec::new(),
+        next: None,
+        not_before: None,
     }
 }
 
@@ -208,7 +247,7 @@ fn lane_tiers(
 
 /// Whether a tracker keeps per-account upload and download counts: every tracker of a
 /// private torrent, and any whose URL carries a passkey.
-fn credits_accounts(url: &str, private: bool) -> bool {
+pub(crate) fn credits_accounts(url: &str, private: bool) -> bool {
     private || passkey::find(url).is_some()
 }
 
@@ -233,6 +272,30 @@ pub(crate) struct Announcer {
 }
 
 impl Announcer {
+    /// Bytes of heap memory it owns: its tiers' tracker lists and statuses.
+    pub(crate) fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let status = |s: &TrackerStatus| {
+            heap::string(&s.url)
+                + s.error.as_ref().map_or(0, heap::string)
+                + s.warning.as_ref().map_or(0, heap::string)
+                + heap::vec(&s.quirks)
+        };
+        let tier = |t: &Tier| {
+            heap::vec(&t.urls)
+                + t.urls.iter().map(heap::string).sum::<u64>()
+                + t.tracker_id.as_ref().map_or(0, heap::string)
+                + heap::vec(&t.status)
+                + t.status.iter().map(status).sum::<u64>()
+        };
+        heap::vec(&self.lanes)
+            + self
+                .lanes
+                .iter()
+                .map(|l| heap::vec(&l.tiers) + l.tiers.iter().map(tier).sum::<u64>())
+                .sum::<u64>()
+    }
+
     /// `hashes` lists the torrent's info hashes, the one that reports transfer first (the v1
     /// hash of a hybrid). `private` is the torrent's private flag.
     pub(crate) fn new(
@@ -257,6 +320,14 @@ impl Announcer {
             })
             .collect();
         Self { lanes, private }
+    }
+
+    /// Every tracker URL.
+    pub(crate) fn urls(&self) -> impl Iterator<Item = &str> {
+        self.lanes
+            .iter()
+            .flat_map(|l| &l.tiers)
+            .flat_map(|t| t.urls.iter().map(String::as_str))
     }
 
     /// When the next announce falls due, if one is waiting (none in flight counts: its
@@ -357,6 +428,12 @@ impl Announcer {
             s.leechers = resp.leechers;
             s.error = None;
             s.warning.clone_from(&resp.warning);
+            s.quirks.clone_from(&resp.quirks);
+            let quiet = resp
+                .min_interval
+                .unwrap_or_else(|| resp.interval.min(DEFAULT_MIN_INTERVAL))
+                .clamp(MIN_INTERVAL, MAX_INTERVAL);
+            s.not_before = Some(now + quiet);
         }
     }
 
@@ -371,6 +448,8 @@ impl Announcer {
         tier.in_flight = false;
         if let Some(s) = tier.status.iter_mut().find(|s| s.url == job.url) {
             s.error = Some(error.to_owned());
+            // What it asked for when it last answered still holds.
+            s.not_before = s.not_before.max(Some(now + AFTER_FAILURE));
         }
         tier.misses += 1;
         tier.current = (tier.current + 1) % tier.urls.len();
@@ -386,6 +465,54 @@ impl Announcer {
             .min(MAX_BACKOFF);
         tier.failures += 1;
         tier.next = now + backoff;
+    }
+
+    /// The network it was sent over went away before the tracker answered: that is no fault
+    /// of the tracker's, so it is due again at once.
+    pub(crate) fn on_cut_off(&mut self, job: &Job, now: Instant) {
+        if let Some(tier) = self.tier(job) {
+            tier.in_flight = false;
+            tier.next = now;
+        }
+    }
+
+    /// Announce as soon as each tracker allows: make the tiers whose current tracker
+    /// `wanted` accepts due now, or, when that is too soon for the tracker, due the moment it
+    /// isn't. Adds what it did to `out`; the caller then sends what is due.
+    pub(crate) fn announce_now(
+        &mut self,
+        now: Instant,
+        wanted: impl Fn(&str) -> bool,
+        out: &mut AnnounceNow,
+    ) {
+        for tier in self.lanes.iter_mut().flat_map(|l| l.tiers.iter_mut()) {
+            let url = &tier.urls[tier.current];
+            if !wanted(url) {
+                continue;
+            }
+            // A `started` follows the `stopped` under way by itself.
+            if !tier.in_flight && !tier.stopping {
+                let allowed = tier
+                    .status
+                    .iter()
+                    .find(|s| s.url == *url)
+                    .and_then(|s| s.not_before)
+                    .filter(|&at| at > now);
+                if let Some(at) = allowed {
+                    tier.next = tier.next.min(at);
+                    // A hybrid torrent's second lane announces to the same tracker.
+                    if !out.waiting.iter().any(|(u, _)| u == url) {
+                        out.waiting.push((url.clone(), at));
+                    }
+                    continue;
+                }
+                tier.next = now;
+            }
+            if !out.announcing.contains(url) {
+                out.announcing.push(url.clone());
+            }
+        }
+        out.waiting.retain(|(u, _)| !out.announcing.contains(u));
     }
 
     /// The download just finished: tell every tier that has started, right away.
@@ -442,7 +569,12 @@ impl Announcer {
             .map(|l| {
                 l.tiers
                     .iter()
-                    .flat_map(|t| t.status.iter().cloned())
+                    .flat_map(|t| {
+                        t.status.iter().map(|s| TrackerStatus {
+                            next: (!t.in_flight && s.url == t.urls[t.current]).then_some(t.next),
+                            ..s.clone()
+                        })
+                    })
                     .collect()
             })
             .unwrap_or_default()
@@ -609,6 +741,7 @@ mod tests {
             tracker_id: None,
             warning: None,
             external_ip: None,
+            quirks: Vec::new(),
         }
     }
 
@@ -738,6 +871,91 @@ mod tests {
         a.on_success(&jobs[0], &response(1), t0);
         assert!(a.due(t0 + Duration::from_secs(59), NONE).is_empty());
         assert_eq!(a.due(t0 + MIN_INTERVAL, NONE).len(), 1);
+    }
+
+    fn now_on(a: &mut Announcer, at: Instant) -> AnnounceNow {
+        let mut out = AnnounceNow::default();
+        a.announce_now(at, |_| true, &mut out);
+        out
+    }
+
+    #[test]
+    fn announcing_by_hand_keeps_to_the_minimum_interval() {
+        let secs = Duration::from_secs;
+        let t0 = Instant::now();
+        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
+        let start = a.due(t0, NONE).remove(0);
+        // Under way already.
+        assert_eq!(now_on(&mut a, t0).announcing, ["http://a"]);
+        let resp = AnnounceResponse {
+            min_interval: Some(secs(900)),
+            ..response(1800)
+        };
+        a.on_success(&start, &resp, t0);
+
+        // Too soon: the next announce moves up from 30 to 15 minutes.
+        let asked = now_on(&mut a, t0 + secs(10));
+        assert!(asked.announcing.is_empty());
+        assert_eq!(asked.waiting, [("http://a".to_owned(), t0 + secs(900))]);
+        assert_eq!(a.status()[0].next, Some(t0 + secs(900)));
+        assert!(a.due(t0 + secs(899), NONE).is_empty());
+        let job = a.due(t0 + secs(900), NONE).remove(0);
+        assert_eq!(a.status()[0].next, None, "under way");
+        a.on_success(&job, &resp, t0 + secs(900));
+
+        // Past the minimum, though the regular interval isn't over.
+        let later = t0 + secs(1900);
+        assert!(a.due(later, NONE).is_empty());
+        assert_eq!(now_on(&mut a, later).announcing, ["http://a"]);
+        let job = a.due(later, NONE).remove(0);
+        assert_eq!(job.event, AnnounceEvent::None);
+
+        // A failure doesn't shorten what the tracker asked for, and repeats wait a little.
+        a.on_success(&job, &resp, later);
+        a.completed(later);
+        let job = a.due(later, NONE).remove(0);
+        a.on_failure(&job, "refused", later);
+        assert_eq!(now_on(&mut a, later).waiting[0].1, later + secs(900));
+    }
+
+    #[test]
+    fn a_tracker_without_a_minimum_interval_gets_the_default() {
+        let secs = Duration::from_secs;
+        let t0 = Instant::now();
+        for (interval, quiet) in [(1800, 300), (120, 120), (1, 60)] {
+            let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
+            let start = a.due(t0, NONE).remove(0);
+            a.on_success(&start, &response(interval), t0);
+            assert_eq!(now_on(&mut a, t0).waiting[0].1, t0 + secs(quiet));
+        }
+    }
+
+    #[test]
+    fn announcing_by_hand_ends_a_backoff() {
+        let secs = Duration::from_secs;
+        let t0 = Instant::now();
+        let mut a = Announcer::new(&[urls(&["http://a"])], &[Sha1Hash([1; 20])], false, t0);
+        let start = a.due(t0, NONE).remove(0);
+        a.on_failure(&start, "refused", t0);
+        assert_eq!(now_on(&mut a, t0 + secs(1)).waiting[0].1, t0 + secs(10));
+        assert_eq!(now_on(&mut a, t0 + secs(10)).announcing, ["http://a"]);
+        assert_eq!(a.due(t0 + secs(10), NONE).len(), 1);
+    }
+
+    #[test]
+    fn announcing_by_hand_skips_other_entries_trackers() {
+        let t0 = Instant::now();
+        let mut a = Announcer::new(
+            &[urls(&["http://a"]), urls(&["http://b"])],
+            // A hybrid: both lanes announce to both trackers.
+            &[Sha1Hash([1; 20]), Sha1Hash([2; 20])],
+            false,
+            t0,
+        );
+        let mut out = AnnounceNow::default();
+        a.announce_now(t0, |u| u != "http://b", &mut out);
+        assert_eq!(out.announcing, ["http://a"], "once for both lanes");
+        assert!(out.waiting.is_empty());
     }
 
     #[test]

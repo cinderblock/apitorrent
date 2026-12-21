@@ -2,10 +2,12 @@
 // line of description beside the control), number and rate inputs that keep what you type,
 // switches, and radio cards for choices that need a sentence each.
 
+import { t as tr } from "@lingui/core/macro";
 import { Children, useEffect, useId, useState, type ReactNode } from "react";
 
+import { sameTiers, tiersFromText, tiersToText } from "../components/trackerTiers";
 import { formatRate } from "../format";
-import { RATE_UNIT_BYTES, parseAmount, pickRateUnit, rateFrom, rateIn, type RateUnit } from "./model";
+import { RATE_UNIT_BYTES, parseAmount, parseLabels, parseLines, pickRateUnit, rateFrom, rateIn, type RateUnit } from "./model";
 
 /** A titled group of settings rows. */
 export function SettingCard({ title, description, children, footer }: { title?: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode }) {
@@ -117,12 +119,80 @@ export function AmountInput({
   );
 }
 
+/** A list typed comma-separated; the text is kept as typed, so a comma doesn't vanish. */
+export function ListInput({ id, value, onChange, placeholder }: { id: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string }) {
+  const [text, setText] = useState(value.join(", "));
+  useEffect(() => {
+    if (parseLabels(text).join("\n") !== value.join("\n")) setText(value.join(", "));
+  }, [value]);
+  return (
+    <input
+      id={id}
+      className="s-text"
+      value={text}
+      placeholder={placeholder}
+      spellCheck={false}
+      autoComplete="off"
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(parseLabels(e.target.value));
+      }}
+    />
+  );
+}
+
+/** A list typed one per line; the text is kept as typed, so a new line doesn't vanish. */
+export function LinesInput({ id, value, onChange, placeholder }: { id: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string }) {
+  const [text, setText] = useState(value.join("\n"));
+  useEffect(() => {
+    if (parseLines(text).join("\n") !== value.join("\n")) setText(value.join("\n"));
+  }, [value]);
+  return (
+    <textarea
+      id={id}
+      className="s-text"
+      rows={Math.min(12, Math.max(3, text.split("\n").length))}
+      value={text}
+      placeholder={placeholder}
+      spellCheck={false}
+      autoComplete="off"
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(parseLines(e.target.value));
+      }}
+    />
+  );
+}
+
+/** Tracker tiers: a URL per line, a blank line between tiers. */
+export function TiersInput({ id, value, onChange }: { id: string; value: string[][]; onChange: (v: string[][]) => void }) {
+  const [text, setText] = useState(() => tiersToText(value));
+  useEffect(() => {
+    if (!sameTiers(tiersFromText(text), value)) setText(tiersToText(value));
+  }, [value]);
+  return (
+    <textarea
+      id={id}
+      className="s-text"
+      rows={Math.min(12, Math.max(3, text.split("\n").length))}
+      value={text}
+      placeholder="udp://tracker.example.org:6969/announce"
+      spellCheck={false}
+      autoComplete="off"
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(tiersFromText(e.target.value));
+      }}
+    />
+  );
+}
+
 /** A rate in bytes per second, typed in KiB/s or MiB/s; empty is 0 (unlimited, or off). */
 export function RateInput({
   id,
   value,
   onChange,
-  placeholder = "Unlimited",
+  placeholder = tr`Unlimited`,
   label,
 }: {
   id?: string;
@@ -141,7 +211,6 @@ export function RateInput({
     }
   }, [value]);
   const bad = text.trim() !== "" && !/^\d*([.,]\d*)?$/.test(text.trim());
-  const unitId = useId();
   return (
     <span className={`s-amount s-rate${bad ? " invalid" : ""}`}>
       <input
@@ -158,23 +227,22 @@ export function RateInput({
           onChange(rateFrom(parseAmount(e.target.value), unit));
         }}
       />
-      <select
-        id={unitId}
-        aria-label="Unit"
-        value={unit}
-        onChange={(e) => {
-          // The number stays; it now means the new unit.
-          const u = e.target.value as RateUnit;
-          setUnit(u);
-          onChange(rateFrom(parseAmount(text), u));
-        }}
-      >
+      <span className="s-units" role="group" aria-label={tr`Unit`}>
         {(Object.keys(RATE_UNIT_BYTES) as RateUnit[]).map((u) => (
-          <option key={u} value={u}>
+          <button
+            key={u}
+            type="button"
+            aria-pressed={u === unit}
+            onClick={() => {
+              // The number stays; it now means the new unit.
+              setUnit(u);
+              onChange(rateFrom(parseAmount(text), u));
+            }}
+          >
             {u}/s
-          </option>
+          </button>
         ))}
-      </select>
+      </span>
     </span>
   );
 }

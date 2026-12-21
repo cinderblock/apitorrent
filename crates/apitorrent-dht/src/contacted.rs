@@ -29,6 +29,11 @@ pub struct Contacted {
 }
 
 impl Contacted {
+    /// Bytes of heap memory it owns.
+    pub fn heap_bytes(&self) -> u64 {
+        apitorrent_memory::heap::set(&self.current) + apitorrent_memory::heap::set(&self.previous)
+    }
+
     pub fn new(now: Instant) -> Self {
         Self {
             current: HashSet::new(),

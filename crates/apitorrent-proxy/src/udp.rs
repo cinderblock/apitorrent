@@ -4,8 +4,8 @@
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpStream, UdpSocket};
+use apitorrent_netif::{Connection, Datagrams, Net};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 use crate::{Proxy, ProxyKind, Target};
 
@@ -24,22 +24,22 @@ const MAX_DATAGRAM: usize = 65_535;
 #[derive(Debug)]
 pub struct UdpAssociation {
     /// Closing it ends the association, so it is held for as long as this lives.
-    _control: TcpStream,
+    _control: Connection,
     /// Connected to the proxy's relay address, so only the relay's datagrams arrive.
-    socket: UdpSocket,
+    socket: Datagrams,
 }
 
 impl Proxy {
     /// Open a UDP association. Only SOCKS5 proxies carry UDP (see
     /// [`ProxyKind::carries_udp`]); others fail with [`io::ErrorKind::Unsupported`].
-    pub async fn udp_associate(&self) -> io::Result<UdpAssociation> {
+    pub async fn udp_associate(&self, net: &Net) -> io::Result<UdpAssociation> {
         if self.kind != ProxyKind::Socks5 {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "only SOCKS5 proxies carry UDP",
             ));
         }
-        let mut control = TcpStream::connect((self.host.as_str(), self.port)).await?;
+        let mut control = net.connect_host(&self.host, self.port).await?;
         self.authenticate(&mut control).await?;
         // The client's address is not known before the first datagram (NAT may change
         // it), so ask for an association from any address, as RFC 1928 allows.
@@ -73,7 +73,7 @@ impl Proxy {
         } else {
             relay
         };
-        let socket = UdpSocket::bind(any).await?;
+        let socket = net.udp(relay.is_ipv6())?;
         socket.connect(relay).await?;
         Ok(UdpAssociation {
             _control: control,
@@ -83,7 +83,7 @@ impl Proxy {
 
     /// The SOCKS5 greeting and, when the proxy asks for it, username and password
     /// (RFC 1929).
-    async fn authenticate(&self, control: &mut TcpStream) -> io::Result<()> {
+    async fn authenticate(&self, control: &mut Connection) -> io::Result<()> {
         let greeting: &[u8] = if self.credentials.is_some() {
             &[VERSION, 2, NO_AUTH, PASSWORD]
         } else {
@@ -187,7 +187,7 @@ pub(crate) fn encode_addr(out: &mut Vec<u8>, target: &Target) -> io::Result<()> 
 }
 
 /// Read a SOCKS5 address from a stream.
-pub(crate) async fn read_addr(stream: &mut TcpStream) -> io::Result<Target> {
+pub(crate) async fn read_addr(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Target> {
     let atyp = stream.read_u8().await?;
     let ip = match atyp {
         ATYP_V4 => {

@@ -1,6 +1,12 @@
 // A space's settings as the editor shows them (text fields), and back.
 
+import { t } from "@lingui/core/macro";
+
+import type { NetworkSettings } from "../api/generated/NetworkSettings";
+import type { SpaceMatchRules } from "../api/generated/SpaceMatchRules";
 import type { SpaceSettings } from "../api/generated/SpaceSettings";
+import { parseRuleList } from "../components/addTorrentModel";
+import { networkProblem, trimNetworks } from "../settings/networks";
 
 export interface SpaceForm {
   slug: string;
@@ -11,6 +17,14 @@ export interface SpaceForm {
   downloadDir: string;
   /** `label = folder`, one per line. */
   folderRules: string;
+  /** Trackers that auto-match this space (comma or newline separated). */
+  matchTrackers: string;
+  /** Keywords in torrent name or file paths that auto-match this space. */
+  matchKeywords: string;
+  /** File extensions that auto-match this space (e.g. `mkv, mp4`). */
+  matchFileTypes: string;
+  /** Optional default label suggested when this space is auto-matched. */
+  matchDefaultLabel: string;
   /** KiB/s; empty for no limit. */
   downloadKib: string;
   uploadKib: string;
@@ -18,6 +32,36 @@ export interface SpaceForm {
   maxActive: string;
   maxActiveDownloads: string;
   maxActiveSeeds: string;
+  /** Its own network interfaces; null: the server's. */
+  networks: NetworkSettings | null;
+}
+
+/** The form's text fields. */
+export type SpaceTextField = Exclude<keyof SpaceForm, "networks">;
+
+export interface MatchRulesForm {
+  trackers: string;
+  keywords: string;
+  fileTypes: string;
+  defaultLabel: string;
+}
+
+export function matchRulesFormOf(r: SpaceMatchRules): MatchRulesForm {
+  return {
+    trackers: r.trackers.join(", "),
+    keywords: r.keywords.join(", "),
+    fileTypes: r.fileTypes.join(", "),
+    defaultLabel: r.defaultLabel ?? "",
+  };
+}
+
+export function matchRulesOf(f: MatchRulesForm): SpaceMatchRules {
+  return {
+    trackers: parseRuleList(f.trackers),
+    keywords: parseRuleList(f.keywords),
+    fileTypes: parseRuleList(f.fileTypes),
+    defaultLabel: f.defaultLabel.trim() || null,
+  };
 }
 
 const lines = (s: string) =>
@@ -41,16 +85,22 @@ export function emptyForm(): SpaceForm {
     roots: "",
     downloadDir: "",
     folderRules: "",
+    matchTrackers: "",
+    matchKeywords: "",
+    matchFileTypes: "",
+    matchDefaultLabel: "",
     downloadKib: "",
     uploadKib: "",
     maxConnections: "",
     maxActive: "",
     maxActiveDownloads: "",
     maxActiveSeeds: "",
+    networks: null,
   };
 }
 
 export function formOf(slug: string, name: string, description: string, s: SpaceSettings): SpaceForm {
+  const m = s.matchRules ?? { trackers: [], keywords: [], fileTypes: [], defaultLabel: null };
   return {
     slug,
     name,
@@ -58,12 +108,17 @@ export function formOf(slug: string, name: string, description: string, s: Space
     roots: s.storageRoots.join("\n"),
     downloadDir: s.downloadDir ?? "",
     folderRules: s.folderRules.map((r) => `${r.label} = ${r.folder}`).join("\n"),
+    matchTrackers: m.trackers.join(", "),
+    matchKeywords: m.keywords.join(", "),
+    matchFileTypes: m.fileTypes.join(", "),
+    matchDefaultLabel: m.defaultLabel ?? "",
     downloadKib: shown(Math.round(s.downloadRate / 1024)),
     uploadKib: shown(Math.round(s.uploadRate / 1024)),
     maxConnections: shown(s.maxConnections),
     maxActive: shown(s.maxActive),
     maxActiveDownloads: shown(s.maxActiveDownloads),
     maxActiveSeeds: shown(s.maxActiveSeeds),
+    networks: s.networks.own,
   };
 }
 
@@ -72,19 +127,28 @@ export function settingsOf(f: SpaceForm): SpaceSettings | string {
   const folderRules = [];
   for (const l of lines(f.folderRules)) {
     const eq = l.indexOf("=");
-    if (eq <= 0) return `Folder rules are "label = folder": ${l}`;
+    if (eq <= 0) return t`Folder rules are "label = folder": ${l}`;
     folderRules.push({ label: l.slice(0, eq).trim(), folder: l.slice(eq + 1).trim() });
   }
+  const problem = f.networks && networkProblem(f.networks);
+  if (problem) return problem;
   return {
     storageRoots: lines(f.roots),
     downloadDir: f.downloadDir.trim() || null,
     folderRules,
+    matchRules: matchRulesOf({
+      trackers: f.matchTrackers,
+      keywords: f.matchKeywords,
+      fileTypes: f.matchFileTypes,
+      defaultLabel: f.matchDefaultLabel,
+    }),
     downloadRate: num(f.downloadKib) * 1024,
     uploadRate: num(f.uploadKib) * 1024,
     maxConnections: num(f.maxConnections),
     maxActive: num(f.maxActive),
     maxActiveDownloads: num(f.maxActiveDownloads),
     maxActiveSeeds: num(f.maxActiveSeeds),
+    networks: { own: f.networks && trimNetworks(f.networks) },
   };
 }
 

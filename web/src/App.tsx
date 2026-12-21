@@ -1,19 +1,27 @@
+import { plural, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
 import { api } from "./api/client";
 import type { AuthStatus } from "./api/generated/AuthStatus";
 import type { BulkReport } from "./api/generated/BulkReport";
+import type { QueuePlaceRequest } from "./api/generated/QueuePlaceRequest";
+import type { SavedFilter } from "./api/generated/SavedFilter";
 import type { SessionStats } from "./api/generated/SessionStats";
+import type { TagEdit } from "./api/generated/TagEdit";
 import type { TorrentSummary } from "./api/generated/TorrentSummary";
 import { SyncClient } from "./api/sync";
 import { describeError } from "./auth/flow";
+import { startsAfter } from "./components/clients";
 import { ActiveFiltersBar, hasActiveFilters } from "./components/ActiveFiltersBar";
 import { AddTorrent } from "./components/AddTorrent";
+import { announceMessage, WAITS_MS } from "./components/announce";
 import { BulkEdit, BulkResult } from "./components/BulkEdit";
 import { ConfirmRemove } from "./components/ConfirmRemove";
 import { ContextMenu } from "./components/ContextMenu";
 import { shouldAllowNativeContextMenu, type ContextMenuEntry, type Point } from "./components/contextMenuModel";
 import { DetailPane, type DetailTab } from "./components/DetailPane";
+import { MultiDetailPane } from "./components/MultiDetailPane";
 import { EmptyStart, loadingCount, loadingText } from "./components/EmptyStart";
 import {
   IconBan,
@@ -35,13 +43,20 @@ import {
   IconX,
 } from "./components/Icons";
 import { QuickLabelDialog } from "./components/QuickLabelDialog";
+import { rootOf } from "./components/renameModel";
+import { RenameTorrentDialog } from "./components/RenameTorrentDialog";
+import { QuickTagsDialog } from "./components/QuickTagsDialog";
+import { SaveFilters, type SavedFilterForm } from "./components/SaveFilters";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { ThemeButton } from "./components/ThemePicker";
 import { copyText, showToast, ToastHost } from "./components/Toast";
+import { exportTorrents } from "./components/exportTorrents";
 import { MenuButton, ToolbarMore } from "./components/ToolbarMore";
 import { TorrentCards } from "./components/TorrentCards";
+import { showMakePack } from "./components/createTorrentDialog";
+import { looksLikeEpisode } from "./components/packModel";
 import { TorrentContextMenu } from "./components/TorrentContextMenu";
 import { resolveContextSelection } from "./components/torrentMenuModel";
 import { TorrentTable } from "./components/TorrentTable";
@@ -51,30 +66,37 @@ import { DesktopMenu } from "./desktop/DesktopGate";
 import { isDesktop } from "./desktop/bridge";
 import { useIncomingLinks } from "./desktop/links";
 import { runPathAction } from "./desktop/PathActions";
-import { formatRate } from "./format";
+import { formatRate, formatTime } from "./format";
 import { navigate } from "./router";
-import { openDelugeImport } from "./settings/SettingsPage";
+import { openImport } from "./settings/SettingsPage";
 import { SpaceSwitcher } from "./spaces/SpaceSwitcher";
 import { atLeast, useSpaceContext } from "./spaces/context";
 import { eachOf } from "./state/bulkEdit";
 import { openTorrentWindow, useDetailsMode } from "./state/details";
 import { createHistory, recordConnections, recordRates } from "./state/history";
+import { applyFilters, savedFor, useSavedFilters } from "./state/savedFilters";
 import { useSelectionStyle } from "./state/selectionStyle";
 import {
   clearAllViewFilters,
   countByFilter,
+  countVisible,
   groups as groupCounts,
+  categoryFilter,
+  hasCategory,
   labels as labelCounts,
   matchesFilter,
   setCategoryFilter,
   setStatusFilter,
   toggleExcludeCategory,
   toggleExcludeStatus,
+  tags as tagCounts,
+  toggleTagFilter,
   trackers as trackerCounts,
   visibleTorrents,
   type ExcludeStateFilter,
   type SortKey,
   type View,
+  type CategoryFilterKind,
 } from "./state/torrents";
 import { useNarrow } from "./useNarrow";
 import { useWindowTitle } from "./windowTitle";
@@ -88,6 +110,7 @@ const DESCENDING_FIRST: ReadonlySet<SortKey> = new Set([
   "progress",
   "downloadRate",
   "uploadRate",
+  "speed",
   "activity",
   "peers",
   "seeds",
@@ -102,7 +125,40 @@ const DESCENDING_FIRST: ReadonlySet<SortKey> = new Set([
   "libraryBytes",
   "pieces",
   "addedAt",
+  "completedAt",
+  "importedAt",
 ]);
+
+/** The list before anything is picked. */
+const EVERYTHING: View = {
+  filter: "all",
+  excludeFilters: [],
+  label: null,
+  excludeLabels: [],
+  tags: [],
+  excludeTags: [],
+  tracker: null,
+  excludeTrackers: [],
+  group: null,
+  excludeGroups: [],
+  search: "",
+  sort: { key: "addedAt", descending: true },
+};
+
+const CATEGORY_NAME: Record<CategoryFilterKind, string> = { label: tr`Label`, tag: tr`Tag`, group: tr`Group`, tracker: tr`Tracker` };
+
+/** The title over the torrents an action failed on. */
+const FAILED = {
+  pause: (n: number) => plural(n, { one: "Couldn't pause # torrent", other: "Couldn't pause # torrents" }),
+  resume: (n: number) => plural(n, { one: "Couldn't resume # torrent", other: "Couldn't resume # torrents" }),
+  force: (n: number) => plural(n, { one: "Couldn't force start # torrent", other: "Couldn't force start # torrents" }),
+  unforce: (n: number) => plural(n, { one: "Couldn't turn off force start for # torrent", other: "Couldn't turn off force start for # torrents" }),
+  move: (n: number) => plural(n, { one: "Couldn't move # torrent", other: "Couldn't move # torrents" }),
+  label: (n: number) => plural(n, { one: "Couldn't label # torrent", other: "Couldn't label # torrents" }),
+  tags: (n: number) => plural(n, { one: "Couldn't change the tags of # torrent", other: "Couldn't change the tags of # torrents" }),
+  recheck: (n: number) => plural(n, { one: "Couldn't recheck # torrent", other: "Couldn't recheck # torrents" }),
+  remove: (n: number) => plural(n, { one: "Couldn't remove # torrent", other: "Couldn't remove # torrents" }),
+};
 
 export function App({ status: auth }: { status: AuthStatus }) {
   useWindowTitle();
@@ -118,19 +174,10 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const spaceAdmin = serverAdmin || space?.current.role === "admin";
   // Viewers read only: no add, pause, remove or queue controls, and no editors in the details.
   const mayWrite = space ? atLeast(space.current.role, "user") : auth.authDisabled || auth.user?.role !== "viewer";
+  // Adding can target any space the caller may write to, even from a read-only space.
+  const mayAdd = mayWrite || Boolean(space?.spaces.some((s) => atLeast(s.role, "user")));
 
-  const [view, setView] = useState<View>({
-    filter: "all",
-    excludeFilters: [],
-    label: null,
-    excludeLabels: [],
-    tracker: null,
-    excludeTrackers: [],
-    group: null,
-    excludeGroups: [],
-    search: "",
-    sort: { key: "addedAt", descending: true },
-  });
+  const [view, setView] = useState<View>(EVERYTHING);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [focus, setFocus] = useState<string | null>(null);
   const [adding, setAdding] = useState<File[] | null>(null);
@@ -138,6 +185,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [removing, setRemoving] = useState<string[] | null>(null);
   const [editing, setEditing] = useState<string[] | null>(null);
   const [labeling, setLabeling] = useState<string[] | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [tagging, setTagging] = useState<string[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tabRequest, setTabRequest] = useState<{ tab: DetailTab; seq: number } | null>(null);
   const tabSeq = useRef(0);
@@ -145,8 +194,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [menu, setMenu] = useState<
     | { kind: "torrents"; anchor: Point; ids: string[] }
     | { kind: "empty"; anchor: Point; openColumns: () => void }
-    | { kind: "category"; anchor: Point; category: "label" | "group" | "tracker"; value: string }
+    | { kind: "category"; anchor: Point; category: CategoryFilterKind; value: string }
     | { kind: "status"; anchor: Point; status: ExcludeStateFilter; label: string }
+    | { kind: "saved"; anchor: Point; id: number }
     | null
   >(null);
   // A bulk action that failed on some torrents: which, and why.
@@ -188,23 +238,42 @@ export function App({ status: auth }: { status: AuthStatus }) {
 
   const rows = useMemo(() => visibleTorrents(state.torrents, view), [state.torrents, view]);
 
+  const saved = useSavedFilters(status === "live");
+  // The saved filter picked last, and what is being done to one beside the chips.
+  const [pickedSaved, setPickedSaved] = useState<number | null>(null);
+  const [savedForm, setSavedForm] = useState<SavedFilterForm>(null);
+  const savedShown = savedFor(view, saved.list ?? [], pickedSaved);
+  // The form goes with what it was opened for.
+  const staleForm = savedForm === "save" ? savedShown !== null || !hasActiveFilters(view) : savedForm !== null && savedShown === null;
+  useEffect(() => {
+    if (staleForm) setSavedForm(null);
+  }, [staleForm]);
+  const savedCounts = useMemo(
+    () => (saved.list ?? []).map((s) => ({ id: s.id, name: s.name, count: countVisible(state.torrents, applyFilters(EVERYTHING, s.filters)) })),
+    [saved.list, state.torrents],
+  );
+
   // What the list shows with no rows: why, and how to add some. "No torrents" only once a
-  // complete, current snapshot says so; until then it's loading.
+  // complete, current snapshot says so; until then it's loading. A filtered list is settled
+  // once the whole list has come: a later resync loads over it without a word here.
   const loading = state.loading ? loadingText(state.loading) : null;
   const empty =
     state.torrents.size > 0 ? (
-      <>{loading ? `No torrents match this view yet. ${loading}` : "No torrents match this view."}</>
+      <>{loading && !state.complete ? tr`No torrents match this view yet. ${loading}` : tr`No torrents match this view.`}</>
     ) : loading ? (
       <>{loading}</>
     ) : status === "reconnecting" ? (
-      <>Can&apos;t reach the daemon. Trying again…</>
-    ) : status === "connecting" || state.revision === null ? (
-      <>Loading…</>
+      <><Trans>Can&apos;t reach the daemon. Trying again…</Trans></>
+    ) : status === "connecting" ? (
+      <><Trans>Connecting…</Trans></>
+    ) : state.revision === null ? (
+      <><Trans>Loading…</Trans></>
     ) : (
-      <EmptyStart mayWrite={mayWrite} mayImport={spaceAdmin} narrow={narrow} onAdd={() => setAdding([])} onImport={openDelugeImport} />
+      <EmptyStart mayWrite={mayWrite} mayImport={spaceAdmin} narrow={narrow} onAdd={() => setAdding([])} onImport={openImport} />
     );
   const counts = useMemo(() => countByFilter(state.torrents), [state.torrents]);
   const labels = useMemo(() => labelCounts(state.torrents), [state.torrents]);
+  const tags = useMemo(() => tagCounts(state.torrents), [state.torrents]);
   const trackers = useMemo(() => trackerCounts(state.torrents), [state.torrents]);
   const groups = useMemo(() => groupCounts(state.torrents), [state.torrents]);
   const names = useMemo(() => new Map([...state.torrents.values()].map((t) => [t.id, t.name])), [state.torrents]);
@@ -228,16 +297,39 @@ export function App({ status: auth }: { status: AuthStatus }) {
 
   const rates = (
     <>
-      <span aria-label="Download rate">↓ {formatRate(totals.down) || "0 B/s"}</span>
-      <span aria-label="Upload rate">↑ {formatRate(totals.up) || "0 B/s"}</span>
+      <span aria-label={tr`Download rate`}>↓ {formatRate(totals.down) || "0 B/s"}</span>
+      <span aria-label={tr`Upload rate`}>↑ {formatRate(totals.up) || "0 B/s"}</span>
     </>
   );
 
   const focused = focus ? state.torrents.get(focus) : undefined;
   const selection = [...selected];
-  // The bottom panel shows the focused torrent while it's selected, unless details open in
-  // windows only. A phone shows it as a sheet, opened by tapping the card.
-  const detailShown = narrow ? focused : detailsMode === "panel" && focus && selected.has(focus) ? focused : undefined;
+  const selectedTorrents = useMemo(() => {
+    if (selected.size === 0) return [];
+    const out: TorrentSummary[] = [];
+    const seen = new Set<string>();
+    for (const r of rows) {
+      if (selected.has(r.id)) {
+        out.push(r);
+        seen.add(r.id);
+      }
+    }
+    for (const id of selected) {
+      if (!seen.has(id)) {
+        const t = state.torrents.get(id);
+        if (t) out.push(t);
+      }
+    }
+    return out;
+  }, [rows, selected, state.torrents]);
+  // The bottom panel shows the single selected torrent, or the multi-torrent comparison panel
+  // when 2+ are selected, unless details open in windows only. A phone shows the focused card as a sheet.
+  const singleDetail = narrow
+    ? focused
+    : detailsMode === "panel" && selectedTorrents.length === 1
+      ? selectedTorrents[0]
+      : undefined;
+  const multiDetails = !narrow && detailsMode === "panel" && selectedTorrents.length > 1 ? selectedTorrents : undefined;
 
   function clearSelection() {
     setSelected(new Set());
@@ -245,13 +337,26 @@ export function App({ status: auth }: { status: AuthStatus }) {
   }
 
   /** Run an action on each torrent, and show the ones it failed on. */
-  const runOnEach = useCallback((verb: string, ids: string[], action: (id: string) => Promise<unknown>, parallel?: number) => {
+  const runOnEach = useCallback((what: keyof typeof FAILED, ids: string[], action: (id: string) => Promise<unknown>, parallel?: number) => {
     void eachOf(ids, action, parallel).then((report) => {
       if (report.failed.length > 0) {
-        const n = report.failed.length;
-        setFailures({ title: `Couldn't ${verb} ${n === 1 ? "1 torrent" : `${n} torrents`}`, report });
+        setFailures({ title: FAILED[what](report.failed.length), report });
       }
     });
+  }, []);
+
+  /** Ask for announces in one request; a tracker that wants more time is named, with when. */
+  const announce = useCallback((ids: string[]) => {
+    const failed = (title: string, report: BulkReport) => setFailures({ title, report });
+    const title = (n: number) => tr`Couldn't announce ${plural(n, { one: "# torrent", other: "# torrents" })}`;
+    api.announce(ids).then(
+      (report) => {
+        const said = announceMessage(report, formatTime);
+        if (said) showToast(said.text, "info", said.waits ? WAITS_MS : undefined);
+        if (report.failed.length > 0) failed(title(report.failed.length), { updated: report.torrents.map((t) => t.id), failed: report.failed });
+      },
+      (e: unknown) => showToast(tr`Couldn't announce: ${{ error: describeError(e) ?? "" }}`, "err"),
+    );
   }, []);
 
   const pauseOrResume = useCallback(
@@ -273,6 +378,19 @@ export function App({ status: auth }: { status: AuthStatus }) {
     [state.torrents, runOnEach],
   );
 
+  /** Place dragged rows in the queue, in one request; a failure names each of them. */
+  const queuePlace = useCallback((req: QueuePlaceRequest) => {
+    api.queuePlace(req).catch((e: unknown) => {
+      const code = typeof e === "object" && e !== null && "code" in e ? String(e.code) : "error";
+      const message = e instanceof Error ? e.message : String(e);
+      const n = req.ids.length;
+      setFailures({
+        title: tr`Couldn't move ${plural(n, { one: "# torrent", other: "# torrents" })}`,
+        report: { updated: [], failed: req.ids.map((id) => ({ id, code, message })) },
+      });
+    });
+  }, []);
+
   function queueMove(to: "top" | "up" | "down" | "bottom") {
     queueMoveIds(selection, to);
   }
@@ -280,11 +398,25 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const applyLabel = useCallback(
     (ids: string[], label: string | null) => {
       runOnEach("label", ids, (id) => api.setLabel(id, label));
-      const count = ids.length === 1 ? "" : ` on ${ids.length} torrents`;
-      showToast(label ? `Set label "${label}"${count}` : `Cleared label${count}`, "ok");
+      const { length: count } = ids;
+      showToast(
+        label
+          ? plural(count, { one: `Set label "${label}"`, other: `Set label "${label}" on # torrents` })
+          : plural(count, { one: "Cleared label", other: "Cleared label on # torrents" }),
+        "ok",
+      );
     },
     [runOnEach],
   );
+
+  const applyTags = useCallback((ids: string[], edit: TagEdit) => {
+    api.editTags(ids, edit).then(
+      (report) => {
+        if (report.failed.length > 0) setFailures({ title: FAILED.tags(report.failed.length), report });
+      },
+      (e: unknown) => showToast(tr`Couldn't change the tags: ${{ problem: describeError(e) ?? "" }}`, "err"),
+    );
+  }, []);
 
   const openTorrentMenu = useCallback(
     (anchor: Point, clickedId: string) => {
@@ -295,6 +427,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
     },
     [selected],
   );
+
+  const menuSaved = menu?.kind === "saved" ? saved.list?.find((s) => s.id === menu.id) : undefined;
 
   const clearAllFilters = useCallback(() => {
     setView((v) => clearAllViewFilters(v));
@@ -312,19 +446,15 @@ export function App({ status: auth }: { status: AuthStatus }) {
     }));
   }
 
-  // Resuming a torrent Deluge still has pauses it there first: say so in the tooltip.
-  const selectionInDeluge = selection.filter((id) => state.torrents.get(id)?.inDeluge).length;
+  // Resuming a torrent another client still has pauses it there first: say so in the tooltip.
+  const selectionWaiting = selection.flatMap((id) => state.torrents.get(id)?.waitingIn?.client ?? []);
   const selectionRunning = selection.some((id) => state.torrents.get(id)?.state !== "paused");
   const selectionPaused = selection.some((id) => state.torrents.get(id)?.state === "paused");
-  const resumeTooltip =
-    selectionInDeluge > 0
-      ? `Resume (pauses ${selectionInDeluge === 1 ? "it" : selectionInDeluge} in Deluge first)`
-      : "Resume";
-  const pauseResumeLabel =
-    selectionInDeluge > 0 && !selectionRunning ? `Resume, pausing ${selectionInDeluge === 1 ? "it" : selectionInDeluge} in Deluge` : "Pause / Resume";
+  const resumeTooltip = selectionWaiting.length > 0 ? tr`Resume (${{ selectionWaiting: startsAfter(selectionWaiting) }})` : tr`Resume`;
+  const pauseResumeLabel = selectionWaiting.length > 0 && !selectionRunning ? resumeTooltip : tr`Pause / Resume`;
   const loadingShort = state.loading ? loadingCount(state.loading) : null;
   const connLabel =
-    status === "live" ? (loadingShort ? `Loading ${loadingShort}` : "Live") : status === "connecting" ? "Connecting…" : "Reconnecting…";
+    status === "live" ? (loadingShort ?? tr`Live`) : status === "connecting" ? tr`Connecting…` : tr`Reconnecting…`;
 
   const selectedSize = useMemo(
     () => selection.reduce((sum, id) => sum + (state.torrents.get(id)?.size ?? 0), 0),
@@ -381,18 +511,25 @@ export function App({ status: auth }: { status: AuthStatus }) {
     } else if ((e.key === "e" || e.key === "E") && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       setEditing(selection);
+    } else if (e.key === "F2" && selection.length === 1) {
+      e.preventDefault();
+      setRenaming(selection[0]!);
     }
   }
 
   const labelNames = useMemo(() => labels.map(([l]) => l), [labels]);
+  const tagNames = useMemo(() => tags.map(([t]) => t), [tags]);
 
   const torrentMenuActions = useMemo(
     () => ({
       mayWrite,
       labels: labelNames,
+      tags: tagNames,
       onResume: (ids: string[]) => runOnEach("resume", ids, api.resume),
       onPause: (ids: string[]) => runOnEach("pause", ids, api.pause),
+      onForceStart: (ids: string[], on: boolean) => runOnEach(on ? "force" : "unforce", ids, (id) => api.forceStart(id, on)),
       onRecheck: (ids: string[]) => runOnEach("recheck", ids, api.recheck),
+      onAnnounce: announce,
       onOpenWindow: openTorrentWindow,
       onInspectTab: (id: string, tab: DetailTab) => {
         setSelected(new Set([id]));
@@ -403,43 +540,55 @@ export function App({ status: auth }: { status: AuthStatus }) {
           setTabRequest({ tab, seq: ++tabSeq.current });
         }
       },
-      onOpenLocal: (t: TorrentSummary) => runPathAction("open", t.savePath, t.name),
-      onRevealLocal: (t: TorrentSummary) => runPathAction("reveal", t.savePath, t.name),
+      onOpenLocal: (t: TorrentSummary) => (t.unfinishedDir ? runPathAction("open", t.unfinishedDir) : runPathAction("open", t.savePath, rootOf(t))),
+      onRevealLocal: (t: TorrentSummary) => (t.unfinishedDir ? runPathAction("reveal", t.unfinishedDir) : runPathAction("reveal", t.savePath, rootOf(t))),
       onBrowseWeb: openWebUrl,
       onEdit: (ids: string[]) => setEditing(ids),
+      onRename: (id: string) => setRenaming(id),
+      onMakePack: showMakePack,
+      onExport: (ts: TorrentSummary[]) => {
+        void exportTorrents(ts).then(
+          (said) => said && showToast(said),
+          (e: unknown) => showToast(tr`Couldn't save the .torrent: ${{ error: describeError(e) ?? "" }}`, "err"),
+        );
+      },
       onSetLabel: applyLabel,
       onNewLabel: (ids: string[]) => setLabeling(ids),
+      onEditTags: applyTags,
+      onNewTags: (ids: string[]) => setTagging(ids),
       onQueueMove: queueMoveIds,
       onCopyNames: (ts: TorrentSummary[]) => {
-        void copyText(ts.map((t) => t.name).join("\n"), ts.length === 1 ? "name" : `${ts.length} names`);
+        void copyText(ts.map((t) => t.name).join("\n"), plural({ count: ts.length }, { one: "name", other: "# names" }));
       },
       onCopyMagnet: (t: TorrentSummary) => {
         void api.detail(t.id).then(
-          (d) => copyText(d.magnet, "magnet link"),
-          (e: unknown) => showToast(`Couldn't load magnet link: ${describeError(e)}`, "err"),
+          (d) => copyText(d.magnet, tr`magnet link`),
+          (e: unknown) => showToast(tr`Couldn't load magnet link: ${{ error: describeError(e) ?? "" }}`, "err"),
         );
       },
       onCopyHashes: (ts: TorrentSummary[]) => {
         void copyText(
           ts.map((t) => t.infoHashV1 ?? t.infoHashV2 ?? t.id).join("\n"),
-          ts.length === 1 ? "info-hash" : `${ts.length} info-hashes`,
+          plural({ count: ts.length }, { one: "info-hash", other: "# info-hashes" }),
         );
       },
       onCopyPaths: (ts: TorrentSummary[]) => {
-        void copyText(ts.map((t) => t.savePath).join("\n"), ts.length === 1 ? "save path" : `${ts.length} save paths`);
+        void copyText(ts.map((t) => t.savePath).join("\n"), plural({ count: ts.length }, { one: "save path", other: "# save paths" }));
       },
       onCopyTracker: (tracker: string) => {
-        void copyText(tracker, "tracker");
+        void copyText(tracker, tr`tracker`);
       },
       onFilterLabel: (l: string) => setView((v) => setCategoryFilter(v, "label", l)),
+      onFilterTag: (t: string) => setView((v) => setCategoryFilter(v, "tag", t)),
       onFilterGroup: (g: string) => setView((v) => setCategoryFilter(v, "group", g)),
       onFilterTracker: (t: string) => setView((v) => setCategoryFilter(v, "tracker", t)),
       onExcludeLabel: (l: string) => setView((v) => toggleExcludeCategory(v, "label", l)),
+      onExcludeTag: (t: string) => setView((v) => toggleExcludeCategory(v, "tag", t)),
       onExcludeGroup: (g: string) => setView((v) => toggleExcludeCategory(v, "group", g)),
       onExcludeTracker: (t: string) => setView((v) => toggleExcludeCategory(v, "tracker", t)),
       onRemove: (ids: string[]) => setRemoving(ids),
     }),
-    [mayWrite, labelNames, runOnEach, narrow, detailsMode, applyLabel, queueMoveIds],
+    [mayWrite, labelNames, tagNames, runOnEach, narrow, detailsMode, applyLabel, applyTags, queueMoveIds],
   );
 
   function buildEmptyMenuEntries(openColumns: () => void): ContextMenuEntry[] {
@@ -448,7 +597,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       entries.push({
         kind: "action",
         id: "add-torrent",
-        label: "Add torrent…",
+        label: tr`Add torrent…`,
         icon: <IconPlus size={14} />,
         onSelect: () => setAdding([]),
       });
@@ -457,9 +606,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
       entries.push({
         kind: "action",
         id: "select-all",
-        label: `Select all (${rows.length})`,
+        label: tr`Select all (${{ count: rows.length }})`,
         icon: <IconCheck size={14} />,
-        shortcut: "Ctrl+A",
+        shortcut: tr`Ctrl+A`,
         onSelect: () => setSelected(new Set(rows.map((r) => r.id))),
       });
     }
@@ -467,9 +616,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
       entries.push({
         kind: "action",
         id: "clear-selection",
-        label: "Clear selection",
+        label: tr`Clear selection`,
         icon: <IconX size={14} />,
-        shortcut: "Esc",
+        shortcut: tr`Esc`,
         onSelect: clearSelection,
       });
     }
@@ -479,7 +628,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         {
           kind: "action",
           id: "clear-filters",
-          label: "Clear all filters",
+          label: tr`Clear all filters`,
           icon: <IconFilter size={14} />,
           onSelect: clearAllFilters,
         },
@@ -490,7 +639,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "choose-columns",
-        label: "Choose columns…",
+        label: tr`Choose columns…`,
         icon: <IconColumns size={14} />,
         onSelect: openColumns,
       },
@@ -498,40 +647,51 @@ export function App({ status: auth }: { status: AuthStatus }) {
     return entries;
   }
 
-  function buildCategoryMenuEntries(category: "label" | "group" | "tracker", value: string): ContextMenuEntry[] {
-    const matching = [...state.torrents.values()].filter((t) =>
-      category === "label" ? t.label === value : category === "group" ? t.group === value : (t.trackers?.includes(value) ?? false),
-    );
+  function buildCategoryMenuEntries(category: CategoryFilterKind, value: string): ContextMenuEntry[] {
+    const matching = [...state.torrents.values()].filter((t) => hasCategory(t, category, value));
     const matchingIds = matching.map((t) => t.id);
     const pausedIds = matching.filter((t) => t.state === "paused").map((t) => t.id);
     const runningIds = matching.filter((t) => t.state !== "paused").map((t) => t.id);
-    const isIncluded =
-      category === "label" ? view.label === value : category === "group" ? view.group === value : view.tracker === value;
-    const isExcluded =
-      category === "label"
-        ? (view.excludeLabels?.includes(value) ?? false)
-        : category === "group"
-          ? (view.excludeGroups?.includes(value) ?? false)
-          : (view.excludeTrackers?.includes(value) ?? false);
+    const { included, excluded } = categoryFilter(view, category);
+    const isIncluded = included.includes(value);
+    const isExcluded = excluded.includes(value);
+    // Tags combine: another can be asked for besides the ones the list is filtered by.
+    const also: ContextMenuEntry[] =
+      category === "tag" && included.length > 0 && !isIncluded
+        ? [
+            {
+              kind: "action",
+              id: "cat-also",
+              label: tr`Also filter by "${value}"`,
+              icon: <IconFilter size={14} />,
+              shortcut: tr`Ctrl+Click`,
+              onSelect: () => {
+                setView((v) => toggleTagFilter(v, value));
+                setFiltersOpen(false);
+              },
+            },
+          ]
+        : [];
     const entries: ContextMenuEntry[] = [
       {
         kind: "action",
         id: "cat-filter",
-        label: `Filter by "${value}"`,
+        label: tr`Filter by "${value}"`,
         icon: <IconFilter size={14} />,
         checked: isIncluded,
         onSelect: () => {
-          setView((v) => setCategoryFilter(v, category, isIncluded ? null : value));
+          setView((v) => (category === "tag" && isIncluded ? toggleTagFilter(v, value) : setCategoryFilter(v, category, isIncluded ? null : value)));
           setFiltersOpen(false);
         },
       },
+      ...also,
       {
         kind: "action",
         id: "cat-exclude",
-        label: isExcluded ? `Stop excluding "${value}"` : `Exclude "${value}"`,
+        label: isExcluded ? tr`Stop excluding "${value}"` : tr`Exclude "${value}"`,
         icon: <IconBan size={14} />,
         checked: isExcluded,
-        shortcut: "Alt+Click",
+        shortcut: tr`Alt+Click`,
         onSelect: () => {
           setView((v) => toggleExcludeCategory(v, category, value));
           setFiltersOpen(false);
@@ -541,7 +701,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "cat-select",
-        label: `Select all (${matching.length})`,
+        label: tr`Select all (${{ count: matching.length }})`,
         icon: <IconCheck size={14} />,
         disabled: matching.length === 0,
         onSelect: () => {
@@ -556,7 +716,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         entries.push({
           kind: "action",
           id: "cat-resume",
-          label: `Resume all (${pausedIds.length})`,
+          label: tr`Resume all (${{ count: pausedIds.length }})`,
           icon: <IconPlay size={14} />,
           onSelect: () => runOnEach("resume", pausedIds, api.resume),
         });
@@ -565,13 +725,49 @@ export function App({ status: auth }: { status: AuthStatus }) {
         entries.push({
           kind: "action",
           id: "cat-pause",
-          label: `Pause all (${runningIds.length})`,
+          label: tr`Pause all (${{ count: runningIds.length }})`,
           icon: <IconPause size={14} />,
           onSelect: () => runOnEach("pause", runningIds, api.pause),
         });
       }
     }
     return entries;
+  }
+
+  /** Filter the list by a saved filter, and perhaps start on changing it. */
+  function showSaved(s: SavedFilter, form: SavedFilterForm = null) {
+    setView((v) => applyFilters(v, s.filters));
+    setPickedSaved(s.id);
+    setSavedForm(form);
+    setFiltersOpen(false);
+  }
+
+  function buildSavedMenuEntries(s: SavedFilter): ContextMenuEntry[] {
+    return [
+      {
+        kind: "action",
+        id: "saved-filter",
+        label: tr`Filter by "${{ value: s.name }}"`,
+        icon: <IconFilter size={14} />,
+        checked: savedShown?.id === s.id,
+        onSelect: () => showSaved(s),
+      },
+      { kind: "separator" },
+      {
+        kind: "action",
+        id: "saved-rename",
+        label: tr`Rename…`,
+        icon: <IconEdit size={14} />,
+        onSelect: () => showSaved(s, "rename"),
+      },
+      {
+        kind: "action",
+        id: "saved-delete",
+        label: tr`Delete…`,
+        icon: <IconTrash size={14} />,
+        onSelect: () => showSaved(s, "delete"),
+      },
+    ];
   }
 
   function buildStatusMenuEntries(status: ExcludeStateFilter, label: string): ContextMenuEntry[] {
@@ -585,7 +781,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "status-filter",
-        label: `Filter by "${label}"`,
+        label: tr`Filter by "${label}"`,
         icon: <IconFilter size={14} />,
         checked: isIncluded,
         onSelect: () => {
@@ -596,10 +792,10 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "status-exclude",
-        label: isExcluded ? `Stop excluding "${label}"` : `Exclude "${label}"`,
+        label: isExcluded ? tr`Stop excluding "${label}"` : tr`Exclude "${label}"`,
         icon: <IconBan size={14} />,
         checked: isExcluded,
-        shortcut: "Alt+Click",
+        shortcut: tr`Alt+Click`,
         onSelect: () => {
           setView((v) => toggleExcludeStatus(v, status));
           setFiltersOpen(false);
@@ -609,7 +805,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {
         kind: "action",
         id: "status-select",
-        label: `Select all (${matching.length})`,
+        label: tr`Select all (${{ count: matching.length }})`,
         icon: <IconCheck size={14} />,
         disabled: matching.length === 0,
         onSelect: () => {
@@ -624,7 +820,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         entries.push({
           kind: "action",
           id: "status-resume",
-          label: `Resume all (${pausedIds.length})`,
+          label: tr`Resume all (${{ count: pausedIds.length }})`,
           icon: <IconPlay size={14} />,
           onSelect: () => runOnEach("resume", pausedIds, api.resume),
         });
@@ -633,7 +829,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         entries.push({
           kind: "action",
           id: "status-pause",
-          label: `Pause all (${runningIds.length})`,
+          label: tr`Pause all (${{ count: runningIds.length }})`,
           icon: <IconPause size={14} />,
           onSelect: () => runOnEach("pause", runningIds, api.pause),
         });
@@ -684,8 +880,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
         <button
           type="button"
           className="icon-btn narrow-only"
-          title="Filters"
-          aria-label="Filters"
+          title={tr`Filters`}
+          aria-label={tr`Filters`}
           aria-expanded={filtersOpen}
           aria-controls="filters"
           onClick={() => setFiltersOpen((o) => !o)}
@@ -701,12 +897,14 @@ export function App({ status: auth }: { status: AuthStatus }) {
           </span>
         )}
         <SpaceSwitcher />
+        {mayAdd && (
+          <button type="button" className="icon-btn primary" title={tr`Add torrent`} aria-label={tr`Add torrent`} onClick={() => setAdding([])}>
+            <IconPlus />
+          </button>
+        )}
         {mayWrite && (
           <>
-            <button type="button" className="icon-btn primary" title="Add torrent" aria-label="Add torrent" onClick={() => setAdding([])}>
-              <IconPlus />
-            </button>
-            <div className="button-group wide-only" role="group" aria-label="Torrent actions">
+            <div className="button-group wide-only" role="group" aria-label={tr`Torrent actions`}>
               <button
                 type="button"
                 className="icon-btn"
@@ -721,8 +919,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 type="button"
                 className="icon-btn"
                 disabled={selection.length === 0 || !selectionRunning}
-                title="Pause"
-                aria-label="Pause"
+                title={tr`Pause`}
+                aria-label={tr`Pause`}
                 onClick={() => runOnEach("pause", selection.filter((id) => state.torrents.get(id)?.state !== "paused"), api.pause)}
               >
                 <IconPause />
@@ -731,8 +929,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 type="button"
                 className="icon-btn"
                 disabled={selection.length === 0}
-                title="Edit…"
-                aria-label="Edit selected torrents"
+                title={tr`Edit…`}
+                aria-label={tr`Edit selected torrents`}
                 onClick={() => setEditing(selection)}
               >
                 <IconEdit />
@@ -741,8 +939,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 type="button"
                 className="icon-btn"
                 disabled={selection.length === 0}
-                title="Recheck files"
-                aria-label="Recheck files"
+                title={tr`Recheck files`}
+                aria-label={tr`Recheck files`}
                 onClick={() => runOnEach("recheck", selection, api.recheck)}
               >
                 <IconRefresh />
@@ -751,35 +949,35 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 type="button"
                 className="icon-btn"
                 disabled={selection.length === 0}
-                title="Remove…"
-                aria-label="Remove selected torrents"
+                title={tr`Remove…`}
+                aria-label={tr`Remove selected torrents`}
                 onClick={() => setRemoving(selection)}
               >
                 <IconTrash />
               </button>
             </div>
-            <div className="button-group wide-only" role="group" aria-label="Queue">
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move to top of queue" aria-label="Move to the top of the queue" onClick={() => queueMove("top")}>
+            <div className="button-group wide-only" role="group" aria-label={tr`Queue`}>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move to top of queue`} aria-label={tr`Move to the top of the queue`} onClick={() => queueMove("top")}>
                 <IconQueueTop />
               </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move up the queue" aria-label="Move up the queue" onClick={() => queueMove("up")}>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move up the queue`} aria-label={tr`Move up the queue`} onClick={() => queueMove("up")}>
                 <IconQueueUp />
               </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move down the queue" aria-label="Move down the queue" onClick={() => queueMove("down")}>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move down the queue`} aria-label={tr`Move down the queue`} onClick={() => queueMove("down")}>
                 <IconQueueDown />
               </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title="Move to bottom of queue" aria-label="Move to the bottom of the queue" onClick={() => queueMove("bottom")}>
+              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move to bottom of queue`} aria-label={tr`Move to the bottom of the queue`} onClick={() => queueMove("bottom")}>
                 <IconQueueBottom />
               </button>
             </div>
           </>
         )}
-        {!mayWrite && <span className="badge">Read only</span>}
+        {!mayWrite && <span className="badge"><Trans>Read only</Trans></span>}
         <ToolbarMore
           items={[
-            { label: "Settings", onSelect: () => navigate("/settings") },
-            { label: "Rules", onSelect: () => navigate("/rules") },
-            ...(spaceAdmin ? [{ label: "Plugins", onSelect: () => navigate("/plugins") }] : []),
+            { label: tr`Settings`, onSelect: () => navigate("/settings") },
+            { label: tr`Rules`, onSelect: () => navigate("/rules") },
+            ...(spaceAdmin ? [{ label: tr`Plugins`, onSelect: () => navigate("/plugins") }] : []),
           ]}
         />
         <div className="toolbar-end">
@@ -787,9 +985,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
             ref={searchInput}
             type="search"
             className="search"
-            placeholder="Search torrents, labels, trackers… (/)"
-            title="Filter by name, label, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
-            aria-label="Search torrents"
+            placeholder={tr`Search names, labels, tags… (/)`}
+            title={tr`Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org).`}
+            aria-label={tr`Search torrents`}
             value={view.search}
             onChange={(e) => setView({ ...view, search: e.target.value })}
             onKeyDown={(e) => {
@@ -802,8 +1000,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
           />
           <UpdateButton isAdmin={serverAdmin} />
           {auth.authDisabled && !isDesktop() && (
-            <span className="badge badge-warn" title="No sign-in (development mode)">
-              Dev
+            <span className="badge badge-warn" title={tr`No sign-in (development mode)`}>
+              <Trans>Dev</Trans>
             </span>
           )}
           <span className="wide-only">
@@ -813,8 +1011,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
             <button
               type="button"
               className="icon-btn"
-              title={auth.user?.displayName ? `Account (${auth.user.displayName})` : "Account"}
-              aria-label={auth.user?.displayName ? `Account (${auth.user.displayName})` : "Account"}
+              title={auth.user?.displayName ? tr`Account (${{ displayName: auth.user.displayName }})` : tr`Account`}
+              aria-label={auth.user?.displayName ? tr`Account (${{ displayName: auth.user.displayName }})` : tr`Account`}
               onClick={() => navigate("/account")}
             >
               <IconUser />
@@ -823,18 +1021,33 @@ export function App({ status: auth }: { status: AuthStatus }) {
         </div>
       </header>
       <Sidebar
+        saved={savedCounts.map((s) => ({ ...s, active: s.id === savedShown?.id }))}
+        onSaved={(id) => {
+          const picked = saved.list?.find((s) => s.id === id);
+          if (picked) {
+            showSaved(picked);
+            return;
+          }
+          clearAllFilters();
+          setPickedSaved(null);
+          setFiltersOpen(false);
+        }}
+        onSavedContextMenu={(anchor, id) => setMenu({ kind: "saved", anchor, id })}
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}
         filter={view.filter}
         excludeFilters={view.excludeFilters}
         label={view.label}
         excludeLabels={view.excludeLabels}
+        includeTags={view.tags ?? []}
+        excludeTags={view.excludeTags}
         tracker={view.tracker ?? null}
         excludeTrackers={view.excludeTrackers}
         group={view.group ?? null}
         excludeGroups={view.excludeGroups}
         counts={counts}
         labels={labels}
+        tags={tags}
         trackers={trackers}
         groups={groups}
         onFilter={(filter) => {
@@ -847,6 +1060,12 @@ export function App({ status: auth }: { status: AuthStatus }) {
           setFiltersOpen(false);
         }}
         onToggleExcludeLabel={(l) => setView((v) => toggleExcludeCategory(v, "label", l))}
+        onTag={(tag) => {
+          setView((v) => setCategoryFilter(v, "tag", tag));
+          setFiltersOpen(false);
+        }}
+        onAlsoTag={(t) => setView((v) => toggleTagFilter(v, t))}
+        onToggleExcludeTag={(t) => setView((v) => toggleExcludeCategory(v, "tag", t))}
         onTracker={(tracker) => {
           setView((v) => setCategoryFilter(v, "tracker", tracker));
           setFiltersOpen(false);
@@ -875,19 +1094,31 @@ export function App({ status: auth }: { status: AuthStatus }) {
             total={state.torrents.size}
             onClearFilter={() => setView((v) => ({ ...v, filter: "all" }))}
             onClearLabel={() => setView((v) => ({ ...v, label: null }))}
+            onClearTag={(t) => setView((v) => toggleTagFilter(v, t))}
             onClearGroup={() => setView((v) => ({ ...v, group: null }))}
             onClearTracker={() => setView((v) => ({ ...v, tracker: null }))}
             onClearSearch={() => setView((v) => ({ ...v, search: "" }))}
             onRemoveExcludeFilter={(f) => setView((v) => toggleExcludeStatus(v, f))}
             onRemoveExcludeLabel={(l) => setView((v) => toggleExcludeCategory(v, "label", l))}
+            onRemoveExcludeTag={(t) => setView((v) => toggleExcludeCategory(v, "tag", t))}
             onRemoveExcludeGroup={(g) => setView((v) => toggleExcludeCategory(v, "group", g))}
             onRemoveExcludeTracker={(t) => setView((v) => toggleExcludeCategory(v, "tracker", t))}
             onInvertFilter={(f, excluded) => setView((v) => (excluded ? setStatusFilter(v, f) : toggleExcludeStatus(v, f)))}
             onInvertLabel={(l, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "label", l) : toggleExcludeCategory(v, "label", l)))}
+            onInvertTag={(t) => setView((v) => (v.excludeTags?.includes(t) ? toggleTagFilter(v, t) : toggleExcludeCategory(v, "tag", t)))}
             onInvertGroup={(g, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "group", g) : toggleExcludeCategory(v, "group", g)))}
             onInvertTracker={(t, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "tracker", t) : toggleExcludeCategory(v, "tracker", t)))}
             onClearAll={clearAllFilters}
-          />
+          >
+            <SaveFilters
+              view={view}
+              saved={saved}
+              picked={pickedSaved}
+              onPicked={setPickedSaved}
+              form={savedForm}
+              onForm={setSavedForm}
+            />
+          </ActiveFiltersBar>
           {narrow ? (
             <TorrentCards
               rows={rows}
@@ -924,43 +1155,63 @@ export function App({ status: auth }: { status: AuthStatus }) {
               checkboxes={mayWrite && selectionStyle === "boxes"}
               empty={empty}
               history={historyRef.current.perTorrent}
+              onQueuePlace={mayWrite ? queuePlace : undefined}
             />
           )}
         </div>
-        {detailShown &&
+        {singleDetail &&
           (narrow ? (
-            <DetailPane summary={detailShown} sheet tabRequest={tabRequest} onClose={() => setFocus(null)} readOnly={!mayWrite} />
+            <DetailPane summary={singleDetail} sheet tabRequest={tabRequest} onClose={() => setFocus(null)} readOnly={!mayWrite} />
           ) : (
             <DetailPane
-              summary={detailShown}
+              summary={singleDetail}
               resizable
               tabRequest={tabRequest}
               onClose={clearSelection}
-              onPopOut={() => openTorrentWindow(detailShown.id)}
+              onPopOut={() => openTorrentWindow(singleDetail.id)}
               readOnly={!mayWrite}
             />
           ))}
+        {multiDetails && (
+          <MultiDetailPane
+            torrents={multiDetails}
+            labels={labelNames}
+            resizable
+            tabRequest={tabRequest}
+            readOnly={!mayWrite}
+            onClose={clearSelection}
+            onSelectSubset={(ids) => {
+              setSelected(new Set(ids));
+              setFocus(ids[0] ?? null);
+            }}
+            onEditAll={mayWrite ? () => setEditing(multiDetails.map((t) => t.id)) : undefined}
+          />
+        )}
       </main>
       {narrow && mayWrite && selection.length > 0 && (
-        <div className="selection-bar" role="toolbar" aria-label={`${selection.length} selected`}>
+        <div className="selection-bar" role="toolbar" aria-label={tr`${{ count: selection.length }} selected`}>
           {/* The count shows above the list ("Clear 5 selected"), so the bar is all buttons. */}
           <button type="button" onClick={() => pauseOrResume(selection)}>
             {pauseResumeLabel}
           </button>
           <button type="button" onClick={() => setRemoving(selection)}>
-            Remove
+            <Trans>Remove</Trans>
           </button>
           <button type="button" onClick={() => setEditing(selection)}>
-            Edit…
+            <Trans>Edit…</Trans>
           </button>
           <MenuButton
             label="⋯"
-            name="More actions for the selection"
+            name={tr`More actions for the selection`}
             up
             items={[
-              { label: "Recheck files", onSelect: () => runOnEach("recheck", selection, api.recheck) },
-              { label: "Move up the queue", onSelect: () => queueMove("up") },
-              { label: "Move down the queue", onSelect: () => queueMove("down") },
+              { label: tr`Recheck files`, onSelect: () => runOnEach("recheck", selection, api.recheck) },
+              { label: tr`Announce now`, onSelect: () => announce(selection) },
+              { label: tr`Move up the queue`, onSelect: () => queueMove("up") },
+              { label: tr`Move down the queue`, onSelect: () => queueMove("down") },
+              ...(selection.length > 1 || looksLikeEpisode(state.torrents.get(selection[0]!)?.name ?? "")
+                ? [{ label: tr`Make a pack…`, onSelect: () => showMakePack(selection) }]
+                : []),
             ]}
           />
         </div>
@@ -972,6 +1223,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         onClearSelection={clearSelection}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onStats={handleStats}
+        serverAdmin={serverAdmin}
       />
       {menu?.kind === "torrents" && (
         <TorrentContextMenu
@@ -984,7 +1236,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {menu?.kind === "empty" && (
         <ContextMenu
           anchor={menu.anchor}
-          ariaLabel="Torrent list actions"
+          ariaLabel={tr`Torrent list actions`}
           entries={buildEmptyMenuEntries(menu.openColumns)}
           onClose={() => setMenu(null)}
         />
@@ -992,22 +1244,31 @@ export function App({ status: auth }: { status: AuthStatus }) {
       {menu?.kind === "category" && (
         <ContextMenu
           anchor={menu.anchor}
-          ariaLabel={`Actions for ${menu.category} ${menu.value}`}
+          ariaLabel={tr`Actions for ${{ category: menu.category }} ${{ value: menu.value }}`}
           header={{
             title: menu.value,
-            subtitle: menu.category === "label" ? "Label" : menu.category === "group" ? "Group" : "Tracker",
+            subtitle: CATEGORY_NAME[menu.category],
           }}
           entries={buildCategoryMenuEntries(menu.category, menu.value)}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {menuSaved && menu && (
+        <ContextMenu
+          anchor={menu.anchor}
+          ariaLabel={tr`Actions for the saved filter ${{ name: menuSaved.name }}`}
+          header={{ title: menuSaved.name, subtitle: tr`Saved filter` }}
+          entries={buildSavedMenuEntries(menuSaved)}
           onClose={() => setMenu(null)}
         />
       )}
       {menu?.kind === "status" && (
         <ContextMenu
           anchor={menu.anchor}
-          ariaLabel={`Actions for status ${menu.label}`}
+          ariaLabel={tr`Actions for status ${{ label: menu.label }}`}
           header={{
             title: menu.label,
-            subtitle: "Status",
+            subtitle: tr`Status`,
           }}
           entries={buildStatusMenuEntries(menu.status, menu.label)}
           onClose={() => setMenu(null)}
@@ -1018,6 +1279,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
           key={addingMagnet + adding.map((f) => f.name).join()}
           initialFiles={adding}
           initialMagnet={addingMagnet}
+          labels={labelNames}
+          tags={tagNames}
+          folders={folders}
           onClose={() => {
             setAdding(null);
             setAddingMagnet("");
@@ -1030,11 +1294,14 @@ export function App({ status: auth }: { status: AuthStatus }) {
           names={removing.map((id) => state.torrents.get(id)?.name).filter((n): n is string => Boolean(n))}
           totalSize={removing.reduce((acc, id) => acc + (state.torrents.get(id)?.size ?? 0), 0)}
           onClose={() => setRemoving(null)}
-          onConfirm={(deleteFiles) => {
-            runOnEach("remove", removing, (id) => api.remove(id, deleteFiles));
+          onConfirm={(files) => {
+            runOnEach("remove", removing, (id) => api.remove(id, files));
             setRemoving(null);
           }}
         />
+      )}
+      {renaming !== null && (
+        <RenameTorrentDialog id={renaming} name={state.torrents.get(renaming)?.name ?? ""} onClose={() => setRenaming(null)} />
       )}
       {labeling && (
         <QuickLabelDialog
@@ -1045,12 +1312,16 @@ export function App({ status: auth }: { status: AuthStatus }) {
           onClose={() => setLabeling(null)}
         />
       )}
+      {tagging && (
+        <QuickTagsDialog count={tagging.length} suggestions={tagNames} onAdd={(add) => applyTags(tagging, { add })} onClose={() => setTagging(null)} />
+      )}
       {shortcutsOpen && <ShortcutsDialog mayWrite={mayWrite} onClose={() => setShortcutsOpen(false)} />}
       {editing && (
         <BulkEdit
           ids={editing}
           names={names}
           labels={labelNames}
+          tags={tagNames}
           folders={folders}
           onClose={() => setEditing(null)}
           onSelect={selectOnly}

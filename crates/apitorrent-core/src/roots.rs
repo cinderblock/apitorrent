@@ -8,6 +8,7 @@
 
 use std::path::Path;
 
+use apitorrent_tracker::{Strict, unbound_http_client};
 use apitorrent_types::share::ShareLocator;
 use apitorrent_types::{LocatorCheck, RootMarker, StorageRoot};
 
@@ -103,11 +104,11 @@ pub(crate) async fn check_web_locator(id: &str, locator: &ShareLocator) -> Locat
     let Some(url) = locator.web_marker_url() else {
         return failed("It isn't a web locator.".into());
     };
-    let client = match apitorrent_tracker::strict_http_client(
-        concat!("apitorrent/", env!("CARGO_PKG_VERSION")),
-        std::time::Duration::from_secs(15),
-        std::time::Duration::from_secs(10),
-    ) {
+    let client = match unbound_http_client(Strict {
+        user_agent: concat!("apitorrent/", env!("CARGO_PKG_VERSION")),
+        timeout: std::time::Duration::from_secs(15),
+        connect_timeout: std::time::Duration::from_secs(10),
+    }) {
         Ok(c) => c,
         Err(e) => return failed(format!("Couldn't check it: {e}")),
     };
@@ -174,7 +175,7 @@ fn failed(message: String) -> LocatorCheck {
 }
 
 /// reqwest's top-level message hides the cause ("error sending request"); add the chain.
-fn describe(e: &dyn std::error::Error) -> String {
+pub(crate) fn describe(e: &dyn std::error::Error) -> String {
     let mut out = e.to_string();
     let mut source = e.source();
     while let Some(s) = source {

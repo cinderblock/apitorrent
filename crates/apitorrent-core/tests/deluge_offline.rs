@@ -1,11 +1,11 @@
-//! `apitorrentd import deluge` (the core's `deluge_import::run_offline`): a dry run that
+//! `apitorrentd import deluge` (the core's `client_import::run_offline`): a dry run that
 //! changes nothing, an import into a new space that the next start picks up, and a second
 //! import that finds everything already there.
 
 use std::time::Duration;
 
 use apitorrent_bencode::OwnedValue;
-use apitorrent_core::deluge_import::{OfflineImport, run_offline};
+use apitorrent_core::client_import::{OfflineImport, run_offline};
 use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
@@ -56,6 +56,7 @@ async fn offline_import_into_a_new_space() {
     )
     .unwrap();
     let req = |dry_run| OfflineImport {
+        client: apitorrent_types::ClientKind::Deluge,
         config_dir: deluge.clone(),
         space: "tv".into(),
         dry_run,
@@ -63,9 +64,10 @@ async fn offline_import_into_a_new_space() {
             deluge_save.to_owned(),
             real_save.to_string_lossy().into_owned(),
         )],
-        options: apitorrent_types::DelugeImportOptions::default(),
+        options: apitorrent_types::ImportOptions::default(),
         paused: false,
-        filter: apitorrent_types::DelugeImportFilter::default(),
+        filter: apitorrent_types::ImportFilter::default(),
+        login: None,
     };
 
     // A filter that takes nothing says so.
@@ -73,7 +75,7 @@ async fn offline_import_into_a_new_space() {
         &data_dir,
         &downloads,
         &OfflineImport {
-            filter: apitorrent_types::DelugeImportFilter {
+            filter: apitorrent_types::ImportFilter {
                 labels: vec!["movies".into()],
                 ..Default::default()
             },

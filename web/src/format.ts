@@ -1,31 +1,36 @@
 // Formatting helpers. Sizes use binary units (KiB, MiB, …), which is what file managers on
 // every platform agree on for disk sizes.
 
+import { t as tr } from "@lingui/core/macro";
+
 import type { TorrentSummary } from "./api/generated/TorrentSummary";
+import { clientName } from "./components/clients";
 
 /** A torrent's state, as the list, the cards and the details all show it. */
 export const STATE_LABEL: Record<TorrentSummary["state"], string> = {
-  checking: "Checking",
-  downloading: "Downloading",
-  seeding: "Seeding",
-  paused: "Paused",
-  queued: "Queued",
-  metadata: "Fetching metadata",
-  error: "Error",
-  moving: "Moving",
+  checking: tr`Checking`,
+  downloading: tr`Downloading`,
+  seeding: tr`Seeding`,
+  paused: tr`Paused`,
+  queued: tr`Queued`,
+  metadata: tr`Fetching metadata`,
+  error: tr`Error`,
+  moving: tr`Moving`,
 };
 
-/**
- * A torrent's status as the list shows it. One imported from Deluge that Deluge still has
- * reads "In Deluge", not "Paused": starting it here pauses it there first.
- */
-export function stateLabel(t: Pick<TorrentSummary, "state" | "inDeluge">): string {
-  return t.inDeluge ? "In Deluge" : STATE_LABEL[t.state];
-}
+/** States that say nothing of the queue's doing: a forced start isn't worth a word there. */
+const UNFORCED: ReadonlySet<TorrentSummary["state"]> = new Set(["paused", "error", "moving"]);
 
-/** The CSS class for `stateLabel`'s text. */
-export function stateClass(t: Pick<TorrentSummary, "state" | "inDeluge">): string {
-  return t.inDeluge ? "state state-deluge" : `state state-${t.state}`;
+/**
+ * A torrent's status as the list shows it. One imported from a client that still has it reads
+ * "In Deluge", say, not "Paused": starting it here pauses it there first. One that runs
+ * whatever the queue says is marked as forced.
+ */
+export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn" | "forced" | "lowSpaceOn" | "allSkipped">): string {
+  if (t.waitingIn) return tr`In ${{ client: clientName(t.waitingIn.client) }}`;
+  if (t.allSkipped) return tr`All files skipped`;
+  const state = t.lowSpaceOn ? tr`Low space` : STATE_LABEL[t.state];
+  return t.forced && !UNFORCED.has(t.state) ? tr`${state} (forced)` : state;
 }
 
 const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
@@ -59,13 +64,13 @@ export function formatPercent(fraction: number): string {
 export function formatEta(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "∞";
   const s = Math.round(seconds);
-  if (s < 60) return `${s}s`;
+  if (s < 60) return tr`${s}s`;
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m`;
+  if (m < 60) return tr`${m}m`;
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ${String(m % 60).padStart(2, "0")}m`;
+  if (h < 24) return tr`${h}h ${{ minutes: String(m % 60).padStart(2, "0") }}m`;
   const d = Math.floor(h / 24);
-  return `${d}d ${h % 24}h`;
+  return tr`${d}d ${{ hours: h % 24 }}h`;
 }
 
 export function formatRatio(uploaded: number, downloaded: number): string {
@@ -79,6 +84,11 @@ export function formatDateTime(ms: number): string {
     dateStyle: "medium",
     timeStyle: "short",
   });
+}
+
+/** A local time of day, in the user's own locale and time zone. */
+export function formatTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, { timeStyle: "short" });
 }
 
 /** The same instant in UTC, for tooltips. */

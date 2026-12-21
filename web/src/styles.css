@@ -518,6 +518,20 @@ code {
   height: 18px;
 }
 
+/* Down and Up, each in its own half so they line up from row to row. */
+.cell-speed {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  text-align: right;
+}
+
+.cell-speed > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .cell-tracker {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -849,12 +863,20 @@ code {
   background: var(--ok);
 }
 
-.progress-paused .progress-fill {
+.progress-paused .progress-fill,
+.progress-queued .progress-fill,
+.progress-checking .progress-fill,
+.progress-moving .progress-fill {
   background: var(--muted);
 }
 
 .progress-error .progress-fill {
   background: var(--err);
+}
+
+/* Imported from another client, which still has it (see format.ts `stateLabel`). */
+.progress-elsewhere .progress-fill {
+  background: var(--warn);
 }
 
 .progress-text {
@@ -865,38 +887,93 @@ code {
   font-size: 11px;
 }
 
-.state-downloading {
+/* The status and the percentage over one bar (components/StatusCell.tsx). */
+.status-cell {
+  display: block;
+  height: 20px;
+}
+
+.status-cell .progress-fill {
+  display: block;
+}
+
+/* Most rows on a seedbox: quieter, so the active ones stand out. */
+.status-cell.progress-seeding .progress-fill {
+  opacity: 0.22;
+}
+
+/* These stand out even at 0%, when there is no fill to colour. */
+.status-cell.progress-error {
+  background: color-mix(in srgb, var(--err) 16%, var(--surface-2));
+}
+
+.status-cell.progress-elsewhere {
+  background: color-mix(in srgb, var(--warn) 16%, var(--surface-2));
+}
+
+.status-cell-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-cell .tip {
+  display: flex;
+  min-width: 0;
+}
+
+/* Started by force: beside the status, which then keeps the room. */
+.tip-button.status-cell-forced {
+  display: inline-flex;
+  flex: none;
+  width: auto;
+  margin-right: -3px;
+  padding: 0;
   color: var(--accent);
 }
 
-.state-seeding {
-  color: var(--ok);
+.status-cell-text > .tip:has(.status-cell-forced) {
+  flex: none;
 }
 
-.state-paused,
-.state-checking,
-.state-moving,
-.state-metadata {
-  color: var(--muted);
+.status-cell-text > .tip:has(.status-cell-forced) + .status-cell-label {
+  flex: 1 1 auto;
 }
 
-.state-error {
-  color: var(--err);
-  font-weight: 600;
-}
-
-/* Imported from Deluge, which still has it (see format.ts `stateLabel`). */
-.state-deluge {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--warn) 22%, transparent);
-  color: var(--text);
-  font-weight: 600;
+.status-cell-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Detail pane: the torrent is still Deluge's. */
-.banner-deluge {
+.tip-button.status-cell-label {
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.progress-error .status-cell-label,
+.progress-elsewhere .status-cell-label {
+  font-weight: 600;
+}
+
+/* The message after the status, in a card's bar. */
+.status-cell-why {
+  font-weight: 400;
+}
+
+/* Detail pane: the torrent is still the client's it came from. */
+.banner-elsewhere {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -908,7 +985,7 @@ code {
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
-.banner-deluge p {
+.banner-elsewhere p {
   margin: 0;
   flex: 1 1 18rem;
 }
@@ -1108,6 +1185,9 @@ code {
 
 .tip-bubble {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
   z-index: 1000;
   max-width: min(340px, calc(100vw - 16px));
   padding: 8px 10px;
@@ -1305,15 +1385,43 @@ code {
   line-height: 1.45;
 }
 
-.statusbar-check > button {
-  padding: 0 8px;
-  font-size: 12px;
+/* The port's status is the button that checks it: text in the status's colour. Its menu
+   hangs from the whole port item, which is wider, so it stays on a phone's screen. */
+.statusbar-port {
+  position: relative;
 }
 
-/* The status bar starts at the left: open the menu rightward from the button. */
+.statusbar-port > .statusbar-check {
+  position: static;
+  display: inline-block;
+}
+
+.statusbar-check > button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.statusbar-check > button:hover:not(:disabled),
+.statusbar-check > button[aria-expanded="true"] {
+  background: none;
+  text-decoration-style: solid;
+}
+
+.statusbar-check > button:disabled {
+  text-decoration: none;
+}
+
+/* The status bar starts at the left: open the menu rightward. */
 .statusbar-check .toolbar-more-menu.menu-up {
   left: 0;
   right: auto;
+  width: max-content;
+  color: var(--text);
 }
 
 .statusbar-check-note {
@@ -1398,10 +1506,6 @@ code {
 
 .button-group button:last-child {
   border-radius: 0 6px 6px 0;
-}
-
-.state-queued {
-  color: var(--muted);
 }
 
 .inline-edit {
@@ -1516,6 +1620,7 @@ code {
 }
 
 .field input,
+.move-pick input[type="search"],
 .field textarea,
 .field select {
   min-width: 0;
@@ -2079,9 +2184,9 @@ button.link.danger-text {
   left: 0;
   right: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
-  padding: 8px 16px;
+  padding: 0 16px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
 }
 
@@ -2090,16 +2195,19 @@ button.link.danger-text {
 }
 
 .card-check {
-  margin-top: 4px;
+  margin: 0;
   width: 20px;
   height: 20px;
   flex-shrink: 0;
 }
 
+/* As tall as the card, so a tap anywhere on it counts. */
 .card-main {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
   display: grid;
+  align-content: center;
   gap: 5px;
   border: none;
   background: none;
@@ -2125,10 +2233,6 @@ button.link.danger-text {
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   max-height: 1.4em;
-}
-
-.card .progress {
-  display: block;
 }
 
 .selection-bar {
@@ -2392,9 +2496,9 @@ button.link.danger-text {
   margin: 0;
 }
 
-/* The Deluge import's torrent list: scrolls inside the dialog. */
-/* Import wizard: the Deluge installations found on the server, one button each. */
-.found-deluge {
+/* The import's torrent list: scrolls inside the dialog. */
+/* Import wizard: the installations found on the server, one button each. */
+.found-clients {
   display: grid;
   gap: 6px;
   margin: 0 0 12px;
@@ -2417,6 +2521,147 @@ button.link.danger-text {
 .found-item.picked {
   border-color: var(--accent);
   outline: 1px solid var(--accent);
+}
+
+/* A found client, with the button that brings everything over. */
+.found-cards {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 44rem;
+}
+.found-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  text-align: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.found-card p,
+.found-card .outcomes {
+  margin: 0;
+}
+.found-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+}
+.found-card-note {
+  display: grid;
+  gap: 4px;
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--accent);
+}
+
+/* Signing in to another machine, and the lists of a move's torrents. */
+.other-machine {
+  display: grid;
+  gap: 8px;
+}
+.move-pick {
+  display: grid;
+  gap: 6px;
+}
+.move-pick ul,
+.move-list {
+  max-height: 16rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.move-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  padding: 2px 0;
+}
+
+/* A folder on the server: a text field with Browse… beside it, or a list of them with a
+   button under it that adds one. */
+.server-folder-field {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.server-folder-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.server-folder-field button,
+.folder-list-actions {
+  flex: none;
+}
+.folder-list-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* The server's folder browser. */
+.folder-picker-path {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.folder-picker-path input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font-family: var(--mono);
+}
+.folder-picker-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.folder-picker-places button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-picker-places button.picked {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+.folder-picker-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 4px;
+  height: min(22rem, 50vh);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.folder-picker-list button {
+  display: block;
+  width: 100%;
+  text-align: start;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-picker-list button:hover,
+.folder-picker-list button:focus-visible {
+  background: var(--row-hover);
+}
+.folder-picker-empty {
+  padding: 4px 8px;
 }
 .import-list {
   max-height: 40vh;

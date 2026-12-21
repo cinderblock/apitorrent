@@ -2,6 +2,8 @@
 // with one space looks as it did before spaces. Switching loads the other space's pages
 // (`/s/<slug>/`): its torrents, sync socket and settings are all different.
 
+import { ph, plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 
 import type { SpaceContext } from "../api/generated/SpaceContext";
@@ -179,10 +181,10 @@ export function SpaceSwitcherControl({
   const currentTone = spaceTone(ctx.current.slug);
   const currentInitials = spaceInitials(ctx.current.name, ctx.current.slug);
   const triggerTitleParts = [
-    `Space: ${ctx.current.name} (${ctx.current.slug})`,
+    t`Space: ${{ name: ctx.current.name }} (${{ slug: ctx.current.slug }})`,
     ctx.current.description || null,
     summary.otherErrors > 0
-      ? `${summary.otherErrors === 1 ? "1 error" : `${summary.otherErrors} errors`} in other spaces`
+      ? t`${plural({ otherErrors: summary.otherErrors }, { one: "# error", other: "# errors" })} in other spaces`
       : null,
   ].filter(Boolean);
 
@@ -194,7 +196,7 @@ export function SpaceSwitcherControl({
         ref={triggerRef}
         type="button"
         className={`space-switcher-trigger ${open ? "is-open" : ""}`}
-        aria-label={`Space: ${ctx.current.name}`}
+        aria-label={t`Space: ${{ name: ctx.current.name }}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -208,7 +210,7 @@ export function SpaceSwitcherControl({
         {summary.otherErrors > 0 && (
           <span
             className="space-switcher-alert-dot"
-            aria-label={`${summary.otherErrors} errors in other spaces`}
+            aria-label={t`${{ otherErrors: summary.otherErrors }} errors in other spaces`}
           />
         )}
         <IconChevronDown size={14} className="space-switcher-chevron" />
@@ -219,13 +221,15 @@ export function SpaceSwitcherControl({
           id={menuId}
           className="space-switcher-menu"
           role="dialog"
-          aria-label="Switch space"
+          aria-label={t`Switch space`}
           onKeyDown={handleMenuKeyDown}
         >
           <div className="space-switcher-header">
             <span className="space-switcher-title">
-              Spaces
-              <span className="space-switcher-count">{ctx.spaces.length}</span>
+              <Trans>
+                Spaces
+                <span className="space-switcher-count">{ph({ spacesCount: ctx.spaces.length })}</span>
+              </Trans>
             </span>
             {summary.hasStats && (
               <span className="space-switcher-totals">
@@ -247,8 +251,8 @@ export function SpaceSwitcherControl({
                 ref={searchRef}
                 type="search"
                 value={query}
-                placeholder="Filter spaces…"
-                aria-label="Filter spaces"
+                placeholder={t`Filter spaces…`}
+                aria-label={t`Filter spaces`}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setActiveIndex(0);
@@ -257,9 +261,9 @@ export function SpaceSwitcherControl({
             </div>
           )}
 
-          <div className="space-switcher-list" role="listbox" aria-label="Available spaces">
+          <div className="space-switcher-list" role="listbox" aria-label={t`Available spaces`}>
             {filtered.length === 0 ? (
-              <div className="space-switcher-empty muted">No spaces match &ldquo;{query.trim()}&rdquo;.</div>
+              <div className="space-switcher-empty muted"><Trans>No spaces match &ldquo;{ph({ query: query.trim() })}&rdquo;.</Trans></div>
             ) : (
               filtered.map((s, idx) => {
                 const isCurrent = s.slug === ctx.current.slug;
@@ -270,9 +274,9 @@ export function SpaceSwitcherControl({
                 const hasRates = st && (st.downloadRate > 0 || st.uploadRate > 0);
                 const showRole =
                   s.role === "viewer"
-                    ? { label: "Read only", cls: "space-role-viewer" }
+                    ? { label: t`Read only`, cls: "space-role-viewer" }
                     : s.role === "admin" && !ctx.serverAdmin
-                      ? { label: "Admin", cls: "space-role-admin" }
+                      ? { label: t`Admin`, cls: "space-role-admin" }
                       : null;
 
                 return (
@@ -313,14 +317,14 @@ export function SpaceSwitcherControl({
                           <span className="space-option-counts">
                             <span>{formatTorrentCount(st.torrents)}</span>
                             {st.downloading > 0 && (
-                              <span className="space-stat-down">{st.downloading} downloading</span>
+                              <span className="space-stat-down"><Trans>{ph({ count: st.downloading })} downloading</Trans></span>
                             )}
                             {st.downloading === 0 && st.seeding > 0 && (
-                              <span className="space-stat-seed">{st.seeding} seeding</span>
+                              <span className="space-stat-seed"><Trans>{ph({ count: st.seeding })} seeding</Trans></span>
                             )}
                             {st.errors > 0 && (
                               <span className="space-stat-err">
-                                {st.errors === 1 ? "1 error" : `${st.errors} errors`}
+                                {plural({ errors: st.errors }, { one: "# error", other: "# errors" })}
                               </span>
                             )}
                           </span>
@@ -363,7 +367,7 @@ export function SpaceSwitcherControl({
                 }}
               >
                 <IconSettings size={14} />
-                <span>Manage spaces</span>
+                <span><Trans>Manage spaces</Trans></span>
               </a>
             </div>
           )}

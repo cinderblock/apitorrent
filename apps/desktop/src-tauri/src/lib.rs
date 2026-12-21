@@ -18,6 +18,8 @@ mod profiles;
 mod shares;
 mod single_instance;
 mod state;
+#[cfg(any(windows, target_os = "macos"))]
+mod system_trash;
 mod theme;
 
 use std::sync::Arc;
@@ -258,7 +260,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
-        // Only for `commands::pick_folder`: the page has no dialog permission of its own.
+        // Only for `commands`, which ask where files are and go: the page has no dialog permission of its own.
         .plugin(tauri_plugin_dialog::init())
         .plugin(app_update::plugin())
         .manage(AppState::new(dirs(), Arc::new(profiles::Keychain)))
@@ -280,6 +282,9 @@ pub fn run() {
             commands::path_action,
             commands::path_available,
             commands::pick_folder,
+            commands::save_torrent,
+            commands::save_backup,
+            commands::open_backup,
             commands::device_pair_start,
             commands::device_pair_poll,
             commands::device_pair_open,

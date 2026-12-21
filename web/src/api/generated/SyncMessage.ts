@@ -4,9 +4,9 @@ import type { TorrentSummary } from "./TorrentSummary";
 /**
  * Messages from the server on the `/api/v1/sync` WebSocket.
  *
- * The server keeps a revisioned store. A client first gets a `snapshot` at some revision,
- * then `patch`es that each advance the revision by one. If a client falls behind, the
- * server sends a fresh snapshot instead.
+ * A client first gets a `snapshot` at some revision, then `patch`es that each advance the
+ * revision by one. Revisions are the socket's own: changes in spaces it doesn't watch don't
+ * count. If a client falls behind, the server sends a fresh snapshot instead.
  *
  * A client that asks with `?chunks=1` may get a large snapshot in parts: the `snapshot`
  * carries the first torrents and `total`, then `snapshotPart`s follow until `total`

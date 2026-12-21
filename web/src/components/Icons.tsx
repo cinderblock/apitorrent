@@ -37,6 +37,15 @@ export function IconPlay(props: IconProps) {
   );
 }
 
+/** Two play arrows: started past the queue. */
+export function IconForceStart(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 3.5 8 8l-5.5 4.5zM8.25 3.5 13.75 8l-5.5 4.5z" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
 export function IconPause(props: IconProps) {
   return (
     <Icon {...props}>
@@ -269,10 +278,28 @@ export function IconTag(props: IconProps) {
   );
 }
 
+export function IconBookmark(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.25 2.75h7.5v10.5L8 10.5l-3.75 2.75z" />
+    </Icon>
+  );
+}
+
 export function IconFilter(props: IconProps) {
   return (
     <Icon {...props}>
       <path d="M2.5 3.5h11l-4.25 5v4l-2.5-1.25V8.5z" />
+    </Icon>
+  );
+}
+
+/** Several things in one box. */
+export function IconPack(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 5.25 8 2.5l5.5 2.75v5.5L8 13.5l-5.5-2.75z" />
+      <path d="M2.5 5.25 8 8l5.5-2.75M8 8v5.5" />
     </Icon>
   );
 }

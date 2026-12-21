@@ -5,13 +5,14 @@
  *
  * - **hash** is the v1 info-hash, or the first 40 hex digits of the v2 one for a v2-only
  *   torrent, as qBittorrent reports them.
- * - **completion_on** is unknown: `-1` until finished, the time it was added after.
+ * - **completion_on** is `-1` until finished, then when it completed, or when it was added
+ *   for a torrent that finished without its date being recorded.
  *   **last_activity** is now while data moves, otherwise when it was added.
- * - Session totals equal all-time totals; **force_start**, **super_seeding**,
- *   **seq_dl** and **auto_tmm** are always false.
+ * - Session totals equal all-time totals; **super_seeding**, **seq_dl** and **auto_tmm** are
+ *   always false.
  */
 
-import type { AppInfo, SeedLimits, TorrentDetail, TorrentState, TorrentSummary } from "@apitorrent/plugin-sdk";
+import type { AppInfo, SeedLimits, TopFolder, TorrentDetail, TorrentState, TorrentSummary } from "@apitorrent/plugin-sdk";
 
 import { joinPath } from "./paths";
 
@@ -31,10 +32,10 @@ export function hashMatches(t: TorrentSummary, hash: string): boolean {
 export function qbState(t: TorrentSummary): string {
   const done = t.progress >= 1;
   const active: Record<TorrentState, string> = {
-    metadata: "metaDL",
+    metadata: t.forced ? "forcedMetaDL" : "metaDL",
     checking: done ? "checkingUP" : "checkingDL",
-    downloading: t.downloadRate > 0 ? "downloading" : "stalledDL",
-    seeding: t.uploadRate > 0 ? "uploading" : "stalledUP",
+    downloading: t.forced ? "forcedDL" : t.downloadRate > 0 ? "downloading" : "stalledDL",
+    seeding: t.forced ? "forcedUP" : t.uploadRate > 0 ? "uploading" : "stalledUP",
     paused: done ? "pausedUP" : "pausedDL",
     queued: done ? "queuedUP" : "queuedDL",
     moving: "moving",
@@ -49,6 +50,7 @@ function limits(l: SeedLimits) {
   return {
     ratio: l.ratio > 0 ? l.ratio : -1,
     minutes: l.seedMinutes > 0 ? l.seedMinutes : -1,
+    idle: l.idleMinutes > 0 ? l.idleMinutes : -1,
   };
 }
 
@@ -74,13 +76,15 @@ function wantedSize(t: TorrentSummary, d: TorrentDetail | undefined): number {
  */
 export function contentPath(t: TorrentSummary, d: TorrentDetail | undefined): string {
   const files = d?.files ?? [];
-  if (files.length === 0) return joinPath(t.savePath, t.name);
-  if (files.length === 1) return joinPath(t.savePath, files[0]!.path);
+  // Until it is complete, its files may be in another folder.
+  const dir = t.unfinishedDir ?? t.savePath;
+  if (files.length === 0) return t.root === "" ? dir : joinPath(dir, t.root ?? t.name);
+  if (files.length === 1) return files[0]!.unfinishedPath ?? joinPath(dir, files[0]!.path);
   const tops = new Set(files.map((f) => f.path.split("/")[0]));
   if (tops.size === 1 && files.every((f) => f.path.includes("/"))) {
-    return joinPath(t.savePath, [...tops][0]!);
+    return joinPath(dir, [...tops][0]!);
   }
-  return t.savePath;
+  return dir;
 }
 
 function trackerUrl(d: TorrentDetail | undefined): string {
@@ -94,14 +98,14 @@ const secs = (ms: number) => Math.floor(ms / 1000);
 export function torrentInfo(
   t: TorrentSummary,
   d: TorrentDetail | undefined,
-  tags: string[],
   now: number,
 ) {
-  const eff = d?.effectiveSeedLimits ?? { ratio: 0, seedMinutes: 0, action: "pause" as const };
+  const eff = d?.effectiveSeedLimits ?? { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" as const };
   const lim = limits(eff);
   const left = amountLeft(t, d);
   const size = wantedSize(t, d);
   const addedOn = secs(t.addedAt);
+  const completedOn = t.progress < 1 ? -1 : t.completedAt != null ? secs(t.completedAt) : addedOn;
   const moving = t.downloadRate > 0 || t.uploadRate > 0;
   const eta = t.progress >= 1 ? 0 : t.downloadRate > 0 ? Math.ceil(left / t.downloadRate) : ETA_INFINITY;
   return {
@@ -111,23 +115,23 @@ export function torrentInfo(
     availability: -1,
     category: t.label ?? "",
     completed: Math.max(0, size - left),
-    completion_on: t.progress >= 1 ? addedOn : -1,
+    completion_on: completedOn,
     content_path: contentPath(t, d),
     dl_limit: d && d.limits.downloadRate > 0 ? d.limits.downloadRate : -1,
     dlspeed: t.downloadRate,
-    download_path: "",
+    download_path: t.unfinishedDir ?? "",
     downloaded: t.downloaded,
     downloaded_session: t.downloaded,
     eta,
     f_l_piece_prio: false,
-    force_start: false,
+    force_start: t.forced,
     hash: qbHash(t),
-    inactive_seeding_time_limit: -1,
+    inactive_seeding_time_limit: lim.idle,
     infohash_v1: t.infoHashV1 ?? "",
     infohash_v2: t.infoHashV2 ?? "",
     last_activity: moving ? secs(now) : addedOn,
     magnet_uri: d?.magnet ?? "",
-    max_inactive_seeding_time: -1,
+    max_inactive_seeding_time: lim.idle,
     max_ratio: lim.ratio,
     max_seeding_time: lim.minutes,
     name: t.name,
@@ -143,12 +147,12 @@ export function torrentInfo(
     save_path: t.savePath,
     seeding_time: d?.seedingSecs ?? 0,
     seeding_time_limit: lim.minutes,
-    seen_complete: t.progress >= 1 ? addedOn : -1,
+    seen_complete: completedOn,
     seq_dl: false,
     size,
     state: qbState(t),
     super_seeding: false,
-    tags: tags.join(", "),
+    tags: t.tags.join(", "),
     time_active: Math.max(0, secs(now - t.addedAt)),
     total_size: t.size,
     tracker: trackerUrl(d),
@@ -164,7 +168,7 @@ export type TorrentInfo = ReturnType<typeof torrentInfo>;
 
 /** `torrents/properties`. */
 export function torrentProperties(t: TorrentSummary, d: TorrentDetail, now: number) {
-  const info = torrentInfo(t, d, [], now);
+  const info = torrentInfo(t, d, now);
   const elapsed = Math.max(0, secs(now - t.addedAt));
   return {
     addition_date: info.added_on,
@@ -175,7 +179,7 @@ export function torrentProperties(t: TorrentSummary, d: TorrentDetail, now: numb
     dl_limit: info.dl_limit,
     dl_speed: t.downloadRate,
     dl_speed_avg: elapsed > 0 ? Math.round(t.downloaded / elapsed) : 0,
-    download_path: "",
+    download_path: info.download_path,
     eta: info.eta,
     hash: info.hash,
     infohash_v1: info.infohash_v1,
@@ -269,24 +273,46 @@ export function torrentTrackers(t: TorrentSummary, d: TorrentDetail) {
   return [...pseudo, ...real];
 }
 
+/** The server's speed limits now in force, in bytes per second; 0 means unlimited. */
+export function rateLimits(app: AppInfo) {
+  const l = app.speeds.alt.on ? app.speeds.alt : app.speeds;
+  return { download: l.downloadRate, upload: l.uploadRate };
+}
+
 /** `app/preferences`: what the *arr apps and friends read, from apitorrent's settings. */
+const CONTENT_LAYOUTS: Record<TopFolder, string> = { asIs: "Original", always: "Subfolder", never: "NoSubfolder" };
+
+/** The top folder a client asks for: `contentLayout`, or `root_folder` from before 4.3.2. */
+export function topFolder(layout: string | undefined, rootFolder: string | undefined): TopFolder | undefined {
+  const named = (Object.keys(CONTENT_LAYOUTS) as TopFolder[]).find((k) => CONTENT_LAYOUTS[k].toLowerCase() === layout?.toLowerCase());
+  if (named) return named;
+  if (rootFolder === "true") return "asIs";
+  return rootFolder === "false" ? "never" : undefined;
+}
+
 export function preferences(app: AppInfo) {
   const l = app.seedLimits;
   const action = { pause: 0, remove: 1, removeWithData: 3 }[l.action] ?? 0;
   const q = app.queue;
   const limit = (n: number) => (n > 0 ? n : -1);
+  const { speeds, unfinished, skipFiles, topFolder } = app;
   return {
+    alt_dl_limit: speeds.alt.downloadRate,
+    alt_up_limit: speeds.alt.uploadRate,
     auto_tmm_enabled: false,
-    create_subfolder_enabled: true,
+    create_subfolder_enabled: topFolder !== "never",
     dht: true,
-    dl_limit: 0,
+    dl_limit: speeds.downloadRate,
+    excluded_file_names: skipFiles.patterns.join("\n"),
+    excluded_file_names_enabled: skipFiles.enabled,
+    incomplete_files_ext: unfinished.ending,
     listen_port: app.peerPort,
     lsd: true,
     max_active_downloads: limit(q.maxActiveDownloads),
     max_active_torrents: limit(q.maxActive),
     max_active_uploads: limit(q.maxActiveSeeds),
-    max_inactive_seeding_time: -1,
-    max_inactive_seeding_time_enabled: false,
+    max_inactive_seeding_time: l.idleMinutes > 0 ? l.idleMinutes : -1,
+    max_inactive_seeding_time_enabled: l.idleMinutes > 0,
     max_ratio: l.ratio > 0 ? l.ratio : -1,
     max_ratio_act: action,
     max_ratio_enabled: l.ratio > 0,
@@ -295,11 +321,12 @@ export function preferences(app: AppInfo) {
     pex: true,
     queueing_enabled: q.maxActiveDownloads > 0 || q.maxActiveSeeds > 0 || q.maxActive > 0,
     save_path: app.downloadDir,
+    scheduler_enabled: speeds.alt.scheduled,
     start_paused_enabled: false,
-    temp_path: "",
-    temp_path_enabled: false,
-    torrent_content_layout: "Original",
-    up_limit: 0,
+    temp_path: unfinished.folder,
+    temp_path_enabled: unfinished.folder !== "",
+    torrent_content_layout: CONTENT_LAYOUTS[topFolder],
+    up_limit: speeds.uploadRate,
     web_ui_address: "*",
   };
 }

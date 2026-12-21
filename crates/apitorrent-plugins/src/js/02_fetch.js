@@ -1,7 +1,7 @@
 // Headers, Request, Response and fetch. Bodies are whole byte arrays (no streams): the
 // host caps their size, so buffering is bounded.
 
-import { op_at_fetch, op_at_fetch_abort } from "ext:core/ops";
+import { op_at_abort, op_at_fetch } from "ext:core/ops";
 import { copyBytes, core } from "ext:apitorrent_plugin/00_util.js";
 import {
   AbortController,
@@ -352,36 +352,38 @@ export class Response extends Body {
 
 let nextAbortId = 1;
 
+/**
+ * A host call that an abort signal (or none) can stop. `start` makes the call, given the id
+ * to stop it by.
+ */
+export function abortable(signal, start) {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const id = nextAbortId++;
+    const pending = start(id);
+    const onAbort = () => {
+      op_at_abort(id);
+      reject(signal.reason ?? new DOMException("The request was aborted", "AbortError"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    // After an abort the promise is settled, so these do nothing.
+    pending.then(resolve, reject).finally(() => signal?.removeEventListener("abort", onAbort));
+  });
+}
+
 export async function fetch(input, init = undefined) {
   const request = new Request(input, init);
-  const signal = request.signal;
-  if (signal.aborted) throw signal.reason;
+  request.signal.throwIfAborted();
   const body = Body.take(request);
-  const abortId = nextAbortId++;
   const args = JSON.stringify({
     url: request.url,
     method: request.method,
     headers: Headers.raw(request.headers),
     redirect: request.redirect,
   });
-  const pending = op_at_fetch(args, body !== null, body ?? new Uint8Array(0), abortId);
-  return await new Promise((resolve, reject) => {
-    const onAbort = () => {
-      op_at_fetch_abort(abortId);
-      reject(signal.reason ?? new DOMException("The request was aborted", "AbortError"));
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    pending.then(
-      (r) => {
-        signal.removeEventListener("abort", onAbort);
-        if (signal.aborted) return;
-        resolve(Response.fromHost(JSON.parse(r.meta), r.body));
-      },
-      (e) => {
-        signal.removeEventListener("abort", onAbort);
-        if (!signal.aborted) reject(e);
-      },
-    );
-  });
+  const r = await abortable(request.signal, (id) =>
+    op_at_fetch(args, body !== null, body ?? new Uint8Array(0), id),
+  );
+  return Response.fromHost(JSON.parse(r.meta), r.body);
 }
 

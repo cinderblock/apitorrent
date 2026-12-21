@@ -191,6 +191,22 @@ fn read_volume(mount: &Path) -> StorageVolume {
     }
 }
 
+/// How much may still be written to the disk `dir` is (or will be) on.
+pub(crate) fn available(dir: &Path) -> Result<u64, String> {
+    let at = existing(dir)?;
+    fs4::available_space(&at).map_err(|e| format!("{}: {e}", at.display()))
+}
+
+/// Whether both are (or will be) on one disk. `false` when that can't be told.
+pub(crate) fn same_volume(a: &Path, b: &Path) -> bool {
+    matches!((probe(a), probe(b)), (Ok(a), Ok(b)) if a.key == b.key)
+}
+
+/// Which disk `dir` is (or will be) on: the same for every folder on it.
+pub(crate) fn volume(dir: &Path) -> Result<String, String> {
+    probe(dir).map(|p| p.key)
+}
+
 /// `dir`, or the nearest of its parents that exists (a download folder not made yet is
 /// on its parent's filesystem).
 fn existing(dir: &Path) -> Result<PathBuf, String> {

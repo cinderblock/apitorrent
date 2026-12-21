@@ -17,8 +17,8 @@
 //! slots    piece_length bytes each, holding a piece's bytes at their in-piece offsets
 //! ```
 //!
-//! Only the ranges that belong to unwanted files are written into a slot; the rest of it
-//! stays sparse or zero. A slot's data is written and flushed before its table entry, so a
+//! Only the ranges that belong to unwanted files count; the rest of a slot is usually sparse
+//! or zero. A slot's data is written and flushed before its table entry, so a
 //! crash can only lose a slot, never leave a table entry pointing at garbage. Resume
 //! validation then notices the missing slot and drops the piece.
 
@@ -77,6 +77,13 @@ pub struct PartFile {
 }
 
 impl PartFile {
+    /// Bytes of heap memory it owns: its path and slot table.
+    pub fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let state = self.state.lock().expect("part file lock poisoned");
+        heap::path(&self.path) + heap::vec(&state.table) + heap::btree_set(&state.free)
+    }
+
     /// Open the part store at `path`, or prepare an empty one. The file is only created on
     /// the first write. A file with a different shape (another torrent's, or a damaged
     /// one) is treated as empty and replaced on the first write.

@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -26,9 +27,15 @@ use apitorrent_types::{
 pub struct FakeApp {
     pub added: Mutex<Vec<AddTorrentRequest>>,
     pub controls: Mutex<Vec<(TorrentId, TorrentControl)>>,
+    /// What plugins switched the alternative speed limits to.
+    pub alt_speeds: Mutex<Vec<bool>>,
     pub events: broadcast::Sender<AppEvent>,
     /// Release candidates submitted, with their source.
     pub candidates: Mutex<Vec<(String, apitorrent_types::automation::ReleaseCandidate)>>,
+    /// Blocklists as they were supplied, by plugin.
+    pub blocklists: Mutex<BTreeMap<String, Vec<u8>>>,
+    /// The plugins that may have one, as the host last said.
+    pub may_block: Mutex<Vec<String>>,
 }
 
 impl FakeApp {
@@ -36,8 +43,11 @@ impl FakeApp {
         Arc::new(Self {
             added: Mutex::new(Vec::new()),
             controls: Mutex::new(Vec::new()),
+            alt_speeds: Mutex::new(Vec::new()),
             events: broadcast::channel(64).0,
             candidates: Mutex::new(Vec::new()),
+            blocklists: Mutex::default(),
+            may_block: Mutex::default(),
         })
     }
 
@@ -48,7 +58,7 @@ impl FakeApp {
             .iter()
             .filter_map(|r| match &r.source {
                 AddSource::Magnet { uri } => Some(uri.clone()),
-                AddSource::TorrentFile { .. } => None,
+                AddSource::TorrentFile { .. } | AddSource::Url { .. } => None,
             })
             .collect()
     }
@@ -58,6 +68,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
     TorrentSummary {
         id: id.to_owned(),
         space: 1,
+        tags: Vec::new(),
         name: format!("torrent {id}"),
         info_hash_v1: Some(id.to_owned()),
         info_hash_v2: None,
@@ -73,15 +84,23 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
         peers: 0,
         seeds: 0,
         added_at: 1_700_000_000_000,
+        completed_at: None,
+        imported_at: None,
         label: None,
         save_path: "/downloads".to_owned(),
         private: false,
         error: None,
         queue_position: 0,
+        forced: false,
         group: None,
         superseded_by: None,
-        in_deluge: None,
-        leftover_from: None,
+        superseded_by_update: false,
+        waiting_in: None,
+        leftover_in: None,
+        root: None,
+        unfinished_dir: None,
+        low_space_on: None,
+        all_skipped: false,
         trackers: Vec::new(),
         tracker_seeds: None,
         tracker_leechers: None,
@@ -100,6 +119,10 @@ impl AppApi for FakeApp {
             seed_limits: apitorrent_types::SeedLimits::default(),
             queue: apitorrent_types::QueueSettings::default(),
             peer_port: 6881,
+            speeds: apitorrent_plugin_api::AppSpeeds::default(),
+            unfinished: apitorrent_types::files::UnfinishedFiles::default(),
+            skip_files: apitorrent_types::files::SkipFiles::default(),
+            top_folder: apitorrent_types::files::TopFolder::default(),
         }
     }
 
@@ -126,12 +149,44 @@ impl AppApi for FakeApp {
         Box::pin(async { Ok(()) })
     }
 
+    fn set_alt_speeds(&self, on: bool) -> BoxFuture<Result<(), AppError>> {
+        self.alt_speeds.lock().unwrap().push(on);
+        Box::pin(async { Ok(()) })
+    }
+
     fn remove(&self, _id: TorrentId, _delete: bool) -> BoxFuture<Result<(), AppError>> {
         Box::pin(async { Ok(()) })
     }
 
     fn events(&self) -> broadcast::Receiver<AppEvent> {
         self.events.subscribe()
+    }
+
+    fn set_blocklist(
+        &self,
+        plugin: &str,
+        list: Vec<u8>,
+    ) -> BoxFuture<Result<apitorrent_types::blocklist::PluginBlocklist, AppError>> {
+        let set = apitorrent_types::blocklist::PluginBlocklist {
+            plugin: plugin.to_owned(),
+            ranges: 1,
+            skipped: 0,
+            updated_at: 5,
+        };
+        self.blocklists
+            .lock()
+            .unwrap()
+            .insert(plugin.to_owned(), list);
+        Box::pin(async { Ok(set) })
+    }
+
+    fn clear_blocklist(&self, plugin: &str) -> BoxFuture<Result<(), AppError>> {
+        self.blocklists.lock().unwrap().remove(plugin);
+        Box::pin(async { Ok(()) })
+    }
+
+    fn keep_blocklists(&self, plugins: &[String]) {
+        *self.may_block.lock().unwrap() = plugins.to_vec();
     }
 
     fn submit_candidates(

@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { api } from "../api/client";
@@ -6,6 +7,7 @@ import { SyncClient } from "../api/sync";
 import { describeError } from "../auth/flow";
 import { atLeast, useSpaceContext } from "../spaces/context";
 import { useWindowTitle } from "../windowTitle";
+import { clientName } from "./clients";
 import { ConfirmRemove } from "./ConfirmRemove";
 import { shouldAllowNativeContextMenu } from "./contextMenuModel";
 import { DetailPane } from "./DetailPane";
@@ -31,8 +33,8 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
 
   useWindowTitle(summary?.name);
 
-  function runAction(verb: string, fn: () => Promise<unknown>) {
-    void fn().catch((e: unknown) => showToast(`Couldn't ${verb}: ${describeError(e)}`, "err"));
+  function runAction(failed: string, fn: () => Promise<unknown>) {
+    void fn().catch((e: unknown) => showToast(`${failed}: ${describeError(e) ?? ""}`, "err"));
   }
 
   return (
@@ -51,19 +53,19 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
             <h1 title={summary.name}>{summary.name}</h1>
             {status !== "live" && (
               <span className={`conn conn-${status}`} role="status">
-                {status === "connecting" ? "Connecting…" : "Reconnecting…"}
+                {status === "connecting" ? t`Connecting…` : t`Reconnecting…`}
               </span>
             )}
-            <div className="torrent-window-actions" role="group" aria-label="Torrent actions">
+            <div className="torrent-window-actions" role="group" aria-label={t`Torrent actions`}>
               {mayWrite && (
                 <>
                   {summary.state === "paused" ? (
                     <button
                       type="button"
                       className="icon-btn"
-                      title={summary.inDeluge ? "Resume (pauses it in Deluge first)" : "Resume"}
-                      aria-label={summary.inDeluge ? "Resume (pauses it in Deluge first)" : "Resume"}
-                      onClick={() => runAction("resume", () => api.resume(summary.id))}
+                      title={summary.waitingIn ? t`Resume (pauses it in ${{ client: clientName(summary.waitingIn.client) }} first)` : t`Resume`}
+                      aria-label={summary.waitingIn ? t`Resume (pauses it in ${{ client: clientName(summary.waitingIn.client) }} first)` : t`Resume`}
+                      onClick={() => runAction(t`Couldn't resume`, () => api.resume(summary.id))}
                     >
                       <IconPlay size={15} />
                     </button>
@@ -71,9 +73,9 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
                     <button
                       type="button"
                       className="icon-btn"
-                      title="Pause"
-                      aria-label="Pause"
-                      onClick={() => runAction("pause", () => api.pause(summary.id))}
+                      title={t`Pause`}
+                      aria-label={t`Pause`}
+                      onClick={() => runAction(t`Couldn't pause`, () => api.pause(summary.id))}
                     >
                       <IconPause size={15} />
                     </button>
@@ -81,9 +83,9 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
                   <button
                     type="button"
                     className="icon-btn"
-                    title="Recheck files"
-                    aria-label="Recheck files"
-                    onClick={() => runAction("recheck", () => api.recheck(summary.id))}
+                    title={t`Recheck files`}
+                    aria-label={t`Recheck files`}
+                    onClick={() => runAction(t`Couldn't recheck`, () => api.recheck(summary.id))}
                   >
                     <IconRefresh size={15} />
                   </button>
@@ -92,12 +94,12 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
               <button
                 type="button"
                 className="icon-btn"
-                title="Copy magnet link"
-                aria-label="Copy magnet link"
+                title={t`Copy magnet link`}
+                aria-label={t`Copy magnet link`}
                 onClick={() => {
                   void api.detail(summary.id).then(
-                    (d) => copyText(d.magnet, "magnet link"),
-                    (e: unknown) => showToast(`Couldn't load magnet link: ${describeError(e)}`, "err"),
+                    (d) => copyText(d.magnet, t`magnet link`),
+                    (e: unknown) => showToast(t`Couldn't load magnet link: ${{ error: describeError(e) ?? "" }}`, "err"),
                   );
                 }}
               >
@@ -107,8 +109,8 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
                 <button
                   type="button"
                   className="icon-btn"
-                  title="Remove…"
-                  aria-label="Remove torrent"
+                  title={t`Remove…`}
+                  aria-label={t`Remove torrent`}
                   onClick={() => setRemoving(true)}
                 >
                   <IconTrash size={15} />
@@ -123,15 +125,15 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
               names={[summary.name]}
               totalSize={summary.size}
               onClose={() => setRemoving(false)}
-              onConfirm={(deleteFiles) => {
+              onConfirm={(files) => {
                 setRemoving(false);
-                runAction("remove", () => api.remove(summary.id, deleteFiles));
+                runAction(t`Couldn't remove`, () => api.remove(summary.id, files));
               }}
             />
           )}
         </>
       ) : (
-        <p className="torrent-window-gone muted">{loaded ? "This torrent isn't here any more: it was removed, or moved to another space." : "Loading…"}</p>
+        <p className="torrent-window-gone muted">{loaded ? t`This torrent isn't here any more: it was removed, or moved to another space.` : t`Loading…`}</p>
       )}
       <ToastHost />
     </div>

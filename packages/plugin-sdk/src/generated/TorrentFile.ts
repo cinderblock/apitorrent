@@ -4,9 +4,15 @@ import type { FileReuse } from "./FileReuse";
 
 export type TorrentFile = { index: number, 
 /**
- * Path inside the save directory, joined with `/`.
+ * Path inside the save directory, joined with `/`: the one it was renamed to, if it
+ * was (see [`files::RenamePathRequest`]).
  */
-path: string, length: number, 
+path: string, 
+/**
+ * Its path as the torrent has it, when `path` is another. Daemons from before this
+ * don't send it.
+ */
+originalPath: string | null, length: number, 
 /**
  * 0 means skipped.
  */
@@ -30,6 +36,15 @@ sequential: boolean,
  */
 movedTo: string | null, 
 /**
+ * Where the file is for now, while it isn't complete or waits for the others (see
+ * [`files::UnfinishedFiles`]); `null` when it is at its final place.
+ */
+unfinishedPath: string | null, 
+/**
  * Why moving it failed, the last time it was tried.
  */
-moveError: string | null, };
+moveError: string | null, 
+/**
+ * The pattern of [`Settings::skip_files`] that skipped it, while it is skipped.
+ */
+skippedBy: string | null, };

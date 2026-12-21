@@ -2,6 +2,8 @@
 // directories (share locators). The desktop app suggests path mappings from them; web locators
 // give files download links, and the daemon checks them by fetching the root's marker file.
 
+import { plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
 import { api, ApiRequestError } from "../api/client";
@@ -50,7 +52,7 @@ function RootRow({ root, onSaved }: { root: StorageRoot; onSaved: (r: StorageRoo
       setText(saved.locators.join("\n"));
       onSaved(saved);
       forgetRoots();
-      setMessage({ ok: true, text: "Saved." });
+      setMessage({ ok: true, text: t`Saved.` });
       void check(saved.locators.filter((l) => webBase(l) !== null));
     } catch (e) {
       setMessage({ ok: false, text: e instanceof ApiRequestError ? e.message : String(e) });
@@ -61,14 +63,14 @@ function RootRow({ root, onSaved }: { root: StorageRoot; onSaved: (r: StorageRoo
 
   const id = `locators-${root.id}`;
   return (
-    <SettingRow label={<code>{root.path}</code>} description="Shared as (one per line)" htmlFor={id} wide>
+    <SettingRow label={<code>{root.path}</code>} description={t`Shared as (one per line)`} htmlFor={id} wide>
       <textarea
         id={id}
         className="s-text mono"
         rows={Math.max(2, parseLocators(text).length + 1)}
         spellCheck={false}
         value={text}
-        placeholder="Not shared yet"
+        placeholder={t`Not shared yet`}
         onChange={(e) => {
           setText(e.target.value);
           setMessage(null);
@@ -76,11 +78,11 @@ function RootRow({ root, onSaved }: { root: StorageRoot; onSaved: (r: StorageRoo
       />
       <div className="s-inline">
         <button type="button" disabled={busy || !dirty} onClick={() => void save()}>
-          {busy ? "Saving…" : "Save"}
+          {busy ? t`Saving…` : t`Save`}
         </button>
         {web.length > 0 && (
           <button type="button" disabled={busy || checks.some(([, c]) => c === null)} onClick={() => void check(web)}>
-            Check web {web.length === 1 ? "address" : "addresses"}
+            {plural({ count: web.length }, { one: "Check web address", other: "Check web addresses" })}
           </button>
         )}
         {message && <span className={message.ok ? "ok-text" : "error-text"}>{message.text}</span>}
@@ -90,7 +92,7 @@ function RootRow({ root, onSaved }: { root: StorageRoot; onSaved: (r: StorageRoo
           {checks.map(([l, c]) => (
             <li key={l}>
               <code>{l}</code>:{" "}
-              {c === null ? <span className="muted">checking…</span> : <span className={c.verified ? "ok-text" : "warn-text"}>{c.message}</span>}
+              {c === null ? <span className="muted"><Trans>checking…</Trans></span> : <span className={c.verified ? "ok-text" : "warn-text"}>{c.message}</span>}
             </li>
           ))}
         </ul>
@@ -111,7 +113,7 @@ export function StorageRoots() {
       {roots?.map((r) => (
         <RootRow key={r.id} root={r} onSaved={(saved) => setRoots(roots.map((x) => (x.id === saved.id ? saved : x)))} />
       ))}
-      {roots?.length === 0 && <Empty>This server reports no storage roots.</Empty>}
+      {roots?.length === 0 && <Empty><Trans>This server reports no storage roots.</Trans></Empty>}
       {error && <p className="error-text">{error}</p>}
     </>
   );

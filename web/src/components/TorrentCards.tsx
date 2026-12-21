@@ -1,10 +1,13 @@
+import { ph, plural, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useRef, type ReactNode } from "react";
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { formatBytes, formatEta, formatPercent, formatRate, stateClass, stateLabel } from "../format";
+import { formatBytes, formatEta, formatRate } from "../format";
 import { etaSeconds, type Sort, type SortKey } from "../state/torrents";
 import type { Point } from "./contextMenuModel";
+import { StatusCell } from "./StatusCell";
 import { COLUMNS } from "./TorrentTable";
 
 const CARD_HEIGHT = 84;
@@ -26,7 +29,7 @@ interface Props {
 }
 
 /**
- * The torrent list on a phone: one card per torrent with the name, a progress bar and the
+ * The torrent list on a phone: one card per torrent with the name, its status bar and the
  * numbers that matter, instead of a grid too wide for the screen. Tapping a card opens its
  * details; the checkbox adds it to the selection for the action bar.
  */
@@ -50,26 +53,26 @@ export function TorrentCards({ rows, selected, sort, onSort, onSelect, focus, on
     <div className="cards">
       <div className="cards-sort">
         <label>
-          <span className="muted">Sort by </span>
+          <span className="muted"><Trans>Sort by</Trans> </span>
           <select value={sort.key} onChange={(e) => onSort(e.target.value as SortKey)}>
             {COLUMNS.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.label === "#" ? "Queue position" : c.label}
+                {c.label === "#" ? tr`Queue position` : c.label}
               </option>
             ))}
           </select>
         </label>
-        <button type="button" aria-label={sort.descending ? "Sorted high to low; reverse" : "Sorted low to high; reverse"} onClick={() => onSort(sort.key)}>
-          {sort.descending ? "↓ High first" : "↑ Low first"}
+        <button type="button" aria-label={sort.descending ? tr`Sorted high to low; reverse` : tr`Sorted low to high; reverse`} onClick={() => onSort(sort.key)}>
+          {sort.descending ? tr`↓ High first` : tr`↑ Low first`}
         </button>
         {selectable && rows.length > 0 && selected.size < rows.length && (
           <button type="button" onClick={() => onSelect(new Set(rows.map((r) => r.id)), focus)}>
-            Select all
+            <Trans>Select all</Trans>
           </button>
         )}
         {selected.size > 0 && (
           <button type="button" onClick={() => onSelect(new Set(), focus)}>
-            Clear {selected.size} selected
+            <Trans>Clear {ph({ size: selected.size })} selected</Trans>
           </button>
         )}
       </div>
@@ -95,21 +98,17 @@ export function TorrentCards({ rows, selected, sort, onSort, onSelect, focus, on
                   }}
                 >
                   {selectable && (
-                    <input type="checkbox" className="card-check" aria-label={`Select ${t.name}`} checked={isSelected} onChange={() => toggle(t.id)} />
+                    <input type="checkbox" className="card-check" aria-label={tr`Select ${{ name: t.name }}`} checked={isSelected} onChange={() => toggle(t.id)} />
                   )}
                   <button type="button" className="card-main" onClick={() => onOpen(t.id)}>
                     <span className="card-name">{t.name}</span>
-                    <span className={`progress progress-${t.state}`} role="progressbar" aria-valuenow={Math.round(t.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-                      <span className="progress-fill" style={{ width: `${t.progress * 100}%` }} />
-                      <span className="progress-text">{formatPercent(t.progress)}</span>
-                    </span>
+                    <StatusCell torrent={t} inline />
                     <span className="card-meta">
-                      <span className={stateClass(t)}>{stateLabel(t)}</span>
                       <span>{formatBytes(t.size)}</span>
                       {t.downloadRate > 0 && <span>↓ {formatRate(t.downloadRate)}</span>}
                       {t.uploadRate > 0 && <span>↑ {formatRate(t.uploadRate)}</span>}
-                      {Number.isFinite(eta) && <span>{formatEta(eta)} left</span>}
-                      {t.peers > 0 && <span>{t.peers} peers</span>}
+                      {Number.isFinite(eta) && <span><Trans>{ph({ time: formatEta(eta) })} left</Trans></span>}
+                      {t.peers > 0 && <span>{plural({ peers: t.peers }, { one: "# peer", other: "# peers" })}</span>}
                     </span>
                   </button>
                 </div>

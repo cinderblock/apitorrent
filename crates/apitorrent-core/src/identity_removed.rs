@@ -8,8 +8,8 @@
 use apitorrent_metainfo::Torrent;
 use serde_json::Value;
 
+use crate::client_import::tracker_host;
 use crate::db::{Database, TorrentRow};
-use crate::deluge_import::tracker_host;
 use crate::{Key, SETTINGS_KEY};
 
 /// Which torrents the stored rules covered.
@@ -147,7 +147,9 @@ mod tests {
             torrent: Vec::new(),
             save_path: "/downloads".into(),
             label: None,
+            tags: Vec::new(),
             added_at: 1,
+            completed: crate::db::Completed::NotYet,
             paused: false,
             have: None,
             file_priorities: None,

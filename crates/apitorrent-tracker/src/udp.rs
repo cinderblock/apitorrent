@@ -193,6 +193,7 @@ pub fn decode_announce(
         tracker_id: None,
         warning: None,
         external_ip: None,
+        quirks: Vec::new(),
     })
 }
 

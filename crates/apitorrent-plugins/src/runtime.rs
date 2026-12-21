@@ -62,6 +62,12 @@ pub(crate) struct RunShared {
     /// Each role the plugin provides, with the plain data of its object (a tracker
     /// adapter's `trackers`, say), as JSON.
     pub roles: Mutex<std::collections::HashMap<String, serde_json::Value>>,
+    /// Bytes the isolate holds outside Rust's allocator, as of [`RunShared::sampled_at`].
+    pub engine_bytes: AtomicU64,
+    /// When the run's thread last measured the isolate (`mono_ms`), or 0 for never.
+    pub sampled_at: AtomicU64,
+    /// The isolate's `ArrayBuffer` budget, which counts what its buffers hold.
+    pub buffers: OnceLock<Arc<alloc::Budget>>,
 }
 
 impl RunShared {
@@ -74,7 +80,15 @@ impl RunShared {
             stop_done: AtomicBool::new(false),
             stop_notify: Notify::new(),
             roles: Mutex::new(std::collections::HashMap::new()),
+            engine_bytes: AtomicU64::new(0),
+            sampled_at: AtomicU64::new(0),
+            buffers: OnceLock::new(),
         }
+    }
+
+    /// Bytes the run's `ArrayBuffer`s hold.
+    pub fn buffer_bytes(&self) -> u64 {
+        self.buffers.get().map_or(0, |b| b.used() as u64)
     }
 
     /// Record why the run is being killed; the first reason wins.
@@ -182,6 +196,7 @@ fn run(
     let id = ctx.id.clone();
     let version = ctx.version.clone();
     let (allocator, budget) = alloc::budgeted(limits.buffers);
+    let _ = shared.buffers.set(budget.clone());
     // V8 counts ArrayBuffer memory toward its heap limit when it decides it is out of
     // memory, so its limit is the heap plus the buffer budget; the allocator alone caps the
     // buffers. Objects can therefore use the heap limit plus whatever buffer budget is
@@ -275,6 +290,25 @@ fn settled<T, E: std::fmt::Display>(r: Result<Option<Result<T, E>>, String>) -> 
     }
 }
 
+/// How often a run's thread measures its isolate, at most: the status bar polls every few
+/// seconds.
+const SAMPLE_EVERY_MS: u64 = 1000;
+
+/// Measure what the isolate holds outside Rust's allocator: the JavaScript heap's pages and
+/// V8's own allocations. Its `ArrayBuffer`s go through Rust's allocator (see [`alloc`]), so
+/// they are counted by the budget instead. Only the isolate's thread may ask, so this runs
+/// on each turn of its event loop; between turns nothing in the isolate changes.
+fn sample_memory(js: &mut JsRuntime, shared: &RunShared) {
+    let now = mono_ms();
+    if now.saturating_sub(shared.sampled_at.load(Ordering::Relaxed)) < SAMPLE_EVERY_MS {
+        return;
+    }
+    shared.sampled_at.store(now, Ordering::Relaxed);
+    let s = js.v8_isolate().get_heap_statistics();
+    let bytes = s.total_physical_size().saturating_add(s.malloced_memory());
+    shared.engine_bytes.store(bytes as u64, Ordering::Relaxed);
+}
+
 /// Run the event loop, with every turn timed, until `until` resolves (returning its
 /// output), the loop has nothing left to do (`Ok(None)`), it fails, or the run is told to
 /// stop (`Ok(None)` with `stop_done` set).
@@ -293,6 +327,7 @@ where
             return Poll::Ready(Ok(None));
         }
         let _turn = Turn::begin(&shared.busy_since);
+        sample_memory(js, shared);
         if let Some(f) = until.as_mut()
             && let Poll::Ready(out) = f.as_mut().poll(cx)
         {
@@ -318,15 +353,19 @@ pub(crate) const STOP_GRACE: Duration = Duration::from_secs(5);
 
 #[cfg(test)]
 mod tests {
-    /// `deno_core` panics at isolate creation on non-ASCII extension code; catch it here.
+    /// A binary must run plugins on machines that don't have its source code.
     #[test]
-    fn extension_code_is_ascii() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/js");
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            let text = std::fs::read_to_string(&path).unwrap();
-            if let Some((line, _)) = text.lines().enumerate().find(|(_, l)| !l.is_ascii()) {
-                panic!("{} line {} isn't ASCII", path.display(), line + 1);
+    fn extension_code_is_embedded() {
+        let ext = crate::ops::apitorrent_plugin::lazy_init();
+        assert!(!ext.esm_files.is_empty());
+        for files in [
+            &ext.js_files,
+            &ext.esm_files,
+            &ext.lazy_loaded_js_files,
+            &ext.lazy_loaded_esm_files,
+        ] {
+            for f in files.iter() {
+                assert!(f.is_runtime_loadable(), "{} isn't embedded", f.specifier);
             }
         }
     }

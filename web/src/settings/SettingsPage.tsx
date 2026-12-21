@@ -6,23 +6,26 @@
 // bar offers Save and Discard, naming what changed. Sections that act at once (bans,
 // passkeys, folders, updates, the theme) have their own buttons and never wait for Save.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { ph, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiRequestError, api } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { Settings } from "../api/generated/Settings";
-import { showDelugeImport, type JobRef } from "../components/importDialog";
+import { showImport, type JobRef } from "../components/importDialog";
 import { TlsSection } from "../components/TlsSection";
 import { TrackerPasskeysSection } from "../components/TrackerPasskeysSection";
 import { UpdatesSection } from "../components/Updates";
 import { isDesktop } from "../desktop/bridge";
-import { navigate, usePath } from "../router";
+import { navigate, onAppLink, usePath } from "../router";
 import { useWindowTitle } from "../windowTitle";
 import { useSpaceContext } from "../spaces/context";
 import { withPrefix } from "../spaces/prefix";
 import { useNarrow } from "../useNarrow";
-import { dirtySections, draftProblems, filterSections, forSaving, listTitles, sectionById, visibleSections, type Section, type SectionGroup, type SectionId } from "./model";
-import { AppearanceSection, BansSection, DelugeSection } from "./OtherSections";
+import { BlocklistCard } from "./BlocklistCard";
+import { dirtySections, draftProblems, filterSections, forSaving, listTitles, sectionById, settingsPath, visibleSections, type Section, type SectionGroup, type SectionId } from "./model";
+import { AppearanceSection, BansSection, ImportSection } from "./OtherSections";
 import { FilesSection, GroupsSection, LibrarySection, NetworkSection, SeedingSection, TransfersSection, type DraftProps } from "./ServerSections";
 import "./settings.css";
 
@@ -36,28 +39,17 @@ function message(e: unknown): string {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-function settingsPath(id?: SectionId): string {
-  return id ? `/settings/${id}` : "/settings";
-}
-
-/** A link inside the app: a real href (so it can open in a new tab), routed in place on a plain click. */
-function onAppLink(e: MouseEvent, go: () => void) {
-  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  go();
-}
-
 /**
- * Open the Deluge import wizard. With a job (from the jobs tray): on that job, over the page
- * already showing. Without (from the empty torrent list): at its start, over Settings → Deluge.
+ * Open the import wizard. With a job (from the jobs tray): on that job, over the page
+ * already showing. Without (from the empty torrent list): at its start, over Settings → Import.
  */
-export function openDelugeImport(job?: JobRef): void {
-  if (!job) navigate(settingsPath("deluge"));
-  showDelugeImport(job ?? null);
+export function openImport(job?: JobRef): void {
+  if (!job) navigate(settingsPath("import"));
+  showImport(job ?? null);
 }
 
 export function SettingsPage({ status }: { status: AuthStatus }) {
-  useWindowTitle("Settings");
+  useWindowTitle(tr`Settings`);
   const path = usePath();
   const narrow = useNarrow();
   const space = useSpaceContext();
@@ -128,6 +120,16 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
     }
   }, [draft, problems.length]);
 
+  const reload = useCallback(() => {
+    api.settings().then(
+      (s) => {
+        setSaved(s);
+        setDraft(s);
+      },
+      (e: unknown) => setLoadError(message(e)),
+    );
+  }, []);
+
   const discard = useCallback(() => {
     setDraft(saved);
     setSaveError(null);
@@ -195,20 +197,20 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
       <header className="toolbar account-toolbar">
         {!isDesktop() && <h1 className="brand">apitorrent</h1>}
         <a className="button-link" href={withPrefix(location.pathname, "/")} onClick={(e) => onAppLink(e, () => leave("/"))}>
-          ← Torrents
+          <Trans>← Torrents</Trans>
         </a>
         <span className="spacer" />
       </header>
 
       <div className={`s-layout${narrow ? " narrow" : ""}`}>
         {showNav && (
-          <nav className="s-nav" aria-label="Settings sections">
-            <h2 className="s-nav-title">Settings</h2>
+          <nav className="s-nav" aria-label={tr`Settings sections`}>
+            <h2 className="s-nav-title"><Trans>Settings</Trans></h2>
             <input
               type="search"
               className="s-search"
-              placeholder="Find a setting"
-              aria-label="Find a setting"
+              placeholder={tr`Find a setting`}
+              aria-label={tr`Find a setting`}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -218,7 +220,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
                 }
               }}
             />
-            {shown.length === 0 && <p className="s-nav-none muted">Nothing matches “{query}”.</p>}
+            {shown.length === 0 && <p className="s-nav-none muted"><Trans>Nothing matches “{query}”.</Trans></p>}
             <NavGroups
               sections={shown}
               current={current?.id}
@@ -229,27 +231,27 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
             />
             {(administersASpace || usersPage) && query === "" && (
               <div className="s-nav-group">
-                <h3>Administration</h3>
+                <h3><Trans>Administration</Trans></h3>
                 <ul>
                   {administersASpace && (
                     <li>
                       <a href={withPrefix(location.pathname, "/spaces")} onClick={(e) => onAppLink(e, () => leave("/spaces"))}>
-                        <span className="s-nav-label">Spaces</span>
+                        <span className="s-nav-label"><Trans>Spaces</Trans></span>
                         <span className="s-nav-out" aria-hidden="true">
                           ↗
                         </span>
-                        {narrow && <span className="s-nav-summary">Spaces, their members and invitations</span>}
+                        {narrow && <span className="s-nav-summary"><Trans>Spaces, their members and invitations</Trans></span>}
                       </a>
                     </li>
                   )}
                   {usersPage && (
                     <li>
                       <a href={withPrefix(location.pathname, "/users")} onClick={(e) => onAppLink(e, () => leave("/users"))}>
-                        <span className="s-nav-label">Users</span>
+                        <span className="s-nav-label"><Trans>Users</Trans></span>
                         <span className="s-nav-out" aria-hidden="true">
                           ↗
                         </span>
-                        {narrow && <span className="s-nav-summary">Everyone who can sign in to this server</span>}
+                        {narrow && <span className="s-nav-summary"><Trans>Everyone who can sign in to this server</Trans></span>}
                       </a>
                     </li>
                   )}
@@ -263,7 +265,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
           <main className="s-main" aria-labelledby="s-title">
             {narrow && (
               <a className="button-link s-back" href={withPrefix(location.pathname, "/settings")} onClick={(e) => onAppLink(e, () => navigate("/settings"))}>
-                ← Settings
+                <Trans>← Settings</Trans>
               </a>
             )}
             <header className="s-head">
@@ -272,7 +274,7 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
               <p className="muted">{current.summary}.</p>
             </header>
             {current.group === "server" && !serverAdmin && (
-              <div className="s-note s-note-info">These settings apply to every space on this server. Only a server admin can change them.</div>
+              <div className="s-note s-note-info"><Trans>These settings apply to every space on this server. Only a server admin can change them.</Trans></div>
             )}
             <SectionBody
               section={current}
@@ -281,7 +283,8 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
               loadError={loadError}
               update={update}
               serverAdmin={serverAdmin}
-              onImport={() => showDelugeImport()}
+              reload={reload}
+              onImport={() => showImport()}
             />
           </main>
         )}
@@ -329,15 +332,15 @@ export function SettingsPage({ status }: { status: AuthStatus }) {
 }
 
 function scopeText(group: SectionGroup, spaceName: string | undefined): string {
-  if (group === "server") return "Server · every space";
-  if (group === "space") return spaceName ? `This space · ${spaceName}` : "This space";
-  return "This device";
+  if (group === "server") return tr`Server · every space`;
+  if (group === "space") return spaceName ? tr`This space · ${spaceName}` : tr`This space`;
+  return tr`This device`;
 }
 
 const GROUPS: readonly { id: SectionGroup; title: (space?: string) => string }[] = [
-  { id: "server", title: () => "Server" },
-  { id: "space", title: (space) => (space ? `This space: ${space}` : "This space") },
-  { id: "device", title: () => "This device" },
+  { id: "server", title: () => tr`Server` },
+  { id: "space", title: (space) => (space ? tr`This space: ${space}` : tr`This space`) },
+  { id: "device", title: () => tr`This device` },
 ];
 
 function NavGroups({
@@ -378,7 +381,7 @@ function NavGroups({
                       <span className="s-nav-label">{s.title}</span>
                       {(bad || changed) && (
                         <span className={`s-dot${bad ? " bad" : ""}`}>
-                          <span className="visually-hidden">{bad ? " (needs fixing)" : " (unsaved changes)"}</span>
+                          <span className="visually-hidden">{` (${bad ? tr`needs fixing` : tr`unsaved changes`})`}</span>
                         </span>
                       )}
                       {detailed && <span className="s-nav-summary">{s.summary}</span>}
@@ -401,6 +404,7 @@ function SectionBody({
   loadError,
   update,
   serverAdmin,
+  reload,
   onImport,
 }: {
   section: Section;
@@ -409,28 +413,27 @@ function SectionBody({
   loadError: string | null;
   update: (patch: Partial<Settings>) => void;
   serverAdmin: boolean;
+  reload: () => void;
   onImport: () => void;
 }) {
   // Sections that don't need the instance's settings.
   switch (section.id) {
-    case "bans":
-      return <BansSection mayChange={serverAdmin} />;
     case "https":
       return <TlsSection />;
     case "updates":
       return <UpdatesSection />;
     case "passkeys":
       return <TrackerPasskeysSection />;
-    case "deluge":
-      return <DelugeSection onImport={onImport} />;
+    case "import":
+      return <ImportSection onImport={onImport} />;
     case "appearance":
       return <AppearanceSection />;
     default:
       break;
   }
   if (loadError) return <p className="error-text">{loadError}</p>;
-  if (!draft || !saved) return <p className="muted">Loading…</p>;
-  const props: DraftProps = { draft, saved, update, serverAdmin };
+  if (!draft || !saved) return <p className="muted"><Trans>Loading…</Trans></p>;
+  const props: DraftProps = { draft, saved, update, serverAdmin, reload };
   // A disabled fieldset makes every control read-only for those who can't change them.
   return (
     <fieldset className="s-fields" disabled={!serverAdmin}>
@@ -440,6 +443,12 @@ function SectionBody({
       {section.id === "network" && <NetworkSection {...props} />}
       {section.id === "files" && <FilesSection {...props} />}
       {section.id === "library" && <LibrarySection {...props} />}
+      {section.id === "bans" && (
+        <>
+          <BlocklistCard {...props} />
+          <BansSection mayChange={serverAdmin} />
+        </>
+      )}
     </fieldset>
   );
 }
@@ -465,36 +474,36 @@ function SaveBar({
 }) {
   const first = problems[0];
   return (
-    <div className={`s-savebar${first || error ? " bad" : ""}${justSaved ? " done" : ""}`} role="region" aria-label="Unsaved changes">
+    <div className={`s-savebar${first || error ? " bad" : ""}${justSaved ? " done" : ""}`} role="region" aria-label={tr`Unsaved changes`}>
       <div className="s-savebar-inner">
         <div className="s-savebar-text" role="status">
           {justSaved ? (
-            <strong>Saved.</strong>
+            <strong><Trans>Saved.</Trans></strong>
           ) : first ? (
             <>
-              <strong>Fix before saving:</strong> {first.message}
-              {problems.length > 1 && <span className="muted"> (and {problems.length - 1} more)</span>}{" "}
+              <strong><Trans>Fix before saving:</Trans></strong> {first.message}
+              {problems.length > 1 && <span className="muted"> <Trans>(and {ph({ more: problems.length - 1 })} more)</Trans></span>}{" "}
               <button type="button" className="link" onClick={() => onGo(first.section)}>
-                Go to {sectionById(first.section)?.title}
+                <Trans>Go to {ph({ title: sectionById(first.section)?.title ?? first.section })}</Trans>
               </button>
             </>
           ) : error ? (
             <>
-              <strong>Not saved:</strong> {error}
+              <strong><Trans>Not saved:</Trans></strong> {error}
             </>
           ) : (
             <>
-              <strong>Unsaved changes</strong> <span className="muted">in {listTitles(dirty)}</span>
+              <strong><Trans>Unsaved changes</Trans></strong> <span className="muted"><Trans>in {ph({ sections: listTitles(dirty) })}</Trans></span>
             </>
           )}
         </div>
         {dirty.length > 0 && (
           <div className="s-savebar-actions">
             <button type="button" disabled={saving} onClick={onDiscard}>
-              Discard
+              <Trans>Discard</Trans>
             </button>
             <button type="button" className="primary" disabled={saving || problems.length > 0} onClick={onSave}>
-              {saving ? "Saving…" : "Save changes"}
+              {saving ? tr`Saving…` : tr`Save changes`}
             </button>
           </div>
         )}
@@ -522,21 +531,21 @@ function LeaveDialog({
   useEffect(() => ref.current?.showModal(), []);
   return (
     <dialog ref={ref} className="dialog" onClose={onStay} aria-labelledby="s-leave-title">
-      <h2 id="s-leave-title">Save your changes?</h2>
+      <h2 id="s-leave-title"><Trans>Save your changes?</Trans></h2>
       <p>
-        You changed {listTitles(dirty)} and haven&apos;t saved.
-        {!canSave && " Something there needs fixing before it can be saved."}
+        <Trans>You changed {ph({ dirty: listTitles(dirty) })} and haven&apos;t saved.</Trans>
+        {!canSave && ` ${tr`Something there needs fixing before it can be saved.`}`}
       </p>
       <div className="actions">
         <button type="button" className="actions-start" onClick={() => ref.current?.close()}>
-          Keep editing
+          <Trans>Keep editing</Trans>
         </button>
         <button type="button" onClick={onDiscard}>
-          Discard
+          <Trans>Discard</Trans>
         </button>
         {canSave && (
           <button type="button" className="primary" disabled={saving} onClick={onSave}>
-            {saving ? "Saving…" : "Save and leave"}
+            {saving ? tr`Saving…` : tr`Save and leave`}
           </button>
         )}
       </div>

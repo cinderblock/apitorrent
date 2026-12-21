@@ -7,7 +7,8 @@ import { currentJobs as read, discoverJobs, dismissJob, resetJobs, running, trac
 function job(id: number, done: number, outcome: Job["outcome"] = null): Job {
   return {
     id,
-    kind: "delugeImport",
+    kind: "import",
+    client: "deluge",
     space: 1,
     startedAt: 0,
     finishedAt: outcome ? 1 : null,
@@ -26,8 +27,8 @@ beforeEach(() => {
   listed = [];
   requested.length = 0;
   setTransport({
-    fetch: (url) => {
-      requested.push(url);
+    fetch: (url, init) => {
+      requested.push(init?.method === "DELETE" ? `DELETE ${url}` : url);
       if (url.endsWith("/jobs")) return Promise.resolve(Response.json(listed));
       const id = Number(url.split("/").pop());
       const j = server.get(id);
@@ -45,7 +46,7 @@ const tick = () => new Promise((r) => setTimeout(r, 650));
 
 test("a tracked job is polled in its own space until it ends", async () => {
   server.set(7, job(7, 4));
-  trackJob("tv", job(7, 0), { paused: true });
+  trackJob("tv", job(7, 0));
   expect(read()[0]!.job.progress.done).toBe(0);
   await tick();
   expect(read()[0]!.job.progress.done).toBe(4);
@@ -53,7 +54,6 @@ test("a tracked job is polled in its own space until it ends", async () => {
   server.set(7, job(7, 10, { kind: "failed", message: "boom" }));
   await tick();
   expect(running(read()[0]!)).toBe(false);
-  expect(read()[0]!.paused).toBe(true);
   // Ended: no more polling.
   const before = requested.length;
   await tick();
@@ -76,4 +76,23 @@ test("running jobs found in the space are followed; finished ones aren't", async
   // Found again: not followed twice.
   await discoverJobs("tv");
   expect(read().length).toBe(1);
+});
+
+test("a job found before the page knew its space is followed once, in that space", async () => {
+  listed = [job(1, 1)];
+  await Promise.all([discoverJobs(null), discoverJobs("tv")]);
+  expect(read().map((t) => [t.slug, t.job.id])).toEqual([["tv", 1]]);
+  // The other way around.
+  await discoverJobs(null);
+  expect(read().map((t) => [t.slug, t.job.id])).toEqual([["tv", 1]]);
+});
+
+test("a torrent that was made stays until it is dismissed, and then the server forgets it", async () => {
+  const torrent = { id: "ab", name: "Pack", savePath: "/srv", magnet: "magnet:", size: 1, files: 1, pieceLength: 16384, pieces: 1, leftOut: 0, leftOutPaths: [], seeding: false, seedProblem: null };
+  listed = [{ ...job(4, 10, { kind: "create", torrent }), kind: "create", client: null }];
+  await discoverJobs("tv");
+  expect(read().length).toBe(1);
+  dismissJob("tv", 4);
+  expect(read()).toEqual([]);
+  expect(requested.at(-1)).toBe("DELETE /s/tv/api/v1/jobs/4");
 });

@@ -742,9 +742,235 @@ pub async fn pick_folder<R: Runtime>(
     Ok(Some(path.display().to_string()))
 }
 
+/// The server's path for a `.torrent`, of a torrent it has or one that a job made, and nothing
+/// else: the page names the path, and what it answers is written to this machine.
+fn is_torrent_file(path: &str) -> bool {
+    let id = |kind: &str| {
+        let (_, rest) = path.split_once("/api/v1/")?;
+        rest.strip_prefix(kind)?.strip_suffix("/torrent")
+    };
+    apitorrent_client::is_api_path(path)
+        && (id("jobs/").is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+            || id("torrents/")
+                .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit())))
+}
+
+/// The server's path for several `.torrent` files in a zip.
+fn is_torrents_zip(path: &str) -> bool {
+    apitorrent_client::is_api_path(path) && path.ends_with("/api/v1/torrents/export")
+}
+
+/// A name every save dialog takes: what no file name may hold becomes `_`.
+fn file_name(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// The name of the backup at an API path, and `None` for any other path.
+fn backup_name(path: &str) -> Option<&str> {
+    let (_, name) = path.split_once("/api/v1/backups/")?;
+    let plain = name
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'));
+    (apitorrent_client::is_api_path(path)
+        && plain
+        && name.starts_with("apitorrent-")
+        && std::path::Path::new(name)
+            .extension()
+            .is_some_and(|e| e == "zip"))
+    .then_some(name)
+}
+
+/// The server's path that reads a backup sent to it.
+fn is_backup_upload(path: &str) -> bool {
+    apitorrent_client::is_api_path(path) && path.ends_with("/api/v1/backups/upload")
+}
+
+/// Ask where to save a file, with the OS's own dialog. `None` when the user cancels.
+async fn ask_where<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    name: &str,
+    kind: &str,
+    extension: &str,
+) -> CmdResult<Option<PathBuf>> {
+    use tauri_plugin_dialog::DialogExt as _;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window
+        .dialog()
+        .file()
+        .set_parent(window)
+        .set_file_name(file_name(name))
+        .add_filter(kind, &[extension])
+        .save_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+    rx.await
+        .map_err(|_| "the save dialog closed unexpectedly")?
+        .map(|picked| picked.into_path().map_err(|e| e.to_string()))
+        .transpose()
+}
+
+/// Save the backup at an API path where the user says. `false` when the user cancels. The
+/// file gets its name once it is whole.
+#[tauri::command]
+pub async fn save_backup<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    state: State<'_, AppState>,
+    path: String,
+) -> CmdResult<bool> {
+    let name = backup_name(&path).ok_or_else(|| format!("not a backup's path: {path}"))?;
+    let backend = state.backend().await?;
+    let Some(to) = ask_where(&window, name, "Zip", "zip").await? else {
+        return Ok(false);
+    };
+    let failed = |e: std::io::Error| format!("can't write {}: {e}", to.display());
+    let folder = to.parent().ok_or("a file can't be saved there")?;
+    // Readable by this user only, as `tempfile` makes it: a backup holds secrets.
+    let part = tempfile::NamedTempFile::new_in(folder).map_err(failed)?;
+    backend
+        .save_backup(&path, name, part.reopen().map_err(failed)?)
+        .await?;
+    // The dialog has asked about replacing a file that was there.
+    part.persist(&to).map_err(|e| failed(e.error))?;
+    Ok(true)
+}
+
+/// Ask for a backup file with the OS's own dialog, and have the server read it: what
+/// restoring it would do. `None` when the user cancels.
+#[tauri::command]
+pub async fn open_backup<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    state: State<'_, AppState>,
+    path: String,
+) -> CmdResult<Option<apitorrent_types::backup::RestorePreview>> {
+    use tauri_plugin_dialog::DialogExt as _;
+    if !is_backup_upload(&path) {
+        return Err(format!("not where backups are read: {path}"));
+    }
+    let backend = state.backend().await?;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter("Zip", &["zip"])
+        .pick_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+    let Some(picked) = rx
+        .await
+        .map_err(|_| "the file picker closed unexpectedly")?
+    else {
+        return Ok(None);
+    };
+    let from = picked.into_path().map_err(|e| e.to_string())?;
+    let file =
+        std::fs::File::open(&from).map_err(|e| format!("can't read {}: {e}", from.display()))?;
+    backend.open_backup(&path, file).await.map(Some)
+}
+
+/// Save the `.torrent` at an API path where the user says, with the OS's own dialog; with
+/// `ids`, those of several torrents, as a zip. `false` when the user cancels. The webview has
+/// no downloads of its own here: the page's links don't reach the server.
+#[tauri::command]
+pub async fn save_torrent<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    state: State<'_, AppState>,
+    path: String,
+    name: String,
+    ids: Option<Vec<String>>,
+) -> CmdResult<bool> {
+    let backend = state.backend().await?;
+    let (r, kind, extension) = match ids {
+        None if is_torrent_file(&path) => (
+            backend.request("GET", &path, None, None).await?,
+            "Torrent",
+            "torrent",
+        ),
+        Some(ids) if is_torrents_zip(&path) => {
+            let body = serde_json::to_vec(&apitorrent_types::ExportTorrentsRequest { ids })
+                .expect("ids serialize");
+            let json = Some("application/json");
+            (
+                backend.request("POST", &path, Some(body), json).await?,
+                "Zip",
+                "zip",
+            )
+        }
+        _ => return Err(format!("not a .torrent's path: {path}")),
+    };
+    if r.status != 200 {
+        return Err(crate::backend::problem(&r));
+    }
+    let Some(to) = ask_where(&window, &name, kind, extension).await? else {
+        return Ok(false);
+    };
+    tokio::task::spawn_blocking(move || std::fs::write(&to, r.body).map_err(|e| (to, e)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|(to, e)| format!("can't write {}: {e}", to.display()))?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_torrents_are_saved() {
+        assert!(is_torrent_file("/api/v1/jobs/7/torrent"));
+        assert!(is_torrent_file("/s/tv/api/v1/jobs/7/torrent"));
+        assert!(is_torrent_file("/s/tv/api/v1/torrents/0a9f/torrent"));
+        assert!(is_torrents_zip("/s/tv/api/v1/torrents/export"));
+        assert!(!is_torrents_zip(
+            "https://example.com/api/v1/torrents/export"
+        ));
+        assert!(!is_torrents_zip("/api/v1/torrents"));
+        for other in [
+            "/api/v1/settings",
+            "/api/v1/jobs/7",
+            "/api/v1/jobs//torrent",
+            "/api/v1/jobs/7/../../torrent",
+            "/api/v1/jobs/7f/torrent",
+            "/api/v1/torrents/../torrent",
+            "/api/v1/torrents/x/api/v1/jobs/7/torrent",
+            "https://example.com/api/v1/jobs/7/torrent",
+        ] {
+            assert!(!is_torrent_file(other), "{other}");
+        }
+        assert_eq!(file_name("a: \"b\"/c.torrent"), "a_ _b__c.torrent");
+    }
+
+    #[test]
+    fn only_backups_are_saved() {
+        let name = "apitorrent-auto-backup-20261220T081530Z.zip";
+        let own = format!("/api/v1/backups/{name}");
+        assert_eq!(backup_name(&own), Some(name));
+        assert_eq!(backup_name(&format!("/s/tv{own}")), Some(name));
+        for other in [
+            "/api/v1/backups/upload",
+            "/api/v1/backups/apitorrent-x",
+            "/api/v1/backups/../settings.zip",
+            "/api/v1/backups/apitorrent-x/open.zip",
+            "/api/v1/backups/apitorrent-x%2f..zip",
+            "https://example.com/api/v1/backups/apitorrent-x.zip",
+            "/other/apitorrent-x.zip",
+        ] {
+            assert_eq!(backup_name(other), None, "{other}");
+        }
+        assert!(is_backup_upload("/s/tv/api/v1/backups/upload"));
+        assert!(!is_backup_upload("/api/v1/backups/restore"));
+        assert!(!is_backup_upload(
+            "https://example.com/api/v1/backups/upload"
+        ));
+    }
 
     #[test]
     fn picker_starts_at_the_nearest_existing_folder() {

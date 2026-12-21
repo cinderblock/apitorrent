@@ -2,6 +2,7 @@
 // that opens the OS's folder picker; in a browser it stays a typed path (a page can't learn
 // local paths, and the folder may be on the server anyway).
 
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState, type InputHTMLAttributes } from "react";
 
 import { desktop, isDesktop } from "./bridge";
@@ -36,7 +37,7 @@ export function FolderInput({ value, onChange, pickerTitle, browse = isDesktop()
     <span className={`folder-input ${className ?? ""}`.trim()}>
       {input}
       <button type="button" disabled={busy || rest.disabled} onClick={() => void pick()}>
-        Browse…
+        <Trans>Browse…</Trans>
       </button>
     </span>
   );

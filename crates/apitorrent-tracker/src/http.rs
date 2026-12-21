@@ -17,7 +17,8 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_encode};
 
 use crate::error::TrackerError;
 use crate::types::{
-    AnnounceRequest, AnnounceResponse, MAX_PEERS, MAX_SCRAPE_HASHES, ScrapeResponse, ScrapeStats,
+    AnnounceRequest, AnnounceResponse, MAX_PEERS, MAX_SCRAPE_HASHES, ResponseQuirk, ScrapeResponse,
+    ScrapeStats,
 };
 
 /// Everything except the RFC 3986 unreserved characters is escaped, so binary info-hashes
@@ -129,13 +130,13 @@ pub(crate) fn check_scrape_hashes(hashes: &[Sha1Hash]) -> Result<(), TrackerErro
     Ok(())
 }
 
-/// Decode a bencoded response body to its top-level dictionary, and turn a
-/// `failure reason` into [`TrackerError::Failure`].
-fn decode_body(body: &[u8]) -> Result<Value<'_>, TrackerError> {
+/// Decode a bencoded response body to its top-level dictionary and the number of bytes
+/// after it, and turn a `failure reason` into [`TrackerError::Failure`].
+fn decode_body(body: &[u8]) -> Result<(Value<'_>, usize), TrackerError> {
     // Trackers in the wild don't always sort their keys; duplicates are still rejected.
     // Some also send bytes after the dictionary; like libtorrent, read the dictionary and
     // ignore what follows it (the client logs it: see `trailing_bytes`).
-    let (value, _) = apitorrent_bencode::decode_prefix(body, &DecodeOptions::lenient())
+    let (value, used) = apitorrent_bencode::decode_prefix(body, &DecodeOptions::lenient())
         .map_err(|e| TrackerError::malformed(format!("not bencode: {e}")))?;
     let Some(dict) = value.as_dict() else {
         return Err(TrackerError::malformed(format!(
@@ -149,7 +150,7 @@ fn decode_body(body: &[u8]) -> Result<Value<'_>, TrackerError> {
             .map_or_else(|| "(no reason given)".into(), lossy);
         return Err(TrackerError::Failure(reason));
     }
-    Ok(value)
+    Ok((value, body.len() - used))
 }
 
 /// The bytes a response body carries after its bencoded value, if it parses and has any.
@@ -184,7 +185,7 @@ fn seconds(dict: &Dict<'_>, key: &[u8]) -> Result<Option<Duration>, TrackerError
 
 /// Parse an announce response body.
 pub fn parse_announce(body: &[u8]) -> Result<AnnounceResponse, TrackerError> {
-    let value = decode_body(body)?;
+    let (value, trailing) = decode_body(body)?;
     let dict = value.as_dict().expect("decode_body checked");
 
     let interval =
@@ -234,6 +235,10 @@ pub fn parse_announce(body: &[u8]) -> Result<AnnounceResponse, TrackerError> {
         tracker_id: dict.get_bytes(b"tracker id").map(lossy),
         warning: dict.get_bytes(b"warning message").map(lossy),
         external_ip: dict.get_bytes(b"external ip").and_then(compact::parse_ip),
+        quirks: (trailing > 0)
+            .then_some(ResponseQuirk::TrailingData { bytes: trailing })
+            .into_iter()
+            .collect(),
     })
 }
 
@@ -249,7 +254,7 @@ fn dict_peer(v: &Value<'_>) -> Option<SocketAddr> {
 
 /// Parse a scrape response body, keeping only entries for `requested` hashes.
 pub fn parse_scrape(body: &[u8], requested: &[Sha1Hash]) -> Result<ScrapeResponse, TrackerError> {
-    let value = decode_body(body)?;
+    let (value, _) = decode_body(body)?;
     let dict = value.as_dict().expect("decode_body checked");
     let files = dict
         .get_dict(b"files")
@@ -485,6 +490,13 @@ mod tests {
     fn ignores_bytes_after_the_dictionary() {
         let r = parse_announce(b"d8:intervali1800e5:peers0:e\n<!-- 0.002s -->").unwrap();
         assert_eq!(r.interval, Duration::from_secs(1800));
+        assert_eq!(r.quirks, [ResponseQuirk::TrailingData { bytes: 16 }]);
+        assert!(
+            parse_announce(b"d8:intervali1ee")
+                .unwrap()
+                .quirks
+                .is_empty()
+        );
         match parse_announce(b"d14:failure reason2:noe\n") {
             Err(TrackerError::Failure(m)) => assert_eq!(m, "no"),
             other => panic!("{other:?}"),

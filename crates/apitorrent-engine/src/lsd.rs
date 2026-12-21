@@ -24,8 +24,10 @@ use std::time::Duration;
 use tokio::net::UdpSocket;
 
 use apitorrent_metainfo::Sha1Hash;
+use apitorrent_netif::{Link, Net};
 
 use crate::session::Shared;
+use crate::uplink::Uplink;
 
 pub const MULTICAST_V4: Ipv4Addr = Ipv4Addr::new(239, 192, 152, 143);
 pub const PORT: u16 = 6771;
@@ -43,7 +45,8 @@ pub struct LsdConfig {
     pub bind: SocketAddr,
     /// Where announces go: the multicast group, normally.
     pub target: SocketAddr,
-    /// Join this multicast group on all interfaces. `None` for plain unicast (tests).
+    /// Join this multicast group, on the interface the session is bound to or the system's
+    /// choice. `None` for plain unicast (tests).
     pub group: Option<Ipv4Addr>,
 }
 
@@ -117,7 +120,7 @@ pub fn decode(data: &[u8]) -> Option<Announce> {
     })
 }
 
-fn bind(config: &LsdConfig) -> std::io::Result<UdpSocket> {
+fn bind(config: &LsdConfig, net: &Net, link: Option<&Link>) -> std::io::Result<UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let domain = if config.bind.is_ipv4() {
         Domain::IPV4
@@ -127,9 +130,19 @@ fn bind(config: &LsdConfig) -> std::io::Result<UdpSocket> {
     let socket = Socket::new(domain, Type::DGRAM, Some(Protocol::UDP))?;
     // Other clients on this machine listen on the same port.
     socket.set_reuse_address(true)?;
-    socket.bind(&config.bind.into())?;
+    net.pin(&socket, config.bind.is_ipv6())?;
+    let own = link.and_then(|l| l.v4);
+    let mut bind = config.bind;
+    // Being pinned says where Windows sends, and the address where it receives. Elsewhere it
+    // says both, and a socket with an address of its own would get no multicast.
+    if cfg!(windows)
+        && let Some(own) = own
+    {
+        bind.set_ip(own.into());
+    }
+    socket.bind(&bind.into())?;
     if let Some(group) = config.group {
-        socket.join_multicast_v4(&group, &Ipv4Addr::UNSPECIFIED)?;
+        socket.join_multicast_v4(&group, &own.unwrap_or(Ipv4Addr::UNSPECIFIED))?;
         socket.set_multicast_loop_v4(true)?;
         socket.set_multicast_ttl_v4(1)?;
     }
@@ -137,14 +150,25 @@ fn bind(config: &LsdConfig) -> std::io::Result<UdpSocket> {
     UdpSocket::from_std(socket.into())
 }
 
-/// Start the LSD service. Runs until the session's shared state is dropped.
-pub(crate) fn start(shared: &Arc<Shared>, config: LsdConfig) -> std::io::Result<SocketAddr> {
-    let socket = Arc::new(bind(&config)?);
+/// Open the LSD socket: its address, and the service to run on it until the session's shared
+/// state is dropped. `None` when the session is bound to an interface without an IPv4
+/// address.
+pub(crate) fn start(
+    shared: &Arc<Shared>,
+    uplink: &Arc<Uplink>,
+    config: LsdConfig,
+) -> std::io::Result<Option<(SocketAddr, impl Future<Output = ()> + Send + use<>)>> {
+    let state = uplink.net.state();
+    let link = state.link()?;
+    if link.is_some_and(|l| l.v4.is_none()) {
+        return Ok(None);
+    }
+    let socket = Arc::new(bind(&config, &uplink.net, link)?);
     let local = socket.local_addr()?;
-    let cookie = format!("{:08x}", rand::random::<u32>());
+    let uplink = uplink.clone();
     let weak = Arc::downgrade(shared);
     let mut forced = shared.forced.subscribe();
-    tokio::spawn(async move {
+    let service = async move {
         let mut tick = tokio::time::interval(ANNOUNCE_EVERY);
         let mut buf = vec![0u8; MAX_DATAGRAM + 1];
         let mut announced: HashSet<Sha1Hash> = HashSet::new();
@@ -156,15 +180,15 @@ pub(crate) fn start(shared: &Arc<Shared>, config: LsdConfig) -> std::io::Result<
                 () = crate::session::until_forced(&mut forced) => break,
                 _ = tick.tick() => {
                     let Some(shared) = weak.upgrade() else { break };
-                    announced = shared.public_hashes();
-                    send(&socket, &config, &shared, &announced, &cookie).await;
+                    announced = shared.public_hashes(&uplink);
+                    send(&socket, &config, &shared, uplink.port(), &announced).await;
                 }
                 _ = fresh.tick() => {
                     let Some(shared) = weak.upgrade() else { break };
-                    let now = shared.public_hashes();
+                    let now = shared.public_hashes(&uplink);
                     let new: HashSet<Sha1Hash> = now.difference(&announced).copied().collect();
                     if !new.is_empty() {
-                        send(&socket, &config, &shared, &new, &cookie).await;
+                        send(&socket, &config, &shared, uplink.port(), &new).await;
                     }
                     announced = now;
                 }
@@ -172,30 +196,30 @@ pub(crate) fn start(shared: &Arc<Shared>, config: LsdConfig) -> std::io::Result<
                     let Ok((n, from)) = received else { continue };
                     let Some(shared) = weak.upgrade() else { break };
                     let Some(a) = decode(&buf[..n]) else { continue };
-                    if a.cookie.as_deref() == Some(cookie.as_str()) {
+                    if a.cookie.as_deref() == Some(shared.lsd_cookie.as_str()) {
                         continue; // our own announce, looped back
                     }
                     let peer = SocketAddr::new(canonical(from.ip()), a.port);
                     for h in a.info_hashes {
-                        shared.discovered(&h, vec![peer]).await;
+                        shared.discovered(&uplink, &h, vec![peer]).await;
                     }
                 }
             }
         }
-    });
-    Ok(local)
+    };
+    Ok(Some((local, service)))
 }
 
 async fn send(
     socket: &UdpSocket,
     config: &LsdConfig,
     shared: &Shared,
+    port: u16,
     hashes: &HashSet<Sha1Hash>,
-    cookie: &str,
 ) {
     let hashes: Vec<Sha1Hash> = hashes.iter().copied().collect();
     for chunk in hashes.chunks(HASHES_PER_MESSAGE) {
-        let msg = encode(config.target, shared.listen_port(), chunk, cookie);
+        let msg = encode(config.target, port, chunk, &shared.lsd_cookie);
         if let Err(e) = socket.send_to(&msg, config.target).await {
             tracing::debug!(error = %e, "LSD announce failed");
         }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { formatBytes, formatEta, formatPercent, formatRatio, fromKiB, stateClass, stateLabel, toKiB } from "./format";
+import { formatBytes, formatEta, formatPercent, formatRatio, fromKiB, stateLabel, toKiB } from "./format";
 
 test("bytes", () => {
   expect(formatBytes(0)).toBe("0 B");
@@ -37,9 +37,14 @@ test("KiB conversions round-trip", () => {
   expect(fromKiB(-3)).toBe(0);
 });
 
-test("a torrent Deluge still has reads In Deluge, whatever its state here", () => {
-  expect(stateLabel({ state: "paused", inDeluge: "/var/lib/deluged" })).toBe("In Deluge");
-  expect(stateClass({ state: "paused", inDeluge: "/var/lib/deluged" })).toBe("state state-deluge");
-  expect(stateLabel({ state: "paused", inDeluge: null })).toBe("Paused");
-  expect(stateClass({ state: "seeding", inDeluge: null })).toBe("state state-seeding");
+test("a torrent the client it came from still has says so, whatever its state here", () => {
+  expect(stateLabel({ state: "paused", forced: false, lowSpaceOn: null, allSkipped: false, waitingIn: { client: "deluge", configDir: "/var/lib/deluged" } })).toBe("In Deluge");
+  expect(stateLabel({ state: "paused", forced: false, lowSpaceOn: null, allSkipped: false, waitingIn: null })).toBe("Paused");
+  expect(stateLabel({ state: "seeding", forced: true, lowSpaceOn: null, allSkipped: false, waitingIn: null })).toBe("Seeding (forced)");
+  expect(stateLabel({ state: "error", forced: true, lowSpaceOn: null, allSkipped: false, waitingIn: null })).toBe("Error");
+});
+
+test("a download that waits for free space says so", () => {
+  expect(stateLabel({ state: "downloading", forced: false, lowSpaceOn: "/srv", allSkipped: false, waitingIn: null })).toBe("Low space");
+  expect(stateLabel({ state: "downloading", forced: true, lowSpaceOn: "/srv", allSkipped: false, waitingIn: null })).toBe("Low space (forced)");
 });

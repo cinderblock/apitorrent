@@ -1,20 +1,21 @@
 use std::collections::HashSet;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use apitorrent_metainfo::Sha1Hash;
+use apitorrent_netif::Net;
 use apitorrent_proxy::{Proxy, Target, UdpAssociation};
 use reqwest::StatusCode;
-use reqwest::redirect;
 use tokio::net::UdpSocket;
 use tokio::time::Instant;
 use url::{Host, Url};
 
 use crate::error::TrackerError;
+use crate::http;
+use crate::strict::{Http, Rules, Strict};
 use crate::types::{AnnounceRequest, AnnounceResponse, ScrapeResponse};
 use crate::udp::{self, ConnectionCache, PeerFamily, RetryPolicy};
-use crate::{http, tls};
 
 /// Settings for a [`TrackerClient`].
 ///
@@ -63,9 +64,12 @@ pub struct TrackerClient {
 struct Inner {
     /// Rebuilt when the proxy changes; requests in flight keep the client they started
     /// with.
-    http: RwLock<reqwest::Client>,
+    http: RwLock<Http>,
+    net: Net,
     config: TrackerConfig,
-    connections: Mutex<ConnectionCache>,
+    /// The connection ids, and the network generation they were given in: they belong to
+    /// the address we had then.
+    connections: Mutex<(u64, ConnectionCache)>,
     /// Where tracker connections go: straight to the tracker, or through this proxy.
     proxy: RwLock<Option<Arc<Proxy>>>,
     /// Trackers already warned about sending bytes after their response.
@@ -87,133 +91,28 @@ fn parse_url(url: &str) -> Result<(Url, Scheme), TrackerError> {
     Ok((parsed, scheme))
 }
 
-/// The redirect policy: at most `max` hops, only to `http`/`https`, and never back to
-/// plain HTTP once the chain has used HTTPS.
-fn redirect_policy(max: usize) -> redirect::Policy {
-    redirect::Policy::custom(move |attempt| {
-        // `previous` starts with the original URL, so it holds one entry per hop so far.
-        if attempt.previous().len() > max {
-            return attempt.error("too many redirects");
-        }
-        let next = attempt.url().scheme();
-        if next != "http" && next != "https" {
-            return attempt.error("redirect to a non-HTTP URL");
-        }
-        if next == "http" && attempt.previous().iter().any(|u| u.scheme() == "https") {
-            return attempt.error("refusing redirect from HTTPS to plain HTTP");
-        }
-        attempt.follow()
-    })
-}
-
-/// A general HTTP client with the same safety rules as tracker requests: certificates
-/// verified against the OS trust store (never skippable), no proxies from the environment,
-/// no `Referer`, and redirects only between HTTP(S) URLs and never down from HTTPS. Used
-/// for web seeds and anything else that fetches over HTTP.
-pub fn strict_http_client(
-    user_agent: &str,
-    timeout: std::time::Duration,
-    connect_timeout: std::time::Duration,
-) -> Result<reqwest::Client, TrackerError> {
-    strict_http_client_builder(user_agent, timeout, connect_timeout)?
-        .build()
-        .map_err(TrackerError::network)
-}
-
-/// The builder behind [`strict_http_client`], for callers that must tighten it further:
-/// the plugin host replaces the redirect policy (it follows redirects itself, checking
-/// each hop against the plugin's grants) and the DNS resolver (it refuses private
-/// addresses).
-///
-/// Only tighten. The TLS configuration is preconfigured, so reqwest's own TLS switches
-/// (`danger_accept_invalid_certs` and friends) have no effect on it; don't call them, and
-/// don't add a proxy.
-pub fn strict_http_client_builder(
-    user_agent: &str,
-    timeout: std::time::Duration,
-    connect_timeout: std::time::Duration,
-) -> Result<reqwest::ClientBuilder, TrackerError> {
-    Ok(reqwest::Client::builder()
-        .tls_backend_preconfigured(tls::client_config()?)
-        .redirect(redirect_policy(5))
-        .referer(false)
-        .no_proxy()
-        .user_agent(user_agent)
-        .timeout(timeout)
-        .connect_timeout(connect_timeout))
-}
-
-/// [`strict_http_client`], with every request going through `proxy`. The proxy is the
-/// only one used: there is no fallback to a direct connection.
-pub fn strict_http_client_via(
-    user_agent: &str,
-    timeout: std::time::Duration,
-    connect_timeout: std::time::Duration,
-    proxy: Option<&Proxy>,
-) -> Result<reqwest::Client, TrackerError> {
-    with_proxy(
-        strict_http_client_builder(user_agent, timeout, connect_timeout)?,
-        proxy,
-    )?
-    .build()
-    .map_err(TrackerError::network)
-}
-
-/// Route a client's requests through `proxy`. The builder must already have had
-/// `no_proxy()`, so nothing from the environment is mixed in.
-fn with_proxy(
-    builder: reqwest::ClientBuilder,
-    proxy: Option<&Proxy>,
-) -> Result<reqwest::ClientBuilder, TrackerError> {
-    let Some(proxy) = proxy else {
-        return Ok(builder);
-    };
-    // The URL holds the password: errors about it must not quote it.
-    let mut url = proxy
-        .url()
-        .map_err(|e| TrackerError::network(format!("bad proxy address: {e}")))?;
-    // An HTTP proxy's credentials go in as Basic authentication; left in the URL, they
-    // would reach the proxy still percent-encoded.
-    let http_auth = match (&proxy.credentials, proxy.kind) {
-        (Some(c), apitorrent_proxy::ProxyKind::Http) => {
-            let _ = url.set_username("");
-            let _ = url.set_password(None);
-            Some(c)
-        }
-        _ => None,
-    };
-    let mut reqwest_proxy = reqwest::Proxy::all(url.as_str())
-        .map_err(|_| TrackerError::network("bad proxy address"))?;
-    if let Some(c) = http_auth {
-        reqwest_proxy = reqwest_proxy.basic_auth(&c.username, &c.password);
-    }
-    Ok(builder.proxy(reqwest_proxy))
-}
-
 /// The tracker HTTP client, direct or through `proxy`.
 fn build_http(
     config: &TrackerConfig,
-    proxy: Option<&Proxy>,
-) -> Result<reqwest::Client, TrackerError> {
-    // No kept-alive connections: a tracker that closes an idle connection as we reuse it
-    // fails the announce ("error sending request"). libtorrent doesn't reuse them either
-    // (it sends `Connection: close`), and announces are minutes apart, so this costs a
-    // handshake nobody would have saved.
-    let builder = reqwest::Client::builder()
-        .tls_backend_preconfigured(tls::client_config()?)
-        .pool_max_idle_per_host(0)
-        .redirect(redirect_policy(config.max_redirects))
-        // The announce URL can hold a private tracker's passkey; don't hand it to
-        // wherever a redirect points.
-        .referer(false)
-        // The proxy is an explicit setting, never picked up from the environment.
-        .no_proxy()
-        .user_agent(config.user_agent.clone())
-        .timeout(config.http_timeout)
-        .connect_timeout(config.connect_timeout);
-    with_proxy(builder, proxy)?
-        .build()
-        .map_err(TrackerError::network)
+    net: Net,
+    proxy: Option<Proxy>,
+) -> Result<Http, TrackerError> {
+    let strict = Strict {
+        user_agent: &config.user_agent,
+        timeout: config.http_timeout,
+        connect_timeout: config.connect_timeout,
+    };
+    let rules = Rules {
+        proxy,
+        redirects: Some(config.max_redirects),
+        // A tracker that closes an idle connection as we reuse it fails the announce ("error
+        // sending request"). libtorrent doesn't reuse them either (it sends `Connection:
+        // close`), and announces are minutes apart, so this costs a handshake nobody would
+        // have saved.
+        keep_alive: false,
+        ..Rules::default()
+    };
+    Http::with_rules(net, strict, rules)
 }
 
 impl TrackerClient {
@@ -223,12 +122,19 @@ impl TrackerClient {
     }
 
     pub fn with_config(config: TrackerConfig) -> Result<Self, TrackerError> {
-        let http = build_http(&config, None)?;
+        Self::on(Net::unbound(), config)
+    }
+
+    /// A client whose requests go where `net` says: through the network interface it is
+    /// bound to, or nowhere while that is down.
+    pub fn on(net: Net, config: TrackerConfig) -> Result<Self, TrackerError> {
+        let http = build_http(&config, net.clone(), None)?;
         Ok(Self {
             inner: Arc::new(Inner {
                 http: RwLock::new(http),
+                net,
                 config,
-                connections: Mutex::new(ConnectionCache::default()),
+                connections: Mutex::new((0, ConnectionCache::default())),
                 proxy: RwLock::new(None),
                 trailing_warned: Mutex::new(HashSet::new()),
             }),
@@ -244,7 +150,7 @@ impl TrackerClient {
     /// through SOCKS5 (a UDP association). Through an HTTP or SOCKS4 proxy, UDP trackers
     /// fail with [`TrackerError::UdpNotProxied`] rather than going around the proxy.
     pub fn set_proxy(&self, proxy: Option<Proxy>) -> Result<(), TrackerError> {
-        let http = build_http(&self.inner.config, proxy.as_ref())?;
+        let http = build_http(&self.inner.config, self.inner.net.clone(), proxy.clone())?;
         *self
             .inner
             .http
@@ -357,22 +263,25 @@ impl TrackerClient {
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let mut resp = http.get(url).send().await?;
-        let status = resp.status();
-        if resp
-            .content_length()
-            .is_some_and(|len| len > u64::try_from(limit).unwrap_or(u64::MAX))
-        {
-            return Err(TrackerError::ResponseTooLarge { limit });
-        }
-        let mut body = Vec::new();
-        while let Some(chunk) = resp.chunk().await? {
-            if body.len() + chunk.len() > limit {
+        http.run(|http| async move {
+            let mut resp = http.get(url).await?;
+            let status = resp.status();
+            if resp
+                .content_length()
+                .is_some_and(|len| len > u64::try_from(limit).unwrap_or(u64::MAX))
+            {
                 return Err(TrackerError::ResponseTooLarge { limit });
             }
-            body.extend_from_slice(&chunk);
-        }
-        Ok((status, body))
+            let mut body = Vec::new();
+            while let Some(chunk) = resp.chunk().await? {
+                if body.len() + chunk.len() > limit {
+                    return Err(TrackerError::ResponseTooLarge { limit });
+                }
+                body.extend_from_slice(&chunk);
+            }
+            Ok((status, body))
+        })
+        .await?
     }
 
     /// One UDP tracker request: straight to the tracker, or through the proxy when there
@@ -383,11 +292,18 @@ impl TrackerClient {
         encode: impl Fn(u64, u32) -> Vec<u8>,
         decode: impl Fn(&[u8], u32, PeerFamily) -> Result<T, TrackerError>,
     ) -> Result<T, TrackerError> {
-        if let Some(proxy) = self.proxy() {
-            return self.udp_proxied(&proxy, url, encode, decode).await;
-        }
-        let addr = self.resolve_udp(url).await?;
-        self.udp_exchange(addr, encode, decode).await
+        let request = async {
+            if let Some(proxy) = self.proxy() {
+                return self.udp_proxied(&proxy, url, encode, decode).await;
+            }
+            let addr = self.resolve_udp(url).await?;
+            self.udp_exchange(addr, encode, decode).await
+        };
+        self.inner
+            .net
+            .hold(request)
+            .await
+            .map_err(TrackerError::network)?
     }
 
     /// A UDP tracker request through a SOCKS5 UDP association, with a fresh connection id
@@ -412,11 +328,13 @@ impl TrackerClient {
             Some(Host::Domain(name)) if !name.is_empty() => Target::Name(name.to_owned(), port),
             _ => return Err(TrackerError::InvalidUrl("missing host".into())),
         };
-        let association =
-            tokio::time::timeout(self.inner.config.connect_timeout, proxy.udp_associate())
-                .await
-                .map_err(|_| TrackerError::Timeout)?
-                .map_err(TrackerError::network)?;
+        let association = tokio::time::timeout(
+            self.inner.config.connect_timeout,
+            proxy.udp_associate(&self.inner.net),
+        )
+        .await
+        .map_err(|_| TrackerError::Timeout)?
+        .map_err(TrackerError::network)?;
         let path = UdpPath::Proxied(&association, &target);
         let mut buf = vec![0u8; udp::MAX_DATAGRAM];
         let tx = rand::random::<u32>();
@@ -441,14 +359,15 @@ impl TrackerClient {
             Some(Host::Ipv4(ip)) => Ok(SocketAddr::new(ip.into(), port)),
             Some(Host::Ipv6(ip)) => Ok(SocketAddr::new(ip.into(), port)),
             // `udp` is not a "special" URL scheme, so IPv4 literals arrive as domains;
-            // `lookup_host` parses them without a DNS query.
+            // `resolve` parses them without a DNS query.
             Some(Host::Domain(name)) if !name.is_empty() => {
-                let lookup = tokio::net::lookup_host((name, port));
-                let mut addrs = tokio::time::timeout(self.inner.config.connect_timeout, lookup)
+                let lookup = self.inner.net.resolve(name, port);
+                let addrs = tokio::time::timeout(self.inner.config.connect_timeout, lookup)
                     .await
                     .map_err(|_| TrackerError::Timeout)?
                     .map_err(TrackerError::network)?;
                 addrs
+                    .into_iter()
                     .next()
                     .ok_or_else(|| TrackerError::network(format!("{name} has no address")))
             }
@@ -457,14 +376,20 @@ impl TrackerClient {
     }
 
     fn cached_connection(&self, addr: &SocketAddr) -> Option<u64> {
-        self.connections().get(addr, Instant::now().into_std())
+        self.connections().1.get(addr, Instant::now().into_std())
     }
 
-    fn connections(&self) -> std::sync::MutexGuard<'_, ConnectionCache> {
-        self.inner
+    fn connections(&self) -> std::sync::MutexGuard<'_, (u64, ConnectionCache)> {
+        let mut held = self
+            .inner
             .connections
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner);
+        let now = self.inner.net.generation();
+        if held.0 != now {
+            *held = (now, ConnectionCache::default());
+        }
+        held
     }
 
     /// Connect (or reuse the cached connection id for `addr`), then send one request.
@@ -474,12 +399,11 @@ impl TrackerClient {
         encode: impl Fn(u64, u32) -> Vec<u8>,
         decode: impl Fn(&[u8], u32, PeerFamily) -> Result<T, TrackerError>,
     ) -> Result<T, TrackerError> {
-        let bind: SocketAddr = if addr.is_ipv4() {
-            (Ipv4Addr::UNSPECIFIED, 0).into()
-        } else {
-            (Ipv6Addr::UNSPECIFIED, 0).into()
-        };
-        let socket = UdpSocket::bind(bind).await.map_err(TrackerError::network)?;
+        let socket = self
+            .inner
+            .net
+            .udp(addr.is_ipv6())
+            .map_err(TrackerError::network)?;
         // A connected socket only receives datagrams from the tracker's address.
         socket.connect(addr).await.map_err(TrackerError::network)?;
         let path = UdpPath::Direct(&socket, PeerFamily::of(&addr));
@@ -497,6 +421,7 @@ impl TrackerClient {
                     })
                     .await?;
                 self.connections()
+                    .1
                     .insert(addr, id, Instant::now().into_std());
                 id
             };
@@ -513,7 +438,7 @@ impl TrackerClient {
                 Err(e @ (TrackerError::Failure(_) | TrackerError::Timeout)) => {
                     // The tracker may have restarted and forgotten our connection id; many
                     // report that as an error packet. Retry once with a fresh one.
-                    self.connections().remove(&addr);
+                    self.connections().1.remove(&addr);
                     if used_cached.take().is_some() && matches!(e, TrackerError::Failure(_)) {
                         continue;
                     }

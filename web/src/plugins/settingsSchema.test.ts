@@ -77,6 +77,7 @@ test("a route the plugin authenticates says so", () => {
     describeCapabilities({
       network: [],
       networkFromSettings: [],
+      smtpFromSettings: [],
       api: ["tokens:verify"],
       routes: [{ path: "/api/v2/*", methods: ["POST"], auth: "plugin" }],
       kv: false,
@@ -95,6 +96,7 @@ test("capabilities in words", () => {
     describeCapabilities({
       network: ["changelogs.ubuntu.com", "http://127.0.0.1:8080"],
       networkFromSettings: ["feeds[].url"],
+      smtpFromSettings: ["emailServer"],
       api: ["torrents:add"],
       routes: [{ path: "/status", methods: ["GET"] }],
       kv: true,
@@ -105,6 +107,7 @@ test("capabilities in words", () => {
     "connect to https://changelogs.ubuntu.com",
     "connect to http://127.0.0.1:8080",
     "connect to the hosts you enter in its `feeds[].url` setting",
+    "send encrypted email through the mail server you enter in its `emailServer` setting",
     "add torrents and magnet links",
     "serve GET /status under its API path",
     "store its own data",

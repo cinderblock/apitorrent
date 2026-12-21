@@ -1,6 +1,8 @@
 // Pure helpers for the Rules page: a new rule's defaults, list fields edited as lines, and
 // plain-language descriptions of rules, verdicts and item states.
 
+import { plural, t as tr } from "@lingui/core/macro";
+
 import type { DryRunVerdict } from "../api/generated/DryRunVerdict";
 import type { MatchMode } from "../api/generated/MatchMode";
 import type { RuleItemState } from "../api/generated/RuleItemState";
@@ -9,15 +11,19 @@ import type { SupersededAction } from "../api/generated/SupersededAction";
 import type { TextMatch } from "../api/generated/TextMatch";
 import type { VersionScheme } from "../api/generated/VersionScheme";
 import { describeSeedLimits } from "../components/SeedLimitsFields";
+import { listOr } from "../i18n/list";
 
 export function newRule(): RuleSpec {
   return {
     name: "",
     enabled: true,
+    cleanup: null,
     match: { sources: [], title: null, excludeTitle: null, metadata: [] },
     order: { scheme: "semver", field: "version" },
     keepLatest: 1,
     label: null,
+    tags: [],
+    keepTagged: [],
     savePath: null,
     files: { include: [], exclude: [] },
     superseded: { action: "keepSeeding" },
@@ -46,67 +52,72 @@ export function orNull(text: string): string | null {
 }
 
 export const MATCH_MODES: { mode: MatchMode; text: string }[] = [
-  { mode: "contains", text: "contains" },
-  { mode: "equals", text: "is" },
-  { mode: "glob", text: "matches the pattern" },
-  { mode: "regex", text: "matches the regular expression" },
+  { mode: "contains", text: tr`contains` },
+  { mode: "equals", text: tr`is` },
+  { mode: "glob", text: tr`matches the pattern` },
+  { mode: "regex", text: tr`matches the regular expression` },
 ];
 
 export const SCHEMES: { scheme: VersionScheme; text: string }[] = [
-  { scheme: "semver", text: "Version numbers (24.04.1, 2.1.0-rc.1)" },
-  { scheme: "date", text: "Dates (2026-11-08)" },
-  { scheme: "natural", text: "Text, numbers compared as numbers" },
+  { scheme: "semver", text: tr`Version numbers (24.04.1, 2.1.0-rc.1)` },
+  { scheme: "date", text: tr`Dates (2026-11-08)` },
+  { scheme: "natural", text: tr`Text, numbers compared as numbers` },
 ];
 
 export const VERDICT_TEXT: Record<DryRunVerdict, string> = {
-  take: "Would take",
-  keep: "Keeps",
-  supersede: "Would supersede",
-  older: "Older: left alone",
-  gone: "Removed: not taken again",
-  unusable: "Can't use",
+  take: tr`Would take`,
+  keep: tr`Keeps`,
+  supersede: tr`Would supersede`,
+  older: tr`Older: left alone`,
+  gone: tr`Removed: not taken again`,
+  unusable: tr`Can't use`,
 };
 
 export const ITEM_STATE_TEXT: Record<RuleItemState, string> = {
-  active: "Kept",
-  superseded: "Superseded",
-  gone: "Removed",
-  failed: "Couldn't add",
+  active: tr`Kept`,
+  superseded: tr`Superseded`,
+  gone: tr`Removed`,
+  failed: tr`Couldn't add`,
 };
 
 export function describeSuperseded(a: SupersededAction): string {
   switch (a.action) {
     case "keepSeeding":
-      return "keep seeding";
+      return tr`keep seeding`;
     case "stop":
-      return "pause";
+      return tr`pause`;
     case "seedLimits":
-      return describeSeedLimits(a.limits).replace(/^No limits: seeds for ever$/, "keep seeding");
+      return a.limits.ratio > 0 || a.limits.seedMinutes > 0 || a.limits.idleMinutes > 0 ? describeSeedLimits(a.limits) : tr`keep seeding`;
   }
 }
 
 /** One line about what a rule does: "Keeps the latest 2 · label ubuntu · older ones: pause". */
 export function describeRule(r: RuleSpec): string {
-  const parts = [r.keepLatest === 0 ? "Keeps every match" : `Keeps the latest ${r.keepLatest}`];
-  if (r.match.sources.length) parts.push(`from ${r.match.sources.join(", ")}`);
-  if (r.label) parts.push(`label ${r.label}`);
-  if (r.keepLatest > 0) parts.push(`older ones: ${describeSuperseded(r.superseded)}`);
-  if (r.alias) parts.push(`latest at ${r.alias.path}`);
+  const parts = [r.keepLatest === 0 ? tr`Keeps every match` : tr`Keeps the latest ${{ keepLatest: r.keepLatest }}`];
+  if (r.match.sources.length) parts.push(tr`from ${{ sources: r.match.sources.join(", ") }}`);
+  if (r.label) parts.push(tr`label ${{ label: r.label }}`);
+  const tags = r.tags.join(", ");
+  if (tags) parts.push(plural({ count: r.tags.length }, { one: `tag ${tags}`, other: `tags ${tags}` }));
+  if (r.keepLatest > 0) {
+    parts.push(tr`older ones: ${{ superseded: describeSuperseded(r.superseded) }}`);
+    if (r.keepTagged.length) parts.push(tr`except tagged ${{ tags: listOr(r.keepTagged) }}`);
+  }
+  if (r.alias) parts.push(tr`latest at ${{ path: r.alias.path }}`);
   return parts.join(" · ");
 }
 
 /** What's wrong with a rule before sending it, if anything the server would refuse. */
 export function problems(r: RuleSpec): string[] {
   const out: string[] = [];
-  if (!r.name.trim()) out.push("Give the rule a name.");
+  if (!r.name.trim()) out.push(tr`Give the rule a name.`);
   if (!Number.isInteger(r.keepLatest) || r.keepLatest < 0 || r.keepLatest > 1000) {
-    out.push("Keep between 0 (all) and 1000 releases.");
+    out.push(tr`Keep between 0 (all) and 1000 releases.`);
   }
   if (r.alias && (!r.alias.path.trim() || /(^|[\\/])\.\.([\\/]|$)/.test(r.alias.path) || /^([\\/]|[A-Za-z]:)/.test(r.alias.path))) {
-    out.push("The alias path must be relative to the download directory, with no “..”.");
+    out.push(tr`The alias path must be relative to the download directory, with no “..”.`);
   }
   for (const m of r.match.metadata) {
-    if (!m.field.trim()) out.push("Each metadata condition needs a field name.");
+    if (!m.field.trim()) out.push(tr`Each metadata condition needs a field name.`);
   }
   return out;
 }

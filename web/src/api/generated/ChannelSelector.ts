@@ -3,4 +3,4 @@
 /**
  * What a channel publishes.
  */
-export type ChannelSelector = { "kind": "rule", ruleId: string, } | { "kind": "label", label: string, };
+export type ChannelSelector = { "kind": "rule", ruleId: string, } | { "kind": "label", label: string, } | { "kind": "tag", tag: string, };

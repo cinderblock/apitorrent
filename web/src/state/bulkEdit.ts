@@ -2,6 +2,8 @@
 // the `PATCH /torrents` body for the fields someone changed. Untouched fields are left out,
 // so each torrent keeps its own value for them.
 
+import { plural, t } from "@lingui/core/macro";
+
 import type { BulkEdit } from "../api/generated/BulkEdit";
 import type { BulkReport } from "../api/generated/BulkReport";
 import type { SeedLimits } from "../api/generated/SeedLimits";
@@ -37,6 +39,9 @@ export type SeedChoice = { kind: "keep" } | { kind: "follow" } | { kind: "own"; 
 export interface BulkForm {
   /** The new label; "" removes it. */
   label: string | null;
+  /** Tags to put on every torrent, and to take off; the others stay. */
+  addTags: readonly string[];
+  removeTags: ReadonlySet<string>;
   /** KiB/s; 0 removes the torrent's own limit. */
   down: number | null;
   up: number | null;
@@ -56,6 +61,8 @@ export interface BulkForm {
 
 export const EMPTY_FORM: BulkForm = {
   label: null,
+  addTags: [],
+  removeTags: new Set(),
   down: null,
   up: null,
   peers: null,
@@ -78,6 +85,10 @@ export function buildEdit(ids: readonly string[], f: BulkForm): BulkEdit | null 
   let changed = false;
   if (f.label !== null) {
     edit.label = f.label.trim();
+    changed = true;
+  }
+  if (f.addTags.length > 0 || f.removeTags.size > 0) {
+    edit.tags = { add: [...f.addTags], remove: [...f.removeTags] };
     changed = true;
   }
   if (f.down !== null || f.up !== null || f.peers !== null) {
@@ -113,10 +124,10 @@ export function buildEdit(ids: readonly string[], f: BulkForm): BulkEdit | null 
 /** "Updated 37 torrents." or "Updated 35 of 37 torrents; 2 failed." */
 export function describeReport(r: BulkReport): string {
   const total = r.updated.length + r.failed.length;
-  const noun = total === 1 ? "torrent" : "torrents";
-  if (r.failed.length === 0) return `Updated ${total} ${noun}.`;
-  if (r.updated.length === 0) return `None of the ${total} ${noun} changed.`;
-  return `Updated ${r.updated.length} of ${total} ${noun}; ${r.failed.length} failed.`;
+  const noun = plural(total, { one: "torrent", other: "torrents" });
+  if (r.failed.length === 0) return t`Updated ${total} ${noun}.`;
+  if (r.updated.length === 0) return t`None of the ${total} ${noun} changed.`;
+  return t`Updated ${{ updatedCount: r.updated.length }} of ${total} ${noun}; ${{ failedCount: r.failed.length }} failed.`;
 }
 
 /**

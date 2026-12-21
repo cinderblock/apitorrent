@@ -7,6 +7,8 @@
 //!   trackers: ["tracker.example.org", "*.example.net"],
 //!   isUnregistered({ tracker, message }) { return /deleted|dupe/i.test(message); },
 //!   async findPack({ name, files }) { … return { magnet } or { torrent: bytes } or null },
+//!   async findUpdate({ name }) { … return { infoHash, name } or null },
+//!   async fetchUpdate({ infoHash }) { … return { magnet } or { torrent: bytes } or null },
 //! });
 //! ```
 //!
@@ -16,7 +18,8 @@
 //! `example.net` itself. When two adapters cover a tracker, the first by plugin id wins.
 
 use apitorrent_plugin_api::{
-    BoxFuture, PackQuery, PluginLogLevel, PluginRole, TrackerAdapters, UnregisteredQuery,
+    BoxFuture, PackQuery, PluginLogLevel, PluginRole, TorrentUpdate, TrackerAdapters,
+    UnregisteredQuery, UpdateFetch,
 };
 use apitorrent_types::AddSource;
 use serde::Deserialize;
@@ -119,9 +122,53 @@ impl PluginTrackerAdapters {
             }
         }
     }
+
+    /// Call an optional method that answers `T` or null. `shape` describes `T` in the
+    /// plugin's log when the answer is anything else.
+    async fn ask<T: serde::de::DeserializeOwned>(
+        &self,
+        tracker: &str,
+        method: &str,
+        query: &(impl serde::Serialize + Sync),
+        shape: &str,
+    ) -> Option<T> {
+        let (id, methods) = self.adapter_for(tracker)?;
+        if !methods.iter().any(|m| m == method) {
+            return None;
+        }
+        let arg = serde_json::to_value(query).ok()?;
+        let result = self.call(&id, method, arg).await?;
+        if result.is_null() {
+            return None;
+        }
+        let answer = serde_json::from_value(result).ok();
+        if answer.is_none() {
+            self.host.slot_logs(&id).host(
+                PluginLogLevel::Warn,
+                &format!("tracker-adapter {method}() must return {shape} or null"),
+            );
+        }
+        answer
+    }
+
+    /// [`ask`](Self::ask) for something the core can add.
+    async fn source(
+        &self,
+        tracker: &str,
+        method: &str,
+        query: &(impl serde::Serialize + Sync),
+    ) -> Option<AddSource> {
+        let pack = self
+            .ask(tracker, method, query, "{ magnet }, { torrent }")
+            .await?;
+        Some(match pack {
+            Pack::Magnet { magnet } => AddSource::Magnet { uri: magnet },
+            Pack::Torrent { torrent } => AddSource::TorrentFile { data: torrent },
+        })
+    }
 }
 
-/// What `findPack` may return.
+/// What `findPack` and `fetchUpdate` may return.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 enum Pack {
@@ -164,28 +211,20 @@ impl TrackerAdapters for PluginTrackerAdapters {
 
     fn find_pack(&self, query: PackQuery) -> BoxFuture<Option<AddSource>> {
         let this = self.clone();
+        Box::pin(async move { this.source(&query.tracker, "findPack", &query).await })
+    }
+
+    fn find_update(&self, query: PackQuery) -> BoxFuture<Option<TorrentUpdate>> {
+        let this = self.clone();
         Box::pin(async move {
-            let (id, methods) = this.adapter_for(&query.tracker)?;
-            if !methods.iter().any(|m| m == "findPack") {
-                return None;
-            }
-            let arg = serde_json::to_value(&query).ok()?;
-            let result = this.call(&id, "findPack", arg).await?;
-            if result.is_null() {
-                return None;
-            }
-            match serde_json::from_value::<Pack>(result) {
-                Ok(Pack::Magnet { magnet }) => Some(AddSource::Magnet { uri: magnet }),
-                Ok(Pack::Torrent { torrent }) => Some(AddSource::TorrentFile { data: torrent }),
-                Err(_) => {
-                    this.host.slot_logs(&id).host(
-                        PluginLogLevel::Warn,
-                        "tracker-adapter findPack() must return { magnet }, { torrent } or null",
-                    );
-                    None
-                }
-            }
+            this.ask(&query.tracker, "findUpdate", &query, "{ infoHash, name }")
+                .await
         })
+    }
+
+    fn fetch_update(&self, fetch: UpdateFetch) -> BoxFuture<Option<AddSource>> {
+        let this = self.clone();
+        Box::pin(async move { this.source(&fetch.tracker, "fetchUpdate", &fetch).await })
     }
 }
 

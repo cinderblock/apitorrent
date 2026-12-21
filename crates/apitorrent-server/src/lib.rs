@@ -15,16 +15,22 @@
 //! endpoints needs a session cookie or an API token, and so does the sync WebSocket.
 //! `GET /health` answers without one, and says only that the server is up.
 //!
-//! [`serve`] listens on a non-loopback address only with authentication enabled, and only
-//! behind a trusted reverse proxy or with `allow_insecure_lan`. [`serve_tls`] serves HTTPS
-//! itself (see the `tls` module), so it needs neither.
+//! [`Server`] listens on any number of addresses and network interfaces (see `listen`): beyond
+//! this machine only with authentication enabled, and only with HTTPS (see the `tls` module),
+//! behind a trusted reverse proxy, or with `allow_insecure_lan`.
 
 mod auth_routes;
 mod authn;
 mod automation_routes;
+mod backup_routes;
+mod create_routes;
+mod download;
 mod embed;
+mod filter_routes;
+mod folder_routes;
 mod guard;
 mod library_routes;
+mod listen;
 mod plugin_credentials;
 mod plugin_listener;
 mod plugin_routes;
@@ -33,13 +39,15 @@ mod space;
 mod space_routes;
 mod sync;
 mod tls;
+mod trash_routes;
 mod update_routes;
 mod user_routes;
 mod webui;
 
+pub use listen::{Listen, TRIAL};
 pub use plugin_credentials::plugin_credentials;
 pub use plugin_listener::PluginListener;
-pub use tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES, TlsServe, TlsServer, serve_tls};
+pub use tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES, TlsServe};
 pub use update_routes::{UpdateFailure, UpdateFailureKind, UpdateFuture, UpdateService};
 
 use std::net::{IpAddr, SocketAddr};
@@ -126,7 +134,10 @@ impl WebUi {
 
 #[derive(Clone)]
 pub struct ServerConfig {
-    pub listen: SocketAddr,
+    /// Where to listen, until the settings say otherwise.
+    pub listen: Vec<Listen>,
+    /// Whether server admins can choose the network interfaces to listen on in the settings.
+    pub interfaces_in_settings: bool,
     /// Hostnames (without port) the server answers to besides loopback names, such as the
     /// name a reverse proxy forwards. Include the host of every public URL.
     pub public_hosts: Vec<String>,
@@ -151,6 +162,7 @@ impl std::fmt::Debug for ServerConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ServerConfig")
             .field("listen", &self.listen)
+            .field("interfaces_in_settings", &self.interfaces_in_settings)
             .field("public_hosts", &self.public_hosts)
             .field("web_ui", &self.web_ui)
             .field("auth", &self.auth)
@@ -175,7 +187,7 @@ pub enum ServeError {
         "refusing to listen on {0}: authentication is disabled, so the API may only listen on a \
          loopback address"
     )]
-    NoAuthNotLoopback(SocketAddr),
+    NoAuthNotLoopback(Listen),
     #[error(
         "refusing to disable authentication with trusted proxies configured: proxied requests \
          would all look local"
@@ -185,11 +197,13 @@ pub enum ServeError {
         "refusing to serve plain HTTP on {0}: put the daemon behind a TLS reverse proxy and pass \
          --trusted-proxy, or accept the risk with --allow-insecure-lan"
     )]
-    InsecureLan(SocketAddr),
+    InsecureLan(Listen),
     #[error(
         "cannot listen on {0}: Windows has reserved the port (often for Hyper-V or WSL). List the reserved ranges with `netsh int ipv4 show excludedportrange protocol=tcp` and pick another port"
     )]
     Reserved(SocketAddr),
+    #[error("cannot listen on {0}: {1}")]
+    Bind(SocketAddr, #[source] std::io::Error),
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
     #[error("TLS: {0}")]
@@ -206,14 +220,21 @@ pub(crate) struct AppState {
     pub(crate) plugins: Option<Arc<dyn apitorrent_plugin_api::PluginService>>,
     pub(crate) updates: Option<Arc<dyn UpdateService>>,
     pub(crate) space_hosts: SpaceHosts,
+    /// The listeners these requests come in on, when this server has its own.
+    pub(crate) listeners: Option<listen::Listeners>,
 }
 
-/// Build the router. Exposed separately from [`serve`] for tests and embedding.
+/// Build the router. Exposed separately from [`Server`] for tests and embedding.
 pub fn router(core: Core, config: &ServerConfig) -> Router {
-    build_router(core, config, None)
+    build_router(core, config, None, None)
 }
 
-pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::TlsCtx>) -> Router {
+pub(crate) fn build_router(
+    core: Core,
+    config: &ServerConfig,
+    tls: Option<tls::TlsCtx>,
+    listeners: Option<listen::Listeners>,
+) -> Router {
     let guard = guard::Guard::new(&config.public_hosts);
     let https = tls.is_some();
     let state = AppState {
@@ -224,6 +245,7 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         plugins: config.plugins.clone(),
         updates: config.updates.clone(),
         space_hosts: config.space_hosts.clone(),
+        listeners,
     };
     let api = Router::new()
         .route("/info", get(routes::info))
@@ -232,10 +254,16 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
             get(routes::list).post(routes::add).patch(routes::bulk_edit),
         )
         .route("/torrents/settings", post(routes::torrent_settings))
+        .route("/torrents/inspect", post(routes::inspect))
+        .route("/torrents/queue", post(routes::queue_place))
+        .route("/torrents/announce", post(routes::announce_many))
+        .route("/torrents/export", post(routes::export_many))
         .route("/torrents/{id}", get(routes::detail).delete(routes::remove))
+        .route("/torrents/{id}/torrent", get(routes::export))
         .route("/torrents/{id}/pause", post(routes::pause))
         .route("/torrents/{id}/resume", post(routes::resume))
         .route("/torrents/{id}/recheck", post(routes::recheck))
+        .route("/torrents/{id}/announce", post(routes::announce))
         .route(
             "/torrents/{id}/files/priorities",
             put(routes::set_priorities),
@@ -252,6 +280,10 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/stats", get(routes::stats))
         .route("/storage", get(routes::storage))
         .route("/port-check", post(routes::check_port))
+        .route("/network", get(routes::network))
+        .route("/network/web", put(routes::set_web_network))
+        .route("/network/web/confirm", post(routes::confirm_web_network))
+        .route("/network/web/trial", delete(routes::undo_web_network))
         .route("/roots", get(routes::roots))
         .route("/roots/{id}/locators", put(routes::set_root_locators))
         .route(
@@ -268,21 +300,29 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
             "/torrents/{id}/move-completed",
             put(routes::set_move_completed),
         )
+        .route("/torrents/{id}/name", put(routes::set_name))
+        .route("/torrents/{id}/rename", post(routes::rename))
         .route("/torrents/{id}/label", put(routes::set_label))
+        .route("/torrents/{id}/tags", put(routes::set_tags))
         .route("/torrents/{id}/trackers", put(routes::set_trackers))
         .route("/torrents/{id}/queue", post(routes::queue_move))
-        .route("/import/deluge", post(routes::import_deluge))
-        .route("/import/deluge/preview", post(routes::preview_deluge))
-        .route("/import/deluge/found", get(routes::find_deluge))
-        .route("/import/deluge/waiting", get(routes::deluge_waiting))
-        .route("/import/deluge/take-over", post(routes::take_over))
-        .route("/import/deluge/jobs", post(routes::start_import_deluge))
+        .route("/torrents/{id}/force-start", put(routes::force_start))
+        .route("/import/found", get(routes::find_clients))
+        .route("/import/waiting", get(routes::imports_waiting))
+        .route("/import/take-over", post(routes::take_over))
+        .route("/import/take-over/jobs", post(routes::start_take_over))
+        .route("/import/machines", post(routes::connect_machine))
+        .route("/import/machines/key", post(routes::machine_key))
+        .route("/import/moves", get(routes::moves))
         .route(
-            "/import/deluge/take-over/jobs",
-            post(routes::start_take_over),
+            "/import/moves/{id}",
+            get(routes::get_move).delete(routes::forget_move),
         )
-        .route("/jobs", get(routes::jobs))
-        .route("/jobs/{id}", get(routes::job))
+        .route("/import/moves/{id}/resume", post(routes::resume_move))
+        .route("/import/{client}", post(routes::import_client))
+        .route("/import/{client}/move", post(routes::start_move))
+        .route("/import/{client}/preview", post(routes::preview_import))
+        .route("/import/{client}/jobs", post(routes::start_import))
         .route("/tracker-passkeys", get(routes::tracker_passkeys))
         .route(
             "/tracker-passkeys/replace",
@@ -290,6 +330,35 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         )
         .route("/bans", get(routes::bans).post(routes::ban))
         .route("/bans/{ip}", delete(routes::unban))
+        .route("/alt-speeds", put(routes::set_alt_speeds))
+        .route("/blocklist", get(routes::blocklist))
+        .route("/watch-folders", get(routes::watch_folders))
+        .route("/programs", get(routes::programs))
+        .route("/blocklist/refresh", post(routes::refresh_blocklist))
+        .route("/trash", get(trash_routes::status))
+        .route("/trash/empty", post(trash_routes::empty))
+        .route("/trash/{id}/put-back", post(trash_routes::put_back))
+        .route(
+            "/leftovers",
+            get(trash_routes::leftovers).post(trash_routes::find_leftovers),
+        )
+        .route("/leftovers/trash", post(trash_routes::trash_leftovers))
+        .route(
+            "/backups",
+            get(backup_routes::list).post(backup_routes::make),
+        )
+        .route(
+            "/backups/upload",
+            // As large as it is: it goes to the disk as it comes, and only a server admin's.
+            post(backup_routes::upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route("/backups/preview", post(backup_routes::preview))
+        .route("/backups/restore", post(backup_routes::restore))
+        .route(
+            "/backups/{name}",
+            get(backup_routes::download).delete(backup_routes::delete),
+        )
+        .route("/backups/{name}/open", post(backup_routes::open))
         .route("/library", get(library_routes::status))
         .route("/library/dedupe", post(library_routes::dedupe))
         .route("/library/folders", post(library_routes::add_folder))
@@ -355,8 +424,11 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/auth/devices/deny", post(auth_routes::device_deny))
         .merge(plugin_routes::router())
         .merge(automation_routes::router())
+        .merge(filter_routes::router())
         .merge(update_routes::router())
         .merge(space_routes::router())
+        .merge(folder_routes::router())
+        .merge(create_routes::router())
         .merge(user_routes::router())
         .fallback(routes::not_found)
         .layer(axum::middleware::from_fn_with_state(
@@ -424,58 +496,66 @@ async fn health() -> impl axum::response::IntoResponse {
     )
 }
 
-/// Serve the API until `shutdown` resolves.
-pub async fn serve(
+/// The API with its listeners open, not yet serving. Opening them separately lets a caller
+/// learn the ports first (tests use port 0).
+#[derive(Debug)]
+pub struct Server {
     core: Core,
     config: ServerConfig,
-    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
-) -> Result<(), ServeError> {
-    check_listen(&config, false)?;
-    let listener = match tokio::net::TcpListener::bind(config.listen).await {
-        Ok(l) => l,
-        Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied => {
-            return Err(ServeError::Reserved(config.listen));
-        }
-        Err(e) => return Err(e.into()),
-    };
-    tracing::info!(addr = %listener.local_addr()?, "API listening");
-    let app = router(core, &config);
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown)
-    .await?;
-    Ok(())
+    tls: Option<TlsServe>,
+    opened: listen::Opened,
 }
 
-/// The rules for where the API may listen (see the crate docs). `tls`: built-in HTTPS.
-fn check_listen(config: &ServerConfig, tls: bool) -> Result<(), ServeError> {
-    let loopback = config.listen.ip().is_loopback();
-    if matches!(config.auth, AuthMode::DisabledOnLoopback) {
-        if !loopback {
-            return Err(ServeError::NoAuthNotLoopback(config.listen));
+impl Server {
+    /// Check the listen rules (see the crate docs) and open the listeners, for HTTPS with
+    /// `tls`.
+    pub async fn bind(
+        core: Core,
+        config: ServerConfig,
+        tls: Option<TlsServe>,
+    ) -> Result<Self, ServeError> {
+        let acceptor = tls.as_ref().map(TlsServe::acceptor).transpose()?;
+        let redirect = tls.as_ref().and_then(|t| t.redirect_port);
+        let opened = listen::Listeners::open(&core, &config, acceptor, redirect).await?;
+        Ok(Self {
+            core,
+            config,
+            tls,
+            opened,
+        })
+    }
+
+    /// The addresses it listens on, this machine's own first.
+    pub async fn addresses(&self) -> Vec<SocketAddr> {
+        self.opened.listeners.addresses().await
+    }
+
+    /// The addresses of the plain-HTTP listener that redirects to HTTPS.
+    pub async fn redirect_addresses(&self) -> Vec<SocketAddr> {
+        self.opened.listeners.redirect_addresses().await
+    }
+
+    /// Serve until `shutdown` resolves, then let open requests finish.
+    pub async fn run(
+        self,
+        shutdown: impl Future<Output = ()> + Send + 'static,
+    ) -> Result<(), ServeError> {
+        let Self {
+            core,
+            config,
+            tls,
+            opened,
+        } = self;
+        let listeners = opened.listeners.clone();
+        let redirect = tls
+            .as_ref()
+            .map(|t| t.redirect_router(&config, listeners.clone()));
+        if let Some(tls) = &tls {
+            tls.log_certificate();
         }
-        if !config.trusted_proxies.is_empty() {
-            return Err(ServeError::NoAuthWithProxies);
-        }
-        tracing::warn!(
-            "AUTHENTICATION IS DISABLED (--insecure-no-auth-loopback): every program and user on \
-             this machine has full control of the daemon. Use this for development only."
-        );
+        let ctx = tls.as_ref().map(TlsServe::ctx);
+        let app = build_router(core, &config, ctx, Some(listeners));
+        opened.run(app, redirect, shutdown).await?;
+        Ok(())
     }
-    if loopback || tls {
-        return Ok(());
-    }
-    if config.trusted_proxies.is_empty() && !config.allow_insecure_lan {
-        return Err(ServeError::InsecureLan(config.listen));
-    }
-    tracing::warn!(
-        addr = %config.listen,
-        "SERVING PLAIN HTTP ON A NON-LOOPBACK ADDRESS. Anyone on the network path can read \
-         session cookies, tokens and passwords sent directly to this port. Put the daemon \
-         behind a reverse proxy with TLS (Caddy, nginx) that preserves the Host header, and \
-         point browsers at the proxy."
-    );
-    Ok(())
 }

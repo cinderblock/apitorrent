@@ -4,7 +4,8 @@
 
 use std::sync::Arc;
 
-use rustls::pki_types::PrivateKeyDer;
+use rustls::pki_types::pem::PemObject as _;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -61,7 +62,8 @@ async fn handshake(
         tls.write_all(&b).await?;
         tls.shutdown().await
     });
-    let pin = PinnedCert::from_pem_file(&fixture(&format!("{pinned}-daemon.cert"))).unwrap();
+    let pin = PinnedCert::from_pem_file(&Files::here(), &fixture(&format!("{pinned}-daemon.cert")))
+        .unwrap();
     let connector = tokio_rustls::TlsConnector::from(Arc::new(client_config(&pin)));
     let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
     let result = async {
@@ -105,7 +107,7 @@ async fn refuses_any_other_certificate() {
             .and_then(|e| e.downcast_ref::<rustls::Error>())
             .expect("a rustls error");
         assert!(
-            inner.to_string().contains("ssl/daemon.cert"),
+            inner.to_string().contains("the one in its own files"),
             "unexpected error: {inner}"
         );
     }
@@ -116,16 +118,16 @@ fn reads_a_config_dirs_certificate() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("ssl")).unwrap();
     std::fs::copy(fixture("a-daemon.cert"), dir.path().join("ssl/daemon.cert")).unwrap();
-    let pin = PinnedCert::from_config_dir(dir.path()).unwrap();
-    let direct = PinnedCert::from_pem_file(&fixture("a-daemon.cert")).unwrap();
+    let pin = daemon_certificate(&Files::here(), dir.path()).unwrap();
+    let direct = PinnedCert::from_pem_file(&Files::here(), &fixture("a-daemon.cert")).unwrap();
     assert_eq!(pin.der(), direct.der());
     assert!(matches!(
-        PinnedCert::from_config_dir(&dir.path().join("missing")),
+        daemon_certificate(&Files::here(), &dir.path().join("missing")),
         Err(CertError::Io { .. })
     ));
     std::fs::write(dir.path().join("ssl/daemon.cert"), "not a certificate").unwrap();
     assert!(matches!(
-        PinnedCert::from_config_dir(dir.path()),
+        daemon_certificate(&Files::here(), dir.path()),
         Err(CertError::NoCertificate(_))
     ));
 }

@@ -12,7 +12,8 @@ web UI with passkey login, and sandboxed TypeScript plugins.
 > app (a thin client to a daemon, or the engine built in). Sandboxed TypeScript plugins
 > run inside the daemon (RSS feeds, a qBittorrent Web API layer, and more). Don't point it at
 > anything you care about yet. See
-> [`plans/apitorrent-bootstrap.md`](plans/apitorrent-bootstrap.md) for progress, and
+> [`plans/apitorrent-bootstrap.md`](plans/apitorrent-bootstrap.md) for progress,
+> [`docs/features.md`](docs/features.md) for feature coverage, and
 > [`docs/architecture.md`](docs/architecture.md) for the design.
 
 ## Highlights
@@ -22,6 +23,14 @@ Most of this is built.
 - **Its own Rust engine.** BitTorrent v1, v2 and hybrid torrents, uTP, DHT, PEX, LSD,
   encryption and webseeds. The protocol core is deterministic, so it can be tested by
   simulation.
+- **On the network interfaces you choose.** Pick one or more in Settings → Network, such as a
+  VPN, to keep torrent traffic on them: peers, the DHT, trackers, web seeds, and DNS lookups.
+  Torrents use every main interface at once, and a backup only while no main one is up. If
+  none can be used, torrents stop instead of using another connection, and the status bar says
+  why. They resume without a restart when one is available again. Each space can have its own
+  interfaces, and the web UI has a separate setting, so you can still reach it while the
+  torrents' interfaces are down. On Linux this needs kernel 5.7 or newer, or the `CAP_NET_RAW`
+  capability.
 - **Through a proxy, if you like.** Peers, web seeds and trackers can go through a SOCKS4,
   SOCKS5 or HTTP proxy (Settings → Network → Proxy), with or without a password, with
   host names resolved by the proxy. UDP trackers go through SOCKS5 too. Force proxy turns
@@ -52,17 +61,63 @@ Most of this is built.
   `*.mkv`; it keeps seeding from where it went. Set for everything, a group, or one
   torrent.
 - **Limits that nest.** Rates, connections and memory are capped for the whole session,
-  for groups of torrents (chosen by label), and per torrent. A Deluge-style queue limits
-  how many torrents download and seed at once, and can let slow torrents stop holding a
-  slot. Seeding stops at a ratio or a seeding time (for everything, a group or one
-  torrent), then pauses or removes the torrent. A torrent can have its own number of
-  upload slots, and the first seed of a new torrent can super-seed (BEP 16): peers see a
-  piece or two at a time, so the first full copy gets out with less upload.
+  for groups of torrents (chosen by label), and per torrent. A second pair of speed limits
+  for the whole session takes over on a weekly schedule or at the flip of a switch. A
+  Deluge-style queue limits how many torrents download and seed at once, and can let slow
+  torrents stop holding a slot. "Force start" runs a torrent even when the queue's limits
+  would make it wait.
+  Seeding stops at a ratio, a seeding time, or a time without uploading (for everything, a
+  group, or one torrent), then pauses or removes the torrent. A torrent can have its own
+  number of upload slots, and the first seed of a new torrent can super-seed (BEP 16): peers
+  see a piece or two at a time, so the first full copy gets out with less upload.
+- **Add from anywhere.** Drop `.torrent` files, or paste magnet links and `.torrent` URLs
+  for the server to download. Watch folders on the server, network drives included, add the
+  `.torrent` and `.magnet` files put in them, each with its own label, tags, download
+  folder, and other options. You can also add a list of trackers to every new torrent;
+  private torrents never get it.
+- **Create torrents.** Pick a file or folder on the server to get a `.torrent` file and a
+  magnet link: v1, v2, or hybrid, with tracker tiers and web seeds. Hashing runs in the
+  background. Then seed the files from where they are, without copying them. You can save the
+  `.torrent` file of any torrent in the list, or of several at once.
+- **Make a pack.** Right-click any episode of a season to combine its episodes into one
+  torrent. apitorrent finds the other episodes of the same release, points out any that are
+  missing, and suggests the name and trackers. The files are hard-linked, so the pack takes
+  no extra disk space and the original torrents keep seeding. You can also select any group
+  of torrents and pack them together.
+- **A label and any number of tags.** A torrent's label sets its group and the folder for
+  new torrents. Tags only describe a torrent, so it can have many. Filter the list by label
+  and tags: click a tag in the sidebar, Ctrl+click another to require both, or Alt+click to
+  exclude one.
+- **Saved filters.** Save your current filters and search under a name, and bring them back from
+  the sidebar. Saved filters are yours alone and stored on the server, so they are there on your
+  phone too.
 - **Edit many torrents at once.** Select torrents (a checkbox per row, or Ctrl- and
-  Shift-click) and Edit sets their label, rate and connection limits, seed limits,
+  Shift-click) and Edit sets their label, tags (add and remove), rate and connection limits, seed limits,
   trackers (add, remove, replace a URL), deselected-file policy and location for all of
   them, showing where they differ. Moving files runs in the background, one torrent at a
   time, and keeps what was downloaded. Recheck verifies the files on disk again.
+- **Leave out the files you never want.** Patterns such as `*.nfo` or `**/Sample/**` skip files in
+  every new torrent, however it is added. The Add dialog shows what is skipped and why, and one
+  click brings a file back. You can also choose whether each torrent gets a folder of its own.
+- **Files where you want them.** Rename a torrent, its files, and its folders while it
+  seeds. Unfinished files can have a folder of their own, a `.part` ending, or both, until
+  the torrent is done. Completed files can move elsewhere, even to another drive. If the
+  server stops halfway through a move, it picks up where it left off, and it never replaces
+  a file that is already there. Set how much space to keep free on each disk: downloads
+  wait when space runs low, while seeding continues.
+- **A trash for removed files.** Remove a torrent and keep its files, delete them for good, or
+  move them to a trash folder on the same drive. Settings shows what is in the trash and how
+  much space it takes. Put files back, empty the trash, or have old files deleted after a set
+  number of days. The desktop app uses the Recycle Bin on Windows and the Trash on macOS. Files
+  used by another torrent in apitorrent stay. Settings can also find files that no torrent uses,
+  so you can choose which ones go to the trash.
+- **Backups.** One file holds your torrents (progress, labels, tags, and limits), spaces, and
+  settings. Make one in Settings, or have the server make one every few days and choose how
+  many to keep. Before a restore, apitorrent shows what it would add and change. If your files
+  are in other folders now, say where, and torrents go on seeding from there. Restoring never
+  removes a torrent, and never touches your downloaded files. The file also has your tracker
+  passkeys and proxy password in it, so store it as safely as a password. Users, API tokens,
+  automation rules, and plugins aren't in it.
 - **Knows whether peers can reach it.** The peer port takes IPv4 and IPv6 peers, over TCP
   and uTP, on one port number. The status bar says whether that port is open,
   judged from connections that come in on their own (over TCP and uTP, and DHT queries
@@ -71,32 +126,38 @@ Most of this is built.
   the public address that peers, DHT nodes and trackers see, and notices when another NAT
   sits in front of the router, where a port forward on the router can't help.
 - **Bad peers are banned on evidence.** Corrupt data is traced to the peer that sent it,
-  block by block, before anyone is banned. IP blocklists load from common formats.
+  block by block, before anyone is banned. An IP blocklist loads from a file or a URL,
+  in the common formats, and refreshes on its own. Plugins can supply more lists.
 - **A content library.** A new torrent reuses files other torrents already have (hard
   links, so no extra space), instead of downloading them again. A season pack picks up
   the single episodes you have; they keep seeding until their tracker drops them, then
-  retire on their own. A tracker-adapter plugin can tell what "dropped" means on its
-  tracker, and fetch the pack that replaced a deleted single. Torrents running at the
-  same time share too: two downloading the same file download it once, and a file one
-  finishes is linked into another still waiting for it. Each file shows where its bytes
-  came from. Library folders (a media folder you already have) are candidates too, read
+  retire on their own. With a plugin for its tracker, apitorrent can tell when a torrent
+  was dropped, and download the pack or the newer version that replaced it.
+  Torrents running at the same time share too: two downloading the same file download it
+  once, and a file one finishes is linked into another still waiting for it. Each file
+  shows where its bytes came from. Library folders (a media folder you already have) are candidates too, read
   but never changed, and identical files that were downloaded separately are merged
   into links to free the space, soon after a torrent finishes. Files of imported torrents
   are only reported until you say to merge them. Shared files are copy-on-write, so one torrent never changes another's data.
 - **Automation.** Plugins watch sources such as feeds and Ubuntu releases and offer what
-  they find. Rules decide what to fetch (the latest N, with a label, a folder and only the
-  files you want) and what to retire, keep a stable "latest" path, and signed channels push
+  they find. Rules decide what to fetch (the latest N, with a label, tags, a folder, and
+  only the files you want) and what to retire, keep a stable "latest" path, and signed channels push
   it to your other servers.
 - **Spaces.** One daemon can be several separate setups, each with its own storage,
-  limits, labels, rules, plugin settings and members, behind one peer port. The same
+  limits, labels, tags, rules, plugin settings, and members, behind one peer port. The same
   torrent in two spaces is downloaded once and seeded as one swarm; each space keeps its
   own files and its own tracker statistics.
-- **Moving from Deluge.** Import a Deluge config directory: torrents keep their files,
-  progress, labels, queue order, limits and totals, with no rehash and no re-download.
-  A wizard previews and filters what to bring over. Deluge can keep running while you
-  move a few at a time: a torrent is paused in Deluge (through its daemon) before it
-  starts here. Two Deluge instances can become
-  two spaces.
+- **Bringing your torrents along.** Import from Deluge, qBittorrent, Transmission,
+  rTorrent (and ruTorrent), BiglyBT, Vuze, µTorrent, and BitTorrent: torrents keep their
+  files, progress, labels, queue order, limits, and totals, with no rehash and no
+  re-download. apitorrent finds the clients on the server and brings one over with a click:
+  what ran there runs here, and what was stopped stays stopped. A wizard has the options and
+  filters. Moving to a new server? It copies the files over SSH too, and checks every piece.
+  Move a few torrents at a time if you like: each one stops in the other client before it
+  starts here. Two installations can become two spaces.
+- **Tells you when something happens.** A plugin sends a message through ntfy, email,
+  Discord, or a webhook when a torrent is added, finishes, or has an error. The server can
+  also run a program of yours when one is added or finishes.
 - **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr
   and cross-seed work unchanged, signing in with apitorrent API tokens.
 
@@ -252,6 +313,13 @@ messages, tracker responses, Deluge's pickle). With nightly and `cargo install c
 `clang_rt.asan_dynamic-x86_64.dll` directory (`VC/Tools/MSVC/<version>/bin/Hostx64/x64`)
 on `PATH` first.
 
+The UI's text is marked for translation with [Lingui](https://lingui.dev)
+(`plans/ui-translation.md` has the conventions). After changing text, run
+`bun run i18n:extract` in `web/` and commit the catalogs in `web/src/locales`; CI checks
+that they match, and `bun run lint` finds unmarked text. To see what isn't marked, set
+`localStorage["apitorrent.locale"] = "en-XA"` under `bun run dev` and reload: marked text
+shows accented and lengthened.
+
 The UI's API types in `web/src/api/generated` are generated from the Rust types with
 `cargo test -p apitorrent-types`.
 
@@ -286,6 +354,7 @@ current version keeps running.
 - `plugins/qbittorrent-api`: qBittorrent's Web API v2 (see below).
 - `plugins/cloudflare-dns`: ACME DNS-01 records through Cloudflare's API (see "HTTPS").
 - `plugins/remote-add`: add a torrent by opening a link with a key in it (see below).
+- `plugins/notifications`: messages through ntfy, email, Discord, or a webhook (see below).
 
 Release builds ship these first-party plugins: on start the daemon installs any it hasn't
 offered before, and each waits on the Plugins page for an admin to approve what it asks
@@ -312,15 +381,20 @@ as a qBittorrent download client:
 - **Username**: anything. **Password**: an apitorrent API token (Account page, API
   tokens). A `read` token can watch but not change anything. Revoking the token signs
   the client out at once. There is no other password: the token is the credential.
-- **Category**: a label. A category's folder must be inside the download directory, as
-  must any save path a client asks for; tags are kept by the plugin.
+- **Categories and tags**: a category is a label; tags are tags.
+- **Folders**: a category's folder, and any folder a client saves or moves a torrent to,
+  must be inside the download directory.
+- **`.torrent` links**: adding by URL works for the hosts listed in the plugin's "download
+  hosts" setting (your Prowlarr or Jackett address, say). Magnet links and uploaded files
+  always work.
 
-It reports itself as qBittorrent 4.6.7 (Web API 2.9.3). What differs from qBittorrent:
-`recheck` and `reannounce` succeed without doing anything (apitorrent checks data when a
-torrent is added and announces on its own schedule), "force start" resumes, completion
-times are approximate, and `sync/maindata` always sends a full update. Adding by `.torrent`
-URL works for the hosts listed in the plugin's "download hosts" setting (a Prowlarr or
-Jackett address, say); magnet links and uploaded files always work.
+It reports itself as qBittorrent 4.6.7 (Web API 2.9.3). Clients can add, start, force start,
+pause, queue, recheck, reannounce, move, and remove torrents, rename a torrent or its files
+and folders, and change labels, tags, and limits. A server admin's token can also turn the
+alternative speed limits on and off. Anything else returns an error.
+
+What differs from qBittorrent: completion times are approximate, and `sync/maindata` always
+sends a full update.
 
 ### Adding from a link (`remote-add`)
 
@@ -350,6 +424,75 @@ img.onerror = () => mark(link, "failed"); // open the URL without &reply=image t
 img.src = `${BASE}/add?key=${KEY}&url=${encodeURIComponent(torrentUrl)}&reply=image`;
 ```
 
+### Notifications
+
+Approve and enable `notifications` on the Plugins page, open its settings, fill in the
+services you want, save, and press **Send a test**. Choose which events to hear about:
+added, finished, or an error. In another space, switch to it first: each has its own
+settings.
+
+- **ntfy** (phone and desktop): press **Generate** for a topic, copy it before you save,
+  and subscribe to it in the ntfy app. Anyone who knows a topic can read it. The server is
+  `https://ntfy.sh` unless you give your own.
+- **Email**: your address, and the mail server your email account sends through, with its
+  username and password. Many providers want an app password, which you make in your
+  account's security settings. Email is always sent over an encrypted connection: TLS
+  (port 465), or STARTTLS (port 587) if your provider gives that.
+- **Discord**: a channel's webhook URL (Edit Channel, Integrations, Webhooks).
+- **Webhook**: a URL of yours, which gets a POST with JSON for every event:
+  `event` (`added`, `finished`, `error`, or `test`), `time`, `title`, `message`, and
+  `torrent` (`id`, `name`, `infoHashV1`, `infoHashV2`, `size`, `label`, `tags`,
+  `savePath`, `error`; null for a test). If it needs
+  a token, set its `Authorization` header, such as `Bearer abc123`.
+
+A server on your own network is given by its IP address, and a mail server there needs a
+certificate for that address that the system trusts. The ntfy topic and token, the mail
+password, the Discord and webhook URLs, and the `Authorization` header are never shown
+again once saved, and never logged. Events a few seconds apart share one
+message, except on a webhook. A message that can't be delivered is tried again for a few
+minutes. Torrents imported from another client don't count as added.
+
+## Running a program when a torrent is added or finishes
+
+Start the daemon with `--on-added` or `--on-finished` (or `APITORRENT_ON_ADDED` and
+`APITORRENT_ON_FINISHED`, in `/etc/apitorrent/apitorrentd.env` for the Linux package). The
+value is a program's full path, or a JSON list of the path and arguments:
+
+```sh
+apitorrentd --on-finished /opt/scripts/done.sh
+apitorrentd --on-finished '["/usr/bin/python3", "/opt/scripts/done.py", "--verbose"]'
+```
+
+The program reads about the torrent from environment variables:
+
+| Variable | Holds |
+|---|---|
+| `APITORRENT_EVENT` | `added` or `finished` |
+| `APITORRENT_SPACE` | The space's short name, such as `default` |
+| `APITORRENT_TORRENT_ID` | Its id in the API |
+| `APITORRENT_TORRENT_NAME` | Its name |
+| `APITORRENT_TORRENT_SAVE_PATH` | The folder it is saved in |
+| `APITORRENT_TORRENT_PATH` | The full path of its own file or folder on disk |
+| `APITORRENT_TORRENT_LABEL` | Its label, or empty |
+| `APITORRENT_TORRENT_TAGS` | Its tags with commas between them, or empty |
+| `APITORRENT_TORRENT_SIZE` | Its size in bytes |
+| `APITORRENT_TORRENT_INFO_HASH_V1`, `…_V2` | Its info-hashes, or empty |
+
+- **Torrent names come from strangers.** apitorrent starts the program directly, never
+  through a shell. In a shell script, always quote the variables, such as
+  `"$APITORRENT_TORRENT_NAME"` and `"$APITORRENT_TORRENT_PATH"`.
+- **Only these options set it.** The web UI shows server admins which programs run, under
+  Settings, Files. Nothing in the UI or the API can change them, so signing in is never
+  enough to run something on the server.
+- It runs as the daemon's user, at most four at a time, and its output goes to the daemon's
+  log. A program that fails is logged and not run again.
+- On Windows, give a program or a PowerShell script
+  (`["C:\\Program Files\\PowerShell\\7\\pwsh.exe", "-File", "C:\\done.ps1"]`). Batch files are
+  refused, because `cmd` would run parts of a name as commands.
+- The Docker image holds only apitorrent, with no shell or Python, so there it needs a
+  self-contained program mounted in.
+- Torrents imported from another client don't count as added.
+
 ## Rules, aliases and channels
 
 `source` plugins offer **release candidates** (a title, a version, a date, links and
@@ -360,17 +503,31 @@ metadata such as the flavour). **Rules**, on the Rules page (`/rules`) or under
   exclude) and metadata fields.
 - **Order** by version (`24.04.1`, `2.1.0-rc.1`), date, or text with numbers compared as
   numbers, and **keep the latest N** (or all).
-- **Place** them: a label, a folder, paused or not, and which files to download by glob
+- **Place** them: a label, tags, a folder, paused or not, and which files to download by glob
   (`*.iso` matches the name in any folder).
 - **Retire** what newer releases push out: keep seeding, pause, or seed to a ratio or a
-  time and then pause or remove (the same seed limits as everywhere else).
+  time and then pause or remove (the same seed limits as everywhere else). An older release
+  with a tag you choose, such as `keep`, is left as it is until the tag is removed.
 - **Dry run** a rule against the current candidates before saving it.
 - **Keep a "latest" path**, such as `library/ubuntu/latest-desktop-amd64.iso` inside the
   download directory: a hard link to the newest completed release (a copy on another
   drive), swapped in one step, and still valid after the old torrent is removed. If a
   program has the old one open on Windows, it is swapped once it's closed.
 
-**Channels** publish what a rule keeps, or every torrent with a label, as a signed,
+**Clean-up rules**, on the same page, look at the torrents you already have:
+
+- **Which**: ratio, seeding time, time without an upload, age, tracker, label, tags (having or
+  lacking specific ones), size, low free space on their drive, or trackers that say they aren't
+  registered any more. Everything you fill in has to be true.
+- **What**: pause, change the label, add tags, remove (keeping the files), or remove and
+  move the files to the trash.
+- **You see it first**: a new or changed rule is off. Before it turns on, it shows every torrent it
+  matches now, why, and what would happen to it. The rule keeps a log of what it did.
+- **When something isn't certain, nothing happens**: a tracker that is down hasn't said anything,
+  torrents being checked or moved wait, and removing for space stops as soon as free
+  space plus what is in the trash reaches your target.
+
+**Channels** publish what a rule keeps, or every torrent with a label or a tag, as a signed,
 revisioned list with the `.torrent` files. Another apitorrent subscribes with an API token
 (a read-only one is enough) over the same strict TLS as the desktop app: by the publisher's
 pairing code, a private CA or the OS. It checks each list against the publisher's channel
@@ -411,7 +568,7 @@ always did until a server admin adds another (Settings → Spaces).
 - **One network identity**: a single peer port, DHT node and peer id for every space.
 - `--space-host torrents-tv.example.com=tv` puts requests for a host name in a space.
 
-### Importing Deluge into a space
+### Importing from another client
 
 With the daemon stopped:
 
@@ -420,61 +577,143 @@ apitorrentd import deluge --config ~/.config/deluge --space tv --dry-run
 apitorrentd import deluge --config ~/.config/deluge --space tv
 ```
 
+The clients, and what `--config` takes for each:
+
+| Client | Command | Usual folder |
+| --- | --- | --- |
+| Deluge 1.3 and 2 | `import deluge` | `~/.config/deluge` |
+| qBittorrent | `import qbittorrent` | `~/.config/qBittorrent` |
+| Transmission | `import transmission` | `~/.config/transmission-daemon` or `~/.config/transmission` |
+| rTorrent, with or without ruTorrent | `import rtorrent` | its session folder, or the home folder with `.rtorrent.rc` |
+| BiglyBT | `import biglybt` | `~/.biglybt` |
+| Vuze | `import vuze` | `~/.azureus` |
+| µTorrent | `import utorrent` | `%APPDATA%\uTorrent` |
+| BitTorrent | `import bittorrent` | `%APPDATA%\BitTorrent` |
+
 `--dry-run` changes nothing and prints a plain-text report (counts, every save path and
-the storage root it falls in, labels, limits, and what can't be carried over). The import
+the storage root it falls in, labels, tags, limits, and what can't be carried over). The import
 creates the space if it's missing; the torrents start when the daemon does. `--map
-FROM=TO` rewrites save paths, `--settings` takes Deluge's limits, `--paused` adds
+FROM=TO` rewrites save paths, `--settings` takes the client's limits, `--paused` adds
 everything paused. Running it again skips what the space already has.
 
 To take only some torrents, filter them (each flag repeats; a torrent must match every
 kind given, and any one value of a kind): `--label tv`, `--exclude-label music`,
 `--tracker example.org` (and its subdomains), `--save-path /srv/torrents/tv`,
 `--only-complete` or `--only-incomplete`, `--only-paused` or `--only-active` (as in
-Deluge), `--name "words in the name"`, `--hash <info-hash>`. The report says how many
+the other client), `--name "words in the name"`, `--hash <info-hash>`. The report says how many
 the filter left out.
 
+A torrent's category or first label becomes its label in apitorrent. Its tags and any
+additional labels become tags. Commas in tag names become spaces.
+
 Everything about each torrent comes over unless you leave it out: `--no-labels`,
-`--rename-label FROM=TO` (an empty TO drops that label), `--no-queue-order`,
+`--rename-label FROM=TO` (an empty TO drops that label), `--no-tags`, `--no-queue-order`,
 `--no-added-dates`, `--no-totals` (downloaded/uploaded and seeding time),
-`--download-skipped`, `--original-trackers` (the .torrent's, not Deluge's edited lists),
+`--download-skipped`, `--original-trackers` (the .torrent's, not the lists as edited there),
 `--no-limits` (rates, connections and upload slots), `--no-seed-limits`,
 `--no-move-completed`, `--no-sequential`, `--no-first-last`, `--no-super-seed`. The report
 lists private tracker hosts: they will see apitorrent. `--settings` takes all of
-Deluge's own settings; `--setting NAME` takes one (`download-rate`, `upload-rate`,
-`connections`, `slots`, `slow-torrents`, `stop-at-ratio`, `encryption`, `discovery`,
-`proxy`). The report lists each choice, and which of Deluge's settings were changed from
-Deluge's defaults.
+the client's own settings; `--setting NAME` takes one (`download-rate`, `upload-rate`,
+`connections`, `slots`, `slow-torrents`, `seed-limits`, `encryption`, `discovery`,
+`proxy`). The report lists each choice, which of the client's settings were changed from
+its defaults, and what has no equivalent here.
 
-With the daemon running, Settings → Deluge → "Import from Deluge…" does the same as a
-wizard. It starts with the Deluge installations it finds on the server (running
-`deluged`s and their `--config`, systemd units, `~/.config/deluge`, Debian's
-`/var/lib/deluged`), each a click away with a space of its own. It lists the chosen
+With the daemon running, the quickest way is a click. The empty torrent list, the new-space
+form, and Settings → Import show a card for each client found on the server. It says how
+many torrents come over and into which space, how many are running there (they stop there,
+then start here) or stopped (they stay paused here), which private trackers to check first, and
+which torrents can't come over yet and why: their files aren't where that client says, say.
+The files stay where they are. A login is asked for only where the client wants one. If
+something stops it partway, what didn't move is listed and waits, paused, under Settings →
+Import; trying again is safe. The only client found goes into the space you're in, if that
+is empty; otherwise each gets a space of its own.
+
+"Options…" on a card, or Settings → Import → "Import from another client…", opens the same as a
+wizard. It starts with the installations it finds on the server (running clients and the
+folders they were started with, systemd units, and the usual places in each home folder),
+each a click away with a space of its own. It lists the chosen
 installation's torrents, with the same filters and a tick box each, then imports the
 ticked ones into a space you choose, or into a new one it creates (server admins), with
 the outermost save paths as its storage roots. Before importing, "What comes over" lists
-every option the ticked torrents carry (files and progress, labels, queue order, dates,
+every option the ticked torrents carry (files and progress, labels, tags, queue order, dates,
 totals, skipped files, edited trackers, limits, stop-at-ratio, move when complete,
 sequential download, first and last pieces first, super-seeding, any private trackers,
-whether running torrents start here, and each of Deluge's own settings, marked
-when changed from Deluge's default), each
+whether running torrents start here, and each of the client's own settings, marked
+when changed from its default), each
 with what it amounts to and a box to leave it out; labels can be renamed on the way in.
-What can't come over is listed too. Afterwards it offers to move them over
-from Deluge at once, and to go on to the next installation.
+What can't come over is listed too. Afterwards it offers to take them over
+at once, and to go on to the next installation.
 
-Deluge can keep running while you move over. A torrent runs in only one client at a time:
-apitorrent starts an imported torrent only after pausing it in Deluge, through Deluge's
-daemon, using the port, certificate and `localclient` password from the config directory
-(read each time, never stored), then waits until Deluge itself reports them paused and
-its trackers have answered its `stopped` (at most 20 s). The tracker sees Deluge quit,
-then apitorrent start from zero: Deluge's imported totals are shown here but never
-announced again, so no byte counts twice. If no
-daemon answers there and no `deluged` process uses that folder, it just starts; a daemon
-that runs but can't be reached leaves the torrent stopped here, with the reason. The import
-does this for the torrents it starts; ones imported paused wait, and resuming one takes
-it over then. Settings → Deluge → "Take over all" takes over everything still waiting at once.
-Every later start asks Deluge again, in case it was resumed there since, and pauses it
-there first the same way; after a restart, those torrents wait until Deluge has been asked.
-The asking stops once Deluge no longer has the torrent, or its config folder is gone.
+A torrent runs in only one client at a time. apitorrent asks the other client to
+pause an imported torrent, and starts it here only after it has stopped there. Taking
+torrents over starts those that were running there; those already stopped there stay paused
+here. Whatever the other client downloaded, finished, moved, or renamed since the import
+comes along: apitorrent reads that client's state again after the torrent has stopped there,
+and checks the files of unfinished ones for pieces that client hadn't recorded yet. How each
+client is asked:
+
+- **Deluge**: through its daemon, with the port, certificate, and `localclient` password
+  from its config folder.
+- **qBittorrent**: through its Web UI, found in its settings. If that asks for a login, the
+  wizard asks you for it.
+- **Transmission**: through its remote access, in the same way.
+- **rTorrent**: through its SCGI port or socket, found in `rtorrent.rc`, or an `https://`
+  address you give (ruTorrent's `/RPC2`, say).
+- **BiglyBT and Vuze**: through the program's Web Remote plugin, found in its settings. If
+  that asks for a login, the wizard asks you for it. Without the plugin, close the program
+  first.
+- **µTorrent and BitTorrent**: close the program first. apitorrent checks that it isn't
+  running.
+
+Any client that apitorrent can ask may keep running while you import. A login you type is
+used for that one request and never stored; on the command line, give it with
+`--username` and `--password-file` (and `--web-url` for another address). apitorrent never
+changes another client's own settings or lists.
+
+After asking, apitorrent waits until the client itself reports the torrents stopped and, where
+the client reports what its trackers say, until they have answered (at most 20 s). The tracker
+sees the other client quit, then apitorrent start from zero: the imported totals are shown here but never
+announced again, so no byte counts twice. If the client isn't running, the torrent starts
+right away; if the client is running but can't be reached, the torrent stays paused here, with the
+reason. The import does this for the torrents it starts; ones imported paused wait, and
+resuming one takes it over then. Settings → Import → "Take over all" takes over everything
+still waiting at once. Every later start asks the other client again, in case the torrent
+was resumed there since, and pauses it there first the same way; after a restart, those
+torrents wait until the client has been asked. The asking stops once that client no longer
+has the torrent, or its config folder is gone.
+
+### Moving from another machine
+
+From one seedbox to another, say: Settings → Import → "Move from another machine…". apitorrent
+signs in to the old machine over SSH, with the account your client runs under, and shows the
+clients it finds there. It needs no root and installs nothing there. It only reads files, and
+asks the client to stop each torrent when it is ready here.
+
+Torrents move one at a time. Each keeps running there while its files are copied and every piece
+is checked. Then it stops there, and starts here if it was running. So until the move is done, some run
+there and some run here; the page says where each one is. Nothing is deleted there, and nothing is
+downloaded again.
+
+- **Disk space.** Free space here is checked before the move, and before each torrent. One that doesn't
+  fit stays on the other machine, as it was.
+- **If it stops partway.** If the connection drops, apitorrent reconnects by itself. If apitorrent
+  restarts, or you stop the move, it continues from what was copied. The password is kept in memory
+  only, so you sign in again; with a key, it continues on its own.
+- **The first time**, you confirm the machine's SSH key. If the key ever changes, the move stops.
+- **Stopping them there** goes through the client's own remote control, as above, inside the SSH
+  connection. If the server doesn't allow that, close the client there first.
+- **Files that are here already**, copied with `rsync` say, are checked instead of copied.
+
+Linux machines work; others weren't tried. On the command line, with the daemon stopped (`--config`
+is a folder on the other machine):
+
+```sh
+apitorrentd import qbittorrent --config /home/me/.config/qBittorrent --from me@old-box
+```
+
+It prints the machine's SSH key for you to check, and what to do next. `--to` is the folder for the
+files here, `--ssh-password-file` signs in with a password instead of a key. The filters work as
+above. Run the same command again to continue a move that was stopped.
 
 Private trackers will see apitorrent, so check that each allows apitorrent before
 starting its torrents here.
@@ -580,6 +819,15 @@ unless you pass `--allow-insecure-lan` and accept plain HTTP on your network (pa
 won't work there; use `--passwords fallback`). See "Security model" in
 [`docs/architecture.md`](docs/architecture.md) for the details.
 
+`--api` accepts several addresses and network interfaces, separated by commas. For example,
+`--api 127.0.0.1:8742,wg0:8742` listens on this machine and on whatever addresses `wg0` has,
+even if it comes up later or its address changes. The rules above apply to each.
+
+A server admin can also choose the web UI's interfaces in Settings → Network → Web UI, without
+a restart. That list replaces `--api` and keeps its first port. If the change closes the
+address you are using, open one of the links shown within 60 seconds, or the change is undone.
+`127.0.0.1` always stays open, so you can always get back in through an SSH tunnel to it.
+
 ### Built-in HTTPS
 
 The daemon can also serve HTTPS itself. With built-in TLS a non-loopback `--api` needs no
@@ -602,7 +850,8 @@ it on port 443 (the default `tls-alpn-01` challenge) or on port 80 (`http-01`, w
 needs `--http-redirect-port`; that listener also redirects plain HTTP to HTTPS).
 Certificates renew on their own, two thirds of the way through their lifetime. Using
 `--acme-domain` accepts the CA's terms of service. Try a setup with `--acme-staging`
-first: its certificates aren't trusted, but its rate limits are generous.
+first: its certificates aren't trusted, but its rate limits are generous. If you choose the web
+UI's interfaces, include the one the CA's requests arrive on, or use `dns-01` below.
 
 ```sh
 apitorrentd --api 0.0.0.0:443 --http-redirect-port 80 \

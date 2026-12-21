@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { authApi } from "../api/client";
@@ -63,10 +65,10 @@ export function SetupPage({ status, onSignedIn }: Props) {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={withPasskey}>
-        <AuthHeader title="Set up apitorrent" lead="Create the first admin account for this server." />
+        <AuthHeader title={t`Set up apitorrent`} lead={t`Create the first admin account for this server.`} />
         <InsecureBanner status={status} />
         <label className="field">
-          <span>Setup token</span>
+          <span><Trans>Setup token</Trans></span>
           <input
             className="mono"
             value={token}
@@ -79,12 +81,12 @@ export function SetupPage({ status, onSignedIn }: Props) {
             aria-describedby="setup-token-hint"
           />
           <small id="setup-token-hint" className="field-hint">
-            The daemon prints it on its console when it starts, and a new one each hour until it's used.
+            <Trans>The daemon prints it on its console when it starts, and a new one each hour until it's used.</Trans>
           </small>
         </label>
         <div className="field-row">
           <label className="field grow">
-            <span>Username</span>
+            <span><Trans>Username</Trans></span>
             <input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -96,12 +98,12 @@ export function SetupPage({ status, onSignedIn }: Props) {
               aria-describedby="username-hint"
             />
             <small id="username-hint" className="field-hint">
-              Letters, digits, ., _ or -
+              <Trans>Letters, digits, ., _ or -</Trans>
             </small>
           </label>
           <label className="field grow">
             <span>
-              Display name <span className="optional">optional</span>
+              <Trans>Display name <span className="optional">optional</span></Trans>
             </span>
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="name" />
           </label>
@@ -110,16 +112,16 @@ export function SetupPage({ status, onSignedIn }: Props) {
           <>
             <label className="field">
               <span>
-                Passkey name <span className="optional">optional</span>
+                <Trans>Passkey name <span className="optional">optional</span></Trans>
               </span>
               <input
                 value={passkeyName}
                 onChange={(e) => setPasskeyName(e.target.value)}
-                placeholder="Laptop, phone, security key…"
+                placeholder={t`Laptop, phone, security key…`}
               />
             </label>
             <button type="submit" className="primary auth-submit" disabled={busy || !token}>
-              {busy ? "Waiting for your passkey…" : "Create admin with a passkey"}
+              {busy ? t`Waiting for your passkey…` : t`Create admin with a passkey`}
             </button>
           </>
         ) : (
@@ -127,9 +129,9 @@ export function SetupPage({ status, onSignedIn }: Props) {
         )}
         {canPassword && (
           <fieldset className="auth-alt">
-            <legend>{canPasskey ? "or use a password" : "Use a password"}</legend>
+            <legend>{canPasskey ? t`or use a password` : t`Use a password`}</legend>
             <label className="field">
-              <span>Password</span>
+              <span><Trans>Password</Trans></span>
               <input
                 type="password"
                 value={password}
@@ -139,7 +141,7 @@ export function SetupPage({ status, onSignedIn }: Props) {
                 aria-describedby="setup-password-hint"
               />
               <small id="setup-password-hint" className="field-hint">
-                At least 12 characters
+                <Trans>At least 12 characters</Trans>
               </small>
             </label>
             <button
@@ -148,7 +150,7 @@ export function SetupPage({ status, onSignedIn }: Props) {
               disabled={busy || !token || password.length < 12}
               onClick={withPassword}
             >
-              Create admin with a password
+              <Trans>Create admin with a password</Trans>
             </button>
           </fieldset>
         )}

@@ -22,6 +22,21 @@ pub enum DedupeMode {
     On,
 }
 
+/// What happens to a torrent its tracker dropped for a newer version, once that version is
+/// complete here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum UpdatedVersions {
+    /// Nothing: it stays, linked to the newer version.
+    #[default]
+    KeepSeeding,
+    /// Remove the torrent and keep its files.
+    RemoveKeepFiles,
+    /// Remove the torrent and delete its files, unless another torrent uses them.
+    RemoveDeleteFiles,
+}
+
 /// What the last dedupe pass found and did.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

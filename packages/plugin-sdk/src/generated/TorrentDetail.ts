@@ -10,7 +10,17 @@ import type { TorrentSummary } from "./TorrentSummary";
 import type { TrackerInfo } from "./TrackerInfo";
 import type { UnwantedPolicy } from "./UnwantedPolicy";
 
-export type TorrentDetail = { summary: TorrentSummary, files: Array<TorrentFile>, trackers: Array<Array<string>>, comment: string | null, createdBy: string | null, creationDate: number | null, pieceLength: number, magnet: string, unwantedPolicy: UnwantedPolicy, limits: TorrentLimits, 
+export type TorrentDetail = { summary: TorrentSummary, 
+/**
+ * The torrent's own name, when it is shown under another (see
+ * [`files::SetNameRequest`]). Daemons from before this don't send it.
+ */
+originalName: string | null, 
+/**
+ * The place that was taken when the torrent was added, so that it kept its own top folder
+ * (or none) instead of what was asked for (see [`files::TopFolder`]). Below its save path.
+ */
+topFolderClash: string | null, files: Array<TorrentFile>, trackers: Array<Array<string>>, comment: string | null, createdBy: string | null, creationDate: number | null, pieceLength: number, magnet: string, unwantedPolicy: UnwantedPolicy, limits: TorrentLimits, 
 /**
  * The naming the torrent's files were laid out with.
  */
@@ -27,6 +37,10 @@ effectiveSeedLimits: SeedLimits,
  * Time spent seeding, across restarts.
  */
 seedingSecs: number, 
+/**
+ * How much of that has gone by since it last uploaded anything.
+ */
+idleSecs: number, 
 /**
  * The limits were reached and acted on. A torrent resumed by hand afterwards seeds on
  * until its own limits change.

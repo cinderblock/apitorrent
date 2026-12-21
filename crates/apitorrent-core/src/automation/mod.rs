@@ -7,6 +7,8 @@
 //!   torrents, with a label, a save path and a file selection. Torrents pushed out by newer
 //!   releases get the rule's superseded action, which reuses seed limits. A dry run shows the
 //!   plan without changing anything.
+//! - **Clean-up rules** ([`cleanup`]) look at the torrents here instead, and stop, label, tag or
+//!   remove those that match.
 //! - **Aliases** ([`alias`]) keep a stable path naming the newest completed release.
 //! - **Channels** ([`channels`]) publish a signed, revisioned list of torrents; other
 //!   instances subscribe with the thin client's strict TLS and pinning and run their own
@@ -18,6 +20,7 @@
 pub mod alias;
 pub mod channel;
 mod channels;
+mod cleanup;
 mod db;
 pub mod matcher;
 mod plan;
@@ -70,6 +73,8 @@ pub(crate) struct Automation {
     feeds: tokio::sync::Mutex<()>,
     /// One poll per subscription at a time.
     polling: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Since when trackers have said they don't know a torrent, for clean-up rules.
+    unregistered: Mutex<cleanup::Unregistered>,
 }
 
 impl std::fmt::Debug for Automation {
@@ -106,7 +111,14 @@ impl Automation {
             pass: tokio::sync::Mutex::new(()),
             feeds: tokio::sync::Mutex::new(()),
             polling: Mutex::new(HashMap::new()),
+            unregistered: Mutex::default(),
         })
+    }
+
+    /// Where aliases are, or were last.
+    pub(crate) fn alias_paths(&self) -> Result<Vec<PathBuf>, CoreError> {
+        let db = self.db.lock().expect("automation db poisoned");
+        Ok(db.alias_paths()?.into_iter().map(PathBuf::from).collect())
     }
 
     /// Whether a space still has rules, channels or subscriptions.
@@ -362,15 +374,7 @@ impl Core {
     /// Where file `index` of a torrent is on disk.
     fn file_disk_path(&self, key: &Key, index: usize) -> Option<PathBuf> {
         let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-        let e = torrents.get(key)?;
-        match &e.file_paths {
-            Some(paths) => paths
-                .get(index)
-                .map(|c| c.iter().fold(e.save_path.clone(), |p, x| p.join(x))),
-            None => Self::disk_paths(&e.torrent, &e.save_path, e.naming)
-                .into_iter()
-                .nth(index),
-        }
+        Self::entry_paths(torrents.get(key)?).into_iter().nth(index)
     }
 }
 

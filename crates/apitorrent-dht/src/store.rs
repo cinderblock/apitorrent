@@ -44,6 +44,17 @@ pub struct PeerStore {
 }
 
 impl PeerStore {
+    /// Bytes of heap memory it owns.
+    pub fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        heap::map(&self.swarms)
+            + self
+                .swarms
+                .values()
+                .map(|s| heap::map(&s.peers))
+                .sum::<u64>()
+    }
+
     pub fn new(own_id: NodeId, max_info_hashes: usize, max_peers_per_hash: usize) -> Self {
         Self {
             own_id,

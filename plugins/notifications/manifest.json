@@ -1,0 +1,107 @@
+{
+  "id": "notifications",
+  "name": "Notifications",
+  "version": "1.1.1",
+  "description": "Sends a message when a torrent is added, finishes, or has an error: to your phone or computer through ntfy, by email, to a Discord channel, or to a web address of yours (a webhook). Fill in the ones you want, save, and press Send a test. What you enter in a secret field isn't shown again once saved. Each space has its own settings.",
+  "author": "apitorrent",
+  "apiVersion": 1,
+  "spaceAware": true,
+  "capabilities": {
+    "networkFromSettings": ["ntfyServer", "discordWebhookUrl", "webhookUrl"],
+    "smtpFromSettings": ["emailServer"],
+    "api": ["events:read"],
+    "routes": [{ "path": "/test", "methods": ["POST"] }]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "onAdded": { "type": "boolean", "title": "When a torrent is added", "default": false },
+      "onFinished": { "type": "boolean", "title": "When a torrent finishes", "default": true },
+      "onError": { "type": "boolean", "title": "When a torrent has an error", "default": true },
+      "ntfyTopic": {
+        "type": "string",
+        "title": "ntfy topic",
+        "description": "Subscribe to the same topic in the ntfy app. Anyone who knows it can read your messages, so generate one.",
+        "writeOnly": true,
+        "format": "token",
+        "maxLength": 64
+      },
+      "ntfyServer": {
+        "type": "string",
+        "title": "ntfy server",
+        "description": "Change it only if you use another server. For one on your own network, use its IP address.",
+        "default": "https://ntfy.sh",
+        "format": "uri",
+        "maxLength": 500
+      },
+      "ntfyToken": {
+        "type": "string",
+        "title": "ntfy access token",
+        "description": "Only for a topic that needs one. Enter the token by itself, without Bearer.",
+        "writeOnly": true,
+        "maxLength": 500
+      },
+      "emailTo": {
+        "type": "string",
+        "title": "Email address",
+        "description": "Where to send email. Separate several with commas.",
+        "maxLength": 2000
+      },
+      "emailServer": {
+        "type": "string",
+        "title": "Mail server",
+        "description": "The SMTP server your email account sends through, such as smtp.example.com. The port is 465 for TLS and 587 for STARTTLS. For another, add it: smtp.example.com:2525. For a server on your own network, use its IP address.",
+        "maxLength": 300
+      },
+      "emailSecurity": {
+        "type": "string",
+        "title": "Mail server encryption",
+        "description": "Email is always encrypted. Use STARTTLS if your provider gives port 587.",
+        "enum": ["TLS", "STARTTLS"],
+        "default": "TLS"
+      },
+      "emailUsername": {
+        "type": "string",
+        "title": "Mail server username",
+        "description": "Often your whole email address.",
+        "maxLength": 300
+      },
+      "emailPassword": {
+        "type": "string",
+        "title": "Mail server password",
+        "description": "Many providers want an app password here, which you make in your account's security settings.",
+        "writeOnly": true,
+        "maxLength": 500
+      },
+      "emailFrom": {
+        "type": "string",
+        "title": "Send email from",
+        "description": "If this is empty, email comes from the username if that is an email address, and otherwise from the first address it goes to.",
+        "maxLength": 300
+      },
+      "discordWebhookUrl": {
+        "type": "string",
+        "title": "Discord webhook URL",
+        "description": "In Discord: Edit Channel, Integrations, Webhooks.",
+        "writeOnly": true,
+        "format": "uri",
+        "maxLength": 1000
+      },
+      "webhookUrl": {
+        "type": "string",
+        "title": "Webhook URL",
+        "description": "For a program of yours. It gets a POST with JSON for every event. On your own network, use its IP address.",
+        "writeOnly": true,
+        "format": "uri",
+        "maxLength": 2000
+      },
+      "webhookAuthorization": {
+        "type": "string",
+        "title": "Webhook Authorization header",
+        "description": "If it needs one, such as Bearer abc123.",
+        "writeOnly": true,
+        "maxLength": 2000
+      }
+    }
+  }
+}

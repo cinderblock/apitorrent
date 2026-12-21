@@ -34,12 +34,15 @@ describe("reachSummary", () => {
   test("open on any family wins", () => {
     expect(reachSummary(reach({ tcp: port("probablyClosed") }, { tcp: port("open") }))).toEqual({
       text: "open",
+      short: "open",
       tone: "ok",
     });
   });
 
   test("probably closed, then not confirmed", () => {
     expect(reachSummary(reach({ tcp: port("probablyClosed") }))?.tone).toBe("warn");
+    expect(reachSummary(reach({ tcp: port("probablyClosed") }))?.short).toBe("closed?");
+    expect(reachSummary(reach({ tcp: port("waiting") }))?.short).toBe("unconfirmed");
     expect(reachSummary(reach({ tcp: port("waiting") }))?.text).toBe("not confirmed yet");
   });
 
@@ -50,7 +53,7 @@ describe("reachSummary", () => {
   });
 
   test("a failed port check says closed, unless another family is open", () => {
-    expect(reachSummary(reach({ tcp: port("closed") }))).toEqual({ text: "closed", tone: "warn" });
+    expect(reachSummary(reach({ tcp: port("closed") }))).toEqual({ text: "closed", short: "closed", tone: "warn" });
     expect(reachSummary(reach({ tcp: port("closed") }, { tcp: port("open") }))?.text).toBe("open");
   });
 
@@ -181,11 +184,13 @@ describe("portForwardDetail", () => {
 test("checkSummary names each family it asked over", () => {
   expect(
     checkSummary("transmission", {
-      ipv4: { open: true, error: null },
-      ipv6: { open: null, error: "connection refused" },
+      interfaces: [{ interface: null, ipv4: { open: true, error: null }, ipv6: { open: null, error: "connection refused" } }],
     }),
   ).toBe("portcheck.transmissionbt.com: IPv4 open, IPv6 not checked (connection refused)");
-  expect(checkSummary("ifconfig", { ipv4: { open: false, error: null }, ipv6: null })).toBe("ifconfig.co: IPv4 closed");
+  const closed = { interface: "wg0", ipv4: { open: false, error: null }, ipv6: null };
+  expect(checkSummary("ifconfig", { interfaces: [closed] })).toBe("ifconfig.co: IPv4 closed");
+  const open = { ...closed, interface: "wg1", ipv4: { open: true, error: null } };
+  expect(checkSummary("ifconfig", { interfaces: [closed, open] })).toBe("ifconfig.co: wg0: IPv4 closed; wg1: IPv4 open");
 });
 
 test("ago", () => {

@@ -10,8 +10,8 @@ use std::path::{Component, Path, PathBuf};
 use apitorrent_engine::limits::GroupLimits;
 use apitorrent_types::QueueSettings;
 use apitorrent_types::spaces::{
-    CreateSpaceRequest, DEFAULT_SPACE, Space, SpaceId, SpaceSettings, UpdateSpaceRequest,
-    valid_slug,
+    CreateSpaceRequest, DEFAULT_SPACE, Space, SpaceId, SpaceMatchKind, SpaceMatchReason,
+    SpaceMatchRules, SpaceSettings, SpaceSuggestion, UpdateSpaceRequest, valid_slug,
 };
 
 use crate::{Core, CoreError};
@@ -41,12 +41,12 @@ pub fn queue_limited(s: &SpaceSettings) -> bool {
 }
 
 /// A path without `..` or `.` parts, so a prefix check means what it says.
-fn plain(path: &Path) -> bool {
+pub(crate) fn plain(path: &Path) -> bool {
     path.components()
         .all(|c| !matches!(c, Component::ParentDir | Component::CurDir))
 }
 
-fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
+pub(crate) fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
     let absolute = |p: &str, what: &str| {
         let path = Path::new(p);
         if path.is_absolute() && plain(path) {
@@ -67,6 +67,9 @@ fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
                 "the download folder must be inside one of the space's storage roots".into(),
             ));
         }
+    }
+    if let Some(own) = s.networks.as_ref().and_then(|n| n.own.as_ref()) {
+        crate::settings::validate_networks(own).map_err(CoreError::InvalidRequest)?;
     }
     let mut labels = std::collections::HashSet::new();
     for r in &s.folder_rules {
@@ -89,6 +92,203 @@ fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
         }
     }
     Ok(())
+}
+
+/// Normalize a tracker rule: accepts a bare domain/host (`example.org`, `*.example.org`)
+/// or a full announce URL (`https://tracker.example.org:443/announce?passkey=…`), stripping
+/// any scheme, path, query and port.
+fn normalize_tracker_rule(raw: &str) -> Option<String> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let host = if s.contains("://") {
+        crate::client_import::tracker_host(s)?
+    } else {
+        let stripped = s.trim_start_matches("*.").trim_start_matches('.');
+        let before_slash = stripped.split('/').next().unwrap_or(stripped);
+        let host = before_slash
+            .split_once(':')
+            .map_or(before_slash, |(h, _)| h);
+        host.trim().trim_end_matches('.').to_ascii_lowercase()
+    };
+    (!host.is_empty()).then_some(host)
+}
+
+/// Normalize a file extension rule (`*.MKV`, `.mkv`, `mkv` -> `mkv`).
+fn normalize_file_type(raw: &str) -> Option<String> {
+    let s = raw
+        .trim()
+        .trim_start_matches('*')
+        .trim_start_matches('.')
+        .trim()
+        .to_ascii_lowercase();
+    (!s.is_empty()).then_some(s)
+}
+
+/// Clean up a space's auto-match rules: strip URLs/passkeys to hostnames, normalize
+/// extensions, drop empty entries and deduplicate while preserving order.
+pub fn normalize_match_rules(rules: &SpaceMatchRules) -> SpaceMatchRules {
+    let mut trackers = Vec::new();
+    for t in &rules.trackers {
+        if let Some(h) = normalize_tracker_rule(t)
+            && !trackers.contains(&h)
+        {
+            trackers.push(h);
+        }
+    }
+    let mut keywords = Vec::new();
+    let mut kw_seen = std::collections::HashSet::new();
+    for k in &rules.keywords {
+        let trimmed = k.trim();
+        if !trimmed.is_empty() && kw_seen.insert(trimmed.to_lowercase()) {
+            keywords.push(trimmed.to_owned());
+        }
+    }
+    let mut file_types = Vec::new();
+    for ft in &rules.file_types {
+        if let Some(ext) = normalize_file_type(ft)
+            && !file_types.contains(&ext)
+        {
+            file_types.push(ext);
+        }
+    }
+    let default_label = rules
+        .default_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    SpaceMatchRules {
+        trackers,
+        keywords,
+        file_types,
+        default_label,
+    }
+}
+
+fn tracker_matches(host: &str, rule: &str) -> bool {
+    host == rule
+        || host
+            .strip_suffix(rule)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+}
+
+fn file_extension(path: &str) -> Option<String> {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let (_, ext) = name.rsplit_once('.')?;
+    let ext = ext.trim();
+    (!ext.is_empty()).then(|| ext.to_ascii_lowercase())
+}
+
+/// Score one space's auto-match rules against a torrent's metadata.
+/// Returns `None` when none of the space's rules match.
+pub fn score_space(
+    space: &Space,
+    name: &str,
+    trackers: &[String],
+    files: &[(String, u64)],
+) -> Option<SpaceSuggestion> {
+    let rules = &space.settings.match_rules;
+    let mut score: u32 = 0;
+    let mut reasons = Vec::new();
+
+    // Trackers are the most specific signal.
+    let mut tracker_hits = 0u32;
+    for rule in &rules.trackers {
+        let Some(norm) = normalize_tracker_rule(rule) else {
+            continue;
+        };
+        if trackers.iter().any(|h| tracker_matches(h, &norm)) {
+            score += if tracker_hits == 0 { 100 } else { 20 };
+            tracker_hits += 1;
+            reasons.push(SpaceMatchReason {
+                kind: SpaceMatchKind::Tracker,
+                rule: norm,
+            });
+        }
+    }
+
+    // Keywords match torrent name or any file path (case-insensitive).
+    let name_lower = name.to_lowercase();
+    let file_lowers: Vec<String> = files.iter().map(|(p, _)| p.to_lowercase()).collect();
+    for kw in &rules.keywords {
+        let trimmed = kw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let needle = trimmed.to_lowercase();
+        if name_lower.contains(&needle) || file_lowers.iter().any(|p| p.contains(&needle)) {
+            score += 50;
+            reasons.push(SpaceMatchReason {
+                kind: SpaceMatchKind::Keyword,
+                rule: trimmed.to_owned(),
+            });
+        }
+    }
+
+    // File types match file extensions, with a bonus when matching files hold most of the bytes.
+    if !rules.file_types.is_empty() && !files.is_empty() {
+        let total_bytes: u64 = files.iter().map(|(_, len)| *len).sum();
+        let mut matched_bytes: u64 = 0;
+        let mut ext_matched = false;
+        for ft in &rules.file_types {
+            let Some(ext) = normalize_file_type(ft) else {
+                continue;
+            };
+            let mut bytes_for_ext: u64 = 0;
+            let mut hit = false;
+            for (path, len) in files {
+                if file_extension(path).as_deref() == Some(ext.as_str()) {
+                    hit = true;
+                    bytes_for_ext = bytes_for_ext.saturating_add(*len);
+                }
+            }
+            if hit {
+                score += 25;
+                ext_matched = true;
+                matched_bytes = matched_bytes.saturating_add(bytes_for_ext);
+                reasons.push(SpaceMatchReason {
+                    kind: SpaceMatchKind::FileType,
+                    rule: ext,
+                });
+            }
+        }
+        if ext_matched && total_bytes > 0 && matched_bytes.saturating_mul(2) >= total_bytes {
+            score += 15;
+        }
+    }
+
+    if reasons.is_empty() {
+        return None;
+    }
+    Some(SpaceSuggestion {
+        space_id: space.id,
+        slug: space.slug.clone(),
+        name: space.name.clone(),
+        score,
+        reasons,
+        default_label: rules.default_label.clone(),
+    })
+}
+
+/// Pick the best matching space from `spaces` for an incoming torrent, if any space matches.
+pub fn suggest_space(
+    spaces: &[Space],
+    name: &str,
+    trackers: &[String],
+    files: &[(String, u64)],
+) -> Option<SpaceSuggestion> {
+    spaces
+        .iter()
+        .filter_map(|s| score_space(s, name, trackers, files))
+        .max_by(|a, b| {
+            a.score
+                .cmp(&b.score)
+                .then_with(|| a.reasons.len().cmp(&b.reasons.len()))
+                .then_with(|| (a.space_id != DEFAULT_SPACE).cmp(&(b.space_id != DEFAULT_SPACE)))
+                .then_with(|| b.space_id.cmp(&a.space_id))
+        })
 }
 
 /// Whether `path` is inside one of `roots` (any path, when there are none).
@@ -128,7 +328,7 @@ impl Core {
             .cloned()
     }
 
-    pub async fn create_space(&self, req: CreateSpaceRequest) -> Result<Space, CoreError> {
+    pub async fn create_space(&self, mut req: CreateSpaceRequest) -> Result<Space, CoreError> {
         let slug = req.slug.trim().to_owned();
         if !valid_slug(&slug) {
             return Err(CoreError::InvalidRequest(
@@ -139,6 +339,8 @@ impl Core {
         if name.is_empty() {
             return Err(CoreError::InvalidRequest("a space needs a name".into()));
         }
+        req.settings.match_rules = normalize_match_rules(&req.settings.match_rules);
+        req.settings.networks.get_or_insert_default();
         validate(&req.settings)?;
         if self.space_by_slug(&slug).is_some() {
             return Err(CoreError::Duplicate);
@@ -164,6 +366,7 @@ impl Core {
             .write()
             .expect("spaces lock poisoned")
             .insert(id, space.clone());
+        self.apply_networks().await?;
         self.apply_space_limits();
         tracing::info!(space = %space.slug, "space created");
         Ok(space)
@@ -172,12 +375,16 @@ impl Core {
     pub async fn update_space(
         &self,
         id: SpaceId,
-        req: UpdateSpaceRequest,
+        mut req: UpdateSpaceRequest,
     ) -> Result<Space, CoreError> {
         let mut space = self.space(id)?;
         let name = req.name.trim().to_owned();
         if name.is_empty() {
             return Err(CoreError::InvalidRequest("a space needs a name".into()));
+        }
+        req.settings.match_rules = normalize_match_rules(&req.settings.match_rules);
+        if req.settings.networks.is_none() {
+            req.settings.networks = space.settings.networks.take();
         }
         validate(&req.settings)?;
         let (n, d, settings) = (name.clone(), req.description.clone(), req.settings.clone());
@@ -191,9 +398,34 @@ impl Core {
             .write()
             .expect("spaces lock poisoned")
             .insert(id, space.clone());
+        // First, so nothing the rest starts goes out the old way.
+        self.apply_networks().await?;
         self.apply_space_limits();
         self.apply_queue().await;
         self.refresh();
+        Ok(space)
+    }
+
+    /// Update only a space's auto-match rules (safe for space admins as well as server admins).
+    pub async fn update_space_match_rules(
+        &self,
+        id: SpaceId,
+        match_rules: SpaceMatchRules,
+    ) -> Result<Space, CoreError> {
+        let mut space = self.space(id)?;
+        space.settings.match_rules = normalize_match_rules(&match_rules);
+        let (n, d, settings) = (
+            space.name.clone(),
+            space.description.clone(),
+            space.settings.clone(),
+        );
+        self.db(move |db| db.update_space(id, &n, &d, &settings))
+            .await?;
+        self.inner
+            .spaces
+            .write()
+            .expect("spaces lock poisoned")
+            .insert(id, space.clone());
         Ok(space)
     }
 
@@ -221,7 +453,7 @@ impl Core {
             .expect("spaces lock poisoned")
             .remove(&id);
         self.inner.session.remove_space(&crate::engine_space(id));
-        Ok(())
+        self.apply_networks().await
     }
 
     /// Where a space's new torrents go by default: its download folder; for `default`,
@@ -230,7 +462,7 @@ impl Core {
     pub fn download_dir(&self, space: SpaceId) -> PathBuf {
         let instance = &self.inner.config.download_dir;
         match self.space(space) {
-            Ok(s) => crate::deluge_import::default_folder(s.id, &s.slug, &s.settings, instance),
+            Ok(s) => crate::client_import::default_folder(s.id, &s.slug, &s.settings, instance),
             Err(_) => instance.clone(),
         }
     }
@@ -297,6 +529,11 @@ impl Core {
                 "save path must not contain `..`".into(),
             ));
         }
+        if crate::trash::inside(path) {
+            return Err(CoreError::InvalidRequest(
+                "a torrent can't be saved in the trash".into(),
+            ));
+        }
         if !within_roots(&s.settings.storage_roots, path) {
             return Err(CoreError::InvalidRequest(format!(
                 "{} is outside space {}'s storage roots",
@@ -361,5 +598,124 @@ mod tests {
         assert!(within_roots(&roots, Path::new(&abs("tv/show"))));
         assert!(!within_roots(&roots, Path::new(&abs("tvx/show"))));
         assert!(within_roots(&[], Path::new(&abs("anything"))));
+    }
+
+    #[test]
+    fn match_rules_normalize_urls_and_extensions() {
+        let norm = normalize_match_rules(&SpaceMatchRules {
+            trackers: vec![
+                "https://Tracker.Example.ORG:443/announce?passkey=secret".into(),
+                "*.movies.test".into(),
+                "tracker.example.org".into(),
+                "  ".into(),
+            ],
+            keywords: vec![
+                " 1080p ".into(),
+                "1080P".into(),
+                "S01".into(),
+                String::new(),
+            ],
+            file_types: vec!["*.MKV".into(), ".mkv".into(), "flac".into(), ".".into()],
+            default_label: Some("  hd  ".into()),
+        });
+        assert_eq!(norm.trackers, vec!["tracker.example.org", "movies.test"]);
+        assert_eq!(norm.keywords, vec!["1080p", "S01"]);
+        assert_eq!(norm.file_types, vec!["mkv", "flac"]);
+        assert_eq!(norm.default_label.as_deref(), Some("hd"));
+    }
+
+    #[test]
+    fn suggest_space_prefers_tracker_and_majority_file_types() {
+        let make = |id: SpaceId, slug: &str, name: &str, match_rules: SpaceMatchRules| Space {
+            id,
+            slug: slug.into(),
+            name: name.into(),
+            description: String::new(),
+            settings: SpaceSettings {
+                match_rules,
+                ..SpaceSettings::default()
+            },
+        };
+        let spaces = vec![
+            make(1, "default", "Default", SpaceMatchRules::default()),
+            make(
+                2,
+                "movies",
+                "Movies",
+                SpaceMatchRules {
+                    trackers: vec!["movies.example".into()],
+                    keywords: vec!["BluRay".into()],
+                    file_types: vec!["mkv".into(), "mp4".into()],
+                    default_label: Some("film".into()),
+                },
+            ),
+            make(
+                3,
+                "docs",
+                "Docs",
+                SpaceMatchRules {
+                    trackers: vec![],
+                    keywords: vec![],
+                    file_types: vec!["txt".into(), "nfo".into()],
+                    default_label: None,
+                },
+            ),
+            make(
+                4,
+                "music",
+                "Music",
+                SpaceMatchRules {
+                    trackers: vec!["music.example".into()],
+                    keywords: vec!["FLAC".into()],
+                    file_types: vec!["flac".into()],
+                    default_label: Some("lossless".into()),
+                },
+            ),
+        ];
+
+        // Subdomain tracker match wins and brings default label.
+        let hit = suggest_space(
+            &spaces,
+            "Some.Album.2026",
+            &["announce.music.example".into()],
+            &[("track01.flac".into(), 50_000_000)],
+        )
+        .unwrap();
+        assert_eq!(hit.slug, "music");
+        assert_eq!(hit.default_label.as_deref(), Some("lossless"));
+        assert!(
+            hit.reasons
+                .iter()
+                .any(|r| r.kind == SpaceMatchKind::Tracker)
+        );
+        assert!(
+            hit.reasons
+                .iter()
+                .any(|r| r.kind == SpaceMatchKind::FileType)
+        );
+
+        // Large .mkv + tiny .nfo favors movies over docs thanks to byte-share bonus.
+        let hit = suggest_space(
+            &spaces,
+            "Indie.Film.2025",
+            &["public.tracker.net".into()],
+            &[
+                ("Indie.Film.2025.mkv".into(), 4_000_000_000),
+                ("readme.nfo".into(), 1024),
+            ],
+        )
+        .unwrap();
+        assert_eq!(hit.slug, "movies");
+
+        // No match returns None.
+        assert!(
+            suggest_space(
+                &spaces,
+                "ubuntu-26.04.iso",
+                &["torrent.ubuntu.com".into()],
+                &[("ubuntu-26.04.iso".into(), 2_000_000_000)],
+            )
+            .is_none()
+        );
     }
 }

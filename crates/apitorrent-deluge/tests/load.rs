@@ -7,6 +7,14 @@ use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
 const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
+/// What it has, read here and as if it were on another machine.
+fn load(dir: &tempfile::TempDir) -> apitorrent_import::ClientState {
+    let dir = dir.path().to_path_buf();
+    apitorrent_import::testing::from_both(move |places| {
+        apitorrent_deluge::load_on(&places.files, &dir, apitorrent_import::Which::All)
+    })
+}
+
 fn fake_deluge() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("state");
@@ -37,6 +45,7 @@ fn fake_deluge() -> tempfile::TempDir {
         )
         .insert("pieces", vec![1u8, 1, 0])
         .insert("added_time", 1_700_000_000i64)
+        .insert("completed_time", 1_700_000_900i64)
         .insert("total_downloaded", 120_000i64)
         .insert("total_uploaded", 999i64)
         .insert(
@@ -46,7 +55,13 @@ fn fake_deluge() -> tempfile::TempDir {
         .to_bytes();
     let resume = OwnedValue::dict()
         .insert(A, resume_a)
-        .insert(B, OwnedValue::dict().insert("paused", 1i64).to_bytes())
+        .insert(
+            B,
+            OwnedValue::dict()
+                .insert("paused", 1i64)
+                .insert("completed_time", 0i64)
+                .to_bytes(),
+        )
         .to_bytes();
     std::fs::write(state.join("torrents.fastresume"), resume).unwrap();
 
@@ -80,10 +95,38 @@ fn fake_deluge() -> tempfile::TempDir {
     dir
 }
 
+/// What Deluge lists without a `.torrent` file is still one of its torrents: a magnet link
+/// waiting for its metadata, or one whose file is gone.
+#[test]
+fn torrents_without_a_torrent_file_are_listed() {
+    let fixture = |name: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        std::fs::create_dir(&state).unwrap();
+        let from = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::copy(from, state.join("torrents.state")).unwrap();
+        (load(&dir), dir)
+    };
+    let (state, _dir) = fixture("magnet.state");
+    let [t] = &state.torrents[..] else {
+        panic!("{:?}", state.torrents)
+    };
+    let id = "c".repeat(40);
+    assert_eq!(t.id, id);
+    let uri = format!("magnet:?xt=urn:btih:{id}&dn=Waiting");
+    assert_eq!(t.magnet.as_deref(), Some(uri.as_str()));
+    assert_eq!(t.save_path.as_deref(), Some("/srv/torrents"));
+    assert!(t.paused && !t.leftover);
+
+    let (state, _dir) = fixture("torrents.state");
+    assert!(!state.torrents.is_empty());
+    assert!(state.torrents.iter().all(|t| t.torrent.is_empty()));
+}
+
 #[test]
 fn reads_a_deluge_directory() {
     let dir = fake_deluge();
-    let state = apitorrent_deluge::load(dir.path()).unwrap();
+    let state = load(&dir);
     assert!(state.warnings.is_empty(), "{:?}", state.warnings);
     assert_eq!(state.torrents.len(), 2);
 
@@ -97,6 +140,10 @@ fn reads_a_deluge_directory() {
     assert_eq!(a.queue, Some(1));
     assert_eq!(a.pieces.as_deref(), Some(&[1u8, 1, 0][..]));
     assert_eq!(a.added_at, Some(1_700_000_000));
+    assert_eq!(a.completed_at, Some(1_700_000_900));
+    assert_eq!(b.completed_at, None);
+    let times = apitorrent_deluge::completed_times(dir.path()).unwrap();
+    assert_eq!(times, [(A.to_owned(), 1_700_000_900)].into());
     assert_eq!((a.total_downloaded, a.total_uploaded), (120_000, 999));
     assert_eq!(
         a.renamed.get(&0).map(String::as_str),
@@ -133,7 +180,13 @@ fn reads_a_deluge_directory() {
         (Some(3), Some(5), Some(8))
     );
     assert!(s.dont_count_slow);
-    assert_eq!(s.stop_at_ratio, Some((1.5, false)));
+    assert_eq!(
+        s.seed_limits,
+        Some(apitorrent_types::SeedLimits {
+            ratio: 1.5,
+            ..Default::default()
+        })
+    );
 }
 
 /// A `.torrent` file Deluge doesn't list (no resume data, not in `torrents.state`) still
@@ -153,7 +206,7 @@ fn leftover_torrent_files() {
         .set_modified(when)
         .unwrap();
 
-    let state = apitorrent_deluge::load(dir.path()).unwrap();
+    let state = load(&dir);
     let get = |id: &str| state.torrents.iter().find(|t| t.id == id).unwrap();
     assert!(get(c).leftover);
     assert_eq!(get(c).added_at, Some(1_778_744_594));
@@ -178,7 +231,7 @@ fn missing_pieces_are_warnings_not_failures() {
         b"garbage",
     )
     .unwrap();
-    let state = apitorrent_deluge::load(dir.path()).unwrap();
+    let state = load(&dir);
     assert_eq!(state.torrents.len(), 2);
     assert_eq!(state.warnings.len(), 2, "{:?}", state.warnings);
 }
@@ -192,7 +245,7 @@ fn not_a_deluge_directory() {
 /// Deluge's `proxy` section, for each of libtorrent's proxy types.
 #[test]
 fn reads_the_proxy() {
-    use apitorrent_deluge::{DelugeProxy, DelugeProxyKind};
+    use apitorrent_import::{ClientProxy, ClientProxyKind};
     let dir = fake_deluge();
     let load = |proxy: &str| {
         std::fs::write(
@@ -200,7 +253,7 @@ fn reads_the_proxy() {
             format!(r#"{{"file": 1, "format": 1}}{{"proxy": {proxy}}}"#),
         )
         .unwrap();
-        let state = apitorrent_deluge::load(dir.path()).unwrap();
+        let state = load(&dir);
         (state.settings.proxy, state.label_options)
     };
     let full = |ty: u8| {
@@ -211,7 +264,7 @@ fn reads_the_proxy() {
         )
     };
     let want = |kind, username: &str, password: &str| {
-        Some(DelugeProxy {
+        Some(ClientProxy {
             kind,
             hostname: "proxy.example".into(),
             port: 1080,
@@ -228,16 +281,16 @@ fn reads_the_proxy() {
     let (p, notes) = load(r#"{"type": 0, "hostname": "", "port": 8080}"#);
     assert_eq!((p, notes.len()), (None, 0));
     // The credentials come over only for the types that use them (SOCKS4: the user id).
-    assert_eq!(load(&full(1)).0, want(DelugeProxyKind::Socks4, "me", ""));
-    assert_eq!(load(&full(2)).0, want(DelugeProxyKind::Socks5, "", ""));
+    assert_eq!(load(&full(1)).0, want(ClientProxyKind::Socks4, "me", ""));
+    assert_eq!(load(&full(2)).0, want(ClientProxyKind::Socks5, "", ""));
     assert_eq!(
         load(&full(3)).0,
-        want(DelugeProxyKind::Socks5, "me", "secret")
+        want(ClientProxyKind::Socks5, "me", "secret")
     );
-    assert_eq!(load(&full(4)).0, want(DelugeProxyKind::Http, "", ""));
+    assert_eq!(load(&full(4)).0, want(ClientProxyKind::Http, "", ""));
     assert_eq!(
         load(&full(5)).0,
-        want(DelugeProxyKind::Http, "me", "secret")
+        want(ClientProxyKind::Http, "me", "secret")
     );
     // I2P, and a proxy without a host, can't come over, and say so.
     let (p, notes) = load(&full(6));

@@ -5,6 +5,7 @@
 //! Specs (rules, channels, subscriptions) are stored as JSON: they are only ever read
 //! whole, and new optional fields need no migration.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -13,6 +14,7 @@ use apitorrent_types::automation::{
     AliasMethod, ChannelSpec, ReleaseCandidate, RuleItem, RuleItemState, RuleSpec, StoredCandidate,
     SubscriptionSpec,
 };
+use apitorrent_types::cleanup::CleanupLogEntry;
 use apitorrent_types::spaces::SpaceId;
 
 const MIGRATIONS: &[&str] = &[
@@ -104,7 +106,26 @@ const MIGRATIONS: &[&str] = &[
     DROP TABLE candidates;
     ALTER TABLE candidates_v2 RENAME TO candidates;
     ",
+    // 3: what clean-up rules did. `live`: the torrent still matches, so the rule doesn't act
+    // on it again.
+    "
+    CREATE TABLE cleanups (
+        id         INTEGER PRIMARY KEY,
+        rule_id    TEXT NOT NULL REFERENCES rules(id) ON DELETE CASCADE,
+        torrent_id TEXT NOT NULL,
+        name       TEXT NOT NULL,
+        at         INTEGER NOT NULL,
+        action     TEXT NOT NULL,
+        reasons    TEXT NOT NULL,
+        error      TEXT,
+        live       INTEGER NOT NULL
+    );
+    CREATE INDEX cleanups_by_rule ON cleanups (rule_id, id);
+    ",
 ];
+
+/// The most of its past actions a clean-up rule keeps.
+const MAX_CLEANUPS: i64 = 500;
 
 /// Candidates of every space: what a global source (a plugin that isn't space-aware)
 /// offers.
@@ -554,6 +575,106 @@ impl AutoDb {
         Ok(())
     }
 
+    // --- Clean-up -----------------------------------------------------------------------
+
+    /// What a clean-up rule did, newest first.
+    pub fn cleanups(&self, rule_id: &str, limit: usize) -> DbResult<Vec<CleanupLogEntry>> {
+        self.cleanup_rows(rule_id, "ORDER BY id DESC LIMIT ?2", limit)
+    }
+
+    /// What it did with the torrents that have matched ever since.
+    pub fn live_cleanups(&self, rule_id: &str) -> DbResult<Vec<CleanupLogEntry>> {
+        self.cleanup_rows(rule_id, "AND live LIMIT ?2", usize::MAX)
+    }
+
+    fn cleanup_rows(
+        &self,
+        rule_id: &str,
+        which: &str,
+        limit: usize,
+    ) -> DbResult<Vec<CleanupLogEntry>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT torrent_id, name, at, action, reasons, error FROM cleanups
+             WHERE rule_id = ?1 {which}"
+        ))?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = stmt
+            .query_map(params![rule_id, limit], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get(5)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.into_iter()
+            .map(|(torrent_id, name, at, action, reasons, error)| {
+                Ok(CleanupLogEntry {
+                    torrent_id,
+                    name,
+                    at,
+                    action: serde_json::from_str(&action)?,
+                    reasons: serde_json::from_str(&reasons)?,
+                    error,
+                })
+            })
+            .collect()
+    }
+
+    /// Log what a clean-up rule did with a torrent, in place of what it last did or tried while
+    /// the torrent matched. `live`: the torrent is still here.
+    pub fn log_cleanup(&mut self, rule_id: &str, e: &CleanupLogEntry, live: bool) -> DbResult<()> {
+        let action = serde_json::to_string(&e.action)?;
+        let reasons = serde_json::to_string(&e.reasons)?;
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "DELETE FROM cleanups WHERE rule_id = ?1 AND torrent_id = ?2 AND live",
+            params![rule_id, e.torrent_id],
+        )?;
+        tx.execute(
+            "INSERT INTO cleanups (rule_id, torrent_id, name, at, action, reasons, error, live)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                rule_id,
+                e.torrent_id,
+                e.name,
+                e.at,
+                action,
+                reasons,
+                e.error,
+                live
+            ],
+        )?;
+        tx.execute(
+            "DELETE FROM cleanups WHERE rule_id = ?1 AND NOT live AND id NOT IN
+                (SELECT id FROM cleanups WHERE rule_id = ?1 ORDER BY id DESC LIMIT ?2)",
+            params![rule_id, MAX_CLEANUPS],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The rule may act again on the torrents `matching` doesn't have.
+    pub fn end_cleanups(&mut self, rule_id: &str, matching: &HashSet<String>) -> DbResult<()> {
+        let mut over = self.live_cleanups(rule_id)?;
+        over.retain(|e| !matching.contains(&e.torrent_id));
+        if over.is_empty() {
+            return Ok(());
+        }
+        let tx = self.conn.transaction()?;
+        for e in over {
+            tx.execute(
+                "UPDATE cleanups SET live = 0 WHERE rule_id = ?1 AND torrent_id = ?2",
+                params![rule_id, e.torrent_id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     // --- Aliases ------------------------------------------------------------------------
 
     pub fn alias(&self, rule_id: &str) -> DbResult<Option<AliasRow>> {
@@ -580,6 +701,14 @@ impl AutoDb {
                 },
             )
             .optional()?)
+    }
+
+    /// The path of every rule's alias.
+    pub fn alias_paths(&self) -> DbResult<Vec<String>> {
+        let mut stmt = self.conn.prepare("SELECT path FROM aliases")?;
+        Ok(stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn save_alias(&self, rule_id: &str, a: &AliasRow) -> DbResult<()> {

@@ -24,6 +24,18 @@ struct Inner {
 }
 
 impl LogRing {
+    /// Bytes of heap memory the kept entries hold.
+    pub fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let inner = self.inner.lock().expect("log lock poisoned");
+        heap::deque(&inner.entries)
+            + inner
+                .entries
+                .iter()
+                .map(|e| heap::string(&e.message))
+                .sum::<u64>()
+    }
+
     pub fn new(plugin: &str, capacity: usize) -> Self {
         Self {
             plugin: plugin.to_owned(),

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { SpaceContext } from "../api/generated/SpaceContext";
 import type { SpaceStats } from "../api/generated/SpaceStats";
@@ -29,6 +29,10 @@ function makeSpace(overrides: Partial<SpaceView> & Pick<SpaceView, "id" | "slug"
     description: "",
     role: "user",
     stats: ZERO,
+    downloadDir: `/srv/torrents/${overrides.slug}`,
+    storageRoots: [],
+    folderRules: [],
+    matchRules: { trackers: [], keywords: [], fileTypes: [], defaultLabel: null },
     ...overrides,
   };
 }

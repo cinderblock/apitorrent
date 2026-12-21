@@ -1,21 +1,6 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-
-import { AuthGate } from "./auth/AuthGate";
-import { DesktopGate } from "./desktop/DesktopGate";
-import { installDesktop } from "./desktop/install";
+import { startI18n } from "./i18n/start";
 import "./styles.css";
 
-const desktop = installDesktop();
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    {desktop ? (
-      <DesktopGate>
-        <AuthGate />
-      </DesktopGate>
-    ) : (
-      <AuthGate />
-    )}
-  </StrictMode>,
-);
+// Labels in module-level tables are translated as their module loads, so the language has to be
+// active before any of the app's modules is.
+void startI18n().then(() => import("./root"));

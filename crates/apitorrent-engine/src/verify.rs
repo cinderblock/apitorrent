@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use apitorrent_metainfo::merkle::{self, BLOCK_SIZE};
-use apitorrent_metainfo::{Info, Sha1Hash, Sha256Hash, Torrent};
+use apitorrent_metainfo::{Info, Sha1Hash, Sha256Hash, Torrent, V1Pieces};
 
 /// The outcome of checking one piece.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,29 +29,44 @@ struct V2Piece {
 #[derive(Debug, Clone)]
 pub struct PieceHashes {
     piece_length: u64,
-    v1: Arc<[Sha1Hash]>,
+    v1: V1Pieces,
     /// For each piece, the v2 file it belongs to, or `None` for pieces covered only by pad
-    /// data (they never are; kept for robustness) and for v1-only torrents.
+    /// data (they never are; kept for robustness). Empty for v1-only torrents: a table
+    /// costs 24 bytes a piece, more than the v1 hashes themselves.
     v2_pieces: Vec<Option<V2Piece>>,
     files: Vec<(u64, u64, Option<Sha256Hash>)>,
     layers: HashMap<Sha256Hash, Arc<[Sha256Hash]>>,
 }
 
 impl PieceHashes {
+    /// Bytes of heap memory it owns. The v1 hashes and the piece layers that came with the
+    /// torrent are shared with its metadata, which counts them; layers fetched from peers
+    /// are counted here.
+    pub fn heap_bytes(&self, from_metadata: &HashMap<Sha256Hash, Arc<[Sha256Hash]>>) -> u64 {
+        use apitorrent_memory::heap;
+        let fetched: u64 = self
+            .layers
+            .iter()
+            .filter(|(root, _)| !from_metadata.contains_key(*root))
+            .map(|(_, layer)| heap::slice(layer))
+            .sum();
+        heap::vec(&self.v2_pieces) + heap::vec(&self.files) + heap::map(&self.layers) + fetched
+    }
+
     pub fn new(torrent: &Torrent) -> Self {
         Self::from_info(&torrent.info, torrent.piece_layers.clone())
     }
 
     pub fn from_info(info: &Info, layers: HashMap<Sha256Hash, Arc<[Sha256Hash]>>) -> Self {
         let piece_length = info.piece_length;
-        let count = usize::try_from(info.piece_count()).expect("fits");
-        let mut v2_pieces = vec![None; count];
+        let mut v2_pieces = Vec::new();
         let files: Vec<(u64, u64, Option<Sha256Hash>)> = info
             .files
             .iter()
             .map(|f| (f.offset, f.length, f.pieces_root))
             .collect();
         if info.has_v2() {
+            v2_pieces = vec![None; usize::try_from(info.piece_count()).expect("fits")];
             for (i, f) in info.files.iter().enumerate() {
                 if f.is_pad() || f.length == 0 || f.pieces_root.is_none() {
                     continue;
@@ -103,7 +118,7 @@ impl PieceHashes {
     pub fn verify(&self, piece: u32, data: &[u8]) -> Verdict {
         let idx = piece as usize;
         if let Some(expected) = self.v1.get(idx)
-            && Sha1Hash::digest(data) != *expected
+            && Sha1Hash::digest(data) != expected
         {
             return Verdict::Invalid;
         }
@@ -214,6 +229,18 @@ mod tests {
                     "{version:?} {piece}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_v1_torrent_has_no_v2_table() {
+        for (version, pieces) in [
+            (Version::V1, false),
+            (Version::V2, true),
+            (Version::Hybrid, true),
+        ] {
+            let hashes = PieceHashes::new(&space(version).0);
+            assert_eq!(!hashes.v2_pieces.is_empty(), pieces, "{version:?}");
         }
     }
 

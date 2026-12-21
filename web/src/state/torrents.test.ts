@@ -10,6 +10,8 @@ import {
   parseSearchQuery,
   setCategoryFilter,
   setStatusFilter,
+  tags,
+  toggleTagFilter,
   toggleExcludeCategory,
   toggleExcludeStatus,
   trackers,
@@ -36,15 +38,20 @@ function t(id: string, over: Partial<TorrentSummary> = {}): TorrentSummary {
     peers: 0,
     seeds: 0,
     addedAt: 0,
+    completedAt: null,
+    importedAt: null,
     label: null,
+    tags: [],
     savePath: "/d",
     private: false,
     error: null,
     queuePosition: 0,
+    forced: false,
     group: null,
     supersededBy: null,
-    inDeluge: null,
-    leftoverFrom: null,
+    supersededByUpdate: false,
+    waitingIn: null,
+    leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, allSkipped: false,
     trackers: [],
     trackerSeeds: null,
     trackerLeechers: null,
@@ -55,6 +62,40 @@ function t(id: string, over: Partial<TorrentSummary> = {}): TorrentSummary {
     ...over,
   };
 }
+
+test("the status sort orders each status by progress, and speed adds both directions", () => {
+  const map = new Map(
+    [
+      t("seed", { state: "seeding", progress: 1, uploadRate: 50 }),
+      t("most", { progress: 0.9, downloadRate: 30, uploadRate: 30 }),
+      t("least", { progress: 0.1, downloadRate: 40 }),
+    ].map((x) => [x.id, x]),
+  );
+  const ids = (key: View["sort"]["key"], descending: boolean) =>
+    visibleTorrents(map, { filter: "all", label: null, search: "", sort: { key, descending } }).map((r) => r.id);
+  expect(ids("state", false)).toEqual(["least", "most", "seed"]);
+  expect(ids("speed", true)).toEqual(["most", "seed", "least"]);
+});
+
+test("the import date sorts apart from the added date, torrents added here as the oldest", () => {
+  const map = new Map(
+    [
+      t("here", { addedAt: 30 }),
+      t("first", { addedAt: 20, importedAt: 40 }),
+      t("second", { addedAt: 10, importedAt: 50 }),
+    ].map((x) => [x.id, x]),
+  );
+  const newest = (key: View["sort"]["key"]) =>
+    visibleTorrents(map, { filter: "all", label: null, search: "", sort: { key, descending: true } }).map((r) => r.id);
+  expect(newest("addedAt")).toEqual(["here", "first", "second"]);
+  expect(newest("importedAt")).toEqual(["second", "first", "here"]);
+});
+
+test("the completed date sorts torrents without one as the oldest", () => {
+  const map = new Map([t("none"), t("late", { completedAt: 20 }), t("early", { completedAt: 10 })].map((x) => [x.id, x]));
+  const view: View = { filter: "all", label: null, search: "", sort: { key: "completedAt", descending: true } };
+  expect(visibleTorrents(map, view).map((r) => r.id)).toEqual(["late", "early", "none"]);
+});
 
 describe("applySync", () => {
   test("snapshot then consecutive patches", () => {
@@ -87,10 +128,12 @@ describe("applySync in parts", () => {
     if (!r.ok) throw new Error(r.reason);
     expect([...r.state.torrents.keys()]).toEqual(["a"]);
     expect(r.state.loading).toEqual({ received: 1, total: 3 });
+    expect(r.state.complete).toBe(false);
     r = applySync(r.state, { type: "snapshotPart", torrents: [t("b"), t("c")] });
     if (!r.ok) throw new Error(r.reason);
     expect([...r.state.torrents.keys()]).toEqual(["a", "b", "c"]);
     expect(r.state.loading).toBeNull();
+    expect(r.state.complete).toBe(true);
     r = applySync(r.state, { type: "patch", revision: 5, upserted: [], removed: ["b"] });
     if (!r.ok) throw new Error(r.reason);
     expect([...r.state.torrents.keys()]).toEqual(["a", "c"]);
@@ -103,6 +146,7 @@ describe("applySync in parts", () => {
     if (!r.ok) throw new Error(r.reason);
     expect([...r.state.torrents.keys()].sort()).toEqual(["a", "old"]);
     expect(r.state.torrents.get("a")?.progress).toBe(1);
+    expect(r.state.complete).toBe(true);
     r = applySync(r.state, { type: "snapshotPart", torrents: [t("new")] });
     if (!r.ok) throw new Error(r.reason);
     expect([...r.state.torrents.keys()].sort()).toEqual(["a", "new"]);
@@ -206,6 +250,8 @@ describe("filter exclusions and search negation", () => {
     excludeFilters: [],
     label: null,
     excludeLabels: [],
+    tags: [],
+    excludeTags: [],
     group: null,
     excludeGroups: [],
     tracker: null,
@@ -257,6 +303,32 @@ describe("filter exclusions and search negation", () => {
 
     // Toggling the same exclusion again removes it.
     expect(toggleExcludeCategory(switched, "label", "linux").excludeLabels).toEqual([]);
+  });
+
+  test("tags combine: a torrent must have all that are asked for, and none left out", () => {
+    const tagged = new Map([...map.values()].map((x) => [x.id, { ...x, tags: { a: ["hd", "old"], b: ["hd"], c: ["old"] }[x.id] ?? [] }]));
+    const ids = (view: View) => visibleTorrents(tagged, view).map((r) => r.id);
+    const hd = setCategoryFilter(baseView, "tag", "hd");
+    expect(ids(hd)).toEqual(["b", "a"]);
+    const both = toggleTagFilter(hd, "old");
+    expect(both.tags).toEqual(["hd", "old"]);
+    expect(ids(both)).toEqual(["a"]);
+    expect(ids(toggleTagFilter(both, "hd"))).toEqual(["c", "a"]);
+    // Clicking one of them shows just that one.
+    expect(setCategoryFilter(both, "tag", "old").tags).toEqual(["old"]);
+
+    // Left out, a tag is no longer asked for, and the other way around.
+    const hdNotOld = toggleExcludeCategory(both, "tag", "old");
+    expect([hdNotOld.tags, hdNotOld.excludeTags]).toEqual([["hd"], ["old"]]);
+    expect(ids(hdNotOld)).toEqual(["b"]);
+    expect(toggleTagFilter(hdNotOld, "old")).toEqual({ ...both, excludeTags: [] });
+    expect(ids(toggleExcludeCategory(baseView, "tag", "old"))).toEqual(["d", "b"]);
+
+    expect(clearAllViewFilters(hdNotOld)).toEqual(baseView);
+    expect(ids({ ...baseView, search: "old -hd" })).toEqual(["c"]);
+    expect(tags(tagged)).toEqual([["hd", 2], ["old", 2]]);
+    const byTag = (descending: boolean) => ids({ ...baseView, sort: { key: "tags", descending } });
+    expect(byTag(false)).toEqual(["b", "a", "c", "d"]);
   });
 
   test("excludes statuses and supports combining active with concrete states", () => {

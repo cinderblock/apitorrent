@@ -13,7 +13,7 @@ use apitorrent_engine::{AddTorrent, Session, SessionConfig};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 use apitorrent_types::library::DedupeMode;
 use apitorrent_types::spaces::DEFAULT_SPACE;
-use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState, UnwantedPolicy};
+use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState};
 
 fn config(root: &Path) -> CoreConfig {
     CoreConfig {
@@ -32,14 +32,10 @@ fn k(id: &str) -> Key {
 
 fn add_req(bytes: &[u8], save: &Path) -> AddTorrentRequest {
     AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
         save_path: Some(save.to_string_lossy().into_owned()),
-        paused: false,
-        label: None,
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
+        ..AddTorrentRequest::new(AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
     }
 }
 

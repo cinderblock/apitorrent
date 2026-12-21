@@ -6,29 +6,55 @@
 
 pub mod adapters;
 pub mod automation;
+pub mod backup;
+mod blocklist;
+pub mod catch_up;
+pub mod client_import;
+pub mod clients;
+mod create;
 pub mod db;
 pub mod dedupe;
-pub mod deluge_import;
+mod disk_floor;
+mod episode;
+mod events;
+mod export;
 pub mod files;
 pub mod fingerprint;
 pub mod folders;
+mod from_url;
 mod identity_removed;
 pub mod import;
 mod jobs;
+mod journal;
+pub mod leftovers;
 pub mod library;
 mod library_index;
+mod memory;
+mod moving;
+mod pack;
 pub mod passkeys;
 pub mod plugin_api;
 pub mod ports;
+pub mod programs;
+mod queue_order;
 mod relocate;
+mod rename;
 mod roots;
+mod saved_filters;
 pub mod seeding;
 pub mod settings;
 mod share;
+mod skip;
 pub mod spaces;
+mod speeds;
 pub mod storage;
 pub mod store;
-pub mod takeover;
+mod tags;
+mod top_folder;
+pub mod trash;
+#[doc(hidden)]
+mod unfinished;
+pub mod watch_folders;
 
 pub use jobs::Progress;
 
@@ -44,6 +70,7 @@ use tokio::sync::{Notify, broadcast, oneshot, watch};
 use apitorrent_engine::bitfield::Bitfield;
 use apitorrent_engine::layout::Layout;
 use apitorrent_engine::metadata::FetchStatus;
+use apitorrent_engine::netif::Net;
 use apitorrent_engine::port_check::PortChecker;
 use apitorrent_engine::storage::Placement;
 use apitorrent_engine::{
@@ -53,14 +80,18 @@ use apitorrent_engine::{
 use apitorrent_metainfo::sanitize::Naming;
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkReport, TorrentSettings};
+use apitorrent_types::files::TopFolder;
 use apitorrent_types::spaces::{DEFAULT_SPACE, Space, SpaceId};
+use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
-    AddSource, AddTorrentRequest, FilePlacement, FilePriority, QueueMove, Settings, TorrentDetail,
-    TorrentFile, TorrentId, TorrentLimits, TorrentState, TorrentSummary, UnwantedPolicy,
+    AddSource, AddTorrentRequest, ClientKind, FilePlacement, FilePriority, ImportOrigin,
+    PreviewFile, QueueMove, QueuePlaceRequest, Settings, TorrentDetail, TorrentFile, TorrentId,
+    TorrentLimits, TorrentPreview, TorrentState, TorrentSummary, UnwantedPolicy,
 };
 
-use crate::db::{Database, ResumeRow, TorrentRow};
+use crate::db::{Completed, Database, ResumeRow, TorrentRow};
 pub use crate::store::{Patch, Snapshot, Store};
+use crate::trash::RemovedFiles;
 
 /// How often summaries are refreshed from the engine.
 const REFRESH: Duration = Duration::from_secs(1);
@@ -75,7 +106,7 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 const FINGERPRINT_EVERY: Duration = Duration::from_secs(5 * 60);
 /// How often superseded torrents are checked for retirement.
 const RETIRE_EVERY: Duration = Duration::from_secs(60);
-/// After a restart, how often and how long a Deluge that doesn't answer yet (it may be
+/// After a restart, how often and how long a client that doesn't answer yet (it may be
 /// starting too) is asked again before its taken-over torrents are left stopped.
 const RESTORE_RECHECK_WAIT: Duration = Duration::from_secs(10);
 const RESTORE_RECHECK_TRIES: u32 = 12;
@@ -140,6 +171,15 @@ pub enum CoreError {
     /// The same work is already running (an import into the space, say).
     #[error("{0}")]
     Busy(String),
+    /// Files couldn't go to the trash (see `trash`).
+    #[error("{0}")]
+    Trash(String),
+    /// A URL didn't lead to a torrent.
+    #[error("couldn't download the torrent: {0}")]
+    Fetch(String),
+    /// A pack's files can't be linked where it goes, and copying them wasn't asked for.
+    #[error("{0}")]
+    NeedsCopy(String),
     #[error("database error: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("I/O error: {0}")]
@@ -157,13 +197,22 @@ impl CoreError {
             CoreError::InvalidRequest(_) => "invalid_request",
             CoreError::OtherOwner(_) => "other_owner",
             CoreError::Busy(_) => "busy",
+            CoreError::Trash(_) => "trash_failed",
+            CoreError::Fetch(_) => "fetch_failed",
+            CoreError::NeedsCopy(_) => "needs_copy",
             CoreError::Database(_) | CoreError::Io(_) => "internal",
         }
     }
 }
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about a torrent"
+)]
 struct Entry {
     torrent: Arc<Torrent>,
+    /// What `torrent` takes up in memory (see `memory`).
+    metadata_bytes: u64,
     /// The swarm's engine torrent, shared with the torrent's entries in other spaces.
     handle: TorrentHandle,
     save_path: PathBuf,
@@ -175,7 +224,10 @@ struct Entry {
     /// Placing a file failed; not tried again before then.
     place_retry: Option<std::time::Instant>,
     label: Option<String>,
+    tags: Vec<String>,
     added_at: i64,
+    /// When it first had every file it wants (see [`Core::note_completed`]).
+    completed: Completed,
     paused: bool,
     file_priorities: Vec<u8>,
     unwanted: UnwantedPolicy,
@@ -184,17 +236,24 @@ struct Entry {
     uploaded_base: u64,
     queue_position: u32,
     limits: TorrentLimits,
+    /// Started by force: the queue always lets it run (see [`Core::force_start`]).
+    forced: bool,
     /// Paused by the queue (not by the user) until a slot frees up.
     queued: bool,
     /// Since when a running torrent has been below the queue's slow rate.
     slow_since: Option<std::time::Instant>,
+    /// Waiting for free space where it downloads to (see `disk_floor`).
+    low_space: bool,
     group: Option<String>,
     naming: u8,
-    superseded_by: Option<TorrentId>,
-    /// Imported from Deluge and not taken over yet: the Deluge config directory.
-    in_deluge: Option<String>,
-    /// Imported from a `.torrent` file Deluge left but didn't list: its config directory.
-    leftover_from: Option<String>,
+    /// The pack or newer version that replaced it (see `adapters`).
+    superseded: adapters::Link,
+    /// When it was imported from another client; `None` if it was added here.
+    imported_at: Option<i64>,
+    /// Imported from another client and not taken over yet: where from.
+    waiting_in: Option<ImportOrigin>,
+    /// Imported from a `.torrent` file another client left but didn't list: where from.
+    leftover_in: Option<ImportOrigin>,
     /// Per-file paths overriding the naming policy.
     file_paths: Option<Vec<Vec<String>>>,
     /// File order, sequential files, moving completed files, and the files moved (see
@@ -213,6 +272,44 @@ struct Entry {
     /// The same, as `save_resume` last saw them: resume state (pieces, placements, totals)
     /// changes only with them, or through a write to the torrents map.
     saved_seen: Mutex<watch::Receiver<apitorrent_engine::TorrentStats>>,
+}
+
+impl Entry {
+    /// The name it is shown under.
+    fn name(&self) -> &str {
+        self.files.name.as_ref().unwrap_or(&self.torrent.info.name)
+    }
+
+    /// See `TorrentSummary::root`.
+    fn root(&self) -> Option<String> {
+        if self.files.name.is_none() && self.file_paths.is_none() {
+            return None;
+        }
+        let root = self.file_paths.as_ref().map_or_else(
+            || self.torrent.info.name.as_str(),
+            |paths| {
+                let mut firsts = paths
+                    .iter()
+                    .zip(&self.torrent.info.files)
+                    .filter(|(_, f)| !f.is_pad())
+                    .filter_map(|(p, _)| p.first());
+                let first = firsts.next().map_or("", String::as_str);
+                if firsts.all(|p| p == first) {
+                    first
+                } else {
+                    ""
+                }
+            },
+        );
+        (root != self.name()).then(|| root.to_owned())
+    }
+
+    /// Show where an imported torrent came from, and when.
+    fn set_imported(&mut self, r: &db::ImportedRow) {
+        self.imported_at = Some(r.imported_at);
+        self.waiting_in = r.taken_over_at.is_none().then(|| r.origin.clone());
+        self.leftover_in = r.leftover.then(|| r.origin.clone());
+    }
 }
 
 /// The torrents map, counting write locks. An entry changes only under one, so a summary
@@ -247,22 +344,31 @@ impl Torrents {
     }
 }
 
-/// What a swarm restarted on moved files picks up from: no check needed.
+/// What a swarm restarted on moved files picks up from.
 struct SwarmResume {
     held_path: PathBuf,
-    have: Bitfield,
+    /// `None` to check all of it.
+    have: Option<Bitfield>,
+    /// Check the pieces `have` lacks.
+    check_missing: bool,
     placements: Vec<Placement>,
     linked: Vec<usize>,
 }
 
 /// The parts of a pending magnet that the torrent replacing it takes over.
 struct PendingSnapshot {
+    /// It came from another client, and keeps the trackers it had there.
+    imported: bool,
     held_path: PathBuf,
     paused: bool,
+    forced: bool,
     unwanted: UnwantedPolicy,
     label: Option<String>,
+    tags: Vec<String>,
     added_at: i64,
     queue_position: u32,
+    limits: TorrentLimits,
+    files: crate::files::FileOptions,
 }
 
 /// A magnet link waiting for its metadata.
@@ -272,13 +378,22 @@ struct Pending {
     save_path: PathBuf,
     held_path: PathBuf,
     label: Option<String>,
+    tags: Vec<String>,
     added_at: i64,
+    /// When it was imported from another client; `None` if it was added here.
+    imported_at: Option<i64>,
     paused: bool,
+    /// Started by force, for the torrent it becomes.
+    forced: bool,
     unwanted: UnwantedPolicy,
     queue_position: u32,
     naming: u8,
+    limits: TorrentLimits,
+    files: crate::files::FileOptions,
     /// Progress of the fetch, and a way to cancel it; `None` while paused.
     fetch: Option<(watch::Receiver<FetchStatus>, oneshot::Sender<()>)>,
+    /// For asking the fetch to announce; `None` before the first one.
+    announce: Option<apitorrent_engine::metadata::FetchAnnounce>,
 }
 
 /// A torrent as the library sees it: id, metainfo, where each file is, handle.
@@ -303,12 +418,16 @@ struct Spawn {
     save_path: PathBuf,
     held_path: PathBuf,
     have: Option<Bitfield>,
+    /// Check the pieces `have` lacks.
+    check_missing: bool,
     placements: Option<Vec<Placement>>,
     paused: bool,
     file_priorities: Vec<u8>,
     unwanted: UnwantedPolicy,
     label: Option<String>,
+    tags: Vec<String>,
     added_at: i64,
+    completed: Completed,
     totals: (u64, u64),
     queue_position: u32,
     limits: TorrentLimits,
@@ -336,6 +455,13 @@ struct Inner {
     /// Torrents whose summaries changed outside the engine (a new minute of seeding time),
     /// rebuilt by the next `Core::refresh`.
     resummarize: Mutex<rustc_hash::FxHashSet<Key>>,
+    /// Held while the engine is told which network interfaces to use.
+    networks: Mutex<()>,
+    /// Held from reading torrents until the store has what was read. Otherwise the slower of
+    /// two refreshes could put an older state over a newer one, where it would stay until
+    /// the torrent changes again, or bring back one that was removed. Locked before any
+    /// other.
+    showing: Mutex<()>,
     /// The queue had limits at its last pass (see `Core::apply_queue`).
     queue_was_limited: std::sync::atomic::AtomicBool,
     pending: RwLock<HashMap<Key, Pending>>,
@@ -368,18 +494,57 @@ struct Inner {
     library: library_index::LibraryState,
     /// Where the content library supplied files' bytes from (see `share`).
     reuse: share::ReuseBook,
-    /// Long work running in the background, such as a Deluge import (see `jobs`).
+    /// Long work running in the background, such as an import (see `jobs`).
     jobs: Arc<jobs::Jobs>,
+    /// Torrents moving here from other machines (see `moving`).
+    moving: moving::Moving,
+    /// Held while a pack's files are linked, until its job runs (see `pack`).
+    pack_starting: tokio::sync::Mutex<()>,
     /// Completed files being moved right now (see `files`), by torrent id and file.
     moving_files: Mutex<std::collections::HashSet<(TorrentId, usize)>>,
     /// Held while files move (to another save path, or completed files where their
     /// setting sends them), so moves run one at a time and never overlap.
     move_lock: tokio::sync::Mutex<()>,
+    /// Held from looking at where a new torrent's files would go until the torrent is there
+    /// (see `top_folder`).
+    placing: tokio::sync::Mutex<()>,
+    /// Held (shared) by whatever moves a torrent's files, from before it writes that down
+    /// until that record is closed. Stopping waits for it: work left over from a server that
+    /// has stopped must not touch what the next one wrote down. Taken after `move_lock` and
+    /// the files lock.
+    recording: tokio::sync::RwLock<()>,
+    /// Held while one torrent's files move or get other names (see `Core::files_lock`).
+    files_locks: Mutex<HashMap<TorrentId, Arc<tokio::sync::Mutex<()>>>>,
+    /// What is known about the disks' free space.
+    floor: disk_floor::Floor,
+    /// Held while a torrent is taken over from another client (see `catch_up`). Moves take
+    /// torrents over while they hold `move_lock`, so that is never waited for under this.
+    catching_up: tokio::sync::Mutex<()>,
+    /// Held while a torrent's tags are read, changed, and stored (see `tags`).
+    tagging: tokio::sync::Mutex<()>,
+    /// The blocklist from the settings (see `blocklist`).
+    blocklist: blocklist::BlocklistState,
+    /// How the watch folders are doing (see `watch_folders`).
+    watch: crate::watch_folders::WatchState,
+    /// The alternative speed limits' switch (see `speeds`).
+    alt_speeds: speeds::AltSpeedsState,
+    /// The programs run when torrents are added or finish (see `programs`), once set.
+    programs: std::sync::OnceLock<programs::Programs>,
+    /// See `trash`.
+    trash: trash::TrashState,
+    /// See `leftovers`.
+    leftovers: leftovers::LeftoversSlot,
+    /// See `backup`.
+    backup: backup::BackupState,
 }
 
 pub(crate) const SETTINGS_KEY: &str = "settings";
 /// The DHT's node id and good nodes, base64 of its own encoding.
 const DHT_STATE_KEY: &str = "dht_state";
+/// The names of the network interfaces the web UI listens on, a JSON list.
+const WEB_INTERFACES_KEY: &str = "web_interfaces";
+/// Set once completion dates were filled in from Deluge (see `Core::fill_completed`).
+const COMPLETED_FILLED_KEY: &str = "completed_filled_from_deluge";
 
 /// A running instance. Cheap to clone.
 #[derive(Clone)]
@@ -392,6 +557,38 @@ impl std::fmt::Debug for Core {
         f.debug_struct("Core")
             .field("data_dir", &self.inner.config.data_dir)
             .finish_non_exhaustive()
+    }
+}
+
+/// Read what another client has, off the async runtime.
+async fn load_client(origin: ImportOrigin) -> Result<apitorrent_import::ClientState, CoreError> {
+    tokio::task::spawn_blocking(move || clients::load(&origin))
+        .await
+        .expect("client reader panicked")
+        .map_err(CoreError::InvalidRequest)
+}
+
+/// What a client was doing with the torrents it was just made to stop.
+struct StoppedThere {
+    /// Those to start here: it was running them, as far as the user had a say.
+    start: HashSet<Key>,
+    /// Those it ran until now, by its ids.
+    ran: HashSet<String>,
+    /// Those it goes on with until it is closed, by its ids: not to start here.
+    held: HashSet<String>,
+    /// What its files say about them, now that it has stopped them.
+    saved: Option<catch_up::Saved>,
+}
+
+/// Whether a torrent taken over from another client starts here: it did there, as far as the
+/// user had a say. `there` is what is recorded, `seen` what the running client said before it
+/// was asked to stop, and `saved` what its files say when it isn't running.
+fn started_by_user(there: db::There, seen: Option<bool>, saved: Option<bool>) -> bool {
+    use db::There;
+    match seen.or(saved) {
+        Some(true) => true,
+        Some(false) => there == There::AskedToStop,
+        None => matches!(there, There::Running | There::AskedToStop),
     }
 }
 
@@ -408,16 +605,13 @@ impl Core {
         roots::write_marker(&root);
         identity_removed::retire(&db)?;
         let stored = db.meta(SETTINGS_KEY)?;
-        let settings = match stored.as_deref().map(serde_json::from_str::<Settings>) {
-            Some(Ok(s)) => s,
-            Some(Err(e)) => {
-                tracing::warn!(error = %e, "stored settings don't parse; using defaults");
-                settings::defaults(&config.session)
-            }
-            None => settings::defaults(&config.session),
-        };
-        // The DHT starts from the nodes it knew last time, when there is saved state.
+        let settings = settings::from_stored(stored.as_deref(), &config.session)
+            .map_err(CoreError::InvalidRequest)?;
         let mut session_config = config.session.clone();
+        // Before the session opens anything: none of it may go out another way.
+        let spaces: BTreeMap<SpaceId, Space> =
+            db.spaces()?.into_iter().map(|s| (s.id, s)).collect();
+        session_config.networks = settings::networks(&settings, spaces.values());
         // Force proxy: what can't go through the proxy doesn't start at all, whatever the
         // discovery settings say (`ports::apply_discovery` only ever turns these off).
         if settings::forces_proxy(&settings) {
@@ -427,6 +621,7 @@ impl Core {
             session_config.port_mapping = None;
             tracing::info!("force proxy: starting without the DHT, LSD, uTP and port forwarding");
         }
+        // The DHT starts from the nodes it knew last time, when there is saved state.
         if let Some(dht) = session_config.dht.as_mut()
             && dht.state.is_none()
             && let Some(saved) = db.meta(DHT_STATE_KEY)?
@@ -434,11 +629,9 @@ impl Core {
         {
             dht.state = apitorrent_dht::PersistedState::from_bytes(&bytes).ok();
         }
-        let spaces: BTreeMap<SpaceId, Space> =
-            db.spaces()?.into_iter().map(|s| (s.id, s)).collect();
         let automation = automation::Automation::open(&config.data_dir)?;
         let session = Session::start(session_config).await?;
-        tracing::info!(peer_port = session.listen_addr().port(), "engine started");
+        tracing::info!(peer_port = session.listen_port(), "engine started");
         let core = Core {
             inner: Arc::new(Inner {
                 config,
@@ -448,6 +641,8 @@ impl Core {
                 refreshed_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
                 saved_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
                 resummarize: Mutex::default(),
+                networks: Mutex::default(),
+                showing: Mutex::default(),
                 queue_was_limited: std::sync::atomic::AtomicBool::new(false),
                 pending: RwLock::new(HashMap::new()),
                 swarms: Mutex::new(HashMap::new()),
@@ -466,11 +661,32 @@ impl Core {
                 library: library_index::LibraryState::default(),
                 reuse: share::ReuseBook::default(),
                 jobs: Arc::default(),
+                moving: moving::Moving::default(),
+                pack_starting: tokio::sync::Mutex::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
+                placing: tokio::sync::Mutex::new(()),
+                recording: tokio::sync::RwLock::new(()),
+                files_locks: Mutex::new(HashMap::new()),
+                floor: disk_floor::Floor::default(),
+                catching_up: tokio::sync::Mutex::new(()),
+                tagging: tokio::sync::Mutex::new(()),
+                blocklist: blocklist::BlocklistState::default(),
+                watch: crate::watch_folders::WatchState::default(),
+                alt_speeds: speeds::AltSpeedsState::default(),
+                programs: std::sync::OnceLock::new(),
+                trash: trash::TrashState::default(),
+                leftovers: leftovers::LeftoversSlot::default(),
+                backup: backup::BackupState::default(),
             }),
         };
+        core.restore_alt_speeds().await?;
         core.apply_session_settings();
+        // Before any torrent starts, so a listed peer is refused from the first connection.
+        core.restore_blocklist().await;
+        core.restore_plugin_blocklists().await;
+        core.settle_backups().await;
+        core.settle_trash().await?;
         core.restore().await?;
         core.load_fingerprints().await;
         match core.db(|db| db.seed_states()).await {
@@ -492,7 +708,13 @@ impl Core {
         tokio::spawn(core.clone().sharer());
         tokio::spawn(core.clone().automation_loop());
         tokio::spawn(core.clone().mover());
+        tokio::spawn(core.clone().blocklist_loop());
+        tokio::spawn(core.clone().watch_loop());
+        tokio::spawn(core.clone().floor_loop());
+        tokio::spawn(core.clone().trash_loop());
+        tokio::spawn(core.clone().backup_loop());
         core.start_library().await;
+        core.go_on_with_moves().await;
         Ok(core)
     }
 
@@ -505,11 +727,13 @@ impl Core {
     }
 
     /// Replace the instance settings. They are stored, and apply at once: rates,
-    /// connection limits, groups (torrents are regrouped by label), the queue and the
-    /// proxy.
+    /// connection limits, groups (torrents are regrouped by label), the queue, the proxy,
+    /// the network interfaces, and the blocklist. A changed speed schedule takes over from
+    /// the switch.
     ///
     /// The proxy password is write-only (see [`apitorrent_types::ProxySettings`]): `None`
-    /// keeps the stored one, an empty string removes it.
+    /// keeps the stored one, an empty string removes it. Settings without `networks`
+    /// keep the network interfaces.
     pub async fn set_settings(&self, mut new: Settings) -> Result<(), CoreError> {
         match new.proxy.password.as_deref() {
             None => new.proxy.password = self.settings().proxy.password,
@@ -517,15 +741,61 @@ impl Core {
             Some(_) => {}
         }
         new.proxy.password_set = false;
+        if new.networks.is_none() {
+            new.networks = self.settings().networks;
+        }
+        new.new_torrent_trackers = clean_tiers(std::mem::take(&mut new.new_torrent_trackers))?;
         settings::validate(&new).map_err(CoreError::InvalidRequest)?;
+        self.check_watch_folders(&mut new.watch_folders)?;
+        if let Some(folder) = unfinished::folder(&new.unfinished)
+            && let Some(f) = new
+                .watch_folders
+                .iter()
+                .find(|f| std::path::Path::new(&f.path).starts_with(&folder))
+        {
+            return Err(CoreError::InvalidRequest(format!(
+                "{} is a watch folder, so it can't be in the folder for unfinished files: torrents that download there could add others",
+                f.path
+            )));
+        }
         let json = serde_json::to_string(&new).expect("settings serialize");
         self.db(move |db| db.set_meta(SETTINGS_KEY, &json)).await?;
-        *self.inner.settings.write().expect("settings lock poisoned") = new;
+        let old = std::mem::replace(
+            &mut *self.inner.settings.write().expect("settings lock poisoned"),
+            new,
+        );
+        // First, so nothing the rest starts goes out the old way.
+        self.apply_networks().await?;
+        self.blocklist_settings_changed(&old.blocklist);
+        self.alt_speeds_settings_changed(&old.alt_speeds).await?;
         self.apply_session_settings();
         self.regroup().await;
         self.apply_queue().await;
         self.files_settings_changed(None);
+        self.watch_folders_changed();
+        self.backup_settings_changed();
+        if old.min_free_space != self.settings().min_free_space {
+            self.inner.floor.wake.notify_one();
+        }
         self.refresh();
+        Ok(())
+    }
+
+    /// Have the engine use the network interfaces the settings and the spaces name. In force
+    /// when it returns.
+    pub(crate) async fn apply_networks(&self) -> Result<(), CoreError> {
+        let core = self.clone();
+        tokio::task::spawn_blocking(move || {
+            // One at a time, each with what is set by then, so that the last one wins.
+            let _one = core.inner.networks.lock().expect("networks lock poisoned");
+            let networks = {
+                let spaces = core.inner.spaces.read().expect("spaces lock poisoned");
+                settings::networks(&core.settings(), spaces.values())
+            };
+            core.inner.session.set_networks(networks)
+        })
+        .await
+        .expect("reading the network interfaces panicked")?;
         Ok(())
     }
 
@@ -533,7 +803,7 @@ impl Core {
     fn apply_session_settings(&self) {
         let s = self.settings();
         let session = &self.inner.session;
-        session.set_rate_limits(s.download_rate, s.upload_rate);
+        self.apply_speeds();
         session.set_encryption(settings::encryption_policy(s.encryption));
         if let Err(e) = session.set_proxy(settings::proxy_settings(&s.proxy)) {
             // Only stored settings from another version could get here; new ones are
@@ -639,7 +909,7 @@ impl Core {
                 if limited && !was_limited {
                     e.slow_since = None;
                 }
-                if running && below {
+                if running && below && !e.low_space {
                     e.slow_since.get_or_insert(now);
                 } else {
                     e.slow_since = None;
@@ -652,8 +922,10 @@ impl Core {
                             id: key.to_string(),
                             position: e.queue_position,
                             finished: stats.finished,
+                            forced: e.forced,
                             slow: q.ignore_slow
                                 && e.slow_since.is_some_and(|t| now - t >= slow_after),
+                            no_room: e.low_space && !stats.finished,
                         });
                 }
             }
@@ -790,7 +1062,7 @@ impl Core {
                 .filter_map(|(k, e)| {
                     let key = passkeys::key_of(&e.trackers, &req.id)?;
                     old.get_or_insert_with(|| key.to_owned());
-                    Some((k.clone(), e.torrent.info.name.clone(), e.trackers.clone()))
+                    Some((k.clone(), e.name().to_owned(), e.trackers.clone()))
                 })
                 .collect()
         };
@@ -816,11 +1088,7 @@ impl Core {
                             .is_some()
                 })
                 .map(|(k, p)| apitorrent_types::ImportSkip {
-                    name: p
-                        .magnet
-                        .display_name
-                        .clone()
-                        .unwrap_or_else(|| k.id.clone()),
+                    name: p.name(&k.id).to_owned(),
                     reason: "still fetching its metadata; change it once that arrives".into(),
                 }),
         );
@@ -928,6 +1196,9 @@ impl Core {
             self.store_label(key, Some(label.clone())).await?;
             *relabelled = true;
         }
+        if let Some(tags) = edit.tags.as_ref().filter(|t| !t.is_empty()) {
+            self.store_tags(key, tags).await?;
+        }
         if let Some(limits) = &edit.limits {
             let current = self
                 .inner
@@ -981,6 +1252,7 @@ impl Core {
                 id: key.id.clone(),
                 save_path: summary.save_path,
                 label: summary.label,
+                tags: summary.tags,
                 limits: TorrentLimits::default(),
                 seed_limits: None,
                 trackers: p.magnet.trackers.iter().map(|t| vec![t.clone()]).collect(),
@@ -996,6 +1268,7 @@ impl Core {
             id: key.id.clone(),
             save_path: summary.save_path,
             label: summary.label,
+            tags: summary.tags,
             limits,
             seed_limits: self.seed_state(key).limits,
             trackers,
@@ -1005,26 +1278,11 @@ impl Core {
 
     /// Move a torrent in its space's queue. Positions are renumbered from 0.
     pub async fn queue_move(&self, key: &Key, to: QueueMove) -> Result<(), CoreError> {
-        let positions = {
-            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
-            let mut pending = self.inner.pending.write().expect("pending lock poisoned");
-            if !torrents.contains_key(key) && !pending.contains_key(key) {
-                return Err(CoreError::NotFound);
-            }
-            let mut order: Vec<(u32, Key)> = torrents
+        self.reorder_queue(key.space, |ids| {
+            let from = ids
                 .iter()
-                .filter(|(k, _)| k.space == key.space)
-                .map(|(k, e)| (e.queue_position, k.clone()))
-                .chain(
-                    pending
-                        .iter()
-                        .filter(|(k, _)| k.space == key.space)
-                        .map(|(k, p)| (p.queue_position, k.clone())),
-                )
-                .collect();
-            order.sort();
-            let mut ids: Vec<Key> = order.into_iter().map(|(_, k)| k).collect();
-            let from = ids.iter().position(|k| k == key).expect("present");
+                .position(|k| k == key)
+                .ok_or(CoreError::NotFound)?;
             let item = ids.remove(from);
             let dest = match to {
                 QueueMove::Top => 0,
@@ -1033,6 +1291,54 @@ impl Core {
                 QueueMove::Bottom => ids.len(),
             };
             ids.insert(dest, item);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Place a set of torrents, as one block in their present queue order, right before or
+    /// after `anchor` in their space's queue. Positions are renumbered from 0.
+    pub async fn queue_place(
+        &self,
+        space: SpaceId,
+        req: QueuePlaceRequest,
+    ) -> Result<(), CoreError> {
+        self.reorder_queue(space, |ids| {
+            let moving: Vec<Key> = req
+                .ids
+                .iter()
+                .map(|id| Key::new(space, id.clone()))
+                .collect();
+            let anchor = Key::new(space, req.anchor.clone());
+            queue_order::place_in_queue(ids, &moving, &anchor, req.side)
+        })
+        .await
+    }
+
+    /// Reorder one space's queue with `f`, which gets every entry of the space in queue
+    /// order, then store and apply the new positions.
+    async fn reorder_queue(
+        &self,
+        space: SpaceId,
+        f: impl FnOnce(&mut Vec<Key>) -> Result<(), CoreError>,
+    ) -> Result<(), CoreError> {
+        let positions = {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            let mut pending = self.inner.pending.write().expect("pending lock poisoned");
+            let mut order: Vec<(u32, Key)> = torrents
+                .iter()
+                .filter(|(k, _)| k.space == space)
+                .map(|(k, e)| (e.queue_position, k.clone()))
+                .chain(
+                    pending
+                        .iter()
+                        .filter(|(k, _)| k.space == space)
+                        .map(|(k, p)| (p.queue_position, k.clone())),
+                )
+                .collect();
+            order.sort();
+            let mut ids: Vec<Key> = order.into_iter().map(|(_, k)| k).collect();
+            f(&mut ids)?;
             let positions: Vec<(Key, u32)> = ids
                 .into_iter()
                 .enumerate()
@@ -1055,15 +1361,20 @@ impl Core {
         Ok(())
     }
 
-    /// Where each file of `torrent` lives on disk under `save_path` with `naming`.
-    fn disk_paths(torrent: &Torrent, save_path: &std::path::Path, naming: u8) -> Vec<PathBuf> {
-        let rel: Vec<Vec<String>> = match naming_from_byte(naming) {
+    /// Every file's path below the save path as `torrent` and `naming` give it.
+    fn named_layout(torrent: &Torrent, naming: u8) -> rename::Layout {
+        match naming_from_byte(naming) {
             Naming::Portable => None,
             other => torrent.info.paths(other).ok(),
         }
-        .unwrap_or_else(|| torrent.info.files.iter().map(|f| f.path.clone()).collect());
-        rel.into_iter()
-            .map(|c| c.iter().fold(save_path.to_path_buf(), |p, x| p.join(x)))
+        .unwrap_or_else(|| torrent.info.files.iter().map(|f| f.path.clone()).collect())
+    }
+
+    /// Where each file of a layout is on disk under `save_path`.
+    fn places(save_path: &std::path::Path, layout: &rename::Layout) -> Vec<PathBuf> {
+        layout
+            .iter()
+            .map(|p| p.iter().fold(save_path.to_path_buf(), |a, x| a.join(x)))
             .collect()
     }
 
@@ -1076,7 +1387,7 @@ impl Core {
         key: &Key,
         torrent: &Arc<Torrent>,
         save_path: &std::path::Path,
-        naming: u8,
+        layout: &rename::Layout,
         priorities: &[u8],
     ) -> Vec<usize> {
         let lib = self.settings().library;
@@ -1101,8 +1412,10 @@ impl Core {
         if sources.is_empty() && folder_files.is_empty() {
             return Vec::new();
         }
-        let targets = Self::disk_paths(torrent, save_path, naming);
-        let (new, prios) = (torrent.clone(), priorities.to_vec());
+        let targets = Self::places(save_path, layout);
+        // A copy takes room. What isn't copied now can be shared once there is some.
+        let allow_copy = lib.allow_copy && !self.waits_for_room(save_path);
+        let (core, new, prios) = (self.clone(), torrent.clone(), priorities.to_vec());
         let linked = tokio::task::spawn_blocking(move || {
             let mut matches =
                 library::find_matches(&new, &targets, &prios, &sources, lib.partial_reuse);
@@ -1119,7 +1432,7 @@ impl Core {
             let mut shared = Vec::new();
             let mut reused = Vec::new();
             for m in &matches {
-                match library::materialize(&m.from, &targets[m.file], m.full, lib.allow_copy) {
+                match library::materialize(&m.from, &targets[m.file], m.full, allow_copy) {
                     Some(how) => {
                         tracing::info!(
                             file = %targets[m.file].display(),
@@ -1142,7 +1455,7 @@ impl Core {
                                         format!("library folder file {}", n.to_string_lossy())
                                     })
                                 },
-                                |s| s.torrent.info.name.clone(),
+                                |s| core.name_of(&s.id, &s.torrent),
                             ),
                             source_id: m.source_id.clone(),
                             how,
@@ -1444,27 +1757,7 @@ impl Core {
                 }
                 // A pack supersedes only its own space's copy of a torrent.
                 let source = Key::new(id.space, c.source_id.clone());
-                if !self
-                    .inner
-                    .torrents
-                    .read()
-                    .expect("torrents lock poisoned")
-                    .contains_key(&source)
-                {
-                    continue;
-                }
-                let (k, by) = (source.clone(), id.id.clone());
-                if self.db(move |db| db.set_superseded(&k, &by)).await.is_ok()
-                    && let Some(e) = self
-                        .inner
-                        .torrents
-                        .write()
-                        .expect("torrents lock poisoned")
-                        .get_mut(&source)
-                {
-                    tracing::info!(torrent = %source, by = %id, "torrent superseded by a pack");
-                    e.superseded_by = Some(id.id.clone());
-                }
+                self.superseded_by_pack(&source, &id.id).await;
             }
         }
         // Torrents removed before their check ended. (Locks in the same order as above:
@@ -1478,30 +1771,100 @@ impl Core {
         pending.retain(|id, _| torrents.contains_key(id));
     }
 
-    /// Remember that a torrent came from another client (whose config directory is
-    /// `source`), so dedupe leaves its files to an admin. Logged, not fatal, on failure.
-    async fn record_imported(&self, row: db::ImportedRow) {
-        let (key, waiting) = (
-            row.key.clone(),
-            row.taken_over_at.is_none().then(|| row.source.clone()),
-        );
-        if let Err(e) = self.db(move |db| db.set_imported(&row)).await {
+    /// Remember that the pack `by`, in the same space, has every file of `source`. Nothing
+    /// happens when the space doesn't have `source` any more.
+    async fn superseded_by_pack(&self, source: &Key, by: &str) {
+        if !self
+            .inner
+            .torrents
+            .read()
+            .expect("torrents lock poisoned")
+            .contains_key(source)
+        {
+            return;
+        }
+        let (k, pack) = (source.clone(), by.to_owned());
+        if self
+            .db(move |db| db.set_superseded(&k, &pack, false))
+            .await
+            .is_ok()
+            && let Some(e) = self
+                .inner
+                .torrents
+                .write()
+                .expect("torrents lock poisoned")
+                .get_mut(source)
+        {
+            tracing::info!(torrent = %source, %by, "torrent superseded by a pack");
+            e.superseded = adapters::Link::Pack(by.to_owned());
+        }
+    }
+
+    /// Remember that a torrent came from another client, so dedupe leaves its files to
+    /// an admin, and that it was added at `added_at`. Logged, not fatal, on failure.
+    async fn record_imported(&self, row: db::ImportedRow, added_at: i64) {
+        let stored = row.clone();
+        let written = self
+            .db(move |db| {
+                db.set_imported(&stored)?;
+                db.set_added_at(&stored.key, added_at)
+            })
+            .await;
+        if let Err(e) = written {
             tracing::warn!(error = %e, "could not record an imported torrent");
             return;
         }
-        self.set_in_deluge(&key, waiting);
+        if let Some(p) = self
+            .inner
+            .pending
+            .write()
+            .expect("pending lock poisoned")
+            .get_mut(&row.key)
+        {
+            p.added_at = added_at;
+            p.imported_at = Some(row.imported_at);
+        }
+        if let Some(e) = self
+            .inner
+            .torrents
+            .write()
+            .expect("torrents lock poisoned")
+            .get_mut(&row.key)
+        {
+            e.added_at = added_at;
+        }
+        self.show_imported(&row);
     }
 
-    /// Mark an imported torrent as taken over (Deluge has stopped it) at `at`.
+    /// Show a torrent as imported (`TorrentSummary::imported_at`, `waiting_in` and
+    /// `leftover_in`).
+    fn show_imported(&self, row: &db::ImportedRow) {
+        if let Some(e) = self
+            .inner
+            .torrents
+            .write()
+            .expect("torrents lock poisoned")
+            .get_mut(&row.key)
+        {
+            e.set_imported(row);
+        }
+        self.refresh_one(&row.key);
+    }
+
+    /// Mark an imported torrent as taken over (the other client has stopped it) at `at`.
     async fn mark_taken_over(&self, key: &Key, at: i64) -> Result<(), CoreError> {
         let k = key.clone();
         self.db(move |db| db.set_taken_over(&k, at)).await?;
-        self.set_in_deluge(key, None);
+        self.set_waiting_in(key, None);
+        // Its files are ours to rename and move now.
+        let (core, key) = (self.clone(), key.clone());
+        tokio::spawn(async move { core.sweep_moves(Some(&key), true).await });
         Ok(())
     }
 
-    /// Show, or stop showing, a torrent as still Deluge's (`TorrentSummary::in_deluge`).
-    fn set_in_deluge(&self, key: &Key, config_dir: Option<String>) {
+    /// Show, or stop showing, a torrent as still another client's
+    /// (`TorrentSummary::waiting_in`).
+    fn set_waiting_in(&self, key: &Key, origin: Option<ImportOrigin>) {
         if let Some(e) = self
             .inner
             .torrents
@@ -1509,41 +1872,62 @@ impl Core {
             .expect("torrents lock poisoned")
             .get_mut(key)
         {
-            e.in_deluge = config_dir;
+            e.waiting_in = origin;
         }
         self.refresh_one(key);
     }
 
-    /// Show a torrent as imported from a `.torrent` file Deluge left but didn't list
-    /// (`TorrentSummary::leftover_from`).
-    fn set_leftover_from(&self, key: &Key, config_dir: String) {
-        if let Some(e) = self
-            .inner
-            .torrents
-            .write()
-            .expect("torrents lock poisoned")
-            .get_mut(key)
-        {
-            e.leftover_from = Some(config_dir);
-        }
-        self.refresh_one(key);
-    }
-
-    /// What a Deluge installation holds, for choosing what to import into `space`: each
-    /// torrent with its label, trackers, path and progress, whether the space has it
-    /// already, and why it couldn't be imported. Reads only.
-    pub async fn preview_deluge(
+    /// Take the picked settings of another client over: for the instance when it is the
+    /// default space, else for the space.
+    async fn take_client_settings(
         &self,
         space: SpaceId,
-        req: apitorrent_types::DelugePreviewRequest,
-    ) -> Result<apitorrent_types::DelugePreview, CoreError> {
-        use apitorrent_types::{DelugePreview, DelugePreviewTorrent};
+        state: &apitorrent_import::ClientState,
+        pick: apitorrent_types::ImportSettingsPick,
+    ) -> Result<(), CoreError> {
+        if !pick.any() {
+            return Ok(());
+        }
+        if space == DEFAULT_SPACE {
+            let mut s = self.settings();
+            client_import::apply_instance_settings(&mut s, &state.settings, pick);
+            self.set_settings(s).await?;
+        } else {
+            let target = self.space(space)?;
+            let mut s = target.settings;
+            client_import::apply_space_settings(&mut s, &state.settings, pick);
+            let update = apitorrent_types::spaces::UpdateSpaceRequest {
+                name: target.name,
+                description: target.description,
+                settings: s,
+            };
+            self.update_space(space, update).await?;
+        }
+        Ok(())
+    }
+
+    /// What another client holds, for choosing what to import into `space`: each
+    /// torrent with its label, trackers, path and progress, whether the space has it
+    /// already, and why it couldn't be imported. Reads only.
+    pub async fn preview_import(
+        &self,
+        space: SpaceId,
+        client: ClientKind,
+        req: apitorrent_types::ImportPreviewRequest,
+    ) -> Result<apitorrent_types::ImportPreview, CoreError> {
+        use apitorrent_types::{ImportPreview, ImportPreviewTorrent};
         let target_space = self.space(space)?;
-        let dir = PathBuf::from(&req.config_dir);
-        let state = tokio::task::spawn_blocking(move || apitorrent_deluge::load(&dir))
-            .await
-            .expect("Deluge reader panicked")
-            .map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+        let origin = ImportOrigin::here(client, req.config_dir.clone());
+        // On another machine, the paths are that machine's: the files get new ones here.
+        let elsewhere = req.connection.is_some();
+        let (state, host) = if let Some(id) = &req.connection {
+            let host = self.machine_host(space, id).await?;
+            let state = clients::load_from(&host, &origin, None).await;
+            (state.map_err(CoreError::InvalidRequest)?, host)
+        } else {
+            (load_client(origin.clone()).await?, clients::Host::here())
+        };
+        let reach = clients::probe(&host, &origin).await;
         let map: Vec<(String, String)> = req
             .path_map
             .iter()
@@ -1562,12 +1946,26 @@ impl Core {
                 .map(|k| k.id.clone())
                 .collect()
         };
-        let roots: &[String] = if req.new_space {
+        let roots: &[String] = if req.new_space || elsewhere {
             &[]
         } else {
             &target_space.settings.storage_roots
         };
-        let summaries = deluge_import::summarize(&state, &map, &download_dir);
+        // Looking for every file is disk work: off the async runtime.
+        let (state, summaries, mut lost) = {
+            let (map, download_dir) = (map.clone(), download_dir.clone());
+            tokio::task::spawn_blocking(move || {
+                let summaries = client_import::summarize(&state, &map, &download_dir);
+                let lost = if elsewhere {
+                    HashMap::new()
+                } else {
+                    client_import::files_problems(&state, &map, &download_dir)
+                };
+                (state, summaries, lost)
+            })
+            .await
+            .expect("looking at a client's torrents panicked")
+        };
         let mut labels: Vec<String> = summaries.iter().filter_map(|s| s.label.clone()).collect();
         labels.sort();
         labels.dedup();
@@ -1589,11 +1987,13 @@ impl Core {
                     })
                 });
                 let d = s.details;
-                DelugePreviewTorrent {
+                ImportPreviewTorrent {
                     present: present.contains(&s.id),
+                    files_problem: lost.remove(&s.id),
                     id: s.id,
                     name: s.name,
                     label: s.label,
+                    tags: s.tags,
                     trackers: s.hosts,
                     save_path: s.save_path.to_string_lossy().into_owned(),
                     size: s.size,
@@ -1603,9 +2003,7 @@ impl Core {
                     problem,
                     private: d.private,
                     limits: d.limits,
-                    stop_at_ratio: d
-                        .stop_at_ratio
-                        .map(|(ratio, remove)| apitorrent_types::StopAtRatio { ratio, remove }),
+                    seed_limits: d.seed_limits,
                     skipped_files: d.skipped_files,
                     renamed_files: d.renamed_files,
                     downloaded: d.downloaded,
@@ -1622,7 +2020,7 @@ impl Core {
                 }
             })
             .collect();
-        Ok(DelugePreview {
+        Ok(ImportPreview {
             torrents,
             labels,
             trackers,
@@ -1631,46 +2029,50 @@ impl Core {
                 .download_location
                 .as_deref()
                 .map(|p| import::remap(p, &map)),
-            suggested_slug: deluge_import::suggested_slug(Path::new(&req.config_dir)),
-            settings: deluge_import::settings_view(&state.settings),
+            suggested_slug: client_import::suggested_slug(client, Path::new(&req.config_dir)),
+            settings: client_import::settings_view(client, &state.settings),
             label_options: state.label_options,
+            reach,
             warnings: state.warnings,
         })
     }
 
-    /// Bring in a Deluge installation's torrents into a space: files where Deluge left them,
+    /// Bring another client's torrents into a space: files where that client left them,
     /// progress from its resume data (validated against the files on disk, so nothing is
     /// rehashed), labels, queue order, per-torrent limits and all-time totals. Torrents the
-    /// space already has are left alone, so importing twice is safe. See `deluge_import`.
-    /// Waits until it's done; [`Core::start_import_deluge`] runs it in the background.
-    pub async fn import_deluge(
+    /// space already has are left alone, so importing twice is safe. See `client_import`.
+    /// Waits until it's done; [`Core::start_import`] runs it in the background.
+    pub async fn import_client(
         &self,
         space: SpaceId,
-        req: apitorrent_types::ImportDelugeRequest,
+        client: ClientKind,
+        req: apitorrent_types::ImportRequest,
     ) -> Result<apitorrent_types::ImportReport, CoreError> {
-        self.import_deluge_with(space, req, &Progress::none()).await
+        self.import_client_with(space, client, req, &Progress::none())
+            .await
     }
 
-    /// Start [`Core::import_deluge`] as a background job, and return it at once. Refused
+    /// Start [`Core::import_client`] as a background job, and return it at once. Refused
     /// while another import into the space runs.
-    pub fn start_import_deluge(
+    pub fn start_import(
         &self,
         space: SpaceId,
-        req: apitorrent_types::ImportDelugeRequest,
+        client: ClientKind,
+        req: apitorrent_types::ImportRequest,
     ) -> Result<apitorrent_types::Job, CoreError> {
         self.space(space)?;
         let progress = self
             .inner
             .jobs
-            .start(apitorrent_types::JobKind::DelugeImport, space)
+            .start(apitorrent_types::JobKind::Import, Some(client), space)
             .ok_or_else(|| {
                 CoreError::Busy("an import into this space is already running".into())
             })?;
         let job = self.inner.jobs.get(progress.id()).expect("just started");
         let core = self.clone();
         tokio::spawn(async move {
-            let outcome = match core.import_deluge_with(space, req, &progress).await {
-                Ok(report) => apitorrent_types::JobOutcome::DelugeImport { report },
+            let outcome = match core.import_client_with(space, client, req, &progress).await {
+                Ok(report) => apitorrent_types::JobOutcome::Import { report },
                 Err(e) => apitorrent_types::JobOutcome::Failed {
                     message: e.to_string(),
                 },
@@ -1685,20 +2087,20 @@ impl Core {
     pub fn start_take_over(
         &self,
         space: SpaceId,
-        ids: Vec<String>,
+        req: apitorrent_types::TakeOverRequest,
     ) -> Result<apitorrent_types::Job, CoreError> {
         self.space(space)?;
         let progress = self
             .inner
             .jobs
-            .start(apitorrent_types::JobKind::TakeOver, space)
+            .start(apitorrent_types::JobKind::TakeOver, None, space)
             .ok_or_else(|| {
                 CoreError::Busy("a take-over in this space is already running".into())
             })?;
         let job = self.inner.jobs.get(progress.id()).expect("just started");
         let core = self.clone();
         tokio::spawn(async move {
-            let outcome = match core.take_over_with(space, &ids, &progress).await {
+            let outcome = match core.take_over_with(space, &req, &progress).await {
                 Ok(report) => apitorrent_types::JobOutcome::TakeOver { report },
                 Err(e) => apitorrent_types::JobOutcome::Failed {
                     message: e.to_string(),
@@ -1723,10 +2125,33 @@ impl Core {
         self.inner.jobs.in_space(space)
     }
 
-    async fn import_deluge_with(
+    /// Tell one of `space`'s running jobs to stop. It ends soon after, as cancelled.
+    pub fn cancel_job(&self, space: SpaceId, id: u64) -> Result<(), CoreError> {
+        let job = self.job(space, id)?;
+        // One that ended just now did what was asked of it.
+        if job.outcome.is_some() || self.inner.jobs.cancel(id) {
+            return Ok(());
+        }
+        Err(CoreError::InvalidRequest(
+            "this kind of job can't be cancelled".into(),
+        ))
+    }
+
+    /// Forget one of `space`'s finished jobs. What it did stays done.
+    pub fn forget_job(&self, space: SpaceId, id: u64) -> Result<(), CoreError> {
+        self.job(space, id)?;
+        if self.inner.jobs.forget(id) {
+            Ok(())
+        } else {
+            Err(CoreError::Busy("the job is still running".into()))
+        }
+    }
+
+    async fn import_client_with(
         &self,
         space: SpaceId,
-        req: apitorrent_types::ImportDelugeRequest,
+        client: ClientKind,
+        req: apitorrent_types::ImportRequest,
         progress: &Progress,
     ) -> Result<apitorrent_types::ImportReport, CoreError> {
         use apitorrent_types::{ImportReport, ImportSkip};
@@ -1734,32 +2159,11 @@ impl Core {
         /// isn't held long at a time.
         const BATCH: usize = 64;
         let target_space = self.space(space)?;
-        progress.phase("Reading Deluge's state", 0);
-        let dir = PathBuf::from(&req.config_dir);
-        let mut state = tokio::task::spawn_blocking(move || apitorrent_deluge::load(&dir))
-            .await
-            .expect("Deluge reader panicked")
-            .map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+        progress.phase(&format!("Reading {client}'s state"), 0);
+        let origin = ImportOrigin::here(client, req.config_dir.clone());
+        let mut state = load_client(origin.clone()).await?;
         let pick = req.options.settings;
-        if pick.any() {
-            if space == DEFAULT_SPACE {
-                let mut s = self.settings();
-                deluge_import::apply_instance_settings(&mut s, &state.settings, pick);
-                self.set_settings(s).await?;
-            } else {
-                let mut s = target_space.settings.clone();
-                deluge_import::apply_space_settings(&mut s, &state.settings, pick);
-                self.update_space(
-                    space,
-                    apitorrent_types::spaces::UpdateSpaceRequest {
-                        name: target_space.name.clone(),
-                        description: target_space.description.clone(),
-                        settings: s,
-                    },
-                )
-                .await?;
-            }
-        }
+        self.take_client_settings(space, &state, pick).await?;
         let map: Vec<(String, String)> = req
             .path_map
             .iter()
@@ -1778,42 +2182,67 @@ impl Core {
         let download_dir = self.download_dir(space);
         let first_position = self.next_queue_position(space);
         progress.phase("Reading the torrents", 0);
+        let choices = catch_up::ImportChoices {
+            path_map: map,
+            options: req.options.clone(),
+            skipped: Vec::new(),
+        };
         // Parsing every .torrent is CPU work: off the async runtime.
-        let (state, not_selected, mut plan) = {
+        let planner = {
             let slug = target_space.slug.clone();
             let roots = target_space.settings.storage_roots.clone();
-            let (filter, paused, options) = (req.filter.clone(), req.paused, req.options.clone());
-            let ratio_per_torrent = space != DEFAULT_SPACE && pick.stop_at_ratio;
-            tokio::task::spawn_blocking(move || {
-                let not_selected = deluge_import::select(&mut state, &filter, &map, &download_dir);
-                let plan = deluge_import::plan(
-                    &state,
-                    &deluge_import::Target {
+            let (paused, choices) = (req.paused || req.take_over, choices.clone());
+            let download_dir = download_dir.clone();
+            let limits_per_torrent = space != DEFAULT_SPACE && pick.seed_limits;
+            Arc::new(move |state: &apitorrent_import::ClientState| {
+                client_import::plan(
+                    state,
+                    &client_import::Target {
                         space,
                         slug: &slug,
                         roots: &roots,
                         download_dir: &download_dir,
                         present: &present,
-                        map: &map,
+                        map: &choices.path_map,
                         paused,
-                        ratio_per_torrent,
-                        options: &options,
+                        limits_per_torrent,
+                        options: &choices.options,
                         first_position,
                     },
-                );
+                )
+            })
+        };
+        let (mut state, not_selected, mut plan) = {
+            let (filter, map, planner) = (
+                req.filter.clone(),
+                choices.path_map.clone(),
+                planner.clone(),
+            );
+            tokio::task::spawn_blocking(move || {
+                let not_selected = client_import::select(&mut state, &filter, &map, &download_dir);
+                let plan = planner(&state);
                 (state, not_selected, plan)
             })
             .await
             .expect("import planner panicked")
         };
         let mut warnings = state.warnings.clone();
-        // Nothing starts here while Deluge still runs it.
-        if !deluge_import::running_ids(&plan).is_empty() {
-            progress.phase("Pausing them in Deluge", 0);
+        // Nothing starts here while the other client still runs it.
+        if !client_import::running_ids(&plan).is_empty() {
+            progress.phase(&format!("Pausing them in {client}"), 0);
         }
-        let taken_over_at =
-            deluge_import::take_over_running(&mut plan, Path::new(&req.config_dir), &mut warnings)
+        let stopped =
+            client_import::take_over_running(&mut plan, &origin, req.login.as_ref(), &mut warnings)
                 .await;
+        if let Some(stopped) = stopped {
+            let origin = origin.clone();
+            plan = tokio::task::spawn_blocking(move || {
+                stopped.catch_up(&mut state, &origin, plan, &*planner)
+            })
+            .await
+            .expect("import planner panicked");
+        }
+        let taken_over_at = stopped.map(|s| s.at);
         let mut report = ImportReport {
             warnings,
             skipped: plan.skipped.clone(),
@@ -1828,18 +2257,21 @@ impl Core {
             }));
         let total = u32::try_from(plan.torrents.len() + plan.magnets.len()).unwrap_or(u32::MAX);
         progress.phase("Adding torrents", total);
+        let mut added_ids = Vec::new();
         for m in plan.magnets {
             progress.working_on(&m.name);
             let added = self
                 .add(
                     space,
                     AddTorrentRequest {
-                        source: AddSource::Magnet { uri: m.uri.clone() },
                         save_path: Some(m.row.save_path.clone()),
                         paused: m.row.paused,
                         label: m.row.label.clone(),
-                        file_priorities: None,
-                        unwanted_policy: UnwantedPolicy::Hold,
+                        tags: m.row.tags.clone(),
+                        // It keeps the choices made in the other client.
+                        skip_files: Some(false),
+                        top_folder: Some(TopFolder::AsIs),
+                        ..AddTorrentRequest::new(AddSource::Magnet { uri: m.uri.clone() })
                     },
                 )
                 .await;
@@ -1847,14 +2279,17 @@ impl Core {
                 Ok(id) => {
                     let mut row = m.row.clone();
                     row.id = id;
-                    self.record_imported(deluge_import::imported_row(
+                    added_ids.push(row.id.clone());
+                    let imported = client_import::imported_row(
                         &row,
-                        &m.deluge_id,
-                        &req.config_dir,
+                        &m.client_id,
+                        &origin,
                         taken_over_at,
                         false,
-                    ))
-                    .await;
+                        m.there,
+                        &choices,
+                    );
+                    self.record_imported(imported, row.added_at).await;
                     report.imported.push(m.name);
                 }
                 Err(e) => report.skipped.push(ImportSkip {
@@ -1887,32 +2322,36 @@ impl Core {
         };
         let mut torrents = plan.torrents.into_iter().peekable();
         while torrents.peek().is_some() {
-            let mut batch: Vec<deluge_import::PlannedTorrent> =
+            let mut batch: Vec<client_import::PlannedTorrent> =
                 torrents.by_ref().take(BATCH).collect();
             for t in &mut batch {
                 let held = held_dirs[Path::new(&t.row.save_path)].join(&t.row.id);
                 t.row.held_path = Some(held.to_string_lossy().into_owned());
             }
             progress.working_on(&batch[0].name);
-            // One transaction for the batch's rows, seeding times and import records.
+            // One transaction for the batch's rows, seeding times, file options and import
+            // records.
             let rows: Vec<_> = batch
                 .iter()
-                .map(|t| {
-                    (
-                        t.row.clone(),
-                        t.seed,
-                        deluge_import::imported_row(
-                            &t.row,
-                            &t.deluge_id,
-                            &req.config_dir,
-                            taken_over_at,
-                            t.leftover,
-                        ),
-                    )
+                .map(|t| db::NewImport {
+                    row: t.row.clone(),
+                    seed: t.seed,
+                    files: t.files.clone(),
+                    imported: Some(client_import::imported_row(
+                        &t.row,
+                        &t.client_id,
+                        &origin,
+                        taken_over_at,
+                        t.leftover,
+                        t.there,
+                        &choices,
+                    )),
                 })
                 .collect();
+            let imported: Vec<db::ImportedRow> =
+                rows.iter().filter_map(|r| r.imported.clone()).collect();
             let written = self.db(move |db| db.insert_imported(&rows)).await?;
-            for (t, stored) in batch.into_iter().zip(written) {
+            for ((t, imported), stored) in batch.into_iter().zip(imported).zip(written) {
                 if let Err(e) = stored {
                     report.skipped.push(ImportSkip {
                         name: t.name,
@@ -1921,60 +2360,16 @@ impl Core {
                     progress.step(None);
                     continue;
                 }
-                let key = Key::new(space, t.row.id.clone());
-                let held_path = PathBuf::from(t.row.held_path.as_deref().expect("set above"));
-                let (added_at, queue_position, paused) =
-                    (t.row.added_at, t.row.queue_position, t.row.paused);
-                let spawned = self
-                    .spawn_entry(Spawn {
-                        key: key.clone(),
-                        peers: Vec::new(),
-                        trackers: t.torrent.trackers.clone(),
-                        torrent: t.torrent.clone(),
-                        save_path: PathBuf::from(&t.row.save_path),
-                        held_path,
-                        have: t.have.clone(),
-                        placements: None,
-                        paused,
-                        file_priorities: t.row.file_priorities.clone().unwrap_or_default(),
-                        unwanted: UnwantedPolicy::Hold,
-                        label: t.label.clone(),
-                        added_at,
-                        totals: (t.row.downloaded_total, t.row.uploaded_total),
-                        queue_position,
-                        limits: t.limits,
-                        queued: !paused && self.queue_limited(),
-                        naming: 0,
-                        linked: Vec::new(),
-                        file_paths: t.file_paths.clone(),
-                        files: t.files.clone(),
-                        tracker_session: None,
-                    })
-                    .await;
-                match spawned {
-                    Ok(_) => {
-                        self.inner
-                            .seeding
-                            .lock()
-                            .expect("seeding lock poisoned")
-                            .insert(key.clone(), t.seed);
-                        // Still Deluge's until taken over (as `record_imported` shows it);
-                        // a leftover never was.
-                        let waiting = (!t.leftover && (paused || taken_over_at.is_none()))
-                            .then(|| req.config_dir.clone());
-                        self.set_in_deluge(&key, waiting);
-                        if t.leftover {
-                            self.set_leftover_from(&key, req.config_dir.clone());
-                        }
-                        report.imported.push(t.name);
+                let (id, name) = (t.row.id.clone(), t.name.clone());
+                match self.spawn_planned(t, &imported, None).await {
+                    Ok(()) => {
+                        added_ids.push(id);
+                        report.imported.push(name);
                     }
-                    Err(e) => {
-                        let _ = self.db(move |db| db.remove_torrent(&key)).await;
-                        report.skipped.push(ImportSkip {
-                            name: t.name,
-                            reason: e.to_string(),
-                        });
-                    }
+                    Err(e) => report.skipped.push(ImportSkip {
+                        name,
+                        reason: e.to_string(),
+                    }),
                 }
                 progress.step(None);
             }
@@ -1985,12 +2380,110 @@ impl Core {
             space = %target_space.slug,
             imported = report.imported.len(),
             skipped = report.skipped.len(),
-            "Deluge import finished"
+            %client,
+            "import finished"
         );
+        // No ids would mean every torrent still waiting in the space.
+        if req.take_over && !added_ids.is_empty() {
+            let login = req.login.map(|login| apitorrent_types::TakeOverLogin {
+                client,
+                config_dir: origin.config_dir.clone(),
+                login,
+            });
+            let these = apitorrent_types::TakeOverRequest {
+                ids: added_ids,
+                logins: login.into_iter().collect(),
+            };
+            match Box::pin(self.take_over_with(space, &these, progress)).await {
+                Ok(moved) => report.take_over = Some(moved),
+                // What was imported stays, waiting: no reason to call the import failed.
+                Err(e) => report.warnings.push(format!(
+                    "{e}. What isn't running here yet is paused here, and can still be moved over."
+                )),
+            }
+        }
         progress.phase("Starting them", total);
         self.apply_queue().await;
         self.refresh();
         Ok(report)
+    }
+
+    /// Start an imported torrent that is stored, or remove it again when that fails.
+    async fn spawn_planned(
+        &self,
+        t: client_import::PlannedTorrent,
+        imported: &db::ImportedRow,
+        placements: Option<Vec<Placement>>,
+    ) -> Result<(), CoreError> {
+        let key = imported.key.clone();
+        let paused = t.row.paused;
+        let spawned = self
+            .spawn_entry(Spawn {
+                key: key.clone(),
+                peers: Vec::new(),
+                trackers: t.torrent.trackers.clone(),
+                torrent: t.torrent,
+                save_path: PathBuf::from(&t.row.save_path),
+                held_path: PathBuf::from(t.row.held_path.expect("set before it is stored")),
+                have: t.have,
+                check_missing: t.check_missing,
+                placements,
+                paused,
+                file_priorities: t.row.file_priorities.unwrap_or_default(),
+                unwanted: UnwantedPolicy::Hold,
+                label: t.label,
+                tags: t.row.tags,
+                added_at: t.row.added_at,
+                completed: t.row.completed,
+                totals: (t.row.downloaded_total, t.row.uploaded_total),
+                queue_position: t.row.queue_position,
+                limits: t.limits,
+                queued: !paused && self.queue_limited(),
+                naming: 0,
+                linked: Vec::new(),
+                file_paths: t.file_paths,
+                files: t.files,
+                tracker_session: None,
+            })
+            .await;
+        if let Err(e) = spawned {
+            let _ = self.db(move |db| db.remove_torrent(&key)).await;
+            return Err(e);
+        }
+        self.inner
+            .seeding
+            .lock()
+            .expect("seeding lock poisoned")
+            .insert(key, t.seed);
+        self.show_imported(imported);
+        Ok(())
+    }
+
+    /// Add a torrent that was moved here from another machine, with its files in place.
+    async fn add_moved(
+        &self,
+        mut t: client_import::PlannedTorrent,
+        imported: db::ImportedRow,
+        placements: Vec<Placement>,
+    ) -> Result<(), CoreError> {
+        let data = self.inner.config.data_dir.clone();
+        let save = PathBuf::from(&t.row.save_path);
+        let held = tokio::task::spawn_blocking(move || held_dir_for(&data, &save))
+            .await
+            .expect("held path probe panicked");
+        t.row.held_path = Some(held.join(&t.row.id).to_string_lossy().into_owned());
+        let new = db::NewImport {
+            row: t.row.clone(),
+            seed: t.seed,
+            files: t.files.clone(),
+            imported: Some(imported.clone()),
+        };
+        let mut stored = self.db(move |db| db.insert_imported(&[new])).await?;
+        stored.pop().expect("one was stored")?;
+        self.spawn_planned(t, &imported, Some(placements)).await?;
+        self.apply_queue().await;
+        self.refresh();
+        Ok(())
     }
 
     /// Remove superseded torrents whose tracker now says they're unregistered (their files
@@ -2113,7 +2606,62 @@ impl Core {
     }
 
     pub fn peer_port(&self) -> u16 {
-        self.inner.session.listen_addr().port()
+        self.inner.session.listen_port()
+    }
+
+    /// Where the server's own requests go: any interface, or the ones in the settings. It
+    /// follows them.
+    pub fn net(&self) -> Net {
+        self.inner.session.net()
+    }
+
+    /// The server's network interfaces, and how those that torrents may use are doing.
+    pub async fn network_overview(&self) -> apitorrent_types::network::NetworkOverview {
+        let session = &self.inner.session;
+        let of = |space: Option<&str>| settings::network_statuses(session.uplinks(space));
+        let spaces = self.spaces().into_iter().filter_map(|s| {
+            s.settings.networks.as_ref()?.own.as_ref()?;
+            Some(apitorrent_types::network::SpaceNetworkStatus {
+                networks: of(Some(&engine_space(s.id))),
+                space: s.slug,
+            })
+        });
+        let (server, spaces) = (of(None), spaces.collect());
+        apitorrent_types::network::NetworkOverview {
+            interfaces: Self::network_interfaces().await,
+            server,
+            spaces,
+            web: None,
+        }
+    }
+
+    /// The network interfaces chosen for the web UI and API; `None`: as the server was
+    /// started.
+    pub async fn web_interfaces(&self) -> Result<Option<Vec<String>>, CoreError> {
+        let Some(stored) = self.db(|db| db.meta(WEB_INTERFACES_KEY)).await? else {
+            return Ok(None);
+        };
+        // Not guessed at: that could open the web UI to a network it was kept from.
+        serde_json::from_str(&stored).map(Some).map_err(|e| {
+            CoreError::InvalidRequest(format!(
+                "the stored network interfaces of the web UI can't be read: {e}"
+            ))
+        })
+    }
+
+    pub async fn set_web_interfaces(&self, chosen: Option<&[String]>) -> Result<(), CoreError> {
+        let stored = chosen.map(|c| serde_json::to_string(c).expect("names serialize"));
+        self.db(move |db| match &stored {
+            Some(s) => db.set_meta(WEB_INTERFACES_KEY, s),
+            None => db.remove_meta(WEB_INTERFACES_KEY),
+        })
+        .await
+    }
+
+    async fn network_interfaces() -> Vec<apitorrent_types::network::NetworkInterface> {
+        tokio::task::spawn_blocking(settings::network_interfaces)
+            .await
+            .expect("reading the network interfaces panicked")
     }
 
     /// Addresses banned right now.
@@ -2158,12 +2706,6 @@ impl Core {
         }
     }
 
-    /// Replace the IP blocklist.
-    pub fn set_blocklist(&self, list: apitorrent_engine::ban::Blocklist) {
-        tracing::info!(ranges = list.len(), "blocklist loaded");
-        self.inner.session.set_blocklist(list);
-    }
-
     /// A snapshot of one space's torrents (or every space's, for `None`) and the patches
     /// after it. Patches cover every space: see [`Patch::for_space`].
     pub fn subscribe(&self, space: Option<SpaceId>) -> (Snapshot, broadcast::Receiver<Arc<Patch>>) {
@@ -2181,7 +2723,56 @@ impl Core {
             .map_err(CoreError::from)
     }
 
+    /// Once, for torrents imported before completion dates were kept: take theirs from
+    /// Deluge's resume data, where that is still there.
+    async fn fill_completed(&self) -> Result<(), CoreError> {
+        let done = self.db(|db| db.meta(COMPLETED_FILLED_KEY)).await?;
+        if done.as_deref() == Some("1") {
+            return Ok(());
+        }
+        let mut by_source: HashMap<String, Vec<db::ImportedRow>> = HashMap::new();
+        for r in self.db(|db| db.imported()).await? {
+            // Only Deluge's could be imported back then.
+            if r.origin.client == ClientKind::Deluge && r.origin.machine.is_none() {
+                by_source
+                    .entry(r.origin.config_dir.clone())
+                    .or_default()
+                    .push(r);
+            }
+        }
+        let mut unread = false;
+        for (source, rows) in by_source {
+            let dir = PathBuf::from(&source);
+            let read =
+                tokio::task::spawn_blocking(move || apitorrent_deluge::completed_times(&dir))
+                    .await
+                    .expect("Deluge resume data task panicked");
+            let times = match read {
+                Ok(t) => t,
+                Err(e) => {
+                    unread = true;
+                    tracing::warn!(%source, error = %e, "could not read completion dates from Deluge; trying again on the next start");
+                    continue;
+                }
+            };
+            let dates: Vec<(Key, i64)> = rows
+                .into_iter()
+                .filter_map(|r| {
+                    let secs = *times.get(r.source_id())?;
+                    Some((r.key, secs.saturating_mul(1000)))
+                })
+                .collect();
+            let filled = self.db(move |db| db.fill_completed(&dates)).await?;
+            tracing::info!(%source, filled, "completion dates filled in from Deluge");
+        }
+        if !unread {
+            self.db(|db| db.set_meta(COMPLETED_FILLED_KEY, "1")).await?;
+        }
+        Ok(())
+    }
+
     async fn restore(&self) -> Result<(), CoreError> {
+        self.fill_completed().await?;
         let mut rows = self.db(|db| db.torrents()).await?;
         let mut file_options: HashMap<Key, crate::files::FileOptions> = self
             .db(|db| db.file_options())
@@ -2195,18 +2786,22 @@ impl Core {
                 }
             })
             .collect();
+        self.settle_moves(&mut rows, &mut file_options).await?;
         let count = rows.len();
         // A torrent in several spaces has one swarm, whose files are its primary's: the
         // entry that saved resume data last time (only primaries do), else the oldest.
         rows.sort_by_key(|r| (r.have.is_none(), r.added_at, r.space));
         let imported = self.db(|db| db.imported()).await?;
-        // Taken over from Deluge, and maybe resumed there since: these wait stopped until
-        // Deluge has been asked (`recheck_restored`).
+        let forced = self.db(|db| db.forced()).await?;
+        // Taken over from another client, and maybe resumed there since: these wait stopped
+        // until that client has been asked (`recheck_restored`).
         let mut recheck: HashMap<Key, db::ImportedRow> = imported
             .iter()
             .filter(|r| r.taken_over_at.is_some() && r.released_at.is_none())
             .map(|r| (r.key.clone(), r.clone()))
             .collect();
+        let imported: HashMap<Key, db::ImportedRow> =
+            imported.into_iter().map(|r| (r.key.clone(), r)).collect();
         let mut held = Vec::new();
         for mut row in rows {
             let key = Key::new(row.space, row.id.clone());
@@ -2217,7 +2812,9 @@ impl Core {
                 held.push(r);
             }
             if row.torrent.is_empty() {
-                self.restore_pending(row);
+                let imported_at = imported.get(&key).map(|r| r.imported_at);
+                let files = file_options.remove(&key).unwrap_or_default();
+                self.restore_pending(row, imported_at, files, forced.contains(&key));
                 continue;
             }
             let torrent = match Torrent::from_bytes(&row.torrent) {
@@ -2227,70 +2824,8 @@ impl Core {
                     continue;
                 }
             };
-            let pieces = u32::try_from(torrent.info.piece_count()).expect("fits");
-            let have = row
-                .have
-                .as_deref()
-                .and_then(|b| Bitfield::from_bytes(b, pieces));
-            let files = torrent.info.files.len();
-            let prios = row
-                .file_priorities
-                .clone()
-                .filter(|p| p.len() == files)
-                .unwrap_or_else(|| vec![4; files]);
-            let placements = row
-                .placements
-                .as_deref()
-                .filter(|p| p.len() == files)
-                .map(|p| p.iter().map(|&b| placement_from_byte(b)).collect());
-            let save_path = PathBuf::from(&row.save_path);
-            let held_path = row.held_path.as_ref().map_or_else(
-                || held_path_for(&self.inner.config.data_dir, &save_path, &row.id),
-                PathBuf::from,
-            );
-            let trackers = row
-                .trackers
-                .as_deref()
-                .and_then(|t| serde_json::from_str::<Vec<Vec<String>>>(t).ok())
-                .unwrap_or_else(|| torrent.trackers.clone());
-            let spawned = self
-                .spawn_entry(Spawn {
-                    key: key.clone(),
-                    peers: Vec::new(),
-                    trackers,
-                    torrent,
-                    save_path,
-                    held_path,
-                    have,
-                    placements,
-                    paused: row.paused,
-                    file_priorities: prios,
-                    unwanted: policy_from_byte(row.unwanted_policy),
-                    label: row.label,
-                    added_at: row.added_at,
-                    totals: (row.downloaded_total, row.uploaded_total),
-                    queue_position: row.queue_position,
-                    limits: TorrentLimits {
-                        download_rate: row.download_rate,
-                        upload_rate: row.upload_rate,
-                        max_connections: row.max_connections,
-                        upload_slots: row.upload_slots,
-                    },
-                    queued: !row.paused && self.queue_limited(),
-                    naming: row.naming,
-                    linked: row
-                        .linked
-                        .as_deref()
-                        .map(unpack_indices)
-                        .unwrap_or_default(),
-                    file_paths: row
-                        .file_paths
-                        .as_deref()
-                        .and_then(|j| serde_json::from_str(j).ok()),
-                    files: file_options.remove(&key).unwrap_or_default(),
-                    tracker_session: None,
-                })
-                .await;
+            let options = file_options.remove(&key).unwrap_or_default();
+            let spawned = self.spawn_entry(self.spawn_of(row, torrent, options)).await;
             if let Err(e) = spawned {
                 tracing::error!(torrent = %key, error = %e, "could not restore the torrent");
             }
@@ -2298,19 +2833,23 @@ impl Core {
         let superseded = self.db(|db| db.superseded()).await?;
         {
             let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
-            for (s, by) in superseded {
+            for (s, by, update) in superseded {
                 if let Some(e) = torrents.get_mut(&s) {
-                    e.superseded_by = Some(by);
+                    e.superseded = if update {
+                        adapters::Link::Update(by)
+                    } else {
+                        adapters::Link::Pack(by)
+                    };
                 }
             }
-            for r in imported {
-                if let Some(e) = torrents.get_mut(&r.key) {
-                    if r.leftover {
-                        e.leftover_from = Some(r.source.clone());
-                    }
-                    if r.taken_over_at.is_none() {
-                        e.in_deluge = Some(r.source);
-                    }
+            for (key, r) in &imported {
+                if let Some(e) = torrents.get_mut(key) {
+                    e.set_imported(r);
+                }
+            }
+            for key in &forced {
+                if let Some(e) = torrents.get_mut(key) {
+                    e.forced = true;
                 }
             }
         }
@@ -2323,8 +2862,87 @@ impl Core {
         Ok(())
     }
 
+    /// What starts a stored torrent as it was.
+    fn spawn_of(
+        &self,
+        row: TorrentRow,
+        torrent: Arc<Torrent>,
+        options: crate::files::FileOptions,
+    ) -> Spawn {
+        let pieces = u32::try_from(torrent.info.piece_count()).expect("fits");
+        let have = row
+            .have
+            .as_deref()
+            .and_then(|b| Bitfield::from_bytes(b, pieces));
+        let files = torrent.info.files.len();
+        let prios = row
+            .file_priorities
+            .filter(|p| p.len() == files)
+            .unwrap_or_else(|| vec![4; files]);
+        let placements = row
+            .placements
+            .as_deref()
+            .filter(|p| p.len() == files)
+            .map(|p| p.iter().map(|&b| placement_from_byte(b)).collect());
+        let save_path = PathBuf::from(&row.save_path);
+        let held_path = row.held_path.as_ref().map_or_else(
+            || held_path_for(&self.inner.config.data_dir, &save_path, &row.id),
+            PathBuf::from,
+        );
+        let trackers = row
+            .trackers
+            .as_deref()
+            .and_then(|t| serde_json::from_str::<Vec<Vec<String>>>(t).ok())
+            .unwrap_or_else(|| torrent.trackers.clone());
+        Spawn {
+            key: Key::new(row.space, row.id),
+            peers: Vec::new(),
+            trackers,
+            torrent,
+            save_path,
+            held_path,
+            have,
+            check_missing: false,
+            placements,
+            paused: row.paused,
+            file_priorities: prios,
+            unwanted: policy_from_byte(row.unwanted_policy),
+            label: row.label,
+            tags: row.tags,
+            added_at: row.added_at,
+            completed: row.completed,
+            totals: (row.downloaded_total, row.uploaded_total),
+            queue_position: row.queue_position,
+            limits: TorrentLimits {
+                download_rate: row.download_rate,
+                upload_rate: row.upload_rate,
+                max_connections: row.max_connections,
+                upload_slots: row.upload_slots,
+            },
+            queued: !row.paused && self.queue_limited(),
+            naming: row.naming,
+            linked: row
+                .linked
+                .as_deref()
+                .map(unpack_indices)
+                .unwrap_or_default(),
+            file_paths: row
+                .file_paths
+                .as_deref()
+                .and_then(|j| serde_json::from_str(j).ok()),
+            files: options,
+            tracker_session: None,
+        }
+    }
+
     /// Bring back a magnet link that was still waiting for metadata.
-    fn restore_pending(&self, row: TorrentRow) {
+    fn restore_pending(
+        &self,
+        row: TorrentRow,
+        imported_at: Option<i64>,
+        files: crate::files::FileOptions,
+        forced: bool,
+    ) {
         let key = Key::new(row.space, row.id.clone());
         let Some(uri) = row.magnet else {
             tracing::error!(torrent = %key, "stored torrent has neither metadata nor a magnet link");
@@ -2354,12 +2972,23 @@ impl Core {
                     save_path,
                     held_path,
                     label: row.label,
+                    tags: row.tags,
                     added_at: row.added_at,
+                    imported_at,
                     paused: row.paused,
+                    forced,
                     unwanted: policy_from_byte(row.unwanted_policy),
                     queue_position: row.queue_position,
                     naming: row.naming,
+                    limits: TorrentLimits {
+                        download_rate: row.download_rate,
+                        upload_rate: row.upload_rate,
+                        max_connections: row.max_connections,
+                        upload_slots: row.upload_slots,
+                    },
+                    files,
                     fetch: None,
+                    announce: None,
                 },
             );
         if !row.paused {
@@ -2374,9 +3003,13 @@ impl Core {
         let Some(p) = pending.get_mut(key) else {
             return;
         };
-        let mut fetch = self.inner.session.fetch_metadata(&p.magnet);
+        let mut fetch = self
+            .inner
+            .session
+            .fetch_metadata(&p.magnet, Some(&engine_space(key.space)));
         let (cancel_tx, cancel_rx) = oneshot::channel();
         p.fetch = Some((fetch.watch(), cancel_tx));
+        p.announce = Some(fetch.announce_handle());
         let core = self.clone();
         let key = key.clone();
         tokio::spawn(async move {
@@ -2408,11 +3041,18 @@ impl Core {
             .read()
             .expect("pending lock poisoned")
             .get(key)
-            .map(|p| (p.magnet.clone(), p.save_path.clone(), p.naming))
+            .map(|p| {
+                // An imported one keeps the choices made in the other client.
+                let (skip, top) = match p.imported_at {
+                    Some(_) => (Some(false), Some(TopFolder::AsIs)),
+                    None => (p.files.skip_files, p.files.top_folder),
+                };
+                (p.magnet.clone(), p.save_path.clone(), p.naming, skip, top)
+            })
         else {
             return Ok(()); // removed meanwhile
         };
-        let (magnet, save_path, naming) = magnet;
+        let (magnet, save_path, naming, skip, top) = magnet;
         let bytes = apitorrent_engine::metadata::torrent_file(
             &fetched.info,
             &magnet.trackers,
@@ -2421,14 +3061,21 @@ impl Core {
         let torrent = Arc::new(
             Torrent::from_bytes(&bytes).map_err(|e| CoreError::InvalidTorrent(e.to_string()))?,
         );
-        let prios = select_only_priorities(&torrent, magnet.select_only.as_deref());
+        let mut prios = select_only_priorities(&torrent, magnet.select_only.as_deref());
+        let skipped = self.skip_files(&torrent, skip, false, &mut prios);
         let hashes = torrent.info.info_hashes();
         let (k, name, stored) = (key.clone(), torrent.info.name.clone(), prios.clone());
         let (v1, v2) = (
             hashes.get_v1().map(|h| h.to_hex()),
             hashes.get_v2().map(|h| h.to_hex()),
         );
+        let placed = self
+            .place_top_folder(key, &torrent, &save_path, naming, top)
+            .await;
+        let placed_json = placed.json();
         self.db(move |db| {
+            // The layout first: with the metadata there, a restart would go by it.
+            db.set_file_paths(&k, placed_json.as_deref())?;
             db.set_metadata(&k, &bytes, &name, v1.as_deref(), v2.as_deref(), &stored)
         })
         .await?;
@@ -2436,54 +3083,116 @@ impl Core {
         let linked = if self.swarm_exists(&key.id) {
             Vec::new()
         } else {
-            self.link_from_library(key, &torrent, &save_path, naming, &prios)
+            let own;
+            let layout = if let Some(layout) = &placed.layout {
+                layout
+            } else {
+                own = Self::named_layout(&torrent, naming);
+                &own
+            };
+            self.link_from_library(key, &torrent, &save_path, layout, &prios)
                 .await
         };
 
         // The latest pending state (the user may have paused or relabelled it meanwhile),
         // then the torrent takes its place.
-        let Some(snapshot) = self
+        let Some(mut snapshot) = self
             .inner
             .pending
             .read()
             .expect("pending lock poisoned")
             .get(key)
             .map(|p| PendingSnapshot {
+                imported: p.imported_at.is_some(),
                 held_path: p.held_path.clone(),
                 paused: p.paused,
+                forced: p.forced,
                 unwanted: p.unwanted,
                 label: p.label.clone(),
+                tags: p.tags.clone(),
                 added_at: p.added_at,
                 queue_position: p.queue_position,
+                limits: p.limits,
+                files: p.files.clone(),
             })
         else {
             return Ok(()); // removed meanwhile
         };
+        let asked_paused = snapshot.paused;
+        if skip::nothing_left(&torrent, &prios, &skipped) && !snapshot.paused {
+            // Stopped, so it doesn't pass for a finished one.
+            snapshot.paused = true;
+            let k = key.clone();
+            self.db(move |db| db.set_paused(&k, true)).await?;
+        }
+        let settled = !skipped.is_empty()
+            || placed.clash.is_some()
+            || snapshot.files.skip_files.take().is_some()
+            || snapshot.files.top_folder.take().is_some();
+        snapshot.files.skipped = skipped;
+        snapshot.files.top_folder_clash.clone_from(&placed.clash);
+        if snapshot.files.expand_sequential_all(&torrent, &prios) || settled {
+            let json = serde_json::to_string(&snapshot.files).expect("file options serialize");
+            let k = key.clone();
+            let _ = self
+                .db(move |db| db.set_file_options(&k, Some(&json)))
+                .await;
+        }
+        let file_paths = if snapshot.imported {
+            None
+        } else {
+            self.begin_unfinished(
+                key,
+                &torrent,
+                &save_path,
+                naming,
+                placed.layout,
+                &mut snapshot.files,
+            )
+            .await?
+        };
+        let trackers = if snapshot.imported {
+            None
+        } else {
+            self.trackers_for_new(&torrent)
+        };
+        if let Some(t) = &trackers {
+            let (k, json) = (
+                key.clone(),
+                serde_json::to_string(t).expect("tiers serialize"),
+            );
+            self.db(move |db| db.set_trackers(&k, Some(&json))).await?;
+        }
         self.spawn_entry(Spawn {
             key: key.clone(),
             peers: fetched.peers,
             tracker_session: Some(fetched.trackers),
-            trackers: torrent.trackers.clone(),
+            trackers: trackers.unwrap_or_else(|| torrent.trackers.clone()),
             torrent,
             save_path,
             held_path: snapshot.held_path,
             have: None,
+            check_missing: false,
             placements: None,
             paused: snapshot.paused,
             file_priorities: prios,
             unwanted: snapshot.unwanted,
             label: snapshot.label.clone(),
+            tags: snapshot.tags.clone(),
             added_at: snapshot.added_at,
+            completed: Completed::NotYet,
             totals: (0, 0),
             queue_position: snapshot.queue_position,
-            limits: TorrentLimits::default(),
+            limits: snapshot.limits,
             queued: !snapshot.paused && self.queue_limited(),
             naming,
             linked,
-            file_paths: None,
-            files: crate::files::FileOptions::default(),
+            file_paths,
+            files: snapshot.files,
         })
         .await?;
+        drop(placed.held);
+        self.mark_forced(key, snapshot.forced);
         let last = self
             .inner
             .pending
@@ -2499,17 +3208,100 @@ impl Core {
             }
             // Changed in that moment: carry the change over.
             Some(p) => {
-                if p.paused != snapshot.paused {
+                if p.paused != asked_paused {
                     self.set_paused(key, p.paused).await?;
+                }
+                if p.forced != snapshot.forced {
+                    self.force_start(key, p.forced).await?;
                 }
                 if p.label != snapshot.label {
                     self.set_label(key, p.label).await?;
+                }
+                if p.tags != snapshot.tags {
+                    self.edit_tags(key, &TagEdit::replace(p.tags)).await?;
+                }
+                // Read again: it may have been taken over while it waited.
+                if p.imported_at.is_some() {
+                    let k = key.clone();
+                    if let Some(r) = self.db(move |db| db.imported_one(&k)).await? {
+                        self.show_imported(&r);
+                    }
                 }
             }
         }
         self.apply_queue().await;
         self.refresh();
         Ok(())
+    }
+
+    /// Set up a new torrent's unfinished files as the settings say (see `unfinished`), and
+    /// store that before any of them is created. Files already at their final place (there
+    /// before, or from the content library) stay there, and a torrent another space has
+    /// takes its files from there. `placed` is the layout it was given, when that isn't its own
+    /// (see `top_folder`). Returns the one it has then, when that isn't its own.
+    async fn begin_unfinished(
+        &self,
+        key: &Key,
+        torrent: &Arc<Torrent>,
+        save_path: &std::path::Path,
+        naming: u8,
+        placed: Option<rename::Layout>,
+        options: &mut crate::files::FileOptions,
+    ) -> Result<Option<Vec<Vec<String>>>, CoreError> {
+        let setting = self.settings().unfinished;
+        if setting == apitorrent_types::files::UnfinishedFiles::default()
+            || self.swarm_exists(&key.id)
+        {
+            return Ok(placed);
+        }
+        let layout = placed
+            .clone()
+            .unwrap_or_else(|| Self::named_layout(torrent, naming));
+        let places = Self::places(save_path, &layout);
+        let stay: HashSet<usize> = tokio::task::spawn_blocking(move || {
+            (0..places.len())
+                .filter(|&i| apitorrent_engine::moves::taken(&places[i]))
+                .collect()
+        })
+        .await
+        .expect("looking for the files panicked");
+        let names =
+            unfinished::begin(&setting, torrent, &key.id, &layout, &stay, options).or(placed);
+        let (k, save) = (key.clone(), save_path.to_string_lossy().into_owned());
+        let names_json = names
+            .as_ref()
+            .map(|p| serde_json::to_string(p).expect("paths serialize"));
+        let options_json = options.to_json();
+        self.db(move |db| {
+            db.end_file_move(
+                &k,
+                &save,
+                None,
+                names_json.as_deref(),
+                options_json.as_deref(),
+            )
+        })
+        .await?;
+        Ok(names)
+    }
+
+    /// A magnet link became this torrent: it carries on as forced as it was.
+    fn mark_forced(&self, key: &Key, forced: bool) {
+        let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+        if let Some(e) = torrents.get_mut(key) {
+            e.forced = forced;
+        }
+    }
+
+    /// The trackers a new torrent announces to when the settings add some to its own:
+    /// `None` for just its own. A private torrent never gets any: its trackers alone may
+    /// know who has it.
+    fn trackers_for_new(&self, torrent: &Torrent) -> Option<Vec<Vec<String>>> {
+        if torrent.info.private {
+            return None;
+        }
+        let settings = self.inner.settings.read().expect("settings lock poisoned");
+        add_trackers(&torrent.trackers, &settings.new_torrent_trackers)
     }
 
     /// Whether some space already has this torrent running in the engine.
@@ -2534,6 +3326,206 @@ impl Core {
                 .read()
                 .expect("pending lock poisoned")
                 .contains_key(key)
+    }
+
+    /// Validate the optional per-torrent add settings before anything is written.
+    fn validate_add_options(
+        &self,
+        space: SpaceId,
+        req: &AddTorrentRequest,
+        file_count: Option<usize>,
+    ) -> Result<(), CoreError> {
+        if let Some(l) = req.seed_limits
+            && (!l.ratio.is_finite() || l.ratio < 0.0)
+        {
+            return Err(CoreError::InvalidRequest(
+                "the ratio must be a number, 0 or more".into(),
+            ));
+        }
+        if let Some(m) = &req.move_completed {
+            crate::files::validate_move(m).map_err(CoreError::InvalidRequest)?;
+            for to in std::iter::once(&m.to).chain(m.rules.iter().map(|r| &r.to)) {
+                if !to.trim().is_empty() {
+                    self.check_save_path(space, Path::new(to.trim()))?;
+                }
+            }
+        }
+        if let (Some(count), Some(apitorrent_types::files::FileOrder::Manual { files })) =
+            (file_count, &req.file_order)
+            && let Some(bad) = files.iter().find(|&&f| f as usize >= count)
+        {
+            return Err(CoreError::InvalidRequest(format!("no file {bad}")));
+        }
+        Ok(())
+    }
+
+    /// Persist a new torrent's initial seed limits if provided.
+    async fn init_seed_limits(
+        &self,
+        key: &Key,
+        seed_limits: Option<apitorrent_types::SeedLimits>,
+    ) -> Result<(), CoreError> {
+        let Some(limits) = seed_limits else {
+            return Ok(());
+        };
+        let state = {
+            let mut map = self.inner.seeding.lock().expect("seeding lock poisoned");
+            let s = map.entry(key.clone()).or_default();
+            s.limits = Some(limits);
+            s.reached = false;
+            *s
+        };
+        let k = key.clone();
+        self.db(move |db| db.save_seed_states(&[(k, state)]))
+            .await?;
+        Ok(())
+    }
+
+    /// Inspect a `.torrent` file or magnet link without adding it: returns parsed metadata,
+    /// which visible spaces already hold it, and the best matching writable space by
+    /// `SpaceMatchRules`.
+    pub async fn inspect(
+        &self,
+        source: &AddSource,
+        visible_spaces: &[SpaceId],
+        writable_spaces: &[SpaceId],
+    ) -> Result<TorrentPreview, CoreError> {
+        let AddSource::Url { url } = source else {
+            return self
+                .inspect_source(source, visible_spaces, writable_spaces)
+                .await;
+        };
+        if writable_spaces.is_empty() {
+            return Err(CoreError::InvalidRequest(
+                "only those who can add torrents can have the server download one".into(),
+            ));
+        }
+        // Which space it is for isn't chosen yet, unless there is only one.
+        let space = match writable_spaces {
+            [only] => Some(*only),
+            _ => None,
+        };
+        let led_to = self.fetch_source(url, space).await?;
+        let mut preview = self
+            .inspect_source(&led_to, visible_spaces, writable_spaces)
+            .await?;
+        preview.source = Some(led_to);
+        Ok(preview)
+    }
+
+    /// [`Self::inspect`], for what a URL led to or any other source.
+    async fn inspect_source(
+        &self,
+        source: &AddSource,
+        visible_spaces: &[SpaceId],
+        writable_spaces: &[SpaceId],
+    ) -> Result<TorrentPreview, CoreError> {
+        let writable: Vec<Space> = self
+            .spaces()
+            .into_iter()
+            .filter(|s| writable_spaces.contains(&s.id))
+            .collect();
+        let present_in = |id: &str| -> Vec<SpaceId> {
+            visible_spaces
+                .iter()
+                .copied()
+                .filter(|&space| self.taken(&Key::new(space, id.to_owned())))
+                .collect()
+        };
+        let skip = skip::Skip::new(&self.settings().skip_files);
+        let preview_from_torrent =
+            |torrent: &Torrent, extra_trackers: &[String]| -> TorrentPreview {
+                let id = torrent.info.info_hashes().id_string();
+                let mut files = Vec::new();
+                let mut match_files = Vec::new();
+                let mut total_size = 0u64;
+                for (i, f) in torrent.info.files.iter().enumerate() {
+                    if f.is_pad() {
+                        continue;
+                    }
+                    let path = f.display_path();
+                    total_size = total_size.saturating_add(f.length);
+                    match_files.push((path.clone(), f.length));
+                    files.push(PreviewFile {
+                        index: u32::try_from(i).expect("fits"),
+                        skipped_by: skip.as_ref().and_then(|s| s.by(&path)).map(str::to_owned),
+                        path,
+                        length: f.length,
+                    });
+                }
+                let trackers = tracker_hosts(
+                    torrent
+                        .trackers
+                        .iter()
+                        .flatten()
+                        .chain(extra_trackers.iter())
+                        .map(String::as_str),
+                );
+                let suggested_space = crate::spaces::suggest_space(
+                    &writable,
+                    &torrent.info.name,
+                    &trackers,
+                    &match_files,
+                );
+                TorrentPreview {
+                    already_in_spaces: present_in(&id),
+                    id,
+                    name: torrent.info.name.clone(),
+                    total_size: Some(total_size),
+                    file_count: u32::try_from(torrent.info.files.len()).expect("fits"),
+                    files,
+                    trackers,
+                    private: torrent.info.private,
+                    comment: torrent.comment.clone(),
+                    has_metadata: true,
+                    suggested_space,
+                    source: None,
+                }
+            };
+
+        match source {
+            AddSource::TorrentFile { data } => {
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(data.trim())
+                    .map_err(|e| CoreError::InvalidRequest(format!("bad base64: {e}")))?;
+                let torrent = Torrent::from_bytes(&bytes)
+                    .map_err(|e| CoreError::InvalidTorrent(e.to_string()))?;
+                Ok(preview_from_torrent(&torrent, &[]))
+            }
+            AddSource::Magnet { uri } => {
+                let magnet =
+                    Magnet::parse(uri).map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+                let id = magnet.info_hashes.id_string();
+                let known = {
+                    let id = id.clone();
+                    self.db(move |db| db.torrent_file(&id)).await?
+                };
+                if let Some(bytes) = known
+                    && let Ok(torrent) = Torrent::from_bytes(&bytes)
+                {
+                    return Ok(preview_from_torrent(&torrent, &magnet.trackers));
+                }
+                let name = magnet.display_name.clone().unwrap_or_else(|| id.clone());
+                let trackers = tracker_hosts(magnet.trackers.iter().map(String::as_str));
+                let suggested_space =
+                    crate::spaces::suggest_space(&writable, &name, &trackers, &[]);
+                Ok(TorrentPreview {
+                    already_in_spaces: present_in(&id),
+                    id,
+                    name,
+                    total_size: None,
+                    file_count: 0,
+                    files: Vec::new(),
+                    trackers,
+                    private: false,
+                    comment: None,
+                    has_metadata: false,
+                    suggested_space,
+                    source: None,
+                })
+            }
+            AddSource::Url { .. } => Err(CoreError::Fetch("it leads to another URL".into())),
+        }
     }
 
     /// Add a magnet link: store it, and fetch its metadata in the background. When another
@@ -2571,12 +3563,18 @@ impl Core {
                     space,
                     bytes,
                     AddTorrentRequest {
+                        // The link's own selection doesn't stand in for the server's.
+                        skip_files: req
+                            .skip_files
+                            .or(req.file_priorities.is_none().then_some(true)),
                         file_priorities: req.file_priorities.clone().or(prios),
                         ..req
                     },
                 )
                 .await;
         }
+        self.validate_add_options(space, &req, None)?;
+        let tags = tags::checked(&req.tags)?;
         let save_path =
             self.resolve_save_path(space, req.save_path.as_deref(), req.label.as_deref())?;
         let held_path = {
@@ -2591,6 +3589,19 @@ impl Core {
         };
         let name = magnet.display_name.clone().unwrap_or_else(|| id.clone());
         let naming = self.choose_naming(&save_path).await;
+        let limits = req.limits.unwrap_or_default();
+        let file_options = crate::files::FileOptions {
+            order: req.file_order,
+            sequential: Vec::new(),
+            move_completed: req.move_completed,
+            moved: Vec::new(),
+            first_last: req.first_last,
+            super_seed: req.super_seed,
+            sequential_all: req.sequential,
+            skip_files: req.skip_files,
+            top_folder: req.top_folder,
+            ..crate::files::FileOptions::default()
+        };
         let row = TorrentRow {
             space,
             id: id.clone(),
@@ -2600,7 +3611,9 @@ impl Core {
             torrent: Vec::new(),
             save_path: save_path.to_string_lossy().into_owned(),
             label: req.label.clone(),
+            tags: tags.clone(),
             added_at: now_ms(),
+            completed: Completed::NotYet,
             paused: req.paused,
             have: None,
             file_priorities: None,
@@ -2610,10 +3623,10 @@ impl Core {
             held_path: Some(held_path.to_string_lossy().into_owned()),
             unwanted_policy: policy_to_byte(req.unwanted_policy),
             queue_position: self.next_queue_position(space),
-            download_rate: 0,
-            upload_rate: 0,
-            max_connections: None,
-            upload_slots: None,
+            download_rate: limits.download_rate,
+            upload_rate: limits.upload_rate,
+            max_connections: limits.max_connections,
+            upload_slots: limits.upload_slots,
             magnet: Some(uri.to_owned()),
             naming,
             linked: None,
@@ -2622,6 +3635,13 @@ impl Core {
         };
         let (added_at, queue_position) = (row.added_at, row.queue_position);
         self.db(move |db| db.insert_torrent(&row)).await?;
+        if file_options != crate::files::FileOptions::default() {
+            let json = serde_json::to_string(&file_options).expect("file options serialize");
+            let k = key.clone();
+            self.db(move |db| db.set_file_options(&k, Some(&json)))
+                .await?;
+        }
+        self.init_seed_limits(&key, req.seed_limits).await?;
         self.inner
             .pending
             .write()
@@ -2634,14 +3654,23 @@ impl Core {
                     save_path,
                     held_path,
                     label: req.label,
+                    tags,
                     added_at,
+                    imported_at: None,
                     paused: req.paused,
+                    forced: false,
                     unwanted: req.unwanted_policy,
                     queue_position,
                     naming,
+                    limits,
+                    files: file_options,
                     fetch: None,
+                    announce: None,
                 },
             );
+        if req.queue_top {
+            self.queue_move(&key, QueueMove::Top).await?;
+        }
         if !req.paused {
             self.start_fetch(&key);
         }
@@ -2662,12 +3691,15 @@ impl Core {
             save_path,
             held_path,
             have,
+            check_missing,
             placements,
             paused,
             file_priorities,
             unwanted,
             label,
+            tags,
             added_at,
+            completed,
             totals: (downloaded_base, uploaded_base),
             queue_position,
             limits,
@@ -2689,6 +3721,7 @@ impl Core {
                 }
             },
         };
+        let low_space = self.waits_for_room(file_options.downloads_to(&save_path));
         let group = settings::group_for(&self.settings(), label.as_deref()).map(str::to_owned);
         let entry = EntryParams {
             key: key.engine(),
@@ -2711,6 +3744,7 @@ impl Core {
                         held_path: Some(held_path),
                         parts_path: Some(self.parts_path(&key.id)),
                         have,
+                        check_missing,
                         placements,
                         peers,
                         unwanted: engine_policy(unwanted),
@@ -2725,6 +3759,7 @@ impl Core {
                         file_paths,
                         linked,
                         file_locations: file_options.locations(torrent.info.files.len()),
+                        hold_downloads: low_space,
                         ..AddTorrent::new(torrent.clone(), save_path.clone())
                     })
                     .map_err(|_| CoreError::Duplicate)?;
@@ -2750,6 +3785,7 @@ impl Core {
             .insert(
                 key.clone(),
                 Entry {
+                    metadata_bytes: torrent.memory_size() as u64,
                     torrent,
                     stats_seen: Mutex::new(handle.watch()),
                     saved_seen: Mutex::new(handle.watch()),
@@ -2759,7 +3795,9 @@ impl Core {
                     placed: vec![false; files],
                     place_retry: None,
                     label,
+                    tags,
                     added_at,
+                    completed,
                     paused,
                     file_priorities,
                     unwanted,
@@ -2768,12 +3806,15 @@ impl Core {
                     queue_position,
                     limits,
                     queued,
+                    forced: false,
                     slow_since: None,
+                    low_space,
                     group,
                     naming,
-                    superseded_by: None,
-                    in_deluge: None,
-                    leftover_from: None,
+                    superseded: adapters::Link::None,
+                    imported_at: None,
+                    waiting_in: None,
+                    leftover_in: None,
                     file_paths: custom_paths,
                     files: file_options,
                     move_errors: HashMap::new(),
@@ -2785,6 +3826,8 @@ impl Core {
             self.sync_priorities(&key.id).await;
         }
         self.sync_file_handling(&key.id).await;
+        // It may download to a disk not looked at yet.
+        self.inner.floor.wake.notify_one();
         Ok(key.id)
     }
 
@@ -2825,9 +3868,12 @@ impl Core {
     pub async fn add(
         &self,
         space: SpaceId,
-        req: AddTorrentRequest,
+        mut req: AddTorrentRequest,
     ) -> Result<TorrentId, CoreError> {
         self.space(space)?;
+        if let AddSource::Url { url } = &req.source {
+            req.source = self.fetch_source(url, Some(space)).await?;
+        }
         let bytes = match &req.source {
             AddSource::TorrentFile { data } => base64::engine::general_purpose::STANDARD
                 .decode(data.trim())
@@ -2835,6 +3881,9 @@ impl Core {
             AddSource::Magnet { uri } => {
                 let uri = uri.clone();
                 return self.add_magnet(space, &uri, req).await;
+            }
+            AddSource::Url { .. } => {
+                return Err(CoreError::Fetch("it leads to another URL".into()));
             }
         };
         self.add_bytes(space, bytes, req).await
@@ -2856,7 +3905,10 @@ impl Core {
             return Err(CoreError::Duplicate);
         }
         let files = torrent.info.files.len();
-        let prios = match req.file_priorities {
+        self.validate_add_options(space, &req, Some(files))?;
+        let tags = tags::checked(&req.tags)?;
+        let chosen = req.file_priorities.is_some();
+        let mut prios = match req.file_priorities {
             Some(p) if p.len() == files => p,
             Some(p) => {
                 return Err(CoreError::InvalidRequest(format!(
@@ -2866,6 +3918,9 @@ impl Core {
             }
             None => vec![4; files],
         };
+        let skipped = self.skip_files(&torrent, req.skip_files, chosen, &mut prios);
+        // One with nothing to download is stopped, so it doesn't pass for a finished one.
+        let paused = req.paused || skip::nothing_left(&torrent, &prios, &skipped);
         let save_path =
             self.resolve_save_path(space, req.save_path.as_deref(), req.label.as_deref())?;
         let hashes = torrent.info.info_hashes();
@@ -2879,6 +3934,25 @@ impl Core {
                 .await
                 .expect("held path probe panicked")
         };
+        let limits = req.limits.unwrap_or_default();
+        let naming = self.choose_naming(&save_path).await;
+        let placed = self
+            .place_top_folder(&key, &torrent, &save_path, naming, req.top_folder)
+            .await;
+        let mut file_options = crate::files::FileOptions {
+            order: req.file_order,
+            sequential: Vec::new(),
+            move_completed: req.move_completed,
+            moved: Vec::new(),
+            first_last: req.first_last,
+            super_seed: req.super_seed,
+            sequential_all: req.sequential,
+            skipped,
+            top_folder_clash: placed.clash.clone(),
+            ..crate::files::FileOptions::default()
+        };
+        file_options.expand_sequential_all(&torrent, &prios);
+        let trackers = self.trackers_for_new(&torrent);
         let row = TorrentRow {
             space,
             id: id.clone(),
@@ -2888,8 +3962,10 @@ impl Core {
             torrent: bytes,
             save_path: save_path.to_string_lossy().into_owned(),
             label: req.label.clone(),
+            tags: tags.clone(),
             added_at: now_ms(),
-            paused: req.paused,
+            completed: Completed::NotYet,
+            paused,
             have: None,
             file_priorities: Some(prios.clone()),
             downloaded_total: 0,
@@ -2898,57 +3974,89 @@ impl Core {
             held_path: Some(held_path.to_string_lossy().into_owned()),
             unwanted_policy: policy_to_byte(req.unwanted_policy),
             queue_position: self.next_queue_position(space),
-            download_rate: 0,
-            upload_rate: 0,
-            max_connections: None,
-            upload_slots: None,
+            download_rate: limits.download_rate,
+            upload_rate: limits.upload_rate,
+            max_connections: limits.max_connections,
+            upload_slots: limits.upload_slots,
             magnet: None,
-            naming: self.choose_naming(&save_path).await,
+            naming,
             linked: None,
-            file_paths: None,
-            trackers: None,
+            file_paths: placed.json(),
+            trackers: trackers
+                .as_ref()
+                .map(|t| serde_json::to_string(t).expect("tiers serialize")),
         };
         let queue_position = row.queue_position;
-        let naming = row.naming;
         let added_at = row.added_at;
         self.db(move |db| db.insert_torrent(&row)).await?;
+        if file_options != crate::files::FileOptions::default() {
+            let json = serde_json::to_string(&file_options).expect("file options serialize");
+            let k = key.clone();
+            self.db(move |db| db.set_file_options(&k, Some(&json)))
+                .await?;
+        }
+        self.init_seed_limits(&key, req.seed_limits).await?;
         // A torrent another space has joins its swarm, and takes its files from there.
         let linked = if self.swarm_exists(&id) {
             Vec::new()
         } else {
-            self.link_from_library(&key, &torrent, &save_path, naming, &prios)
+            let own;
+            let layout = if let Some(layout) = &placed.layout {
+                layout
+            } else {
+                own = Self::named_layout(&torrent, naming);
+                &own
+            };
+            self.link_from_library(&key, &torrent, &save_path, layout, &prios)
                 .await
         };
+        let file_paths = self
+            .begin_unfinished(
+                &key,
+                &torrent,
+                &save_path,
+                naming,
+                placed.layout,
+                &mut file_options,
+            )
+            .await?;
         let spawned = self
             .spawn_entry(Spawn {
                 key: key.clone(),
                 peers: Vec::new(),
-                trackers: torrent.trackers.clone(),
+                trackers: trackers.unwrap_or_else(|| torrent.trackers.clone()),
                 torrent,
                 save_path,
                 held_path,
                 have: None,
+                check_missing: false,
                 placements: None,
-                paused: req.paused,
+                paused,
                 file_priorities: prios,
                 unwanted: req.unwanted_policy,
                 label: req.label,
+                tags,
                 added_at,
+                completed: Completed::NotYet,
                 totals: (0, 0),
                 queue_position,
-                limits: TorrentLimits::default(),
-                queued: !req.paused && self.queue_limited(),
+                limits,
+                queued: !paused && self.queue_limited(),
                 naming,
                 linked,
-                file_paths: None,
-                files: crate::files::FileOptions::default(),
+                file_paths,
+                files: file_options,
                 tracker_session: None,
             })
             .await;
+        drop(placed.held);
         if let Err(e) = spawned {
             let k = key.clone();
             self.db(move |db| db.remove_torrent(&k)).await?;
             return Err(e);
+        }
+        if req.queue_top {
+            self.queue_move(&key, QueueMove::Top).await?;
         }
         // Before the check ends, so bookend pieces are held back from peers from the start.
         let reused = self.inner.reuse.pending_files(&key.id);
@@ -2960,7 +4068,7 @@ impl Core {
         tracing::info!(torrent = %key, "torrent added");
         // Only the new torrent changed. A full queue pass and refresh walk every torrent,
         // which made adding the n-th torrent cost O(n); both run every second anyway.
-        if self.queue_limited() {
+        if self.queue_limited() && !req.queue_top {
             self.apply_queue().await;
         }
         self.refresh_one(&key);
@@ -2991,7 +4099,7 @@ impl Core {
     }
 
     /// Before an imported torrent runs here, make sure the client it came from has stopped
-    /// it (see `takeover`): the first time to take it over, and on every start after that
+    /// it (see `clients`): the first time to take it over, and on every start after that
     /// in case it was resumed there since. Torrents that weren't imported, or whose client
     /// has let go of them, pass straight through.
     async fn ensure_taken_over(&self, key: &Key) -> Result<(), CoreError> {
@@ -3004,18 +4112,92 @@ impl Core {
         }
         let ids = [row.source_id().to_owned()];
         if row.taken_over_at.is_none() {
-            takeover::pause_in_deluge(Path::new(&row.source), &ids)
+            let origin = row.origin.clone();
+            let there = self
+                .stop_there(&origin, std::slice::from_ref(&row), None)
                 .await
                 .map_err(CoreError::OtherOwner)?;
-            return self.mark_taken_over(key, now_ms()).await;
+            if there.held.contains(row.source_id()) {
+                return Err(CoreError::OtherOwner(clients::still_fetching(
+                    origin.client,
+                )));
+            }
+            let ran = there.ran.contains(row.source_id());
+            return self
+                .finish_take_over(key, there.saved.as_ref(), ran, now_ms(), false)
+                .await
+                .map(drop);
         }
-        let released = takeover::recheck_in_deluge(Path::new(&row.source), &ids)
+        let there = clients::recheck(&row.origin, &ids)
             .await
             .map_err(CoreError::OtherOwner)?;
-        if !released.is_empty() {
+        if !there.released.is_empty() {
             self.mark_released(key).await?;
         }
+        if !there.stopped.is_empty() {
+            self.check_missing(key).await?;
+        }
         Ok(())
+    }
+
+    /// Stop these torrents in the client they came from, all of them `origin`'s, and say
+    /// which to start here in their place: those it was running. One the user stopped or
+    /// started there since the import goes by that.
+    ///
+    /// # Errors
+    ///
+    /// A message for the user: the client runs, and couldn't be made to stop them.
+    async fn stop_there(
+        &self,
+        origin: &ImportOrigin,
+        rows: &[db::ImportedRow],
+        login: Option<&apitorrent_types::ClientLogin>,
+    ) -> Result<StoppedThere, String> {
+        let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
+        let seen = clients::look(&clients::Host::here(), origin, &ids, login).await?;
+        let held =
+            clients::until_closed(&clients::Host::here(), origin, &client_import::runs(&seen))
+                .await;
+        let rows: Vec<&db::ImportedRow> = rows
+            .iter()
+            .filter(|r| !held.contains(r.source_id()))
+            .collect();
+        let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
+        // Recorded before they are asked to stop: should that fail halfway, the next try
+        // finds them stopped, and it wasn't the user who did it.
+        let running: Vec<Key> = rows
+            .iter()
+            .filter(|r| seen.get(r.source_id()) == Some(&true))
+            .map(|r| r.key.clone())
+            .collect();
+        if !running.is_empty() {
+            self.db(move |db| db.set_there(&running, db::There::AskedToStop))
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        clients::pause(&clients::Host::here(), origin, &ids, login).await?;
+        // Not before they have stopped: it saves what it downloaded then.
+        let saved = catch_up::Saved::read(origin.clone(), ids).await;
+        let start = rows
+            .iter()
+            .filter(|r| {
+                let id = r.source_id();
+                let saved = saved.as_ref().and_then(|s| s.get(id)).map(|t| !t.paused);
+                started_by_user(r.there, seen.get(id).copied(), saved)
+            })
+            .map(|r| r.key.clone())
+            .collect();
+        let ran = rows
+            .iter()
+            .filter(|r| seen.get(r.source_id()) == Some(&true) || r.there == db::There::AskedToStop)
+            .map(|r| r.source_id().to_owned())
+            .collect();
+        Ok(StoppedThere {
+            start,
+            ran,
+            held,
+            saved,
+        })
     }
 
     /// Stop asking the client an imported torrent came from about it: it let go for good.
@@ -3026,54 +4208,73 @@ impl Core {
         Ok(())
     }
 
-    /// After a restart, the torrents taken over from Deluge that [`Self::restore`] held
-    /// stopped: ask each Deluge once (per config directory), then start the ones it isn't
-    /// running, pausing those it is first. A daemon that is starting up too gets a while
-    /// to answer. One that never does leaves its torrents stopped and shown as Deluge's
-    /// again, to take over by hand (Settings → Still with Deluge).
+    /// After a restart, the torrents taken over from other clients that [`Self::restore`]
+    /// held stopped: ask each client once (per config directory), then start the ones it
+    /// isn't running, pausing those it is first. A client that is starting up too gets a
+    /// while to answer. One that never does leaves its torrents stopped and shown as its
+    /// own again, to take over by hand.
     async fn recheck_restored(&self, held: Vec<db::ImportedRow>) {
-        let mut groups: std::collections::BTreeMap<String, Vec<db::ImportedRow>> =
+        let mut groups: std::collections::BTreeMap<ImportOrigin, Vec<db::ImportedRow>> =
             std::collections::BTreeMap::new();
         for r in held {
-            groups.entry(r.source.clone()).or_default().push(r);
+            groups.entry(r.origin.clone()).or_default().push(r);
         }
-        for (source, rows) in groups {
+        // Magnet links that can hold up the others go by themselves, after them.
+        let mut turns = Vec::new();
+        for (origin, rows) in groups {
+            let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
+            let held = clients::until_closed(&clients::Host::here(), &origin, &ids).await;
+            let (alone, rows): (Vec<_>, Vec<_>) =
+                rows.into_iter().partition(|r| held.contains(r.source_id()));
+            turns.push((origin.clone(), rows));
+            turns.push((origin, alone));
+        }
+        turns.retain(|(_, rows)| !rows.is_empty());
+        for (origin, rows) in turns {
+            let client = origin.client;
             let ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
             let mut tries = 0;
             let outcome = loop {
-                match takeover::recheck_in_deluge(Path::new(&source), &ids).await {
+                match clients::recheck(&origin, &ids).await {
                     Err(e) if tries < RESTORE_RECHECK_TRIES => {
                         tries += 1;
-                        tracing::info!(dir = %source, error = %e, "Deluge didn't answer yet; asking again shortly");
+                        tracing::info!(%client, dir = %origin.config_dir, error = %e, "it didn't answer yet; asking again shortly");
                         tokio::time::sleep(RESTORE_RECHECK_WAIT).await;
                     }
                     other => break other,
                 }
             };
             match outcome {
-                Ok(released) => {
+                Ok(there) => {
                     for r in rows {
-                        if released.iter().any(|id| id == r.source_id())
+                        if there.stopped.iter().any(|id| id == r.source_id())
+                            && let Err(e) = self.check_missing(&r.key).await
+                        {
+                            tracing::warn!(torrent = %r.key, error = %e, "could not look for what the other client downloaded of it");
+                        }
+                        if there.released.iter().any(|id| id == r.source_id())
                             && let Err(e) = self.mark_released(&r.key).await
                         {
-                            tracing::warn!(torrent = %r.key, error = %e, "could not record that Deluge let go");
+                            tracing::warn!(torrent = %r.key, error = %e, "could not record that the other client let go");
                         }
-                        // Paused or removed while Deluge was asked: leave it so.
+                        // Paused or removed while the client was asked: leave it so.
                         let k = r.key.clone();
                         if !matches!(self.db(move |db| db.paused(&k)).await, Ok(Some(false))) {
                             continue;
                         }
                         if let Err(e) = self.apply_paused(&r.key, false).await {
-                            tracing::warn!(torrent = %r.key, error = %e, "could not start the torrent after checking Deluge");
+                            tracing::warn!(torrent = %r.key, error = %e, "could not start the torrent after checking the other client");
                         }
                     }
                 }
                 Err(e) => {
                     tracing::warn!(
-                        dir = %source,
+                        %client,
+                        dir = %origin.config_dir,
                         torrents = rows.len(),
                         error = %e,
-                        "couldn't make sure Deluge isn't running torrents taken over from it;                          leaving them stopped, to take over again"
+                        "couldn't make sure it isn't running torrents taken over from it; \
+                         leaving them stopped, to take over again"
                     );
                     for r in rows {
                         let k = r.key.clone();
@@ -3084,9 +4285,9 @@ impl Core {
                             })
                             .await;
                         match reverted {
-                            Ok(()) => self.set_in_deluge(&r.key, Some(source.clone())),
+                            Ok(()) => self.set_waiting_in(&r.key, Some(origin.clone())),
                             Err(e) => {
-                                tracing::warn!(torrent = %r.key, error = %e, "could not record it as Deluge's again");
+                                tracing::warn!(torrent = %r.key, error = %e, "could not record it as the other client's again");
                             }
                         }
                     }
@@ -3095,49 +4296,41 @@ impl Core {
         }
     }
 
-    /// The Deluge installations on this machine (see `apitorrent_deluge::discover`), with
-    /// how many of each one's torrents are already imported here and elsewhere.
-    pub async fn find_deluge(
+    /// The other clients' installations on this machine (see `clients::discover`), with how
+    /// many of each one's torrents are already imported here and elsewhere.
+    pub async fn find_clients(
         &self,
         space: SpaceId,
-    ) -> Result<Vec<apitorrent_types::DelugeInstall>, CoreError> {
-        use apitorrent_deluge::discover;
-        let found = tokio::task::spawn_blocking(|| discover::discover(&discover::Places::system()))
+    ) -> Result<Vec<apitorrent_types::ClientInstall>, CoreError> {
+        let found = clients::discover(&clients::Host::here())
             .await
-            .expect("Deluge discovery panicked");
+            .map_err(CoreError::InvalidRequest)?;
         let rows = self.db(|db| db.imported()).await?;
         // Imports record the directory as it was typed: compare canonical forms.
-        let canonical = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p));
+        let canonical = |p: &str| apitorrent_import::system::canonical(Path::new(p));
         let mut sources: std::collections::HashMap<String, PathBuf> =
             std::collections::HashMap::new();
         for r in &rows {
             sources
-                .entry(r.source.clone())
-                .or_insert_with(|| canonical(&r.source));
+                .entry(r.origin.config_dir.clone())
+                .or_insert_with(|| canonical(&r.origin.config_dir));
         }
         Ok(found
             .into_iter()
             .map(|f| {
                 let (mut here, mut elsewhere) = (0u32, 0u32);
-                for r in rows.iter().filter(|r| sources[&r.source] == f.config_dir) {
+                for r in rows.iter().filter(|r| {
+                    r.origin.machine.is_none()
+                        && r.origin.client == f.client
+                        && sources[&r.origin.config_dir] == f.config_dir
+                }) {
                     if r.key.space == space {
                         here += 1;
                     } else {
                         elsewhere += 1;
                     }
                 }
-                apitorrent_types::DelugeInstall {
-                    config_dir: f.config_dir.display().to_string(),
-                    suggested_slug: deluge_import::suggested_slug(Path::new(&f.name)),
-                    name: f.name,
-                    running: f.running,
-                    units: f.units,
-                    daemon_port: f.daemon_port,
-                    torrents: f.torrents,
-                    problem: f.problem,
-                    imported_here: here,
-                    imported_elsewhere: elsewhere,
-                }
+                client_import::install_view(f, here, elsewhere)
             })
             .collect())
     }
@@ -3149,49 +4342,52 @@ impl Core {
         space: SpaceId,
     ) -> Result<Vec<apitorrent_types::ImportSource>, CoreError> {
         let rows = self.db(|db| db.imported()).await?;
-        let mut by_source: std::collections::BTreeMap<String, u32> =
+        let mut by_origin: std::collections::BTreeMap<ImportOrigin, u32> =
             std::collections::BTreeMap::new();
         for r in rows
             .iter()
             .filter(|r| r.key.space == space && r.taken_over_at.is_none())
         {
-            *by_source.entry(r.source.clone()).or_default() += 1;
+            *by_origin.entry(r.origin.clone()).or_default() += 1;
         }
-        Ok(by_source
-            .into_iter()
-            .map(|(config_dir, torrents)| apitorrent_types::ImportSource {
-                config_dir,
+        let mut out = Vec::new();
+        for (origin, torrents) in by_origin {
+            out.push(apitorrent_types::ImportSource {
+                reach: clients::probe(&clients::Host::here(), &origin).await,
+                client: origin.client,
+                config_dir: origin.config_dir,
                 torrents,
-            })
-            .collect())
+            });
+        }
+        Ok(out)
     }
 
-    /// Take over the space's imported torrents still waiting (all of them, or those in
-    /// `ids`): pause them in the client they came from, one call per config directory,
-    /// then resume them here.
+    /// Take over the space's imported torrents still waiting (all of them, or those the
+    /// request names): pause them in the client they came from, one call per config directory,
+    /// then start here those it was running. The others stay stopped.
     pub async fn take_over(
         &self,
         space: SpaceId,
-        ids: &[String],
+        req: &apitorrent_types::TakeOverRequest,
     ) -> Result<apitorrent_types::TakeOverReport, CoreError> {
-        self.take_over_with(space, ids, &Progress::none()).await
+        self.take_over_with(space, req, &Progress::none()).await
     }
 
     async fn take_over_with(
         &self,
         space: SpaceId,
-        ids: &[String],
+        req: &apitorrent_types::TakeOverRequest,
         progress: &Progress,
     ) -> Result<apitorrent_types::TakeOverReport, CoreError> {
         let rows = self.db(|db| db.imported()).await?;
-        let mut groups: std::collections::BTreeMap<String, Vec<db::ImportedRow>> =
+        let mut groups: std::collections::BTreeMap<ImportOrigin, Vec<db::ImportedRow>> =
             std::collections::BTreeMap::new();
         for r in rows.into_iter().filter(|r| {
             r.key.space == space
                 && r.taken_over_at.is_none()
-                && (ids.is_empty() || ids.contains(&r.key.id))
+                && (req.ids.is_empty() || req.ids.contains(&r.key.id))
         }) {
-            groups.entry(r.source.clone()).or_default().push(r);
+            groups.entry(r.origin.clone()).or_default().push(r);
         }
         let name = |key: &Key| {
             self.inner
@@ -3199,29 +4395,64 @@ impl Core {
                 .read()
                 .expect("torrents lock poisoned")
                 .get(key)
-                .map_or_else(|| key.id.clone(), |e| e.torrent.info.name.clone())
+                .map_or_else(|| key.id.clone(), |e| e.name().to_owned())
         };
         let mut report = apitorrent_types::TakeOverReport::default();
+        // An import has counted them once, adding them.
+        progress.restart();
         let total = u32::try_from(groups.values().map(Vec::len).sum::<usize>()).unwrap_or(u32::MAX);
-        for (source, rows) in groups {
-            progress.phase("Pausing them in Deluge", total);
-            let deluge_ids: Vec<String> = rows.iter().map(|r| r.source_id().to_owned()).collect();
-            if let Err(e) = takeover::pause_in_deluge(Path::new(&source), &deluge_ids).await {
-                report
-                    .skipped
-                    .extend(rows.iter().map(|r| apitorrent_types::ImportSkip {
-                        name: name(&r.key),
-                        reason: e.clone(),
-                    }));
-                progress.steps(u32::try_from(rows.len()).unwrap_or(u32::MAX), None);
-                continue;
-            }
+        for (origin, rows) in groups {
+            progress.phase(&format!("Pausing them in {}", origin.client), total);
+            let login = req
+                .logins
+                .iter()
+                .find(|l| l.client == origin.client && l.config_dir == origin.config_dir)
+                .map(|l| &l.login);
+            let there = match self.stop_there(&origin, &rows, login).await {
+                Ok(s) => s,
+                Err(e) => {
+                    report
+                        .skipped
+                        .extend(rows.iter().map(|r| apitorrent_types::ImportSkip {
+                            name: name(&r.key),
+                            reason: e.clone(),
+                        }));
+                    progress.steps(u32::try_from(rows.len()).unwrap_or(u32::MAX), None);
+                    continue;
+                }
+            };
             progress.phase("Starting them here", total);
             let at = now_ms();
             for r in rows {
                 progress.working_on(&name(&r.key));
-                self.mark_taken_over(&r.key, at).await?;
-                match self.resume(&r.key).await {
+                if there.held.contains(r.source_id()) {
+                    report.skipped.push(apitorrent_types::ImportSkip {
+                        name: name(&r.key),
+                        reason: clients::still_fetching(origin.client),
+                    });
+                    progress.step(None);
+                    continue;
+                }
+                let start = there.start.contains(&r.key);
+                let ran = there.ran.contains(r.source_id());
+                let left = self
+                    .finish_take_over(&r.key, there.saved.as_ref(), ran, at, start)
+                    .await
+                    .unwrap_or_else(|e| Some(e.to_string()));
+                if let Some(reason) = left {
+                    report.skipped.push(apitorrent_types::ImportSkip {
+                        name: name(&r.key),
+                        reason,
+                    });
+                    progress.step(None);
+                    continue;
+                }
+                if !start {
+                    report.left_stopped += 1;
+                    progress.step(None);
+                    continue;
+                }
+                match self.apply_paused(&r.key, false).await {
                     Ok(()) => report.taken_over += 1,
                     Err(e) => report.skipped.push(apitorrent_types::ImportSkip {
                         name: name(&r.key),
@@ -3239,6 +4470,16 @@ impl Core {
     }
 
     pub async fn resume(&self, key: &Key) -> Result<(), CoreError> {
+        // Somebody wants it to seed: it gets its whole idle time again.
+        if let Some(s) = self
+            .inner
+            .seeding
+            .lock()
+            .expect("seeding lock poisoned")
+            .get_mut(key)
+        {
+            s.idle_ms = 0;
+        }
         self.set_paused(key, false).await
     }
 
@@ -3286,7 +4527,7 @@ impl Core {
             // Files already moved when they completed stay where they are.
             let (from, to): (Vec<PathBuf>, Vec<PathBuf>) = Self::entry_paths(e)
                 .into_iter()
-                .zip(Self::entry_paths_at(e, &new))
+                .zip(Self::entry_places(e, &new))
                 .filter(|(a, b)| a != b)
                 .unzip();
             (from, to, theirs)
@@ -3360,116 +4601,197 @@ impl Core {
         self.ensure_taken_over(key)
             .await
             .map_err(|e| e.to_string())?;
+        let lock = self.files_lock(&key.id);
+        let _files = lock.lock().await;
         let primary = self.is_primary(key);
-        let (old, handle, from, to, others) = {
+        let others = self.other_entries(key);
+        let (old, handle, from, to, places) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(key).ok_or("it was removed")?;
-            let mut others: Vec<(Key, i64)> = torrents
-                .iter()
-                .filter(|(k, _)| k.id == key.id && *k != key)
-                .map(|(k, x)| (k.clone(), x.added_at))
-                .collect();
-            others.sort_by_key(|(k, at)| (*at, k.space));
             (
                 e.save_path.clone(),
                 e.handle.clone(),
                 Self::entry_paths(e),
-                Self::entry_paths_at(e, new),
-                others,
+                Self::entry_places(e, new),
+                (0..e.torrent.info.files.len())
+                    .map(|i| e.files.place(i))
+                    .collect::<Vec<_>>(),
             )
         };
-        let k = key.clone();
-        let recorded = self
-            .db(move |db| db.held_path(&k))
-            .await
-            .map_err(|e| e.to_string())?;
+        let old_held = self.held_area(key, &old).await.map_err(|e| e.to_string())?;
         let data_dir = self.inner.config.data_dir.clone();
-        let (id, old2, new2) = (key.id.clone(), old.clone(), new.to_path_buf());
-        let (old_held, new_held) = tokio::task::spawn_blocking(move || {
-            let old_held =
-                recorded.map_or_else(|| held_path_for(&data_dir, &old2, &id), PathBuf::from);
-            (old_held, held_path_for(&data_dir, &new2, &id))
-        })
-        .await
-        .expect("held path probe panicked");
-        // Files already moved when they completed stay where they are.
-        let mut pairs: Vec<(PathBuf, PathBuf)> = from
+        let (id, new2) = (key.id.clone(), new.to_path_buf());
+        let new_held = tokio::task::spawn_blocking(move || held_path_for(&data_dir, &new2, &id))
+            .await
+            .expect("held path probe panicked");
+        // Files already moved when they completed stay where they are, and so do those that
+        // aren't complete yet, in the folder for them.
+        let files: Vec<journal::FileMove> = from
             .iter()
             .cloned()
             .zip(to)
-            .filter(|(a, b)| a != b)
-            .collect();
-        let resume = if primary {
-            let have = handle.have().await;
-            let h = handle.clone();
-            let placements = tokio::task::spawn_blocking(move || h.placements())
-                .await
-                .expect("placements task panicked");
-            let linked = handle.linked();
-            handle.shutdown().await;
-            if old_held != new_held {
-                pairs.push((old_held.clone(), new_held.clone()));
-            }
-            // Without a known set of pieces (it was checking), it checks again.
-            have.map(|have| SwarmResume {
-                held_path: new_held.clone(),
-                have,
-                placements,
-                linked,
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+            .map(|(i, (from, to))| journal::FileMove {
+                file: u32::try_from(i).expect("fits"),
+                from,
+                to,
+                place: places[i],
+                name: None,
+                mark: None,
+                held: None,
             })
+            .collect();
+        let held_move =
+            (primary && old_held != new_held).then(|| (old_held.clone(), new_held.clone()));
+        if let Some((_, to)) = &held_move
+            && apitorrent_engine::moves::taken(to)
+        {
+            return Err(format!("{} already exists", to.display()));
+        }
+        let mut pairs: Vec<(PathBuf, PathBuf)> = files
+            .iter()
+            .map(|f| (f.from.clone(), f.to.clone()))
+            .collect();
+        if let Some(why) = self.no_room_for(pairs.clone(), new).await {
+            return Err(why);
+        }
+        let resume = if primary {
+            pairs.extend(held_move.clone());
+            Self::stop_swarm(&handle, new_held.clone()).await
         } else {
             None
         };
-        let moves = pairs.clone();
-        let moved = tokio::task::spawn_blocking(move || relocate::move_all(&moves))
-            .await
-            .expect("move task panicked");
-        if moved.is_ok() {
-            let held = if primary { &new_held } else { &old_held };
-            let (k, save, held) = (
-                key.clone(),
-                new.to_string_lossy().into_owned(),
-                held.to_string_lossy().into_owned(),
-            );
-            let saved = self
-                .db(move |db| db.set_location(&k, &save, Some(&held)))
-                .await;
-            if let Err(e) = saved {
-                // The files moved but the record didn't: put them back, so the two agree.
-                let back: Vec<(PathBuf, PathBuf)> =
-                    pairs.iter().map(|(a, b)| (b.clone(), a.clone())).collect();
-                let _ = tokio::task::spawn_blocking(move || relocate::move_all(&back)).await;
-                self.restart_after_move(key, primary, &others, None);
-                return Err(format!("could not record the new folder: {e}"));
+        let _open = self.inner.recording.read().await;
+        let record = journal::Record {
+            files: files.clone(),
+            save_path: Some(new.to_path_buf()),
+            held: held_move.clone(),
+        };
+        if let Err(e) = self.begin_move(key, record).await {
+            if self.stopping() {
+                return Err(e.to_string());
             }
-            if let Some(e) = self
-                .inner
-                .torrents
-                .write()
-                .expect("torrents lock poisoned")
-                .get_mut(key)
-            {
-                e.save_path = new.to_path_buf();
-            }
-            let old_files = from;
-            let _ =
-                tokio::task::spawn_blocking(move || relocate::prune_empty_dirs(&old_files, &old))
-                    .await;
-        }
-        // A failed move put the files back: the swarm starts again where it was.
-        let resume = if moved.is_ok() {
-            resume
-        } else {
-            resume.map(|r| SwarmResume {
+            let resume = resume.map(|r| SwarmResume {
                 held_path: old_held,
                 ..r
+            });
+            self.restart_after_move(key, primary, &others, resume);
+            return Err(format!("could not write down what is about to move: {e}"));
+        }
+        let stopping = self.inner.stopping.clone();
+        let moved = tokio::task::spawn_blocking(move || {
+            relocate::move_all(&pairs, &|| {
+                stopping.load(std::sync::atomic::Ordering::Relaxed)
             })
+        })
+        .await
+        .expect("move task panicked");
+        if let Err(f) = &moved
+            && f.stopped
+        {
+            // The server is stopping. The next start carries on from the journal.
+            return Err(f.error.clone());
+        }
+        {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            if let Some(e) = torrents.get_mut(key) {
+                match &moved {
+                    Ok(()) => {
+                        e.save_path = new.to_path_buf();
+                        for f in &files {
+                            f.apply(&mut e.files, &mut e.file_paths, None);
+                        }
+                    }
+                    // What couldn't go back is used where it is.
+                    Err(failed) => {
+                        for f in failed.stuck.iter().filter_map(|&i| files.get(i)) {
+                            e.files.set_stray(f.file as usize, Some(&f.to));
+                        }
+                    }
+                }
+            }
+        }
+        // The held area is the last to move, so a failed move never moved it.
+        let held = if moved.is_ok() && primary {
+            new_held
+        } else {
+            old_held
         };
+        let saved = self
+            .end_move(key, Some(held.to_string_lossy().into_owned()))
+            .await;
+        if let Err(e) = saved {
+            // The journal still has it, and the next start settles it.
+            tracing::error!(torrent = %key, error = %e, "could not record where its files are now");
+        }
+        if moved.is_ok() {
+            let _ =
+                tokio::task::spawn_blocking(move || relocate::prune_empty_dirs(&from, &old)).await;
+        }
+        let resume = resume.map(|r| SwarmResume {
+            held_path: held,
+            ..r
+        });
         self.restart_after_move(key, primary, &others, resume);
-        moved
+        moved.map_err(|f| f.error)
     }
 
-    /// Start a primary's swarm again after its files moved (or failed to).
+    /// The same torrent's entries in other spaces, oldest first.
+    fn other_entries(&self, key: &Key) -> Vec<(Key, i64)> {
+        let mut others: Vec<(Key, i64)> = self
+            .inner
+            .torrents
+            .read()
+            .expect("torrents lock poisoned")
+            .iter()
+            .filter(|(k, _)| k.id == key.id && *k != key)
+            .map(|(k, x)| (k.clone(), x.added_at))
+            .collect();
+        others.sort_by_key(|(k, at)| (*at, k.space));
+        others
+    }
+
+    /// Where an entry saved in `save_path` keeps its held files.
+    async fn held_area(
+        &self,
+        key: &Key,
+        save_path: &std::path::Path,
+    ) -> Result<PathBuf, CoreError> {
+        let k = key.clone();
+        if let Some(recorded) = self.db(move |db| db.held_path(&k)).await? {
+            return Ok(recorded.into());
+        }
+        let data_dir = self.inner.config.data_dir.clone();
+        let (save, id) = (save_path.to_path_buf(), key.id.clone());
+        Ok(
+            tokio::task::spawn_blocking(move || held_path_for(&data_dir, &save, &id))
+                .await
+                .expect("held path probe panicked"),
+        )
+    }
+
+    /// Stop a swarm's engine torrent so its files can move, and return what it picks up from
+    /// when it starts again. `None` while it was being checked: it is checked again then.
+    async fn stop_swarm(handle: &TorrentHandle, held_path: PathBuf) -> Option<SwarmResume> {
+        let have = handle.have().await;
+        let h = handle.clone();
+        let placements = tokio::task::spawn_blocking(move || h.placements())
+            .await
+            .expect("placements task panicked");
+        let linked = handle.linked();
+        handle.shutdown().await;
+        have.map(|have| SwarmResume {
+            held_path,
+            have: Some(have),
+            check_missing: false,
+            placements,
+            linked,
+        })
+    }
+
+    /// Start a primary's swarm again after its files moved (or failed to), unless the server
+    /// is stopping.
     fn restart_after_move(
         &self,
         key: &Key,
@@ -3477,7 +4799,7 @@ impl Core {
         others: &[(Key, i64)],
         resume: Option<SwarmResume>,
     ) {
-        if !primary {
+        if !primary || self.stopping() {
             return;
         }
         let entries: Vec<Key> = std::iter::once(key.clone())
@@ -3507,6 +4829,61 @@ impl Core {
         Ok(())
     }
 
+    /// Announce to the torrent's trackers now. A tracker that asked for more time since the
+    /// last announce gets it: its next one goes as soon as it allows.
+    pub async fn announce_now(
+        &self,
+        key: &Key,
+    ) -> Result<apitorrent_types::announce::TorrentAnnounce, CoreError> {
+        let fetch = self
+            .inner
+            .pending
+            .read()
+            .expect("pending lock poisoned")
+            .get(key)
+            .map(|p| p.announce.clone());
+        let done = match fetch {
+            Some(Some(fetch)) => fetch.announce_now().await,
+            Some(None) => Err(apitorrent_engine::AnnounceRefused::NotRunning),
+            None => self.handle(key)?.announce_now(key.engine()).await,
+        }
+        .map_err(|e| CoreError::InvalidRequest(e.to_string()))?;
+        Ok(apitorrent_types::announce::TorrentAnnounce {
+            id: key.id.clone(),
+            announcing: u32::try_from(done.announcing.len()).unwrap_or(u32::MAX),
+            waiting: done
+                .waiting
+                .iter()
+                .map(|(url, at)| apitorrent_types::announce::AnnounceWait {
+                    tracker: tracker_hosts(std::iter::once(url.as_str()))
+                        .pop()
+                        .unwrap_or_default(),
+                    at: unix_ms(*at),
+                })
+                .collect(),
+        })
+    }
+
+    /// [`Self::announce_now`] for several of a space's torrents.
+    pub async fn announce_many(
+        &self,
+        space: SpaceId,
+        ids: &[String],
+    ) -> apitorrent_types::announce::AnnounceReport {
+        let mut report = apitorrent_types::announce::AnnounceReport::default();
+        for id in ids {
+            match self.announce_now(&Key::new(space, id.as_str())).await {
+                Ok(t) => report.torrents.push(t),
+                Err(e) => report.failed.push(BulkFailure {
+                    id: id.clone(),
+                    code: e.code().to_owned(),
+                    message: e.to_string(),
+                }),
+            }
+        }
+        report
+    }
+
     async fn set_paused(&self, key: &Key, paused: bool) -> Result<(), CoreError> {
         if !paused {
             self.ensure_taken_over(key).await?;
@@ -3522,6 +4899,7 @@ impl Core {
                 Some(p) => {
                     p.paused = paused;
                     if paused {
+                        p.forced = false;
                         // Dropping the sender cancels the fetch.
                         p.fetch = None;
                     }
@@ -3550,12 +4928,62 @@ impl Core {
             .get_mut(key)
         {
             e.paused = paused;
+            e.forced &= !paused;
             e.queued = false;
         }
         if paused {
             handle.pause_entry(key.engine()).await;
         } else {
             handle.resume_entry(key.engine()).await;
+        }
+        self.apply_queue().await;
+        self.refresh();
+        Ok(())
+    }
+
+    /// Run a torrent whatever the queue says, starting it if it is paused; or, with `on`
+    /// false, put it back in the queue's hands. It still takes one of the queue's slots, so
+    /// the others make room for it, and it still stops at its seed limits. Pausing it ends
+    /// this.
+    pub async fn force_start(&self, key: &Key, on: bool) -> Result<(), CoreError> {
+        let waiting = self
+            .inner
+            .pending
+            .read()
+            .expect("pending lock poisoned")
+            .contains_key(key);
+        if !waiting {
+            self.handle(key)?;
+        }
+        if on {
+            self.ensure_taken_over(key).await?;
+        }
+        let k = key.clone();
+        self.db(move |db| db.set_forced(&k, on)).await?;
+        // Both are looked at: a magnet link may have become a torrent meanwhile.
+        let mut stopped = false;
+        if let Some(p) = self
+            .inner
+            .pending
+            .write()
+            .expect("pending lock poisoned")
+            .get_mut(key)
+        {
+            p.forced = on;
+            stopped |= p.paused;
+        }
+        if let Some(e) = self
+            .inner
+            .torrents
+            .write()
+            .expect("torrents lock poisoned")
+            .get_mut(key)
+        {
+            e.forced = on;
+            stopped |= e.paused || e.handle.stats().error.is_some();
+        }
+        if on && stopped {
+            return self.apply_paused(key, false).await;
         }
         self.apply_queue().await;
         self.refresh();
@@ -3596,6 +5024,7 @@ impl Core {
         let stored = prios.clone();
         self.db(move |db| db.set_file_priorities(&k, &stored))
             .await?;
+        let mut unskipped = false;
         if let Some(e) = self
             .inner
             .torrents
@@ -3603,11 +5032,25 @@ impl Core {
             .expect("torrents lock poisoned")
             .get_mut(key)
         {
+            let before = e.files.skipped.len();
+            e.files.skipped.retain(|(f, _)| prios[*f as usize] == 0);
+            unskipped = e.files.skipped.len() != before;
             e.file_priorities.clone_from(&prios);
+        }
+        if unskipped {
+            self.save_file_options(key).await?;
         }
         self.sync_priorities(&key.id).await;
         // Deselected files leave the file order, selected ones join it.
         self.sync_file_handling(&key.id).await;
+        // With fewer files wanted, the torrent may be complete now.
+        let core = self.clone();
+        let id = key.id.clone();
+        tokio::spawn(async move {
+            if let Some(primary) = core.primary_of_id(&id) {
+                core.sweep_moves(Some(&primary), false).await;
+            }
+        });
         Ok(())
     }
 
@@ -3655,27 +5098,29 @@ impl Core {
 
     /// Where each of an entry's files would be laid out with `save_path` as its save path.
     fn laid_out_paths_at(e: &Entry, save_path: &std::path::Path) -> Vec<PathBuf> {
-        e.file_paths.as_ref().map_or_else(
-            || Self::disk_paths(&e.torrent, save_path, e.naming),
-            |c| {
-                c.iter()
-                    .map(|p| p.iter().fold(save_path.to_path_buf(), |a, x| a.join(x)))
-                    .collect()
-            },
-        )
+        match &e.file_paths {
+            Some(layout) => Self::places(save_path, layout),
+            None => Self::places(save_path, &Self::named_layout(&e.torrent, e.naming)),
+        }
     }
 
-    /// Where each of an entry's files is on disk: in its save path, or where it was moved
-    /// when it completed.
+    /// Where each of an entry's files is on disk: at its place, or where a move that was
+    /// cut short left it.
     fn entry_paths(e: &Entry) -> Vec<PathBuf> {
-        Self::entry_paths_at(e, &e.save_path)
+        let mut paths = Self::entry_places(e, &e.save_path);
+        for (i, at) in &e.files.strays {
+            if let Some(p) = paths.get_mut(*i as usize) {
+                *p = PathBuf::from(at);
+            }
+        }
+        paths
     }
 
-    /// Where each of an entry's files would be with `save_path` as its save path. Files
-    /// moved when they completed stay where they went: they're no longer in the save path.
-    fn entry_paths_at(e: &Entry, save_path: &std::path::Path) -> Vec<PathBuf> {
+    /// Where each of an entry's files belongs with `save_path` as its save path: in there,
+    /// or where it was moved when it completed.
+    fn entry_places(e: &Entry, save_path: &std::path::Path) -> Vec<PathBuf> {
         let mut paths = Self::laid_out_paths_at(e, save_path);
-        for (i, to) in &e.files.moved {
+        for (i, to) in e.files.unfinished.iter().chain(&e.files.moved) {
             if let Some(p) = paths.get_mut(*i as usize) {
                 *p = PathBuf::from(to);
             }
@@ -3683,10 +5128,30 @@ impl Core {
         paths
     }
 
-    /// Remove a torrent from its space, and optionally its downloaded files. Only this
-    /// space's files are touched: another space's copy of the same torrent keeps its files
-    /// and keeps seeding. Held copies and the part store go with the swarm's last entry.
+    /// Remove a torrent from its space, and with `delete_files` its downloaded files: to the
+    /// trash or for good, whichever the settings say. See [`Self::remove_with`].
     pub async fn remove(&self, key: &Key, delete_files: bool) -> Result<(), CoreError> {
+        let files = if delete_files {
+            self.default_removal()
+        } else {
+            RemovedFiles::Keep
+        };
+        self.remove_with(key, files).await
+    }
+
+    /// Remove a torrent from its space, and do what `files` says with its downloaded files.
+    /// Only its own are touched: another space's copy of the same torrent keeps its files and
+    /// keeps seeding, and a file another torrent uses stays. Held copies and the part store go
+    /// with the swarm's last entry. If the files can't go to the trash, the torrent stays.
+    pub async fn remove_with(&self, key: &Key, files: RemovedFiles) -> Result<(), CoreError> {
+        // On a task of its own: a client that hangs up mustn't stop it halfway.
+        let (core, key) = (self.clone(), key.clone());
+        tokio::spawn(async move { core.remove_now(&key, files).await })
+            .await
+            .expect("removing a torrent panicked")
+    }
+
+    async fn remove_now(&self, key: &Key, files: RemovedFiles) -> Result<(), CoreError> {
         let pending = self
             .inner
             .pending
@@ -3696,16 +5161,19 @@ impl Core {
         if pending.is_some() {
             let k = key.clone();
             self.db(move |db| db.remove_torrent(&k)).await?;
-            self.inner.store.apply(Vec::new(), vec![key.clone()]);
+            self.show_removed(key);
             tracing::info!(torrent = %key, "magnet link removed");
             return Ok(());
         }
+        if files == RemovedFiles::Trash {
+            self.trash_torrent(key).await?;
+        }
+        let delete_files = files == RemovedFiles::Delete;
         let (entry, others) = {
             let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
-            if torrents.get(key).is_some_and(|e| e.moving) {
-                return Err(CoreError::InvalidRequest(
-                    "its files are being moved; remove it when that is done".into(),
-                ));
+            if files != RemovedFiles::Trash {
+                let e = torrents.get(key).ok_or(CoreError::NotFound)?;
+                Self::check_removable(e, delete_files)?;
             }
             let entry = torrents.remove(key).ok_or(CoreError::NotFound)?;
             let mut others: Vec<(Key, i64)> = torrents
@@ -3718,7 +5186,7 @@ impl Core {
         };
         let primary = self.is_primary(key);
         let mine = Self::entry_paths(&entry);
-        if !delete_files {
+        if files == RemovedFiles::Keep {
             // Files left behind under a library folder stay reusable (see `folders`).
             let complete = self
                 .complete_files(key, &entry.handle, &entry.torrent, &entry.placed)
@@ -3726,15 +5194,12 @@ impl Core {
             self.keep_as_folder_files(&entry.torrent, &mine, &complete)
                 .await;
         }
-        // Paths another entry of the torrent also uses (two spaces saving to one folder)
-        // are never deleted.
-        let shared: std::collections::HashSet<PathBuf> = {
-            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            others
-                .iter()
-                .filter_map(|(k, _)| torrents.get(k))
-                .flat_map(Self::entry_paths)
-                .collect()
+        // Files another torrent also uses are never deleted: this one in another space that
+        // saves to the same folder, or another one of the same content.
+        let shared = if delete_files {
+            self.used_elsewhere(key, &mine).await
+        } else {
+            HashSet::new()
         };
         if others.is_empty() {
             entry.handle.shutdown().await;
@@ -3748,13 +5213,17 @@ impl Core {
             if let Err(e) = self.db(move |db| db.delete_reuse(&id)).await {
                 tracing::warn!(torrent = %key, error = %e, "could not delete file reuse records");
             }
-            if let Err(e) = entry.handle.delete_data(delete_files).await {
+            if let Err(e) = entry
+                .handle
+                .delete_data(delete_files.then_some(shared))
+                .await
+            {
                 tracing::warn!(torrent = %key, error = %e, "could not delete all of the torrent's data");
             }
         } else if primary {
             // The swarm moves to the next entry's files.
             entry.handle.shutdown().await;
-            if let Err(e) = entry.handle.delete_data(false).await {
+            if let Err(e) = entry.handle.delete_data(None).await {
                 tracing::warn!(torrent = %key, error = %e, "could not delete the held copies and part store");
             }
             if delete_files {
@@ -3772,29 +5241,30 @@ impl Core {
             }
             self.sync_priorities(&key.id).await;
         }
+        // Its own folder for unfinished files goes too, if nothing is left in it.
+        if let Some(dir) = entry.files.unfinished_dir.clone().map(PathBuf::from) {
+            let _ = tokio::task::spawn_blocking(move || unfinished::prune(&dir, &mine)).await;
+        }
         let k = key.clone();
         self.db(move |db| db.remove_torrent(&k)).await?;
-        self.inner.store.apply(Vec::new(), vec![key.clone()]);
+        self.show_removed(key);
         self.inner
             .seeding
             .lock()
             .expect("seeding lock poisoned")
             .remove(key);
-        tracing::info!(torrent = %key, delete_files, "torrent removed");
+        tracing::info!(torrent = %key, ?files, "torrent removed");
         Ok(())
     }
 
-    /// Delete an entry's own files, keeping any another entry uses, and the folders that
-    /// end up empty below the save path.
-    async fn delete_paths(
-        paths: &[PathBuf],
-        keep: &std::collections::HashSet<PathBuf>,
-        root: &std::path::Path,
-    ) {
+    /// Delete an entry's own files, but not those `keep` names by their place in `paths`, and
+    /// the folders that end up empty below the save path.
+    async fn delete_paths(paths: &[PathBuf], keep: &HashSet<usize>, root: &std::path::Path) {
         let paths: Vec<PathBuf> = paths
             .iter()
-            .filter(|p| !keep.contains(*p))
-            .cloned()
+            .enumerate()
+            .filter(|(i, _)| !keep.contains(i))
+            .map(|(_, p)| p.clone())
             .collect();
         let root = root.to_path_buf();
         let _ = tokio::task::spawn_blocking(move || {
@@ -3871,12 +5341,14 @@ impl Core {
                 space: Some(engine_space(first.space)),
                 file_paths,
                 file_locations: e.files.locations(e.torrent.info.files.len()),
+                hold_downloads: e.low_space,
                 ..AddTorrent::new(e.torrent.clone(), e.save_path.clone())
             };
             let params = match resume {
                 Some(r) => AddTorrent {
                     held_path: Some(r.held_path),
-                    have: Some(r.have),
+                    have: r.have,
+                    check_missing: r.check_missing,
                     placements: Some(r.placements),
                     linked: r.linked,
                     ..params
@@ -3907,6 +5379,10 @@ impl Core {
         let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
         for k in entries {
             if let Some(e) = torrents.get_mut(k) {
+                // The new swarm counts from zero.
+                let counted = entry_stats(&e.handle.stats(), k);
+                e.downloaded_base += counted.downloaded;
+                e.uploaded_base += counted.uploaded;
                 e.handle = handle.clone();
                 e.stats_seen = Mutex::new(handle.watch());
                 e.saved_seen = Mutex::new(handle.watch());
@@ -3922,7 +5398,10 @@ impl Core {
     /// copy-on-write clone, else a copy (when the library setting allows copies). A file
     /// already at the path is left alone.
     async fn place_secondaries(&self) {
-        let allow_copy = self.settings().library.allow_copy;
+        let (allow_copy, floor) = {
+            let s = self.settings();
+            (s.library.allow_copy, s.min_free_space)
+        };
         let now = std::time::Instant::now();
         // (secondary, its primary, the swarm, the files still to place)
         let work: Vec<(Key, Key, TorrentHandle, Vec<usize>)> = {
@@ -3938,7 +5417,10 @@ impl Core {
                 .iter()
                 .filter_map(|(k, e)| {
                     let swarm = swarms.get(&k.id)?;
-                    if swarm.primary == k.space || e.place_retry.is_some_and(|t| now < t) {
+                    if swarm.primary == k.space
+                        || e.moving
+                        || e.place_retry.is_some_and(|t| now < t)
+                    {
                         return None;
                     }
                     let todo: Vec<usize> = (0..e.placed.len())
@@ -3960,6 +5442,11 @@ impl Core {
                 .collect()
         };
         for (key, primary, handle, todo) in work {
+            // The next pass has those whose files are moving now.
+            let lock = self.files_lock(&key.id);
+            let Ok(_files) = lock.try_lock() else {
+                continue;
+            };
             let Some(have) = handle.have().await else {
                 continue;
             };
@@ -3990,7 +5477,11 @@ impl Core {
                         if from == to || to.exists() {
                             return (i, true);
                         }
-                        let how = library::materialize(&from, &to, true, allow_copy);
+                        let copy = allow_copy && {
+                            let length = std::fs::metadata(&from).map_or(0, |m| m.len());
+                            disk_floor::room_for_copy(&to, length, floor)
+                        };
+                        let how = library::materialize(&from, &to, true, copy);
                         if let Some(how) = how {
                             tracing::info!(torrent = %k, file = %to.display(), ?how, "placed a file from another space's copy");
                         } else {
@@ -4038,11 +5529,39 @@ impl Core {
                     p.magnet.trackers.clone(),
                     p.unwanted,
                     p.naming,
+                    p.limits,
+                    p.files.clone(),
+                    p.own_name(&key.id).to_owned(),
                 )
             });
-        if let Some((uri, trackers, unwanted_policy, naming)) = pending {
+        if let Some((uri, trackers, unwanted_policy, naming, limits, file_options, own_name)) =
+            pending
+        {
             let summary = self.inner.store.get(key).ok_or(CoreError::NotFound)?;
+            let settings = self.settings();
+            let seed_state = self
+                .inner
+                .seeding
+                .lock()
+                .expect("seeding lock poisoned")
+                .get(key)
+                .copied()
+                .unwrap_or_default();
+            let effective_seed_limits =
+                crate::seeding::effective(&settings, summary.group.as_deref(), seed_state.limits);
+            let effective_file_order = crate::files::effective_order(
+                &settings,
+                summary.group.as_deref(),
+                file_options.order.as_ref(),
+            );
+            let effective_move_completed = crate::files::effective_move(
+                &settings,
+                summary.group.as_deref(),
+                file_options.move_completed.as_ref(),
+            );
             return Ok(TorrentDetail {
+                original_name: file_options.name.is_some().then_some(own_name),
+                top_folder_clash: None,
                 summary,
                 files: Vec::new(),
                 trackers: trackers.into_iter().map(|t| vec![t]).collect(),
@@ -4052,21 +5571,22 @@ impl Core {
                 piece_length: 0,
                 magnet: uri,
                 unwanted_policy,
-                limits: TorrentLimits::default(),
+                limits,
                 naming: policy_of(naming),
                 peers: Vec::new(),
                 tracker_status: Vec::new(),
-                seed_limits: None,
-                effective_seed_limits: self.settings().seed_limits,
+                seed_limits: seed_state.limits,
+                effective_seed_limits,
                 seeding_secs: 0,
+                idle_secs: 0,
                 seed_limit_reached: false,
                 library_bytes: 0,
-                file_order: None,
-                effective_file_order: self.settings().file_order,
-                move_completed: None,
-                effective_move_completed: self.settings().move_completed,
-                first_last: false,
-                super_seed: false,
+                file_order: file_options.order,
+                effective_file_order,
+                move_completed: file_options.move_completed,
+                effective_move_completed,
+                first_last: file_options.first_last,
+                super_seed: file_options.super_seed,
             });
         }
         let (torrent, handle, prios, unwanted_policy, limits, naming, trackers) = {
@@ -4082,10 +5602,15 @@ impl Core {
                 e.trackers.clone(),
             )
         };
-        let (file_options, move_errors) = {
+        let (file_options, move_errors, names, for_now) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(key).ok_or(CoreError::NotFound)?;
-            (e.files.clone(), e.move_errors.clone())
+            (
+                e.files.clone(),
+                e.move_errors.clone(),
+                Self::shown_paths(e),
+                Self::unfinished_paths(e),
+            )
         };
         let primary = self.is_primary(key);
         let placements = {
@@ -4115,7 +5640,8 @@ impl Core {
                 let priority = prios.get(i).copied().unwrap_or(4);
                 TorrentFile {
                     index: u32::try_from(i).expect("fits"),
-                    path: f.display_path(),
+                    path: names.now[i].clone(),
+                    original_path: names.original(i),
                     length: f.length,
                     priority,
                     progress: if total == 0 { 1.0 } else { ratio(done, total) },
@@ -4130,7 +5656,9 @@ impl Core {
                     reused: reuse.get(&i).cloned(),
                     sequential: file_options.is_sequential(i),
                     moved_to: file_options.moved_to(i).map(str::to_owned),
+                    unfinished_path: for_now.get(i).cloned().flatten(),
                     move_error: move_errors.get(&i).cloned(),
+                    skipped_by: file_options.skipped_by(i).map(str::to_owned),
                 }
             })
             .collect();
@@ -4156,6 +5684,11 @@ impl Core {
         );
         let entry = key.engine();
         Ok(TorrentDetail {
+            top_folder_clash: file_options.top_folder_clash.clone(),
+            original_name: file_options
+                .name
+                .is_some()
+                .then(|| torrent.info.name.clone()),
             file_order: file_options.order.clone(),
             effective_file_order,
             move_completed: file_options.move_completed.clone(),
@@ -4165,6 +5698,7 @@ impl Core {
             seed_limits: seed.limits,
             effective_seed_limits,
             seeding_secs: seed.seed_ms / 1000,
+            idle_secs: seed.idle_ms / 1000,
             seed_limit_reached: seed.reached,
             library_bytes,
             summary,
@@ -4197,6 +5731,8 @@ impl Core {
                     leechers: t.leechers,
                     error: t.error,
                     warning: t.warning,
+                    notes: t.quirks.iter().copied().map(tracker_note).collect(),
+                    next_announce_at: t.next.map(unix_ms),
                 })
                 .collect(),
         })
@@ -4249,7 +5785,7 @@ impl Core {
             let now = std::time::Instant::now();
             let e = now.duration_since(*clock);
             *clock = now;
-            e
+            u64::try_from(e.as_millis()).unwrap_or(u64::MAX)
         };
         let settings = self.settings();
         let mut due: Vec<(Key, apitorrent_types::SeedLimitAction)> = Vec::new();
@@ -4263,7 +5799,11 @@ impl Core {
                 .expect("resummarize lock poisoned");
             // Every second over every torrent: no copies until a torrent has limits to check.
             for (key, e) in torrents.iter() {
-                if e.paused || e.queued || e.handle.state() != EngineState::Seeding {
+                if e.paused || e.queued {
+                    continue;
+                }
+                let (state, uploaded) = e.handle.state_and_uploaded(key.engine());
+                if state != EngineState::Seeding {
                     continue;
                 }
                 let s = if let Some(s) = seeding.get_mut(key) {
@@ -4272,7 +5812,7 @@ impl Core {
                     seeding.entry(key.clone()).or_default()
                 };
                 let minute = s.seed_ms / 60_000;
-                s.seed_ms += u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+                s.count(elapsed, e.uploaded_base + uploaded);
                 // Summaries show whole minutes (see `summarize`).
                 if s.seed_ms / 60_000 != minute {
                     resummarize.insert(key.clone());
@@ -4299,7 +5839,7 @@ impl Core {
                     e.downloaded_base + mine.downloaded,
                     size,
                 );
-                if seeding::reached(&limits, ratio, s.seed_ms / 1000) {
+                if seeding::reached(&limits, ratio, s) {
                     s.reached = true;
                     due.push((key.clone(), limits.action));
                 }
@@ -4324,52 +5864,112 @@ impl Core {
         }
     }
 
-    /// Session-wide numbers for a status bar.
-    pub fn session_stats(&self) -> apitorrent_types::SessionStats {
+    /// Session-wide numbers for a status bar. The peer port, the port forward, the DHT, and the
+    /// reachability are of the network interfaces `space` uses.
+    pub fn session_stats(&self, space: SpaceId) -> apitorrent_types::SessionStats {
         let s = &self.inner.session;
+        let settings = self.settings();
+        let uplinks = s.uplinks(Some(&engine_space(space)));
+        let main = uplinks.iter().find(|u| u.single).or(uplinks.first());
+        let dht = dht_detail(&uplinks);
+        let dht_nodes = dht
+            .as_ref()
+            .map(|d| d.ipv4.iter().chain(&d.ipv6).map(|t| t.nodes).sum());
+        let dht_off_reason = dht.is_none().then(|| {
+            if s.forced() || settings::forces_proxy(&settings) {
+                apitorrent_types::DhtOffReason::ForceProxy
+            } else if s.dht_enabled() {
+                apitorrent_types::DhtOffReason::Offline
+            } else {
+                apitorrent_types::DhtOffReason::Disabled
+            }
+        });
+
+        let (
+            mut seeds,
+            mut leechers,
+            mut incoming,
+            mut outgoing,
+            mut utp_peers,
+            mut tcp_peers,
+            mut encrypted,
+        ) = (0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
+        {
+            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+            for (key, entry) in torrents.iter() {
+                let stats = entry.handle.stats();
+                let es = entry_stats(&stats, key);
+                seeds = seeds.saturating_add(es.seeds);
+                leechers = leechers.saturating_add(es.peers.saturating_sub(es.seeds));
+                incoming = incoming.saturating_add(es.incoming);
+                outgoing = outgoing.saturating_add(es.peers.saturating_sub(es.incoming));
+                utp_peers = utp_peers.saturating_add(es.utp);
+                tcp_peers = tcp_peers.saturating_add(es.peers.saturating_sub(es.utp));
+                encrypted = encrypted.saturating_add(es.encrypted);
+            }
+        }
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let space_conns = s.space_connections(&engine_space(space));
+        let proxy_peers = s.proxy().is_some_and(|p| p.peers || p.force);
+        let connection_stats = Some(apitorrent_types::ConnectionStats {
+            max: count(s.max_connections()),
+            slots: count(s.connection_slots()),
+            half_open: count(s.half_open()),
+            max_half_open: count(s.max_half_open()),
+            connect_rate: u32::try_from(s.connect_rate()).unwrap_or(u32::MAX),
+            space: Some(count(space_conns.established)),
+            space_slots: Some(count(space_conns.slots)),
+            space_max: count(space_conns.limit),
+            seeds,
+            leechers,
+            incoming,
+            outgoing,
+            utp_peers,
+            tcp_peers,
+            encrypted,
+            utp: s.utp_enabled(),
+            encryption: settings.encryption,
+            proxy_peers,
+            force_proxy: s.forced(),
+        });
+
         apitorrent_types::SessionStats {
             connections: u32::try_from(s.connections()).unwrap_or(u32::MAX),
             memory_used: s.memory_used(),
             memory_limit: s.memory_limit(),
             banned: u32::try_from(s.bans().len()).unwrap_or(u32::MAX),
-            peer_port: s.listen_addr().port(),
-            dht_nodes: s.dht_stats().map(|d| {
-                let n = d.ipv4.map_or(0, |t| t.nodes) + d.ipv6.map_or(0, |t| t.nodes);
-                u32::try_from(n).unwrap_or(u32::MAX)
-            }),
-            port_forward: s
-                .port_mapping()
-                .map(|p| apitorrent_types::PortForwardStatus {
-                    method: p.method.map(|m| {
-                        match m {
-                            apitorrent_portmap::Method::NatPmp => "natPmp",
-                            apitorrent_portmap::Method::Upnp => "upnp",
-                        }
-                        .to_owned()
-                    }),
-                    external_ip: p.external_ip.map(|ip| ip.to_string()),
-                    error: p.error,
-                }),
-            reachability: reachability(&s.reachability()),
+            peer_port: main.map_or_else(|| s.listen_port(), |u| u.peer_port),
+            dht_nodes,
+            port_forward: main.and_then(|u| u.port_mapping.clone()).map(port_forward),
+            reachability: main
+                .map(|u| reachability(&u.reachability))
+                .unwrap_or_default(),
             library_bytes: self.inner.reuse.total(),
+            alt_speeds: self.alt_speeds_status(),
+            networks: settings::network_statuses(uplinks),
+            connection_stats,
+            dht,
+            dht_off_reason,
         }
     }
 
     /// Ask a public service to connect back to the TCP peer port, from the daemon, once
-    /// per family it listens on. The answers also show in [`Core::session_stats`].
+    /// per network interface of `space`'s and family it listens on. The answers also show in
+    /// [`Core::session_stats`].
     pub async fn check_port(
         &self,
         service: apitorrent_types::PortCheckService,
+        space: SpaceId,
     ) -> Result<apitorrent_types::PortCheckResponse, CoreError> {
         use apitorrent_engine::port_check::PortCheckError;
         let checker = match service {
             apitorrent_types::PortCheckService::Transmission => PortChecker::Transmission,
             apitorrent_types::PortCheckService::Ifconfig => PortChecker::Ifconfig,
         };
-        let [ipv4, ipv6] = self
+        let answers = self
             .inner
             .session
-            .check_port(checker)
+            .check_port(checker, Some(&engine_space(space)))
             .await
             .map_err(|e| match e {
                 PortCheckError::TooSoon { .. } => CoreError::Busy(e.to_string()),
@@ -4389,16 +5989,30 @@ impl Core {
                 },
             })
         };
+        let interfaces = answers.into_iter().map(|a| {
+            let [ipv4, ipv6] = a.families;
+            apitorrent_types::InterfacePortCheck {
+                interface: a.interface,
+                ipv4: answer(ipv4),
+                ipv6: answer(ipv6),
+            }
+        });
         Ok(apitorrent_types::PortCheckResponse {
-            ipv4: answer(ipv4),
-            ipv6: answer(ipv6),
+            interfaces: interfaces.collect(),
         })
+    }
+
+    /// Take a removed torrent off the list, after any refresh that still saw it.
+    fn show_removed(&self, key: &Key) {
+        let _showing = self.inner.showing.lock().expect("showing lock poisoned");
+        self.inner.store.apply(Vec::new(), vec![key.clone()]);
     }
 
     /// Publish one torrent's summary, when only it changed.
     fn refresh_one(&self, key: &Key) {
         let seed_ms = self.seed_state(key).seed_ms;
         let library_bytes = self.inner.reuse.bytes_of(&key.id);
+        let _showing = self.inner.showing.lock().expect("showing lock poisoned");
         let summary = self
             .inner
             .torrents
@@ -4411,12 +6025,85 @@ impl Core {
         }
     }
 
+    /// Date the torrents that now have every file they want. One whose completion is
+    /// unknown counts as not complete once it is seen downloading.
+    async fn note_completed(&self) {
+        let now = now_ms();
+        let primaries: HashSet<Key> = self
+            .inner
+            .swarms
+            .lock()
+            .expect("swarms lock poisoned")
+            .iter()
+            .map(|(id, s)| Key::new(s.primary, id.clone()))
+            .collect();
+        let changed: Vec<(Key, Completed)> = self
+            .inner
+            .torrents
+            .read()
+            .expect("torrents lock poisoned")
+            .iter()
+            .filter_map(|(key, e)| {
+                if e.completed.at().is_some() {
+                    return None;
+                }
+                let seen = e.stats_seen.lock().expect("stats lock poisoned");
+                let stats = seen.borrow();
+                // Its task hasn't looked at its pieces yet: it reads as downloading, with
+                // nothing here, whatever it has.
+                if stats.entries.is_empty() {
+                    return None;
+                }
+                let next = match e.completed {
+                    // With no file chosen there is nothing to complete.
+                    Completed::NotYet if stats.finished && stats.wanted_total > 0 => {
+                        // Finished is when its files are at their final place: what is told
+                        // then (a program, say) looks for them there. One that can't get
+                        // there doesn't hold it up for good.
+                        if primaries.contains(key)
+                            && e.files.settling(
+                                e.file_paths.as_deref(),
+                                &e.file_priorities,
+                                &e.move_errors,
+                            )
+                        {
+                            return None;
+                        }
+                        Completed::At(now)
+                    }
+                    Completed::Unknown
+                        if stats.state == EngineState::Downloading && !stats.finished =>
+                    {
+                        Completed::NotYet
+                    }
+                    _ => return None,
+                };
+                Some((key.clone(), next))
+            })
+            .collect();
+        if changed.is_empty() {
+            return;
+        }
+        let rows = changed.clone();
+        if let Err(e) = self.db(move |db| db.set_completed(&rows)).await {
+            tracing::warn!(error = %e, "could not record completed torrents; trying again");
+            return;
+        }
+        let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+        for (key, completed) in changed {
+            if let Some(e) = torrents.get_mut(&key) {
+                e.completed = completed;
+            }
+        }
+    }
+
     /// Rebuild every summary from the engine and publish the changes.
     /// Only summaries that may have changed are rebuilt: all of them after a write to the
     /// torrents map, otherwise those whose engine stats changed. With nothing happening, a
     /// pass over 10,000 torrents builds nothing.
     fn refresh(&self) {
         use std::sync::atomic::Ordering;
+        let _showing = self.inner.showing.lock().expect("showing lock poisoned");
         // Read before the lock: a write after this is caught by the next pass.
         let writes = self.inner.torrents.writes();
         let all = self.inner.refreshed_writes.swap(writes, Ordering::SeqCst) != writes;
@@ -4573,6 +6260,7 @@ impl Core {
         loop {
             tokio::select! {
                 _ = refresh.tick() => {
+                    self.follow_speed_schedule();
                     // Torrents that finish move from the download limit to the seed limit.
                     self.apply_queue().await;
                     self.settle_supersedes().await;
@@ -4580,6 +6268,7 @@ impl Core {
                     self.apply_seed_limits().await;
                     self.place_secondaries().await;
                     self.notice_finished();
+                    self.note_completed().await;
                     self.refresh();
                 }
                 _ = save.tick() => {
@@ -4602,6 +6291,8 @@ impl Core {
             .stopping
             .store(true, std::sync::atomic::Ordering::Relaxed);
         self.inner.stop.notify_waiters();
+        self.forget_staged(None);
+        self.stop_moves();
         for p in self
             .inner
             .pending
@@ -4622,6 +6313,7 @@ impl Core {
         let count = swarms.len();
         let mut stopping = tokio::task::JoinSet::new();
         for (id, h) in swarms {
+            h.stop_moves();
             stopping.spawn(async move { (id, h.shutdown().await) });
         }
         let deadline = tokio::time::Instant::now() + SHUTDOWN_GRACE;
@@ -4640,12 +6332,58 @@ impl Core {
             );
             stopping.abort_all();
         }
+        // Moves stop by themselves; the record of the last one closes after it.
+        if tokio::time::timeout_at(deadline, self.inner.recording.write())
+            .await
+            .is_err()
+        {
+            tracing::warn!("a file move didn't stop in time; the next start finishes it");
+        }
         self.save_resume(Some(&finals)).await?;
         self.flush_reuse().await;
         self.inner.session.stop_port_mapping().await;
         tracing::info!("core stopped");
         Ok(())
     }
+}
+
+/// The DHT on the interfaces that are in use: each one's tables, and what they did together.
+/// `None` when it runs on none.
+fn dht_detail(uplinks: &[apitorrent_engine::UplinkReport]) -> Option<apitorrent_types::DhtDetail> {
+    use apitorrent_types::{DhtDetail, DhtTableStats};
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let mut out: Option<DhtDetail> = None;
+    for u in uplinks.iter().filter(|u| u.in_use) {
+        let Some(dht) = &u.dht else { continue };
+        let d = &dht.stats;
+        let table =
+            |t: apitorrent_dht::TableStats, port, ip: Option<std::net::IpAddr>| DhtTableStats {
+                interface: u.interface.clone(),
+                nodes: count(t.nodes),
+                good: count(t.good),
+                buckets: count(t.buckets),
+                port,
+                external_ip: ip.map(|ip| ip.to_string()),
+            };
+        let all = out.get_or_insert_default();
+        all.read_only |= d.read_only;
+        let [v4, v6] = dht.ports;
+        all.ipv4
+            .extend(d.ipv4.map(|t| table(t, v4, d.external_ipv4)));
+        all.ipv6
+            .extend(d.ipv6.map(|t| table(t, v6, d.external_ipv6)));
+        all.active_lookups += count(d.active_lookups);
+        all.pending_queries += count(d.pending_queries);
+        all.stored_info_hashes += count(d.stored_info_hashes);
+        all.stored_peers += count(d.stored_peers);
+        all.queries_sent += d.queries_sent;
+        all.responses_received += d.responses_received;
+        all.timeouts += d.timeouts;
+        all.queries_received += d.queries_received;
+        all.errors_received += d.errors_received;
+        all.rate_limited += d.rate_limited;
+    }
+    out
 }
 
 /// An entry's own share of its swarm's statistics.
@@ -4665,6 +6403,9 @@ fn entry_stats(stats: &apitorrent_engine::TorrentStats, key: &Key) -> EntryStats
             upload_rate: 0,
             peers: 0,
             seeds: 0,
+            incoming: 0,
+            utp: 0,
+            encrypted: 0,
             tracker_seeds: None,
             tracker_leechers: None,
         })
@@ -4674,7 +6415,7 @@ fn entry_stats(stats: &apitorrent_engine::TorrentStats, key: &Key) -> EntryStats
 fn tracker_hosts<'a>(urls: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut out = Vec::new();
     for url in urls {
-        if let Some(host) = deluge_import::tracker_host(url)
+        if let Some(host) = client_import::tracker_host(url)
             && !out.contains(&host)
         {
             out.push(host);
@@ -4698,7 +6439,20 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
     TorrentSummary {
         id: key.id.clone(),
         space: key.space,
-        name: info.name.clone(),
+        name: e.name().to_owned(),
+        root: e.root(),
+        low_space_on: (e.low_space && state == TorrentState::Downloading && !stats.finished).then(
+            || {
+                let dir = e.files.downloads_to(&e.save_path);
+                dir.to_string_lossy().into_owned()
+            },
+        ),
+        all_skipped: skip::nothing_left(&e.torrent, &e.file_priorities, &e.files.skipped),
+        unfinished_dir: e
+            .files
+            .unfinished_dir
+            .clone()
+            .filter(|_| !e.files.unfinished.is_empty()),
         info_hash_v1: hashes.get_v1().map(|h| h.to_hex()),
         info_hash_v2: hashes.get_v2().map(|h| h.to_hex()),
         state: if e.moving {
@@ -4725,15 +6479,20 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         peers: mine.peers,
         seeds: mine.seeds,
         added_at: e.added_at,
+        completed_at: e.completed.at(),
+        imported_at: e.imported_at,
         label: e.label.clone(),
+        tags: e.tags.clone(),
         save_path: e.save_path.to_string_lossy().into_owned(),
         private: info.private,
         error: stats.error.or_else(|| e.move_error.clone()),
         queue_position: e.queue_position,
+        forced: e.forced,
         group: e.group.clone(),
-        superseded_by: e.superseded_by.clone(),
-        in_deluge: e.in_deluge.clone(),
-        leftover_from: e.leftover_from.clone(),
+        superseded_by: e.superseded.target().cloned(),
+        superseded_by_update: matches!(e.superseded, adapters::Link::Update(_)),
+        waiting_in: e.waiting_in.clone(),
+        leftover_in: e.leftover_in.clone(),
         trackers: tracker_hosts(e.trackers.iter().flatten().map(String::as_str)),
         tracker_seeds: mine.tracker_seeds,
         tracker_leechers: mine.tracker_leechers,
@@ -4755,11 +6514,11 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
     TorrentSummary {
         id: id.to_owned(),
         space: key.space,
-        name: p
-            .magnet
-            .display_name
-            .clone()
-            .unwrap_or_else(|| id.to_owned()),
+        name: p.name(id).to_owned(),
+        root: None,
+        unfinished_dir: None,
+        low_space_on: None,
+        all_skipped: false,
         info_hash_v1: hashes.get_v1().map(|h| h.to_hex()),
         info_hash_v2: hashes.get_v2().map(|h| h.to_hex()),
         state: if p.paused {
@@ -4778,15 +6537,20 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         peers: status.peers,
         seeds: 0,
         added_at: p.added_at,
+        completed_at: None,
+        imported_at: p.imported_at,
         label: p.label.clone(),
+        tags: p.tags.clone(),
         save_path: p.save_path.to_string_lossy().into_owned(),
         private: false,
         error: status.last_error,
         queue_position: p.queue_position,
+        forced: p.forced,
         group: None,
         superseded_by: None,
-        in_deluge: None,
-        leftover_from: None,
+        superseded_by_update: false,
+        waiting_in: None,
+        leftover_in: None,
         trackers: tracker_hosts(p.magnet.trackers.iter().map(String::as_str)),
         tracker_seeds: None,
         tracker_leechers: None,
@@ -4864,6 +6628,21 @@ fn ratio(a: usize, b: usize) -> f64 {
     a as f64 / b as f64
 }
 
+/// The router's port forwards, for the API.
+fn port_forward(p: apitorrent_portmap::Status) -> apitorrent_types::PortForwardStatus {
+    apitorrent_types::PortForwardStatus {
+        method: p.method.map(|m| {
+            match m {
+                apitorrent_portmap::Method::NatPmp => "natPmp",
+                apitorrent_portmap::Method::Upnp => "upnp",
+            }
+            .to_owned()
+        }),
+        external_ip: p.external_ip.map(|ip| ip.to_string()),
+        error: p.error,
+    }
+}
+
 /// The engine's reachability report, for the API.
 fn reachability(
     r: &apitorrent_engine::reachability::ReachabilityReport,
@@ -4915,6 +6694,15 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The wall-clock time of an instant, in Unix milliseconds.
+fn unix_ms(at: std::time::Instant) -> i64 {
+    let now = std::time::Instant::now();
+    let ahead = at.saturating_duration_since(now).as_millis();
+    let ago = now.saturating_duration_since(at).as_millis();
+    let ms = |v: u128| i64::try_from(v).unwrap_or(i64::MAX);
+    now_ms().saturating_add(ms(ahead)).saturating_sub(ms(ago))
 }
 
 fn pack_indices(indices: &[usize]) -> Vec<u8> {
@@ -5111,6 +6899,36 @@ fn clean_tiers(tiers: Vec<Vec<String>>) -> Result<Vec<Vec<String>>, CoreError> {
     Ok(out)
 }
 
+/// `own` with the trackers in `extra` that it doesn't have, in tiers after its own; `None`
+/// if that adds nothing.
+fn add_trackers(own: &[Vec<String>], extra: &[Vec<String>]) -> Option<Vec<Vec<String>>> {
+    let mut tiers = own.to_vec();
+    for tier in extra {
+        let room = MAX_TRACKERS.saturating_sub(tiers.iter().map(Vec::len).sum());
+        let more: Vec<String> = tier
+            .iter()
+            .filter(|url| !own.iter().flatten().any(|o| o == *url))
+            .take(room)
+            .cloned()
+            .collect();
+        if !more.is_empty() {
+            tiers.push(more);
+        }
+    }
+    (tiers.len() > own.len()).then_some(tiers)
+}
+
+/// How the API describes a tracker response quirk the engine worked around.
+fn tracker_note(q: apitorrent_tracker::ResponseQuirk) -> apitorrent_types::TrackerNote {
+    match q {
+        apitorrent_tracker::ResponseQuirk::TrailingData { bytes } => {
+            apitorrent_types::TrackerNote::TrailingData {
+                bytes: u32::try_from(bytes).unwrap_or(u32::MAX),
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tracker_list_tests {
     use super::*;
@@ -5119,6 +6937,28 @@ mod tracker_list_tests {
         v.iter()
             .map(|t| t.iter().map(|&u| u.to_owned()).collect())
             .collect()
+    }
+
+    #[test]
+    fn trackers_are_added_after_a_torrents_own() {
+        let own = tiers(&[&["http://a/announce"], &["http://b/announce"]]);
+        let extra = tiers(&[
+            &["http://b/announce"],
+            &["udp://c:1", "http://a/announce", "udp://d:1"],
+        ]);
+        assert_eq!(
+            add_trackers(&own, &extra).unwrap(),
+            tiers(&[
+                &["http://a/announce"],
+                &["http://b/announce"],
+                &["udp://c:1", "udp://d:1"]
+            ])
+        );
+        assert_eq!(add_trackers(&own, &own), None);
+        assert_eq!(add_trackers(&own, &[]), None);
+        // A torrent that already has as many as may be listed keeps just those.
+        let full = vec![(0..MAX_TRACKERS).map(|i| format!("udp://t{i}:1")).collect()];
+        assert_eq!(add_trackers(&full, &extra), None);
     }
 
     #[test]
@@ -5141,5 +6981,113 @@ mod tracker_list_tests {
         ] {
             assert!(clean_tiers(bad.clone()).is_err(), "{bad:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod take_over_tests {
+    use super::{db::There, started_by_user};
+
+    #[test]
+    fn what_ran_there_starts_here() {
+        for there in [
+            There::Unknown,
+            There::Stopped,
+            There::Running,
+            There::AskedToStop,
+        ] {
+            // Running now, whatever it did at the import.
+            assert!(started_by_user(there, Some(true), None));
+            assert!(started_by_user(there, None, Some(true)));
+            // Stopped now: by the user, unless an earlier try to take it over did it.
+            let ours = there == There::AskedToStop;
+            assert_eq!(started_by_user(there, Some(false), None), ours);
+            assert_eq!(started_by_user(there, None, Some(false)), ours);
+        }
+        // Nothing can be read there any more.
+        assert!(started_by_user(There::Running, None, None));
+        assert!(started_by_user(There::AskedToStop, None, None));
+        assert!(!started_by_user(There::Stopped, None, None));
+        assert!(!started_by_user(There::Unknown, None, None));
+    }
+}
+
+#[cfg(test)]
+mod refresh_tests {
+    use super::*;
+    use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
+    use std::sync::Barrier;
+
+    /// Several refreshes at once, and a change between them: whichever is done last, the list
+    /// shows the change. And one that still saw a torrent doesn't bring it back.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_list_never_keeps_an_older_state() {
+        const OTHERS: usize = 3;
+        const ROUNDS: u64 = 3000;
+        let root = tempfile::tempdir().unwrap();
+        let core = Core::start(CoreConfig {
+            data_dir: root.path().join("data"),
+            download_dir: root.path().join("downloads"),
+            session: SessionConfig {
+                listen: vec!["127.0.0.1:0".parse().unwrap()],
+                ..SessionConfig::default()
+            },
+        })
+        .await
+        .unwrap();
+        let torrent = TorrentBuilder::new("a.bin", Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&["a.bin"], vec![1; 1000]))
+            .build()
+            .unwrap();
+        let mut req = AddTorrentRequest::new(AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(&torrent),
+        });
+        req.paused = true;
+        let id = core.add(DEFAULT_SPACE, req).await.unwrap();
+        let key = Key::new(DEFAULT_SPACE, id);
+
+        let (start, end) = (Barrier::new(OTHERS + 1), Barrier::new(OTHERS + 1));
+        let older = std::thread::scope(|s| {
+            for _ in 0..OTHERS {
+                s.spawn(|| {
+                    for _ in 0..ROUNDS {
+                        start.wait();
+                        core.refresh_one(&key);
+                        end.wait();
+                    }
+                });
+            }
+            // Counted, not asserted: the others would wait for ever.
+            let mut older = 0;
+            for round in 1..=ROUNDS {
+                start.wait();
+                let mut torrents = core.inner.torrents.write().unwrap();
+                torrents.get_mut(&key).unwrap().limits.download_rate = round;
+                drop(torrents);
+                core.refresh();
+                end.wait();
+                let shown = core.store().get(&key).unwrap().download_limit;
+                older += u64::from(shown != round);
+            }
+            older
+        });
+        assert_eq!(older, 0, "of {ROUNDS} changes, shown as before");
+
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    core.refresh_one(&key);
+                }
+            });
+            tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(core.remove(&key, false))
+            })
+            .unwrap();
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        assert_eq!(core.store().get(&key), None);
+        core.shutdown().await.unwrap();
     }
 }

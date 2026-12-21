@@ -67,6 +67,11 @@ pub struct PluginCapabilities {
     /// is read as a grant pattern, as in `network`.
     #[serde(default)]
     pub network_from_settings: Vec<String>,
+    /// Settings fields that name a mail server `api.email.send` may use, as paths like those
+    /// in `networkFromSettings`. `smtp.example.com` allows that server on the ports for
+    /// sending mail, 465 and 587; `smtp.example.com:2525` only on that port.
+    #[serde(default)]
+    pub smtp_from_settings: Vec<String>,
     /// Calls into apitorrent.
     #[serde(default)]
     pub api: Vec<PluginApiScope>,
@@ -94,19 +99,29 @@ pub enum PluginApiScope {
     /// Add torrents and magnet links.
     #[serde(rename = "torrents:add")]
     TorrentsAdd,
-    /// Pause, resume and label torrents.
+    /// Start, pause, check, and announce torrents, and change their names, labels, tags, and
+    /// limits. Nothing on disk changes.
     #[serde(rename = "torrents:control")]
     TorrentsControl,
+    /// Move torrents' files within the download directory, and rename them.
+    #[serde(rename = "torrents:files")]
+    TorrentsFiles,
     /// Remove torrents, optionally with their data.
     #[serde(rename = "torrents:remove")]
     TorrentsRemove,
     /// Receive torrent events (added, removed, state changes, finished).
     #[serde(rename = "events:read")]
     EventsRead,
+    /// Turn the alternative speed limits, which are the whole server's, on and off.
+    #[serde(rename = "speeds:control")]
+    SpeedsControl,
     /// Check apitorrent API tokens that clients present (as a password, say), and learn
     /// whose they are. For compatibility layers whose clients sign in their own way.
     #[serde(rename = "tokens:verify")]
     TokensVerify,
+    /// Supply a list of addresses that peers are never connected to at, in every space.
+    #[serde(rename = "blocklist:write")]
+    BlocklistWrite,
 }
 
 /// An HTTP route a plugin serves.

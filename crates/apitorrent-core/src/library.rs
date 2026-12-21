@@ -338,11 +338,8 @@ impl<'a> Prefilter<'a> {
         {
             return true;
         }
-        let hash = |pieces: &[apitorrent_metainfo::Sha1Hash], at: u64| {
-            usize::try_from(at)
-                .ok()
-                .and_then(|at| pieces.get(at))
-                .copied()
+        let hash = |pieces: &apitorrent_metainfo::V1Pieces, at: u64| {
+            usize::try_from(at).ok().and_then(|at| pieces.get(at))
         };
         picks.iter().any(|&p| {
             // The other torrent's piece over the same bytes of the file.
@@ -413,14 +410,59 @@ pub enum SampleFit {
 /// [`SAMPLES`] pieces lying wholly inside the file, read from `candidate` at `new`'s
 /// alignment. Reads the disk: call it off the async runtime.
 pub fn sample_fit(new: &Torrent, file: usize, candidate: &Path) -> SampleFit {
-    let layout = Layout::from_info(&new.info);
-    let hashes = PieceHashes::new(new);
-    let f = &new.info.files[file];
-    match check_pieces(&hashes, &layout, f.offset, f.length, file, candidate) {
-        Fit::Full => SampleFit::Full,
-        Fit::Partial { .. } => SampleFit::Partial,
-        Fit::Different => SampleFit::Different,
-        Fit::Unknown => SampleFit::Unknown,
+    Sampler::new(new).fit(file, candidate)
+}
+
+/// Checks candidates for several files of one torrent.
+pub(crate) struct Sampler<'a> {
+    torrent: &'a Torrent,
+    layout: Layout,
+    hashes: PieceHashes,
+}
+
+impl<'a> Sampler<'a> {
+    pub fn new(torrent: &'a Torrent) -> Self {
+        Self {
+            torrent,
+            layout: Layout::from_info(&torrent.info),
+            hashes: PieceHashes::new(torrent),
+        }
+    }
+
+    /// See [`sample_fit`].
+    pub fn fit(&self, file: usize, candidate: &Path) -> SampleFit {
+        let f = &self.torrent.info.files[file];
+        let (hashes, layout) = (&self.hashes, &self.layout);
+        match check_pieces(hashes, layout, f.offset, f.length, file, candidate) {
+            Fit::Full => SampleFit::Full,
+            Fit::Partial { .. } => SampleFit::Partial,
+            Fit::Different => SampleFit::Different,
+            Fit::Unknown => SampleFit::Unknown,
+        }
+    }
+
+    /// For a file too small to hold a whole piece: whether the pieces it shares with the files
+    /// beside it are right, each of them read at its place in `places`. False when a neighbour
+    /// isn't there, since nothing can be said then. Reads the disk.
+    pub fn fits_among(&self, file: usize, places: &[PathBuf]) -> bool {
+        let mut pieces = self.layout.file_pieces(file);
+        !pieces.is_empty() && pieces.all(|p| self.piece_fits(p, places))
+    }
+
+    fn piece_fits(&self, piece: u32, places: &[PathBuf]) -> bool {
+        let mut buf = vec![0u8; self.layout.piece_size(piece) as usize];
+        let parts = self
+            .layout
+            .segments(self.layout.piece_offset(piece), buf.len());
+        for s in parts.iter().filter(|s| !s.pad) {
+            let part = &mut buf[s.buf_offset..s.buf_offset + s.len];
+            let read = std::fs::File::open(&places[s.file])
+                .and_then(|mut f| read_at(&mut f, s.file_offset, part));
+            if read.is_err() {
+                return false;
+            }
+        }
+        self.hashes.verify(piece, &buf) == Verdict::Valid
     }
 }
 

@@ -20,12 +20,20 @@
 //! provider, and [`tracker::PluginTrackerAdapters`] gives the core its `tracker-adapter`
 //! plugins.
 
+// The helpers in `tests/common` name this crate as the tests outside it do.
+#[cfg(test)]
+extern crate self as apitorrent_plugins;
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod common;
+
 mod alloc;
 pub mod dns;
 mod fetch;
 mod logs;
 mod ops;
 mod runtime;
+mod smtp;
 mod store;
 pub mod tracker;
 mod watchdog;
@@ -39,12 +47,13 @@ use std::time::Duration;
 use deno_core::v8;
 use tokio::sync::{mpsc, oneshot, watch};
 
+use apitorrent_plugin_api::mail::MailServers;
 use apitorrent_plugin_api::network::NetworkGrants;
 use apitorrent_plugin_api::{
-    AppApi, BoxFuture, Credentials, InstallPluginResponse, PendingPlugin, PluginBundle,
-    PluginCapabilities, PluginError, PluginHttpRequest, PluginHttpResponse, PluginInfo,
-    PluginLogEntry, PluginLogLevel, PluginManifest, PluginRole, PluginRouteAuth, PluginService,
-    PluginSettings, PluginStatus, capabilities, schema, validate,
+    AppApi, BoxFuture, Credentials, InstallPluginResponse, InstanceMemory, PendingPlugin,
+    PluginApiScope, PluginBundle, PluginCapabilities, PluginError, PluginHttpRequest,
+    PluginHttpResponse, PluginInfo, PluginLogEntry, PluginLogLevel, PluginManifest, PluginRole,
+    PluginRouteAuth, PluginService, PluginSettings, PluginStatus, capabilities, schema, validate,
 };
 
 pub use fetch::FetchConfig;
@@ -82,6 +91,9 @@ pub struct HostConfig {
     pub credentials: Option<Arc<dyn Credentials>>,
     /// How long a plugin's login session lasts unused.
     pub session_idle: Duration,
+    /// What mail servers' certificates are checked with, in place of the system's trust.
+    #[cfg(test)]
+    pub(crate) mail_tls: Option<Arc<tokio_rustls::rustls::ClientConfig>>,
 }
 
 impl std::fmt::Debug for HostConfig {
@@ -98,7 +110,7 @@ impl std::fmt::Debug for HostConfig {
             .field("fetch", &self.fetch)
             .field("credentials", &self.credentials.is_some())
             .field("session_idle", &self.session_idle)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -117,6 +129,8 @@ impl HostConfig {
             credentials: None,
             // qBittorrent's own default.
             session_idle: Duration::from_secs(3600),
+            #[cfg(test)]
+            mail_tls: None,
         }
     }
 }
@@ -156,6 +170,7 @@ struct Inner {
     app: Arc<dyn AppApi>,
     main: tokio::runtime::Handle,
     fetcher: Arc<fetch::Fetcher>,
+    mailer: Arc<smtp::Mailer>,
     watchdog: Watchdog,
     slots: Mutex<HashMap<String, Slot>>,
     /// Serialises installs, approvals, starts and stops.
@@ -170,13 +185,24 @@ struct Slot {
 
 #[derive(Clone)]
 struct Run {
+    /// The space of a space-aware plugin's instance.
+    space: Option<SpaceId>,
     shared: Arc<RunShared>,
     tx: mpsc::UnboundedSender<HostMsg>,
     isolate: v8::IsolateHandle,
     exited: watch::Receiver<bool>,
     manifest: Arc<PluginManifest>,
     stopping: Arc<std::sync::atomic::AtomicBool>,
-    net: Arc<std::sync::RwLock<NetworkGrants>>,
+    reach: Arc<std::sync::RwLock<Reach>>,
+}
+
+/// What a plugin may connect to: its manifest's grants, plus those from settings.
+#[derive(Debug, Clone)]
+pub(crate) struct Reach {
+    /// For `fetch`.
+    pub net: NetworkGrants,
+    /// For `api.email.send`.
+    pub mail: MailServers,
 }
 
 impl PluginHost {
@@ -187,6 +213,12 @@ impl PluginHost {
             .map_err(|_| HostError::Startup("the plugin host needs a tokio runtime".into()))?;
         let store = Store::open(&config.dir).map_err(|e| HostError::Store(e.to_string()))?;
         let fetcher = fetch::Fetcher::new(config.fetch.clone()).map_err(HostError::Startup)?;
+        let mailer = smtp::Mailer::new(&config.fetch);
+        #[cfg(test)]
+        let mailer = match &config.mail_tls {
+            Some(tls) => smtp::Mailer::trusting(&config.fetch, tls),
+            None => mailer,
+        };
         let watchdog = Watchdog::start(config.max_turn)
             .map_err(|e| HostError::Startup(format!("could not start the watchdog: {e}")))?;
         let host = Self {
@@ -196,6 +228,7 @@ impl PluginHost {
                 app,
                 main,
                 fetcher: Arc::new(fetcher),
+                mailer: Arc::new(mailer),
                 watchdog,
                 slots: Mutex::new(HashMap::new()),
                 lifecycle: tokio::sync::Mutex::new(()),
@@ -210,6 +243,7 @@ impl PluginHost {
         if let Err(e) = host.inner.store.collect_garbage() {
             tracing::warn!(error = %e, "could not clean up old plugin bundles");
         }
+        host.sync_blocklists();
         for row in rows {
             if row.enabled
                 && row.active_version.is_some()
@@ -570,7 +604,7 @@ impl PluginHost {
         }
         // The manifest's own capabilities, which approval made a subset of the grants.
         let caps = manifest.capabilities.clone();
-        let net = Arc::new(std::sync::RwLock::new(grants_for(&caps, &settings)));
+        let reach = Arc::new(std::sync::RwLock::new(reach_of(&caps, &settings)));
         let generation = self.inner.generation.fetch_add(1, Ordering::Relaxed) + 1;
         let shared = Arc::new(RunShared::new(generation));
         let (tx, inbox) = mpsc::unbounded_channel();
@@ -580,13 +614,14 @@ impl PluginHost {
             store_key: key.clone(),
             version: version.clone(),
             caps,
-            net: net.clone(),
+            reach: reach.clone(),
             settings,
             app,
             main: self.inner.main.clone(),
             store: self.inner.store.clone(),
             logs: logs.clone(),
             fetcher: self.inner.fetcher.clone(),
+            mailer: self.inner.mailer.clone(),
             config: self.inner.config.clone(),
             tx: tx.clone(),
             inbox,
@@ -629,13 +664,14 @@ impl PluginHost {
             // The run may already have ended (a plugin that fails at once).
             if !*exited.borrow() {
                 slot.run = Some(Run {
+                    space,
                     shared,
                     tx,
                     isolate,
                     exited,
                     manifest,
                     stopping,
-                    net,
+                    reach,
                 });
             }
         }
@@ -758,8 +794,35 @@ impl PluginHost {
         }
     }
 
+    /// Tell the app which plugins may have a blocklist: the enabled ones whose active
+    /// version has the capability. One that failed keeps its list.
+    fn sync_blocklists(&self) {
+        let keep = || -> Result<Vec<String>, PluginError> {
+            let mut out = Vec::new();
+            for row in self.inner.store.plugins()? {
+                if let Some(version) = row.active_version.as_deref().filter(|_| row.enabled)
+                    && self
+                        .manifest(&row.id, version)?
+                        .capabilities
+                        .api
+                        .contains(&PluginApiScope::BlocklistWrite)
+                {
+                    out.push(row.id);
+                }
+            }
+            Ok(out)
+        };
+        match keep() {
+            Ok(plugins) => self.inner.app.keep_blocklists(&plugins),
+            Err(e) => {
+                tracing::error!(error = %e, "could not tell which plugins may have a blocklist");
+            }
+        }
+    }
+
     async fn restart_if_enabled(&self, id: &str) -> Result<(), PluginError> {
         self.stop_run(id).await;
+        self.sync_blocklists();
         if self.row(id)?.enabled {
             self.start_run(id)?;
         }
@@ -883,9 +946,11 @@ impl PluginHost {
         }
         self.inner.store.set_enabled(id, enabled)?;
         if enabled {
+            self.sync_blocklists();
             self.start_run(id)?;
         } else {
             self.stop_run(id).await;
+            self.sync_blocklists();
             self.inner.store.set_error(id, None)?;
         }
         self.info_by_id(id)
@@ -896,6 +961,7 @@ impl PluginHost {
         self.row(id)?;
         self.stop_run(id).await;
         self.inner.store.remove(id)?;
+        self.sync_blocklists();
         let keys = self.instance_keys(id);
         let mut slots = self.inner.slots.lock().expect("slots lock poisoned");
         for k in keys {
@@ -989,8 +1055,8 @@ impl PluginHost {
         }
         let key = self.key_for(id, space);
         if let Some(run) = self.current_run(&key) {
-            *run.net.write().expect("grants lock poisoned") =
-                grants_for(&run.manifest.capabilities, &effective);
+            *run.reach.write().expect("grants lock poisoned") =
+                reach_of(&run.manifest.capabilities, &effective);
             let _ = run.tx.send(HostMsg::Settings(effective));
         }
         self.slot_logs(&key)
@@ -1046,15 +1112,19 @@ impl PluginHost {
     }
 }
 
-/// A plugin's network grants: its manifest's, plus the hosts named in the settings fields
-/// it declared in `networkFromSettings`.
-fn grants_for(caps: &PluginCapabilities, settings: &serde_json::Value) -> NetworkGrants {
-    let from_settings: Vec<String> = caps
-        .network_from_settings
-        .iter()
-        .flat_map(|path| schema::strings_at(settings, path))
-        .collect();
-    NetworkGrants::combine(&caps.network, &from_settings)
+/// What a plugin may connect to: the hosts in its manifest, plus those named in the
+/// settings fields it declared in `networkFromSettings` and `smtpFromSettings`.
+fn reach_of(caps: &PluginCapabilities, settings: &serde_json::Value) -> Reach {
+    let named = |paths: &[String]| -> Vec<String> {
+        paths
+            .iter()
+            .flat_map(|path| schema::strings_at(settings, path))
+            .collect()
+    };
+    Reach {
+        net: NetworkGrants::combine(&caps.network, &named(&caps.network_from_settings)),
+        mail: MailServers::new(&named(&caps.smtp_from_settings)),
+    }
 }
 
 /// A role's name as plugins write it (`dns-provider`).
@@ -1136,7 +1206,7 @@ impl apitorrent_plugin_api::SourceFetcher for PluginHost {
                     "the plugin isn't a release source",
                 ));
             }
-            let net = run.net.read().expect("grants lock poisoned").clone();
+            let net = run.reach.read().expect("grants lock poisoned").net.clone();
             let args = fetch::FetchArgs {
                 url: url.clone(),
                 method: "GET".to_owned(),
@@ -1169,6 +1239,23 @@ impl apitorrent_plugin_api::SourceFetcher for PluginHost {
 }
 
 impl PluginService for PluginHost {
+    fn memory(&self) -> Vec<InstanceMemory> {
+        let slots = self.inner.slots.lock().expect("slots lock poisoned");
+        slots
+            .values()
+            .filter_map(|slot| {
+                let run = slot.run.as_ref()?;
+                Some(InstanceMemory {
+                    plugin: run.manifest.id.clone(),
+                    name: run.manifest.name.clone(),
+                    space: run.space,
+                    engine: run.shared.engine_bytes.load(Ordering::Relaxed),
+                    rust: run.shared.buffer_bytes() + slot.logs.heap_bytes(),
+                })
+            })
+            .collect()
+    }
+
     fn list(&self) -> Vec<PluginInfo> {
         match self.inner.store.plugins() {
             Ok(rows) => rows

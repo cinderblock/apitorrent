@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+
 import type { PortForwardStatus } from "../api/generated/PortForwardStatus";
 import type { Reachability } from "../api/generated/Reachability";
 import { portForwardDetail, reachSections } from "./reachability";
@@ -10,10 +13,15 @@ export function ReachabilityTip({
   reachability,
   portForward,
   now = Date.now(),
+  name,
+  footnote = true,
 }: {
   reachability: Reachability;
   portForward: PortForwardStatus | null;
   now?: number;
+  /** The network interface, when there are several. */
+  name?: string;
+  footnote?: boolean;
 }) {
   const sections = reachSections(reachability, now);
   const hasRows = sections.some((s) => s.rows.length > 0);
@@ -21,21 +29,22 @@ export function ReachabilityTip({
 
   return (
     <span className="reach-tip-body">
+      {name && <strong>{name}</strong>}
       {sections.length > 0 && (
-        <span className="reach-grid" role={hasRows ? "table" : undefined} aria-label={hasRows ? "Peer port reachability" : undefined}>
+        <span className="reach-grid" role={hasRows ? "table" : undefined} aria-label={hasRows ? t`Peer port reachability` : undefined}>
           {hasRows && (
             <span className="reach-head" role="row">
               <span className="reach-th" role="columnheader">
-                Protocol
+                <Trans>Protocol</Trans>
               </span>
               <span className="reach-th reach-th-num" role="columnheader">
-                Port
+                <Trans>Port</Trans>
               </span>
               <span className="reach-th" role="columnheader">
-                Status
+                <Trans>Status</Trans>
               </span>
               <span className="reach-th" role="columnheader">
-                Detail
+                <Trans>Detail</Trans>
               </span>
             </span>
           )}
@@ -44,7 +53,7 @@ export function ReachabilityTip({
               <span className="reach-family">
                 <span className="reach-family-name">{section.label}</span>
                 <span className={section.address ? "reach-family-ip" : "muted"}>
-                  {section.address ?? "public address unknown"}
+                  {section.address ?? t`public address unknown`}
                 </span>
               </span>
               {section.doubleNatWarning && <span className="reach-nat-warn">{section.doubleNatWarning}</span>}
@@ -74,18 +83,20 @@ export function ReachabilityTip({
       )}
       {forward && (
         <span className="reach-forward">
-          <span className="reach-forward-label">Router forward</span>
+          <span className="reach-forward-label"><Trans>Router forward</Trans></span>
           <span className="reach-forward-value">
             <span className={`reach-${forward.tone}`}>{forward.status}</span>
             {forward.note && <span className="muted"> — {forward.note}</span>}
           </span>
         </span>
       )}
-      <span className="reach-footnote">
-        An incoming connection proves a port open. Until one comes, apitorrent can&apos;t tell a closed port from a quiet
-        swarm, unless you check the port: the service you pick connects back to this port at the daemon&apos;s public
-        address.
-      </span>
+      {footnote && <span className="reach-footnote">
+        <Trans>
+          An incoming connection proves a port open. Until one comes, apitorrent can&apos;t tell a closed port from a quiet
+          swarm, unless you check the port (click its status): the service you pick connects back to this port at the
+          daemon&apos;s public address.
+        </Trans>
+      </span>}
     </span>
   );
 }

@@ -15,9 +15,13 @@ import type { AddOutcome } from "./generated/AddOutcome";
 import type { AppEvent } from "./generated/AppEvent";
 import type { AppInfo } from "./generated/AppInfo";
 import type { PackQuery } from "./generated/PackQuery";
+import type { TorrentUpdate } from "./generated/TorrentUpdate";
+import type { UpdateFetch } from "./generated/UpdateFetch";
+import type { PluginBlocklist } from "./generated/PluginBlocklist";
 import type { PluginCaller } from "./generated/PluginCaller";
 import type { SubmitCandidatesOutcome } from "./generated/SubmitCandidatesOutcome";
 import type { SeedLimitAction } from "./generated/SeedLimitAction";
+import type { TopFolder } from "./generated/TopFolder";
 import type { TorrentDetail } from "./generated/TorrentDetail";
 import type { TorrentSummary } from "./generated/TorrentSummary";
 import type { UnregisteredQuery } from "./generated/UnregisteredQuery";
@@ -27,6 +31,9 @@ export type { AppEvent } from "./generated/AppEvent";
 export type { AppInfo } from "./generated/AppInfo";
 export type { PackFile } from "./generated/PackFile";
 export type { PackQuery } from "./generated/PackQuery";
+export type { TorrentUpdate } from "./generated/TorrentUpdate";
+export type { UpdateFetch } from "./generated/UpdateFetch";
+export type { PluginBlocklist } from "./generated/PluginBlocklist";
 export type { PluginCaller } from "./generated/PluginCaller";
 export type { PluginCapabilities } from "./generated/PluginCapabilities";
 export type { PluginManifest } from "./generated/PluginManifest";
@@ -35,6 +42,7 @@ export type { PluginRouteAuth } from "./generated/PluginRouteAuth";
 export type { QueueSettings } from "./generated/QueueSettings";
 export type { SeedLimitAction } from "./generated/SeedLimitAction";
 export type { SeedLimits } from "./generated/SeedLimits";
+export type { TopFolder } from "./generated/TopFolder";
 export type { TorrentDetail } from "./generated/TorrentDetail";
 export type { TorrentFile } from "./generated/TorrentFile";
 export type { TorrentState } from "./generated/TorrentState";
@@ -51,15 +59,28 @@ export interface AddOptions {
   /** A folder relative to the download directory; never an absolute path or `..`. */
   savePath?: string;
   label?: string;
+  /** Any number of tags, next to the one label. */
+  tags?: string[];
   paused?: boolean;
   /** One per file (0 skips it). */
   filePriorities?: number[];
+  /** The folder its files share. By default, as the server's settings say. */
+  topFolder?: TopFolder;
+}
+
+/** A change to a torrent's tags: `set` replaces them all, then `remove` and `add` apply. */
+export interface TagEdit {
+  set?: string[];
+  add?: string[];
+  remove?: string[];
 }
 
 /** A torrent's own seed limits. 0 means no limit of that kind. */
 export interface SeedLimitsInput {
   ratio?: number;
   seedMinutes?: number;
+  /** Minutes of seeding on end without uploading anything. */
+  idleMinutes?: number;
   /** What happens when they are reached; `pause` by default. */
   action?: SeedLimitAction;
 }
@@ -77,12 +98,40 @@ export interface Torrents {
   pause(id: string): Promise<void>;
   resume(id: string): Promise<void>;
   setLabel(id: string, label: string | null): Promise<void>;
+  /** Change its tags. Tags the edit doesn't name stay, unless it has `set`. */
+  editTags(id: string, edit: TagEdit): Promise<void>;
   /** The torrent's own seed limits; `null` follows its group's or the instance's. */
   setSeedLimits(id: string, limits: SeedLimitsInput | null): Promise<void>;
   /** The torrent's own rate limits in bytes per second (0: none of its own). */
   setRateLimits(id: string, limits: { download?: number; upload?: number }): Promise<void>;
   queue(id: string, to: QueueMove): Promise<void>;
-  /** Needs `torrents:remove`. */
+  /** Verify its pieces on disk again. */
+  recheck(id: string): Promise<void>;
+  /**
+   * Announce to its trackers now; one that asked for more time hears as soon as it allows.
+   * Throws an `ApitorrentError` when the torrent isn't running or has no trackers.
+   */
+  announce(id: string): Promise<void>;
+  /** Run it whatever the queue says, starting it if it is paused; `false` ends that. */
+  forceStart(id: string, on?: boolean): Promise<void>;
+  /** The name it is shown under; `null` goes back to its own. Its files keep theirs. */
+  setName(id: string, name: string | null): Promise<void>;
+  /**
+   * Move its files to a folder relative to the download directory (`""`: that directory
+   * itself). Needs `torrents:files`. Throws when it can't be done; otherwise the files move
+   * in the background, and the torrent's state is `moving` until they are there.
+   */
+  move(id: string, savePath: string): Promise<void>;
+  /**
+   * Rename one of its files or folders. Needs `torrents:files`. Both are whole paths as
+   * `get()` lists them, with `/`, so a file can also go to another folder of the torrent.
+   */
+  rename(id: string, from: string, to: string): Promise<void>;
+  /**
+   * Needs `torrents:remove`. With `deleteFiles`, its files go to the trash or are deleted for
+   * good, as the server's settings say. It fails, and the torrent stays, if they can't go to
+   * the trash. Files that another torrent uses stay.
+   */
   remove(id: string, options?: { deleteFiles?: boolean }): Promise<void>;
 }
 
@@ -145,6 +194,12 @@ export interface RouteContext {
 /** About this apitorrent instance. Needs `torrents:read`. */
 export interface App {
   info(): Promise<AppInfo>;
+  /**
+   * Turn the alternative speed limits on or off, for the whole server. Needs
+   * `speeds:control`. When a caller asks for it, allow only server admins
+   * (`caller.role === "admin"`), as apitorrent's own API does.
+   */
+  setAltSpeeds(on: boolean): Promise<void>;
 }
 
 export interface LoginResult {
@@ -215,6 +270,65 @@ export interface Candidates {
   submit(candidates: ReleaseCandidate[]): Promise<SubmitCandidatesOutcome>;
 }
 
+/** One email, as plain text, and the server that sends it. */
+export interface Email {
+  /**
+   * The mail server: a host name or IP address, optionally with a port
+   * (`smtp.example.com`, `smtp.example.com:2525`). It must be the value of a setting the
+   * manifest lists in `smtpFromSettings`. Without a port it is 465, or 587 with `starttls`.
+   */
+  server: string;
+  /**
+   * How the connection is encrypted: from the start (`tls`, the default), or after asking
+   * the server to (`starttls`). Nothing is sent to a server that does neither.
+   */
+  security?: "tls" | "starttls";
+  /** Give both or neither. */
+  username?: string;
+  password?: string;
+  /** `me@example.com`, or with a name: `Me <me@example.com>`. */
+  from: string;
+  /** At most 50 addresses, which all see each other. */
+  to: string | string[];
+  /** One line, at most 500 characters. */
+  subject: string;
+  text: string;
+  /** Gives up when it aborts. The host does so after a minute. */
+  signal?: AbortSignal;
+}
+
+/** Email through a mail server from the settings. Needs `smtpFromSettings`. */
+export interface EmailApi {
+  /**
+   * Resolves once the server has taken the message. Throws an `ApitorrentError` with code
+   * - `invalid_request`: the message or an address can't be sent as it is;
+   * - `sign_in_refused`: the server didn't accept the username and password;
+   * - `refused`: the server doesn't take the message, and won't later;
+   * - `try_later`: the server doesn't take it now;
+   * - `unreachable`: there was no encrypted connection, or it was lost.
+   */
+  send(message: Email): Promise<void>;
+}
+
+/**
+ * This plugin's blocklist: IP addresses no torrent on the server connects to or accepts
+ * connections from. It applies alongside the server's own list and other plugins' lists.
+ * Needs `blocklist:write`, which a `spaceAware` plugin can't have.
+ */
+export interface Blocklist {
+  /**
+   * Replace the list. Takes P2P (PeerGuardian), DAT, or CIDR lines, as text or as the bytes
+   * of a plain, gzipped, or zipped file, so a downloaded list can be passed on as it is. The
+   * server keeps the list across restarts until it is replaced or cleared, or the plugin is
+   * disabled. Lines that can't be parsed are counted in `skipped`. If no address can be
+   * parsed, it throws an `ApitorrentError` (`invalid_request`) and the previous list stays in
+   * use.
+   */
+  set(list: string | Uint8Array | ArrayBuffer): Promise<PluginBlocklist>;
+  /** Remove the list. */
+  clear(): Promise<void>;
+}
+
 export interface SourceRole {
   candidates(limit?: number): ReleaseCandidate[] | Promise<ReleaseCandidate[]>;
 }
@@ -248,11 +362,17 @@ export type PackSource = { magnet: string } | { torrent: Uint8Array | ArrayBuffe
  * built-in "unregistered" patterns, and `findPack` may name the pack that replaced a
  * torrent the tracker deleted; apitorrent adds it, reuses the files, and retires the old
  * torrent. Fetching the pack downloads a whole pack: let users turn that on in settings.
+ *
+ * `findUpdate` may instead name the newer version that replaced the torrent, which needn't
+ * hold any of the same files. apitorrent links the two; if it doesn't have the new version
+ * yet, `fetchUpdate` supplies it. Return `null` unless you're sure it's the same release.
  */
 export interface TrackerAdapterRole {
   trackers: string[];
   isUnregistered?(query: UnregisteredQuery): boolean | Promise<boolean>;
   findPack?(query: PackQuery): PackSource | null | Promise<PackSource | null>;
+  findUpdate?(query: PackQuery): TorrentUpdate | null | Promise<TorrentUpdate | null>;
+  fetchUpdate?(fetch: UpdateFetch): PackSource | null | Promise<PackSource | null>;
 }
 
 export interface RoleImpls {
@@ -273,6 +393,8 @@ export interface Api<S = Record<string, unknown>> {
   auth: Auth;
   torrents: Torrents;
   candidates: Candidates;
+  email: EmailApi;
+  blocklist: Blocklist;
   events: Events;
   kv: Kv;
   schedule: Schedule;
@@ -293,7 +415,7 @@ export function definePlugin<S = Record<string, unknown>>(plugin: Plugin<S>): Pl
   return plugin;
 }
 
-/** A failed apitorrent call (`api.torrents.*`), with a stable `code`. */
+/** A failed apitorrent call (`api.torrents.*`, `api.email.send`), with a stable `code`. */
 export interface ApitorrentErrorLike extends Error {
   name: "ApitorrentError";
   code: string;

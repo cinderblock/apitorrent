@@ -30,7 +30,7 @@ use apitorrent_plugins::{HostConfig, PluginHost};
 use apitorrent_server::{
     AuthMode, PluginListener, ServerConfig, TrustedProxies, WebUi, plugin_credentials, router,
 };
-use apitorrent_types::TorrentState;
+use apitorrent_types::{TorrentState, TorrentSummary};
 use common::build_plugin;
 
 /// A response: status, headers (lowercase names), body.
@@ -255,7 +255,8 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
     );
 
     let config = ServerConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
+        interfaces_in_settings: true,
         public_hosts: Vec::new(),
         web_ui: WebUi::None,
         auth: mode,
@@ -280,7 +281,7 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
     )
     .await
     .unwrap();
-    let own_addr = own.local_addr().unwrap();
+    let own_addr = own.addresses().await[0];
     tokio::spawn(own.run(std::future::pending()));
 
     // Sonarr, with the URL base /api/v1/plugins/qbittorrent-api.
@@ -420,6 +421,111 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
         .await
         .unwrap();
     assert_eq!(d.seed_limits.map(|l| l.ratio), Some(2.0));
+
+    // What changes its tags, its place in the queue, its names, and where it is.
+    let key = apitorrent_core::Key::new(1, t.id.clone());
+    let post = async |path: &str, form: String| {
+        http(
+            api_addr,
+            "POST",
+            &format!("{base}/{path}"),
+            &[c, FORM],
+            form.as_bytes(),
+        )
+        .await
+    };
+    let until = async |what: &str, done: &dyn Fn(&TorrentSummary) -> bool| {
+        for _ in 0..400 {
+            if core.store().get(&key).is_some_and(|t| done(&t)) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("{what}: {:?}", core.store().get(&key));
+    };
+    let r = post("torrents/addTags", format!("hashes={hash}&tags=b%2Ca")).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    until("tags", &|t| t.tags == ["a", "b"]).await;
+    let r = post(
+        "torrents/setForceStart",
+        format!("hashes={hash}&value=true"),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    until("forced", &|t| t.forced).await;
+    let r = post("torrents/rename", format!("hash={hash}&name=A%20Show")).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    until("its name", &|t| t.name == "A Show").await;
+    let r = post(
+        "torrents/renameFile",
+        format!("hash={hash}&oldPath=Show.S01E01.mkv&newPath=Season%201/E01.mkv"),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(downloads.join("tv/Season 1/E01.mkv").is_file());
+    let r = post(
+        "torrents/renameFolder",
+        format!("hash={hash}&oldPath=Season%201&newPath=S1"),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(downloads.join("tv/S1/E01.mkv").is_file());
+
+    let outside = form_encode(&root.path().join("elsewhere").to_string_lossy());
+    let r = post(
+        "torrents/setLocation",
+        format!("hashes={hash}&location={outside}"),
+    )
+    .await;
+    assert_eq!(r.status, 409, "{}", r.text());
+    let films = form_encode(&downloads.join("films").to_string_lossy());
+    let r = post(
+        "torrents/setLocation",
+        format!("hashes={hash}&location={films}"),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let video = downloads.join("films").join("S1").join("E01.mkv");
+    until("moved", &|t| {
+        Path::new(&t.save_path) == downloads.join("films") && t.state == TorrentState::Seeding
+    })
+    .await;
+    assert_eq!(std::fs::read(&video).unwrap(), data);
+    assert!(!downloads.join("tv/S1/E01.mkv").exists());
+    let info = http(api_addr, "GET", &format!("{base}/torrents/info"), &[c], b"")
+        .await
+        .json();
+    assert_eq!(info[0]["state"], "forcedUP");
+    assert_eq!(info[0]["tags"], "a, b");
+    assert_eq!(info[0]["name"], "A Show");
+
+    // A recheck reads the disk: it finds damage, and that the damage is gone.
+    let mut damaged = data.clone();
+    damaged[40_000] ^= 0xff;
+    std::fs::write(&video, &damaged).unwrap();
+    let r = post("torrents/recheck", format!("hashes={hash}")).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    until("the damage found", &|t| {
+        t.state != TorrentState::Checking && t.progress < 1.0
+    })
+    .await;
+    std::fs::write(&video, &data).unwrap();
+    let r = post("torrents/recheck", format!("hashes={hash}")).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    until("whole again", &|t| t.state == TorrentState::Seeding).await;
+
+    // It has no tracker to announce to, and says so.
+    let r = post("torrents/reannounce", format!("hashes={hash}")).await;
+    assert_eq!(r.status, 409, "{}", r.text());
+    assert!(r.text().contains("tracker"), "{}", r.text());
+
+    let r = post("transfer/toggleSpeedLimitsMode", String::new()).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(core.alt_speeds_status().on);
+    let r = post("transfer/setSpeedLimitsMode", "mode=0".into()).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(!core.alt_speeds_status().on);
+
     let r = http(
         api_addr,
         "POST",
@@ -552,7 +658,7 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
     .unwrap()
     .with_space("tv")
     .unwrap();
-    let tv_addr = tv_own.local_addr().unwrap();
+    let tv_addr = tv_own.addresses().await[0];
     tokio::spawn(tv_own.run(std::future::pending()));
     let tv_token = auth
         .create_token_in(

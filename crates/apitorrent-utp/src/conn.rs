@@ -165,6 +165,21 @@ pub struct Connection {
 }
 
 impl Connection {
+    /// Bytes of heap memory it owns: its send, receive and reorder buffers.
+    pub(crate) fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        heap::deque(&self.send_queue)
+            + heap::deque(&self.in_flight)
+            + self
+                .in_flight
+                .iter()
+                .map(|s| heap::vec(&s.payload))
+                .sum::<u64>()
+            + heap::deque(&self.readable)
+            + heap::map(&self.reorder)
+            + self.reorder.values().map(heap::vec).sum::<u64>()
+    }
+
     fn new(cfg: &Config, now: Instant, epoch: Instant, state: State) -> Self {
         let cfg = cfg.sanitized();
         let mss = cfg.packet_size;
@@ -274,6 +289,21 @@ impl Connection {
     /// The id we send with.
     pub fn send_id(&self) -> u16 {
         self.send_id
+    }
+
+    /// The sequence number of the SYN that opened this connection; `None` when we did.
+    pub fn syn_seq(&self) -> Option<u16> {
+        self.syn_seq
+    }
+
+    /// Whether a RESET with this `ack_nr` can be about this connection: it names the packet
+    /// it answers, or the last one the peer got from us. The ids alone don't tell, since a
+    /// RESET may carry either of a connection's two, and its neighbour has one of them too.
+    pub fn accepts_reset(&self, ack_nr: u16) -> bool {
+        let oldest = self.in_flight.front().map_or(self.seq_nr, |p| p.seq);
+        let acked = oldest.wrapping_sub(1);
+        // A STATE carries the number of the next packet, so that one counts as well.
+        ack_nr.wrapping_sub(acked) <= self.seq_nr.wrapping_sub(acked)
     }
 
     pub fn state(&self) -> State {
@@ -422,6 +452,9 @@ impl Connection {
     /// Process a packet the driver routed to this connection.
     pub fn handle_packet(&mut self, now: Instant, pkt: &Packet<'_>) {
         let h = &pkt.header;
+        if h.ty == PacketType::Reset && !self.accepts_reset(h.ack_nr) {
+            return;
+        }
         self.packets_received += 1;
         match self.state {
             State::Failed(_) => return,

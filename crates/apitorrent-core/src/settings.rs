@@ -2,9 +2,14 @@
 //! to, and which torrents the queue lets run.
 
 use std::collections::HashSet;
+use std::net::IpAddr;
 
-use apitorrent_engine::SessionConfig;
 use apitorrent_engine::limits::GroupLimits;
+use apitorrent_engine::netif;
+use apitorrent_engine::{NetworkMember, NetworkSet, Networks, SessionConfig, UplinkReport};
+use apitorrent_types::network::{self, NetworkChoice, NetworkSettings};
+use apitorrent_types::spaces::Space;
+use apitorrent_types::trash::MAX_KEEP_DAYS;
 use apitorrent_types::{GroupSettings, QueueSettings, Settings};
 
 /// The settings a fresh instance starts with, taken from the session configuration (the
@@ -17,6 +22,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         max_half_open: clamp_u32(session.max_half_open),
         max_open_files: clamp_u32(session.max_open_files),
         connect_rate: u32::try_from(session.connect_rate).unwrap_or(u32::MAX),
+        min_free_space: 0,
         queue: QueueSettings::default(),
         groups: Vec::new(),
         naming: apitorrent_types::NamingPolicy::Portable,
@@ -36,8 +42,184 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         },
         file_order: apitorrent_types::files::FileOrder::default(),
         move_completed: apitorrent_types::files::MoveCompleted::default(),
+        unfinished: apitorrent_types::files::UnfinishedFiles::default(),
+        skip_files: apitorrent_types::files::SkipFiles::default(),
+        top_folder: apitorrent_types::files::TopFolder::default(),
+        new_torrent_trackers: Vec::new(),
+        watch_folders: Vec::new(),
         proxy: apitorrent_types::ProxySettings::default(),
+        blocklist: apitorrent_types::blocklist::BlocklistSettings::default(),
+        alt_speeds: apitorrent_types::speeds::AltSpeeds::default(),
+        trash: apitorrent_types::trash::TrashSettings::default(),
+        backup: apitorrent_types::backup::BackupSettings::default(),
+        networks: Some(NetworkSettings::default()),
     }
+}
+
+/// The settings as the database has them, or the defaults when it has none. Settings that
+/// don't parse are replaced by the defaults too, except for the network interfaces: losing
+/// those would send traffic out another way.
+///
+/// # Errors
+///
+/// The stored settings can't be read at all, so the interfaces to use aren't known.
+pub fn from_stored(stored: Option<&str>, session: &SessionConfig) -> Result<Settings, String> {
+    let Some(json) = stored else {
+        return Ok(defaults(session));
+    };
+    let networks = Some(stored_networks(json).map_err(|e| {
+        format!(
+            "the stored settings can't be read, so the network interfaces to use aren't known: {e}"
+        )
+    })?);
+    let settings = serde_json::from_str::<Settings>(json).unwrap_or_else(|error| {
+        tracing::warn!(%error, "stored settings don't parse; using defaults");
+        defaults(session)
+    });
+    Ok(Settings {
+        networks,
+        ..settings
+    })
+}
+
+/// Which network interfaces the stored settings name. Those from before there could be
+/// several have one, as `bind`.
+fn stored_networks(json: &str) -> serde_json::Result<NetworkSettings> {
+    #[derive(serde::Deserialize)]
+    struct Stored {
+        networks: Option<NetworkSettings>,
+        bind: Option<NetworkChoice>,
+    }
+    let stored: Stored = serde_json::from_str(json)?;
+    Ok(stored.networks.unwrap_or_else(|| NetworkSettings {
+        interfaces: stored
+            .bind
+            .into_iter()
+            .filter(|b| !b.interface.is_empty())
+            .collect(),
+        ..NetworkSettings::default()
+    }))
+}
+
+/// The set the engine uses for these settings.
+pub fn network_set(s: &NetworkSettings) -> NetworkSet {
+    let member = |c: &NetworkChoice| NetworkMember {
+        binding: netif::Binding {
+            interface: c.interface.trim().to_owned(),
+            // Validated when they were set.
+            dns: c.dns.iter().filter_map(|d| d.trim().parse().ok()).collect(),
+        },
+        port: (c.peer_port != 0).then_some(c.peer_port),
+        backup: c.backup,
+    };
+    NetworkSet {
+        members: s.interfaces.iter().map(member).collect(),
+        private_on_all: s.private_on_all,
+    }
+}
+
+/// Which network interfaces the engine uses.
+pub fn networks<'a>(s: &Settings, spaces: impl IntoIterator<Item = &'a Space>) -> Networks {
+    let own = |s: &Space| {
+        let own = s.settings.networks.as_ref()?.own.as_ref()?;
+        Some((crate::engine_space(s.id), network_set(own)))
+    };
+    Networks {
+        server: s.networks.as_ref().map(network_set).unwrap_or_default(),
+        spaces: spaces.into_iter().filter_map(own).collect(),
+    }
+}
+
+/// At most this many interfaces in a set: each keeps sockets of its own open.
+const MAX_INTERFACES: usize = 16;
+
+pub(crate) fn validate_networks(s: &NetworkSettings) -> Result<(), String> {
+    if s.interfaces.len() > MAX_INTERFACES {
+        return Err(format!(
+            "at most {MAX_INTERFACES} network interfaces can be used"
+        ));
+    }
+    let mut names = HashSet::new();
+    for c in &s.interfaces {
+        // An interface that isn't there now may come later, so only its form is checked.
+        let name = c.interface.trim();
+        if name.is_empty() || name.len() > 255 || name.chars().any(char::is_control) {
+            return Err(format!(
+                "{:?} is not the name of a network interface",
+                c.interface
+            ));
+        }
+        if !names.insert(name) {
+            return Err(format!("the network interface {name} is listed twice"));
+        }
+        if let Some(bad) = c.dns.iter().find(|d| d.trim().parse::<IpAddr>().is_err()) {
+            return Err(format!(
+                "{bad:?} is not an IP address; DNS servers are given by address"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// How the interfaces of a set are doing; empty when it is any interface.
+pub(crate) fn network_statuses(uplinks: Vec<UplinkReport>) -> Vec<network::NetworkStatus> {
+    use network::{NetworkState, NetworkStatus};
+    uplinks
+        .into_iter()
+        .filter_map(|u| {
+            let (link, state) = match u.path {
+                netif::Path::Up(l) => (Some(l), NetworkState::Up),
+                netif::Path::Down { why, .. } => (
+                    None,
+                    match why {
+                        netif::Why::Missing => NetworkState::Missing,
+                        netif::Why::Off => NetworkState::Off,
+                        netif::Why::NoAddress => NetworkState::NoAddress,
+                    },
+                ),
+                netif::Path::Any | netif::Path::Standby => return None,
+            };
+            let address = |ip: Option<IpAddr>| ip.map(|ip| ip.to_string());
+            Some(NetworkStatus {
+                interface: u.interface?,
+                state,
+                backup: u.backup,
+                in_use: u.in_use,
+                ipv4: address(link.as_ref().and_then(|l| l.source(false))),
+                ipv6: address(link.as_ref().and_then(|l| l.source(true))),
+                dns: link
+                    .iter()
+                    .flat_map(netif::Link::dns_servers)
+                    .map(|ip| ip.to_string())
+                    .collect(),
+                problem: u.problem,
+                peer_port: u.peer_port,
+                port_forward: u.port_mapping.map(crate::port_forward),
+                reachability: crate::reachability(&u.reachability),
+            })
+        })
+        .collect()
+}
+
+/// This machine's network interfaces, the ones that can be used first. Reads the system's
+/// tables.
+pub(crate) fn network_interfaces() -> Vec<network::NetworkInterface> {
+    let mut all: Vec<_> = netif::interfaces()
+        .into_iter()
+        // Nothing beyond this machine is reached through loopback.
+        .filter(|i| !i.loopback)
+        .map(|i| network::NetworkInterface {
+            addresses: i
+                .usable_addresses()
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            up: i.up,
+            name: i.name,
+        })
+        .collect();
+    all.sort_by_key(|i| (!i.up || i.addresses.is_empty(), i.name.to_lowercase()));
+    all
 }
 
 /// The engine's proxy settings; `None` when there is no proxy.
@@ -165,10 +347,26 @@ pub fn validate(s: &Settings) -> Result<(), String> {
             crate::files::validate_move(m).map_err(|e| format!("group {}: {e}", g.name))?;
         }
     }
+    crate::unfinished::validate(&s.unfinished)?;
+    crate::skip::validate(&s.skip_files)?;
+    crate::backup::validate(&s.backup)?;
+    if s.trash.keep_days > MAX_KEEP_DAYS {
+        return Err(format!(
+            "files can stay in the trash for at most {MAX_KEEP_DAYS} days; 0 keeps them until someone empties it"
+        ));
+    }
     if s.peer_port != 0 && s.peer_port == s.dht_port {
         return Err("the peer port and the DHT port must differ".into());
     }
     validate_proxy(&s.proxy)?;
+    if let Some(n) = &s.networks {
+        validate_networks(n)?;
+        if s.dht_port != 0 && n.interfaces.iter().any(|c| c.peer_port == s.dht_port) {
+            return Err("a peer port and the DHT port must differ".into());
+        }
+    }
+    crate::blocklist::validate(&s.blocklist)?;
+    crate::speeds::validate(&s.alt_speeds)?;
     let mut names = HashSet::new();
     let mut labels = HashSet::new();
     for g in &s.groups {
@@ -208,14 +406,19 @@ pub fn group_for<'a>(settings: &'a Settings, label: Option<&str>) -> Option<&'a 
 
 /// One torrent as the queue sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct QueueItem {
     pub id: String,
     pub position: u32,
     /// Every wanted piece is downloaded.
     pub finished: bool,
+    /// Started by force.
+    pub forced: bool,
     /// Running, but below the slow rate for long enough (and the queue ignores slow
     /// torrents).
     pub slow: bool,
+    /// Still downloading, and waiting for free space on its disk (see `disk_floor`).
+    pub no_room: bool,
 }
 
 /// Which of `items` may run, in queue order: the first downloads up to the download limit,
@@ -226,19 +429,39 @@ pub struct QueueItem {
 /// no slot there, but still counts toward the total, as in libtorrent. Slow torrents are
 /// placed first, so a fast torrent can't push an already running slow one off the total,
 /// only for it to restart, lose its slowness and come back, over and over.
+///
+/// A forced torrent always runs. It is counted before all others, so they make room for it.
+///
+/// Downloads that wait for free space come after the others, so they don't hold up those
+/// on another disk.
 pub fn plan(items: &[QueueItem], q: &QueueSettings) -> HashSet<String> {
     let mut order: Vec<&QueueItem> = items.iter().collect();
-    order.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.id.cmp(&b.id)));
+    order.sort_by(|a, b| {
+        (a.no_room, a.position)
+            .cmp(&(b.no_room, b.position))
+            .then_with(|| a.id.cmp(&b.id))
+    });
     let under = |count: u32, limit: u32| limit == 0 || count < limit;
     let (mut downloads, mut seeds, mut total) = (0, 0, 0);
     let mut active = HashSet::new();
-    for item in order.iter().filter(|i| i.slow) {
+    for item in order.iter().filter(|i| i.forced) {
+        if !item.slow {
+            if item.finished {
+                seeds += 1;
+            } else {
+                downloads += 1;
+            }
+        }
+        total += 1;
+        active.insert(item.id.clone());
+    }
+    for item in order.iter().filter(|i| i.slow && !i.forced) {
         if under(total, q.max_active) {
             total += 1;
             active.insert(item.id.clone());
         }
     }
-    for item in order.iter().filter(|i| !i.slow) {
+    for item in order.iter().filter(|i| !i.slow && !i.forced) {
         let fits = if item.finished {
             under(seeds, q.max_active_seeds)
         } else {
@@ -271,6 +494,118 @@ mod tests {
             password: Some("secret".into()),
             ..ProxySettings::default()
         }
+    }
+
+    fn choice(interface: &str, dns: &[&str]) -> NetworkChoice {
+        NetworkChoice {
+            interface: interface.into(),
+            dns: dns.iter().map(|d| (*d).to_owned()).collect(),
+            ..NetworkChoice::default()
+        }
+    }
+
+    #[test]
+    fn unreadable_settings_keep_the_interfaces() {
+        let session = SessionConfig::default();
+        let read = |json: &str| from_stored(Some(json), &session);
+        let any = Networks::default();
+        assert_eq!(networks(&from_stored(None, &session).unwrap(), []), any);
+        // Settings from another version: they don't parse, but the interfaces are kept.
+        let json = r#"{"networks": {"interfaces": [
+            {"interface": "wg0", "dns": ["10.2.0.1"], "peerPort": 51000},
+            {"interface": "eth0", "backup": true}
+        ]}}"#;
+        let kept = read(json).unwrap();
+        let member = |interface: &str, dns: &[&str], port, backup| NetworkMember {
+            binding: netif::Binding {
+                interface: interface.into(),
+                dns: dns.iter().map(|d| d.parse().unwrap()).collect(),
+            },
+            port,
+            backup,
+        };
+        assert_eq!(
+            networks(&kept, []).server.members,
+            [
+                member("wg0", &["10.2.0.1"], Some(51000), false),
+                member("eth0", &[], None, true)
+            ]
+        );
+        assert_eq!(
+            Settings {
+                networks: defaults(&session).networks,
+                ..kept
+            },
+            defaults(&session)
+        );
+        // Without any they were never set. When they can't be read, nothing may start.
+        assert_eq!(networks(&read("{}").unwrap(), []), any);
+        assert!(read(r#"{"networks": {"interfaces": 7}}"#).is_err());
+        assert!(read(r#"{"networks": {"interfaces": [{"backup": true}]}}"#).is_err());
+        assert!(read("{").is_err());
+        // Settings stored before there were any.
+        let mut old = serde_json::to_value(defaults(&session)).unwrap();
+        old.as_object_mut().unwrap().remove("networks");
+        assert_eq!(read(&old.to_string()).unwrap(), defaults(&session));
+    }
+
+    #[test]
+    fn the_one_interface_stored_before_becomes_a_set() {
+        let session = SessionConfig::default();
+        let mut old = serde_json::to_value(defaults(&session)).unwrap();
+        let fields = old.as_object_mut().unwrap();
+        fields.remove("networks");
+        fields.insert(
+            "bind".into(),
+            serde_json::json!({ "interface": "wg0", "dns": ["10.2.0.1"] }),
+        );
+        let read = from_stored(Some(&old.to_string()), &session).unwrap();
+        let mut expected = defaults(&session);
+        expected.networks = Some(NetworkSettings {
+            interfaces: vec![choice("wg0", &["10.2.0.1"])],
+            private_on_all: false,
+        });
+        assert_eq!(read, expected);
+        // Also when the rest doesn't parse; and one that can't be read stops the start.
+        let rest = from_stored(Some(r#"{"bind": {"interface": "wg0"}}"#), &session).unwrap();
+        assert_eq!(rest.networks.unwrap().interfaces, [choice("wg0", &[])]);
+        assert!(from_stored(Some(r#"{"bind": {"interface": 7}}"#), &session).is_err());
+        // Any interface.
+        let any = from_stored(Some(r#"{"bind": {"interface": "", "dns": []}}"#), &session);
+        assert_eq!(any.unwrap(), defaults(&session));
+    }
+
+    #[test]
+    fn interface_validation() {
+        let with = |interfaces: &[NetworkChoice]| {
+            let mut s = defaults(&SessionConfig::default());
+            s.networks = Some(NetworkSettings {
+                interfaces: interfaces.to_vec(),
+                private_on_all: false,
+            });
+            s
+        };
+        // One that isn't there now is fine.
+        let good = [
+            choice("no such interface", &[]),
+            choice("wg0", &["10.2.0.1", "fd00::1"]),
+        ];
+        assert_eq!(validate(&with(&good)), Ok(()));
+        for bad in [
+            choice("wg1", &["dns.example"]),
+            choice("wg\u{7}0", &[]),
+            choice("  ", &[]),
+            choice("", &[]),
+            choice(" wg0", &[]),
+        ] {
+            assert!(validate(&with(&[good[1].clone(), bad])).is_err());
+        }
+        let mut s = with(&good);
+        s.dht_port = 5000;
+        s.networks.as_mut().unwrap().interfaces[1].peer_port = 5000;
+        assert!(validate(&s).is_err());
+        s.dht_port = 5001;
+        assert_eq!(validate(&s), Ok(()));
     }
 
     #[test]
@@ -373,8 +708,35 @@ mod tests {
             id: id.into(),
             position,
             finished,
+            forced: false,
             slow: false,
+            no_room: false,
         }
+    }
+
+    #[test]
+    fn downloads_without_room_come_last() {
+        let full = |id: &str, position: u32| QueueItem {
+            no_room: true,
+            ..item(id, position, false)
+        };
+        let items = [
+            full("d0", 0),
+            item("d1", 1, false),
+            full("d2", 2),
+            item("d3", 3, false),
+        ];
+        let run = |n: u32| {
+            let q = QueueSettings {
+                max_active_downloads: n,
+                ..QueueSettings::default()
+            };
+            let mut ids: Vec<String> = plan(&items, &q).into_iter().collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(run(2), ["d1", "d3"]);
+        assert_eq!(run(3), ["d0", "d1", "d3"], "in their own order after that");
     }
 
     fn sorted(active: &HashSet<String>) -> Vec<&str> {
@@ -407,6 +769,39 @@ mod tests {
         // The total limit still binds slow torrents, and they keep their place in it.
         let q = QueueSettings { max_active: 3, ..q };
         assert_eq!(sorted(&plan(&items, &q)), ["d0", "d1", "s3"]);
+    }
+
+    #[test]
+    fn forced_torrents_always_run_and_take_slots() {
+        let forced = |id: &str, position: u32, finished: bool| QueueItem {
+            forced: true,
+            ..item(id, position, finished)
+        };
+        let items = [
+            item("d0", 0, false),
+            item("d1", 1, false),
+            forced("d2", 2, false),
+            item("s3", 3, true),
+            forced("s4", 4, true),
+            forced("s5", 5, true),
+        ];
+        let q = QueueSettings {
+            max_active_downloads: 2,
+            max_active_seeds: 1,
+            ..QueueSettings::default()
+        };
+        // d2 leaves one download slot, and the forced seeds go over their limit.
+        assert_eq!(sorted(&plan(&items, &q)), ["d0", "d2", "s4", "s5"]);
+
+        // Over the total too, which leaves nothing for the others.
+        let q = QueueSettings { max_active: 1, ..q };
+        assert_eq!(sorted(&plan(&items, &q)), ["d2", "s4", "s5"]);
+
+        // A slow one takes no download slot.
+        let mut items = items;
+        items[2].slow = true;
+        let q = QueueSettings { max_active: 0, ..q };
+        assert_eq!(sorted(&plan(&items, &q)), ["d0", "d1", "d2", "s4", "s5"]);
     }
 
     #[test]

@@ -2,9 +2,16 @@
 // the daemon, and in production the daemon serves this UI itself. The session cookie is
 // HttpOnly and SameSite=Strict, so the browser attaches it and scripts never see it.
 
+import type { AltSpeedsStatus } from "./generated/AltSpeedsStatus";
+import type { AnnounceReport } from "./generated/AnnounceReport";
+import type { ClientKind } from "./generated/ClientKind";
 import type { AddPasskeyFinishRequest } from "./generated/AddPasskeyFinishRequest";
+import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
+import type { Backups } from "./generated/Backups";
 import type { Ban } from "./generated/Ban";
+import type { BlocklistStatus } from "./generated/BlocklistStatus";
+import type { WatchFolderStatus } from "./generated/WatchFolderStatus";
 import type { BulkEdit } from "./generated/BulkEdit";
 import type { BulkReport } from "./generated/BulkReport";
 import type { TorrentSettings } from "./generated/TorrentSettings";
@@ -15,6 +22,10 @@ import type { LocatorCheck } from "./generated/LocatorCheck";
 import type { SeedLimits } from "./generated/SeedLimits";
 import type { TlsStatus } from "./generated/TlsStatus";
 import type { SessionStats } from "./generated/SessionStats";
+import type { MemoryUsage } from "./generated/MemoryUsage";
+import type { NetworkOverview } from "./generated/NetworkOverview";
+import type { WebNetwork } from "./generated/WebNetwork";
+import type { ProgramsStatus } from "./generated/ProgramsStatus";
 import type { PortCheckResponse } from "./generated/PortCheckResponse";
 import type { PortCheckService } from "./generated/PortCheckService";
 import type { AddTorrentResponse } from "./generated/AddTorrentResponse";
@@ -24,23 +35,38 @@ import type { AuthStatus } from "./generated/AuthStatus";
 import type { CeremonyStart } from "./generated/CeremonyStart";
 import type { CreatedToken } from "./generated/CreatedToken";
 import type { CreateTokenRequest } from "./generated/CreateTokenRequest";
+import type { CreatePackRequest } from "./generated/CreatePackRequest";
+import type { CreateTorrentRequest } from "./generated/CreateTorrentRequest";
+import type { PackPreview } from "./generated/PackPreview";
 import type { ApproveDeviceRequest } from "./generated/ApproveDeviceRequest";
 import type { DeviceInfo } from "./generated/DeviceInfo";
 import type { DeviceRequestInfo } from "./generated/DeviceRequestInfo";
+import type { ExportTorrentsRequest } from "./generated/ExportTorrentsRequest";
 import type { FileOrder } from "./generated/FileOrder";
 import type { FilePriority } from "./generated/FilePriority";
 import type { MoveCompleted } from "./generated/MoveCompleted";
 import type { SequentialFile } from "./generated/SequentialFile";
-import type { DelugeInstall } from "./generated/DelugeInstall";
-import type { DelugePreview } from "./generated/DelugePreview";
-import type { DelugePreviewRequest } from "./generated/DelugePreviewRequest";
-import type { ImportDelugeRequest } from "./generated/ImportDelugeRequest";
+import type { ClientInstall } from "./generated/ClientInstall";
+import type { ImportPreview } from "./generated/ImportPreview";
+import type { ImportPreviewRequest } from "./generated/ImportPreviewRequest";
+import type { ImportRequest } from "./generated/ImportRequest";
+import type { FolderListing } from "./generated/FolderListing";
 import type { ImportReport } from "./generated/ImportReport";
+import type { ImportSource } from "./generated/ImportSource";
 import type { Job } from "./generated/Job";
 import type { QueueMove } from "./generated/QueueMove";
+import type { QueuePlaceRequest } from "./generated/QueuePlaceRequest";
+import type { RenamePathRequest } from "./generated/RenamePathRequest";
 import type { ReplacePasskeyReport } from "./generated/ReplacePasskeyReport";
 import type { ReplacePasskeyRequest } from "./generated/ReplacePasskeyRequest";
 import type { TrackerPasskey } from "./generated/TrackerPasskey";
+import type { Leftovers } from "./generated/Leftovers";
+import type { PreviewRestoreRequest } from "./generated/PreviewRestoreRequest";
+import type { RestorePreview } from "./generated/RestorePreview";
+import type { RestoreRequest } from "./generated/RestoreRequest";
+import type { TrashReport } from "./generated/TrashReport";
+import type { TrashStatus } from "./generated/TrashStatus";
+import type { SetNameRequest } from "./generated/SetNameRequest";
 import type { Settings } from "./generated/Settings";
 import type { StorageVolume } from "./generated/StorageVolume";
 import type { StorageRoot } from "./generated/StorageRoot";
@@ -50,13 +76,25 @@ import type { ServerInfo } from "./generated/ServerInfo";
 import type { SessionInfo } from "./generated/SessionInfo";
 import type { SetupPasswordRequest } from "./generated/SetupPasswordRequest";
 import type { SetupStartRequest } from "./generated/SetupStartRequest";
+import type { TakeOverLogin } from "./generated/TakeOverLogin";
 import type { TakeOverReport } from "./generated/TakeOverReport";
+import type { TakeOverRequest } from "./generated/TakeOverRequest";
+import type { TagEdit } from "./generated/TagEdit";
 import type { TorrentDetail } from "./generated/TorrentDetail";
+import type { TorrentPreview } from "./generated/TorrentPreview";
 import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
 import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { UpdateStatus } from "./generated/UpdateStatus";
+import type { RemovedFiles } from "../components/trash";
 import { currentPrefix } from "../spaces/prefix";
 import { transport } from "./transport";
+import type { ConnectMachineAnswer } from "./generated/ConnectMachineAnswer";
+import type { ConnectMachineRequest } from "./generated/ConnectMachineRequest";
+import type { MachineKey } from "./generated/MachineKey";
+import type { Move } from "./generated/Move";
+import type { MoveRequest } from "./generated/MoveRequest";
+import type { RemoteMachine } from "./generated/RemoteMachine";
+import type { ResumeMoveRequest } from "./generated/ResumeMoveRequest";
 
 /** The API, in the page's space (`/s/<slug>/api/v1` under a space's pages). */
 function base(): string {
@@ -68,6 +106,8 @@ export class ApiRequestError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Seconds to wait before trying again, when the server says so. */
+    readonly retryAfter: number | null = null,
   ) {
     super(message);
     this.name = "ApiRequestError";
@@ -92,18 +132,48 @@ export function request<T>(method: string, path: string, body?: unknown): Promis
   return requestAt<T>(base(), method, path, body);
 }
 
+/** The API of the space at `/s/<slug>` (`null`: the page's own space). */
+function baseIn(slug: string | null): string {
+  return slug === null ? base() : `/s/${encodeURIComponent(slug)}/api/v1`;
+}
+
 /** A request to the API of the space at `/s/<slug>` (`null`: the page's own space). */
 export function requestIn<T>(slug: string | null, method: string, path: string, body?: unknown): Promise<T> {
-  return requestAt<T>(slug === null ? base() : `/s/${encodeURIComponent(slug)}/api/v1`, method, path, body);
+  return requestAt<T>(baseIn(slug), method, path, body);
+}
+
+/** Where the `.torrent` file that job `id` made is downloaded from. */
+export function createdTorrentPath(slug: string | null, id: number): string {
+  return `${baseIn(slug)}/jobs/${id}/torrent`;
+}
+
+/** Where a torrent's `.torrent` file is downloaded from. */
+export function torrentFilePath(id: string): string {
+  return `${base()}/torrents/${encodeURIComponent(id)}/torrent`;
+}
+
+/** Where the `.torrent` files of several are asked for, as a zip. */
+export function torrentsZipPath(): string {
+  return `${base()}/torrents/export`;
 }
 
 async function requestAt<T>(apiBase: string, method: string, path: string, body?: unknown): Promise<T> {
+  const resp = await send(`${apiBase}${path}`, method, body);
+  if (resp.status === 204) return undefined as T;
+  return (await resp.json()) as T;
+}
+
+/** The answer to a request that went well. */
+async function send(url: string, method: string, body?: unknown): Promise<Response> {
   const init: RequestInit = { method, headers: {}, credentials: "same-origin" };
-  if (body !== undefined) {
+  if (body instanceof Blob) {
+    init.body = body;
+    init.headers = { "content-type": "application/octet-stream" };
+  } else if (body !== undefined) {
     init.body = JSON.stringify(body);
     init.headers = { "content-type": "application/json" };
   }
-  const resp = await transport.fetch(`${apiBase}${path}`, init);
+  const resp = await transport.fetch(url, init);
   if (!resp.ok) {
     let err: ApiError = { code: "http_error", message: `${resp.status} ${resp.statusText}` };
     try {
@@ -112,10 +182,10 @@ async function requestAt<T>(apiBase: string, method: string, path: string, body?
       // Not a JSON error body (a proxy error page, say); keep the status line.
     }
     if (AUTH_LOST.has(err.code)) notifyAuthLost();
-    throw new ApiRequestError(resp.status, err.code, err.message);
+    const retryAfter = Number.parseInt(resp.headers.get("retry-after") ?? "", 10);
+    throw new ApiRequestError(resp.status, err.code, err.message, Number.isNaN(retryAfter) ? null : retryAfter);
   }
-  if (resp.status === 204) return undefined as T;
-  return (await resp.json()) as T;
+  return resp;
 }
 
 const enc = encodeURIComponent;
@@ -123,23 +193,63 @@ const enc = encodeURIComponent;
 export const api = {
   info: () => request<ServerInfo>("GET", "/info"),
   detail: (id: string) => request<TorrentDetail>("GET", `/torrents/${enc(id)}`),
-  add: (req: AddTorrentRequest) => request<AddTorrentResponse>("POST", "/torrents", req),
+  /** Add a torrent into the page's space, or into space `slug`. */
+  add: (req: AddTorrentRequest, slug: string | null = null) =>
+    requestIn<AddTorrentResponse>(slug, "POST", "/torrents", req),
+  /** Inspect a `.torrent` file, magnet link, or URL before adding it. */
+  inspect: (source: AddSource) => request<TorrentPreview>("POST", "/torrents/inspect", { source }),
+  /** Its `.torrent` file, with the trackers it has now. */
+  torrentFile: async (id: string) => (await send(torrentFilePath(id), "GET")).blob(),
+  /** The `.torrent` files of several, in a zip. */
+  torrentsZip: async (ids: string[]) => (await send(torrentsZipPath(), "POST", { ids } satisfies ExportTorrentsRequest)).blob(),
   pause: (id: string) => request<void>("POST", `/torrents/${enc(id)}/pause`),
   resume: (id: string) => request<void>("POST", `/torrents/${enc(id)}/resume`),
   /** Verify its pieces on disk again; it shows as checking meanwhile. */
   recheck: (id: string) => request<void>("POST", `/torrents/${enc(id)}/recheck`),
-  remove: (id: string, deleteFiles: boolean) =>
-    request<void>("DELETE", `/torrents/${enc(id)}?deleteFiles=${deleteFiles}`),
+  /** Announce these to their trackers now, or as soon as each tracker allows. */
+  announce: (ids: string[]) => request<AnnounceReport>("POST", "/torrents/announce", { ids }),
+  /** Remove a torrent. A server without a trash ignores `trash=true` and keeps the files. */
+  remove: (id: string, files: RemovedFiles) =>
+    request<void>("DELETE", `/torrents/${enc(id)}${{ keep: "", trash: "?trash=true", delete: "?deleteFiles=true&trash=false" }[files]}`),
   setFilePriorities: (id: string, priorities: FilePriority[]) =>
     request<void>("PUT", `/torrents/${enc(id)}/files/priorities`, { priorities }),
   settings: () => request<Settings>("GET", "/settings"),
   stats: () => request<SessionStats>("GET", "/stats"),
   /** Have the daemon ask `service` to connect back to the peer port. */
   checkPort: (service: PortCheckService) => request<PortCheckResponse>("POST", "/port-check", { service }),
+  /** The server's network interfaces, and how those that torrents may use are doing (server admins). */
+  network: () => request<NetworkOverview>("GET", "/network"),
+  /** Listen on these interfaces, or (null) as started. A change that would close the address
+      this request came in on is only on trial until `confirmWebNetwork` is called there. */
+  setWebNetwork: (interfaces: string[] | null) => request<WebNetwork>("PUT", "/network/web", { interfaces }),
+  confirmWebNetwork: (token: string) => request<void>("POST", "/network/web/confirm", { token }),
+  undoWebNetwork: () => request<WebNetwork>("DELETE", "/network/web/trial"),
+  /** The programs the daemon runs for torrents (server admins). Its options set them; nothing here can. */
+  programs: () => request<ProgramsStatus>("GET", "/programs"),
   /** The instance's storage roots and where other computers reach them. */
   roots: () => request<StorageRoot[]>("GET", "/roots"),
   /** The disks holding this space's folders and torrents, with their free space. */
   storage: () => request<StorageVolume[]>("GET", "/storage"),
+  /**
+   * The folders inside `path` on the server, or where to start without one (server admins).
+   * With `files`, its files too.
+   */
+  folders: (path?: string, files = false) =>
+    request<FolderListing>("GET", path ? `/folders?path=${enc(path)}${files ? "&files=true" : ""}` : "/folders"),
+  /** Start making a torrent from files on the server (server admins): a background job. */
+  createTorrent: (slug: string | null, req: CreateTorrentRequest) => requestIn<Job>(slug, "POST", "/torrents/create/jobs", req),
+  /** What a pack of these torrents would be. One episode stands for its season. */
+  previewPack: (slug: string | null, torrents: string[]) => requestIn<PackPreview>(slug, "POST", "/torrents/packs/preview", { torrents }),
+  /** Start making a pack of torrents the space has: a background job. */
+  createPack: (slug: string | null, req: CreatePackRequest) => requestIn<Job>(slug, "POST", "/torrents/packs/jobs", req),
+  /** Seed the torrent a job made, from the files where they are. Answers with the job. */
+  seedCreated: (slug: string | null, id: number) => requestIn<Job>(slug, "POST", `/jobs/${id}/seed`),
+  job: (slug: string | null, id: number) => requestIn<Job>(slug, "GET", `/jobs/${id}`),
+  cancelJob: (slug: string | null, id: number) => requestIn<void>(slug, "POST", `/jobs/${id}/cancel`),
+  /** Forget a finished job, with the `.torrent` it made. */
+  forgetJob: (slug: string | null, id: number) => requestIn<void>(slug, "DELETE", `/jobs/${id}`),
+  /** The whole process's memory, and what each space the caller may use holds of it. */
+  memory: () => request<MemoryUsage>("GET", "/memory"),
   /** Replace a root's share locators (server admins); answers with the normalised root. */
   setRootLocators: (id: string, locators: string[]) => request<StorageRoot>("PUT", `/roots/${enc(id)}/locators`, { locators }),
   /** Have the daemon fetch a web locator's marker file (server admins). Advisory. */
@@ -147,25 +257,55 @@ export const api = {
   bans: () => request<Ban[]>("GET", "/bans"),
   ban: (ip: string) => request<void>("POST", "/bans", { ip }),
   unban: (ip: string) => request<void>("DELETE", `/bans/${enc(ip)}`),
+  /** Turn the alternative speed limits on or off (server admins); `stats` says which are in force. */
+  setAltSpeeds: (on: boolean) => request<AltSpeedsStatus>("PUT", "/alt-speeds", { on }),
+  /** How the watch folders that are on are doing (server admins). */
+  watchFolders: () => request<WatchFolderStatus[]>("GET", "/watch-folders"),
+  /** The blocklist in force, and how its last refresh went. */
+  blocklist: () => request<BlocklistStatus>("GET", "/blocklist"),
+  /** Load the blocklist again now (server admins). Answers at once; `blocklist` says how it went. */
+  refreshBlocklist: () => request<BlocklistStatus>("POST", "/blocklist/refresh"),
   /** Import into the page's space, or the space `slug`, waiting until it's done. */
-  importDeluge: (req: ImportDelugeRequest, slug: string | null = null) => requestIn<ImportReport>(slug, "POST", "/import/deluge", req),
+  importClient: (client: ClientKind, req: ImportRequest, slug: string | null = null) => requestIn<ImportReport>(slug, "POST", `/import/${client}`, req),
   /** Start importing in the background (see `jobs.ts`): answers at once with the job. */
-  startImportDeluge: (req: ImportDelugeRequest, slug: string | null = null) => requestIn<Job>(slug, "POST", "/import/deluge/jobs", req),
+  startImport: (client: ClientKind, req: ImportRequest, slug: string | null = null) => requestIn<Job>(slug, "POST", `/import/${client}/jobs`, req),
   /** The space's tracker passkeys, masked (the space's admins). */
   trackerPasskeys: () => request<TrackerPasskey[]>("GET", "/tracker-passkeys"),
   /** Change one passkey on every torrent in the space that uses it. */
   replaceTrackerPasskey: (req: ReplacePasskeyRequest) => request<ReplacePasskeyReport>("POST", "/tracker-passkeys/replace", req),
-  /** The Deluge installations on the server (the space's admins). */
-  findDeluge: () => request<DelugeInstall[]>("GET", "/import/deluge/found"),
-  /** Pause the space's imported torrents still waiting in Deluge, and run them here. */
-  takeOver: (slug: string | null = null) => requestIn<TakeOverReport>(slug, "POST", "/import/deluge/take-over", { ids: [] }),
+  /** The other clients' installations on the server (the space's admins). */
+  findClients: () => request<ClientInstall[]>("GET", "/import/found"),
+  /** Sign in to another machine over SSH, and look for clients there (the space's admins). */
+  connectMachine: (req: ConnectMachineRequest, slug: string | null = null) => requestIn<ConnectMachineAnswer>(slug, "POST", "/import/machines", req),
+  /** The key to sign in there with, instead of a password: made the first time. */
+  machineKey: (machine: RemoteMachine, slug: string | null = null) => requestIn<MachineKey>(slug, "POST", "/import/machines/key", machine),
+  /** Move torrents here from a client on another machine, one at a time, in the background. */
+  startMove: (client: ClientKind, req: MoveRequest, slug: string | null = null) => requestIn<Move>(slug, "POST", `/import/${client}/move`, req),
+  /** The space's moves from other machines, oldest first. */
+  moves: (slug: string | null = null) => requestIn<Move[]>(slug, "GET", "/import/moves"),
+  /** Go on with a move that has stopped. */
+  resumeMove: (id: number, req: ResumeMoveRequest, slug: string | null = null) => requestIn<Move>(slug, "POST", `/import/moves/${id}/resume`, req),
+  /** Clear a stopped move away. What it moved stays. */
+  forgetMove: (id: number, slug: string | null = null) => requestIn<void>(slug, "DELETE", `/import/moves/${id}`),
+  /** Pause the space's imported torrents still waiting in the client they came from, and run them here. */
+  takeOver: (logins: TakeOverLogin[] = [], slug: string | null = null) =>
+    requestIn<TakeOverReport>(slug, "POST", "/import/take-over", { ids: [], logins } satisfies TakeOverRequest),
+  /** The space's imported torrents the client they came from may still run, by installation. */
+  importsWaiting: (slug: string | null = null) => requestIn<ImportSource[]>(slug, "GET", "/import/waiting"),
   /** The same, in the background: answers at once with the job. */
-  startTakeOver: (slug: string | null = null) => requestIn<Job>(slug, "POST", "/import/deluge/take-over/jobs", { ids: [] }),
-  /** What a Deluge installation holds, as the space `slug` (or the page's) would import it. */
-  previewDeluge: (req: DelugePreviewRequest, slug: string | null = null) => requestIn<DelugePreview>(slug, "POST", "/import/deluge/preview", req),
+  startTakeOver: (slug: string | null = null, logins: TakeOverLogin[] = []) =>
+    requestIn<Job>(slug, "POST", "/import/take-over/jobs", { ids: [], logins } satisfies TakeOverRequest),
+  /** What another client holds, as the space `slug` (or the page's) would import it. */
+  previewImport: (client: ClientKind, req: ImportPreviewRequest, slug: string | null = null) =>
+    requestIn<ImportPreview>(slug, "POST", `/import/${client}/preview`, req),
   saveSettings: (s: Settings) => request<void>("PUT", "/settings", s),
   setLimits: (id: string, limits: TorrentLimits) => request<void>("PUT", `/torrents/${enc(id)}/limits`, limits),
   setLabel: (id: string, label: string | null) => request<void>("PUT", `/torrents/${enc(id)}/label`, { label }),
+  /** Show the torrent under another name; null goes back to its own. Its files keep theirs. */
+  setName: (id: string, name: string | null) => request<void>("PUT", `/torrents/${enc(id)}/name`, { name } satisfies SetNameRequest),
+  /** Rename one of the torrent's files or folders on disk: whole paths, as in `TorrentFile.path`. */
+  renamePath: (id: string, from: string, to: string) =>
+    request<void>("POST", `/torrents/${enc(id)}/rename`, { from, to } satisfies RenamePathRequest),
   /** This space's announce tiers for the torrent (each URL once). */
   setTrackers: (id: string, tiers: string[][]) => request<void>("PUT", `/torrents/${enc(id)}/trackers`, { tiers }),
   /** The server's HTTPS: certificate, pairing code, ACME progress. */
@@ -184,9 +324,15 @@ export const api = {
   setMoveCompleted: (id: string, settings: MoveCompleted | null) => request<void>("PUT", `/torrents/${enc(id)}/move-completed`, { settings }),
   /** Change settings on many torrents at once; answers per torrent. */
   bulkEdit: (edit: BulkEdit) => request<BulkReport>("PATCH", "/torrents", edit),
+  /** Change torrents' tags; the ones the edit doesn't name stay. */
+  editTags: (ids: string[], tags: TagEdit) => request<BulkReport>("PATCH", "/torrents", { ids, tags } satisfies BulkEdit),
   /** The settings a bulk edit changes, for each of `ids` in the space. */
   torrentSettings: (ids: string[]) => request<TorrentSettings[]>("POST", "/torrents/settings", { ids }),
+  /** Run it whatever the queue says, or put it back in the queue's hands. */
+  forceStart: (id: string, on: boolean) => request<void>("PUT", `/torrents/${enc(id)}/force-start`, { on }),
   queueMove: (id: string, to: QueueMove) => request<void>("POST", `/torrents/${enc(id)}/queue`, { to }),
+  /** Place torrents, as one block in their queue order, right before or after another. */
+  queuePlace: (req: QueuePlaceRequest) => request<void>("POST", "/torrents/queue", req),
   setUnwantedPolicy: (id: string, policy: UnwantedPolicy) =>
     request<void>("PUT", `/torrents/${enc(id)}/unwanted-policy`, { policy }),
   /** Delete held copies of deselected files; all of them when `files` is omitted. */
@@ -202,6 +348,47 @@ export const libraryApi = {
   addFolder: (path: string) => request<LibraryFolder>("POST", "/library/folders", { path }),
   removeFolder: (id: number) => request<void>("DELETE", `/library/folders/${id}`),
   rescanFolder: (id: number) => request<void>("POST", `/library/folders/${id}/scan`),
+};
+
+/** `/api/v1/trash`: what is in the server's trash (server admins only). */
+export const trashApi = {
+  status: () => request<TrashStatus>("GET", "/trash"),
+  /** Delete these items for good. */
+  empty: (ids: number[]) => request<TrashReport>("POST", "/trash/empty", { ids }),
+  /** Move an item's files back to where they were. */
+  putBack: (id: number) => request<TrashReport>("POST", `/trash/${id}/put-back`),
+  /** The files no torrent uses, as last looked for. */
+  leftovers: () => request<Leftovers>("GET", "/leftovers"),
+  /** Start looking for them; `leftovers` says how far it is. */
+  findLeftovers: () => request<Leftovers>("POST", "/leftovers"),
+  /** Move some of them to the trash. */
+  trashLeftovers: (paths: string[]) => request<TrashReport>("POST", "/leftovers/trash", { paths }),
+};
+
+/** Where a backup on the server is downloaded from. */
+export function backupPath(name: string): string {
+  return `${base()}/backups/${enc(name)}`;
+}
+
+/** Where a backup from this device is sent to be read. */
+export function backupUploadPath(): string {
+  return `${base()}/backups/upload`;
+}
+
+/** `/api/v1/backups`: backups of the server's torrents, spaces, and settings (server admins only). */
+export const backupApi = {
+  status: () => request<Backups>("GET", "/backups"),
+  /** Start making one; `status` says when it is done. */
+  make: async () => void (await send(`${base()}/backups`, "POST")),
+  remove: (name: string) => request<void>("DELETE", `/backups/${enc(name)}`),
+  /** Read one that is on the server, and say what restoring it would do. Nothing changes yet. */
+  open: (name: string) => request<RestorePreview>("POST", `/backups/${enc(name)}/open`),
+  /** The same for a file from this device. */
+  upload: (file: Blob) => request<RestorePreview>("POST", "/backups/upload", file),
+  /** The same again for the one read last, with folders at other places. */
+  preview: (req: PreviewRestoreRequest) => request<RestorePreview>("POST", "/backups/preview", req),
+  /** Start restoring it; `status` says how far it is. */
+  restore: async (req: RestoreRequest) => void (await send(`${base()}/backups/restore`, "POST", req)),
 };
 
 /** `/api/v1/system/update`: the daemon's own updates (admins only). */

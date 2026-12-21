@@ -17,7 +17,10 @@ use std::time::Duration;
 use apitorrent_bencode::OwnedValue;
 use apitorrent_deluge::rpc::{
     ConnectOptions, Credentials, DelugeClient, PinnedCert, RpcError, TorrentState, Value,
+    daemon_certificate,
 };
+use apitorrent_import::files::Files;
+use apitorrent_import::line::Line;
 use base64::Engine;
 use sha1::{Digest, Sha1};
 
@@ -80,7 +83,9 @@ async fn real_daemon() {
     let port = c.config_value("daemon_port").await.unwrap();
     assert_eq!(
         port.as_i64(),
-        Some(i64::from(ConnectOptions::from_config_dir(dir).port))
+        Some(i64::from(
+            ConnectOptions::from_config_dir(&Files::here(), dir).port
+        ))
     );
     let listen = c.config_value("listen_ports").await.unwrap();
     println!("listen_ports = {listen:?}");
@@ -232,9 +237,11 @@ async fn real_daemon() {
     assert_eq!(after.len(), before.len());
 
     // A wrong password.
-    let opts = ConnectOptions::from_config_dir(dir);
-    let pin = PinnedCert::from_config_dir(dir).unwrap();
-    let mut bad = DelugeClient::connect(&opts, &pin).await.unwrap();
+    let opts = ConnectOptions::from_config_dir(&Files::here(), dir);
+    let pin = daemon_certificate(&Files::here(), dir).unwrap();
+    let mut bad = DelugeClient::connect(&Line::here(), &opts, &pin)
+        .await
+        .unwrap();
     let e = bad
         .login(&Credentials::new("localclient", "not the password"))
         .await
@@ -245,10 +252,13 @@ async fn real_daemon() {
 
     // Another certificate pinned: refused before anything is sent.
     let other = PinnedCert::from_pem_file(
+        &Files::here(),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ssl/b-daemon.cert"),
     )
     .unwrap();
-    let e = DelugeClient::connect(&opts, &other).await.unwrap_err();
+    let e = DelugeClient::connect(&Line::here(), &opts, &other)
+        .await
+        .unwrap_err();
     println!("another certificate: {e}");
     assert!(matches!(e, RpcError::Tls { .. }));
 }

@@ -1,13 +1,17 @@
 // The list of saved profiles: connect, edit, remove, add. Switching profiles reloads the
 // window, so the whole UI starts fresh against the new connection.
 
+import { ph, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 
+import type { ConnectionStatus } from "../api/sync";
 import { desktop, type DesktopState, type ProfileView } from "./bridge";
 import { newLocal, newRemote, ProfileEditor } from "./ProfileEditor";
 import { describe } from "./util";
 
-export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onChanged: () => void }) {
+/** `status` is the live connection's, where the page has one. */
+export function ProfilesPanel({ state, status, onChanged }: { state: DesktopState; status?: ConnectionStatus; onChanged: () => void }) {
   const [editing, setEditing] = useState<ProfileView | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -50,12 +54,12 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
   const connectingNew = busy !== null && busy !== "" && !state.profiles.some((p) => p.id === busy);
   return (
     <div className="profiles">
-      {state.connectError && <p className="error-text">Couldn't connect: {state.connectError}</p>}
+      {state.connectError && <p className="error-text"><Trans>Couldn't connect: {ph({ connectError: state.connectError })}</Trans></p>}
       {connectingNew ? (
-        <p className="muted">Connecting…</p>
+        <p className="muted"><Trans>Connecting…</Trans></p>
       ) : state.profiles.length === 0 ? (
         <p className="muted">
-          Connect to an apitorrent server (a seedbox or NAS running the daemon), or run apitorrent right here.
+          <Trans>Connect to an apitorrent server (a seedbox or NAS running the daemon), or run apitorrent right here.</Trans>
         </p>
       ) : (
         <ul className="profile-list">
@@ -64,17 +68,17 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
             return (
               <li key={p.id} className={active ? "active" : ""}>
                 <div className="profile-main">
-                  <strong>{p.name}</strong> {active && <span className="chip chip-held">Connected</span>}
+                  <strong>{p.name}</strong> {active && <ActiveChip status={status} />}
                   <div className="muted">
                     {p.mode === "remote" ? (
                       <>
                         <code>{p.baseUrl}</code>
-                        {!p.hasToken && <span className="error-text"> · not signed in</span>}
-                        {p.trust.kind === "pinned" && " · pinned key"}
-                        {p.trust.kind === "privateCa" && " · private CA"}
+                        {!p.hasToken && <span className="error-text"> <Trans>· not signed in</Trans></span>}
+                        {p.trust.kind === "pinned" && ` · ${t`pinned key`}`}
+                        {p.trust.kind === "privateCa" && ` · ${t`private CA`}`}
                       </>
                     ) : (
-                      <>Runs on this computer{p.lan && <> · also serves {p.lan.listen}</>}</>
+                      <><Trans>Runs on this computer</Trans>{p.lan && <> <Trans>· also serves {ph({ listen: p.lan.listen })}</Trans></>}</>
                     )}
                   </div>
                   {active && conn?.lan && <LanInfo lan={conn.lan} />}
@@ -82,19 +86,19 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
                 <div className="profile-actions">
                   {!active && (
                     <button type="button" className="primary" disabled={busy !== null} onClick={() => void act(p.id, () => desktop.activate(p.id), true)}>
-                      {busy === p.id ? "Connecting…" : "Connect"}
+                      {busy === p.id ? t`Connecting…` : t`Connect`}
                     </button>
                   )}
                   <button type="button" disabled={busy !== null} onClick={() => setEditing(p)}>
-                    Edit
+                    <Trans>Edit</Trans>
                   </button>
                   {confirmRemove === p.id ? (
                     <button type="button" className="danger" onClick={() => void act(p.id, () => desktop.deleteProfile(p.id), active)}>
-                      Remove {p.name}?
+                      <Trans>Remove {ph({ name: p.name })}?</Trans>
                     </button>
                   ) : (
                     <button type="button" disabled={busy !== null} onClick={() => setConfirmRemove(p.id)}>
-                      Remove
+                      <Trans>Remove</Trans>
                     </button>
                   )}
                 </div>
@@ -107,14 +111,14 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
       {!connectingNew && (
         <div className="actions actions-start">
           <button type="button" className={state.profiles.length === 0 ? "primary" : undefined} onClick={() => setEditing(newRemote())}>
-            Add a server
+            <Trans>Add a server</Trans>
           </button>
           <button type="button" onClick={() => setEditing(newLocal())}>
-            Run on this computer
+            <Trans>Run on this computer</Trans>
           </button>
           {conn && (
             <button type="button" onClick={() => void act("", () => desktop.disconnect(), true)}>
-              Disconnect
+              <Trans>Disconnect</Trans>
             </button>
           )}
         </div>
@@ -123,27 +127,36 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
   );
 }
 
+/** How the chosen server is doing. Choosing one contacts nothing, so only a live connection
+ * may say "Connected"; without one to ask, the highlight alone marks the server. */
+function ActiveChip({ status }: { status?: ConnectionStatus }) {
+  if (!status) return null;
+  if (status === "live") return <span className="chip chip-held"><Trans>Connected</Trans></span>;
+  return <span className="chip">{status === "connecting" ? <Trans>Connecting…</Trans> : <Trans>Reconnecting…</Trans>}</span>;
+}
+
 function LanInfo({ lan }: { lan: NonNullable<DesktopState["connection"]>["lan"] & object }) {
   return (
     <div className="lan-info">
       {lan.error ? (
-        <p className="error-text">Network access failed: {lan.error}</p>
+        <p className="error-text"><Trans>Network access failed: {ph({ error: lan.error })}</Trans></p>
       ) : (
         <p className="muted">
-          Serving the web UI on {lan.pairingCode ? "https" : "http"}://{lan.listen}.
+          <Trans>Serving the web UI on {ph({ address: `${lan.pairingCode ? "https" : "http"}://${lan.listen}` })}.</Trans>
         </p>
       )}
       {lan.pairingCode && (
         <p>
-          Server key code for other apps: <code className="key">{lan.pairingCode}</code>
+          <Trans>Server key code for other apps: <code className="key">{ph({ pairingCode: lan.pairingCode })}</code></Trans>
         </p>
       )}
       {lan.setupLink && (
         <p>
-          No one can sign in from the network yet. Open this one-time link in a browser to create the first account:{" "}
-          <code className="token-box">{lan.setupLink}</code>{" "}
+          <Trans>
+            No one can sign in from the network yet. Open this one-time link in a browser to create the first account:{" "}
+            <code className="token-box">{ph({ setupLink: lan.setupLink })}</code></Trans>{" "}
           <button type="button" className="link" onClick={() => void navigator.clipboard.writeText(lan.setupLink!)}>
-            Copy
+            <Trans>Copy</Trans>
           </button>
         </p>
       )}

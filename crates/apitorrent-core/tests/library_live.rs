@@ -9,7 +9,7 @@ use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::{AddTorrent, Session, SessionConfig};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 use apitorrent_types::spaces::DEFAULT_SPACE;
-use apitorrent_types::{AddSource, AddTorrentRequest, ReuseMethod, TorrentState, UnwantedPolicy};
+use apitorrent_types::{AddSource, AddTorrentRequest, ReuseMethod, TorrentState};
 use base64::Engine as _;
 
 const K: usize = 1024;
@@ -30,16 +30,9 @@ fn k(id: &str) -> Key {
 }
 
 fn add_bytes(bytes: &[u8]) -> AddTorrentRequest {
-    AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
-        save_path: None,
-        paused: false,
-        label: None,
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
-    }
+    AddTorrentRequest::new(AddSource::TorrentFile {
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
 }
 
 fn bytes(len: usize, seed: usize) -> Vec<u8> {
@@ -195,7 +188,7 @@ async fn two_torrents_downloading_the_same_file_download_it_once() {
     assert_eq!(reuse.method, ReuseMethod::PieceSharing);
     assert_eq!(reuse.bytes, show.len() as u64);
     assert_eq!(detail.library_bytes, show.len() as u64);
-    assert!(core.session_stats().library_bytes >= show.len() as u64);
+    assert!(core.session_stats(DEFAULT_SPACE).library_bytes >= show.len() as u64);
     core.shutdown().await.unwrap();
 }
 
@@ -257,7 +250,7 @@ async fn a_file_finished_later_is_linked_into_a_waiting_torrent() {
     let core = Core::start(cfg.clone()).await.unwrap();
     wait_state(&core, &b, TorrentState::Downloading, 20).await;
     check(&core.detail(&k(&b)).await.unwrap());
-    assert!(core.session_stats().library_bytes >= 9 * 32 * K as u64);
+    assert!(core.session_stats(DEFAULT_SPACE).library_bytes >= 9 * 32 * K as u64);
     assert_eq!(
         std::fs::read(cfg.download_dir.join("movie.mkv")).unwrap(),
         movie
@@ -376,7 +369,7 @@ async fn removing_a_torrent_mid_share_is_safe() {
     );
     core.remove(&k(&b), true).await.unwrap();
     assert_eq!(
-        core.session_stats().library_bytes,
+        core.session_stats(DEFAULT_SPACE).library_bytes,
         0,
         "records go with the torrent"
     );

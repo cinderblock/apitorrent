@@ -3,13 +3,14 @@
 mod bundled;
 mod health;
 mod import;
+mod move_here;
 mod plugins;
 mod register;
 mod tls;
 mod update;
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,9 +20,14 @@ use tracing_subscriber::EnvFilter;
 use url::Url;
 
 use apitorrent_auth::{Auth, AuthConfig, Clock, PasswordMode, SetupToken, SystemClock};
+use apitorrent_core::programs::{Program, Programs};
 use apitorrent_core::{Core, CoreConfig};
 use apitorrent_engine::SessionConfig;
-use apitorrent_server::{AuthMode, ServerConfig, TlsServer, TrustedProxies, WebUi};
+use apitorrent_server::{AuthMode, Listen, Server, ServerConfig, TrustedProxies, WebUi};
+
+/// Counts Rust's live allocations, for the status bar's memory breakdown.
+#[global_allocator]
+static ALLOC: apitorrent_memory::Counting = apitorrent_memory::Counting;
 
 /// The default API port. Chosen to avoid the ports of Deluge (8112), Transmission (9091),
 /// qBittorrent (8080) and the *arr apps.
@@ -105,11 +111,19 @@ struct Args {
     #[arg(long, env = "APITORRENT_DOWNLOAD_DIR", global = true)]
     download_dir: Option<PathBuf>,
 
-    /// Address for the HTTP API and web UI. A non-loopback address needs built-in TLS (see
-    /// --tls-cert, --tls-self-signed, --acme-domain), --trusted-proxy (a TLS reverse proxy
-    /// in front) or --allow-insecure-lan.
-    #[arg(long, env = "APITORRENT_API", default_value = DEFAULT_API)]
-    api: SocketAddr,
+    /// Where the HTTP API and web UI listen: addresses (`127.0.0.1:8742`) or network
+    /// interfaces (`wg0:8742`, on each address it has, also when it comes up later), separated
+    /// by commas. Beyond this machine it needs built-in TLS (see --tls-cert,
+    /// --tls-self-signed, --acme-domain), --trusted-proxy (a TLS reverse proxy in front) or
+    /// --allow-insecure-lan. Network interfaces chosen in the settings replace these; this
+    /// machine can then still reach it at 127.0.0.1, with the port of the first one here.
+    #[arg(
+        long,
+        env = "APITORRENT_API",
+        value_delimiter = ',',
+        default_value = DEFAULT_API
+    )]
+    api: Vec<Listen>,
 
     /// Addresses for incoming BitTorrent connections (TCP, and UDP for uTP), separated by
     /// commas; all with the same port. The default takes IPv4 and IPv6 on every interface.
@@ -123,9 +137,25 @@ struct Args {
     )]
     peer_listen: Vec<SocketAddr>,
 
-    /// An IP blocklist to load (P2P, DAT or CIDR lines).
+    /// An IP blocklist to load at start (P2P, DAT or CIDR lines; plain, gzipped or zipped).
+    /// It stays in force beside the one in the settings, which can also be a URL and is
+    /// refreshed while running.
     #[arg(long, env = "APITORRENT_BLOCKLIST")]
     blocklist: Option<PathBuf>,
+
+    /// A program to run when a torrent is added: its full path, or a JSON list of the path
+    /// and arguments, such as `["/usr/bin/python3", "/opt/added.py"]`. It is started
+    /// directly, not through a shell, and reads about the torrent from environment
+    /// variables: `APITORRENT_EVENT` (`added` or `finished`), `APITORRENT_SPACE`, and
+    /// `APITORRENT_TORRENT_ID`, `_NAME`, `_SAVE_PATH`, `_LABEL`, `_SIZE`, `_INFO_HASH_V1`
+    /// and `_INFO_HASH_V2`. The name is whatever its maker chose: quote it in scripts. The web
+    /// UI and the API show this, but can't set it.
+    #[arg(long, env = "APITORRENT_ON_ADDED", value_name = "PROGRAM")]
+    on_added: Option<String>,
+
+    /// A program to run when a torrent finishes downloading; like `--on-added`.
+    #[arg(long, env = "APITORRENT_ON_FINISHED", value_name = "PROGRAM")]
+    on_finished: Option<String>,
 
     /// Turn off local service discovery (finding peers on the LAN by multicast).
     #[arg(long, env = "APITORRENT_NO_LSD")]
@@ -306,6 +336,52 @@ fn print_setup_token(token: &SetupToken, urls: &[String], now_ms: i64) {
     eprintln!("{msg}");
 }
 
+/// How the engine reaches peers.
+fn session(args: &Args, data_dir: &Path) -> Result<SessionConfig, String> {
+    let mut session = SessionConfig {
+        listen: args.peer_listen.clone(),
+        memory_limit: args.memory_limit_mib.saturating_mul(1024 * 1024),
+        lsd: (!args.no_lsd).then(apitorrent_engine::lsd::LsdConfig::default),
+        dht: (!args.no_dht).then(|| apitorrent_dht::DhtConfig {
+            bind_v4: Some(SocketAddr::from(([0, 0, 0, 0], args.dht_port))),
+            bind_v6: Some(SocketAddr::from((
+                std::net::Ipv6Addr::UNSPECIFIED,
+                args.dht_port,
+            ))),
+            ..apitorrent_dht::DhtConfig::default()
+        }),
+        utp: !args.no_utp,
+        prefer_utp: !args.prefer_tcp,
+        encryption: args.encryption.into(),
+        ..SessionConfig::default()
+    };
+    apitorrent_core::ports::apply_discovery(data_dir, &mut session)
+        .map_err(|e| format!("could not read the discovery settings: {e}"))?;
+    apitorrent_core::ports::resolve(data_dir, &mut session)
+        .map_err(|e| format!("could not choose the peer and DHT ports: {e}"))?;
+    Ok(session)
+}
+
+/// `import --from`: torrents start here as they move, so this runs them as the daemon would,
+/// with its settings.
+async fn move_here(
+    cmd: &import::ImportCommand,
+    args: &Args,
+    data_dir: PathBuf,
+    download_dir: PathBuf,
+) -> Result<String, String> {
+    let session = session(args, &data_dir)?;
+    let config = CoreConfig {
+        data_dir,
+        download_dir,
+        session,
+    };
+    let core = Core::start(config).await.map_err(|e| e.to_string())?;
+    let done = import::run_from(cmd, &core).await;
+    core.shutdown().await.map_err(|e| e.to_string())?;
+    done
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let args = Args::parse();
@@ -324,15 +400,22 @@ async fn main() -> ExitCode {
     let defaults = default_dirs();
     let (Some(data_dir), Some(download_dir)) = (
         args.data_dir
+            .clone()
             .or_else(|| defaults.as_ref().map(|d| d.0.clone())),
         args.download_dir
+            .clone()
             .or_else(|| defaults.as_ref().map(|d| d.1.clone())),
     ) else {
         eprintln!("could not determine default directories; pass --data-dir and --download-dir");
         return ExitCode::FAILURE;
     };
     if let Some(Command::Import(cmd)) = &args.command {
-        return match import::run(cmd, &data_dir, &download_dir) {
+        let done = if import::is_elsewhere(cmd) {
+            move_here(cmd, &args, data_dir, download_dir).await
+        } else {
+            import::run(cmd, &data_dir, &download_dir)
+        };
+        return match done {
             Ok(report) => {
                 print!("{report}");
                 ExitCode::SUCCESS
@@ -347,12 +430,19 @@ async fn main() -> ExitCode {
         return register::run(r, &data_dir);
     }
     if let Some(Command::Healthcheck) = &args.command {
-        return health::run(args.api, &args.tls, &data_dir).await;
+        return health::run(&args.api, &args.tls, &data_dir).await;
     }
     if let Some(Command::Update(u)) = &args.command {
         return update::run_cli(u, data_dir, args.no_update_check).await;
     }
     tracing::info!(data_dir = %data_dir.display(), download_dir = %download_dir.display(), "starting");
+    let session = match session(&args, &data_dir) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::error!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let updater = if args.no_update_check {
         tracing::info!("update checks are off (--no-update-check)");
         None
@@ -378,6 +468,13 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let programs = match programs(args.on_added.as_deref(), args.on_finished.as_deref()) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let mut public_hosts = args.public_hosts;
     public_hosts.extend(
         args.public_urls
@@ -388,7 +485,7 @@ async fn main() -> ExitCode {
     // Built-in TLS: its names become hosts we answer to and passkey relying parties.
     let tls = match tls::setup(
         &args.tls,
-        args.api,
+        &args.api,
         &data_dir,
         &public_hosts,
         &public_urls,
@@ -413,7 +510,7 @@ async fn main() -> ExitCode {
             .map(|u| u.as_str().trim_end_matches('/').to_owned())
             .collect();
         let scheme = if tls.is_some() { "https" } else { "http" };
-        urls.push(format!("{scheme}://localhost:{}", args.api.port()));
+        urls.push(format!("{scheme}://localhost:{}", args.api[0].port()));
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let hook_clock = clock.clone();
         let mut config = AuthConfig::new(data_dir.join("auth.db"));
@@ -448,31 +545,6 @@ async fn main() -> ExitCode {
         });
     }
 
-    let mut session = SessionConfig {
-        listen: args.peer_listen,
-        memory_limit: args.memory_limit_mib.saturating_mul(1024 * 1024),
-        lsd: (!args.no_lsd).then(apitorrent_engine::lsd::LsdConfig::default),
-        dht: (!args.no_dht).then(|| apitorrent_dht::DhtConfig {
-            bind_v4: Some(SocketAddr::from(([0, 0, 0, 0], args.dht_port))),
-            bind_v6: Some(SocketAddr::from((
-                std::net::Ipv6Addr::UNSPECIFIED,
-                args.dht_port,
-            ))),
-            ..apitorrent_dht::DhtConfig::default()
-        }),
-        utp: !args.no_utp,
-        prefer_utp: !args.prefer_tcp,
-        encryption: args.encryption.into(),
-        ..SessionConfig::default()
-    };
-    if let Err(e) = apitorrent_core::ports::apply_discovery(&data_dir, &mut session) {
-        tracing::error!(error = %e, "could not read the discovery settings");
-        return ExitCode::FAILURE;
-    }
-    if let Err(e) = apitorrent_core::ports::resolve(&data_dir, &mut session) {
-        tracing::error!(error = %e, "could not choose the peer and DHT ports");
-        return ExitCode::FAILURE;
-    }
     // Torrents keep files open; systemd's default soft limit (1,024) runs out first.
     match apitorrent_engine::filepool::raise_open_file_limit() {
         Ok(Some((before, after))) if after > before => {
@@ -495,24 +567,13 @@ async fn main() -> ExitCode {
         }
     };
 
-    if let Some(path) = &args.blocklist {
-        match std::fs::read_to_string(path) {
-            Ok(text) => {
-                let (list, errors) = apitorrent_engine::ban::Blocklist::parse(&text);
-                for e in errors.iter().take(5) {
-                    tracing::warn!(path = %path.display(), error = %e, "skipped a blocklist line");
-                }
-                if errors.len() > 5 {
-                    tracing::warn!(more = errors.len() - 5, "more blocklist lines skipped");
-                }
-                core.set_blocklist(list);
-            }
-            Err(e) => {
-                tracing::error!(path = %path.display(), error = %e, "could not read the blocklist");
-                return ExitCode::FAILURE;
-            }
-        }
+    if let Some(path) = &args.blocklist
+        && let Err(e) = core.load_fixed_blocklist(path).await
+    {
+        tracing::error!(path = %path.display(), error = %e, "could not read the blocklist");
+        return ExitCode::FAILURE;
     }
+    core.run_programs(programs);
 
     let web_ui = match args.web_root {
         Some(dir) => WebUi::Dir(dir),
@@ -527,6 +588,7 @@ async fn main() -> ExitCode {
 
     let plugins = if args.no_plugins {
         tracing::info!("plugins are turned off (--no-plugins)");
+        core.keep_plugin_blocklists(&[]);
         None
     } else {
         plugins::start(
@@ -540,6 +602,7 @@ async fn main() -> ExitCode {
 
     let server = ServerConfig {
         listen: args.api,
+        interfaces_in_settings: true,
         public_hosts,
         web_ui,
         auth,
@@ -562,16 +625,14 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    let result = match tls {
-        None => apitorrent_server::serve(core.clone(), server, shutdown_signal()).await,
-        Some(tls) => match TlsServer::bind(core.clone(), server, tls.serve).await {
-            Ok(listening) => {
-                // Only now can the challenge listeners answer the CA.
-                let _acme = tls.acme.map(apitorrent_tls::acme::AcmeManager::start);
-                listening.run(shutdown_signal()).await
-            }
-            Err(e) => Err(e),
-        },
+    let (tls, acme) = tls.map_or((None, None), |t| (Some(t.serve), t.acme));
+    let result = match Server::bind(core.clone(), server, tls).await {
+        Ok(listening) => {
+            // Only now can the challenge listeners answer the CA.
+            let _acme = acme.map(apitorrent_tls::acme::AcmeManager::start);
+            listening.run(shutdown_signal()).await
+        }
+        Err(e) => Err(e),
     };
     if let Some(p) = &plugins {
         p.shutdown().await;
@@ -593,11 +654,47 @@ async fn main() -> ExitCode {
     }
 }
 
+/// The programs to run, from their options. A wrong one stops the daemon here, rather than
+/// when the first torrent finishes.
+fn programs(on_added: Option<&str>, on_finished: Option<&str>) -> Result<Programs, String> {
+    let program = |flag: &str, value: Option<&str>| {
+        value
+            .map(|v| {
+                let program: Program = v.parse()?;
+                program.check().map(|()| program)
+            })
+            .transpose()
+            .map_err(|e: String| format!("{flag}: {e}"))
+    };
+    Ok(Programs {
+        on_added: program("--on-added", on_added)?,
+        on_finished: program("--on-finished", on_finished)?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use clap::Parser;
 
     use super::{Args, Command};
+
+    #[test]
+    fn the_api_takes_several_addresses_and_interfaces() {
+        let api = |args: &[&str]| {
+            let args = ["apitorrentd"].iter().chain(args);
+            Args::try_parse_from(args).map(|a| {
+                let on = a.api.iter().map(ToString::to_string);
+                on.collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(api(&[]).unwrap(), [super::DEFAULT_API]);
+        assert_eq!(
+            api(&["--api", "127.0.0.1:8742,wg0:8742", "--api", "[::1]:8742"]).unwrap(),
+            ["127.0.0.1:8742", "wg0:8742", "[::1]:8742"]
+        );
+        assert!(api(&["--api", "localhost:8742"]).is_err());
+        assert!(api(&["--api", ""]).is_err());
+    }
 
     #[test]
     fn no_update_check_is_a_flag_for_the_daemon_and_the_update_command() {

@@ -1,0 +1,1097 @@
+{
+  "lastChecked": "2026-12-19",
+  "groups": [
+    {
+      "title": "Protocol and network",
+      "features": [
+        {
+          "name": "BitTorrent v2 and hybrid torrents",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "partly",
+            "deluge": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "uTP",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Peer encryption (MSE)",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "DHT and peer exchange",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Local peer discovery",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "NAT holepunching",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Web seeds",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Super-seeding",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "UPnP and NAT-PMP port forwarding",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "IPv6",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "SOCKS5 or HTTP proxy for peers",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Bind to network interfaces (VPN)",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "partly",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "One or more, in use at the same time, with backups for when none of them is up. Everything torrents send and receive, DNS too. While none can be used, torrents stop instead of using another one, the UI says why, and they resume without a restart. A space can have its own, and the web UI has a separate choice."
+        },
+        {
+          "name": "IP blocklist",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "From a file or a URL, refreshed on its own. The last good list stays when a refresh fails. Plugins can supply more lists."
+        },
+        {
+          "name": "Ban a peer",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "I2P",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes",
+            "biglybt": "plugin"
+          }
+        },
+        {
+          "name": "WebTorrent peers",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "partly",
+            "qui": "partly",
+            "biglybt": "plugin"
+          },
+          "notes": "In qBittorrent, depends on the build."
+        },
+        {
+          "name": "SSL torrents",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes"
+          }
+        },
+        {
+          "name": "Add a peer by hand",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Built into the engine. To do: API and UI."
+        }
+      ]
+    },
+    {
+      "title": "Files and disk",
+      "features": [
+        {
+          "name": "Choose files, with priorities",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Choose files before a torrent starts",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Download in order",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Per file."
+        },
+        {
+          "name": "First and last pieces first",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Move when complete",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "partly",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Per torrent or per file, with patterns."
+        },
+        {
+          "name": "Reuse files other torrents already have",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "yes",
+            "biglybt": "partly"
+          },
+          "notes": "By linking them, or piece by piece between running torrents."
+        },
+        {
+          "name": "Merge identical files on disk",
+          "apitorrent": "yes",
+          "clients": {}
+        },
+        {
+          "name": "Incomplete folder or file suffix",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "partly",
+            "rt": "partly",
+            "biglybt": "yes"
+          },
+          "notes": "Either or both, on any drive."
+        },
+        {
+          "name": "Rename a torrent, its files, and folders",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "While it seeds."
+        },
+        {
+          "name": "Recheck files",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Stop before the disk is full",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "partly",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Downloads wait for room. Seeding goes on."
+        },
+        {
+          "name": "Find files that belong to no torrent",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "yes"
+          },
+          "notes": "Lists them with their sizes. The ones you pick go to the trash."
+        },
+        {
+          "name": "Delete files to the trash",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "On a server, a folder on the same drive that can be listed, put back, and emptied. The desktop app uses the system's own."
+        },
+        {
+          "name": "Skip files by pattern on every add",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "For every way a torrent arrives, magnet links too. The Add dialog shows which files match and can keep any of them."
+        },
+        {
+          "name": "Add or strip the top folder",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Preallocate files",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Files are sparse: they take up space as they download."
+        }
+      ]
+    },
+    {
+      "title": "Limits and queue",
+      "features": [
+        {
+          "name": "Global and per-torrent speed limits",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Connection and upload slot limits",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Limits for a group of torrents",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "partly",
+            "qui": "partly",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "In qBittorrent, share limits for a category."
+        },
+        {
+          "name": "Queue that skips slow torrents",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "partly",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Stop at a ratio or seeding time",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "partly",
+            "deluge": "partly",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Alternative speeds and a weekly schedule",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Force start (skip the queue)",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Stop after idle seeding",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Organizing",
+      "features": [
+        {
+          "name": "Labels or categories",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Download folder for each label or category",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Filter by state, label, and tracker",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Exclusions too."
+        },
+        {
+          "name": "Edit many torrents at once",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Several tags per torrent",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Next to the one label."
+        },
+        {
+          "name": "Saved filters or a query language",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Any filters and search in the list, saved under a name in the sidebar. Per user, on the server."
+        }
+      ]
+    },
+    {
+      "title": "Adding and automation",
+      "features": [
+        {
+          "name": "RSS with download rules",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "plugin",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Keep the latest release, retire the old",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "partly",
+            "biglybt": "partly"
+          },
+          "notes": "With rules, and signed feeds that other servers can follow."
+        },
+        {
+          "name": "Plugins limited to approved permissions",
+          "apitorrent": "yes",
+          "clients": {},
+          "notes": "TypeScript, each in its own sandbox."
+        },
+        {
+          "name": "Add from a `.torrent` URL",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "The server downloads it. Addresses on its own network are refused."
+        },
+        {
+          "name": "Watch folder",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Announce now",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Edit a torrent's trackers",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "For many torrents at once, too."
+        },
+        {
+          "name": "Run a program when added or finished",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "plugin"
+          }
+        },
+        {
+          "name": "Email, chat, or push notifications",
+          "apitorrent": "partly",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "partly",
+            "deluge": "yes",
+            "rt": "yes"
+          },
+          "notes": "Desktop notifications from the app; ntfy, email, Discord, and webhooks through a plugin."
+        },
+        {
+          "name": "Built-in torrent search",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Create torrents",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "From files on the server: v1, v2, or hybrid, seeded where they are."
+        },
+        {
+          "name": "Make a pack of several torrents",
+          "apitorrent": "yes",
+          "clients": {},
+          "notes": "Such as a season of single episodes, hard-linked rather than copied."
+        },
+        {
+          "name": "Export the `.torrent` or magnet",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "partly",
+            "deluge": "partly",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "One, or several at once in a zip. The `.torrent` has the trackers the torrent has now."
+        },
+        {
+          "name": "Add trackers to every new torrent",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Clean up by rules",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "partly",
+            "qui": "yes",
+            "tr": "partly",
+            "deluge": "partly",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "On the Rules page. You see what a rule matches before you turn it on, and files go to the trash."
+        },
+        {
+          "name": "Unpack archives",
+          "apitorrent": "no",
+          "clients": {
+            "deluge": "yes",
+            "rt": "yes"
+          }
+        },
+        {
+          "name": "Cross-seed search",
+          "apitorrent": "partly",
+          "clients": {
+            "qui": "yes"
+          },
+          "notes": "Through cross-seed, using the qBittorrent-compatible API."
+        },
+        {
+          "name": "Import from other clients",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "yes"
+          },
+          "notes": "Deluge, qBittorrent, Transmission, rTorrent, BiglyBT, Vuze, µTorrent, and BitTorrent. One click for a client found on the server, and a move from another machine over SSH."
+        }
+      ]
+    },
+    {
+      "title": "Remote use",
+      "features": [
+        {
+          "name": "Headless daemon",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "partly"
+          }
+        },
+        {
+          "name": "Web UI included",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "plugin"
+          }
+        },
+        {
+          "name": "Desktop app that controls a server",
+          "apitorrent": "yes",
+          "clients": {
+            "tr": "yes",
+            "deluge": "yes"
+          }
+        },
+        {
+          "name": "Several users with roles",
+          "apitorrent": "yes",
+          "clients": {
+            "deluge": "partly",
+            "rt": "partly"
+          }
+        },
+        {
+          "name": "Several separate instances in one daemon",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "partly",
+            "rt": "partly"
+          }
+        },
+        {
+          "name": "Passkey or single sign-on",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "partly"
+          },
+          "notes": "Passkeys."
+        },
+        {
+          "name": "HTTPS built in",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "partly",
+            "deluge": "yes"
+          },
+          "notes": "With automatic certificates (ACME). qui is made to run behind an HTTPS proxy."
+        },
+        {
+          "name": "API tokens",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "partly",
+            "deluge": "partly",
+            "rt": "partly",
+            "biglybt": "plugin"
+          }
+        },
+        {
+          "name": "Web UI that fits a phone",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "yes",
+            "tr": "yes",
+            "rt": "yes",
+            "biglybt": "plugin"
+          }
+        },
+        {
+          "name": "Sonarr, Radarr, and autobrr",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes"
+          },
+          "notes": "Through the qBittorrent-compatible API."
+        },
+        {
+          "name": "Phone apps",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "plugin",
+            "qui": "plugin",
+            "tr": "plugin",
+            "deluge": "plugin",
+            "rt": "plugin",
+            "biglybt": "yes"
+          },
+          "notes": "Through the qBittorrent-compatible API. Not yet tested with phone apps."
+        },
+        {
+          "name": "Command line or terminal control",
+          "apitorrent": "no",
+          "clients": {
+            "qui": "partly",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "The command line imports, updates, and pairs desktop apps. To do: control torrents."
+        },
+        {
+          "name": "Works under a URL sub-path",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes"
+          }
+        },
+        {
+          "name": "API reference",
+          "apitorrent": "partly",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "partly"
+          },
+          "notes": "Described in [`architecture.md`](architecture.md). To do: an OpenAPI document."
+        },
+        {
+          "name": "Back up and restore torrents",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Torrents, spaces, and settings in one file, by hand or on a schedule. Shows what a restore would do first."
+        }
+      ]
+    },
+    {
+      "title": "Seeing what's going on",
+      "features": [
+        {
+          "name": "Port test",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "partly",
+            "qui": "partly",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "From real incoming traffic, or on request."
+        },
+        {
+          "name": "Piece map",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Peer countries",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Speed history",
+          "apitorrent": "partly",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Since the page was opened."
+        },
+        {
+          "name": "All-time totals for the client",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "For each torrent. To do: for the whole client."
+        },
+        {
+          "name": "Log viewer",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "partly",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "For plugins. To do: for everything else."
+        },
+        {
+          "name": "Prometheus metrics",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "plugin",
+            "qui": "yes",
+            "tr": "plugin",
+            "deluge": "plugin",
+            "rt": "plugin"
+          }
+        },
+        {
+          "name": "MCP server",
+          "apitorrent": "no",
+          "clients": {
+            "qui": "yes"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Media",
+      "features": [
+        {
+          "name": "Download finished files in the web UI",
+          "apitorrent": "partly",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "rt": "yes",
+            "biglybt": "plugin"
+          },
+          "notes": "Links to a web server you already run. To do: direct downloads."
+        },
+        {
+          "name": "Stream while downloading",
+          "apitorrent": "partly",
+          "clients": {
+            "qbt": "partly",
+            "qui": "partly",
+            "deluge": "plugin",
+            "biglybt": "yes"
+          },
+          "notes": "Files can download in order. To do: serve them to a player."
+        },
+        {
+          "name": "Media server for TVs (DLNA)",
+          "apitorrent": "no",
+          "clients": {
+            "biglybt": "plugin"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Platform",
+      "features": [
+        {
+          "name": "Windows, macOS, and Linux",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "rt": "partly",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Official Docker image",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes"
+          }
+        },
+        {
+          "name": "Signed self-update",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": "partly",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Interface in other languages",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
+          "name": "Linux distro, Homebrew, or NAS packages",
+          "apitorrent": "no",
+          "clients": {
+            "qbt": "yes",
+            "qui": "partly",
+            "tr": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        }
+      ]
+    }
+  ]
+}

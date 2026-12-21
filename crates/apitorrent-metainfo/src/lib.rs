@@ -22,6 +22,6 @@ mod torrent;
 pub use create::{CreateError, FileSource, TorrentBuilder};
 pub use error::MetainfoError;
 pub use hash::{InfoHashes, ParseHashError, Sha1Hash, Sha256Hash};
-pub use info::{FileAttributes, FileEntry, Info, Limits, Version};
+pub use info::{FileAttributes, FileEntry, Info, Limits, V1Pieces, Version};
 pub use magnet::{Magnet, MagnetError};
 pub use torrent::Torrent;

@@ -5,6 +5,7 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+import type { RestorePreview } from "../api/generated/RestorePreview";
 import type { DeviceRegistration } from "../api/generated/DeviceRegistration";
 import type { ThemePreference } from "../theme";
 
@@ -224,6 +225,20 @@ export const desktop = {
   pathAvailable: (savePath: string) => call<string | null>("path_available", { savePath }),
   /** The OS's folder picker; null when cancelled. Opens at `start` when it exists. */
   pickFolder: (title: string, start?: string) => call<string | null>("pick_folder", { title, start: start ?? null }),
+  /**
+   * Save the `.torrent` file at an API path (`…/torrents/<id>/torrent`) where the user says,
+   * with the OS's own dialog. false when cancelled.
+   */
+  saveTorrent: (path: string, name: string) => call<boolean>("save_torrent", { path, name, ids: null }),
+  /** The same for several, as a zip. */
+  saveTorrents: (path: string, name: string, ids: string[]) => call<boolean>("save_torrent", { path, name, ids }),
+  /** Save the backup at an API path (`…/backups/<name>`) where the user says. false when cancelled. */
+  saveBackup: (path: string) => call<boolean>("save_backup", { path }),
+  /**
+   * Ask for a backup file with the OS's own dialog, and send it to an API path
+   * (`…/backups/upload`) to be read: what restoring it would do. null when cancelled.
+   */
+  openBackup: (path: string) => call<RestorePreview | null>("open_backup", { path }),
   /**
    * Open an app page (a space-prefixed path such as `/torrent/<id>`) in a window of its
    * own, or bring that page's window forward if it's open already.

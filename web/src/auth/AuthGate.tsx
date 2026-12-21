@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
 import { App } from "../App";
@@ -11,6 +12,7 @@ import { navigate, usePath } from "../router";
 import { torrentIdOf } from "../state/details";
 import { PluginsPage } from "../plugins/PluginsPage";
 import { RulesPage } from "../rules/RulesPage";
+import { KeepNetworkPage } from "../settings/KeepNetworkPage";
 import { SettingsPage } from "../settings/SettingsPage";
 import { SpacesPage } from "../spaces/SpacesPage";
 import { UsersPage } from "../users/UsersPage";
@@ -45,10 +47,14 @@ export function AuthGate() {
     if (view === "app" && path === "/setup") navigate("/", { replace: true });
   }, [view, path]);
 
+  // Opened where nobody has signed in yet, to confirm that the address works.
+  if (path === "/keep-network") return <KeepNetworkPage />;
   if (view === "loading") {
     return (
       <div className="auth-page">
-        <p className="muted">Loading…</p>
+        <p className="muted">
+          <Trans>Loading…</Trans>
+        </p>
       </div>
     );
   }
@@ -58,10 +64,12 @@ export function AuthGate() {
       <div className="auth-page">
         <section className="auth-card">
           <AuthHeader />
-          <p>Can't reach the apitorrent daemon.</p>
+          <p>
+            <Trans>Can't reach the apitorrent daemon.</Trans>
+          </p>
           <div className="actions">
             <button type="button" className="primary" onClick={() => void refresh()}>
-              Try again
+              <Trans>Try again</Trans>
             </button>
           </div>
         </section>

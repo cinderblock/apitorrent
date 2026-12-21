@@ -10,7 +10,8 @@
 //! sync snapshot is, and the process's memory. Peers stay off: no DHT, LSD or trackers, and
 //! the peer port is on loopback, so nothing reaches the network. With an idle time, it then
 //! sits that long with everything seeding before it stops, and prints its pid, so the idle
-//! cost can be measured from outside.
+//! cost can be measured from outside. After the restart it prints where the memory goes,
+//! as the status bar's hover breaks it down.
 
 use apitorrent_types::spaces::DEFAULT_SPACE;
 use std::path::PathBuf;
@@ -19,10 +20,14 @@ use std::time::{Duration, Instant};
 use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
-use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState, UnwantedPolicy};
+use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState};
 use base64::Engine as _;
 
 const FILE_SIZE: usize = 64 * 1024;
+
+/// Counts Rust's live allocations, for the memory breakdown.
+#[global_allocator]
+static ALLOC: apitorrent_memory::Counting = apitorrent_memory::Counting;
 
 fn mib(bytes: usize) -> f64 {
     #[allow(clippy::cast_precision_loss)]
@@ -30,11 +35,36 @@ fn mib(bytes: usize) -> f64 {
     b / (1024.0 * 1024.0)
 }
 
+fn mib64(bytes: u64) -> f64 {
+    mib(usize::try_from(bytes).unwrap_or(usize::MAX))
+}
+
 fn memory() -> String {
-    memory_stats::memory_stats().map_or_else(
+    apitorrent_memory::process().map_or_else(
         || "unknown".to_owned(),
-        |m| format!("{:.0} MiB physical", mib(m.physical_mem)),
+        |m| format!("{:.0} MiB physical", mib64(m.resident)),
     )
+}
+
+/// Where the memory goes, one part a line.
+async fn breakdown(core: &Core) {
+    let m = core
+        .memory_usage(DEFAULT_SPACE, &[DEFAULT_SPACE], &[])
+        .await;
+    println!("memory: {:.1} MiB physical", mib64(m.process.unwrap_or(0)));
+    for s in &m.spaces {
+        println!(
+            "  space {}: pieces {:.1}, metadata {:.1}, torrents {:.1}, connections {:.1} MiB",
+            s.name,
+            mib64(s.pieces),
+            mib64(s.metadata),
+            mib64(s.torrents),
+            mib64(s.connections)
+        );
+    }
+    for p in &m.server {
+        println!("  {:?}: {:.1} MiB", p.kind, mib64(p.bytes));
+    }
 }
 
 fn config(root: &std::path::Path) -> CoreConfig {
@@ -113,16 +143,9 @@ async fn main() {
     for bytes in &torrents {
         core.add(
             DEFAULT_SPACE,
-            AddTorrentRequest {
-                source: AddSource::TorrentFile {
-                    data: base64::engine::general_purpose::STANDARD.encode(bytes),
-                },
-                save_path: None,
-                paused: false,
-                label: None,
-                file_priorities: None,
-                unwanted_policy: UnwantedPolicy::Hold,
-            },
+            AddTorrentRequest::new(AddSource::TorrentFile {
+                data: base64::engine::general_purpose::STANDARD.encode(bytes),
+            }),
         )
         .await
         .expect("add");
@@ -149,6 +172,7 @@ async fn main() {
          {seeding:.1?} later; {}",
         memory()
     );
+    breakdown(&core).await;
 
     let t = Instant::now();
     let list = core.list(None);
@@ -163,6 +187,7 @@ async fn main() {
         // For profiling the idle cost from outside (`perf record -p`, `perf stat -p`).
         println!("idle for {secs} s, pid {}", std::process::id());
         tokio::time::sleep(Duration::from_secs(secs)).await;
+        breakdown(&core).await;
     }
     core.shutdown().await.expect("shutdown");
 }

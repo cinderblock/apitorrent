@@ -6,10 +6,14 @@
 
 import {
   op_at_candidates_submit,
+  op_at_alt_speeds,
   op_at_app_info,
   op_at_auth_login,
   op_at_auth_logout,
   op_at_auth_session,
+  op_at_blocklist_clear,
+  op_at_blocklist_set,
+  op_at_email_send,
   op_at_events,
   op_at_info,
   op_at_kv_delete,
@@ -42,7 +46,7 @@ import {
   viewBytes,
 } from "ext:apitorrent_plugin/00_util.js";
 import { structuredClone, TextEncoder } from "ext:apitorrent_plugin/01_web.js";
-import { Headers, Request, Response } from "ext:apitorrent_plugin/02_fetch.js";
+import { abortable, Headers, Request, Response } from "ext:apitorrent_plugin/02_fetch.js";
 
 /** A failed apitorrent call, with a stable code (such as `not_found`). */
 export class ApitorrentError extends Error {
@@ -122,7 +126,7 @@ function describeRole(impl) {
 
 /** Role results that carry bytes travel as base64. */
 function roleResult(role, method, result) {
-  if (role === "tracker-adapter" && method === "findPack" && result && result.torrent !== undefined) {
+  if (role === "tracker-adapter" && (method === "findPack" || method === "fetchUpdate") && result && result.torrent !== undefined) {
     return { torrent: bytesToBase64(viewBytes(result.torrent, "torrent")) };
   }
   return result;
@@ -159,6 +163,9 @@ export const api = Object.freeze({
 
   app: Object.freeze({
     info: async () => JSON.parse(op_at_app_info()),
+    async setAltSpeeds(on) {
+      unwrap(await op_at_alt_speeds(Boolean(on)));
+    },
   }),
 
   auth: Object.freeze({
@@ -199,25 +206,30 @@ export const api = Object.freeze({
         source,
         savePath: options.savePath ?? null,
         label: options.label ?? null,
+        tags: Array.from(options.tags ?? [], String),
         paused: Boolean(options.paused),
         filePriorities: options.filePriorities ?? null,
+        topFolder: options.topFolder ?? null,
       };
       return unwrap(await op_at_torrent_add(JSON.stringify(req)));
     },
     pause: (id) => control(id, { action: "pause" }),
     resume: (id) => control(id, { action: "resume" }),
     setLabel: (id, label) => control(id, { action: "setLabel", label: label ?? null }),
+    editTags: (id, edit) => control(id, { action: "editTags", edit: edit ?? {} }),
     setSeedLimits(id, limits) {
       if (limits == null) return control(id, { action: "setSeedLimits", limits: null });
       const ratio = Number(limits.ratio ?? 0);
       const seedMinutes = Math.round(Number(limits.seedMinutes ?? 0));
       if (!Number.isFinite(ratio) || ratio < 0) throw new RangeError("ratio is 0 or more");
-      if (!Number.isFinite(seedMinutes) || seedMinutes < 0 || seedMinutes > 0xffffffff) {
-        throw new RangeError("seedMinutes is a whole number of minutes, 0 or more");
+      const idleMinutes = Math.round(Number(limits.idleMinutes ?? 0));
+      for (const [name, minutes] of Object.entries({ seedMinutes, idleMinutes })) {
+        if (Number.isFinite(minutes) && minutes >= 0 && minutes <= 0xffffffff) continue;
+        throw new RangeError(`${name} is a whole number of minutes, 0 or more`);
       }
       return control(id, {
         action: "setSeedLimits",
-        limits: { ratio, seedMinutes, action: limits.action ?? "pause" },
+        limits: { ratio, seedMinutes, idleMinutes, action: limits.action ?? "pause" },
       });
     },
     setRateLimits: (id, { download = 0, upload = 0 } = {}) =>
@@ -230,6 +242,14 @@ export const api = Object.freeze({
       if (!QUEUE_MOVES.has(to)) throw new TypeError("queue() moves to top, up, down or bottom");
       return control(id, { action: "queue", to });
     },
+    recheck: (id) => control(id, { action: "recheck" }),
+    announce: (id) => control(id, { action: "announce" }),
+    forceStart: (id, on = true) => control(id, { action: "forceStart", on: Boolean(on) }),
+    setName: (id, name) =>
+      control(id, { action: "setName", name: name == null ? null : String(name) }),
+    move: (id, savePath) => control(id, { action: "move", savePath: String(savePath) }),
+    rename: (id, from, to) =>
+      control(id, { action: "rename", from: String(from), to: String(to) }),
     async remove(id, { deleteFiles = false } = {}) {
       unwrap(await op_at_torrent_remove(String(id), Boolean(deleteFiles)));
     },
@@ -243,6 +263,40 @@ export const api = Object.freeze({
     async submit(list) {
       if (!Array.isArray(list)) throw new TypeError("submit() needs an array of candidates");
       return unwrap(await op_at_candidates_submit(JSON.stringify(list)));
+    },
+  }),
+
+  email: Object.freeze({
+    /** Send one message through a mail server from the settings (`smtpFromSettings`). */
+    async send(message) {
+      if (!message || typeof message !== "object") {
+        throw new TypeError("send({ server, from, to, subject, text })");
+      }
+      const to = Array.isArray(message.to) ? message.to : [message.to];
+      const email = JSON.stringify({
+        server: message.server,
+        security: message.security ?? "tls",
+        username: message.username ?? null,
+        password: message.password ?? null,
+        from: message.from,
+        to,
+        subject: message.subject,
+        text: message.text,
+      });
+      unwrap(await abortable(message.signal, (id) => op_at_email_send(email, id)));
+    },
+  }),
+
+  blocklist: Object.freeze({
+    /** Replace this plugin's blocklist: text, or the bytes of a plain, .gz or .zip file. */
+    async set(list) {
+      const bytes = typeof list === "string"
+        ? new TextEncoder().encode(list)
+        : viewBytes(list, "the blocklist");
+      return unwrap(await op_at_blocklist_set(bytes));
+    },
+    async clear() {
+      unwrap(await op_at_blocklist_clear());
     },
   }),
 

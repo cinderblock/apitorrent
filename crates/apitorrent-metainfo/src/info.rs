@@ -1,6 +1,7 @@
 //! The info dictionary: the part of a torrent covered by its info-hash.
 
 use std::collections::HashSet;
+use std::ops::Range;
 use std::sync::Arc;
 
 use apitorrent_bencode::{Dict, Value};
@@ -94,6 +95,50 @@ impl FileEntry {
     }
 }
 
+/// A torrent's v1 piece hashes, read in place from its info dictionary. They are most of
+/// that dictionary, so a parsed copy would nearly double what a torrent's metadata takes.
+/// Cloning shares the dictionary.
+#[derive(Clone, PartialEq, Eq)]
+pub struct V1Pieces {
+    raw: Arc<[u8]>,
+    /// Where the `pieces` string lies in `raw`: whole hashes, or empty.
+    at: Range<usize>,
+}
+
+impl V1Pieces {
+    fn hashes(&self) -> &[[u8; 20]] {
+        self.raw[self.at.clone()].as_chunks::<20>().0
+    }
+
+    /// The hash of piece `piece`, or `None` past the end and for v2-only torrents.
+    pub fn get(&self, piece: usize) -> Option<Sha1Hash> {
+        self.hashes().get(piece).copied().map(Sha1Hash)
+    }
+
+    /// How many pieces have a v1 hash: all, or none for v2-only torrents.
+    pub fn len(&self) -> usize {
+        self.hashes().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.at.is_empty()
+    }
+}
+
+impl std::fmt::Debug for V1Pieces {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "V1Pieces({})", self.len())
+    }
+}
+
+/// Where `part`, a slice of `whole`, lies in it.
+fn range_in(whole: &[u8], part: &[u8]) -> Range<usize> {
+    let start = part.as_ptr().addr() - whole.as_ptr().addr();
+    let range = start..start + part.len();
+    assert!(range.end <= whole.len(), "not a slice of the dictionary");
+    range
+}
+
 /// A parsed, validated info dictionary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Info {
@@ -106,7 +151,7 @@ pub struct Info {
     pub piece_length: u64,
     pub files: Vec<FileEntry>,
     /// v1 piece hashes, one per piece. Empty for v2-only torrents.
-    pub v1_pieces: Arc<[Sha1Hash]>,
+    pub v1_pieces: V1Pieces,
     pub private: bool,
     /// The `source` tag that private trackers use to make cross-seeded torrents unique.
     pub source: Option<String>,
@@ -238,7 +283,7 @@ impl Info {
             return Err(MetainfoError::TooManyPieces(limits.max_pieces));
         }
 
-        let v1_pieces: Arc<[Sha1Hash]> = if has_v1 {
+        let v1_pieces = if has_v1 {
             let pieces = info
                 .get_bytes(b"pieces")
                 .ok_or(MetainfoError::Field("pieces"))?;
@@ -252,14 +297,9 @@ impl Info {
                     found,
                 });
             }
-            pieces
-                .as_chunks::<20>()
-                .0
-                .iter()
-                .map(|c| Sha1Hash::from_slice(c).expect("chunk is 20 bytes"))
-                .collect()
+            range_in(raw, pieces)
         } else {
-            Arc::from([])
+            0..0
         };
 
         disambiguate(&mut files, naming);
@@ -269,14 +309,18 @@ impl Info {
         let source = info.get_str(b"source").map(str::to_owned);
         let (similar, collections) = parse_bep38(info);
 
+        let raw: Arc<[u8]> = Arc::from(raw);
         Ok(Self {
-            raw: Arc::from(raw),
+            v1_pieces: V1Pieces {
+                raw: raw.clone(),
+                at: v1_pieces,
+            },
+            raw,
             info_hashes,
             version,
             name,
             piece_length,
             files,
-            v1_pieces,
             private,
             source,
             similar,
@@ -837,4 +881,36 @@ fn parse_bep38(dict: &Dict<'_>) -> (Vec<Sha1Hash>, Vec<String>) {
         })
         .unwrap_or_default();
     (similar, collections)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{FileSource, Sha1Hash, Torrent, TorrentBuilder, Version};
+
+    #[test]
+    fn v1_pieces_are_read_from_the_dictionary() {
+        const PIECE: usize = 16 * 1024;
+        let data: Vec<u8> = (0..PIECE * 2 + 5)
+            .map(|i| u8::try_from(i % 251).unwrap())
+            .collect();
+        let parse = |version| {
+            let bytes = TorrentBuilder::new("t", version)
+                .piece_length(PIECE as u64)
+                .file(FileSource::from_bytes(&["a"], data.clone()))
+                .build()
+                .unwrap();
+            Torrent::from_bytes(&bytes).unwrap().info
+        };
+
+        let info = parse(Version::V1);
+        assert_eq!(info.v1_pieces.len(), 3);
+        for (i, piece) in data.chunks(PIECE).enumerate() {
+            assert_eq!(info.v1_pieces.get(i), Some(Sha1Hash::digest(piece)));
+        }
+        assert_eq!(info.v1_pieces.get(3), None);
+
+        let info = parse(Version::V2);
+        assert!(info.v1_pieces.is_empty());
+        assert_eq!(info.v1_pieces.get(0), None);
+    }
 }

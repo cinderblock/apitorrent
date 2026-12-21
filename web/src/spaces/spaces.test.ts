@@ -32,19 +32,36 @@ describe("the space form", () => {
       storageRoots: ["/srv/tv", "/mnt/b"],
       downloadDir: "/srv/tv/new",
       folderRules: [{ label: "shows", folder: "shows" }],
+      matchRules: {
+        trackers: ["tv.example.org"],
+        keywords: ["S01", "1080p"],
+        fileTypes: ["mkv", "mp4"],
+        defaultLabel: "tv",
+      },
       downloadRate: 2048,
       uploadRate: 0,
       maxConnections: 100,
       maxActive: 0,
       maxActiveDownloads: 3,
       maxActiveSeeds: 0,
+      networks: { own: { interfaces: [{ interface: "wg0", backup: false, dns: ["10.2.0.1"], peerPort: 51000 }], privateOnAll: false } },
     };
     expect(settingsOf(formOf("tv", "TV", "", s))).toEqual(s);
+    // Any interface isn't the same as the server's.
+    const any = { ...s, networks: { own: { interfaces: [], privateOnAll: false } } };
+    expect(settingsOf(formOf("tv", "TV", "", any))).toEqual(any);
+    const servers = { ...s, networks: { own: null } };
+    expect(settingsOf(formOf("tv", "TV", "", servers))).toEqual(servers);
   });
 
   test("refuses folder rules without a label", () => {
     expect(settingsOf({ ...emptyForm(), folderRules: "= /x" })).toBeTypeOf("string");
     expect(settingsOf({ ...emptyForm(), downloadKib: "-3" })).toMatchObject({ downloadRate: 0 });
+  });
+
+  test("refuses an interface without a name", () => {
+    const networks = { interfaces: [{ interface: "", backup: false, dns: [], peerPort: 0 }], privateOnAll: false };
+    expect(settingsOf({ ...emptyForm(), networks })).toContain("Choose a network interface");
   });
 
   test("slugs come from names", () => {

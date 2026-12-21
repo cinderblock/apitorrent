@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { migrateV1, moveColumn, normalize, parsePrefs, placeColumn, resizeColumn, toggleColumn, visibleColumns, type ColumnInfo } from "./columns";
+import { migrateV1, migrateV2, moveColumn, normalize, parsePrefs, placeColumn, resizeColumn, toggleColumn, visibleColumns, type ColumnInfo } from "./columns";
 
 const ALL: ColumnInfo[] = [
   { id: "name", defaultVisible: true, required: true },
@@ -58,6 +58,19 @@ describe("columns", () => {
     expect(migrateV1({ order: ["name"], hidden: [] })).toEqual({ order: ["name"], hidden: [] });
     expect(parsePrefs("not json")).toBeNull();
     expect(parsePrefs(null)).toBeNull();
+  });
+
+  test("v2 prefs hide the progress column when the status column shows it too", () => {
+    expect(migrateV2({ order: ["name", "progress", "state"], hidden: [], widths: { name: 300, state: 70 } })).toEqual({
+      order: ["name", "progress", "state"],
+      hidden: ["progress"],
+      widths: { name: 300 },
+    });
+    // Already hidden: once is enough.
+    expect(migrateV2({ order: ["progress", "state"], hidden: ["progress"] }).hidden).toEqual(["progress"]);
+    // Only the progress column was shown: it stays.
+    const alone = { order: ["progress", "state"], hidden: ["state"], widths: { state: 70 } };
+    expect(migrateV2(alone)).toEqual(alone);
   });
 
   test("resize saves clamped widths and preserves them across toggles and moves", () => {

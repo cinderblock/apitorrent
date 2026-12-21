@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { StateFilter } from "../state/torrents";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, type SidebarSaved } from "./Sidebar";
 
 const ZERO_COUNTS: Record<StateFilter, number> = {
   all: 3,
@@ -31,10 +31,14 @@ describe("Sidebar", () => {
         group={null}
         counts={ZERO_COUNTS}
         labels={[]}
+        includeTags={[]}
+        tags={[]}
         trackers={[]}
         groups={[]}
         onFilter={noop}
         onLabel={noop}
+        onTag={noop}
+        onAlsoTag={noop}
         onTracker={noop}
         onGroup={noop}
         spaceAdmin={true}
@@ -56,6 +60,48 @@ describe("Sidebar", () => {
     expect(html).toContain("Connections");
   });
 
+  test("lists the person's saved filters, and nothing when there are none", () => {
+    const show = (saved: SidebarSaved[]) =>
+      renderToStaticMarkup(
+        <Sidebar
+          saved={saved}
+          open={false}
+          onClose={noop}
+          filter="all"
+          label={null}
+          tracker={null}
+          group={null}
+          counts={ZERO_COUNTS}
+          labels={[]}
+          includeTags={[]}
+          tags={[]}
+          trackers={[]}
+          groups={[]}
+          onFilter={noop}
+          onLabel={noop}
+          onTag={noop}
+          onAlsoTag={noop}
+          onTracker={noop}
+          onGroup={noop}
+          spaceAdmin={false}
+          sessionDown={[]}
+          sessionUp={[]}
+          connectionsHistory={[]}
+          totalDown={0}
+          totalUp={0}
+          connections={null}
+        />,
+      );
+    expect(show([])).not.toContain("Saved filters");
+    const html = show([
+      { id: 1, name: "Idle seeds", count: 12, active: true },
+      { id: 2, name: "New TV", count: 0, active: false },
+    ]);
+    expect(html).toContain("Saved filters");
+    expect(html).toContain('class="filter active" aria-pressed="true"><span class="filter-name">Idle seeds</span><span class="count">12</span>');
+    expect(html).toContain("New TV");
+  });
+
   test("renders trackers and groups sections and hides Plugins nav for non-admins", () => {
     const html = renderToStaticMarkup(
       <Sidebar
@@ -63,6 +109,8 @@ describe("Sidebar", () => {
         onClose={noop}
         filter="all"
         label={null}
+        includeTags={["hd", "old"]}
+        tags={[["hd", 2], ["new", 1], ["old", 1]]}
         tracker="tracker.example.org"
         group={null}
         counts={ZERO_COUNTS}
@@ -71,6 +119,8 @@ describe("Sidebar", () => {
         groups={[["isos", 1]]}
         onFilter={noop}
         onLabel={noop}
+        onTag={noop}
+        onAlsoTag={noop}
         onTracker={noop}
         onGroup={noop}
         spaceAdmin={false}
@@ -83,6 +133,13 @@ describe("Sidebar", () => {
       />,
     );
     expect(html).toContain("Labels");
+    // Two tags are asked for at once; Any isn't.
+    expect(html.slice(html.indexOf("Tags"), html.indexOf("Groups")).match(/aria-pressed="(true|false)"/g)).toEqual([
+      'aria-pressed="false"',
+      'aria-pressed="true"',
+      'aria-pressed="false"',
+      'aria-pressed="true"',
+    ]);
     expect(html).toContain("Groups");
     expect(html).toContain("Trackers");
     expect(html).toContain("tracker.example.org");
@@ -99,6 +156,9 @@ describe("Sidebar", () => {
         excludeFilters={["paused"]}
         label={null}
         excludeLabels={["linux"]}
+        includeTags={[]}
+        excludeTags={["old"]}
+        tags={[["old", 1]]}
         tracker={null}
         excludeTrackers={["tracker.example.org"]}
         group={null}
@@ -109,6 +169,8 @@ describe("Sidebar", () => {
         groups={[["isos", 1]]}
         onFilter={noop}
         onLabel={noop}
+        onTag={noop}
+        onAlsoTag={noop}
         onTracker={noop}
         onGroup={noop}
         spaceAdmin={false}
@@ -123,6 +185,7 @@ describe("Sidebar", () => {
     expect(html).toContain("excluded");
     expect(html).toContain('aria-label="Excluded: Paused"');
     expect(html).toContain('aria-label="Excluded: linux"');
+    expect(html).toContain('aria-label="Excluded: old"');
     expect(html).toContain('aria-label="Excluded: isos"');
     expect(html).toContain('aria-label="Excluded: tracker.example.org"');
     expect(html).not.toContain('class="filter active"');

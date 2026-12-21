@@ -2,6 +2,8 @@
 // found in this space's torrents and changed on all of them at once (after rolling one at
 // the tracker). The server never sends a passkey back; rows show its ends only.
 
+import { ph, plural, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiRequestError, api } from "../api/client";
@@ -36,7 +38,7 @@ function PasskeyRow({ passkey, onReplaced }: { passkey: TrackerPasskey; onReplac
   }
 
   const id = `passkey-${passkey.id}`;
-  const n = `${passkey.torrents} torrent${passkey.torrents === 1 ? "" : "s"}`;
+  const n = plural({ torrents: passkey.torrents }, { one: "# torrent", other: "# torrents" });
   return (
     <li>
       <div className="s-list-main">
@@ -48,7 +50,7 @@ function PasskeyRow({ passkey, onReplaced }: { passkey: TrackerPasskey; onReplac
       {!editing && (
         <div className="s-list-actions">
           <button type="button" onClick={() => setEditing(true)}>
-            Change…
+            <Trans>Change…</Trans>
           </button>
         </div>
       )}
@@ -60,7 +62,7 @@ function PasskeyRow({ passkey, onReplaced }: { passkey: TrackerPasskey; onReplac
             void replace();
           }}
         >
-          <label htmlFor={id}>The new passkey, as the tracker shows it</label>
+          <label htmlFor={id}><Trans>The new passkey, as the tracker shows it</Trans></label>
           <div className="s-add">
             <input
               id={id}
@@ -75,7 +77,7 @@ function PasskeyRow({ passkey, onReplaced }: { passkey: TrackerPasskey; onReplac
               }}
             />
             <button type="submit" className="primary" disabled={busy || fresh === ""}>
-              {busy ? "Changing…" : `Change on ${n}`}
+              {busy ? t`Changing…` : t`Change on ${n}`}
             </button>
             <button
               type="button"
@@ -85,7 +87,7 @@ function PasskeyRow({ passkey, onReplaced }: { passkey: TrackerPasskey; onReplac
                 setError(null);
               }}
             >
-              Cancel
+              <Trans>Cancel</Trans>
             </button>
           </div>
           {error && <p className="error-text">{error}</p>}
@@ -107,7 +109,7 @@ export function TrackerPasskeysSection() {
 
   return (
     <SettingCard
-      description="After you change your passkey on a tracker's site, put the new one here: every torrent in this space that uses the old one gets the new one. Only the first and last characters are shown."
+      description={t`After you change your passkey on a tracker's site, put the new one here: every torrent in this space that uses the old one gets the new one. Only the first and last characters are shown.`}
     >
       {passkeys && passkeys.length > 0 && (
         <ul className="s-list">
@@ -123,11 +125,16 @@ export function TrackerPasskeysSection() {
           ))}
         </ul>
       )}
-      {passkeys?.length === 0 && <Empty>No torrent in this space has a passkey in its trackers.</Empty>}
+      {passkeys?.length === 0 && <Empty><Trans>No torrent in this space has a passkey in its trackers.</Trans></Empty>}
       {report && (
         <p className="ok-text">
-          Changed on {report.changed} torrent{report.changed === 1 ? "" : "s"}.
-          {report.skipped.length > 0 && ` Left ${report.skipped.length} as they were:`}
+          {plural({ count: report.changed }, { one: "Changed on # torrent.", other: "Changed on # torrents." })}
+          {report.skipped.length > 0 && (
+            <>
+              {" "}
+              <Trans>Left {ph({ count: report.skipped.length })} as they were:</Trans>
+            </>
+          )}
         </p>
       )}
       {report && report.skipped.length > 0 && (

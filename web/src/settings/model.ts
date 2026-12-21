@@ -1,8 +1,18 @@
 // The Settings page's model: its sections, which of them have unsaved changes, what's wrong
 // with a draft before it is saved, the nav filter, and rate units. No React here.
 
+import { t } from "@lingui/core/macro";
+
+import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
-import { moveProblems, trimMove } from "../components/fileSettings";
+import { moveProblems, skipFilesProblem, trimMove, unfinishedProblem } from "../components/fileSettings";
+import { tiersProblem } from "../components/trackerTiers";
+import { altSpeedsProblem } from "./altSpeeds";
+import { backupProblem } from "./backupSettings";
+import { networkProblem, trimNetworks } from "./networks";
+import { blocklistProblem } from "./blocklist";
+import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
+import { listAnd } from "../i18n/list";
 
 export type SectionId =
   | "transfers"
@@ -15,8 +25,13 @@ export type SectionId =
   | "https"
   | "updates"
   | "passkeys"
-  | "deluge"
+  | "import"
   | "appearance";
+
+/** The app path of a section, or of the page. */
+export function settingsPath(id?: SectionId): string {
+  return id ? `/settings/${id}` : "/settings";
+}
 
 export type SectionGroup = "server" | "space" | "device";
 
@@ -24,7 +39,7 @@ export type SectionGroup = "server" | "space" | "device";
 export type Access = {
   /** Changes the instance's settings; sees the server-only sections. */
   serverAdmin: boolean;
-  /** Administers this space: its passkeys and the Deluge import. */
+  /** Administers this space: its passkeys and imports from other clients. */
   spaceAdmin: boolean;
 };
 
@@ -46,64 +61,64 @@ const always = () => true;
 export const SECTIONS: readonly Section[] = [
   {
     id: "transfers",
-    title: "Transfers",
+    title: t`Transfers`,
     group: "server",
-    summary: "Speed limits and how many torrents run at once",
-    keywords: "bandwidth download upload rate speed limit queue active slow torrents",
-    fields: ["downloadRate", "uploadRate", "queue"],
+    summary: t`Speed limits, their schedule, and how many torrents run at once`,
+    keywords: t`bandwidth download upload rate speed limit queue active slow torrents alternative schedule turtle scheduler time week`,
+    fields: ["downloadRate", "uploadRate", "altSpeeds", "queue"],
     visible: always,
   },
   {
     id: "seeding",
-    title: "Seeding",
+    title: t`Seeding`,
     group: "server",
-    summary: "When a finished torrent has shared enough",
-    keywords: "ratio seed time hours pause remove limits",
+    summary: t`When a finished torrent has shared enough`,
+    keywords: t`ratio seed time hours idle inactive pause remove limits`,
     fields: ["seedLimits"],
     visible: always,
   },
   {
     id: "groups",
-    title: "Groups",
+    title: t`Groups`,
     group: "server",
-    summary: "Shared limits for torrents by label",
-    keywords: "labels group limits bandwidth connections seeding ratio",
+    summary: t`Shared limits for torrents by label`,
+    keywords: t`labels group limits bandwidth connections seeding ratio`,
     fields: ["groups"],
     visible: always,
   },
   {
     id: "network",
-    title: "Network",
+    title: t`Network`,
     group: "server",
-    summary: "Ports, peer discovery, connections, encryption and proxy",
-    keywords: "peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force",
-    fields: ["peerPort", "dhtPort", "discovery", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, and proxy`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
     visible: always,
   },
   {
     id: "bans",
-    title: "Banned peers",
+    title: t`Blocked peers`,
     group: "server",
-    summary: "Peers that sent bad data, or that you banned",
-    keywords: "ban block ip address unban",
-    fields: [],
+    summary: t`A blocklist of addresses, and peers banned for bad data or by hand`,
+    keywords: t`ban block ip address unban blocklist ipfilter ip filter p2p dat cidr list refresh url`,
+    fields: ["blocklist"],
     visible: always,
   },
   {
     id: "files",
-    title: "Files",
+    title: t`Files`,
     group: "server",
-    summary: "File names, download order, moving finished files, and where other computers find downloads",
-    keywords: "naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit",
-    fields: ["naming", "fileOrder", "moveCompleted", "maxOpenFiles"],
+    summary: t`Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
+    fields: ["watchFolders", "skipFiles", "topFolder", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "trash", "backup", "maxOpenFiles"],
     visible: always,
   },
   {
     id: "library",
-    title: "Library",
+    title: t`Library`,
     group: "server",
-    summary: "Reuse, share and deduplicate files across torrents",
-    keywords: "reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial",
+    summary: t`Reuse, share and deduplicate files across torrents`,
+    keywords: t`reuse hard link copy dedupe deduplicate identical fingerprint share folders media repack partial`,
     fields: ["library"],
     visible: always,
   },
@@ -111,44 +126,44 @@ export const SECTIONS: readonly Section[] = [
     id: "https",
     title: "HTTPS",
     group: "server",
-    summary: "The server's certificate and pairing code",
-    keywords: "tls certificate acme pairing code ssl",
+    summary: t`The server's certificate and pairing code`,
+    keywords: t`tls certificate acme pairing code ssl`,
     fields: [],
     visible: always,
   },
   {
     id: "updates",
-    title: "Updates",
+    title: t`Updates`,
     group: "server",
-    summary: "New releases of apitorrent",
-    keywords: "update upgrade version release install automatic",
+    summary: t`New releases of apitorrent`,
+    keywords: t`update upgrade version release install automatic`,
     fields: [],
     visible: (a) => a.serverAdmin,
   },
   {
     id: "passkeys",
-    title: "Tracker passkeys",
+    title: t`Tracker passkeys`,
     group: "space",
-    summary: "Change a private tracker's passkey on every torrent",
-    keywords: "passkey private tracker announce token",
+    summary: t`Change a private tracker's passkey on every torrent`,
+    keywords: t`passkey private tracker announce token`,
     fields: [],
     visible: (a) => a.spaceAdmin,
   },
   {
-    id: "deluge",
-    title: "Deluge",
+    id: "import",
+    title: t`Import`,
     group: "space",
-    summary: "Import torrents from Deluge, and take them over",
-    keywords: "deluge import migrate take over",
+    summary: t`Bring in torrents from another client, and take them over`,
+    keywords: `${t`import migrate take over client`} ${CLIENTS.map((c) => c.name).join(" ")}`,
     fields: [],
     visible: (a) => a.spaceAdmin,
   },
   {
     id: "appearance",
-    title: "Appearance",
+    title: t`Appearance`,
     group: "device",
-    summary: "Light or dark, where details open, and how selection shows, on this device",
-    keywords: "theme dark light mode colour color details panel window popup select selection checkbox checkboxes bulk multiple",
+    summary: t`Light or dark, where details open, and how selection shows, on this device`,
+    keywords: t`theme dark light mode colour color details panel window popup select selection checkbox checkboxes bulk multiple`,
     fields: [],
     visible: always,
   },
@@ -188,47 +203,66 @@ export type Problem = { section: SectionId; message: string };
 export function draftProblems(draft: Settings): Problem[] {
   const out: Problem[] = [];
   if (draft.peerPort !== 0 && draft.peerPort === draft.dhtPort) {
-    out.push({ section: "network", message: "The peer port and the DHT port must differ." });
+    out.push({ section: "network", message: t`The peer port and the DHT port must differ.` });
   }
   const names = new Set<string>();
   const labels = new Map<string, string>();
   draft.groups.forEach((g, i) => {
     const name = g.name.trim();
-    if (name === "") out.push({ section: "groups", message: `Group ${i + 1} needs a name.` });
-    else if (names.has(name)) out.push({ section: "groups", message: `Two groups are called "${name}".` });
+    if (name === "") out.push({ section: "groups", message: t`Group ${{ number: i + 1 }} needs a name.` });
+    else if (names.has(name)) out.push({ section: "groups", message: t`Two groups are called "${name}".` });
     names.add(name);
     if (g.moveCompleted) {
-      for (const p of moveProblems(g.moveCompleted)) out.push({ section: "groups", message: `${name || `Group ${i + 1}`}: ${p}` });
+      for (const p of moveProblems(g.moveCompleted)) out.push({ section: "groups", message: `${name || t`Group ${{ number: i + 1 }}`}: ${p}` });
     }
     for (const l of g.labels) {
       const other = labels.get(l);
-      if (other !== undefined) out.push({ section: "groups", message: `Label "${l}" is in two groups (${other} and ${name || `group ${i + 1}`}).` });
-      else labels.set(l, name || `group ${i + 1}`);
+      const group = name || t`group ${{ number: i + 1 }}`;
+      if (other !== undefined) out.push({ section: "groups", message: t`Label "${{ label: l }}" is in two groups (${other} and ${group}).` });
+      else labels.set(l, group);
     }
   });
+  for (const p of watchFolderProblems(draft.watchFolders)) out.push({ section: "files", message: p });
+  const skip = skipFilesProblem(draft.skipFiles);
+  if (skip) out.push({ section: "files", message: skip });
+  const unfinished = unfinishedProblem(draft.unfinished);
+  if (unfinished) out.push({ section: "files", message: unfinished });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
+  const backup = backupProblem(draft.backup);
+  if (backup) out.push({ section: "files", message: backup });
+  const trackers = tiersProblem(draft.newTorrentTrackers);
+  if (trackers) out.push({ section: "network", message: `${t`Trackers for new torrents`}: ${trackers}` });
+  const networks = networkProblem(draft.networks);
+  if (networks) out.push({ section: "network", message: networks });
   if (draft.proxy.type !== "none") {
-    if (draft.proxy.host.trim() === "") out.push({ section: "network", message: "The proxy needs a host." });
-    if (draft.proxy.port === 0) out.push({ section: "network", message: "The proxy needs a port." });
+    if (draft.proxy.host.trim() === "") out.push({ section: "network", message: t`The proxy needs a host.` });
+    if (draft.proxy.port === 0) out.push({ section: "network", message: t`The proxy needs a port.` });
   }
+  const altSpeeds = altSpeedsProblem(draft.altSpeeds);
+  if (altSpeeds) out.push({ section: "transfers", message: altSpeeds });
+  const blocklist = blocklistProblem(draft.blocklist);
+  if (blocklist) out.push({ section: "bans", message: blocklist });
   return out;
 }
 
-/** The draft as it is sent: names, hosts and paths trimmed. */
+/** The draft as it is sent: names, hosts, paths, the interfaces and the blocklist's source trimmed. */
 export function forSaving(draft: Settings): Settings {
   return {
     ...draft,
     groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted) })),
     moveCompleted: trimMove(draft.moveCompleted),
+    unfinished: { ...draft.unfinished, folder: draft.unfinished.folder.trim() },
+    watchFolders: draft.watchFolders.map(trimWatchFolder),
+    backup: { ...draft.backup, folder: draft.backup.folder.trim() },
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
+    networks: trimNetworks(draft.networks),
+    blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
   };
 }
 
-/** "Transfers and Network", "Transfers, Seeding and Network". */
+/** "Transfers and Network", "Transfers, Seeding, and Network". */
 export function listTitles(ids: readonly SectionId[]): string {
-  const titles = ids.map((id) => sectionById(id)?.title ?? id);
-  if (titles.length <= 1) return titles.join("");
-  return `${titles.slice(0, -1).join(", ")} and ${titles[titles.length - 1]}`;
+  return listAnd(ids.map((id) => sectionById(id)?.title ?? id));
 }
 
 // Rates
@@ -262,10 +296,14 @@ export function parseAmount(text: string): number {
 
 /** Labels typed comma-separated: trimmed, blanks and repeats dropped. */
 export function parseLabels(text: string): string[] {
-  const out: string[] = [];
-  for (const raw of text.split(",")) {
-    const l = raw.trim();
-    if (l !== "" && !out.includes(l)) out.push(l);
-  }
-  return out;
+  return distinct(text.split(","));
+}
+
+/** Entries typed one per line: trimmed, blanks and repeats dropped. */
+export function parseLines(text: string): string[] {
+  return distinct(text.split("\n"));
+}
+
+function distinct(parts: readonly string[]): string[] {
+  return [...new Set(parts.map((p) => p.trim()).filter(Boolean))];
 }

@@ -7,7 +7,7 @@ members = ["crates/*", "apps/desktop/src-tauri"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"
@@ -26,6 +26,8 @@ apitorrent-types = { path = "crates/apitorrent-types" }
 apitorrent-core = { path = "crates/apitorrent-core" }
 apitorrent-server = { path = "crates/apitorrent-server" }
 apitorrent-deluge = { path = "crates/apitorrent-deluge" }
+apitorrent-import = { path = "crates/apitorrent-import" }
+apitorrent-ssh = { path = "crates/apitorrent-ssh" }
 apitorrent-mse = { path = "crates/apitorrent-mse" }
 apitorrent-utp = { path = "crates/apitorrent-utp" }
 apitorrent-auth = { path = "crates/apitorrent-auth" }
@@ -35,7 +37,9 @@ apitorrent-client = { path = "crates/apitorrent-client" }
 apitorrent-plugin-api = { path = "crates/apitorrent-plugin-api" }
 apitorrent-plugins = { path = "crates/apitorrent-plugins" }
 apitorrent-update = { path = "crates/apitorrent-update" }
+apitorrent-netif = { path = "crates/apitorrent-netif" }
 apitorrent-proxy = { path = "crates/apitorrent-proxy" }
+apitorrent-memory = { path = "crates/apitorrent-memory" }
 
 # Core, server and daemon.
 axum = { version = "0.8", features = ["ws"] }
@@ -58,9 +62,11 @@ sha2 = "0.11"
 socket2 = "0.6"
 thiserror = "2"
 reflink-copy = "0.1"
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["fs", "process"] }
 # Free space and size of the filesystem holding a path (statvfs, GetDiskFreeSpaceExW).
 fs4 = "1"
+# The process's resident memory, on systems apitorrent-memory has no backend of its own for.
+memory-stats = "1"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
 data-encoding = "2"
 proptest = "1"
@@ -80,10 +86,16 @@ tempfile = "3"
 url = "2"
 # TLS: rustls with the ring provider (no OpenSSL, no CMake), with certificates verified
 # against the OS trust store by rustls-platform-verifier. Nothing may disable verification.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
+# The TCP connector reqwest itself uses: races IPv6 and IPv4 (RFC 8305) for the sync socket.
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "tokio"] }
+tower-service = "0.3"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+# Email for plugins: lettre writes messages and speaks SMTP over a connection we make and
+# encrypt ourselves, so it is built without its own TLS.
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 # Automation (M9): rule patterns, and Ed25519 channel signatures from the ring already used
 # by rustls.

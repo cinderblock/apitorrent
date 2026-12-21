@@ -13,8 +13,11 @@ use std::time::Duration;
 use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
-use apitorrent_plugin_api::{BoxFuture, PackQuery, TrackerAdapters, UnregisteredQuery};
-use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState, UnwantedPolicy};
+use apitorrent_plugin_api::{
+    BoxFuture, PackQuery, TorrentUpdate, TrackerAdapters, UnregisteredQuery, UpdateFetch,
+};
+use apitorrent_types::library::UpdatedVersions;
+use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState};
 use base64::Engine as _;
 
 fn config(root: &std::path::Path) -> CoreConfig {
@@ -65,14 +68,11 @@ async fn failing_tracker(reason: &'static str) -> String {
 
 fn add_bytes(bytes: &[u8]) -> AddTorrentRequest {
     AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
-        save_path: None,
-        paused: false,
         label: Some("tv".into()),
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
+        tags: vec!["hd".into()],
+        ..AddTorrentRequest::new(AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
     }
 }
 
@@ -99,6 +99,184 @@ impl TrackerAdapters for FakeAdapter {
         let data = base64::engine::general_purpose::STANDARD.encode(&self.pack);
         Box::pin(async move { known.then_some(AddSource::TorrentFile { data }) })
     }
+
+    fn find_update(&self, _: PackQuery) -> BoxFuture<Option<TorrentUpdate>> {
+        Box::pin(async { None })
+    }
+
+    fn fetch_update(&self, _: UpdateFetch) -> BoxFuture<Option<AddSource>> {
+        Box::pin(async { None })
+    }
+}
+
+/// Covers one tracker, where every failure means gone; knows one newer version.
+struct Updates {
+    tracker: String,
+    newer: TorrentUpdate,
+    torrent: Vec<u8>,
+    fetches: Mutex<Vec<UpdateFetch>>,
+}
+
+impl TrackerAdapters for Updates {
+    fn covers(&self, tracker: &str) -> bool {
+        tracker == self.tracker
+    }
+
+    fn unregistered(&self, _: UnregisteredQuery) -> BoxFuture<Option<bool>> {
+        Box::pin(async { Some(true) })
+    }
+
+    fn find_pack(&self, _: PackQuery) -> BoxFuture<Option<AddSource>> {
+        Box::pin(async { None })
+    }
+
+    fn find_update(&self, _: PackQuery) -> BoxFuture<Option<TorrentUpdate>> {
+        let newer = self.newer.clone();
+        Box::pin(async move { Some(newer) })
+    }
+
+    fn fetch_update(&self, fetch: UpdateFetch) -> BoxFuture<Option<AddSource>> {
+        self.fetches.lock().unwrap().push(fetch);
+        let data = base64::engine::general_purpose::STANDARD.encode(&self.torrent);
+        Box::pin(async move { Some(AddSource::TorrentFile { data }) })
+    }
+}
+
+async fn set_updated(core: &Core, to: UpdatedVersions) {
+    let mut s = core.settings();
+    s.library.updated_versions = to;
+    core.set_settings(s).await.unwrap();
+}
+
+/// Run passes until none of these torrents is left.
+async fn until_removed(core: &Core, ids: &[String]) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while ids.iter().any(|id| core.store().get(&k(id)).is_some()) {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the old versions were never removed"
+        );
+        core.retire_superseded().await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dropped_torrent_is_linked_to_its_newer_version() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let tracker = failing_tracker("not on whitelist").await;
+    let build = |name: &str, data: &[u8], tracker: Option<&str>| {
+        let mut b = TorrentBuilder::new(name, Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&[], data.to_vec()));
+        if let Some(t) = tracker {
+            b = b.tracker_tier(vec![t.to_owned()]);
+        }
+        b.build().unwrap()
+    };
+    let path = |name: &str| cfg.download_dir.join(name);
+    let v2 = vec![2u8; 120_000];
+    // The third shares its file with a torrent no tracker dropped.
+    let old: [(&str, Vec<u8>); 3] = [
+        ("App-1.0.7z", vec![1; 90_000]),
+        ("App-1.1.7z", vec![3; 80_000]),
+        ("App-1.2.7z", vec![4; 70_000]),
+    ];
+    let mut olds = Vec::new();
+    for (name, data) in &old {
+        std::fs::write(path(name), data).unwrap();
+        let id = core
+            .add(DEFAULT_SPACE, add_bytes(&build(name, data, Some(&tracker))))
+            .await
+            .unwrap();
+        wait_for(&core, &id, TorrentState::Seeding).await;
+        olds.push(id);
+    }
+    let sharing = TorrentBuilder::new(old[2].0, Version::V1)
+        .piece_length(32 * 1024)
+        .file(FileSource::from_bytes(&[], old[2].1.clone()))
+        .build()
+        .unwrap();
+    let sharing = core.add(DEFAULT_SPACE, add_bytes(&sharing)).await.unwrap();
+    wait_for(&core, &sharing, TorrentState::Seeding).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    for id in &olds {
+        while core.detail(&k(id)).await.unwrap().tracker_status[0]
+            .error
+            .is_none()
+        {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "no announce failure"
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    let torrent = build("App-2.0.7z", &v2, None);
+    let hash = apitorrent_metainfo::Torrent::from_bytes(&torrent)
+        .unwrap()
+        .info
+        .info_hashes()
+        .get_v1()
+        .unwrap()
+        .to_hex();
+    let adapter = Arc::new(Updates {
+        tracker,
+        newer: TorrentUpdate {
+            info_hash: hash.to_uppercase(),
+            name: "App-2.0".into(),
+        },
+        torrent,
+        fetches: Mutex::new(Vec::new()),
+    });
+    core.set_tracker_adapters(Some(adapter.clone()));
+    set_updated(&core, UpdatedVersions::RemoveDeleteFiles).await;
+
+    // Added once and linked from each. It has no data yet, so nothing is removed.
+    for _ in 0..3 {
+        core.retire_superseded().await;
+    }
+    assert_eq!(adapter.fetches.lock().unwrap().len(), 1, "then it is here");
+    let new = core
+        .list(None)
+        .into_iter()
+        .find(|t| t.name == "App-2.0.7z")
+        .expect("the newer version was added");
+    assert_eq!(new.label.as_deref(), Some("tv"), "the old one's label");
+    assert_eq!(new.tags, ["hd"], "the old one's tags");
+    for id in &olds {
+        let s = core.store().get(&k(id)).expect("kept until then");
+        assert_eq!(s.superseded_by.as_ref(), Some(&new.id));
+        assert!(s.superseded_by_update);
+    }
+    assert!(old.iter().all(|(name, _)| path(name).exists()));
+
+    // Complete, but told to keep the old ones.
+    set_updated(&core, UpdatedVersions::KeepSeeding).await;
+    std::fs::write(path("App-2.0.7z"), &v2).unwrap();
+    core.recheck(&k(&new.id)).await.unwrap();
+    wait_for(&core, &new.id, TorrentState::Seeding).await;
+    core.retire_superseded().await;
+    assert!(olds.iter().all(|id| core.store().get(&k(id)).is_some()));
+
+    // The links survive a restart.
+    core.shutdown().await.unwrap();
+    drop(core);
+    let core = Core::start(cfg.clone()).await.unwrap();
+    core.set_tracker_adapters(Some(adapter));
+    wait_for(&core, &new.id, TorrentState::Seeding).await;
+    assert!(core.store().get(&k(&olds[0])).unwrap().superseded_by_update);
+
+    set_updated(&core, UpdatedVersions::RemoveDeleteFiles).await;
+    until_removed(&core, &olds).await;
+    assert!(!path(old[0].0).exists() && !path(old[1].0).exists());
+    assert!(path(old[2].0).exists(), "another torrent uses this one");
+    assert!(core.store().get(&k(&sharing)).is_some());
+    assert_eq!(std::fs::read(path("App-2.0.7z")).unwrap(), v2);
+    core.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -179,6 +357,7 @@ async fn a_tracker_adapter_finds_the_pack_and_retires_the_singles() {
         .find(|t| t.name == "Show Season 1")
         .expect("the pack was added");
     assert_eq!(pack.label.as_deref(), Some("tv"), "the singles' label");
+    assert_eq!(pack.tags, ["hd"], "the singles' tags");
     // No peers: it can only finish from the library.
     wait_for(&core, &pack.id, TorrentState::Seeding).await;
     assert_eq!(core.store().get(&k(&pack.id)).unwrap().downloaded, 0);

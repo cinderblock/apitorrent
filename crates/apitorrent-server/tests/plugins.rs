@@ -43,6 +43,9 @@ impl PluginService for Fake {
     fn list(&self) -> Vec<PluginInfo> {
         vec![info("rss")]
     }
+    fn memory(&self) -> Vec<apitorrent_plugin_api::InstanceMemory> {
+        Vec::new()
+    }
     fn get(&self, id: &str) -> Result<PluginInfo, PluginError> {
         if id == "rss" {
             Ok(info(id))
@@ -562,7 +565,7 @@ async fn a_plugin_listener_serves_one_plugin_at_its_root() {
     )
     .await
     .unwrap();
-    let addr = listener.local_addr().unwrap();
+    let addr = listener.addresses().await[0];
     let running = tokio::spawn(listener.run(std::future::pending()));
 
     let r = raw_http(

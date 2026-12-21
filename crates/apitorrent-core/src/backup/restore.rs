@@ -1,0 +1,1029 @@
+//! Restoring a backup into the running server.
+//!
+//! - First it is read into a folder of its own ([`Staged`]), and [`Core::preview_restore`]
+//!   says what would happen. Nothing changes before [`Core::restore_backup`].
+//! - Restoring adds. No torrent and no space is removed, and a torrent that is here already
+//!   stays as it is. Settings are only replaced if that was asked for.
+//! - No file is touched. A torrent starts by itself only if the files the backup had are
+//!   there and unchanged (`plan`); otherwise it is paused, so nothing is downloaded over them.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs::File;
+use std::io::{self, BufReader, Read as _};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use apitorrent_types::Settings;
+use apitorrent_types::backup::{
+    FolderMapping, PreviewRestoreRequest, RestoreFolder, RestorePreview, RestoreRequest,
+    RestoreSkip, RestoreSpace, RestoreStatus,
+};
+use apitorrent_types::spaces::{
+    CreateSpaceRequest, Space, SpaceId, SpaceSettings, UpdateSpaceRequest,
+};
+use tempfile::{NamedTempFile, TempDir};
+use zip::ZipArchive;
+
+use super::plan::{Planned, Target, here, here_string, move_completed_here};
+use super::{DATABASE, FORMAT, MANIFEST, Manifest, blocking};
+use crate::adapters::Link;
+use crate::db::{Database, ImportedRow, NewImport, backup::SCHEMA};
+use crate::{Core, CoreError, Key, SETTINGS_KEY, held_dir_for, spaces, unfinished};
+
+/// How many torrents are added at a time.
+const BATCH: usize = 50;
+/// The most torrents named in a list of those left out.
+const MAX_SKIPPED: usize = 200;
+/// Folders shown are joined into their parents until there are this many.
+const MAX_FOLDERS: usize = 12;
+const MAX_MANIFEST: u64 = 64 * 1024;
+/// A database is at most this many times as big as its backup. Real ones are far from it.
+const MAX_RATIO: u64 = 200;
+const MIN_LIMIT: u64 = 64 * 1024 * 1024;
+
+type Map = Vec<(String, String)>;
+
+/// A backup that was read, and can be restored.
+pub(crate) struct Staged {
+    token: String,
+    manifest: Manifest,
+    /// Closed before its folder goes.
+    db: Mutex<Database>,
+    spaces: Vec<Space>,
+    settings: Option<Settings>,
+    /// When it was last looked at.
+    used: Mutex<Instant>,
+    _dir: TempDir,
+}
+
+impl std::fmt::Debug for Staged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Staged")
+            .field("manifest", &self.manifest)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Staged {
+    /// Read a backup into a new folder in `work`. `Err` says what is wrong with it.
+    fn read(file: File, work: &Path) -> Result<Self, CoreError> {
+        let bad = |why: String| CoreError::InvalidRequest(format!("can't use this backup: {why}"));
+        let not_one = |_| bad("it isn't an apitorrent backup".into());
+        let size = file.metadata()?.len();
+        let mut zip = ZipArchive::new(BufReader::new(file)).map_err(not_one)?;
+        let mut json = Vec::new();
+        zip.by_name(MANIFEST)
+            .map_err(not_one)?
+            .take(MAX_MANIFEST)
+            .read_to_end(&mut json)?;
+        let newer = |version: &str| {
+            let by = if version.is_empty() {
+                "a newer apitorrent".to_owned()
+            } else {
+                format!("apitorrent {version}")
+            };
+            bad(format!(
+                "{by} made it, and this server has {}. Update this server first",
+                env!("CARGO_PKG_VERSION")
+            ))
+        };
+        // The parts that every format has.
+        let about: serde_json::Value =
+            serde_json::from_slice(&json).map_err(|_| bad("its description is broken".into()))?;
+        if about["format"]
+            .as_u64()
+            .is_some_and(|f| f > u64::from(FORMAT))
+        {
+            return Err(newer(about["version"].as_str().unwrap_or("")));
+        }
+        let manifest: Manifest =
+            serde_json::from_value(about).map_err(|_| bad("its description is broken".into()))?;
+        if manifest.schema > SCHEMA {
+            return Err(newer(&manifest.version));
+        }
+        if manifest.database_bytes > size.saturating_mul(MAX_RATIO).max(MIN_LIMIT) {
+            return Err(bad("its database is too big".into()));
+        }
+        let dir = tempfile::tempdir_in(work)?;
+        let path = dir.path().join(DATABASE);
+        let entry = zip.by_name(DATABASE).map_err(not_one)?;
+        let mut entry = entry.take(manifest.database_bytes + 1);
+        let copied = io::copy(&mut entry, &mut File::create(&path)?)
+            .map_err(|e| bad(format!("it is damaged: {e}")))?;
+        if copied != manifest.database_bytes {
+            return Err(bad("its database is incomplete".into()));
+        }
+        let db = Database::open_backup(&path).map_err(bad)?;
+        let settings = db
+            .meta(SETTINGS_KEY)?
+            .map(|s| serde_json::from_str(&s))
+            .transpose()
+            .map_err(|e| bad(format!("its settings can't be read: {e}")))?;
+        Ok(Self {
+            token: format!("{:032x}", rand::random::<u128>()),
+            manifest,
+            spaces: db.spaces()?,
+            db: Mutex::new(db),
+            settings,
+            used: Mutex::new(Instant::now()),
+            _dir: dir,
+        })
+    }
+
+    /// Plan one of its torrents. `None` if it has none with this key.
+    fn plan(
+        &self,
+        key: &Key,
+        target: &Target,
+        map: &Map,
+    ) -> rusqlite::Result<Option<Result<Planned, String>>> {
+        let (row, extras) = {
+            let db = self.db.lock().expect("backup lock poisoned");
+            let Some(row) = db.torrent(key)? else {
+                return Ok(None);
+            };
+            (row, db.torrent_extras(key)?)
+        };
+        Ok(Some(target.plan(
+            row,
+            extras,
+            map,
+            self.manifest.created_at,
+        )))
+    }
+
+    /// Its settings for this server, which has `now`. `ids` has the ids of its spaces here.
+    fn settings_here(
+        &self,
+        map: &Map,
+        now: &Settings,
+        ids: &HashMap<SpaceId, SpaceId>,
+    ) -> Option<Settings> {
+        let mut s = self.settings.clone()?;
+        move_completed_here(&mut s.move_completed, map);
+        for g in &mut s.groups {
+            if let Some(m) = &mut g.move_completed {
+                move_completed_here(m, map);
+            }
+        }
+        s.unfinished.folder = here_string(&s.unfinished.folder, map);
+        s.backup.folder = here_string(&s.backup.folder, map);
+        s.watch_folders.retain_mut(|w| {
+            w.path = here_string(&w.path, map);
+            if let Some(p) = &mut w.options.save_path {
+                *p = here_string(p, map);
+            }
+            if let Some(m) = &mut w.options.move_completed {
+                move_completed_here(m, map);
+            }
+            ids.get(&w.space).inspect(|id| w.space = **id).is_some()
+        });
+        // The network interfaces are this machine's. Settings without a password would keep
+        // the one that is here; an empty one removes it.
+        s.networks.clone_from(&now.networks);
+        s.proxy.password.get_or_insert_default();
+        s.proxy.password_set = false;
+        Some(s)
+    }
+}
+
+fn space_settings_here(s: &SpaceSettings, map: &Map) -> SpaceSettings {
+    let mut s = s.clone();
+    for r in &mut s.storage_roots {
+        *r = here_string(r, map);
+    }
+    if let Some(d) = &mut s.download_dir {
+        *d = here_string(d, map);
+    }
+    for r in &mut s.folder_rules {
+        // Below the space's download folder, unless it is a full path.
+        let mapped = here(&r.folder, map);
+        if mapped.is_absolute() {
+            r.folder = mapped.to_string_lossy().into_owned();
+        }
+    }
+    s
+}
+
+/// The names of the settings that differ.
+fn differing(a: &Settings, b: &Settings) -> Vec<String> {
+    let of = |s: &Settings| {
+        let mut s = s.clone();
+        s.proxy.password.get_or_insert_default();
+        s.proxy.password_set = false;
+        serde_json::to_value(s).expect("settings serialize")
+    };
+    let (a, b) = (of(a), of(b));
+    let (Some(a), Some(b)) = (a.as_object(), b.as_object()) else {
+        return Vec::new();
+    };
+    a.iter()
+        .filter(|(k, v)| b.get(*k) != Some(v))
+        .map(|(k, _)| k.clone())
+        .collect()
+}
+
+fn mappings(folders: Vec<FolderMapping>) -> Result<Map, CoreError> {
+    folders
+        .into_iter()
+        .map(|m| (m.from.trim().to_owned(), m.to.trim().to_owned()))
+        .filter(|(from, to)| !from.is_empty() && !to.is_empty() && from != to)
+        .map(|(from, to)| {
+            let path = Path::new(&to);
+            if path.is_absolute() && spaces::plain(path) {
+                Ok((from, to))
+            } else {
+                Err(CoreError::InvalidRequest(format!(
+                    "{to} isn't a full path on this server"
+                )))
+            }
+        })
+        .collect()
+}
+
+/// A backup's space, and where it goes.
+struct Going {
+    space: Space,
+    /// The one here with its slug.
+    live: Option<Space>,
+    /// `Err` says why the space can't be created.
+    target: Result<Target, String>,
+}
+
+fn skip(list: &mut Vec<RestoreSkip>, total: &mut u32, name: String, reason: String) {
+    *total += 1;
+    if list.len() < MAX_SKIPPED {
+        list.push(RestoreSkip { name, reason });
+    }
+}
+
+impl Core {
+    /// A new file for a backup to be written to, for [`Self::read_backup`].
+    pub async fn backup_upload(&self) -> Result<NamedTempFile, CoreError> {
+        let work = self.backup_work();
+        blocking(move || {
+            std::fs::create_dir_all(&work)?;
+            Ok(NamedTempFile::new_in(work)?)
+        })
+        .await
+    }
+
+    /// Read a backup, and say what restoring it would do.
+    pub async fn read_backup(&self, file: File) -> Result<RestorePreview, CoreError> {
+        if self.restoring() {
+            return Err(CoreError::Busy("a backup is being restored".into()));
+        }
+        // The one read before makes room first.
+        self.set_staged(None);
+        let work = self.backup_work();
+        let staged = blocking(move || {
+            std::fs::create_dir_all(&work)?;
+            Staged::read(file, &work)
+        })
+        .await?;
+        let req = PreviewRestoreRequest {
+            token: staged.token.clone(),
+            folders: Vec::new(),
+            settings: false,
+        };
+        self.set_staged(Some(Arc::new(staged)));
+        self.preview_restore(req).await
+    }
+
+    fn set_staged(&self, staged: Option<Arc<Staged>>) {
+        *self
+            .backups_state()
+            .staged
+            .lock()
+            .expect("backup lock poisoned") = staged;
+    }
+
+    /// Delete the backup that was read, or only if nobody looked at it for `unused`.
+    pub(crate) fn forget_staged(&self, unused: Option<Duration>) {
+        let mut staged = self
+            .backups_state()
+            .staged
+            .lock()
+            .expect("backup lock poisoned");
+        let recent = |s: &Arc<Staged>| {
+            let used = s.used.lock().expect("backup lock poisoned").elapsed();
+            unused.is_some_and(|max| used < max)
+        };
+        if !staged.as_ref().is_some_and(recent) {
+            *staged = None;
+        }
+    }
+
+    fn staged(&self, token: &str) -> Result<Arc<Staged>, CoreError> {
+        let staged = self.staged_as(token)?;
+        *staged.used.lock().expect("backup lock poisoned") = Instant::now();
+        Ok(staged)
+    }
+
+    fn staged_as(&self, token: &str) -> Result<Arc<Staged>, CoreError> {
+        self.backups_state()
+            .staged
+            .lock()
+            .expect("backup lock poisoned")
+            .clone()
+            .filter(|s| s.token == token)
+            .ok_or_else(|| {
+                CoreError::InvalidRequest("this backup isn't open any more. Choose it again".into())
+            })
+    }
+
+    fn restoring(&self) -> bool {
+        let now = self
+            .backups_state()
+            .now
+            .lock()
+            .expect("backup lock poisoned");
+        now.restore.as_ref().is_some_and(|r| r.running)
+    }
+
+    /// Where each space of a backup goes.
+    fn going(&self, staged: &Staged, map: &Map, settings: bool) -> Vec<Going> {
+        let mut unfinished: Vec<PathBuf> = unfinished::folder(&self.settings().unfinished)
+            .into_iter()
+            .collect();
+        if settings && let Some(s) = &staged.settings {
+            unfinished
+                .extend(unfinished::folder(&s.unfinished).map(|f| here(&f.to_string_lossy(), map)));
+        }
+        staged
+            .spaces
+            .iter()
+            .map(|s| {
+                let mut space = s.clone();
+                space.settings = space_settings_here(&s.settings, map);
+                let live = self.space_by_slug(&s.slug);
+                // Which network interfaces it uses is decided here. One that has yet to be
+                // created brings its own: while they aren't there, it sends nothing.
+                if let Some(l) = &live {
+                    space.settings.networks.clone_from(&l.settings.networks);
+                }
+                let own = match &live {
+                    Some(l) if !settings => &l.settings,
+                    _ => &space.settings,
+                };
+                let target = Target {
+                    space: live.as_ref().map_or(-s.id, |l| l.id),
+                    slug: s.slug.clone(),
+                    roots: own.storage_roots.clone(),
+                    unfinished: unfinished.clone(),
+                };
+                let target = match spaces::validate(own) {
+                    Ok(()) => Ok(target),
+                    Err(e) => Err(format!("space {} can't be restored: {e}", s.slug)),
+                };
+                Going {
+                    space,
+                    live,
+                    target,
+                }
+            })
+            .collect()
+    }
+
+    /// The torrents that are here.
+    fn keys_here(&self) -> HashSet<Key> {
+        let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+        let pending = self.inner.pending.read().expect("pending lock poisoned");
+        torrents.keys().chain(pending.keys()).cloned().collect()
+    }
+
+    /// What restoring a backup that was read would do.
+    pub async fn preview_restore(
+        &self,
+        req: PreviewRestoreRequest,
+    ) -> Result<RestorePreview, CoreError> {
+        let staged = self.staged(&req.token)?;
+        let map = mappings(req.folders)?;
+        let going = self.going(&staged, &map, req.settings);
+        let (live, keys) = (self.settings(), self.keys_here());
+        blocking(move || Ok(preview(&staged, &map, &going, &live, &keys)?)).await
+    }
+
+    /// Restore a backup that was read, in the background; [`Self::backups`] says how far it is.
+    pub fn restore_backup(&self, req: RestoreRequest) -> Result<(), CoreError> {
+        let staged = self.staged(&req.token)?;
+        if !req.torrents && !req.settings {
+            return Err(CoreError::InvalidRequest("nothing to restore".into()));
+        }
+        let map = mappings(req.folders.clone())?;
+        {
+            let mut now = self
+                .backups_state()
+                .now
+                .lock()
+                .expect("backup lock poisoned");
+            if now.restore.as_ref().is_some_and(|r| r.running) {
+                return Err(CoreError::Busy("a backup is already being restored".into()));
+            }
+            now.restore = Some(RestoreStatus {
+                running: true,
+                ..RestoreStatus::default()
+            });
+        }
+        let core = self.clone();
+        tokio::spawn(async move {
+            let run = {
+                let core = core.clone();
+                tokio::spawn(async move { Box::pin(core.run_restore(&staged, &map, &req)).await })
+            };
+            let error = match run.await {
+                Ok(Ok(())) => None,
+                Ok(Err(e)) => Some(e.to_string()),
+                Err(_) => Some("something went wrong; the server's log says more".into()),
+            };
+            match &error {
+                None => {
+                    tracing::info!("backup restored");
+                    core.set_staged(None);
+                }
+                Some(e) => tracing::error!(error = %e, "restoring a backup stopped"),
+            }
+            core.restore_status(|r| {
+                r.running = false;
+                r.error = error;
+            });
+        });
+        Ok(())
+    }
+
+    fn restore_status(&self, f: impl FnOnce(&mut RestoreStatus)) {
+        let mut now = self
+            .backups_state()
+            .now
+            .lock()
+            .expect("backup lock poisoned");
+        f(now.restore.get_or_insert_default());
+    }
+
+    async fn run_restore(
+        &self,
+        staged: &Arc<Staged>,
+        map: &Map,
+        req: &RestoreRequest,
+    ) -> Result<(), CoreError> {
+        // Spaces first: settings and torrents name them.
+        for g in self.going(staged, map, req.settings) {
+            let Space {
+                slug,
+                name,
+                description,
+                settings,
+                ..
+            } = g.space;
+            match g.live {
+                Some(l) if req.settings => {
+                    let req = UpdateSpaceRequest {
+                        name,
+                        description,
+                        settings,
+                    };
+                    self.update_space(l.id, req).await?;
+                }
+                None if req.torrents && g.target.is_ok() => {
+                    let req = CreateSpaceRequest {
+                        slug,
+                        name,
+                        description,
+                        settings,
+                    };
+                    self.create_space(req).await?;
+                }
+                _ => {}
+            }
+        }
+        if req.settings {
+            let ids = self
+                .going(staged, map, true)
+                .into_iter()
+                .filter_map(|g| Some((g.space.id, g.live?.id)))
+                .collect();
+            if let Some(s) = staged.settings_here(map, &self.settings(), &ids) {
+                self.set_settings(s).await?;
+            }
+            self.restore_status(|r| r.settings_restored = true);
+        }
+        if req.torrents {
+            self.restore_torrents(staged, map, req.paused).await?;
+        }
+        Ok(())
+    }
+
+    async fn restore_torrents(
+        &self,
+        staged: &Arc<Staged>,
+        map: &Map,
+        paused: bool,
+    ) -> Result<(), CoreError> {
+        let targets: HashMap<SpaceId, Result<Target, String>> = self
+            .going(staged, map, false)
+            .into_iter()
+            .map(|g| (g.space.id, g.target))
+            .collect();
+        let here = self.keys_here();
+        let s = staged.clone();
+        let names =
+            blocking(move || s.db.lock().expect("backup lock poisoned").torrent_names()).await?;
+        let mut todo = Vec::new();
+        for (key, name) in names {
+            match targets.get(&key.space) {
+                Some(Ok(t)) if here.contains(&Key::new(t.space, key.id.as_str())) => {}
+                Some(Ok(t)) => todo.push((key, name, t.clone())),
+                Some(Err(why)) => {
+                    let why = why.clone();
+                    self.restore_status(|r| skip(&mut r.skipped, &mut r.skipped_total, name, why));
+                }
+                None => {}
+            }
+        }
+        self.restore_status(|r| r.total = u32::try_from(todo.len()).unwrap_or(u32::MAX));
+        // The queue goes on after what is here, in the backup's order.
+        let first: HashMap<SpaceId, u32> = targets
+            .values()
+            .flatten()
+            .map(|t| (t.space, self.next_queue_position(t.space)))
+            .collect();
+        let mut held_dirs = HashMap::new();
+        let mut held = Vec::new();
+        let map = Arc::new(map.clone());
+        let mut todo = todo.into_iter().peekable();
+        while todo.peek().is_some() {
+            if self.stopping() {
+                return Err(CoreError::Busy("the server is stopping".into()));
+            }
+            let batch: Vec<_> = todo.by_ref().take(BATCH).collect();
+            let (s, map, data) = (
+                staged.clone(),
+                map.clone(),
+                self.inner.config.data_dir.clone(),
+            );
+            let mut dirs = std::mem::take(&mut held_dirs);
+            let planned;
+            (planned, held_dirs) = blocking(move || {
+                let mut out = Vec::with_capacity(batch.len());
+                for (key, name, target) in batch {
+                    let mut p = match s.plan(&key, &target, &map) {
+                        Ok(Some(p)) => p,
+                        Ok(None) => continue,
+                        Err(e) => Err(e.to_string()),
+                    };
+                    if let Ok(p) = &mut p {
+                        p.hold_in(&data, &mut dirs);
+                        p.row.paused |= paused;
+                    }
+                    out.push((name, p));
+                }
+                (out, dirs)
+            })
+            .await;
+            self.add_planned(planned, &first, &mut held).await?;
+        }
+        self.apply_queue().await;
+        self.refresh();
+        if !held.is_empty() {
+            let core = self.clone();
+            tokio::spawn(async move { core.recheck_restored(held).await });
+        }
+        Ok(())
+    }
+
+    /// Add torrents as planned. Those that another client may run go to `held`: they are
+    /// started once it was asked, as after a restart.
+    async fn add_planned(
+        &self,
+        planned: Vec<(String, Result<Planned, String>)>,
+        first: &HashMap<SpaceId, u32>,
+        held: &mut Vec<ImportedRow>,
+    ) -> Result<(), CoreError> {
+        let left_out = |name: String, why: String| {
+            self.restore_status(|r| {
+                skip(&mut r.skipped, &mut r.skipped_total, name, why);
+                r.done += 1;
+            });
+        };
+        let mut ready = Vec::new();
+        for (name, p) in planned {
+            match p {
+                Ok(mut p) => {
+                    let after = first.get(&p.row.space).copied().unwrap_or(0);
+                    p.row.queue_position = p.row.queue_position.saturating_add(after);
+                    ready.push((name, p));
+                }
+                Err(why) => left_out(name, why),
+            }
+        }
+        let rows: Vec<_> = ready
+            .iter()
+            .map(|(_, p)| {
+                let new = NewImport {
+                    row: p.row.clone(),
+                    seed: p.extras.seed,
+                    files: p.files.clone(),
+                    imported: p.extras.imported.clone(),
+                };
+                (new, p.extras.forced, p.extras.superseded.clone())
+            })
+            .collect();
+        let written = self
+            .db(move |db| {
+                let (new, more): (Vec<_>, Vec<_>) =
+                    rows.into_iter().map(|(n, f, s)| (n, (f, s))).unzip();
+                let written = db.insert_imported(&new)?;
+                for ((n, (forced, superseded)), w) in new.iter().zip(more).zip(&written) {
+                    if w.is_err() {
+                        continue;
+                    }
+                    let key = Key::new(n.row.space, n.row.id.as_str());
+                    if forced {
+                        db.set_forced(&key, true)?;
+                    }
+                    if let Some((by, update)) = superseded {
+                        db.set_superseded(&key, &by, update)?;
+                    }
+                }
+                Ok(written)
+            })
+            .await?;
+        for ((name, p), written) in ready.into_iter().zip(written) {
+            if let Err(e) = written {
+                left_out(name, e.to_string());
+                continue;
+            }
+            let without_files = p.without_files;
+            let key = Key::new(p.row.space, p.row.id.clone());
+            match self.start_planned(p, held).await {
+                Ok(()) => self.restore_status(|r| {
+                    r.added += 1;
+                    r.without_files += u32::from(without_files);
+                    r.done += 1;
+                }),
+                Err(e) => {
+                    self.db(move |db| db.remove_torrent(&key)).await?;
+                    left_out(name, e.to_string());
+                }
+            }
+        }
+        self.refresh();
+        Ok(())
+    }
+
+    async fn start_planned(
+        &self,
+        p: Planned,
+        held: &mut Vec<ImportedRow>,
+    ) -> Result<(), CoreError> {
+        let Planned {
+            mut row,
+            torrent,
+            files,
+            extras,
+            check_missing,
+            have,
+            ..
+        } = p;
+        let key = Key::new(row.space, row.id.clone());
+        if let Some(i) = &extras.imported
+            && !row.paused
+            && i.taken_over_at.is_some()
+            && i.released_at.is_none()
+        {
+            row.paused = true;
+            held.push(i.clone());
+        }
+        self.inner
+            .seeding
+            .lock()
+            .expect("seeding lock poisoned")
+            .insert(key.clone(), extras.seed);
+        let Some(torrent) = torrent else {
+            let imported_at = extras.imported.map(|i| i.imported_at);
+            self.restore_pending(row, imported_at, files, extras.forced);
+            return Ok(());
+        };
+        let mut spawn = self.spawn_of(row, torrent, files);
+        spawn.have = have;
+        spawn.check_missing = check_missing;
+        self.spawn_entry(spawn).await?;
+        let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+        if let Some(e) = torrents.get_mut(&key) {
+            e.forced = extras.forced;
+            if let Some(i) = &extras.imported {
+                e.set_imported(i);
+            }
+            if let Some((by, update)) = extras.superseded {
+                e.superseded = if update {
+                    Link::Update(by)
+                } else {
+                    Link::Pack(by)
+                };
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Planned {
+    /// Decide where its held files go. Those it had count only if that is where they are.
+    fn hold_in(&mut self, data_dir: &Path, dirs: &mut HashMap<PathBuf, PathBuf>) {
+        let save = PathBuf::from(&self.row.save_path);
+        let dir = dirs.entry(save.clone()).or_insert_with(|| {
+            // Finding out makes the folder; one that isn't there may be a drive that isn't.
+            if save.is_dir() {
+                held_dir_for(data_dir, &save)
+            } else {
+                save.join(".apitorrent-held")
+            }
+        });
+        let own = dir.join(&self.row.id);
+        let had = self.row.held_path.take();
+        let there = had.is_some_and(|h| Path::new(&h) == own) && own.is_dir();
+        if !there && let Some(p) = &mut self.row.placements {
+            // 1 is held, and 2 the part store.
+            for p in p.iter_mut().filter(|p| **p == 1) {
+                *p = 2;
+            }
+        }
+        self.row.held_path = Some(own.to_string_lossy().into_owned());
+    }
+}
+
+/// The network interfaces a space's torrents are kept to; none if they may use any.
+fn interfaces<'a>(space: &'a SpaceSettings, server: Option<&'a Settings>) -> Vec<&'a str> {
+    space
+        .networks
+        .as_ref()
+        .and_then(|n| n.own.as_ref())
+        .or_else(|| server?.networks.as_ref())
+        .into_iter()
+        .flat_map(|n| &n.interfaces)
+        .map(|c| c.interface.as_str())
+        .collect()
+}
+
+/// The network interfaces that the backup keeps torrents to, where those that would be added
+/// may use any here.
+fn unbound(
+    staged: &Staged,
+    going: &[Going],
+    live: &Settings,
+    to_add: &HashMap<SpaceId, u32>,
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for g in going.iter().filter(|g| to_add.contains_key(&g.space.id)) {
+        let here = g.live.as_ref().map_or(&g.space.settings, |l| &l.settings);
+        if !interfaces(here, Some(live)).is_empty() {
+            continue;
+        }
+        let Some(then) = staged.spaces.iter().find(|s| s.id == g.space.id) else {
+            continue;
+        };
+        for i in interfaces(&then.settings, staged.settings.as_ref()) {
+            if !out.iter().any(|o| o == i) {
+                out.push(i.to_owned());
+            }
+        }
+    }
+    out
+}
+
+fn preview(
+    staged: &Staged,
+    map: &Map,
+    going: &[Going],
+    live: &Settings,
+    present: &HashSet<Key>,
+) -> rusqlite::Result<RestorePreview> {
+    let mut out = RestorePreview {
+        token: staged.token.clone(),
+        created_at: staged.manifest.created_at,
+        version: staged.manifest.version.clone(),
+        torrents: 0,
+        to_add: 0,
+        here: 0,
+        skipped: Vec::new(),
+        skipped_total: 0,
+        without_files: 0,
+        spaces: Vec::new(),
+        folders: Vec::new(),
+        settings: Vec::new(),
+        networks: Vec::new(),
+    };
+    let ids: HashMap<SpaceId, SpaceId> = going
+        .iter()
+        .map(|g| (g.space.id, g.live.as_ref().map_or(-g.space.id, |l| l.id)))
+        .collect();
+    if let Some(s) = staged.settings_here(map, live, &ids) {
+        out.settings = differing(&s, live);
+    }
+    let by_id: HashMap<SpaceId, &Going> = going.iter().map(|g| (g.space.id, g)).collect();
+    let mut to_add: HashMap<SpaceId, u32> = HashMap::new();
+    let mut folders: BTreeMap<String, u32> = BTreeMap::new();
+    let names = staged
+        .db
+        .lock()
+        .expect("backup lock poisoned")
+        .torrent_names()?;
+    for (key, name) in names {
+        let Some(g) = by_id.get(&key.space) else {
+            continue;
+        };
+        out.torrents += 1;
+        let planned = match &g.target {
+            Err(why) => Err(why.clone()),
+            Ok(t) if present.contains(&Key::new(t.space, key.id.as_str())) => {
+                out.here += 1;
+                continue;
+            }
+            Ok(t) => match staged.plan(&key, t, map)? {
+                Some(p) => p,
+                None => continue,
+            },
+        };
+        let folder = staged
+            .db
+            .lock()
+            .expect("backup lock poisoned")
+            .save_path(&key)?;
+        *folders.entry(folder).or_default() += 1;
+        match planned {
+            Ok(p) => {
+                out.to_add += 1;
+                out.without_files += u32::from(p.without_files);
+                *to_add.entry(key.space).or_default() += 1;
+            }
+            Err(why) => skip(&mut out.skipped, &mut out.skipped_total, name, why),
+        }
+    }
+    out.networks = unbound(staged, going, live, &to_add);
+    out.spaces = going
+        .iter()
+        .map(|g| RestoreSpace {
+            slug: g.space.slug.clone(),
+            name: g.space.name.clone(),
+            exists: g.live.is_some(),
+            differs: g.live.as_ref().is_some_and(|l| {
+                (&l.name, &l.description, &l.settings)
+                    != (&g.space.name, &g.space.description, &g.space.settings)
+            }),
+            to_add: to_add.get(&g.space.id).copied().unwrap_or(0),
+        })
+        .collect();
+    out.folders = group(folders)
+        .into_iter()
+        .map(|(from, torrents)| {
+            let to = here(&from, map);
+            RestoreFolder {
+                exists: to.is_absolute() && to.is_dir(),
+                to: to.to_string_lossy().into_owned(),
+                from,
+                torrents,
+            }
+        })
+        .collect();
+    Ok(out)
+}
+
+/// Join folders into the ones they are in, until there are few enough to look at. They may be
+/// another system's, so they are taken as text.
+fn group(folders: BTreeMap<String, u32>) -> Vec<(String, u32)> {
+    fn parent(p: &str) -> Option<&str> {
+        let p = p.trim_end_matches(['/', '\\']);
+        let up = &p[..p.rfind(['/', '\\'])?];
+        // Not a whole drive, and not the root.
+        (!up.is_empty() && !up.ends_with(':') && up != "\\").then_some(up)
+    }
+    fn depth(p: &str) -> usize {
+        p.matches(['/', '\\']).count()
+    }
+    fn joined(folders: impl IntoIterator<Item = (String, u32)>) -> BTreeMap<String, u32> {
+        let mut all: BTreeMap<String, u32> = BTreeMap::new();
+        for (f, n) in folders {
+            *all.entry(f).or_default() += n;
+        }
+        let keys: HashSet<String> = all.keys().cloned().collect();
+        let mut out: BTreeMap<String, u32> = BTreeMap::new();
+        for (f, n) in all {
+            // The outermost of them that it is in.
+            let mut top = f.as_str();
+            let mut up = parent(&f);
+            while let Some(p) = up {
+                if keys.contains(p) {
+                    top = p;
+                }
+                up = parent(p);
+            }
+            *out.entry(top.to_owned()).or_default() += n;
+        }
+        out
+    }
+    let mut now = joined(folders);
+    while now.len() > MAX_FOLDERS {
+        let Some(deepest) = now
+            .keys()
+            .filter(|f| parent(f).is_some())
+            .map(|f| depth(f))
+            .max()
+        else {
+            break;
+        };
+        now = joined(now.into_iter().map(|(f, n)| {
+            let up = parent(&f).filter(|_| depth(&f) == deepest);
+            (up.map_or_else(|| f.clone(), str::to_owned), n)
+        }));
+    }
+    now.into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_are_joined_until_there_are_few() {
+        let of = |list: &[(&str, u32)]| -> BTreeMap<String, u32> {
+            list.iter().map(|(p, n)| ((*p).to_owned(), *n)).collect()
+        };
+        assert_eq!(
+            group(of(&[("/srv/tv", 2), ("/srv/tv/show", 1), ("/srv/tvs", 1)])),
+            [("/srv/tv".to_owned(), 3), ("/srv/tvs".to_owned(), 1)]
+        );
+        let many = (0..40).map(|i| (format!("D:\\media\\films\\{i}"), 1));
+        assert_eq!(
+            group(many.chain([("E:\\x".to_owned(), 5)]).collect()),
+            [("D:\\media\\films".to_owned(), 40), ("E:\\x".to_owned(), 5)]
+        );
+        // Drives and the root are never joined into nothing.
+        let tops = (0..40).map(|i| (format!("/disk{i}"), 1));
+        assert_eq!(group(tops.collect()).len(), 40);
+    }
+
+    #[test]
+    fn mappings_need_full_paths() {
+        let one = |from: &str, to: &str| {
+            mappings(vec![FolderMapping {
+                from: from.into(),
+                to: to.into(),
+            }])
+        };
+        let abs = if cfg!(windows) { "C:\\new" } else { "/new" };
+        assert_eq!(
+            one("/old", abs).unwrap(),
+            [("/old".to_owned(), abs.to_owned())]
+        );
+        assert!(one("/old", " ").unwrap().is_empty());
+        assert!(one("/old", "new").is_err());
+        assert!(one("/old", &format!("{abs}/../x")).is_err());
+    }
+
+    #[test]
+    fn a_file_that_is_no_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = |bytes: &[u8]| {
+            let path = dir.path().join("x");
+            std::fs::write(&path, bytes).unwrap();
+            let e = Staged::read(File::open(path).unwrap(), dir.path()).unwrap_err();
+            e.to_string()
+        };
+        assert!(read(b"").contains("isn't an apitorrent backup"));
+        assert!(read(b"PK\x03\x04 nonsense").contains("isn't an apitorrent backup"));
+        let zip = |manifest: &str, database: &[u8]| {
+            use std::io::Write as _;
+            let mut z = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+            let o = zip::write::SimpleFileOptions::default();
+            z.start_file(MANIFEST, o).unwrap();
+            z.write_all(manifest.as_bytes()).unwrap();
+            z.start_file(DATABASE, o).unwrap();
+            z.write_all(database).unwrap();
+            z.finish().unwrap().into_inner()
+        };
+        let about = |format: u32, schema: usize, bytes: u64| {
+            serde_json::to_string(&Manifest {
+                format,
+                version: "9.9.9".into(),
+                schema,
+                created_at: 0,
+                torrents: 0,
+                database_bytes: bytes,
+            })
+            .unwrap()
+        };
+        assert!(read(&zip("{}", b"")).contains("description is broken"));
+        assert!(read(&zip(&about(FORMAT + 1, 1, 0), b"")).contains("9.9.9"));
+        assert!(
+            read(&zip(&about(FORMAT, SCHEMA + 1, 0), b"")).contains("Update this server first")
+        );
+        assert!(read(&zip(&about(FORMAT, 1, 5), b"four")).contains("is incomplete"));
+        // More than it says: a file that unpacks to far more than anyone expects.
+        assert!(read(&zip(&about(FORMAT, 1, 5), &[0; 5000])).contains("is incomplete"));
+        assert!(read(&zip(&about(FORMAT, 1, u64::MAX), b"")).contains("too big"));
+        assert!(read(&zip(&about(FORMAT, 1, 9), b"no sqlite")).contains("can't be read"));
+        // Nothing stays behind.
+        let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+    }
+}

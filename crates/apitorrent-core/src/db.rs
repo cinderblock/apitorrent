@@ -2,14 +2,23 @@
 
 use std::path::Path;
 
+use rusqlite::types::{FromSql, FromSqlResult, Null, ToSql, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use apitorrent_types::filters::{SavedFilter, TorrentFilters};
 use apitorrent_types::spaces::{Space, SpaceId, SpaceSettings};
+use apitorrent_types::{ClientKind, ImportOrigin};
 
 use crate::Key;
+use crate::catch_up::ImportChoices;
+use crate::watch_folders::Stamp;
 
+pub(crate) mod backup;
 mod library;
+pub mod moves;
+mod trash;
 pub use library::{FolderFile, FolderRow};
+pub(crate) use trash::TrashRow;
 
 /// Each entry upgrades the schema by one version. Never edit a released migration; add a
 /// new one.
@@ -216,7 +225,7 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (torrent, file)
     );
     ",
-    // 14: torrents imported from another client (see `deluge_import`). `source` is the
+    // 14: torrents imported from another client (see `client_import`). `source` is the
     // client's config directory; `taken_over_at` is NULL while the other client still
     // runs the torrent, and set once apitorrent has taken it over.
     "
@@ -253,14 +262,217 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE imported ADD COLUMN released_at INTEGER;
     ",
+    // 20: whether what superseded a torrent is a newer version rather than a pack that holds
+    // its files.
+    "
+    ALTER TABLE superseded ADD COLUMN is_update INTEGER NOT NULL DEFAULT 0;
+    ",
+    // 21: when a torrent first had every file it wants; NULL until then, 0 for an unknown
+    // date (see `Completed`), as for every torrent from before this.
+    "
+    ALTER TABLE torrents ADD COLUMN completed_at INTEGER;
+    UPDATE torrents SET completed_at = 0 WHERE length(torrent) > 0;
+    ",
+    // 22: which client an imported torrent came from (`ClientKind::slug`). Until now only
+    // Deluge's could be imported.
+    "
+    ALTER TABLE imported ADD COLUMN client TEXT NOT NULL DEFAULT 'deluge';
+    ",
+    // 23: whether the client an imported torrent came from was running it (see `There`);
+    // NULL for those imported before this.
+    "
+    ALTER TABLE imported ADD COLUMN there INTEGER;
+    ",
+    // 24: what the import was told (`catch_up::ImportChoices`, as JSON), to read the torrent
+    // again the same way when it is taken over; NULL for those imported before this.
+    "
+    ALTER TABLE imported ADD COLUMN choices TEXT;
+    ",
+    // 25: a torrent's tags, as a JSON list; NULL for none. Its label stays what it was.
+    "
+    ALTER TABLE torrents ADD COLUMN tags TEXT;
+    ",
+    // 26: torrents started by force, which run whatever the queue says.
+    "
+    ALTER TABLE torrents ADD COLUMN forced INTEGER NOT NULL DEFAULT 0;
+    ",
+    // 27: files in watch folders that were dealt with and stay there, so they aren't added
+    // again.
+    "
+    CREATE TABLE watched_files (
+        folder TEXT NOT NULL,
+        name TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        modified INTEGER NOT NULL,
+        PRIMARY KEY (folder, name)
+    ) WITHOUT ROWID;
+    ",
+    // 28: files about to move (`journal::Record`, as JSON), until they have.
+    "
+    CREATE TABLE file_moves (
+        space_id INTEGER NOT NULL,
+        torrent TEXT NOT NULL,
+        record TEXT NOT NULL,
+        PRIMARY KEY (space_id, torrent)
+    ) WITHOUT ROWID;
+    ",
+    // 29: what is in the trash (see `trash`). `files` and `folders` are JSON. `done` is 0
+    // until every file is there.
+    "
+    CREATE TABLE trash (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        space_id   INTEGER,
+        name       TEXT NOT NULL,
+        reason     INTEGER NOT NULL,
+        source     TEXT NOT NULL,
+        folders    TEXT NOT NULL,
+        files      TEXT NOT NULL,
+        file_count INTEGER NOT NULL,
+        bytes      INTEGER NOT NULL,
+        frees      INTEGER NOT NULL,
+        trashed_at INTEGER NOT NULL,
+        done       INTEGER NOT NULL DEFAULT 0
+    );
+    ",
+    // 30: moves of torrents from clients on other machines (see `db::moves`), and the machine
+    // an imported torrent came from; NULL for this one.
+    "
+    CREATE TABLE moves (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        space_id INTEGER NOT NULL,
+        machine TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        client TEXT NOT NULL,
+        config_dir TEXT NOT NULL,
+        choices TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        paused INTEGER NOT NULL
+    );
+    CREATE TABLE move_torrents (
+        move_id INTEGER NOT NULL,
+        position INTEGER NOT NULL,
+        source_id TEXT NOT NULL,
+        torrent TEXT NOT NULL,
+        name TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        step INTEGER NOT NULL,
+        ran INTEGER,
+        stopped_at INTEGER,
+        reason TEXT,
+        PRIMARY KEY (move_id, position)
+    ) WITHOUT ROWID;
+    ALTER TABLE imported ADD COLUMN machine TEXT;
+    ",
+    // 31: how long a torrent has seeded since it last uploaded anything.
+    "
+    ALTER TABLE seeding ADD COLUMN idle_secs INTEGER NOT NULL DEFAULT 0;
+    ",
+    // 32: saved filters (`filters::TorrentFilters`, as JSON), each one user's in one space.
+    // Users live in the auth database; "local" is whoever uses a server without sign-in.
+    "
+    CREATE TABLE saved_filters (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+        user_id  TEXT NOT NULL,
+        name     TEXT NOT NULL,
+        filters  TEXT NOT NULL,
+        UNIQUE (space_id, user_id, name)
+    );
+    ",
 ];
+
+/// When a torrent first had every file it wants. Choosing more files later, or a recheck
+/// that finds damage, doesn't change it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Completed {
+    #[default]
+    NotYet,
+    /// Nothing recorded whether it had, or when: it was here before completion dates were,
+    /// or came from another client without one.
+    Unknown,
+    /// In ms since the Unix epoch.
+    At(i64),
+}
+
+impl Completed {
+    /// The date, if there is one.
+    #[must_use]
+    pub fn at(self) -> Option<i64> {
+        match self {
+            Self::At(ms) => Some(ms),
+            Self::NotYet | Self::Unknown => None,
+        }
+    }
+}
+
+impl ToSql for Completed {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(match *self {
+            Self::NotYet => ToSqlOutput::from(Null),
+            Self::Unknown => ToSqlOutput::from(0i64),
+            Self::At(ms) => ToSqlOutput::from(ms),
+        })
+    }
+}
+
+impl FromSql for Completed {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        Ok(match Option::<i64>::column_result(value)? {
+            None => Self::NotYet,
+            Some(0) => Self::Unknown,
+            Some(ms) => Self::At(ms),
+        })
+    }
+}
+
+/// What the client an imported torrent came from was doing with it, as last known.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum There {
+    #[default]
+    Unknown,
+    Stopped,
+    /// Running, or waiting in its queue.
+    Running,
+    /// It was running when apitorrent asked the client to stop it: finding it stopped there
+    /// says nothing about what the user wants.
+    AskedToStop,
+}
+
+impl There {
+    #[must_use]
+    pub fn running(runs: bool) -> Self {
+        if runs { Self::Running } else { Self::Stopped }
+    }
+}
+
+impl ToSql for There {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(match *self {
+            Self::Unknown => ToSqlOutput::from(Null),
+            Self::Stopped => ToSqlOutput::from(0i64),
+            Self::Running => ToSqlOutput::from(1i64),
+            Self::AskedToStop => ToSqlOutput::from(2i64),
+        })
+    }
+}
+
+impl From<Option<i64>> for There {
+    fn from(stored: Option<i64>) -> Self {
+        match stored {
+            Some(0) => Self::Stopped,
+            Some(1) => Self::Running,
+            Some(2) => Self::AskedToStop,
+            _ => Self::Unknown,
+        }
+    }
+}
 
 /// A torrent imported from another client.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportedRow {
     pub key: Key,
-    /// The other client's config directory.
-    pub source: String,
+    /// The other client and its config directory.
+    pub origin: ImportOrigin,
     pub imported_at: i64,
     /// When apitorrent took it over; `None` while the other client still runs it.
     pub taken_over_at: Option<i64>,
@@ -272,6 +484,10 @@ pub struct ImportedRow {
     /// When the other client was found to have let go of it for good; until then, every
     /// start here first makes sure that client isn't running it.
     pub released_at: Option<i64>,
+    /// Whether the other client ran it, for starting here only what ran there.
+    pub there: There,
+    /// What the import was told, as JSON (see [`Self::choices`]).
+    pub choices: Option<String>,
 }
 
 impl ImportedRow {
@@ -280,17 +496,73 @@ impl ImportedRow {
     pub fn source_id(&self) -> &str {
         self.source_id.as_deref().unwrap_or(&self.key.id)
     }
+
+    /// What the import was told: the defaults where it wasn't recorded.
+    #[must_use]
+    pub fn choices(&self) -> ImportChoices {
+        let Some(json) = &self.choices else {
+            return ImportChoices::default();
+        };
+        serde_json::from_str(json).unwrap_or_else(|e| {
+            tracing::warn!(torrent = %self.key, error = %e, "couldn't read what its import was told; taking the defaults");
+            ImportChoices::default()
+        })
+    }
+}
+
+/// A stored [`ClientKind`]. One this build doesn't know (written by a newer one) is an
+/// error: treating its torrents as another client's could run them twice.
+fn client_kind(column: usize, slug: &str) -> rusqlite::Result<ClientKind> {
+    ClientKind::from_slug(slug).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(
+            column,
+            rusqlite::types::Type::Text,
+            format!("imported from {slug:?}, a client this version doesn't know").into(),
+        )
+    })
+}
+
+/// A torrent as it is when it is taken over from another client (see `catch_up`).
+#[derive(Debug)]
+pub struct CaughtUp {
+    pub key: Key,
+    pub save_path: String,
+    pub held_path: Option<String>,
+    pub file_paths: Option<String>,
+    pub file_options: Option<String>,
+    pub file_priorities: Vec<u8>,
+    /// `None` to check all of it at the next start.
+    pub have: Option<Vec<u8>>,
+    pub downloaded_total: u64,
+    pub uploaded_total: u64,
+    pub completed: Completed,
+}
+
+/// Everything stored for one torrent as it is imported, or restored from a backup.
+#[derive(Debug)]
+pub struct NewImport {
+    pub row: TorrentRow,
+    pub seed: crate::seeding::SeedState,
+    pub files: crate::files::FileOptions,
+    /// Which client it came from; `None` if it was added here.
+    pub imported: Option<ImportedRow>,
 }
 
 fn imported_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ImportedRow> {
     Ok(ImportedRow {
         key: Key::new(r.get(0)?, r.get::<_, String>(1)?),
-        source: r.get(2)?,
+        origin: ImportOrigin {
+            client: client_kind(8, &r.get::<_, String>(8)?)?,
+            config_dir: r.get(2)?,
+            machine: r.get(11)?,
+        },
         imported_at: r.get(3)?,
         taken_over_at: r.get(4)?,
         source_id: r.get(5)?,
         leftover: r.get(6)?,
         released_at: r.get(7)?,
+        there: r.get::<_, Option<i64>>(9)?.into(),
+        choices: r.get(10)?,
     })
 }
 
@@ -317,7 +589,9 @@ pub struct TorrentRow {
     pub torrent: Vec<u8>,
     pub save_path: String,
     pub label: Option<String>,
+    pub tags: Vec<String>,
     pub added_at: i64,
+    pub completed: Completed,
     pub paused: bool,
     /// The resume bitfield in wire format, with the piece count implied by the torrent.
     pub have: Option<Vec<u8>>,
@@ -344,6 +618,47 @@ pub struct TorrentRow {
     pub file_paths: Option<String>,
     /// The entry's announce tiers as JSON, once edited; `None` uses the `.torrent`'s own.
     pub trackers: Option<String>,
+}
+
+const TORRENT_COLUMNS: &str = "id, info_hash_v1, info_hash_v2, name, torrent, save_path, \
+     label, added_at, paused, have, file_priorities, downloaded_total, uploaded_total, \
+     placements, held_path, unwanted_policy, queue_position, download_rate, upload_rate, \
+     max_connections, magnet, naming, linked, file_paths, space_id, trackers, upload_slots, \
+     completed_at, tags";
+
+fn torrent_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TorrentRow> {
+    let id: String = r.get(0)?;
+    Ok(TorrentRow {
+        space: r.get(24)?,
+        tags: tags_from(&id, r.get(28)?),
+        id,
+        info_hash_v1: r.get(1)?,
+        info_hash_v2: r.get(2)?,
+        name: r.get(3)?,
+        torrent: r.get(4)?,
+        save_path: r.get(5)?,
+        label: r.get(6)?,
+        added_at: r.get(7)?,
+        paused: r.get(8)?,
+        have: r.get(9)?,
+        file_priorities: r.get(10)?,
+        downloaded_total: from_i64(r.get(11)?),
+        uploaded_total: from_i64(r.get(12)?),
+        placements: r.get(13)?,
+        held_path: r.get(14)?,
+        unwanted_policy: r.get(15)?,
+        queue_position: r.get(16)?,
+        download_rate: from_i64(r.get(17)?),
+        upload_rate: from_i64(r.get(18)?),
+        max_connections: r.get(19)?,
+        magnet: r.get(20)?,
+        naming: r.get(21)?,
+        linked: r.get(22)?,
+        file_paths: r.get(23)?,
+        trackers: r.get(25)?,
+        upload_slots: r.get(26)?,
+        completed: r.get(27)?,
+    })
 }
 
 /// Resume state saved periodically for one torrent.
@@ -453,9 +768,9 @@ impl Database {
                  label, added_at, paused, have, file_priorities, downloaded_total, uploaded_total,
                  placements, held_path, unwanted_policy, queue_position, download_rate,
                  upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                 trackers, upload_slots)
+                 trackers, upload_slots, completed_at, tags)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)",
+                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)",
             params![
                 row.id,
                 row.info_hash_v1,
@@ -484,6 +799,8 @@ impl Database {
                 row.space,
                 row.trackers,
                 row.upload_slots,
+                row.completed,
+                tags_json(&row.tags),
             ],
         )?;
         Ok(())
@@ -514,48 +831,38 @@ impl Database {
             .filter(|t| !t.is_empty()))
     }
 
+    /// The `.torrent` file of this space's own entry, with its trackers; `None` as above.
+    pub fn torrent_file_of(&self, key: &Key) -> rusqlite::Result<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT torrent FROM torrents WHERE id = ?1 AND space_id = ?2",
+                params![key.id, key.space],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .optional()?
+            .filter(|t| !t.is_empty()))
+    }
+
     /// Every torrent of every space, oldest first within each queue position.
     pub fn torrents(&self) -> rusqlite::Result<Vec<TorrentRow>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, info_hash_v1, info_hash_v2, name, torrent, save_path, label, added_at,
-                    paused, have, file_priorities, downloaded_total, uploaded_total,
-                    placements, held_path, unwanted_policy, queue_position, download_rate,
-                    upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                    trackers, upload_slots
-             FROM torrents ORDER BY queue_position, added_at, space_id",
-        )?;
-        stmt.query_map([], |r| {
-            Ok(TorrentRow {
-                space: r.get(24)?,
-                id: r.get(0)?,
-                info_hash_v1: r.get(1)?,
-                info_hash_v2: r.get(2)?,
-                name: r.get(3)?,
-                torrent: r.get(4)?,
-                save_path: r.get(5)?,
-                label: r.get(6)?,
-                added_at: r.get(7)?,
-                paused: r.get(8)?,
-                have: r.get(9)?,
-                file_priorities: r.get(10)?,
-                downloaded_total: from_i64(r.get(11)?),
-                uploaded_total: from_i64(r.get(12)?),
-                placements: r.get(13)?,
-                held_path: r.get(14)?,
-                unwanted_policy: r.get(15)?,
-                queue_position: r.get(16)?,
-                download_rate: from_i64(r.get(17)?),
-                upload_rate: from_i64(r.get(18)?),
-                max_connections: r.get(19)?,
-                magnet: r.get(20)?,
-                naming: r.get(21)?,
-                linked: r.get(22)?,
-                file_paths: r.get(23)?,
-                trackers: r.get(25)?,
-                upload_slots: r.get(26)?,
-            })
-        })?
-        .collect()
+        self.conn
+            .prepare(&format!(
+                "SELECT {TORRENT_COLUMNS} FROM torrents
+                 ORDER BY queue_position, added_at, space_id"
+            ))?
+            .query_map([], torrent_row)?
+            .collect()
+    }
+
+    /// One torrent.
+    pub(crate) fn torrent(&self, key: &Key) -> rusqlite::Result<Option<TorrentRow>> {
+        self.conn
+            .prepare_cached(&format!(
+                "SELECT {TORRENT_COLUMNS} FROM torrents WHERE space_id = ?1 AND id = ?2"
+            ))?
+            .query_row(params![key.space, key.id], torrent_row)
+            .optional()
     }
 
     /// Save resume state for many torrents in one transaction.
@@ -638,12 +945,99 @@ impl Database {
             .optional()
     }
 
+    /// Pausing also ends a forced start: started again, the torrent takes its turn in the
+    /// queue.
     pub fn set_paused(&self, key: &Key, paused: bool) -> rusqlite::Result<()> {
         self.conn.execute(
-            "UPDATE torrents SET paused = ?3 WHERE space_id = ?1 AND id = ?2",
+            "UPDATE torrents SET paused = ?3, forced = forced AND NOT ?3
+             WHERE space_id = ?1 AND id = ?2",
             params![key.space, key.id, paused],
         )?;
         Ok(())
+    }
+
+    /// Whether the torrent runs whatever the queue says.
+    pub fn set_forced(&self, key: &Key, forced: bool) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET forced = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, forced],
+        )?;
+        Ok(())
+    }
+
+    /// Every torrent started by force.
+    pub fn forced(&self) -> rusqlite::Result<std::collections::HashSet<Key>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT space_id, id FROM torrents WHERE forced")?;
+        stmt.query_map([], |r| Ok(Key::new(r.get(0)?, r.get::<_, String>(1)?)))?
+            .collect()
+    }
+
+    /// Where each of an entry's files is under its save path (JSON); `None` for the names
+    /// its naming gives.
+    pub fn set_file_paths(&self, key: &Key, json: Option<&str>) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET file_paths = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, json],
+        )?;
+        Ok(())
+    }
+
+    /// Write down which of a torrent's files are about to move (JSON, see
+    /// `journal::Record`), and flush it: the files mustn't move before it is on disk.
+    /// Nothing is written for a torrent that is gone.
+    pub fn begin_file_move(&self, key: &Key, json: &str) -> rusqlite::Result<()> {
+        self.conn.pragma_update(None, "synchronous", "FULL")?;
+        let result = self.conn.execute(
+            "INSERT OR REPLACE INTO file_moves (space_id, torrent, record)
+             SELECT space_id, id, ?3 FROM torrents WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, json],
+        );
+        self.conn.pragma_update(None, "synchronous", "NORMAL")?;
+        result.map(drop)
+    }
+
+    /// Store where a torrent's files are after a move, and forget the record of it. The
+    /// held area stays as recorded when `held_path` is `None`.
+    pub fn end_file_move(
+        &self,
+        key: &Key,
+        save_path: &str,
+        held_path: Option<&str>,
+        file_paths: Option<&str>,
+        file_options: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE torrents SET save_path = ?3, held_path = COALESCE(?4, held_path),
+                 file_paths = ?5, file_options = ?6
+             WHERE space_id = ?1 AND id = ?2",
+            params![
+                key.space,
+                key.id,
+                save_path,
+                held_path,
+                file_paths,
+                file_options
+            ],
+        )?;
+        tx.execute(
+            "DELETE FROM file_moves WHERE space_id = ?1 AND torrent = ?2",
+            params![key.space, key.id],
+        )?;
+        tx.commit()
+    }
+
+    /// Every file move that was begun and not ended.
+    pub fn file_moves(&self) -> rusqlite::Result<Vec<(Key, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT space_id, torrent, record FROM file_moves")?;
+        stmt.query_map([], |r| {
+            Ok((Key::new(r.get(0)?, r.get::<_, String>(1)?), r.get(2)?))
+        })?
+        .collect()
     }
 
     /// An entry's file options (JSON, see `files::FileOptions`); `None` clears them.
@@ -744,9 +1138,21 @@ impl Database {
         Ok(())
     }
 
+    pub fn set_tags(&self, key: &Key, tags: &[String]) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET tags = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, tags_json(tags)],
+        )?;
+        Ok(())
+    }
+
     pub fn remove_torrent(&self, key: &Key) -> rusqlite::Result<()> {
         self.conn.execute(
             "DELETE FROM torrents WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id],
+        )?;
+        self.conn.execute(
+            "DELETE FROM file_moves WHERE space_id = ?1 AND torrent = ?2",
             params![key.space, key.id],
         )?;
         self.conn.execute(
@@ -767,32 +1173,48 @@ impl Database {
     /// behind and doesn't stop the rest; the result says how each went, in order.
     pub fn insert_imported(
         &self,
-        rows: &[(TorrentRow, crate::seeding::SeedState, ImportedRow)],
+        rows: &[NewImport],
     ) -> rusqlite::Result<Vec<rusqlite::Result<()>>> {
         // Plain statements rather than rusqlite's transaction types, so the row methods
         // here can run inside it.
         self.conn.execute_batch("BEGIN IMMEDIATE")?;
         let mut out = Vec::with_capacity(rows.len());
-        for (row, seed, imported) in rows {
+        for new in rows {
+            let NewImport {
+                row,
+                seed,
+                files,
+                imported,
+            } = new;
             let one = || -> rusqlite::Result<()> {
                 self.insert_torrent(row)?;
                 let limits = seed
                     .limits
                     .map(|l| serde_json::to_string(&l).expect("limits serialize"));
                 self.conn.execute(
-                    "INSERT INTO seeding (torrent, seed_secs, limits, reached, space_id)
-                     VALUES (?1, ?2, ?3, ?4, ?5)
+                    "INSERT INTO seeding (torrent, seed_secs, limits, reached, space_id, idle_secs)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                      ON CONFLICT(space_id, torrent) DO UPDATE SET seed_secs = excluded.seed_secs,
-                         limits = excluded.limits, reached = excluded.reached",
+                         limits = excluded.limits, reached = excluded.reached,
+                         idle_secs = excluded.idle_secs",
                     params![
                         row.id,
                         to_i64(seed.seed_ms / 1000),
                         limits,
                         i64::from(seed.reached),
-                        row.space
+                        row.space,
+                        to_i64(seed.idle_ms / 1000)
                     ],
                 )?;
-                self.set_imported(imported)
+                if *files != crate::files::FileOptions::default() {
+                    let json = serde_json::to_string(files).expect("file options serialize");
+                    let key = Key::new(row.space, row.id.as_str());
+                    self.set_file_options(&key, Some(&json))?;
+                }
+                match imported {
+                    Some(imported) => self.set_imported(imported),
+                    None => Ok(()),
+                }
             };
             let done = self
                 .conn
@@ -822,24 +1244,71 @@ impl Database {
         self.conn.execute(
             "INSERT INTO imported
                  (space_id, torrent, source, imported_at, taken_over_at, source_id, leftover,
-                  released_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                  released_at, client, there, choices, machine)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
              ON CONFLICT(space_id, torrent) DO UPDATE SET source = excluded.source,
                  imported_at = excluded.imported_at, taken_over_at = excluded.taken_over_at,
                  source_id = excluded.source_id, leftover = excluded.leftover,
-                 released_at = excluded.released_at",
+                 released_at = excluded.released_at, client = excluded.client,
+                 there = excluded.there, choices = excluded.choices,
+                 machine = excluded.machine",
             params![
                 row.key.space,
                 row.key.id,
-                row.source,
+                row.origin.config_dir,
                 row.imported_at,
                 row.taken_over_at,
                 row.source_id,
                 row.leftover,
-                row.released_at
+                row.released_at,
+                row.origin.client.slug(),
+                row.there,
+                row.choices,
+                row.origin.machine
             ],
         )?;
         Ok(())
+    }
+
+    /// Change when a torrent was added.
+    pub fn set_added_at(&self, key: &Key, at: i64) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET added_at = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, at],
+        )?;
+        Ok(())
+    }
+
+    /// Change when torrents completed.
+    pub fn set_completed(&mut self, rows: &[(Key, Completed)]) -> rusqlite::Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx
+                .prepare("UPDATE torrents SET completed_at = ?3 WHERE space_id = ?1 AND id = ?2")?;
+            for (key, completed) in rows {
+                stmt.execute(params![key.space, key.id, completed])?;
+            }
+        }
+        tx.commit()
+    }
+
+    /// Fill in when torrents completed (ms) where that is unknown, and say how many were.
+    /// A date from before the torrent was added is left out: its import was told to leave
+    /// the other client's dates behind.
+    pub fn fill_completed(&mut self, rows: &[(Key, i64)]) -> rusqlite::Result<usize> {
+        let tx = self.conn.transaction()?;
+        let mut filled = 0;
+        {
+            let mut stmt = tx.prepare(
+                "UPDATE torrents SET completed_at = ?3
+                 WHERE space_id = ?1 AND id = ?2 AND completed_at = 0 AND added_at <= ?3",
+            )?;
+            for (key, at) in rows {
+                filled += stmt.execute(params![key.space, key.id, at])?;
+            }
+        }
+        tx.commit()?;
+        Ok(filled)
     }
 
     /// Mark an imported torrent as taken over by apitorrent at `at`.
@@ -861,21 +1330,81 @@ impl Database {
         Ok(())
     }
 
-    /// Put an imported torrent back to waiting for a take-over: the client it came from
-    /// may run it again.
+    /// Put an imported torrent that runs here back to waiting for a take-over: the client it
+    /// came from may run it again. It was asked to stop it there when it was taken over.
     pub fn set_not_taken_over(&self, key: &Key) -> rusqlite::Result<()> {
         self.conn.execute(
-            "UPDATE imported SET taken_over_at = NULL WHERE space_id = ?1 AND torrent = ?2",
-            params![key.space, key.id],
+            "UPDATE imported SET taken_over_at = NULL, there = ?3
+             WHERE space_id = ?1 AND torrent = ?2",
+            params![key.space, key.id, There::AskedToStop],
         )?;
         Ok(())
+    }
+
+    /// Store a torrent as it is when it is taken over.
+    pub fn catch_up(&self, row: &CaughtUp) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET save_path = ?3, held_path = ?4, file_paths = ?5,
+                 file_options = ?6, file_priorities = ?7, have = ?8, placements = NULL,
+                 downloaded_total = ?9, uploaded_total = ?10, completed_at = ?11
+             WHERE space_id = ?1 AND id = ?2",
+            params![
+                row.key.space,
+                row.key.id,
+                row.save_path,
+                row.held_path,
+                row.file_paths,
+                row.file_options,
+                row.file_priorities,
+                row.have,
+                to_i64(row.downloaded_total),
+                to_i64(row.uploaded_total),
+                row.completed
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// What was counted of a torrent, and when it completed.
+    pub fn set_counted(
+        &self,
+        key: &Key,
+        downloaded: u64,
+        uploaded: u64,
+        completed: Completed,
+    ) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET downloaded_total = ?3, uploaded_total = ?4, completed_at = ?5
+             WHERE space_id = ?1 AND id = ?2",
+            params![
+                key.space,
+                key.id,
+                to_i64(downloaded),
+                to_i64(uploaded),
+                completed
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Record what the client these imported torrents came from does with them.
+    pub fn set_there(&mut self, keys: &[Key], there: There) -> rusqlite::Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt =
+                tx.prepare("UPDATE imported SET there = ?3 WHERE space_id = ?1 AND torrent = ?2")?;
+            for key in keys {
+                stmt.execute(params![key.space, key.id, there])?;
+            }
+        }
+        tx.commit()
     }
 
     /// Every imported torrent.
     pub fn imported(&self) -> rusqlite::Result<Vec<ImportedRow>> {
         let mut stmt = self.conn.prepare(
             "SELECT space_id, torrent, source, imported_at, taken_over_at, source_id, leftover,
-                 released_at
+                 released_at, client, there, choices, machine
              FROM imported",
         )?;
         stmt.query_map([], imported_row)?.collect()
@@ -886,7 +1415,7 @@ impl Database {
         self.conn
             .query_row(
                 "SELECT space_id, torrent, source, imported_at, taken_over_at, source_id,
-                     leftover, released_at
+                     leftover, released_at, client, there, choices, machine
                  FROM imported WHERE space_id = ?1 AND torrent = ?2",
                 params![key.space, key.id],
                 imported_row,
@@ -895,28 +1424,113 @@ impl Database {
     }
 
     /// Record that `by` (in the same space) holds every file of `torrent`.
-    pub fn set_superseded(&self, torrent: &Key, by: &str) -> rusqlite::Result<()> {
+    pub fn set_superseded(&self, torrent: &Key, by: &str, update: bool) -> rusqlite::Result<()> {
         self.conn.execute(
-            "INSERT INTO superseded (space_id, torrent, by_torrent) VALUES (?1, ?2, ?3)
-             ON CONFLICT(space_id, torrent) DO UPDATE SET by_torrent = excluded.by_torrent",
-            params![torrent.space, torrent.id, by],
+            "INSERT INTO superseded (space_id, torrent, by_torrent, is_update)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(space_id, torrent) DO UPDATE
+             SET by_torrent = excluded.by_torrent, is_update = excluded.is_update",
+            params![torrent.space, torrent.id, by, update],
         )?;
         Ok(())
     }
 
-    pub fn superseded(&self) -> rusqlite::Result<Vec<(Key, String)>> {
+    /// Superseded torrents, what superseded each, and whether that is a newer version.
+    pub fn superseded(&self) -> rusqlite::Result<Vec<(Key, String, bool)>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT space_id, torrent, by_torrent FROM superseded")?;
+            .prepare("SELECT space_id, torrent, by_torrent, is_update FROM superseded")?;
         stmt.query_map([], |r| {
-            Ok((Key::new(r.get(0)?, r.get::<_, String>(1)?), r.get(2)?))
+            Ok((
+                Key::new(r.get(0)?, r.get::<_, String>(1)?),
+                r.get(2)?,
+                r.get(3)?,
+            ))
         })?
         .collect()
+    }
+
+    // ----- saved filters --------------------------------------------------------------
+
+    /// One user's saved filters in a space, by name.
+    pub fn saved_filters(&self, space: SpaceId, user: &str) -> rusqlite::Result<Vec<SavedFilter>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, name, filters FROM saved_filters
+             WHERE space_id = ?1 AND user_id = ?2 ORDER BY name COLLATE NOCASE, id",
+        )?;
+        stmt.query_map(params![space, user], |r| {
+            Ok(SavedFilter {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                filters: serde_json::from_str(&r.get::<_, String>(2)?).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        2,
+                        rusqlite::types::Type::Text,
+                        e.into(),
+                    )
+                })?,
+            })
+        })?
+        .collect()
+    }
+
+    /// Save one; returns its id.
+    pub fn insert_saved_filter(
+        &self,
+        space: SpaceId,
+        user: &str,
+        name: &str,
+        filters: &TorrentFilters,
+    ) -> rusqlite::Result<i64> {
+        let json = serde_json::to_string(filters).expect("filters serialize");
+        self.conn.execute(
+            "INSERT INTO saved_filters (space_id, user_id, name, filters)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![space, user, name, json],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Change one of this user's in this space; `false` when there is no such one.
+    pub fn update_saved_filter(
+        &self,
+        space: SpaceId,
+        user: &str,
+        saved: &SavedFilter,
+    ) -> rusqlite::Result<bool> {
+        let json = serde_json::to_string(&saved.filters).expect("filters serialize");
+        Ok(self.conn.execute(
+            "UPDATE saved_filters SET name = ?4, filters = ?5
+             WHERE id = ?1 AND space_id = ?2 AND user_id = ?3",
+            params![saved.id, space, user, saved.name, json],
+        )? == 1)
+    }
+
+    /// Delete one of this user's in this space; `false` when there is no such one.
+    pub fn delete_saved_filter(
+        &self,
+        space: SpaceId,
+        user: &str,
+        id: i64,
+    ) -> rusqlite::Result<bool> {
+        Ok(self.conn.execute(
+            "DELETE FROM saved_filters WHERE id = ?1 AND space_id = ?2 AND user_id = ?3",
+            params![id, space, user],
+        )? == 1)
+    }
+
+    /// Forget a deleted user's, in every space.
+    pub fn delete_users_filters(&self, user: &str) -> rusqlite::Result<()> {
+        self.conn
+            .execute("DELETE FROM saved_filters WHERE user_id = ?1", [user])?;
+        Ok(())
     }
 
     // ----- spaces ---------------------------------------------------------------------
 
     /// Every space, by id. Settings that don't parse read as the defaults.
+    /// Settings that don't parse are the defaults, except for the network interfaces: losing
+    /// those would send the space's traffic out another way, so not knowing them is an error.
     pub fn spaces(&self) -> rusqlite::Result<Vec<Space>> {
         let mut stmt = self
             .conn
@@ -928,7 +1542,17 @@ impl Database {
                 slug: r.get(1)?,
                 name: r.get(2)?,
                 description: r.get(3)?,
-                settings: serde_json::from_str(&settings).unwrap_or_default(),
+                settings: space_settings(&settings).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        4,
+                        rusqlite::types::Type::Text,
+                        format!(
+                            "a space's settings can't be read, so the network interfaces to use \
+                             aren't known: {e}"
+                        )
+                        .into(),
+                    )
+                })?,
             })
         })?
         .collect()
@@ -1113,9 +1737,9 @@ impl Database {
 
     /// Every torrent's seeding state. Rows whose limits don't parse keep no limits.
     pub fn seed_states(&self) -> rusqlite::Result<Vec<(Key, crate::seeding::SeedState)>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT torrent, seed_secs, limits, reached, space_id FROM seeding")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT torrent, seed_secs, limits, reached, space_id, idle_secs FROM seeding",
+        )?;
         stmt.query_map([], |r| {
             let limits: Option<String> = r.get(2)?;
             Ok((
@@ -1124,6 +1748,8 @@ impl Database {
                     seed_ms: u64::try_from(r.get::<_, i64>(1)?).unwrap_or(0) * 1000,
                     limits: limits.and_then(|l| serde_json::from_str(&l).ok()),
                     reached: r.get::<_, i64>(3)? != 0,
+                    idle_ms: u64::try_from(r.get::<_, i64>(5)?).unwrap_or(0) * 1000,
+                    uploaded: None,
                 },
             ))
         })?
@@ -1138,11 +1764,12 @@ impl Database {
         let tx = self.conn.transaction()?;
         {
             let mut stmt = tx.prepare(
-                "INSERT INTO seeding (torrent, seed_secs, limits, reached, space_id)
-                 SELECT ?1, ?2, ?3, ?4, ?5
+                "INSERT INTO seeding (torrent, seed_secs, limits, reached, space_id, idle_secs)
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6
                  WHERE EXISTS (SELECT 1 FROM torrents WHERE id = ?1 AND space_id = ?5)
                  ON CONFLICT(space_id, torrent) DO UPDATE SET seed_secs = excluded.seed_secs,
-                     limits = excluded.limits, reached = excluded.reached",
+                     limits = excluded.limits, reached = excluded.reached,
+                     idle_secs = excluded.idle_secs",
             )?;
             for (key, s) in rows {
                 let limits = s
@@ -1153,7 +1780,8 @@ impl Database {
                     to_i64(s.seed_ms / 1000),
                     limits,
                     i64::from(s.reached),
-                    key.space
+                    key.space,
+                    to_i64(s.idle_ms / 1000)
                 ])?;
             }
         }
@@ -1174,9 +1802,75 @@ impl Database {
         )?;
         Ok(())
     }
+
+    pub fn remove_meta(&self, key: &str) -> rusqlite::Result<()> {
+        self.conn
+            .execute("DELETE FROM meta WHERE key = ?1", [key])
+            .map(|_| ())
+    }
+
+    /// The files in a watch folder that were dealt with and stay there (see `watch_folders`).
+    pub fn watched_files(&self, folder: &str) -> rusqlite::Result<Vec<(String, Stamp)>> {
+        self.conn
+            .prepare("SELECT name, size, modified FROM watched_files WHERE folder = ?1")?
+            .query_map([folder], |r| {
+                let stamp = Stamp {
+                    size: r.get::<_, i64>(1)?.unsigned_abs(),
+                    modified: r.get(2)?,
+                };
+                Ok((r.get(0)?, stamp))
+            })?
+            .collect()
+    }
+
+    pub fn remember_watched_file(
+        &self,
+        folder: &str,
+        name: &str,
+        stamp: Stamp,
+    ) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO watched_files (folder, name, size, modified)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![folder, name, to_i64(stamp.size), stamp.modified],
+        )?;
+        Ok(())
+    }
+
+    pub fn forget_watched_file(&self, folder: &str, name: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "DELETE FROM watched_files WHERE folder = ?1 AND name = ?2",
+            params![folder, name],
+        )?;
+        Ok(())
+    }
+
+    /// Forget the files of every watch folder but these.
+    pub fn keep_watch_folders(&self, folders: &[String]) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "DELETE FROM watched_files WHERE folder NOT IN (SELECT value FROM json_each(?1))",
+            [serde_json::to_string(folders).expect("paths serialize")],
+        )?;
+        Ok(())
+    }
 }
 
 /// SQLite integers are signed. Byte totals never get near `i64::MAX`.
+/// Tags as stored: a JSON list, or NULL for none.
+fn tags_json(tags: &[String]) -> Option<String> {
+    (!tags.is_empty()).then(|| serde_json::to_string(tags).expect("tags serialize"))
+}
+
+fn tags_from(id: &str, json: Option<String>) -> Vec<String> {
+    let Some(json) = json else {
+        return Vec::new();
+    };
+    serde_json::from_str(&json).unwrap_or_else(|e| {
+        tracing::error!(torrent = %id, error = %e, "couldn't read a torrent's tags; it comes up without any");
+        Vec::new()
+    })
+}
+
 fn to_i64(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
@@ -1185,8 +1879,51 @@ fn from_i64(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
 
+fn space_settings(json: &str) -> serde_json::Result<SpaceSettings> {
+    #[derive(serde::Deserialize)]
+    struct Stored {
+        networks: Option<apitorrent_types::network::SpaceNetworks>,
+    }
+    let stored: Stored = serde_json::from_str(json)?;
+    let settings = serde_json::from_str::<SpaceSettings>(json).unwrap_or_else(|error| {
+        tracing::warn!(%error, "a space's stored settings don't parse; using defaults");
+        SpaceSettings::default()
+    });
+    Ok(SpaceSettings {
+        networks: Some(stored.networks.unwrap_or_default()),
+        ..settings
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_spaces_unreadable_settings_keep_its_interfaces() {
+        use apitorrent_types::network::{NetworkChoice, NetworkSettings, SpaceNetworks};
+        let own = SpaceNetworks {
+            own: Some(NetworkSettings {
+                interfaces: vec![NetworkChoice {
+                    interface: "wg0".into(),
+                    ..NetworkChoice::default()
+                }],
+                private_on_all: false,
+            }),
+        };
+        let networks = r#""networks": {"own": {"interfaces": [{"interface": "wg0"}]}}"#;
+        let read = |json: String| super::space_settings(&json);
+        // The rest doesn't parse.
+        let kept = read(format!(r#"{{"maxActive": "many", {networks}}}"#)).unwrap();
+        assert_eq!(kept.networks, Some(own));
+        // Stored before there were any.
+        let old = read(r#"{"maxActive": 3}"#.into()).unwrap();
+        assert_eq!(
+            (old.max_active, old.networks),
+            (3, Some(SpaceNetworks::default()))
+        );
+        assert!(read(r#"{"networks": {"own": 7}}"#.into()).is_err());
+        assert!(read("{".into()).is_err());
+    }
+
     use super::*;
 
     fn row(id: &str) -> TorrentRow {
@@ -1199,7 +1936,9 @@ mod tests {
             torrent: vec![1, 2, 3],
             save_path: "/downloads".into(),
             label: None,
+            tags: Vec::new(),
             added_at: 1,
+            completed: Completed::NotYet,
             paused: false,
             have: None,
             file_priorities: None,
@@ -1223,17 +1962,19 @@ mod tests {
 
     #[test]
     fn imported_torrents_are_recorded_taken_over_and_forgotten() {
-        let db = Database::open_in_memory().unwrap();
+        let mut db = Database::open_in_memory().unwrap();
         db.insert_torrent(&row("a")).unwrap();
         let a = Key::new(1, "a");
         db.set_imported(&ImportedRow {
             key: a.clone(),
-            source: "/home/u/.config/deluge".into(),
+            origin: ImportOrigin::here(ClientKind::Deluge, "/home/u/.config/deluge".into()),
             imported_at: 5,
             taken_over_at: None,
             source_id: None,
             leftover: true,
             released_at: None,
+            there: There::Running,
+            choices: None,
         })
         .unwrap();
         assert_eq!(db.imported().unwrap()[0].taken_over_at, None);
@@ -1243,9 +1984,45 @@ mod tests {
         db.set_released(&a, Some(11)).unwrap();
         assert_eq!(db.imported_one(&a).unwrap().unwrap().released_at, Some(11));
         db.set_not_taken_over(&a).unwrap();
-        assert_eq!(db.imported_one(&a).unwrap().unwrap().taken_over_at, None);
+        let waiting = db.imported_one(&a).unwrap().unwrap();
+        assert_eq!(waiting.taken_over_at, None);
+        assert_eq!(waiting.there, There::AskedToStop);
+        db.set_there(std::slice::from_ref(&a), There::Stopped)
+            .unwrap();
+        assert_eq!(db.imported().unwrap()[0].there, There::Stopped);
         db.remove_torrent(&a).unwrap();
         assert!(db.imported().unwrap().is_empty());
+    }
+
+    /// Imports from before the client was recorded (migration 22) were all Deluge's. A client
+    /// this build doesn't know is an error, not a guess.
+    #[test]
+    fn older_imports_are_deluges() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            for sql in &MIGRATIONS[..20] {
+                conn.execute_batch(sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 20).unwrap();
+            conn.execute(
+                "INSERT INTO imported (space_id, torrent, source, imported_at)
+                 VALUES (1, 'a', '/srv/deluge', 5)",
+                [],
+            )
+            .unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        let rows = db.imported().unwrap();
+        assert_eq!(
+            rows[0].origin,
+            ImportOrigin::here(ClientKind::Deluge, "/srv/deluge".into())
+        );
+        db.conn
+            .execute("UPDATE imported SET client = 'another'", [])
+            .unwrap();
+        assert!(db.imported().is_err());
     }
 
     #[test]
@@ -1287,6 +2064,7 @@ mod tests {
         db.set_limits(&a, 1000, 2000, Some(30), Some(4)).unwrap();
         db.set_paused(&b, true).unwrap();
         db.set_label(&b, Some("linux")).unwrap();
+        db.set_tags(&b, &["hd".into(), "old".into()]).unwrap();
         let rows = db.torrents().unwrap();
         assert_eq!(rows[1].have.as_deref(), Some(&[0xff][..]));
         assert_eq!((rows[1].downloaded_total, rows[1].uploaded_total), (10, 20));
@@ -1306,6 +2084,10 @@ mod tests {
         );
         assert!(rows[0].paused);
         assert_eq!(rows[0].label.as_deref(), Some("linux"));
+        assert_eq!(rows[0].tags, ["hd", "old"]);
+        assert!(rows[1].tags.is_empty());
+        db.set_tags(&b, &[]).unwrap();
+        assert!(db.torrents().unwrap()[0].tags.is_empty());
 
         db.remove_torrent(&a).unwrap();
         assert_eq!(db.torrents().unwrap().len(), 1);
@@ -1375,6 +2157,43 @@ mod tests {
         assert_eq!(db.reuse().unwrap(), [row("b", 0, 1, 7)]);
     }
 
+    #[test]
+    fn completion_dates_are_kept_and_only_unknown_ones_filled() {
+        let mut db = Database::open_in_memory().unwrap();
+        for (id, completed) in [
+            ("not", Completed::NotYet),
+            ("old", Completed::Unknown),
+            ("redated", Completed::Unknown),
+            ("known", Completed::At(50)),
+        ] {
+            db.insert_torrent(&TorrentRow {
+                completed,
+                added_at: if id == "redated" { 90 } else { 10 },
+                ..row(id)
+            })
+            .unwrap();
+        }
+        let key = |id: &str| Key::new(1, id);
+        let all = ["not", "old", "redated", "known"].map(|id| (key(id), 40));
+        assert_eq!(db.fill_completed(&all).unwrap(), 1);
+        let get = |db: &Database, id: &str| {
+            let rows = db.torrents().unwrap();
+            rows.iter().find(|r| r.id == id).unwrap().completed
+        };
+        assert_eq!(get(&db, "not"), Completed::NotYet);
+        assert_eq!(get(&db, "old"), Completed::At(40));
+        assert_eq!(get(&db, "redated"), Completed::Unknown);
+        assert_eq!(get(&db, "known"), Completed::At(50));
+
+        db.set_completed(&[
+            (key("not"), Completed::At(60)),
+            (key("redated"), Completed::NotYet),
+        ])
+        .unwrap();
+        assert_eq!(get(&db, "not"), Completed::At(60));
+        assert_eq!(get(&db, "redated"), Completed::NotYet);
+    }
+
     /// A database from before spaces: everything lands in `default`, seeding rows and all.
     #[test]
     fn upgrading_puts_everything_in_default() {
@@ -1409,13 +2228,15 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!((rows[0].space, rows[0].id.as_str()), (1, "a"));
         assert_eq!(rows[0].label.as_deref(), Some("linux"));
+        assert!(rows[0].tags.is_empty(), "a label stays a label");
+        assert_eq!(rows[0].completed, Completed::Unknown);
         let seeding = db.seed_states().unwrap();
         assert_eq!(seeding.len(), 1);
         assert_eq!(seeding[0].0, Key::new(1, "a"));
         assert_eq!(seeding[0].1.seed_ms, 60_000);
         assert_eq!(
             db.superseded().unwrap(),
-            [(Key::new(1, "a"), "b".to_owned())]
+            [(Key::new(1, "a"), "b".to_owned(), false)]
         );
         assert_eq!(db.spaces().unwrap()[0].slug, "default");
     }

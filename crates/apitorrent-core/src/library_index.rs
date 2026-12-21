@@ -72,7 +72,7 @@ impl Core {
         &self.inner.library
     }
 
-    fn stopping(&self) -> bool {
+    pub(crate) fn stopping(&self) -> bool {
         self.inner.stopping.load(Ordering::Relaxed)
     }
 

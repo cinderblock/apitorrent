@@ -127,6 +127,71 @@ pub struct SetSuperSeedRequest {
     pub on: bool,
 }
 
+/// What happens to files until they are complete. Both parts apply to torrents added from
+/// then on: those already here, and those imported from another client, stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct UnfinishedFiles {
+    /// A folder on the server unfinished files are in; empty for none. Each torrent has its
+    /// own folder in there. Its files go to their final place together, once every wanted
+    /// one is complete, or on their own where move-when-complete sends them one by one.
+    pub folder: String,
+    /// Unfinished files' names end in `.part`.
+    pub ending: bool,
+}
+
+/// Files new torrents leave out, however they arrive: from the dialog, a watch folder, a rule,
+/// or a plugin. Torrents already here, and those imported from another client, keep theirs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct SkipFiles {
+    pub enabled: bool,
+    /// File globs as in [`crate::automation::FileSelection`]: `*.nfo` matches names in any
+    /// folder, and one with a `/` matches the whole path inside the torrent.
+    pub patterns: Vec<String>,
+}
+
+/// The folder a new torrent's files share at the top. Where leaving it out, or adding one, would
+/// put a file where something else is, the torrent keeps the layout it has itself (see
+/// [`crate::TorrentDetail::top_folder_clash`]). Imported torrents keep theirs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum TopFolder {
+    /// As the torrent has it: a folder for several files, and none for a single one.
+    #[default]
+    AsIs,
+    /// A single file gets one too, named after it.
+    Always,
+    /// The files go straight into the save folder. Folders inside the top one stay.
+    Never,
+}
+
+/// `PUT /torrents/{id}/name`: show the torrent under another name. `null` (or nothing but
+/// spaces) goes back to its own. Its files keep their names, and peers and trackers see no
+/// difference.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SetNameRequest {
+    pub name: Option<String>,
+}
+
+/// `POST /torrents/{id}/rename`: rename a file or a folder of the torrent, on disk, while it
+/// goes on seeding. Both are whole paths as in [`crate::TorrentFile::path`], so a file can
+/// also go to another folder of the torrent's save path. Refused, with nothing changed,
+/// when a name wouldn't work on every system or is taken.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RenamePathRequest {
+    /// A file, or a folder above some.
+    pub from: String,
+    pub to: String,
+}
+
 /// `PUT /torrents/{id}/move-completed`: the torrent's own setting. `null` follows its
 /// group's or the instance's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

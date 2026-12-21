@@ -14,7 +14,7 @@ use apitorrent_auth::{Auth, AuthConfig, Clock as _, PasswordMode, SetupToken, Sy
 use apitorrent_core::{Core, CoreConfig};
 use apitorrent_engine::SessionConfig;
 use apitorrent_server::{
-    AuthMode, Embedded, ServerConfig, TlsServe, TlsServer, TrustedProxies, WebUi,
+    AuthMode, Embedded, Server, ServerConfig, TlsServe, TrustedProxies, WebUi,
 };
 use serde::Serialize;
 use tokio::sync::oneshot;
@@ -163,6 +163,9 @@ impl LocalNode {
             format!("the torrent engine couldn't start: {e}")
         })?;
 
+        #[cfg(any(windows, target_os = "macos"))]
+        core.use_system_trash(Arc::new(crate::system_trash::System));
+
         let embedded = Embedded::new(core.clone(), AuthMode::Enabled(auth.clone()));
         let node = Arc::new(Self {
             core,
@@ -207,7 +210,9 @@ impl LocalNode {
             .and_then(|t| t.store.current())
             .map(|c| c.info.pairing_code());
         let config = ServerConfig {
-            listen: settings.listen,
+            listen: vec![settings.listen.into()],
+            // The desktop app has settings of its own for it.
+            interfaces_in_settings: false,
             public_hosts,
             web_ui,
             auth: AuthMode::Enabled(self.auth.clone()),
@@ -225,12 +230,9 @@ impl LocalNode {
             let shutdown = async move {
                 let _ = stopped.await;
             };
-            let result = match tls {
-                Some(tls) => match TlsServer::bind(core, config, tls).await {
-                    Ok(server) => server.run(shutdown).await,
-                    Err(e) => Err(e),
-                },
-                None => apitorrent_server::serve(core, config, shutdown).await,
+            let result = match Server::bind(core, config, tls).await {
+                Ok(server) => server.run(shutdown).await,
+                Err(e) => Err(e),
             };
             if let Err(e) = result {
                 tracing::error!(error = %e, "the network listener stopped");
@@ -284,7 +286,7 @@ impl LocalNode {
         Ok(TlsServe {
             store,
             acme: None,
-            http_redirect: None,
+            redirect_port: None,
             https_port: settings.listen.port(),
         })
     }

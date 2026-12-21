@@ -52,6 +52,10 @@ impl AppApi for NoApp {
             seed_limits: apitorrent_types::SeedLimits::default(),
             queue: apitorrent_types::QueueSettings::default(),
             peer_port: 0,
+            speeds: apitorrent_plugin_api::AppSpeeds::default(),
+            unfinished: apitorrent_types::files::UnfinishedFiles::default(),
+            skip_files: apitorrent_types::files::SkipFiles::default(),
+            top_folder: apitorrent_types::files::TopFolder::default(),
         }
     }
     fn torrents(&self) -> Vec<TorrentSummary> {

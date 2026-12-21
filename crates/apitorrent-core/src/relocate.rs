@@ -1,89 +1,169 @@
-//! Moving a torrent's files to another folder ("move storage"), on a disk thread.
+//! Moving a stopped torrent's files to another folder ("move storage"), on a disk thread.
 //!
-//! Each file is renamed where the volume allows, else copied and the original deleted
-//! once the copy is complete. If any move fails, the ones already done are moved back, so
-//! a failed move leaves the files where they were.
+//! Nothing is ever replaced. If any move fails, the ones already done are moved back, so a
+//! failed move leaves the files where they were. The journal (see `journal`) covers a stop
+//! halfway.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Move each `(from, to)` that exists. On failure, moves the done ones back and says which
-/// path failed and why.
-pub(crate) fn move_all(pairs: &[(PathBuf, PathBuf)]) -> Result<(), String> {
-    let mut done: Vec<&(PathBuf, PathBuf)> = Vec::new();
-    for pair in pairs {
-        let (from, to) = pair;
-        if std::fs::symlink_metadata(from).is_err() {
+use apitorrent_engine::moves::{self, Settled};
+use apitorrent_engine::storage;
+
+/// Why [`move_all`] failed.
+#[derive(Debug)]
+pub(crate) struct Failed {
+    pub error: String,
+    /// It was told to stop: the files moved so far stay at their new places.
+    pub stopped: bool,
+    /// Files that couldn't be moved back either, by their place in the list: they are at
+    /// their new places.
+    pub stuck: Vec<usize>,
+}
+
+/// Move each `(from, to)` that exists, files and folders. On failure, moves the done ones
+/// back and says which path failed and why. `stop` is asked now and then; when it says so,
+/// what is done stays done, for the next start to carry on from.
+pub(crate) fn move_all(
+    pairs: &[(PathBuf, PathBuf)],
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Failed> {
+    let mut done: Vec<usize> = Vec::new();
+    for (i, (from, to)) in pairs.iter().enumerate() {
+        if !moves::taken(from) {
             continue; // Not there: nothing to move (a file not downloaded yet, say).
         }
-        if let Err(e) = move_path(from, to) {
-            for (back_to, back_from) in done.iter().rev().map(|p| (&p.0, &p.1)) {
-                if let Err(e) = move_path(back_from, back_to) {
-                    tracing::error!(from = %back_from.display(), to = %back_to.display(), error = %e,
-                        "could not move a file back after a failed move");
+        if let Err(e) = move_path(from, to, stop) {
+            let stopped = e.kind() == io::ErrorKind::Interrupted;
+            let mut stuck = Vec::new();
+            if !stopped {
+                for &i in done.iter().rev() {
+                    let (back_to, back_from) = &pairs[i];
+                    if let Err(e) = move_path(back_from, back_to, &|| false) {
+                        tracing::error!(from = %back_from.display(), to = %back_to.display(), error = %e,
+                            "could not move a file back after a failed move");
+                        stuck.push(i);
+                    }
                 }
             }
-            return Err(format!("could not move {}: {e}", from.display()));
+            return Err(Failed {
+                error: format!("could not move {}: {e}", from.display()),
+                stopped,
+                stuck,
+            });
         }
-        done.push(pair);
+        done.push(i);
     }
     Ok(())
 }
 
-/// Move a file or a directory tree, creating the destination's parent folders.
-pub(crate) fn move_path(from: &Path, to: &Path) -> io::Result<()> {
-    if let Some(parent) = to.parent() {
-        std::fs::create_dir_all(parent)?;
+/// Move a file or a whole folder to where nothing is yet, creating the folders above it.
+fn move_path(from: &Path, to: &Path, stop: &dyn Fn() -> bool) -> io::Result<()> {
+    if !std::fs::symlink_metadata(from)?.is_dir() {
+        return moves::move_new(from, to, stop).map(drop);
     }
-    if std::fs::symlink_metadata(to).is_ok() {
+    let made = moves::create_parents(to)?;
+    let result = move_folder(from, to, stop);
+    if result.is_err() {
+        moves::remove_made(&made);
+    }
+    result
+}
+
+/// Like a file's move: a folder copied to another volume gets its name once it is complete.
+fn move_folder(from: &Path, to: &Path, stop: &dyn Fn() -> bool) -> io::Result<()> {
+    match moves::rename_new(from, to) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => {}
+        done => return done,
+    }
+    if moves::taken(to) {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             format!("{} already exists", to.display()),
         ));
     }
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
-    }
-    // Another volume (or a rename the platform refuses): copy, then delete.
-    copy_tree(from, to).inspect_err(|_| {
-        let _ = remove_tree(to);
-    })?;
-    remove_tree(from)
+    let copying = moves::copying_path(to);
+    remove_folder(&copying)?;
+    copy_folder(from, &copying, stop)
+        .and_then(|()| moves::rename_new(&copying, to))
+        .inspect_err(|_| {
+            let _ = remove_folder(&copying);
+        })?;
+    std::fs::remove_dir_all(from)
 }
 
-fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
-    let meta = std::fs::symlink_metadata(from)?;
-    if meta.is_dir() {
-        std::fs::create_dir_all(to)?;
-        for entry in std::fs::read_dir(from)? {
-            let entry = entry?;
-            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+fn copy_folder(from: &Path, to: &Path, stop: &dyn Fn() -> bool) -> io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type()?.is_dir() {
+            copy_folder(&from, &to, stop)?;
+            continue;
         }
-        Ok(())
-    } else {
-        std::fs::copy(from, to)?;
+        if stop() {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "the move was stopped",
+            ));
+        }
+        std::fs::copy(&from, &to)?;
         // The copy must be on disk before the original goes.
-        std::fs::File::open(to)?.sync_all()
+        storage::flush_copy(&to)?;
+    }
+    moves::sync_dir(to);
+    Ok(())
+}
+
+fn remove_folder(dir: &Path) -> io::Result<()> {
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
     }
 }
 
-fn remove_tree(p: &Path) -> io::Result<()> {
-    if std::fs::symlink_metadata(p)?.is_dir() {
-        std::fs::remove_dir_all(p)
-    } else {
-        std::fs::remove_file(p)
+/// Find out how far the move of a torrent's own folder (its held area) got, where nothing
+/// was at `to` when it began, and tidy up what it left.
+pub(crate) fn settle_folder(from: &Path, to: &Path) -> Settled {
+    if let Err(e) = remove_folder(&moves::copying_path(to)) {
+        tracing::warn!(to = %to.display(), error = %e, "could not delete an unfinished copy");
     }
+    if !moves::taken(to) && moves::taken(from) {
+        return Settled::Stayed;
+    }
+    // It got its name once complete; deleting the original was next.
+    if moves::taken(to)
+        && let Err(e) = remove_folder(from)
+    {
+        tracing::warn!(from = %from.display(), error = %e, "could not delete the original of a moved folder");
+    }
+    Settled::Arrived
 }
 
-/// Remove the folders left empty above each of `paths`, up to (not including) `root`.
+/// Remove the folders a file's rename from `from` to `to`, both in one folder, left empty.
+pub(crate) fn prune_renamed(from: &Path, to: &Path) {
+    let both: PathBuf = from
+        .components()
+        .zip(to.components())
+        .take_while(|(a, b)| a == b)
+        .map(|(c, _)| c)
+        .collect();
+    prune_empty_dirs(&[from.to_path_buf()], &both);
+}
+
+/// Remove the folders left empty above each of `paths`, up to (not including) `root`. One
+/// that is gone already was removed before a stop halfway: those above it may be left.
 pub(crate) fn prune_empty_dirs(paths: &[PathBuf], root: &Path) {
     for p in paths {
         let mut dir = p.parent();
         while let Some(d) = dir {
-            if d == root || !d.starts_with(root) || std::fs::remove_dir(d).is_err() {
+            if d == root || !d.starts_with(root) {
                 break;
             }
-            dir = d.parent();
+            match std::fs::remove_dir(d) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => break,
+                _ => dir = d.parent(),
+            }
         }
     }
 }
@@ -91,6 +171,22 @@ pub(crate) fn prune_empty_dirs(paths: &[PathBuf], root: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_folders_go_even_when_some_are_gone_already() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("root");
+        std::fs::create_dir_all(root.join("outer")).unwrap();
+        prune_empty_dirs(&[root.join("outer/inner/a")], &root);
+        assert!(!root.join("outer").exists());
+        assert!(root.exists());
+
+        // One with a file in it stays, and so do those above it.
+        std::fs::create_dir_all(root.join("outer/kept")).unwrap();
+        std::fs::write(root.join("outer/kept/theirs"), b"theirs").unwrap();
+        prune_empty_dirs(&[root.join("outer/kept/gone/a")], &root);
+        assert!(root.join("outer/kept/theirs").exists());
+    }
 
     #[test]
     fn moves_files_and_trees_and_skips_missing_ones() {
@@ -108,7 +204,7 @@ mod tests {
             (a.join("pack/missing.bin"), b.join("pack/missing.bin")),
             (a.join("held/x"), b.join("held/x")),
         ];
-        move_all(&pairs).unwrap();
+        move_all(&pairs, &|| false).unwrap();
         assert_eq!(std::fs::read(b.join("pack/dir/two.bin")).unwrap(), b"two");
         assert_eq!(std::fs::read(b.join("held/x/h")).unwrap(), b"held");
         assert!(!a.join("pack/one.bin").exists());
@@ -132,11 +228,37 @@ mod tests {
             (a.join("one"), b.join("one")),
             (a.join("two"), b.join("two")),
         ];
-        let err = move_all(&pairs).unwrap_err();
-        assert!(err.contains("two"), "{err}");
+        let err = move_all(&pairs, &|| false).unwrap_err();
+        assert!(err.error.contains("two"), "{err:?}");
+        assert!(!err.stopped && err.stuck.is_empty());
         assert_eq!(std::fs::read(a.join("one")).unwrap(), b"1");
         assert_eq!(std::fs::read(a.join("two")).unwrap(), b"2");
         assert!(!b.join("one").exists());
         assert_eq!(std::fs::read(b.join("two")).unwrap(), b"other");
+    }
+
+    #[test]
+    fn a_folder_cut_short_is_settled() {
+        let t = tempfile::tempdir().unwrap();
+        let (a, b) = (t.path().join("a"), t.path().join("b"));
+        let fill = |dir: &Path| {
+            std::fs::create_dir_all(dir.join("sub")).unwrap();
+            std::fs::write(dir.join("sub/f"), b"held").unwrap();
+        };
+        // Cut short while copying: the original is whole, and the copy goes.
+        fill(&a);
+        std::fs::create_dir_all(moves::copying_path(&b)).unwrap();
+        assert_eq!(settle_folder(&a, &b), Settled::Stayed);
+        assert!(!moves::copying_path(&b).exists() && !b.exists());
+        // Cut short while deleting the original.
+        fill(&b);
+        std::fs::remove_file(a.join("sub/f")).unwrap();
+        assert_eq!(settle_folder(&a, &b), Settled::Arrived);
+        assert!(!a.exists());
+        assert_eq!(std::fs::read(b.join("sub/f")).unwrap(), b"held");
+        assert_eq!(settle_folder(&a, &b), Settled::Arrived, "again");
+        // Nothing was held at all.
+        let (none, there) = (t.path().join("c"), t.path().join("d"));
+        assert_eq!(settle_folder(&none, &there), Settled::Arrived);
     }
 }

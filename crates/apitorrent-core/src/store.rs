@@ -3,7 +3,8 @@
 //! Every change bumps the revision by one and is broadcast as a patch. A subscriber gets a
 //! snapshot and a receiver atomically, so it sees every patch after its snapshot and no
 //! patch twice. Summaries are keyed by space and torrent id; a subscriber watching one
-//! space filters the patches (see [`Patch::for_space`]), so it may see revisions skip.
+//! space filters the patches (see [`Patch::for_space`]), so it may see revisions skip; the
+//! sync socket numbers its patches itself for that reason.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, RwLock};
@@ -81,6 +82,44 @@ impl Default for Store {
 }
 
 impl Store {
+    /// Heap bytes of each torrent's summary: its slot in the map and what it owns.
+    pub fn heap_by_key(&self) -> HashMap<Key, u64> {
+        use apitorrent_memory::heap;
+        let opt = |s: &Option<String>| s.as_ref().map_or(0, heap::string);
+        let strings = |v: &Vec<String>| heap::vec(v) + v.iter().map(heap::string).sum::<u64>();
+        let origin = |o: &Option<apitorrent_types::ImportOrigin>| {
+            o.as_ref().map_or(0, |o| heap::string(&o.config_dir))
+        };
+        // A B-tree node holds up to 11 entries and is about two thirds full.
+        let slot = (size_of::<(Key, TorrentSummary)>() as u64) * 3 / 2;
+        let inner = self.inner.read().expect("store lock poisoned");
+        inner
+            .torrents
+            .iter()
+            .map(|(k, s)| {
+                let bytes = slot
+                    + heap::string(&k.id)
+                    + heap::string(&s.id)
+                    + heap::string(&s.name)
+                    + opt(&s.root)
+                    + opt(&s.unfinished_dir)
+                    + opt(&s.low_space_on)
+                    + opt(&s.info_hash_v1)
+                    + opt(&s.info_hash_v2)
+                    + opt(&s.label)
+                    + strings(&s.tags)
+                    + heap::string(&s.save_path)
+                    + opt(&s.error)
+                    + opt(&s.group)
+                    + opt(&s.superseded_by)
+                    + origin(&s.waiting_in)
+                    + origin(&s.leftover_in)
+                    + strings(&s.trackers);
+                (k.clone(), bytes)
+            })
+            .collect()
+    }
+
     pub fn new() -> Self {
         Self {
             inner: RwLock::new(Inner::default()),
@@ -187,11 +226,11 @@ impl Store {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use apitorrent_types::TorrentState;
 
-    fn summary(id: &str, peers: u32) -> TorrentSummary {
+    pub(crate) fn summary(id: &str, peers: u32) -> TorrentSummary {
         TorrentSummary {
             id: id.into(),
             space: 1,
@@ -210,15 +249,24 @@ mod tests {
             peers,
             seeds: 0,
             added_at: 0,
+            completed_at: None,
+            imported_at: None,
             label: None,
+            tags: Vec::new(),
             save_path: String::new(),
             private: false,
             error: None,
             queue_position: 0,
+            forced: false,
             group: None,
             superseded_by: None,
-            in_deluge: None,
-            leftover_from: None,
+            superseded_by_update: false,
+            waiting_in: None,
+            leftover_in: None,
+            root: None,
+            unfinished_dir: None,
+            low_space_on: None,
+            all_skipped: false,
             trackers: Vec::new(),
             tracker_seeds: None,
             tracker_leechers: None,

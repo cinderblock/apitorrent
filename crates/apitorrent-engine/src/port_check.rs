@@ -7,8 +7,11 @@
 //! through proves the TCP port open, one that didn't says it's closed, until something
 //! newer says otherwise.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
+
+use apitorrent_netif::Net;
+use apitorrent_tracker::guarded::describe;
+use apitorrent_tracker::{Client, Http, Rules, Strict};
 
 /// How long a service may take; each tries to connect back before it answers.
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -89,26 +92,31 @@ fn truncate(s: &str) -> String {
 
 /// Ask `checker` whether `port` is open at our public address in one family (0 is IPv4).
 pub(crate) async fn check(
+    net: &Net,
     checker: PortChecker,
     port: u16,
     family: usize,
     user_agent: &str,
 ) -> Result<bool, String> {
-    let local: IpAddr = if family == 0 {
-        Ipv4Addr::UNSPECIFIED.into()
-    } else {
-        Ipv6Addr::UNSPECIFIED.into()
-    };
     // Straight to the service, never through the proxy: it tests the address it sees.
-    let client =
-        apitorrent_tracker::strict_http_client_builder(user_agent, TIMEOUT, CONNECT_TIMEOUT)
-            .map_err(|e| e.to_string())?
-            .local_address(local)
-            .build()
-            .map_err(|e| e.to_string())?;
+    let strict = Strict {
+        user_agent,
+        timeout: TIMEOUT,
+        connect_timeout: CONNECT_TIMEOUT,
+    };
+    let rules = Rules {
+        v6: Some(family == 1),
+        ..Rules::default()
+    };
+    let http = Http::with_rules(net.clone(), strict, rules).map_err(|e| e.to_string())?;
+    http.run(|client| ask(client, checker, port))
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()))
+}
+
+async fn ask(client: Client, checker: PortChecker, port: u16) -> Result<bool, String> {
     let resp = client
         .get(checker.url(port))
-        .send()
         .await
         .map_err(|e| describe(&e))?;
     let status = resp.status();
@@ -117,18 +125,6 @@ pub(crate) async fn check(
     }
     let body = resp.text().await.map_err(|e| describe(&e))?;
     checker.parse(&body)
-}
-
-/// A request error in a few words, with its cause (reqwest's own message is only "error
-/// sending request").
-fn describe(e: &apitorrent_tracker::reqwest::Error) -> String {
-    let mut msg = e.to_string();
-    let mut source = std::error::Error::source(e);
-    while let Some(s) = source {
-        msg = format!("{msg}: {s}");
-        source = s.source();
-    }
-    msg
 }
 
 /// When each service was last asked, to keep checks [`COOLDOWN`] apart.
@@ -202,7 +198,7 @@ mod tests {
     async fn live_port_check() {
         for checker in PortChecker::ALL {
             for family in [0, 1] {
-                let answer = check(checker, 1, family, "apitorrent-test").await;
+                let answer = check(&Net::unbound(), checker, 1, family, "apitorrent-test").await;
                 println!("{} family {family}: {answer:?}", checker.host());
                 if family == 0 {
                     assert_eq!(answer, Ok(false), "{}", checker.host());

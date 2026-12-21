@@ -5,21 +5,23 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use bytes::BytesMut;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
-use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
 use apitorrent_metainfo::Sha1Hash;
 use apitorrent_mse::{MseConfig, MseStream, Policy};
+use apitorrent_netif::Net;
 use apitorrent_proxy::{Proxy, Target};
 use apitorrent_utp::UtpSocket;
 use apitorrent_wire::{Decoder, HANDSHAKE_LEN, Handshake, Message, PeerId, Reserved};
 
 use crate::limits::{Direction, Throttle};
 use crate::picker::PeerKey;
+use crate::route::Lease;
 
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -37,6 +39,7 @@ pub(crate) enum PeerEvent {
         peer_id: PeerId,
         link: Link,
         tx: mpsc::UnboundedSender<PeerCmd>,
+        buffers: Arc<Buffers>,
     },
     Message(Message),
     /// This many bytes of piece data went out on the socket, freeing that much of the
@@ -58,6 +61,24 @@ pub(crate) enum PeerCmd {
 }
 
 pub(crate) type EventTx = mpsc::Sender<(PeerKey, PeerEvent)>;
+
+/// The bytes a connection's task holds in its read and write buffers, for the memory
+/// breakdown. The task writes them; the torrent reads them.
+#[derive(Debug, Default)]
+pub(crate) struct Buffers {
+    read: AtomicU64,
+    write: AtomicU64,
+}
+
+impl Buffers {
+    pub(crate) fn bytes(&self) -> u64 {
+        self.read.load(Ordering::Relaxed) + self.write.load(Ordering::Relaxed)
+    }
+}
+
+/// The write buffer's usual size. Batching grows it to several times this; a connection
+/// that goes quiet gives the extra back.
+const WRITE_BUFFER: usize = 64 * 1024;
 
 /// Any byte stream a peer connection can run over: TCP, uTP, or either wrapped in
 /// encryption.
@@ -82,22 +103,41 @@ pub(crate) struct Link {
 #[derive(Debug)]
 pub(crate) struct Dialer {
     /// The uTP sockets on the peer port, one per address family it listens on; none when
-    /// uTP is off.
-    pub(crate) utp: Vec<UtpSocket>,
+    /// uTP is off. Replaced when the network changes.
+    pub(crate) utp: std::sync::RwLock<Vec<UtpSocket>>,
+    /// Where connections go.
+    pub(crate) net: Net,
     /// Try uTP before TCP. Either way the other is the fallback.
     pub(crate) prefer_utp: bool,
-    /// Changeable while running; connections already open keep what they settled on.
-    pub(crate) encryption: std::sync::Mutex<Policy>,
+    /// Changeable while running; connections already open keep what they settled on. Shared by
+    /// the session's dialers, as are the proxy and our peer ids.
+    pub(crate) encryption: Arc<std::sync::Mutex<Policy>>,
     /// Told of every uTP dial, whose answers can't prove the port open.
     pub(crate) reach: std::sync::Arc<crate::reachability::Reachability>,
     /// Connect through this proxy, over TCP only. Changeable while running.
-    pub(crate) proxy: std::sync::Mutex<Option<Arc<Proxy>>>,
+    pub(crate) proxy: Arc<std::sync::Mutex<Option<Arc<Proxy>>>>,
+    /// Every peer id that is ours, on any uplink.
+    pub(crate) ours: Arc<std::sync::RwLock<std::collections::HashSet<PeerId>>>,
 }
 
 impl Dialer {
     /// The uTP socket that can reach `addr`: the one of its address family.
-    pub(crate) fn utp_for(&self, addr: SocketAddr) -> Option<&UtpSocket> {
-        self.utp.iter().find(|s| reaches(s.local_addr(), addr))
+    pub(crate) fn utp_for(&self, addr: SocketAddr) -> Option<UtpSocket> {
+        self.utp
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|s| reaches(s.local_addr(), addr))
+            .cloned()
+    }
+
+    /// Use these uTP sockets from now on. Returns the ones before.
+    pub(crate) fn set_utp(&self, sockets: Vec<UtpSocket>) -> Vec<UtpSocket> {
+        let mut utp = self
+            .utp
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        std::mem::replace(&mut utp, sockets)
     }
 
     pub(crate) fn encryption(&self) -> Policy {
@@ -107,11 +147,19 @@ impl Dialer {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub(crate) fn set_encryption(&self, policy: Policy) {
-        *self
-            .encryption
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = policy;
+    /// The uTP sockets in use.
+    pub(crate) fn sockets(&self) -> Vec<UtpSocket> {
+        self.utp
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    fn is_ours(&self, id: &PeerId) -> bool {
+        self.ours
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(id)
     }
 
     pub(crate) fn proxy(&self) -> Option<Arc<Proxy>> {
@@ -119,13 +167,6 @@ impl Dialer {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
-    }
-
-    pub(crate) fn set_proxy(&self, proxy: Option<Arc<Proxy>>) {
-        *self
-            .proxy
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = proxy;
     }
 
     /// The transports to try for `addr`, in order: `true` is uTP. A peer that PEX says
@@ -150,7 +191,8 @@ impl Dialer {
             if utp {
                 return Err("uTP is off while peers go through the proxy".to_owned());
             }
-            let stream = tokio::time::timeout(CONNECT_TIMEOUT, proxy.connect(&Target::Addr(addr)))
+            let target = Target::Addr(addr);
+            let stream = tokio::time::timeout(CONNECT_TIMEOUT, proxy.connect(&self.net, &target))
                 .await
                 .map_err(|_| "connect through the proxy timed out".to_owned())?
                 .map_err(|e| format!("connect through the proxy failed: {e}"))?;
@@ -167,7 +209,7 @@ impl Dialer {
                 .map_err(|e| format!("connect failed: {e}"))?;
             Ok(Box::new(stream))
         } else {
-            let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr))
+            let stream = tokio::time::timeout(CONNECT_TIMEOUT, self.net.connect(addr))
                 .await
                 .map_err(|_| "connect timed out".to_owned())?
                 .map_err(|e| format!("connect failed: {e}"))?;
@@ -176,9 +218,9 @@ impl Dialer {
         }
     }
 
-    /// Connect over one transport and exchange handshakes: through MSE when the policy
-    /// says so, and again in plain BitTorrent when that fails and the policy allows it
-    /// (some peers close a connection they can't read).
+    /// Connect over one transport and exchange handshakes: through MSE when the policy says so,
+    /// and again in plain BitTorrent when that fails and the policy allows it (some peers close
+    /// a connection they can't read).
     async fn handshake_over(
         &self,
         addr: SocketAddr,
@@ -305,15 +347,22 @@ pub(crate) async fn run_outbound(
     max_message: u32,
     events: EventTx,
     throttle: Arc<Throttle>,
-    dialer: Arc<Dialer>,
+    lease: Lease,
 ) {
-    let result = async {
+    let dialer = &lease.uplink.dialer;
+    let dial = async {
         let (stream, theirs, link) = dialer.dial(addr, &ours, hint).await?;
         check_answer(&ours, &theirs, upgrade)?;
+        if dialer.is_ours(&theirs.peer_id) {
+            return Err("connected to ourselves".to_owned());
+        }
         Ok((stream, theirs, link))
-    }
-    .await;
-    match result {
+    };
+    match lease
+        .hold(dial)
+        .await
+        .unwrap_or_else(|changed| Err(changed.to_string()))
+    {
         Ok((stream, theirs, link)) => {
             run_connected(
                 stream,
@@ -324,6 +373,7 @@ pub(crate) async fn run_outbound(
                 max_message,
                 events,
                 throttle,
+                &lease,
             )
             .await;
         }
@@ -344,8 +394,9 @@ pub(crate) async fn run_inbound(
     max_message: u32,
     events: EventTx,
     throttle: Arc<Throttle>,
+    lease: Lease,
 ) {
-    if theirs.peer_id == ours.peer_id {
+    if lease.uplink.dialer.is_ours(&theirs.peer_id) {
         let reason = "connected to ourselves".to_owned();
         let _ = events.send((key, PeerEvent::Closed { reason })).await;
         return;
@@ -368,6 +419,7 @@ pub(crate) async fn run_inbound(
         max_message,
         events,
         throttle,
+        &lease,
     )
     .await;
 }
@@ -394,9 +446,11 @@ async fn run_connected(
     max_message: u32,
     events: EventTx,
     throttle: Arc<Throttle>,
+    lease: &Lease,
 ) {
     let (read, write) = tokio::io::split(stream);
     let (tx, rx) = mpsc::unbounded_channel();
+    let buffers = Arc::new(Buffers::default());
     if events
         .send((
             key,
@@ -405,6 +459,7 @@ async fn run_connected(
                 peer_id,
                 link,
                 tx,
+                buffers: buffers.clone(),
             },
         ))
         .await
@@ -412,10 +467,19 @@ async fn run_connected(
     {
         return;
     }
-    let mut writer = tokio::spawn(write_loop(write, rx, throttle.clone(), key, events.clone()));
-    let reader = read_loop(read, key, max_message, &events, &throttle);
+    let mut writer = tokio::spawn(write_loop(
+        write,
+        rx,
+        throttle.clone(),
+        key,
+        events.clone(),
+        buffers.clone(),
+    ));
+    let reader = read_loop(read, key, max_message, &events, &throttle, &buffers);
     let reason = tokio::select! {
-        r = reader => r,
+        r = lease.hold(reader) => {
+            r.unwrap_or_else(|changed| changed.to_string())
+        }
         w = &mut writer => match w {
             Ok(Ok(())) => "closed by us".to_owned(),
             Ok(Err(e)) => e,
@@ -432,6 +496,7 @@ async fn read_loop(
     max_message: u32,
     events: &EventTx,
     throttle: &Throttle,
+    buffers: &Buffers,
 ) -> String {
     let mut decoder = Decoder::new(max_message);
     loop {
@@ -450,6 +515,7 @@ async fn read_loop(
         if buf.capacity() - buf.len() < 16 * 1024 {
             buf.reserve(64 * 1024);
         }
+        buffers.read.store(buf.capacity() as u64, Ordering::Relaxed);
         match tokio::time::timeout(IDLE_TIMEOUT, read.read_buf(buf)).await {
             Err(_) => return "peer went silent".to_owned(),
             Ok(Ok(0)) => return "closed by peer".to_owned(),
@@ -465,8 +531,12 @@ async fn write_loop(
     throttle: Arc<Throttle>,
     key: PeerKey,
     events: EventTx,
+    buffers: Arc<Buffers>,
 ) -> Result<(), String> {
-    let mut out = BytesMut::with_capacity(64 * 1024);
+    let mut out = BytesMut::with_capacity(WRITE_BUFFER);
+    buffers
+        .write
+        .store(out.capacity() as u64, Ordering::Relaxed);
     // Piece data in `out`, reported once it is written.
     let mut piece_bytes = 0u64;
     let encode = |m: Message, out: &mut BytesMut, piece_bytes: &mut u64| {
@@ -515,6 +585,14 @@ async fn write_loop(
             .await
             .map_err(|e| format!("write failed: {e}"))?;
         out.clear();
+        // Nothing more to send: give back what batching grew the buffer to, rather than
+        // hold it for the life of the connection.
+        if out.capacity() > 2 * WRITE_BUFFER && rx.is_empty() {
+            out = BytesMut::with_capacity(WRITE_BUFFER);
+        }
+        buffers
+            .write
+            .store(out.capacity() as u64, Ordering::Relaxed);
         if piece_bytes > 0 {
             let bytes = std::mem::take(&mut piece_bytes);
             if events.send((key, PeerEvent::Sent { bytes })).await.is_err() {
@@ -544,7 +622,7 @@ pub(crate) fn our_handshake(
 
 #[cfg(test)]
 mod tests {
-    use super::{Dialer, UtpHint, UtpSocket, check_answer, our_handshake, reaches};
+    use super::{Dialer, Net, UtpHint, check_answer, our_handshake, reaches};
     use apitorrent_metainfo::Sha1Hash;
     use apitorrent_wire::PeerId;
 
@@ -579,13 +657,15 @@ mod tests {
             .await
             .unwrap();
         let mut d = Dialer {
-            utp: vec![socket],
+            net: Net::unbound(),
+            utp: std::sync::RwLock::new(vec![socket]),
             prefer_utp: true,
-            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled),
+            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled).into(),
             reach: std::sync::Arc::new(crate::reachability::Reachability::new(
                 std::time::Instant::now(),
             )),
-            proxy: std::sync::Mutex::new(None),
+            proxy: std::sync::Arc::default(),
+            ours: std::sync::Arc::default(),
         };
         let peer = "127.0.0.1:7000".parse().unwrap();
         assert_eq!(d.order(peer, UtpHint::Unknown), [true, false]);
@@ -603,13 +683,13 @@ mod tests {
             [false]
         );
         // Through a proxy, TCP only.
-        d.set_proxy(Some(std::sync::Arc::new(apitorrent_proxy::Proxy {
+        *d.proxy.lock().unwrap() = Some(std::sync::Arc::new(apitorrent_proxy::Proxy {
             kind: apitorrent_proxy::ProxyKind::Socks5,
             host: "127.0.0.1".into(),
             port: 1080,
             credentials: None,
             remote_dns: true,
-        })));
+        }));
         d.prefer_utp = true;
         assert_eq!(d.order(peer, UtpHint::Yes), [false]);
     }
@@ -625,18 +705,20 @@ mod tests {
             .unwrap();
         let (a4, a6) = (v4.local_addr(), v6.local_addr());
         let d = Dialer {
-            utp: vec![v4, v6],
+            net: Net::unbound(),
+            utp: std::sync::RwLock::new(vec![v4, v6]),
             prefer_utp: true,
-            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled),
+            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled).into(),
             reach: std::sync::Arc::new(crate::reachability::Reachability::new(
                 std::time::Instant::now(),
             )),
-            proxy: std::sync::Mutex::new(None),
+            proxy: std::sync::Arc::default(),
+            ours: std::sync::Arc::default(),
         };
         let peer4 = "127.0.0.1:7000".parse().unwrap();
         let peer6 = "[::1]:7000".parse().unwrap();
-        assert_eq!(d.utp_for(peer4).map(UtpSocket::local_addr), Some(a4));
-        assert_eq!(d.utp_for(peer6).map(UtpSocket::local_addr), Some(a6));
+        assert_eq!(d.utp_for(peer4).map(|s| s.local_addr()), Some(a4));
+        assert_eq!(d.utp_for(peer6).map(|s| s.local_addr()), Some(a6));
         assert_eq!(d.order(peer6, UtpHint::Unknown), [true, false]);
     }
 

@@ -28,6 +28,7 @@ apitorrent-client.workspace = true
 apitorrent-core.workspace = true
 apitorrent-dht.workspace = true
 apitorrent-engine.workspace = true
+apitorrent-memory.workspace = true
 apitorrent-mse.workspace = true
 apitorrent-server.workspace = true
 apitorrent-tls.workspace = true
@@ -44,12 +45,13 @@ serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.12", features = ["tray-icon"] }
 tauri-plugin-deep-link = "2.6"
-# The native folder picker, used from Rust only (the `pick_folder` command).
+# The native file and folder pickers, used from Rust only (`commands`).
 tauri-plugin-dialog = "2.8"
 tauri-plugin-notification = "2.8"
 tauri-plugin-opener = "2.7"
 tauri-plugin-updater = "2.14"
 tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
+tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
@@ -58,6 +60,16 @@ tracing-subscriber.workspace = true
 url.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+# The Recycle Bin, which is COM (`system_trash`).
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_UI_Shell",
+] }
+# Its `implement` macro names this crate.
+windows-core = "0.62"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_System_DataExchange",
@@ -68,8 +80,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-[dev-dependencies]
-tempfile.workspace = true
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3", features = ["NSError", "NSFileManager", "NSString", "NSURL"] }
 
 [lints]
 workspace = true

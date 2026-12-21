@@ -6,8 +6,8 @@
 //!
 //! - **Reading** rules, candidates and channels, and fetching a channel's feed, takes any
 //!   credential, so a subscriber needs only a `read` token.
-//! - **Rules and candidates** may be changed by anyone who may write: a rule only adds
-//!   torrents, which they can do anyway.
+//! - **Rules and candidates** may be changed by anyone who may write: a rule only adds, changes
+//!   or removes the space's torrents, which they can do anyway.
 //! - **Channels and subscriptions are for the space's admins.** A channel publishes this instance's
 //!   torrents to other machines; a subscription stores another server's token and makes
 //!   this daemon connect out to an address the caller chooses.

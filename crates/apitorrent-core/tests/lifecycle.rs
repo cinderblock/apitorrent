@@ -1,6 +1,7 @@
 //! A torrent's life through the core: add, check, persist, restart, restore, remove.
 
 use apitorrent_types::spaces::DEFAULT_SPACE;
+use apitorrent_types::tags::TagEdit;
 use std::time::Duration;
 
 use apitorrent_core::{Core, CoreConfig, CoreError, Key};
@@ -8,7 +9,6 @@ use apitorrent_engine::SessionConfig;
 use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
 use apitorrent_types::{
     AddSource, AddTorrentRequest, FilePlacement, FilePriority, QueueMove, TorrentState,
-    UnwantedPolicy,
 };
 use base64::Engine as _;
 
@@ -59,14 +59,10 @@ async fn add_restart_remove() {
 
     let core = Core::start(cfg.clone()).await.unwrap();
     let req = AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(&torrent),
-        },
-        save_path: None,
-        paused: false,
         label: Some("test".into()),
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
+        ..AddTorrentRequest::new(AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(&torrent),
+        })
     };
     let id = core.add(DEFAULT_SPACE, req.clone()).await.unwrap();
     assert!(matches!(
@@ -74,6 +70,7 @@ async fn add_restart_remove() {
         Err(CoreError::Duplicate)
     ));
     wait_for(&core, &id, TorrentState::Seeding).await;
+    let completed_at = wait_completed(&core, &id).await;
 
     let detail = core.detail(&k(&id)).await.unwrap();
     assert_eq!(detail.files.len(), 2);
@@ -136,6 +133,7 @@ async fn add_restart_remove() {
     assert_eq!(s.state, TorrentState::Paused);
     assert_eq!(s.label.as_deref(), Some("test"));
     assert_eq!(s.pieces_have, s.pieces_total);
+    assert_eq!(s.completed_at, Some(completed_at));
     let detail = core.detail(&k(&id)).await.unwrap();
     let held_file = detail.files.iter().find(|f| f.index == b).unwrap();
     assert_eq!(
@@ -161,14 +159,7 @@ async fn add_restart_remove() {
 async fn bad_input_is_rejected() {
     let root = tempfile::tempdir().unwrap();
     let core = Core::start(config(root.path())).await.unwrap();
-    let bad = |source| AddTorrentRequest {
-        source,
-        save_path: None,
-        paused: false,
-        label: None,
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
-    };
+    let bad = AddTorrentRequest::new;
     let e = core
         .add(
             DEFAULT_SPACE,
@@ -200,14 +191,10 @@ fn small_torrent(name: &str, fill: u8) -> Vec<u8> {
 
 fn add_req(bytes: &[u8], label: Option<&str>) -> AddTorrentRequest {
     AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
-        save_path: None,
-        paused: false,
         label: label.map(str::to_owned),
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
+        ..AddTorrentRequest::new(AddSource::TorrentFile {
+            data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
     }
 }
 
@@ -365,6 +352,143 @@ async fn slow_torrents_free_their_queue_slots() {
 /// A magnet link: the metadata comes from a peer, the torrent downloads, and after a
 /// restart it is an ordinary torrent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_forced_start_skips_the_queue_and_survives_a_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let mut settings = core.settings();
+    settings.queue.max_active_downloads = 1;
+    core.set_settings(settings).await.unwrap();
+
+    let a = core
+        .add(DEFAULT_SPACE, add_req(&small_torrent("a", 1), None))
+        .await
+        .unwrap();
+    let b = core
+        .add(DEFAULT_SPACE, add_req(&small_torrent("b", 2), None))
+        .await
+        .unwrap();
+    let c = core
+        .add(
+            DEFAULT_SPACE,
+            AddTorrentRequest {
+                paused: true,
+                ..add_req(&small_torrent("c", 3), None)
+            },
+        )
+        .await
+        .unwrap();
+    // A magnet link waits for its metadata outside the queue, but remembers it.
+    let magnet = format!("magnet:?xt=urn:btih:{}", "c".repeat(40));
+    let m = core
+        .add(
+            DEFAULT_SPACE,
+            AddTorrentRequest::new(AddSource::Magnet { uri: magnet }),
+        )
+        .await
+        .unwrap();
+    wait_for(&core, &a, TorrentState::Downloading).await;
+    wait_for(&core, &b, TorrentState::Queued).await;
+
+    // The queued one starts, and takes the only slot.
+    core.force_start(&k(&b), true).await.unwrap();
+    wait_for(&core, &b, TorrentState::Downloading).await;
+    wait_for(&core, &a, TorrentState::Queued).await;
+    assert!(core.store().get(&k(&b)).unwrap().forced);
+    // A paused one starts too, over the limit.
+    core.force_start(&k(&c), true).await.unwrap();
+    core.force_start(&k(&m), true).await.unwrap();
+    wait_for(&core, &c, TorrentState::Downloading).await;
+    wait_for(&core, &b, TorrentState::Downloading).await;
+    core.shutdown().await.unwrap();
+
+    let core = Core::start(cfg).await.unwrap();
+    for id in [&b, &c, &m] {
+        assert!(core.store().get(&k(id)).unwrap().forced);
+    }
+    wait_for(&core, &b, TorrentState::Downloading).await;
+    wait_for(&core, &c, TorrentState::Downloading).await;
+    wait_for(&core, &a, TorrentState::Queued).await;
+
+    // Pausing ends it: resumed, it waits its turn. So does turning it off.
+    core.pause(&k(&b)).await.unwrap();
+    core.resume(&k(&b)).await.unwrap();
+    assert!(!core.store().get(&k(&b)).unwrap().forced);
+    wait_for(&core, &b, TorrentState::Queued).await;
+    core.force_start(&k(&c), false).await.unwrap();
+    wait_for(&core, &c, TorrentState::Queued).await;
+    wait_for(&core, &a, TorrentState::Downloading).await;
+
+    assert!(matches!(
+        core.force_start(&k("nope"), true).await,
+        Err(CoreError::NotFound)
+    ));
+    core.shutdown().await.unwrap();
+}
+
+async fn tracker_tiers(core: &Core, id: &str) -> Vec<Vec<String>> {
+    core.detail(&k(id)).await.unwrap().trackers
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn new_torrents_get_the_trackers_in_the_settings_unless_private() {
+    const OWN: &str = "udp://own.invalid:1/announce";
+    const EXTRA: &str = "udp://extra.invalid:1/announce";
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let torrent = |name: &str, private| {
+        let bytes = TorrentBuilder::new(name, Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&[], name.as_bytes().to_vec()))
+            .tracker_tier(vec![OWN.into()])
+            .private(private)
+            .build()
+            .unwrap();
+        add_req(&bytes, None)
+    };
+    let before = core
+        .add(DEFAULT_SPACE, torrent("before", false))
+        .await
+        .unwrap();
+    let mut settings = core.settings();
+    settings.new_torrent_trackers = vec![vec![format!(" {EXTRA} "), OWN.into()], Vec::new()];
+    core.set_settings(settings.clone()).await.unwrap();
+    assert_eq!(
+        core.settings().new_torrent_trackers,
+        [[EXTRA.to_owned(), OWN.to_owned()]]
+    );
+
+    let public = core
+        .add(DEFAULT_SPACE, torrent("public", false))
+        .await
+        .unwrap();
+    let private = core
+        .add(DEFAULT_SPACE, torrent("private", true))
+        .await
+        .unwrap();
+    let own = vec![vec![OWN.to_owned()]];
+    let both = vec![vec![OWN.to_owned()], vec![EXTRA.to_owned()]];
+    assert_eq!(tracker_tiers(&core, &before).await, own);
+    assert_eq!(tracker_tiers(&core, &public).await, both);
+    assert_eq!(tracker_tiers(&core, &private).await, own);
+
+    settings.new_torrent_trackers = vec![vec!["ftp://no.invalid".into()]];
+    assert!(matches!(
+        core.set_settings(settings.clone()).await,
+        Err(CoreError::InvalidRequest(_))
+    ));
+    // Taking one out of the settings leaves the torrents that have it.
+    settings.new_torrent_trackers.clear();
+    core.set_settings(settings).await.unwrap();
+    core.shutdown().await.unwrap();
+    let core = Core::start(cfg).await.unwrap();
+    assert_eq!(tracker_tiers(&core, &public).await, both);
+    assert_eq!(tracker_tiers(&core, &private).await, own);
+    core.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn magnet_link_end_to_end() {
     use apitorrent_engine::{AddTorrent, Session};
 
@@ -398,6 +522,10 @@ async fn magnet_link_end_to_end() {
     seed.wait_finished().await;
 
     let core = Core::start(cfg.clone()).await.unwrap();
+    // It gets these once its metadata says it isn't private.
+    let mut settings = core.settings();
+    settings.new_torrent_trackers = vec![vec!["udp://extra.invalid:1/announce".into()]];
+    core.set_settings(settings).await.unwrap();
     let v1 = torrent.info.info_hashes().get_v1().unwrap().to_hex();
     let uri = format!(
         "magnet:?xt=urn:btih:{v1}&dn=Linux&x.pe={}",
@@ -407,17 +535,20 @@ async fn magnet_link_end_to_end() {
         .add(
             DEFAULT_SPACE,
             AddTorrentRequest {
-                source: AddSource::Magnet { uri },
-                save_path: None,
-                paused: false,
                 label: Some("iso".into()),
-                file_priorities: None,
-                unwanted_policy: UnwantedPolicy::Hold,
+                tags: vec!["linux".into()],
+                ..AddTorrentRequest::new(AddSource::Magnet { uri })
             },
         )
         .await
         .unwrap();
     assert_eq!(id, v1);
+    // A tag added while the metadata may still be on its way stays on the torrent.
+    let more = TagEdit {
+        add: vec!["big".into()],
+        ..TagEdit::default()
+    };
+    core.edit_tags(&k(&id), &more).await.unwrap();
     let s = core.store().get(&k(&id)).unwrap();
     assert!(
         matches!(
@@ -450,16 +581,21 @@ async fn magnet_link_end_to_end() {
     let s = core.store().get(&k(&id)).unwrap();
     assert_eq!(s.name, "linux.iso", "the real name replaces the magnet's");
     assert_eq!(s.label.as_deref(), Some("iso"));
+    assert_eq!(s.tags, ["big", "linux"]);
     assert_eq!(
         std::fs::read(cfg.download_dir.join("linux.iso")).unwrap(),
         data
     );
+    let completed_at = wait_completed(&core, &id).await;
+    assert!((s.added_at..=now_ms()).contains(&completed_at));
     core.shutdown().await.unwrap();
     drop(core);
 
     let core = Core::start(cfg).await.unwrap();
     let s = core.store().get(&k(&id)).unwrap();
     assert_eq!(s.name, "linux.iso");
+    assert_eq!(s.tags, ["big", "linux"]);
+    assert_eq!(s.completed_at, Some(completed_at));
     wait_for(&core, &id, TorrentState::Seeding).await;
     core.shutdown().await.unwrap();
 }
@@ -474,14 +610,7 @@ async fn pending_magnet_can_be_paused_and_removed() {
     let id = core
         .add(
             DEFAULT_SPACE,
-            AddTorrentRequest {
-                source: AddSource::Magnet { uri: uri.into() },
-                save_path: None,
-                paused: false,
-                label: None,
-                file_priorities: None,
-                unwanted_policy: UnwantedPolicy::Hold,
-            },
+            AddTorrentRequest::new(AddSource::Magnet { uri: uri.into() }),
         )
         .await
         .unwrap();
@@ -544,16 +673,9 @@ async fn native_naming_follows_the_filesystem() {
     let id = core
         .add(
             DEFAULT_SPACE,
-            AddTorrentRequest {
-                source: AddSource::TorrentFile {
-                    data: base64::engine::general_purpose::STANDARD.encode(&bytes),
-                },
-                save_path: None,
-                paused: false,
-                label: None,
-                file_priorities: None,
-                unwanted_policy: UnwantedPolicy::Hold,
-            },
+            AddTorrentRequest::new(AddSource::TorrentFile {
+                data: base64::engine::general_purpose::STANDARD.encode(&bytes),
+            }),
         )
         .await
         .unwrap();
@@ -628,16 +750,9 @@ async fn tracker_with_peer(peer: std::net::SocketAddr) -> String {
 }
 
 fn add_bytes(bytes: &[u8]) -> AddTorrentRequest {
-    AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        },
-        save_path: None,
-        paused: false,
-        label: None,
-        file_priorities: None,
-        unwanted_policy: UnwantedPolicy::Hold,
-    }
+    AddTorrentRequest::new(AddSource::TorrentFile {
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
 }
 
 /// The pack case: single episodes are seeding, a season pack with the same files arrives,
@@ -894,6 +1009,7 @@ async fn seed_limits_pause_then_remove() {
     let ratio_1 = |action| SeedLimits {
         ratio: 1.0,
         seed_minutes: 0,
+        idle_minutes: 0,
         action,
     };
     core.set_seed_limits(&k(&id), Some(ratio_1(SeedLimitAction::Pause)))
@@ -954,6 +1070,66 @@ async fn seed_limits_pause_then_remove() {
     core.shutdown().await.unwrap();
 }
 
+/// Idle seeding: a torrent nobody downloads from stops after its time without an upload. That
+/// time is kept over a restart, only the time spent seeding counts, and resuming it by hand
+/// starts it over.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn idle_seeding_stops() {
+    use apitorrent_types::{SeedLimitAction, SeedLimits};
+
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let data = vec![7u8; 50_000];
+    let bytes = TorrentBuilder::new("quiet.bin", Version::V1)
+        .piece_length(16 * 1024)
+        .file(FileSource::from_bytes(&[], data.clone()))
+        .build()
+        .unwrap();
+    std::fs::write(cfg.download_dir.join("quiet.bin"), &data).unwrap();
+    let id = core.add(DEFAULT_SPACE, add_bytes(&bytes)).await.unwrap();
+    wait_for(&core, &id, TorrentState::Seeding).await;
+    core.set_seed_limits(
+        &k(&id),
+        Some(SeedLimits {
+            idle_minutes: 1,
+            action: SeedLimitAction::Pause,
+            ..SeedLimits::default()
+        }),
+    )
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let d = core.detail(&k(&id)).await.unwrap();
+    assert!((1..30).contains(&d.idle_secs), "{}", d.idle_secs);
+    assert_eq!(d.summary.state, TorrentState::Seeding);
+    core.shutdown().await.unwrap();
+
+    // Almost a minute went by.
+    let changed = rusqlite::Connection::open(cfg.data_dir.join("apitorrent.db"))
+        .unwrap()
+        .execute("UPDATE seeding SET idle_secs = 57", [])
+        .unwrap();
+    assert_eq!(changed, 1);
+    let core = Core::start(cfg.clone()).await.unwrap();
+    wait_for(&core, &id, TorrentState::Paused).await;
+    let d = core.detail(&k(&id)).await.unwrap();
+    assert!(d.seed_limit_reached);
+    assert!(d.idle_secs >= 60, "{}", d.idle_secs);
+
+    // Time doesn't count while it's stopped, and a person who starts it gives it new time.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(core.detail(&k(&id)).await.unwrap().idle_secs, d.idle_secs);
+    core.resume(&k(&id)).await.unwrap();
+    wait_for(&core, &id, TorrentState::Seeding).await;
+    assert!(core.detail(&k(&id)).await.unwrap().idle_secs < 30);
+    assert_eq!(
+        std::fs::read(cfg.download_dir.join("quiet.bin")).unwrap(),
+        data
+    );
+    core.shutdown().await.unwrap();
+}
+
 /// Importing from Deluge: data where Deluge left it (one file renamed there), progress
 /// from its resume data, labels and totals carried over.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -996,6 +1172,7 @@ async fn deluge_import() {
         .insert("total_downloaded", 90_000i64)
         .insert("total_uploaded", 12_345i64)
         .insert("added_time", 1_600_000_000i64)
+        .insert("completed_time", 1_600_000_500i64)
         .insert(
             "mapped_files",
             OwnedValue::List(vec![
@@ -1017,15 +1194,17 @@ async fn deluge_import() {
 
     let core = Core::start(cfg.clone()).await.unwrap();
     let preview = core
-        .preview_deluge(
+        .preview_import(
             DEFAULT_SPACE,
-            apitorrent_types::DelugePreviewRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportPreviewRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: vec![apitorrent_types::PathMapping {
                     from: deluge_save.into(),
                     to: real_save.to_string_lossy().into_owned(),
                 }],
                 new_space: false,
+                connection: None,
             },
         )
         .await
@@ -1038,39 +1217,47 @@ async fn deluge_import() {
     assert_eq!(preview.labels, ["music"]);
     // A filter that leaves it out imports nothing.
     let none = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: Vec::new(),
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: false,
-                filter: apitorrent_types::DelugeImportFilter {
+                filter: apitorrent_types::ImportFilter {
                     exclude_labels: vec!["Music".into()],
                     ..Default::default()
                 },
+                login: None,
+                take_over: false,
             },
         )
         .await
         .unwrap();
     assert!(none.imported.is_empty(), "{none:?}");
     assert_eq!(none.not_selected, 1);
+    let before_import = now_ms();
     let report = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: vec![apitorrent_types::PathMapping {
                     from: deluge_save.into(),
                     to: real_save.to_string_lossy().into_owned(),
                 }],
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: false,
-                filter: apitorrent_types::DelugeImportFilter::default(),
+                filter: apitorrent_types::ImportFilter::default(),
+                login: None,
+                take_over: false,
             },
         )
         .await
         .unwrap();
+    let after_import = now_ms();
     assert_eq!(report.imported, ["album"], "{report:?}");
     assert!(report.skipped.is_empty(), "{report:?}");
 
@@ -1080,6 +1267,9 @@ async fn deluge_import() {
     assert_eq!(s.downloaded, 90_000);
     assert_eq!(s.uploaded, 12_345);
     assert_eq!(s.added_at, 1_600_000_000_000);
+    assert_eq!(s.completed_at, Some(1_600_000_500_000));
+    let imported_at = s.imported_at.expect("imported");
+    assert!((before_import..=after_import).contains(&imported_at));
     assert_eq!(
         s.pieces_have, s.pieces_total,
         "progress came from Deluge, not a download"
@@ -1087,14 +1277,17 @@ async fn deluge_import() {
 
     // Importing again skips it.
     let again = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: Vec::new(),
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: false,
-                filter: apitorrent_types::DelugeImportFilter::default(),
+                filter: apitorrent_types::ImportFilter::default(),
+                login: None,
+                take_over: false,
             },
         )
         .await
@@ -1104,10 +1297,70 @@ async fn deluge_import() {
     core.shutdown().await.unwrap();
     drop(core);
 
-    // The renamed layout survives a restart.
-    let core = Core::start(cfg).await.unwrap();
+    // The renamed layout and the dates survive a restart.
+    let core = Core::start(cfg.clone()).await.unwrap();
     wait_for(&core, &id, TorrentState::Seeding).await;
+    let s = core.store().get(&k(&id)).unwrap();
+    assert_eq!(s.added_at, 1_600_000_000_000);
+    assert_eq!(s.completed_at, Some(1_600_000_500_000));
+    assert_eq!(s.imported_at, Some(imported_at));
     core.shutdown().await.unwrap();
+    drop(core);
+
+    // Imported before completion dates were kept: the first start after takes it from
+    // Deluge.
+    let old = |filled: bool| {
+        use apitorrent_core::db::{Completed, Database};
+        let mut db = Database::open(&cfg.data_dir.join("apitorrent.db")).unwrap();
+        db.set_completed(&[(k(&id), Completed::Unknown)]).unwrap();
+        db.set_meta(
+            "completed_filled_from_deluge",
+            if filled { "1" } else { "0" },
+        )
+        .unwrap();
+    };
+    old(false);
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let s = core.store().get(&k(&id)).unwrap();
+    assert_eq!(s.completed_at, Some(1_600_000_500_000));
+    core.shutdown().await.unwrap();
+    drop(core);
+
+    // With no date anywhere, it stays without one rather than completing today.
+    old(true);
+    let core = Core::start(cfg.clone()).await.unwrap();
+    wait_for(&core, &id, TorrentState::Seeding).await;
+    // Another torrent completing after shows that a pass went by.
+    std::fs::create_dir_all(&cfg.download_dir).unwrap();
+    std::fs::write(cfg.download_dir.join("pass"), vec![9; 40_000]).unwrap();
+    let pass = add_req(&small_torrent("pass", 9), None);
+    let pass = core.add(DEFAULT_SPACE, pass).await.unwrap();
+    wait_completed(&core, &pass).await;
+    assert_eq!(core.store().get(&k(&id)).unwrap().completed_at, None);
+    core.shutdown().await.unwrap();
+}
+
+/// Listen on a port from below the ranges systems hand out (from 32768 on Linux, 49152 on
+/// macOS and Windows). Once the listener closes, no other test is given its port, so nothing
+/// answers on it.
+async fn listen_on_own_port() -> tokio::net::TcpListener {
+    let first = u16::try_from(std::process::id() % 10_000).unwrap();
+    for n in 0..10_000 {
+        let port = 20_000 + (first + n) % 10_000;
+        if let Ok(l) = tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+            return l;
+        }
+    }
+    panic!("no free port");
+}
+
+/// Take connections, and never answer on them.
+fn accept_only(listener: tokio::net::TcpListener) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            let _ = listener.accept().await;
+        }
+    })
 }
 
 /// An imported torrent runs here only once Deluge's copy is stopped: while Deluge's daemon
@@ -1153,13 +1406,9 @@ async fn deluge_take_over() {
     .unwrap();
 
     // A "daemon" that takes connections but never speaks TLS: running, and not pausable.
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listener = listen_on_own_port().await;
     let port = listener.local_addr().unwrap().port();
-    let daemon = tokio::spawn(async move {
-        loop {
-            let _ = listener.accept().await;
-        }
-    });
+    let daemon = accept_only(listener);
     std::fs::write(
         deluge.join("core.conf"),
         format!(r#"{{"file": 1, "format": 1}}{{"daemon_port": {port}}}"#),
@@ -1178,14 +1427,17 @@ async fn deluge_take_over() {
 
     let core = Core::start(cfg).await.unwrap();
     let report = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: Vec::new(),
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: false,
-                filter: apitorrent_types::DelugeImportFilter::default(),
+                filter: apitorrent_types::ImportFilter::default(),
+                login: None,
+                take_over: false,
             },
         )
         .await
@@ -1210,15 +1462,18 @@ async fn deluge_take_over() {
     );
     let summary = core.store().get(&k(&id)).unwrap();
     assert_eq!(summary.state, TorrentState::Paused);
-    assert!(summary.in_deluge.is_some(), "shown as still Deluge's");
+    assert!(summary.waiting_in.is_some(), "shown as still Deluge's");
 
     // Deluge stops; now it's ours.
     daemon.abort();
     let _ = daemon.await;
-    let r = core.take_over(DEFAULT_SPACE, &[]).await.unwrap();
+    let r = core
+        .take_over(DEFAULT_SPACE, &apitorrent_types::TakeOverRequest::default())
+        .await
+        .unwrap();
     assert_eq!(r.taken_over, 1, "{r:?}");
     wait_for(&core, &id, TorrentState::Seeding).await;
-    assert_eq!(core.store().get(&k(&id)).unwrap().in_deluge, None);
+    assert_eq!(core.store().get(&k(&id)).unwrap().waiting_in, None);
     assert!(
         core.imports_not_taken_over(DEFAULT_SPACE)
             .await
@@ -1232,11 +1487,7 @@ async fn deluge_take_over() {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .unwrap();
-    let daemon = tokio::spawn(async move {
-        loop {
-            let _ = listener.accept().await;
-        }
-    });
+    let daemon = accept_only(listener);
     let refused = core.resume(&k(&id)).await;
     assert!(
         matches!(refused, Err(apitorrent_core::CoreError::OtherOwner(_))),
@@ -1290,12 +1541,14 @@ async fn deluge_leftover_import() {
 
     let core = Core::start(cfg.clone()).await.unwrap();
     let preview = core
-        .preview_deluge(
+        .preview_import(
             DEFAULT_SPACE,
-            apitorrent_types::DelugePreviewRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportPreviewRequest {
                 config_dir: dir.clone(),
                 path_map: Vec::new(),
                 new_space: false,
+                connection: None,
             },
         )
         .await
@@ -1303,14 +1556,17 @@ async fn deluge_leftover_import() {
     assert!(preview.torrents[0].leftover, "{preview:?}");
     assert_eq!(preview.torrents[0].added_at, Some(1_778_744_594_000));
     let report = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: dir.clone(),
                 path_map: Vec::new(),
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: false,
-                filter: apitorrent_types::DelugeImportFilter::default(),
+                filter: apitorrent_types::ImportFilter::default(),
+                login: None,
+                take_over: false,
             },
         )
         .await
@@ -1319,8 +1575,12 @@ async fn deluge_leftover_import() {
     wait_for(&core, &id, TorrentState::Paused).await;
     let check = |s: apitorrent_types::TorrentSummary| {
         assert_eq!(s.added_at, 1_778_744_594_000);
-        assert_eq!(s.leftover_from.as_deref(), Some(dir.as_str()));
-        assert_eq!(s.in_deluge, None, "Deluge never had it");
+        assert!(s.imported_at.is_some_and(|at| at > s.added_at));
+        assert_eq!(
+            s.leftover_in.as_ref().map(|o| o.config_dir.as_str()),
+            Some(dir.as_str())
+        );
+        assert_eq!(s.waiting_in, None, "Deluge never had it");
     };
     check(core.store().get(&k(&id)).unwrap());
     assert!(
@@ -1335,6 +1595,105 @@ async fn deluge_leftover_import() {
     wait_for(&core, &id, TorrentState::Paused).await;
     check(core.store().get(&k(&id)).unwrap());
     core.shutdown().await.unwrap();
+}
+
+/// A magnet link Deluge never got the metadata for keeps the date Deluge added it, beside
+/// its import date, also after a restart. One added here has no import date.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn imported_magnets_keep_both_dates() {
+    use apitorrent_bencode::OwnedValue;
+
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let deluge = root.path().join("deluge");
+    let state = deluge.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::copy(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../apitorrent-deluge/tests/fixtures/magnet.state"
+        ),
+        state.join("torrents.state"),
+    )
+    .unwrap();
+    // No metadata, so no .torrent file.
+    let id = "c".repeat(40);
+    let resume = OwnedValue::dict()
+        .insert("added_time", 1_600_000_000i64)
+        .to_bytes();
+    std::fs::write(
+        state.join("torrents.fastresume"),
+        OwnedValue::dict().insert(id.as_str(), resume).to_bytes(),
+    )
+    .unwrap();
+
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let before = now_ms();
+    let report = core
+        .import_client(
+            DEFAULT_SPACE,
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
+                config_dir: deluge.to_string_lossy().into_owned(),
+                path_map: vec![apitorrent_types::PathMapping {
+                    from: "/srv/torrents".into(),
+                    to: cfg.download_dir.to_string_lossy().into_owned(),
+                }],
+                options: apitorrent_types::ImportOptions::default(),
+                paused: false,
+                filter: apitorrent_types::ImportFilter::default(),
+                login: None,
+                take_over: false,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.imported, ["Waiting"], "{report:?}");
+    let s = core.store().get(&k(&id)).unwrap();
+    assert_eq!(s.added_at, 1_600_000_000_000);
+    let imported_at = s.imported_at.expect("imported");
+    assert!((before..=now_ms()).contains(&imported_at));
+
+    let here = core
+        .add(
+            DEFAULT_SPACE,
+            AddTorrentRequest {
+                paused: true,
+                ..AddTorrentRequest::new(AddSource::Magnet {
+                    uri: format!("magnet:?xt=urn:btih:{}", "d".repeat(40)),
+                })
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(core.store().get(&k(&here)).unwrap().imported_at, None);
+    core.shutdown().await.unwrap();
+    drop(core);
+
+    let core = Core::start(cfg).await.unwrap();
+    let s = core.store().get(&k(&id)).unwrap();
+    assert_eq!(s.added_at, 1_600_000_000_000);
+    assert_eq!(s.imported_at, Some(imported_at));
+    core.shutdown().await.unwrap();
+}
+
+/// When a torrent completed, once that shows.
+async fn wait_completed(core: &Core, id: &str) -> i64 {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(at) = core.store().get(&k(id)).unwrap().completed_at {
+            return at;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "never completed");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn now_ms() -> i64 {
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    i64::try_from(since.as_millis()).unwrap()
 }
 
 /// A torrent in the default space.

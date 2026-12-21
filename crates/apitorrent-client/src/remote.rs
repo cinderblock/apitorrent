@@ -5,12 +5,15 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioIo;
 use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
-use tokio_tungstenite::tungstenite::http::HeaderValue;
+use tokio_tungstenite::tungstenite::http::{HeaderValue, Uri};
+use tower_service::Service;
 use url::Url;
 
 use crate::trust::{self, PinMismatch, Recorder, SpkiHash, Trust, TrustError};
@@ -18,6 +21,8 @@ use crate::trust::{self, PinMismatch, Recorder, SpkiHash, Trust, TrustError};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Generous: a Deluge import or a big `.torrent` upload can take a while.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
+/// For whole files, which may be large and the connection slow.
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
 
 const USER_AGENT: &str = concat!("apitorrent-client/", env!("CARGO_PKG_VERSION"));
 
@@ -41,6 +46,8 @@ pub enum ClientError {
     WebSocket(String),
     #[error("the server's answer is larger than {0} bytes")]
     TooLarge(usize),
+    #[error("couldn't write the file: {0}")]
+    Write(String),
 }
 
 impl ClientError {
@@ -212,6 +219,36 @@ impl fmt::Debug for Remote {
     }
 }
 
+/// Read an API response, of at most [`MAX_RESPONSE`] bytes.
+async fn read(mut resp: reqwest::Response) -> Result<RawResponse, ClientError> {
+    let status = resp.status().as_u16();
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    // Read at most MAX_RESPONSE bytes: a broken or hostile server must not make us
+    // buffer without end.
+    if resp
+        .content_length()
+        .is_some_and(|n| n > MAX_RESPONSE as u64)
+    {
+        return Err(ClientError::TooLarge(MAX_RESPONSE));
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| ClientError::transport(&e))? {
+        if body.len() + chunk.len() > MAX_RESPONSE {
+            return Err(ClientError::TooLarge(MAX_RESPONSE));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(RawResponse {
+        status,
+        content_type,
+        body,
+    })
+}
+
 impl Remote {
     pub fn new(base_url: &str, trust: &Trust, token: Option<Token>) -> Result<Self, ClientError> {
         let base = parse_base_url(base_url)?;
@@ -272,6 +309,53 @@ impl Remote {
         body: Option<Vec<u8>>,
         content_type: Option<&str>,
     ) -> Result<RawResponse, ClientError> {
+        let mut req = self.call(method, path)?;
+        if let Some(body) = body {
+            req = req.body(body);
+        }
+        if let Some(ct) = content_type {
+            req = req.header(reqwest::header::CONTENT_TYPE, ct);
+        }
+        read(req.send().await.map_err(|e| ClientError::transport(&e))?).await
+    }
+
+    /// Send a file as the body of one API request, a piece at a time, however large it is.
+    pub async fn upload(
+        &self,
+        path: &str,
+        file: std::fs::File,
+        content_type: &str,
+    ) -> Result<RawResponse, ClientError> {
+        let req = self
+            .call("POST", path)?
+            .timeout(TRANSFER_TIMEOUT)
+            .header(reqwest::header::CONTENT_TYPE, content_type)
+            .body(tokio::fs::File::from_std(file));
+        read(req.send().await.map_err(|e| ClientError::transport(&e))?).await
+    }
+
+    /// Write what an API path answers to `out`, a piece at a time, however large it is. An
+    /// answer that isn't a success is returned instead, and nothing is written.
+    pub async fn download(
+        &self,
+        path: &str,
+        out: &mut tokio::fs::File,
+    ) -> Result<Option<RawResponse>, ClientError> {
+        let req = self.call("GET", path)?.timeout(TRANSFER_TIMEOUT);
+        let mut resp = req.send().await.map_err(|e| ClientError::transport(&e))?;
+        if !resp.status().is_success() {
+            return read(resp).await.map(Some);
+        }
+        let failed = |e: std::io::Error| ClientError::Write(e.to_string());
+        while let Some(chunk) = resp.chunk().await.map_err(|e| ClientError::transport(&e))? {
+            out.write_all(&chunk).await.map_err(failed)?;
+        }
+        out.flush().await.map_err(failed)?;
+        Ok(None)
+    }
+
+    /// A request to an API path, with the token.
+    fn call(&self, method: &str, path: &str) -> Result<reqwest::RequestBuilder, ClientError> {
         let url = self.api_url(path)?;
         let method = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|_| ClientError::Url(format!("bad method {method}")))?;
@@ -279,40 +363,7 @@ impl Remote {
         if let Some(t) = &self.token {
             req = req.header(reqwest::header::AUTHORIZATION, t.header()?);
         }
-        if let Some(body) = body {
-            req = req.body(body);
-        }
-        if let Some(ct) = content_type {
-            req = req.header(reqwest::header::CONTENT_TYPE, ct);
-        }
-        let resp = req.send().await.map_err(|e| ClientError::transport(&e))?;
-        let status = resp.status().as_u16();
-        let content_type = resp
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
-        // Read at most MAX_RESPONSE bytes: a broken or hostile server must not make us
-        // buffer without end.
-        if resp
-            .content_length()
-            .is_some_and(|n| n > MAX_RESPONSE as u64)
-        {
-            return Err(ClientError::TooLarge(MAX_RESPONSE));
-        }
-        let mut resp = resp;
-        let mut body = Vec::new();
-        while let Some(chunk) = resp.chunk().await.map_err(|e| ClientError::transport(&e))? {
-            if body.len() + chunk.len() > MAX_RESPONSE {
-                return Err(ClientError::TooLarge(MAX_RESPONSE));
-            }
-            body.extend_from_slice(&chunk);
-        }
-        Ok(RawResponse {
-            status,
-            content_type,
-            body,
-        })
+        Ok(req)
     }
 
     /// Open the sync WebSocket (`/api/v1/sync`).
@@ -345,23 +396,17 @@ impl Remote {
             .base
             .host_str()
             .ok_or_else(|| ClientError::Url("no host".into()))?;
-        let port = self
-            .base
-            .port_or_known_default()
-            .ok_or_else(|| ClientError::Url("no port".into()))?;
         // `host_str` keeps an IPv6 address's brackets; the resolver doesn't want them.
         let bare = host
             .trim_start_matches('[')
             .trim_end_matches(']')
             .to_owned();
-        let tcp = tokio::time::timeout(
-            CONNECT_TIMEOUT,
-            tokio::net::TcpStream::connect((bare.as_str(), port)),
-        )
-        .await
-        .map_err(|_| ClientError::Connect("timed out connecting".into()))?
-        .map_err(|e| ClientError::Connect(describe(&e)))?;
-        let _ = tcp.set_nodelay(true);
+        let uri = self
+            .base
+            .as_str()
+            .parse::<Uri>()
+            .map_err(|e| ClientError::Url(e.to_string()))?;
+        let tcp = connect_tcp(HttpConnector::new(), uri).await?;
         if self.base.scheme() != "https" {
             return Ok(Box::new(tcp));
         }
@@ -373,6 +418,35 @@ impl Remote {
             .map_err(|e| ClientError::transport(&e))?;
         Ok(Box::new(tls))
     }
+}
+
+/// A TCP connection to `uri`'s host, made the way reqwest makes its own: when the first
+/// address family doesn't answer within 300 ms, the other one is tried alongside it. One
+/// address after another would never get past a dead IPv6 route: the system can take longer
+/// than [`CONNECT_TIMEOUT`] to give up on it.
+async fn connect_tcp<R>(
+    mut connector: HttpConnector<R>,
+    uri: Uri,
+) -> Result<tokio::net::TcpStream, ClientError>
+where
+    HttpConnector<R>: Service<Uri, Response = TokioIo<tokio::net::TcpStream>>,
+    <HttpConnector<R> as Service<Uri>>::Error: std::error::Error + 'static,
+{
+    // The connector only makes the TCP connection; TLS comes after, so `https` is fine.
+    connector.enforce_http(false);
+    connector.set_nodelay(true);
+    // Shared out over the addresses of a family, so each one gets a turn.
+    connector.set_connect_timeout(Some(CONNECT_TIMEOUT));
+    let connecting = async {
+        std::future::poll_fn(|cx| connector.poll_ready(cx)).await?;
+        connector.call(uri).await
+    };
+    // The connector's own timeout doesn't cover looking the name up.
+    tokio::time::timeout(CONNECT_TIMEOUT, connecting)
+        .await
+        .map_err(|_| ClientError::Connect("timed out connecting".into()))?
+        .map(TokioIo::into_inner)
+        .map_err(|e| ClientError::Connect(describe(&e)))
 }
 
 /// Run the WebSocket handshake for `url` over an existing connection. Exposed so an
@@ -446,6 +520,12 @@ pub async fn probe(base_url: &str, trust: &Trust) -> Result<Probe, ClientError> 
 
 #[cfg(test)]
 mod tests {
+    use std::net::SocketAddr;
+    use std::task::{Context, Poll};
+    use std::time::Instant;
+
+    use hyper_util::client::legacy::connect::dns::Name;
+
     use super::*;
 
     #[test]
@@ -469,6 +549,44 @@ mod tests {
         ] {
             assert!(parse_base_url(bad).is_err(), "{bad}");
         }
+    }
+
+    /// Resolves every name to the same addresses.
+    #[derive(Clone)]
+    struct Fixed(Vec<SocketAddr>);
+
+    impl Service<Name> for Fixed {
+        type Response = std::vec::IntoIter<SocketAddr>;
+        type Error = std::io::Error;
+        type Future = std::future::Ready<Result<Self::Response, Self::Error>>;
+
+        fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn call(&mut self, _: Name) -> Self::Future {
+            std::future::ready(Ok(self.0.clone().into_iter()))
+        }
+    }
+
+    /// A server with an IPv6 address this machine can't reach: IPv4 must connect promptly,
+    /// not after the IPv6 attempt runs out.
+    #[tokio::test]
+    async fn a_dead_ipv6_address_does_not_hold_up_ipv4() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let v4 = listener.local_addr().unwrap();
+        // 100::/64 is the discard prefix (RFC 6666): nothing there ever answers.
+        let dead = SocketAddr::from(([0x100, 0, 0, 0, 0, 0, 0, 1], v4.port()));
+        let uri = format!("https://seedbox.example:{}/", v4.port());
+        let started = Instant::now();
+        let tcp = connect_tcp(
+            HttpConnector::new_with_resolver(Fixed(vec![dead, v4])),
+            uri.parse().unwrap(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(tcp.peer_addr().unwrap(), v4);
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

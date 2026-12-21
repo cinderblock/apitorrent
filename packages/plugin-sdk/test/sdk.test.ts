@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { definePlugin, isNotCapable, type PluginManifest } from "../src/index";
 import { allows, grantFromSetting, parseGrant, stringsAt } from "../src/grants";
 import { withDefaults } from "../src/schema";
-import { createTestHost } from "../src/testing";
+import { ApitorrentError, createTestHost } from "../src/testing";
 
 describe("grants match what the host allows", () => {
   // The same cases as apitorrent_plugin_api::network's tests.
@@ -82,6 +82,7 @@ const manifest: PluginManifest = {
   capabilities: {
     network: ["feeds.example.com"],
     networkFromSettings: [],
+    smtpFromSettings: [],
     api: ["torrents:add"],
     routes: [{ path: "/status", methods: ["GET"] }],
     kv: true,
@@ -126,6 +127,9 @@ test("the harness enforces the manifest like the host", async () => {
     async () => host.api.http.route("GET", "/other", () => null),
     async () => host.api.events.on("torrent.added", () => {}),
     () => host.api.candidates.submit([]),
+    () => host.api.torrents.move("aa", "tv"),
+    () => host.api.torrents.rename("aa", "a", "b"),
+    () => host.api.app.setAltSpeeds(true),
   ]) {
     await attempt().then(() => denied.push(null), (e) => denied.push(e));
   }
@@ -133,6 +137,32 @@ test("the harness enforces the manifest like the host", async () => {
   await host.stop();
   // The real fetch is back.
   expect(globalThis.fetch).not.toBe(undefined);
+});
+
+test("email goes only through a server in the settings", async () => {
+  const host = createTestHost({
+    manifest: { ...manifest, capabilities: { ...manifest.capabilities, smtpFromSettings: ["servers[]"] } },
+    settings: { servers: ["smtp.example.com", "192.168.1.2:2525"] },
+    email(message) {
+      if (message.to === "nobody@example.org") throw new ApitorrentError("refused", "no such person");
+    },
+  });
+  await host.start(definePlugin({ start() {} }));
+  const message = { from: "me@example.com", to: "you@example.org", subject: "s", text: "t" };
+  const attempt = (over: object) =>
+    host.api.email.send({ ...message, server: "smtp.example.com", ...over }).then(
+      () => "sent",
+      (e) => (isNotCapable(e) ? "denied" : e.code),
+    );
+  expect(await attempt({})).toBe("sent");
+  expect(await attempt({ server: "SMTP.example.com:587" })).toBe("sent");
+  expect(await attempt({ server: "192.168.1.2:2525", security: "starttls" })).toBe("sent");
+  expect(await attempt({ to: "nobody@example.org" })).toBe("refused");
+  expect(await attempt({ server: "smtp.example.com:25" })).toBe("denied");
+  expect(await attempt({ server: "192.168.1.2" })).toBe("denied");
+  expect(await attempt({ server: "example.com" })).toBe("denied");
+  expect(host.emails).toHaveLength(4);
+  await host.stop();
 });
 
 test("sources submit candidates; bad ones are listed, not stored", async () => {
@@ -169,6 +199,7 @@ test("the harness signs clients in with tokens and keeps ordinary routes signed-
     capabilities: {
       network: [],
       networkFromSettings: [],
+      smtpFromSettings: [],
       api: ["tokens:verify", "torrents:control"],
       routes: [
         { path: "/login", methods: ["POST"], auth: "plugin" },
@@ -208,10 +239,38 @@ test("the harness signs clients in with tokens and keeps ordinary routes signed-
   expect((await host.request("GET", "/plain")).status).toBe(200);
 
   await host.api.torrents.setSeedLimits("aa", { ratio: 2 });
+  await host.api.torrents.editTags("aa", { add: ["hd"] });
   await host.api.torrents.queue("aa", "top");
   expect(host.controls).toEqual([
     { id: "aa", action: "setSeedLimits", limits: { ratio: 2 } },
+    { id: "aa", action: "editTags", edit: { add: ["hd"] } },
     { id: "aa", action: "queue", to: "top" },
   ]);
   await host.stop();
+});
+
+test("the harness keeps the blocklist a plugin sets, and checks the capability", async () => {
+  const manifest = (api: PluginManifest["capabilities"]["api"]): PluginManifest => ({
+    id: "lists",
+    name: "Lists",
+    version: "1.0.0",
+    description: "",
+    author: null,
+    homepage: null,
+    apiVersion: 1,
+    capabilities: { network: [], networkFromSettings: [], smtpFromSettings: [], api, routes: [], kv: false, schedule: false, roles: [] },
+    settings: null,
+    spaceAware: false,
+  });
+  const host = createTestHost({ manifest: manifest(["blocklist:write"]) });
+  expect(host.blocklist).toBeNull();
+  expect((await host.api.blocklist.set("1.2.3.0/24\n5.6.7.8\n")).ranges).toBe(2);
+  expect(host.blocklist).toBe("1.2.3.0/24\n5.6.7.8\n");
+  await expect(host.api.blocklist.set("")).rejects.toThrow("can't be used");
+  await host.api.blocklist.set(new Uint8Array([31, 139]));
+  expect(host.blocklist).toEqual(new Uint8Array([31, 139]));
+  await host.api.blocklist.clear();
+  expect(host.blocklist).toBeNull();
+  const without = createTestHost({ manifest: manifest([]) });
+  await expect(without.api.blocklist.set("1.2.3.4")).rejects.toThrow("blocklist:write");
 });

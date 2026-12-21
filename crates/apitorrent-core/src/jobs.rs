@@ -1,12 +1,16 @@
-//! Background jobs: work too long for a request to wait on (a Deluge import, a take-over).
+//! Background jobs: work too long for a request to wait on (an import, a take-over, the
+//! hashing for a new torrent).
 //! A job runs on its own task; requests read its progress and, once it ends, its outcome.
 //! Jobs live in memory only: a restart forgets them (the work they finished stays done).
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use apitorrent_types::spaces::SpaceId;
-use apitorrent_types::{Job, JobKind, JobOutcome, JobProgress};
+use apitorrent_types::{ClientKind, Job, JobKind, JobOutcome, JobProgress};
+
+use crate::create::Made;
 
 /// Finished jobs kept for reading back, oldest dropped first.
 const KEEP_FINISHED: usize = 32;
@@ -20,16 +24,30 @@ pub(crate) struct Jobs {
 struct State {
     next: u64,
     jobs: BTreeMap<u64, Job>,
+    /// What tells a running job to stop, for those that can.
+    cancels: BTreeMap<u64, Arc<AtomicBool>>,
+    /// The torrents that finished jobs made, for as long as the job is kept.
+    made: BTreeMap<u64, Arc<Made>>,
+}
+
+impl State {
+    fn runs(&self, kind: JobKind, space: SpaceId) -> bool {
+        self.jobs
+            .values()
+            .any(|j| j.kind == kind && j.space == space && j.outcome.is_none())
+    }
 }
 
 impl Jobs {
     /// A new running job of `kind` in `space`, unless one of that kind already runs there.
-    pub(crate) fn start(self: &Arc<Self>, kind: JobKind, space: SpaceId) -> Option<Progress> {
+    pub(crate) fn start(
+        self: &Arc<Self>,
+        kind: JobKind,
+        client: Option<ClientKind>,
+        space: SpaceId,
+    ) -> Option<Progress> {
         let mut s = self.inner.lock().expect("jobs lock poisoned");
-        if s.jobs
-            .values()
-            .any(|j| j.kind == kind && j.space == space && j.outcome.is_none())
-        {
+        if s.runs(kind, space) {
             return None;
         }
         s.next += 1;
@@ -39,6 +57,7 @@ impl Jobs {
             Job {
                 id,
                 kind,
+                client,
                 space,
                 started_at: now_ms(),
                 finished_at: None,
@@ -50,6 +69,14 @@ impl Jobs {
             jobs: Some(Arc::clone(self)),
             id,
         })
+    }
+
+    /// Whether a job of `kind` runs in `space`.
+    pub(crate) fn runs(&self, kind: JobKind, space: SpaceId) -> bool {
+        self.inner
+            .lock()
+            .expect("jobs lock poisoned")
+            .runs(kind, space)
     }
 
     pub(crate) fn get(&self, id: u64) -> Option<Job> {
@@ -73,7 +100,46 @@ impl Jobs {
             .collect()
     }
 
-    fn update(&self, id: u64, f: impl FnOnce(&mut Job)) {
+    /// Let a running job be cancelled: the flag it has to look at.
+    pub(crate) fn cancellable(&self, id: u64) -> Arc<AtomicBool> {
+        let mut s = self.inner.lock().expect("jobs lock poisoned");
+        Arc::clone(s.cancels.entry(id).or_default())
+    }
+
+    /// Tell a running job to stop. `false`: it can't be told, or has ended.
+    pub(crate) fn cancel(&self, id: u64) -> bool {
+        let s = self.inner.lock().expect("jobs lock poisoned");
+        s.cancels
+            .get(&id)
+            .inspect(|flag| flag.store(true, Ordering::Relaxed))
+            .is_some()
+    }
+
+    /// Drop a finished job, and what it made. `false`: it still runs.
+    pub(crate) fn forget(&self, id: u64) -> bool {
+        let mut s = self.inner.lock().expect("jobs lock poisoned");
+        if s.jobs.get(&id).is_some_and(|j| j.outcome.is_none()) {
+            return false;
+        }
+        s.jobs.remove(&id);
+        s.made.remove(&id);
+        true
+    }
+
+    /// Keep what a job made for as long as the job is kept.
+    pub(crate) fn keep_made(&self, id: u64, made: Arc<Made>) {
+        let mut s = self.inner.lock().expect("jobs lock poisoned");
+        if s.jobs.contains_key(&id) {
+            s.made.insert(id, made);
+        }
+    }
+
+    pub(crate) fn made(&self, id: u64) -> Option<Arc<Made>> {
+        let s = self.inner.lock().expect("jobs lock poisoned");
+        s.made.get(&id).cloned()
+    }
+
+    pub(crate) fn update(&self, id: u64, f: impl FnOnce(&mut Job)) {
         let mut s = self.inner.lock().expect("jobs lock poisoned");
         if let Some(j) = s.jobs.get_mut(&id) {
             f(j);
@@ -87,6 +153,7 @@ impl Jobs {
             j.progress.current = None;
             j.outcome = Some(outcome);
         }
+        s.cancels.remove(&id);
         let finished: Vec<u64> = s
             .jobs
             .values()
@@ -98,6 +165,7 @@ impl Jobs {
             .take(finished.len().saturating_sub(KEEP_FINISHED))
         {
             s.jobs.remove(old);
+            s.made.remove(old);
         }
     }
 }
@@ -132,8 +200,39 @@ impl Progress {
         if let Some(jobs) = &self.jobs {
             jobs.update(self.id, |j| {
                 phase.clone_into(&mut j.progress.phase);
-                j.progress.total = total;
+                j.progress.total = total.into();
                 j.progress.current = None;
+            });
+        }
+    }
+
+    /// Count from 0 again, for a job that goes over the same things a second time.
+    pub(crate) fn restart(&self) {
+        if let Some(jobs) = &self.jobs {
+            jobs.update(self.id, |j| j.progress.done = 0);
+        }
+    }
+
+    /// Start a phase measured in bytes, from 0.
+    pub(crate) fn bytes_phase(&self, phase: &str, total: u64) {
+        if let Some(jobs) = &self.jobs {
+            jobs.update(self.id, |j| {
+                j.progress = JobProgress {
+                    phase: phase.to_owned(),
+                    done: 0,
+                    total,
+                    bytes: true,
+                    current: None,
+                };
+            });
+        }
+    }
+
+    /// `n` more bytes done.
+    pub(crate) fn bytes(&self, n: u64) {
+        if let Some(jobs) = &self.jobs {
+            jobs.update(self.id, |j| {
+                j.progress.done = j.progress.done.saturating_add(n);
             });
         }
     }
@@ -147,7 +246,7 @@ impl Progress {
     pub fn steps(&self, n: u32, current: Option<&str>) {
         if let Some(jobs) = &self.jobs {
             jobs.update(self.id, |j| {
-                j.progress.done = j.progress.done.saturating_add(n);
+                j.progress.done = j.progress.done.saturating_add(n.into());
                 j.progress.current = current.map(str::to_owned);
             });
         }
@@ -196,10 +295,18 @@ mod tests {
     #[test]
     fn one_running_job_of_a_kind_per_space() {
         let jobs = Arc::new(Jobs::default());
-        let p = jobs.start(JobKind::DelugeImport, 1).unwrap();
-        assert!(jobs.start(JobKind::DelugeImport, 1).is_none());
-        assert!(jobs.start(JobKind::DelugeImport, 2).is_some());
-        assert!(jobs.start(JobKind::TakeOver, 1).is_some());
+        let p = jobs
+            .start(JobKind::Import, Some(ClientKind::Deluge), 1)
+            .unwrap();
+        assert!(
+            jobs.start(JobKind::Import, Some(ClientKind::Deluge), 1)
+                .is_none()
+        );
+        assert!(
+            jobs.start(JobKind::Import, Some(ClientKind::Deluge), 2)
+                .is_some()
+        );
+        assert!(jobs.start(JobKind::TakeOver, None, 1).is_some());
         p.phase("Adding", 4);
         p.step(Some("b"));
         let j = jobs.get(1).unwrap();
@@ -211,13 +318,16 @@ mod tests {
         let j = jobs.get(1).unwrap();
         assert_eq!(j.progress.done, 4);
         assert!(j.finished_at.is_some());
-        assert!(jobs.start(JobKind::DelugeImport, 1).is_some());
+        assert!(
+            jobs.start(JobKind::Import, Some(ClientKind::Deluge), 1)
+                .is_some()
+        );
     }
 
     #[test]
     fn a_dropped_job_fails() {
         let jobs = Arc::new(Jobs::default());
-        drop(jobs.start(JobKind::TakeOver, 1).unwrap());
+        drop(jobs.start(JobKind::TakeOver, None, 1).unwrap());
         assert!(matches!(
             jobs.get(1).unwrap().outcome,
             Some(JobOutcome::Failed { .. })
@@ -228,7 +338,7 @@ mod tests {
     fn old_finished_jobs_are_dropped() {
         let jobs = Arc::new(Jobs::default());
         for _ in 0..KEEP_FINISHED + 5 {
-            jobs.start(JobKind::TakeOver, 1)
+            jobs.start(JobKind::TakeOver, None, 1)
                 .unwrap()
                 .finish(JobOutcome::Failed {
                     message: String::new(),

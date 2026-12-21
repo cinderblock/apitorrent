@@ -3,10 +3,15 @@ import type { ImportSkip } from "./ImportSkip";
 
 export type TakeOverReport = { 
 /**
- * Torrents now running here, paused in Deluge.
+ * Torrents now running here, stopped in the client they came from.
  */
 takenOver: number, 
 /**
- * Torrents left as they were, and why (Deluge couldn't be reached, say).
+ * Torrents that were stopped in the client they came from. They are apitorrent's now,
+ * and stopped here too.
+ */
+leftStopped: number, 
+/**
+ * Torrents left as they were, and why (the client couldn't be reached, say).
  */
 skipped: Array<ImportSkip>, };

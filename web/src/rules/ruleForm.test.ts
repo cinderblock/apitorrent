@@ -16,12 +16,14 @@ test("rules are described in words", () => {
   expect(describeRule(r)).toBe("Keeps the latest 1 · older ones: keep seeding");
   r.keepLatest = 2;
   r.label = "ubuntu";
+  r.tags = ["distro", "iso"];
+  r.keepTagged = ["keep", "archive"];
   r.match.sources = ["plugin:ubuntu-releases"];
-  r.superseded = { action: "seedLimits", limits: { ratio: 2, seedMinutes: 0, action: "remove" } };
+  r.superseded = { action: "seedLimits", limits: { ratio: 2, seedMinutes: 0, idleMinutes: 0, action: "remove" } };
   r.alias = { path: "library/ubuntu/latest.iso", file: "*.iso" };
   expect(describeRule(r)).toBe(
-    "Keeps the latest 2 · from plugin:ubuntu-releases · label ubuntu · " +
-      "older ones: Ratio 2, then remove it (files stay) · latest at library/ubuntu/latest.iso",
+    "Keeps the latest 2 · from plugin:ubuntu-releases · label ubuntu · tags distro, iso · " +
+      "older ones: Ratio 2, then remove it (files stay) · except tagged keep or archive · latest at library/ubuntu/latest.iso",
   );
   r.keepLatest = 0;
   expect(describeRule(r)).toStartWith("Keeps every match");

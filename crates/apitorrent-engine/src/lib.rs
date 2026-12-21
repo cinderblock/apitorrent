@@ -10,11 +10,15 @@ pub mod bitfield;
 mod disk;
 pub mod fileid;
 pub mod filepool;
+pub mod foreign_parts;
 pub mod hashreq;
 pub mod layout;
 pub mod limits;
 pub mod lsd;
 pub mod metadata;
+pub mod moves;
+mod networks;
+mod online;
 pub mod partial;
 pub mod parts;
 mod peer;
@@ -22,19 +26,26 @@ pub mod picker;
 pub mod port_check;
 pub mod reachability;
 pub mod reputation;
+mod route;
 mod session;
 pub mod storage;
 mod torrent;
+mod uplink;
 pub mod verify;
+mod voices;
 mod webseed;
 
-pub use announce::TrackerStatus;
+pub use announce::{AnnounceNow, AnnounceRefused, TrackerStatus};
+pub use apitorrent_netif as netif;
 pub use apitorrent_proxy::{Credentials, Proxy, ProxyKind};
+pub use route::{NetworkMember, NetworkSet, Networks};
 pub use session::{
-    AddError, ProxySettings, Session, SessionConfig, listen_everywhere, peer_port_free,
+    AddError, DhtReport, PortAnswers, ProxySettings, Session, SessionConfig, SessionHeap,
+    UplinkReport, listen_everywhere, peer_port_free,
 };
 pub use storage::{AdoptMode, Adopted};
 pub use torrent::{
     AddTorrent, AdoptRefused, Adoption, EntryKey, EntryParams, EntryStats, FileEvent, Offered,
-    PeerInfo, PieceEvent, PieceOrigin, TorrentHandle, TorrentState, TorrentStats, UnwantedPolicy,
+    PeerInfo, PieceEvent, PieceOrigin, TorrentHandle, TorrentHeap, TorrentState, TorrentStats,
+    UnwantedPolicy,
 };

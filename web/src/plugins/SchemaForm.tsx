@@ -2,7 +2,9 @@
 // exactly what the server validates, so every field here has a widget and every rule the
 // server applies has an input attribute where HTML has one.
 
-import { useId, useState } from "react";
+import { ph, t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { useId, useState, type ReactNode } from "react";
 
 import {
   emptyValue,
@@ -41,8 +43,8 @@ function Field({ name, schema, value, required, onChange }: FieldProps) {
     case "integer":
     case "number": {
       const range = [
-        schema.minimum !== undefined ? `at least ${schema.minimum}` : null,
-        schema.maximum !== undefined ? `at most ${schema.maximum}` : null,
+        schema.minimum !== undefined ? t`at least ${{ minimum: schema.minimum }}` : null,
+        schema.maximum !== undefined ? t`at most ${{ maximum: schema.maximum }}` : null,
       ].filter(Boolean);
       return (
         <label className="field" htmlFor={id}>
@@ -148,7 +150,7 @@ function ArrayField({ name, schema, value, onChange }: Omit<FieldProps, "require
     <fieldset className="plugin-fieldset">
       <legend>{label}</legend>
       <Help schema={schema} />
-      {items.length === 0 && <p className="muted">None yet.</p>}
+      {items.length === 0 && <p className="muted"><Trans>None yet.</Trans></p>}
       {items.map((item, i) => (
         <div key={i} className="plugin-array-item">
           <div className="plugin-array-body">
@@ -161,15 +163,15 @@ function ArrayField({ name, schema, value, onChange }: Omit<FieldProps, "require
             />
           </div>
           <button type="button" className="link" onClick={() => onChange(items.filter((_, j) => j !== i))}>
-            Remove
+            <Trans>Remove</Trans>
           </button>
         </div>
       ))}
       <div className="actions start">
         <button type="button" disabled={full} onClick={() => onChange([...items, emptyValue(itemSchema)])}>
-          Add
+          <Trans>Add</Trans>
         </button>
-        {full && <small className="muted">At most {schema.maxItems}.</small>}
+        {full && <small className="muted"><Trans>At most {ph({ maxItems: schema.maxItems ?? 0 })}.</Trans></small>}
       </div>
     </fieldset>
   );
@@ -179,28 +181,30 @@ function ObjectFields({
   schema,
   value,
   onChange,
-  skip = [],
+  secret,
 }: {
   schema: JsonSchema;
   value: Values;
   onChange: (v: Values) => void;
-  skip?: string[];
+  /** Draws the field when it is a secret (only a form's top level has them). */
+  secret?: (name: string, schema: JsonSchema) => ReactNode;
 }) {
   const required = new Set(schema.required ?? []);
   return (
     <>
-      {Object.entries(schema.properties ?? {})
-        .filter(([k]) => !skip.includes(k))
-        .map(([k, sub]) => (
-          <Field
-            key={k}
-            name={k}
-            schema={sub}
-            value={value[k]}
-            required={required.has(k)}
-            onChange={(v) => onChange({ ...value, [k]: v })}
-          />
-        ))}
+      {Object.entries(schema.properties ?? {}).map(
+        ([k, sub]) =>
+          secret?.(k, sub) ?? (
+            <Field
+              key={k}
+              name={k}
+              schema={sub}
+              value={value[k]}
+              required={required.has(k)}
+              onChange={(v) => onChange({ ...value, [k]: v })}
+            />
+          ),
+      )}
     </>
   );
 }
@@ -223,11 +227,11 @@ function SecretField({
   const [generated, setGenerated] = useState<string | null>(null);
   const shown = generated !== null && edit.kind === "set" && edit.value === generated;
   const state =
-    edit.kind === "clear" ? "will be cleared" : edit.kind === "set" ? "will be replaced" : isSet ? "set" : "not set";
+    edit.kind === "clear" ? t`will be cleared` : edit.kind === "set" ? t`will be replaced` : isSet ? t`set` : t`not set`;
   return (
     <label className="field" htmlFor={id}>
       <span>
-        {labelFor(name, schema)} <small className="muted">(secret, {state})</small>
+        {labelFor(name, schema)} <small className="muted"><Trans>(secret, {state})</Trans></small>
       </span>
       <div className="field-row">
         <input
@@ -235,7 +239,7 @@ function SecretField({
           type={shown ? "text" : "password"}
           readOnly={shown}
           autoComplete="new-password"
-          placeholder={isSet ? "Leave empty to keep the current value" : ""}
+          placeholder={isSet ? t`Leave empty to keep the current value` : ""}
           value={edit.kind === "set" ? edit.value : ""}
           onChange={(e) => onEdit(e.target.value ? { kind: "set", value: e.target.value } : { kind: "keep" })}
         />
@@ -248,21 +252,21 @@ function SecretField({
               onEdit({ kind: "set", value });
             }}
           >
-            Generate
+            <Trans>Generate</Trans>
           </button>
         )}
         {shown && (
           <button type="button" onClick={() => void navigator.clipboard?.writeText(generated)}>
-            Copy
+            <Trans>Copy</Trans>
           </button>
         )}
         {isSet && (
           <button type="button" onClick={() => onEdit({ kind: "clear" })}>
-            Clear
+            <Trans>Clear</Trans>
           </button>
         )}
       </div>
-      {shown && <small className="muted">Copy it now: once saved, it isn't shown again.</small>}
+      {shown && <small className="muted"><Trans>Copy it now: once saved, it isn't shown again.</Trans></small>}
       <Help schema={schema} />
     </label>
   );
@@ -283,20 +287,13 @@ export function SchemaForm({
   secretsSet: string[];
   onSecret: (name: string, edit: SecretEdit) => void;
 }) {
-  const secretNames = Object.keys(secrets);
+  const secret = (k: string, sub: JsonSchema) => {
+    const edit = secrets[k];
+    return edit && <SecretField key={k} name={k} schema={sub} isSet={secretsSet.includes(k)} edit={edit} onEdit={(e) => onSecret(k, e)} />;
+  };
   return (
     <div className="plugin-form">
-      {secretNames.map((k) => (
-        <SecretField
-          key={k}
-          name={k}
-          schema={schema.properties![k]!}
-          isSet={secretsSet.includes(k)}
-          edit={secrets[k]!}
-          onEdit={(e) => onSecret(k, e)}
-        />
-      ))}
-      <ObjectFields schema={schema} value={values} onChange={onChange} skip={secretNames} />
+      <ObjectFields schema={schema} value={values} onChange={onChange} secret={secret} />
     </div>
   );
 }

@@ -84,7 +84,7 @@ async fn fake_daemon(mut handler: Handler) -> (ConnectOptions, mpsc::UnboundedRe
 }
 
 fn pin() -> PinnedCert {
-    PinnedCert::from_pem_file(&fixture("a-daemon.cert")).unwrap()
+    PinnedCert::from_pem_file(&Files::here(), &fixture("a-daemon.cert")).unwrap()
 }
 
 fn response(id: i64, v: Value) -> Value {
@@ -132,7 +132,9 @@ async fn logs_in_and_calls() {
         )],
     }))
     .await;
-    let mut c = DelugeClient::connect(&opts, &pin()).await.unwrap();
+    let mut c = DelugeClient::connect(&Line::here(), &opts, &pin())
+        .await
+        .unwrap();
     assert_eq!(
         c.login(&Credentials::new("localclient", "pw"))
             .await
@@ -219,7 +221,9 @@ async fn lists_torrents() {
         )]
     }))
     .await;
-    let mut c = DelugeClient::connect(&opts, &pin()).await.unwrap();
+    let mut c = DelugeClient::connect(&Line::here(), &opts, &pin())
+        .await
+        .unwrap();
     let ts = c.torrents(Some(&["aa"])).await.unwrap();
     assert_eq!(ts.len(), 2);
     let a = &ts[0];
@@ -256,7 +260,9 @@ async fn pause_and_resume_send_only_known_ids() {
         vec![response(id, Value::None)]
     }))
     .await;
-    let mut c = DelugeClient::connect(&opts, &pin()).await.unwrap();
+    let mut c = DelugeClient::connect(&Line::here(), &opts, &pin())
+        .await
+        .unwrap();
     // Nothing, or nothing Deluge has: no pause or resume goes out (Deluge would take an
     // empty list as every torrent).
     assert!(c.pause::<&str>(&[]).await.unwrap().is_empty());
@@ -308,7 +314,9 @@ async fn waits_for_the_stopped_to_be_answered() {
         "Announce OK",
     ])
     .await;
-    let mut c = DelugeClient::connect(&opts, &pin()).await.unwrap();
+    let mut c = DelugeClient::connect(&Line::here(), &opts, &pin())
+        .await
+        .unwrap();
     let start = std::time::Instant::now();
     let waiting = c
         .wait_until_announced(
@@ -330,7 +338,9 @@ async fn waits_for_the_stopped_to_be_answered() {
 #[tokio::test]
 async fn an_unanswered_stopped_is_given_up_on() {
     let opts = announcing_daemon(&["Announce Sent"]).await;
-    let mut c = DelugeClient::connect(&opts, &pin()).await.unwrap();
+    let mut c = DelugeClient::connect(&Line::here(), &opts, &pin())
+        .await
+        .unwrap();
     let waiting = c
         .wait_until_announced(
             &["aa", "bb"],
@@ -346,7 +356,9 @@ async fn an_unanswered_stopped_is_given_up_on() {
 #[tokio::test]
 async fn a_timeout_breaks_the_connection() {
     let (opts, _) = fake_daemon(Box::new(|_, _, _| vec![])).await;
-    let mut c = DelugeClient::connect(&opts, &pin()).await.unwrap();
+    let mut c = DelugeClient::connect(&Line::here(), &opts, &pin())
+        .await
+        .unwrap();
     assert!(matches!(
         c.deluge_version().await,
         Err(RpcError::Timeout { .. })
@@ -357,7 +369,9 @@ async fn a_timeout_breaks_the_connection() {
 #[tokio::test]
 async fn a_reply_to_another_request_is_a_protocol_error() {
     let (opts, _) = fake_daemon(Box::new(|id, _, _| vec![response(id + 5, Value::None)])).await;
-    let mut c = DelugeClient::connect(&opts, &pin()).await.unwrap();
+    let mut c = DelugeClient::connect(&Line::here(), &opts, &pin())
+        .await
+        .unwrap();
     assert!(matches!(
         c.deluge_version().await,
         Err(RpcError::Protocol(_))
@@ -367,10 +381,12 @@ async fn a_reply_to_another_request_is_a_protocol_error() {
 #[tokio::test]
 async fn refuses_a_daemon_with_another_certificate() {
     let (opts, _) = fake_daemon(Box::new(|_, _, _| vec![])).await;
-    let other = PinnedCert::from_pem_file(&fixture("b-daemon.cert")).unwrap();
-    let e = DelugeClient::connect(&opts, &other).await.unwrap_err();
+    let other = PinnedCert::from_pem_file(&Files::here(), &fixture("b-daemon.cert")).unwrap();
+    let e = DelugeClient::connect(&Line::here(), &opts, &other)
+        .await
+        .unwrap_err();
     assert!(matches!(e, RpcError::Tls { .. }), "{e}");
-    assert!(e.to_string().contains("ssl/daemon.cert"), "{e}");
+    assert!(e.to_string().contains("the one in its own files"), "{e}");
 }
 
 #[tokio::test]
@@ -382,7 +398,9 @@ async fn connect_times_out() {
         connect_timeout: Duration::from_millis(200),
         ..ConnectOptions::default()
     };
-    let e = DelugeClient::connect(&opts, &pin()).await.unwrap_err();
+    let e = DelugeClient::connect(&Line::here(), &opts, &pin())
+        .await
+        .unwrap_err();
     assert!(matches!(e, RpcError::ConnectTimeout(_)), "{e}");
     drop(listener);
 }
@@ -391,7 +409,7 @@ async fn connect_times_out() {
 fn options_read_the_daemon_port() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(
-        ConnectOptions::from_config_dir(dir.path()).port,
+        ConnectOptions::from_config_dir(&Files::here(), dir.path()).port,
         DEFAULT_PORT
     );
     std::fs::write(
@@ -399,5 +417,8 @@ fn options_read_the_daemon_port() {
         "{\"file\": 1, \"format\": 1}{\"daemon_port\": 58899}",
     )
     .unwrap();
-    assert_eq!(ConnectOptions::from_config_dir(dir.path()).port, 58899);
+    assert_eq!(
+        ConnectOptions::from_config_dir(&Files::here(), dir.path()).port,
+        58899
+    );
 }

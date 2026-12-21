@@ -3,6 +3,7 @@
 //! - `GET /space`: the request's space, the caller's role there, and every space the caller
 //!   may switch to. Signed-in browser sessions also remember it as their last space.
 //! - `GET /spaces`: the spaces the caller may use (all of them for a server admin).
+//! - `GET /memory`: the process's memory, and what each of those spaces holds of it.
 //! - Server admins only: `POST /spaces` and `GET/PUT/DELETE /spaces/{slug}`.
 //! - Server admins and the space's admins: its members under `/spaces/{slug}/members`
 //!   (a space's admins change and remove existing members; only server admins add users,
@@ -22,7 +23,7 @@ use axum::{Json, Router};
 use apitorrent_auth::Principal;
 use apitorrent_types::spaces::{
     CreateSpaceRequest, SetMemberRequest, Space, SpaceContext, SpaceMember, SpaceRole, SpaceStats,
-    SpaceView, UpdateSpaceRequest,
+    SpaceView, UpdateSpaceMatchRulesRequest, UpdateSpaceRequest,
 };
 
 use crate::authn::RequestCtx;
@@ -33,8 +34,10 @@ use crate::{AppState, AuthMode};
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/space", get(current))
+        .route("/memory", get(memory))
         .route("/spaces", get(list).post(create))
         .route("/spaces/{slug}", get(one).put(update).delete(delete_space))
+        .route("/spaces/{slug}/match-rules", put(set_match_rules))
         .route("/spaces/{slug}/members", get(members))
         .route(
             "/spaces/{slug}/members/{user}",
@@ -51,7 +54,7 @@ fn auth_failure(e: apitorrent_auth::AuthError) -> Response {
 }
 
 /// The spaces a caller may use, with their role and live stats in each.
-fn visible(
+pub(crate) fn visible(
     s: &AppState,
     p: &Principal,
     stats: &std::collections::HashMap<apitorrent_types::spaces::SpaceId, SpaceStats>,
@@ -73,13 +76,18 @@ fn visible(
         };
         if let Some(role) = role {
             let st = stats.get(&space.id).copied().unwrap_or_default();
-            out.push(view(&space, role, st));
+            out.push(view(&s.core, &space, role, st));
         }
     }
     Ok(out)
 }
 
-fn view(space: &Space, role: SpaceRole, stats: SpaceStats) -> SpaceView {
+fn view(
+    core: &apitorrent_core::Core,
+    space: &Space,
+    role: SpaceRole,
+    stats: SpaceStats,
+) -> SpaceView {
     SpaceView {
         id: space.id,
         slug: space.slug.clone(),
@@ -87,6 +95,10 @@ fn view(space: &Space, role: SpaceRole, stats: SpaceStats) -> SpaceView {
         description: space.description.clone(),
         role,
         stats,
+        download_dir: core.download_dir(space.id).to_string_lossy().into_owned(),
+        storage_roots: space.settings.storage_roots.clone(),
+        folder_rules: space.settings.folder_rules.clone(),
+        match_rules: space.settings.match_rules.clone(),
     }
 }
 
@@ -120,7 +132,7 @@ async fn current(
     };
     let current_stats = stats.get(&space.id).copied().unwrap_or_default();
     Json(SpaceContext {
-        current: view(&space, here.0.role, current_stats),
+        current: view(&s.core, &space, here.0.role, current_stats),
         spaces,
         server_admin: p.server_admin(),
     })
@@ -131,6 +143,25 @@ async fn list(State(s): State<AppState>, Extension(ctx): Extension<RequestCtx>) 
     let stats = s.core.space_stats();
     match principal(&ctx).and_then(|p| visible(&s, p, &stats)) {
         Ok(v) => Json(v).into_response(),
+        Err(r) => r,
+    }
+}
+
+/// The process's memory for the status bar: what each space the caller may use holds of
+/// it, and the server's own parts. Other spaces aren't named: what they hold is counted
+/// together.
+async fn memory(
+    State(s): State<AppState>,
+    here: Here,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    let no_stats = std::collections::HashMap::new();
+    match principal(&ctx).and_then(|p| visible(&s, p, &no_stats)) {
+        Ok(v) => {
+            let ids: Vec<_> = v.iter().map(|v| v.id).collect();
+            let plugins = s.plugins.as_ref().map(|p| p.memory()).unwrap_or_default();
+            Json(s.core.memory_usage(here.id(), &ids, &plugins).await).into_response()
+        }
         Err(r) => r,
     }
 }
@@ -206,6 +237,26 @@ async fn update(
     };
     match s.core.update_space(space.id, req).await {
         Ok(space) => Json(space).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+async fn set_match_rules(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    Path(slug): Path<String>,
+    Json(req): Json<UpdateSpaceMatchRulesRequest>,
+) -> Response {
+    let space = match member_space(&s, &ctx, &slug) {
+        Ok(space) => space,
+        Err(r) => return r,
+    };
+    match s
+        .core
+        .update_space_match_rules(space.id, req.match_rules)
+        .await
+    {
+        Ok(space) => Json(space.settings.match_rules).into_response(),
         Err(e) => Failure::from(e).into_response(),
     }
 }

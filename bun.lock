@@ -14,7 +14,7 @@
     },
     "packages/plugin-sdk": {
       "name": "@apitorrent/plugin-sdk",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "bin": {
         "apitorrent-plugin-build": "./src/build.ts",
       },
@@ -25,6 +25,17 @@
     },
     "plugins/cloudflare-dns": {
       "name": "@apitorrent/plugin-cloudflare-dns",
+      "version": "1.0.0",
+      "dependencies": {
+        "@apitorrent/plugin-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.4",
+        "typescript": "^7.0.2",
+      },
+    },
+    "plugins/notifications": {
+      "name": "@apitorrent/plugin-notifications",
       "version": "1.0.0",
       "dependencies": {
         "@apitorrent/plugin-sdk": "workspace:*",
@@ -81,6 +92,8 @@
   },
   "packages": {
     "@apitorrent/plugin-cloudflare-dns": ["@apitorrent/plugin-cloudflare-dns@workspace:plugins/cloudflare-dns"],
+
+    "@apitorrent/plugin-notifications": ["@apitorrent/plugin-notifications@workspace:plugins/notifications"],
 
     "@apitorrent/plugin-qbittorrent-api": ["@apitorrent/plugin-qbittorrent-api@workspace:plugins/qbittorrent-api"],
 

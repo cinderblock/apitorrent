@@ -9,11 +9,22 @@ pub fn describe_scope(s: PluginApiScope) -> &'static str {
     match s {
         PluginApiScope::TorrentsRead => "see all torrents and their details",
         PluginApiScope::TorrentsAdd => "add torrents and magnet links",
-        PluginApiScope::TorrentsControl => "pause, resume and label torrents",
+        PluginApiScope::TorrentsControl => {
+            "start, pause, and recheck torrents, and change their display names, labels, tags, and limits"
+        }
+        PluginApiScope::TorrentsFiles => {
+            "move torrent data within the download folder, and rename files and folders"
+        }
         PluginApiScope::TorrentsRemove => "remove torrents, and delete their data",
         PluginApiScope::EventsRead => "be told when torrents are added, change state or finish",
+        PluginApiScope::SpeedsControl => {
+            "turn the alternative speed limits on and off for the whole server"
+        }
         PluginApiScope::TokensVerify => {
             "check the apitorrent API tokens its clients sign in with, and learn whose they are"
+        }
+        PluginApiScope::BlocklistWrite => {
+            "block peer connections to and from the IP addresses on its own blocklist, for the whole server"
         }
     }
 }
@@ -59,6 +70,13 @@ pub fn expansion(wanted: &PluginCapabilities, granted: &PluginCapabilities) -> V
         if !granted.network_from_settings.contains(path) {
             out.push(format!(
                 "connect to the hosts you enter in its `{path}` setting"
+            ));
+        }
+    }
+    for path in &wanted.smtp_from_settings {
+        if !granted.smtp_from_settings.contains(path) {
+            out.push(format!(
+                "send encrypted email through the mail server you enter in its `{path}` setting"
             ));
         }
     }
@@ -178,6 +196,7 @@ mod tests {
             schedule: true,
             roles: vec![PluginRole::DnsProvider],
             network_from_settings: vec!["feeds[].url".into()],
+            smtp_from_settings: vec!["emailServer".into()],
         };
         let e = expansion(&wanted, &granted);
         assert_eq!(
@@ -185,6 +204,7 @@ mod tests {
             [
                 "connect to http://example.com",
                 "connect to the hosts you enter in its `feeds[].url` setting",
+                "send encrypted email through the mail server you enter in its `emailServer` setting",
                 "remove torrents, and delete their data",
                 "check the apitorrent API tokens its clients sign in with, and learn whose they are",
                 "serve GET /x under its API path",

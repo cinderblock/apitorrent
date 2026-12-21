@@ -1,19 +1,20 @@
+import { ph, plural, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { api } from "../api/client";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { PeerInfo } from "../api/generated/PeerInfo";
+import type { TagEdit } from "../api/generated/TagEdit";
 import type { TorrentDetail } from "../api/generated/TorrentDetail";
 import type { TorrentLimits } from "../api/generated/TorrentLimits";
-import type { TorrentFile } from "../api/generated/TorrentFile";
+import type { ImportOrigin } from "../api/generated/ImportOrigin";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import type { TrackerInfo } from "../api/generated/TrackerInfo";
-import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { describeError } from "../auth/flow";
-import { PathActions, runPathAction, usePathAvailable } from "../desktop/PathActions";
-import { describeReuse } from "../library";
-import { formatBytes, formatDateTime, formatPercent, formatRate, formatRatio, formatUtc, fromKiB, STATE_LABEL, toKiB } from "../format";
+import { PathActions } from "../desktop/PathActions";
+import { formatBytes, formatDateTime, formatPercent, formatRate, formatRatio, formatTime, formatUtc, fromKiB, STATE_LABEL, toKiB } from "../format";
 import {
   clampDetailHeight,
   DEFAULT_DETAIL_HEIGHT,
@@ -21,38 +22,36 @@ import {
   peerIpFromAddress,
   saveDetailHeight,
 } from "../state/detailHeight";
-import { matchesSearch, parseSearchQuery } from "../state/torrents";
+import { announceMessage, WAITS_MS } from "./announce";
+import { clientInfo, clientName } from "./clients";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
-import { IconBan, IconCopy, IconDownload, IconEdit, IconExternal, IconFolder } from "./Icons";
+import { FilesTreeTab } from "./FilesTreeTab";
+import { IconBan, IconCopy, IconEdit, IconTracker } from "./Icons";
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
-import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, splitMovedPath, trimMove, type FileOrderBy } from "./fileSettings";
+import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
+import { rootOf } from "./renameModel";
+import { TagField, TagList } from "./TagField";
 import { Tip } from "./Tip";
 import { copyText, showToast } from "./Toast";
-import { openWebUrl, useStorageRoots, WebLink } from "./WebLink";
-import { webUrl } from "./webLinks";
-import { badUrls, duplicateUrls, fromDrafts, moveTier, newTier, sameTiers, toDrafts, type TierDraft } from "./trackerTiers";
+import { WebLink } from "./WebLink";
+import { fromDrafts, moveTier, newTier, sameTiers, tiersProblem, toDrafts, type TierDraft } from "./trackerTiers";
+import { parseTrackerUrl, summarizeTrackers, trackerState } from "./trackerView";
 import "./detailUx.css";
+
+/** Explains trailing data after a tracker's reply, for the tracker's operator. */
+const TRACKER_TRAILING_DATA_URL = "https://github.com/cinderblock/apitorrent/issues/25";
 
 export type DetailTab = "general" | "files" | "peers" | "trackers";
 
-const TAB_NAMES: Record<DetailTab, string> = { general: "General", files: "Files", peers: "Peers", trackers: "Trackers" };
+const TAB_NAMES: Record<DetailTab, string> = { general: tr`General`, files: tr`Files`, peers: tr`Peers`, trackers: tr`Trackers` };
 
-const PRIORITIES: Array<[number, string]> = [
-  [0, "Skip"],
-  [1, "Low"],
-  [4, "Normal"],
-  [7, "High"],
-];
+/** How often the Trackers tab reads its statuses: an announce doesn't change the summary. */
+const TRACKERS_MS = 3000;
 
-/** The listed priority nearest a file's own. */
-function nearestPriority(priority: number): number {
-  return PRIORITIES.reduce((best, [p]) => (Math.abs(p - priority) < Math.abs(best - priority) ? p : best), 4);
-}
-
-/** Fetch the detail for `id`, refreshing while it is shown. */
-function useDetail(id: string, revision: unknown) {
+/** Fetch the detail for `id`, refreshing while it is shown; also every `everyMs`, if set. */
+function useDetail(id: string, revision: unknown, everyMs: number | null) {
   const [detail, setDetail] = useState<TorrentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Bumped after an action whose effect (a file moving, say) doesn't change the summary.
@@ -75,6 +74,13 @@ function useDetail(id: string, revision: unknown) {
     };
     // Re-fetch whenever the torrent's summary changes; the server pushes those live.
   }, [id, revision, nudge]);
+  useEffect(() => {
+    if (everyMs === null) return;
+    const again = () => setNudge((n) => n + 1);
+    again();
+    const timer = setInterval(again, everyMs);
+    return () => clearInterval(timer);
+  }, [everyMs]);
   /** Re-fetch now and again shortly, since file moves finish in the background. */
   const refetch = () => {
     setNudge((n) => n + 1);
@@ -93,17 +99,18 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /**
- * Above every tab while Deluge still has the torrent: it was imported, but stays paused here
- * so the two clients don't both run it. Starting it here pauses it in Deluge first.
+ * Above every tab while the client a torrent came from still has it: it was imported, but stays
+ * paused here so the two clients don't both run it. Starting it here pauses it there first.
  */
-function InDelugeBanner({ summary, readOnly }: { summary: TorrentSummary; readOnly: boolean }) {
+function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary; origin: ImportOrigin; readOnly: boolean }) {
+  const { name: client, closeFirst } = clientInfo(origin.client);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function moveOver() {
     setBusy(true);
     setError(null);
     try {
-      // Resuming an imported torrent pauses it in Deluge first, and refuses if it can't.
+      // Resuming an imported torrent pauses it there first, and refuses if it can't.
       await api.resume(summary.id);
     } catch (e) {
       setError(describeError(e));
@@ -112,14 +119,20 @@ function InDelugeBanner({ summary, readOnly }: { summary: TorrentSummary; readOn
     }
   }
   return (
-    <div className="banner-deluge" role="status">
+    <div className="banner-elsewhere" role="status">
       <p>
-        <strong>Still in Deluge.</strong> Imported from <code>{summary.inDeluge}</code>; Deluge keeps running it, so it stays paused here.
-        Starting it here pauses it in Deluge first.
+        <Trans><strong>Still in {client}.</strong> Imported from <code>{ph({ configDir: origin.configDir })}</code>; {client} keeps running it, so it stays paused here.</Trans>{" "}
+        {closeFirst ? tr`It can start here once ${client} is closed.` : tr`Starting it here pauses it in ${client} first.`}
       </p>
       {!readOnly && (
         <button type="button" disabled={busy} onClick={() => void moveOver()}>
-          {busy ? "Pausing in Deluge…" : "Pause in Deluge, start here"}
+          {closeFirst
+            ? busy
+              ? tr`Starting…`
+              : tr`${client} is closed: start here`
+            : busy
+              ? tr`Pausing in ${client}…`
+              : tr`Pause in ${client}, start here`}
         </button>
       )}
       {error && <p className="error-text">{error}</p>}
@@ -136,40 +149,12 @@ function When({ ms }: { ms: number }) {
   );
 }
 
-function copy(text: string, what = "to clipboard") {
+function copy(text: string, what?: string) {
   void copyText(text, what);
 }
 
-/** What the location column says about a file that isn't simply in the save directory. */
-function location(f: TorrentFile): React.ReactNode {
-  if (f.movedTo !== null) {
-    return <span className="chip">Moved</span>;
-  }
-  if (f.placement === "held") {
-    return <span className="chip chip-held">Held</span>;
-  }
-  if (f.placement === "parts") {
-    return <span className="chip">Not in folder</span>;
-  }
-  return null;
-}
-
-/** Where a completed file was moved; it seeds from there. */
-function MovedTo({ path }: { path: string }) {
-  const { dir, name } = splitMovedPath(path);
-  return (
-    <div className="file-note muted">
-      Moved to <code>{path}</code>, seeding from there
-      <PathActions savePath={dir} file={name} />
-      <WebLink savePath={dir} path={name}>
-        Download
-      </WebLink>
-    </div>
-  );
-}
-
 /** Names the torrent that took over this one's files. */
-function SupersededBy({ id }: { id: string }) {
+function SupersededBy({ id, update }: { id: string; update: boolean }) {
   const [name, setName] = useState<string | null>(null);
   useEffect(() => {
     api.detail(id).then(
@@ -177,9 +162,16 @@ function SupersededBy({ id }: { id: string }) {
       () => setName(null),
     );
   }, [id]);
+  if (update) {
+    return (
+      <span>
+        <Trans>Dropped by its tracker and replaced by <strong>{ph({ name: name ?? id })}</strong>.</Trans>
+      </span>
+    );
+  }
   return (
     <span>
-      All of its files are in <strong>{name ?? id}</strong>. It keeps seeding until its tracker drops it.
+      <Trans>All of its files are in <strong>{ph({ name: name ?? id })}</strong>. It keeps seeding until its tracker drops it.</Trans>
     </span>
   );
 }
@@ -188,7 +180,7 @@ function LabelEditor({ id, label, readOnly }: { id: string; label: string | null
   const [value, setValue] = useState(label ?? "");
   useEffect(() => setValue(label ?? ""), [label]);
   const dirty = value.trim() !== (label ?? "");
-  if (readOnly) return label ?? <span className="muted">none</span>;
+  if (readOnly) return label ?? <span className="muted"><Trans>none</Trans></span>;
   return (
     <form
       className="inline-edit"
@@ -197,9 +189,28 @@ function LabelEditor({ id, label, readOnly }: { id: string; label: string | null
         void api.setLabel(id, value.trim() || null);
       }}
     >
-      <input aria-label="Label" value={value} placeholder="none" onChange={(e) => setValue(e.target.value)} />
-      {dirty && <button type="submit">Save</button>}
+      <input aria-label={tr`Label`} value={value} placeholder={tr`none`} onChange={(e) => setValue(e.target.value)} />
+      {dirty && <button type="submit"><Trans>Save</Trans></button>}
     </form>
+  );
+}
+
+/** A torrent's tags; each change is saved as it is made. */
+function TagsEditor({ id, tags, readOnly }: { id: string; tags: readonly string[]; readOnly: boolean }) {
+  if (readOnly) return tags.length > 0 ? <TagList tags={tags} /> : <span className="muted"><Trans>none</Trans></span>;
+  const edit = (change: TagEdit) => {
+    api.editTags([id], change).then(
+      (report) => {
+        const problem = report.failed[0]?.message;
+        if (problem) showToast(tr`Couldn't change the tags: ${problem}`, "err");
+      },
+      (e: unknown) => showToast(tr`Couldn't change the tags: ${{ problem: e instanceof Error ? e.message : String(e) }}`, "err"),
+    );
+  };
+  return (
+    <span className="inline-edit">
+      <TagField tags={tags} onAdd={(add) => edit({ add })} onRemove={(tag) => edit({ remove: [tag] })} />
+    </span>
   );
 }
 
@@ -207,9 +218,9 @@ function describeLimits(l: TorrentLimits): string {
   const parts = [];
   if (l.downloadRate > 0) parts.push(`↓ ${formatRate(l.downloadRate)}`);
   if (l.uploadRate > 0) parts.push(`↑ ${formatRate(l.uploadRate)}`);
-  if (l.maxConnections != null) parts.push(`${l.maxConnections} peers`);
-  if (l.uploadSlots != null) parts.push(`${l.uploadSlots} upload ${l.uploadSlots === 1 ? "slot" : "slots"}`);
-  return parts.length > 0 ? parts.join(", ") : "None of its own";
+  if (l.maxConnections != null) parts.push(plural({ peers: l.maxConnections }, { one: "# peer", other: "# peers" }));
+  if (l.uploadSlots != null) parts.push(plural({ slots: l.uploadSlots }, { one: "# upload slot", other: "# upload slots" }));
+  return parts.length > 0 ? parts.join(", ") : tr`None of its own`;
 }
 
 function LimitsEditor({ id, limits, refetch, readOnly }: { id: string; limits: TorrentLimits; refetch: () => void; readOnly: boolean }) {
@@ -224,7 +235,7 @@ function LimitsEditor({ id, limits, refetch, readOnly }: { id: string; limits: T
         {describeLimits(limits)}
         {!readOnly && (
           <button type="button" className="link" onClick={() => setEditing(true)}>
-            Change
+            <Trans>Change</Trans>
           </button>
         )}
       </span>
@@ -241,23 +252,23 @@ function LimitsEditor({ id, limits, refetch, readOnly }: { id: string; limits: T
       }}
     >
       <label>
-        ↓ <input type="number" min={0} aria-label="Download limit in KiB/s" value={down || ""} placeholder="KiB/s" onChange={(e) => setDown(Number(e.target.value) || 0)} />
+        ↓ <input type="number" min={0} aria-label={tr`Download limit in KiB/s`} value={down || ""} placeholder="KiB/s" onChange={(e) => setDown(Number(e.target.value) || 0)} />
       </label>
       <label>
-        ↑ <input type="number" min={0} aria-label="Upload limit in KiB/s" value={up || ""} placeholder="KiB/s" onChange={(e) => setUp(Number(e.target.value) || 0)} />
+        ↑ <input type="number" min={0} aria-label={tr`Upload limit in KiB/s`} value={up || ""} placeholder="KiB/s" onChange={(e) => setUp(Number(e.target.value) || 0)} />
       </label>
       <label>
-        Peers <input type="number" min={1} aria-label="Most peers" value={peers} placeholder="default" onChange={(e) => setPeers(e.target.value)} />
+        <Trans>Peers</Trans> <input type="number" min={1} aria-label={tr`Most peers`} value={peers} placeholder={tr`default`} onChange={(e) => setPeers(e.target.value)} />
       </label>
       <label>
-        Upload slots{" "}
-        <input type="number" min={1} aria-label="Peers uploaded to at once" value={slots} placeholder="default" onChange={(e) => setSlots(e.target.value)} />
+        <Trans>Upload slots</Trans>{" "}
+        <input type="number" min={1} aria-label={tr`Peers uploaded to at once`} value={slots} placeholder={tr`default`} onChange={(e) => setSlots(e.target.value)} />
       </label>
-      <button type="submit">Save</button>
+      <button type="submit"><Trans>Save</Trans></button>
       <button type="button" onClick={() => setEditing(false)}>
-        Cancel
+        <Trans>Cancel</Trans>
       </button>
-      <span className="muted">Rates in KiB/s; empty means no limit of its own.</span>
+      <span className="muted"><Trans>Rates in KiB/s; empty means no limit of its own.</Trans></span>
     </form>
   );
 }
@@ -271,8 +282,8 @@ function SeedLimitsEditor({ id, detail, refetch, readOnly }: { id: string; detai
       <span className="inline-edit">
         <span>
           {describeSeedLimits(detail.effectiveSeedLimits)}
-          <span className="muted"> ({detail.seedLimits ? "its own" : "from its group or the settings"})</span>
-          {detail.seedLimitReached && <span className="muted">. Reached; it seeds on until these change</span>}
+          <span className="muted"> ({detail.seedLimits ? tr`its own` : tr`from its group or the settings`})</span>
+          {detail.seedLimitReached && <span className="muted"> · <Trans>Reached; it seeds on until these change</Trans></span>}
         </span>
         {!readOnly && (
           <button
@@ -284,7 +295,7 @@ function SeedLimitsEditor({ id, detail, refetch, readOnly }: { id: string; detai
               setEditing(true);
             }}
           >
-            Change
+            <Trans>Change</Trans>
           </button>
         )}
       </span>
@@ -301,13 +312,13 @@ function SeedLimitsEditor({ id, detail, refetch, readOnly }: { id: string; detai
     >
       <label className="check">
         <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} />
-        Its own limits (otherwise its group&apos;s, or the settings&apos;)
+        <Trans>Its own limits (otherwise its group&apos;s, or the settings&apos;)</Trans>
       </label>
       {own && <SeedLimitsFields idPrefix={`torrent-seed`} value={limits} onChange={setLimits} />}
       <span className="inline-edit">
-        <button type="submit">Save</button>
+        <button type="submit"><Trans>Save</Trans></button>
         <button type="button" onClick={() => setEditing(false)}>
-          Cancel
+          <Trans>Cancel</Trans>
         </button>
       </span>
     </form>
@@ -316,7 +327,7 @@ function SeedLimitsEditor({ id, detail, refetch, readOnly }: { id: string; detai
 
 /** "(its own)" or "(from its group or the settings)", after a setting a torrent may override. */
 function whose(own: boolean) {
-  return <span className="muted"> ({own ? "its own" : "from its group or the settings"})</span>;
+  return <span className="muted"> ({own ? tr`its own` : tr`from its group or the settings`})</span>;
 }
 
 /** The torrent's file order: its own, or its group's or the settings'. Saved on change. */
@@ -324,9 +335,11 @@ function FileOrderEditor({ id, detail, refetch, readOnly }: { id: string; detail
   const [error, setError] = useState<string | null>(null);
   const own = detail.fileOrder;
   const tip = (
-    <Tip label="About download order">
-      Which files are downloaded first. A preference, not a rule: peers that don&apos;t have the earlier files still send later ones, and a file&apos;s
-      priority comes first. To watch a file while it downloads, tick <strong>Download in order</strong> on it under Files.
+    <Tip label={tr`About download order`}>
+      <Trans>
+        Which files are downloaded first. A preference, not a rule: peers that don&apos;t have the earlier files still send later ones, and a file&apos;s
+        priority comes first. To watch a file while it downloads, tick <strong>Download in order</strong> on it under Files.
+      </Trans>
     </Tip>
   );
   if (readOnly) {
@@ -350,12 +363,16 @@ function FileOrderEditor({ id, detail, refetch, readOnly }: { id: string; detail
   return (
     <span className="inline-edit">
       <select
-        aria-label="Download order"
+        aria-label={tr`Download order`}
         value={own?.by ?? "inherit"}
         onChange={(e) => void set(e.target.value === "inherit" ? null : fileOrderOf(e.target.value as FileOrderBy, own))}
       >
         <option value="inherit">
-          Like its group or the settings{own === null ? ` (${describeFileOrder(detail.effectiveFileOrder).toLowerCase()})` : ""}
+          {own === null ? (
+            <Trans>Like its group or the settings ({ph({ order: describeFileOrder(detail.effectiveFileOrder) })})</Trans>
+          ) : (
+            <Trans>Like its group or the settings</Trans>
+          )}
         </option>
         {FILE_ORDERS.map(([by, words]) => (
           <option key={by} value={by}>
@@ -410,7 +427,7 @@ function PieceSwitch({
         />
         {label}
       </label>
-      <Tip label={`About ${label.toLowerCase()}`}>{children}</Tip>
+      <Tip label={tr`About “${label}”`}>{children}</Tip>
       {error && <span className="error-text">{error}</span>}
     </span>
   );
@@ -444,7 +461,7 @@ function MoveCompletedEditor({ id, detail, refetch, readOnly }: { id: string; de
               setEditing(true);
             }}
           >
-            Change
+            <Trans>Change</Trans>
           </button>
         )}
       </span>
@@ -477,25 +494,25 @@ function MoveCompletedEditor({ id, detail, refetch, readOnly }: { id: string; de
         void save();
       }}
     >
-      <select aria-label="Moving completed files" value={mode} onChange={(e) => setMode(e.target.value as MoveMode)}>
-        <option value="inherit">Like its group or the settings</option>
-        <option value="off">Leave its files where they are</option>
-        <option value="own">Its own setting</option>
+      <select aria-label={tr`Moving completed files`} value={mode} onChange={(e) => setMode(e.target.value as MoveMode)}>
+        <option value="inherit"><Trans>Like its group or the settings</Trans></option>
+        <option value="off"><Trans>Leave its files where they are</Trans></option>
+        <option value="own"><Trans>Its own setting</Trans></option>
       </select>
       {mode === "own" && (
         <MoveCompletedFields
           idPrefix="torrent-move"
           value={value}
           onChange={setValue}
-          note="For one torrent, destinations must be inside one of the space's storage roots."
+          note={tr`For one torrent, destinations must be inside one of the space's storage roots.`}
         />
       )}
       <span className="inline-edit">
         <button type="submit" disabled={busy || problems.length > 0}>
-          Save
+          <Trans>Save</Trans>
         </button>
         <button type="button" onClick={() => setEditing(false)}>
-          Cancel
+          <Trans>Cancel</Trans>
         </button>
       </span>
       {error && <p className="error-text">{error}</p>}
@@ -508,7 +525,7 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
   const [banning, setBanning] = useState<string | null>(null);
 
   if (detail.peers.length === 0) {
-    return <p className="muted">No peers connected.</p>;
+    return <p className="muted"><Trans>No peers connected.</Trans></p>;
   }
 
   const totalDown = detail.peers.reduce((acc, p) => acc + p.downloadRate, 0);
@@ -520,10 +537,10 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
     setBanning(peer.address);
     try {
       await api.ban(ip);
-      showToast(`Banned ${ip}`, "ok");
+      showToast(tr`Banned ${ip}`, "ok");
       refetch();
     } catch (e) {
-      showToast(`Couldn't ban ${ip}: ${describeError(e)}`, "err");
+      showToast(tr`Couldn't ban ${ip}: ${{ error: describeError(e) ?? "" }}`, "err");
     } finally {
       setBanning(null);
     }
@@ -535,18 +552,18 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
       {
         kind: "action",
         id: "copy-address",
-        label: "Copy address",
+        label: tr`Copy address`,
         icon: <IconCopy size={14} />,
-        onSelect: () => copy(peer.address, "peer address"),
+        onSelect: () => copy(peer.address, tr`peer address`),
       },
     ];
     if (ip !== peer.address) {
       entries.push({
         kind: "action",
         id: "copy-ip",
-        label: `Copy IP (${ip})`,
+        label: tr`Copy IP (${ip})`,
         icon: <IconCopy size={14} />,
-        onSelect: () => copy(ip, "peer IP"),
+        onSelect: () => copy(ip, tr`peer IP`),
       });
     }
     if (!readOnly) {
@@ -555,7 +572,7 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
         {
           kind: "action",
           id: "ban-peer",
-          label: `Ban ${ip}`,
+          label: tr`Ban ${ip}`,
           icon: <IconBan size={14} />,
           danger: true,
           onSelect: () => void banPeer(peer),
@@ -569,21 +586,21 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
     <>
       <div className="peers-summary">
         <span>
-          {detail.peers.length} connected ({seedCount} {seedCount === 1 ? "seed" : "seeds"})
+          {tr`${{ peers: detail.peers.length }} connected (${plural(seedCount, { one: "# seed", other: "# seeds" })})`}
         </span>
         {totalDown > 0 && <span>↓ {formatRate(totalDown)}</span>}
         {totalUp > 0 && <span>↑ {formatRate(totalUp)}</span>}
-        <span className="muted">Right-click a peer for actions</span>
+        <span className="muted"><Trans>Right-click a peer for actions</Trans></span>
       </div>
       <table className="files">
         <thead>
           <tr>
-            <th>Address</th>
-            <th>Client</th>
-            <th>Progress</th>
-            <th className="end">Down</th>
-            <th className="end">Up</th>
-            <th>Flags</th>
+            <th><Trans>Address</Trans></th>
+            <th><Trans>Client</Trans></th>
+            <th><Trans>Progress</Trans></th>
+            <th className="end"><Trans>Down</Trans></th>
+            <th className="end"><Trans>Up</Trans></th>
+            <th><Trans>Flags</Trans></th>
           </tr>
         </thead>
         <tbody>
@@ -604,14 +621,14 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
                     type="button"
                     className="peer-ban-btn"
                     disabled={banning === p.address}
-                    title={`Ban ${peerIpFromAddress(p.address)}`}
+                    title={tr`Ban ${{ address: peerIpFromAddress(p.address) }}`}
                     onClick={() => void banPeer(p)}
                   >
-                    Ban
+                    <Trans>Ban</Trans>
                   </button>
                 )}
               </td>
-              <td>{p.client || <span className="muted">unknown</span>}</td>
+              <td>{p.client || <span className="muted"><Trans>unknown</Trans></span>}</td>
               <td>{formatPercent(p.progress)}</td>
               <td className="end">{formatRate(p.downloadRate)}</td>
               <td className="end">{formatRate(p.uploadRate)}</td>
@@ -623,16 +640,18 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
         </tbody>
       </table>
       <p className="hint muted">
-        Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole
-        pieces only), U over uTP, E encrypted.
+        <Trans>
+          Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole
+          pieces only), U over uTP, E encrypted.
+        </Trans>
       </p>
       {peerMenu && (
         <ContextMenu
           anchor={peerMenu.anchor}
-          ariaLabel={`Actions for peer ${peerMenu.peer.address}`}
+          ariaLabel={tr`Actions for peer ${{ address: peerMenu.peer.address }}`}
           header={{
             title: peerMenu.peer.address,
-            subtitle: [peerMenu.peer.client || "Unknown client", formatPercent(peerMenu.peer.progress)].join(" · "),
+            subtitle: [peerMenu.peer.client || tr`Unknown client`, formatPercent(peerMenu.peer.progress)].join(" · "),
           }}
           entries={peerMenuEntries(peerMenu.peer)}
           onClose={() => setPeerMenu(null)}
@@ -648,10 +667,7 @@ function TrackersEditor({ id, tiers, onDone }: { id: string; tiers: string[][]; 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const result = fromDrafts(drafts);
-  const twice = duplicateUrls(result);
-  const bad = badUrls(result);
-  const problem =
-    twice.length > 0 ? `Listed twice: ${twice.join(", ")}` : bad.length > 0 ? `Not an http, https or udp tracker URL: ${bad.join(", ")}` : null;
+  const problem = tiersProblem(result);
   const set = (key: number, text: string) => setDrafts((ds) => ds.map((d) => (d.key === key ? { ...d, text } : d)));
 
   const save = async () => {
@@ -669,40 +685,42 @@ function TrackersEditor({ id, tiers, onDone }: { id: string; tiers: string[][]; 
   return (
     <form
       className="tracker-editor"
-      aria-label="Edit trackers"
+      aria-label={tr`Edit trackers`}
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
       <p className="muted">
-        One announce URL per line. Each tier is tried in turn, and within a tier one tracker at a time until one answers. Only this space&apos;s copy of the
-        torrent changes; a tracker another space&apos;s copy also lists is announced to once, by the copy added first.
+        <Trans>
+          One announce URL per line. Each tier is tried in turn, and within a tier one tracker at a time until one answers. Only this space&apos;s copy of the
+          torrent changes; a tracker another space&apos;s copy also lists is announced to once, by the copy added first.
+        </Trans>
       </p>
       <ol className="tracker-tiers">
         {drafts.map((d, i) => (
           <li key={d.key} className="tracker-tier">
             <div className="tracker-tier-head">
-              <strong>Tier {i + 1}</strong>
+              <strong><Trans>Tier {ph({ number: i + 1 })}</Trans></strong>
               <span className="tracker-tier-actions">
-                <button type="button" aria-label={`Move tier ${i + 1} up`} disabled={i === 0} onClick={() => setDrafts((ds) => moveTier(ds, i, -1))}>
+                <button type="button" aria-label={tr`Move tier ${{ number: i + 1 }} up`} disabled={i === 0} onClick={() => setDrafts((ds) => moveTier(ds, i, -1))}>
                   ↑
                 </button>
                 <button
                   type="button"
-                  aria-label={`Move tier ${i + 1} down`}
+                  aria-label={tr`Move tier ${{ number: i + 1 }} down`}
                   disabled={i === drafts.length - 1}
                   onClick={() => setDrafts((ds) => moveTier(ds, i, 1))}
                 >
                   ↓
                 </button>
-                <button type="button" aria-label={`Remove tier ${i + 1}`} onClick={() => setDrafts((ds) => ds.filter((x) => x.key !== d.key))}>
-                  Remove
+                <button type="button" aria-label={tr`Remove tier ${{ number: i + 1 }}`} onClick={() => setDrafts((ds) => ds.filter((x) => x.key !== d.key))}>
+                  <Trans>Remove</Trans>
                 </button>
               </span>
             </div>
             <textarea
-              aria-label={`Tier ${i + 1} trackers`}
+              aria-label={tr`Tier ${{ number: i + 1 }} trackers`}
               rows={Math.max(2, d.text.split("\n").length)}
               spellCheck={false}
               autoCapitalize="off"
@@ -716,24 +734,24 @@ function TrackersEditor({ id, tiers, onDone }: { id: string; tiers: string[][]; 
       </ol>
       <div className="tracker-editor-buttons">
         <button type="button" onClick={() => setDrafts((ds) => [...ds, newTier()])}>
-          Add tier
+          <Trans>Add tier</Trans>
         </button>
         <span className="spacer" />
         <button type="button" onClick={() => onDone(false)} disabled={busy}>
-          Cancel
+          <Trans>Cancel</Trans>
         </button>
         <button type="submit" className="primary" disabled={busy || problem !== null || sameTiers(result, tiers)}>
-          Save
+          <Trans>Save</Trans>
         </button>
       </div>
-      {result.length === 0 && <p className="muted">With no trackers, peers come only from the DHT, peer exchange and the local network.</p>}
+      {result.length === 0 && <p className="muted"><Trans>With no trackers, peers come only from the DHT, peer exchange and the local network.</Trans></p>}
       {problem && <p className="error-text">{problem}</p>}
       {error && <p className="error-text">{error}</p>}
     </form>
   );
 }
 
-function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentDetail; id: string; mayEdit: boolean; refetch: () => void }) {
+export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentDetail; id: string; mayEdit: boolean; refetch: () => void }) {
   const [editing, setEditing] = useState(false);
   const [trackerMenu, setTrackerMenu] = useState<{ anchor: Point; tracker: TrackerInfo } | null>(null);
   if (editing) {
@@ -748,83 +766,214 @@ function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentDetail; 
       />
     );
   }
-  const edit = mayEdit && (
-    <p>
-      <button type="button" onClick={() => setEditing(true)}>
-        Edit trackers
-      </button>
-    </p>
+
+  async function announceNow() {
+    try {
+      const report = await api.announce([id]);
+      const said = announceMessage(report, formatTime);
+      if (said) showToast(said.text, "info", said.waits ? WAITS_MS : undefined);
+      const failed = report.failed[0];
+      if (failed) showToast(tr`Couldn't announce: ${{ message: failed.message }}`, "err");
+      refetch();
+    } catch (e) {
+      showToast(tr`Couldn't announce: ${{ error: describeError(e) ?? "" }}`, "err");
+    }
+  }
+
+  const editButton = mayEdit && (
+    <button type="button" className="trackers-edit-btn" onClick={() => setEditing(true)}>
+      <IconEdit size={13} /> <Trans>Edit trackers</Trans>
+    </button>
   );
+
   if (detail.trackerStatus.length === 0) {
     return (
-      <>
-        <p className="muted">No trackers. Peers come from other sources.</p>
-        {edit}
-      </>
+      <div className="trackers-empty">
+        <p className="muted">
+          {detail.summary.private
+            ? tr`No trackers configured.`
+            : tr`No trackers. Peers come from the DHT, peer exchange, and the local network.`}
+        </p>
+        {editButton}
+      </div>
     );
   }
+
+  const stats = summarizeTrackers(detail.trackerStatus);
+  const menuParsed = trackerMenu ? parseTrackerUrl(trackerMenu.tracker.url) : null;
+
   return (
     <>
-      {edit}
-      <table className="files">
-        <thead>
-          <tr>
-            <th>Tier</th>
-            <th>Tracker</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {detail.trackerStatus.map((t) => (
-            <tr
-              key={`${t.tier}-${t.url}`}
-              onContextMenu={(e) => {
-                if (e.shiftKey) return;
-                e.preventDefault();
-                e.stopPropagation();
-                setTrackerMenu({ anchor: { x: e.clientX, y: e.clientY }, tracker: t });
-              }}
-            >
-              <td>{t.tier + 1}</td>
-              <td className="cell-path">
-                <code>{t.url}</code>
-              </td>
-              <td>
-                {t.error ? (
-                  <span className="error-text">{t.error}</span>
-                ) : t.peers != null ? (
-                  <span className="ok-text">
-                    {t.peers} peers{t.seeders != null && `, ${t.seeders} seeds, ${t.leechers ?? 0} leechers`}
-                  </span>
-                ) : (
-                  <span className="muted">Not announced yet</span>
-                )}
-                {t.warning && <div className="muted">{t.warning}</div>}
-              </td>
+      <div className="trackers-bar">
+        <div className="trackers-summary">
+          <span>
+            {plural({ total: stats.total }, { one: "# tracker", other: "# trackers" })}
+            {stats.tiers > 1 && ` · ${tr`${{ tiers: stats.tiers }} tiers`}`}
+          </span>
+          {stats.working > 0 && <span className="trackers-stat-ok"><Trans>{ph({ working: stats.working })} working</Trans></span>}
+          {stats.errors > 0 && (
+            <span className="trackers-stat-err">
+              {plural({ errors: stats.errors }, { one: "# error", other: "# errors" })}
+            </span>
+          )}
+          {detail.summary.private && (
+            <span className="chip" title={tr`Private torrent: announces only to its trackers`}>
+              <Trans>Private</Trans>
+            </span>
+          )}
+        </div>
+        <div className="trackers-actions">
+          {mayEdit && detail.summary.state !== "paused" && (
+            <button type="button" className="trackers-edit-btn" onClick={() => void announceNow()}>
+              <IconTracker size={13} /> <Trans>Announce now</Trans>
+            </button>
+          )}
+          {editButton}
+        </div>
+      </div>
+
+      <div className="trackers-table-wrap">
+        <table className="trackers-table">
+          <colgroup>
+            <col className="col-tier" />
+            <col className="col-tracker" />
+            <col className="col-status" />
+            <col className="col-swarm" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th className="tracker-cell-tier"><Trans>Tier</Trans></th>
+              <th><Trans>Tracker</Trans></th>
+              <th><Trans>Status</Trans></th>
+              <th className="end"><Trans>Swarm</Trans></th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {detail.trackerStatus.map((t) => {
+              const parsed = parseTrackerUrl(t.url);
+              const state = trackerState(t);
+              return (
+                <tr
+                  key={`${t.tier}-${t.url}`}
+                  className={`tracker-row tracker-row-${state}`}
+                  onContextMenu={(e) => {
+                    if (e.shiftKey) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setTrackerMenu({ anchor: { x: e.clientX, y: e.clientY }, tracker: t });
+                  }}
+                >
+                  <td className="tracker-cell-tier">
+                    <span className="tier-pill">{t.tier + 1}</span>
+                  </td>
+                  <td className="tracker-cell-url">
+                    <div className="tracker-head">
+                      <span className="tracker-host" title={parsed.authority}>
+                        {parsed.host}
+                      </span>
+                      {parsed.port && <span className="tracker-port">:{parsed.port}</span>}
+                      {parsed.scheme && <span className="tracker-scheme">{parsed.scheme}</span>}
+                      <button
+                        type="button"
+                        className="tracker-copy-btn"
+                        title={tr`Copy announce URL`}
+                        aria-label={tr`Copy announce URL for ${{ host: parsed.host }}`}
+                        onClick={() => copy(t.url, tr`tracker URL`)}
+                      >
+                        <IconCopy size={12} /> <Trans>Copy</Trans>
+                      </button>
+                    </div>
+                    <div className="tracker-raw-url" title={t.url}>
+                      <code>{t.url}</code>
+                    </div>
+                  </td>
+                  <td className="tracker-cell-status">
+                    <div className="tracker-status-line">
+                      <span className={`tracker-badge tracker-badge-${state}`}>
+                        <span className="tracker-dot" aria-hidden="true" />
+                        {state === "working" ? tr`Working` : state === "error" ? tr`Error` : tr`Pending`}
+                      </span>
+                      {t.error ? (
+                        <span className="tracker-error-msg">{t.error}</span>
+                      ) : state === "pending" ? (
+                        <span className="muted"><Trans>Not announced yet</Trans></span>
+                      ) : null}
+                    </div>
+                    {t.warning && <div className="tracker-warning-msg">{t.warning}</div>}
+                    {t.nextAnnounceAt != null && (
+                      <div className="muted">
+                        <Trans>Next announce {ph({ nextAnnounceAt: formatTime(t.nextAnnounceAt) })} <small>{ph({ utc: formatUtc(t.nextAnnounceAt) })}</small></Trans>
+                      </div>
+                    )}
+                    {(t.notes ?? []).map((n) => (
+                      <div key={n.kind} className="muted">
+                        {plural({ bytes: n.bytes }, { one: "Ignored # extra byte after its reply.", other: "Ignored # extra bytes after its reply." })}{" "}
+                        <a href={TRACKER_TRAILING_DATA_URL} target="_blank" rel="noreferrer noopener">
+                          <Trans>Details</Trans>
+                        </a>
+                      </div>
+                    ))}
+                  </td>
+                  <td className="tracker-cell-swarm end">
+                    {t.seeders != null ? (
+                      <div className="tracker-swarm">
+                        <div>
+                          <strong>{t.seeders}</strong> {plural({ seeders: t.seeders }, { one: "seed", other: "seeds" })}
+                          <span className="tracker-swarm-sep muted"> · </span>
+                          <strong>{t.leechers ?? 0}</strong> {plural({ leechers: t.leechers ?? 0 }, { one: "leecher", other: "leechers" })}
+                        </div>
+                        {t.peers != null && (
+                          <div className="tracker-swarm-peers muted">
+                            {plural({ peers: t.peers }, { one: "# peer returned", other: "# peers returned" })}
+                          </div>
+                        )}
+                      </div>
+                    ) : t.peers != null ? (
+                      <div className="tracker-swarm">
+                        <strong>{t.peers}</strong> {plural({ peers: t.peers }, { one: "peer", other: "peers" })}
+                      </div>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
       {trackerMenu && (
         <ContextMenu
           anchor={trackerMenu.anchor}
-          ariaLabel="Tracker actions"
-          header={{ title: trackerMenu.tracker.url, subtitle: `Tier ${trackerMenu.tracker.tier + 1}` }}
+          ariaLabel={tr`Tracker actions`}
+          header={{ title: menuParsed?.authority || trackerMenu.tracker.url, subtitle: tr`Tier ${{ number: trackerMenu.tracker.tier + 1 }}` }}
           entries={[
             {
               kind: "action",
               id: "copy-tracker-url",
-              label: "Copy tracker URL",
+              label: tr`Copy announce URL`,
               icon: <IconCopy size={14} />,
-              onSelect: () => copy(trackerMenu.tracker.url, "tracker URL"),
+              onSelect: () => copy(trackerMenu.tracker.url, tr`tracker URL`),
             },
+            ...(menuParsed && menuParsed.host && menuParsed.host !== trackerMenu.tracker.url
+              ? [
+                  {
+                    kind: "action" as const,
+                    id: "copy-tracker-host",
+                    label: tr`Copy host (${{ host: menuParsed.host }})`,
+                    icon: <IconCopy size={14} />,
+                    onSelect: () => copy(menuParsed.host, tr`tracker host`),
+                  },
+                ]
+              : []),
             ...(mayEdit
               ? [
                   { kind: "separator" as const },
                   {
                     kind: "action" as const,
                     id: "edit-trackers",
-                    label: "Edit trackers…",
+                    label: tr`Edit trackers…`,
                     icon: <IconEdit size={14} />,
                     onSelect: () => setEditing(true),
                   },
@@ -832,299 +981,6 @@ function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentDetail; 
               : []),
           ]}
           onClose={() => setTrackerMenu(null)}
-        />
-      )}
-    </>
-  );
-}
-
-function FilesTab({ summary, detail, refetch, readOnly }: { summary: TorrentSummary; detail: TorrentDetail; refetch: () => void; readOnly: boolean }) {
-  const held = detail.files.filter((f) => f.placement === "held");
-  const heldBytes = held.reduce((n, f) => n + f.length, 0);
-  const anyNotInFolder = detail.files.some((f) => f.placement !== "save");
-  const [error, setError] = useState<string | null>(null);
-  const [fileFilter, setFileFilter] = useState("");
-  const [fileMenu, setFileMenu] = useState<{ anchor: Point; file: TorrentFile } | null>(null);
-  const pathAvailable = usePathAvailable(summary.savePath);
-  const roots = useStorageRoots();
-
-  const needle = fileFilter.trim();
-  const fileQuery = useMemo(() => parseSearchQuery(fileFilter), [fileFilter]);
-  const visibleFiles = useMemo(
-    () => (fileQuery.include.length === 0 && fileQuery.exclude.length === 0 ? detail.files : detail.files.filter((f) => matchesSearch([f.path], fileQuery))),
-    [detail.files, fileQuery],
-  );
-
-  const setPolicy = (policy: UnwantedPolicy) => {
-    void api.setUnwantedPolicy(summary.id, policy).then(refetch);
-  };
-  const setSequential = async (f: TorrentFile, sequential: boolean) => {
-    setError(null);
-    try {
-      // From the start: a player reading the file on disk asks for its own bytes.
-      await api.setSequential(summary.id, [{ index: f.index, sequential, from: 0 }]);
-      refetch();
-    } catch (e) {
-      setError(describeError(e));
-    }
-  };
-  const setBulkPriority = async (targets: readonly TorrentFile[], priority: number, label: string) => {
-    if (targets.length === 0) return;
-    setError(null);
-    try {
-      await api.setFilePriorities(
-        summary.id,
-        targets.map((f) => ({ index: f.index, priority })),
-      );
-      refetch();
-      showToast(`Set ${targets.length} ${targets.length === 1 ? "file" : "files"} to ${label}`, "ok");
-    } catch (e) {
-      setError(describeError(e));
-    }
-  };
-
-  function fileMenuEntries(f: TorrentFile): ContextMenuEntry[] {
-    const entries: ContextMenuEntry[] = [];
-    const currentPrio = nearestPriority(f.priority);
-    if (!readOnly) {
-      entries.push({
-        kind: "submenu",
-        id: "priority",
-        label: "Priority",
-        items: PRIORITIES.map(([p, name]) => ({
-          kind: "action",
-          id: `prio-${p}`,
-          label: name,
-          checked: currentPrio === p,
-          onSelect: () => {
-            void api.setFilePriorities(summary.id, [{ index: f.index, priority: p }]).then(refetch);
-          },
-        })),
-      });
-      if (f.priority > 0 && (f.progress < 1 || f.sequential)) {
-        entries.push({
-          kind: "action",
-          id: "sequential",
-          label: "Download in order",
-          checked: f.sequential,
-          onSelect: () => void setSequential(f, !f.sequential),
-        });
-      }
-      entries.push({ kind: "separator" });
-    }
-    const moved = f.movedTo !== null ? splitMovedPath(f.movedTo) : null;
-    const localDir = moved ? moved.dir : summary.savePath;
-    const localFile = moved ? moved.name : f.path;
-    const canLocal = (moved !== null || f.placement === "save") && pathAvailable === null;
-    if (canLocal) {
-      entries.push(
-        {
-          kind: "action",
-          id: "file-open",
-          label: "Open",
-          icon: <IconExternal size={14} />,
-          onSelect: () => runPathAction("open", localDir, localFile),
-        },
-        {
-          kind: "action",
-          id: "file-reveal",
-          label: "Show in folder",
-          icon: <IconFolder size={14} />,
-          onSelect: () => runPathAction("reveal", localDir, localFile),
-        },
-      );
-    }
-    const downloadUrl =
-      moved !== null
-        ? webUrl(roots, moved.dir, moved.name, false)
-        : f.placement === "save" && f.progress >= 1
-          ? webUrl(roots, summary.savePath, f.path, false)
-          : null;
-    if (downloadUrl) {
-      entries.push({
-        kind: "action",
-        id: "file-download",
-        label: "Download",
-        icon: <IconDownload size={14} />,
-        onSelect: () => openWebUrl(downloadUrl),
-      });
-    }
-    entries.push(
-      { kind: "separator" },
-      {
-        kind: "action",
-        id: "copy-file-path",
-        label: "Copy file path",
-        icon: <IconCopy size={14} />,
-        onSelect: () => copy(f.movedTo ?? f.path, "file path"),
-      },
-    );
-    return entries;
-  }
-
-  return (
-    <>
-      <div className="files-bar">
-        {readOnly ? (
-          <span className="inline-field">
-            <span>Deselected files with data:</span> {detail.unwantedPolicy === "hold" ? "moved to the held area" : "deleted"}
-          </span>
-        ) : (
-          <label className="inline-field">
-            <span>Deselected files with data:</span>
-            <select aria-label="What happens to deselected files" value={detail.unwantedPolicy} onChange={(e) => setPolicy(e.target.value as UnwantedPolicy)}>
-              <option value="hold">Move to the held area</option>
-              <option value="delete">Delete</option>
-            </select>
-          </label>
-        )}
-        {!readOnly && held.length > 0 && (
-          <button type="button" onClick={() => void api.releaseHeld(summary.id).then(refetch)}>
-            Delete held files ({held.length}, {formatBytes(heldBytes)})
-          </button>
-        )}
-      </div>
-      {(detail.files.length > 5 || (!readOnly && detail.files.length > 1)) && (
-        <div className="files-controls">
-          {detail.files.length > 5 && (
-            <input
-              type="search"
-              className="files-filter"
-              placeholder={`Filter ${detail.files.length} files…`}
-              title="Filter by path. Prefix a term with - to exclude (e.g. -sample)."
-              aria-label="Filter files"
-              value={fileFilter}
-              onChange={(e) => setFileFilter(e.target.value)}
-            />
-          )}
-          {!readOnly && detail.files.length > 1 && (
-            <span className="files-bulk">
-              <button
-                type="button"
-                disabled={visibleFiles.length === 0}
-                onClick={() => void setBulkPriority(visibleFiles, 4, "Normal")}
-              >
-                {needle ? `Select matching (${visibleFiles.length})` : "All normal"}
-              </button>
-              <button
-                type="button"
-                disabled={visibleFiles.length === 0}
-                onClick={() => void setBulkPriority(visibleFiles, 7, "High")}
-              >
-                {needle ? "High priority" : "All high"}
-              </button>
-              <button
-                type="button"
-                disabled={visibleFiles.length === 0}
-                onClick={() => void setBulkPriority(visibleFiles, 0, "Skip")}
-              >
-                {needle ? `Skip matching (${visibleFiles.length})` : "Skip all"}
-              </button>
-            </span>
-          )}
-        </div>
-      )}
-      {anyNotInFolder && (
-        <p className="hint muted">
-          Deselected files are never in the save folder. <strong>Held</strong> files are kept by apitorrent and come back instantly when selected again.{" "}
-          <strong>Not in folder</strong> files keep only the bytes they share with wanted files.
-        </p>
-      )}
-      {error && <p className="error-text">{error}</p>}
-      <table className="files">
-        <thead>
-          <tr>
-            <th>
-              File
-              {!readOnly && (
-                <Tip label="About downloading in order">
-                  <strong>Download in order</strong> fetches a file front to back, so you can watch or read it while it downloads. Its first and last parts
-                  come first, since players need them. The rest of the torrent keeps downloading around it.
-                </Tip>
-              )}
-            </th>
-            <th className="end">Size</th>
-            <th>Progress</th>
-            <th>Location</th>
-            <th>Priority</th>
-          </tr>
-        </thead>
-        <tbody>
-          {visibleFiles.map((f) => (
-            <tr
-              key={f.index}
-              onContextMenu={(e) => {
-                if (e.shiftKey) return;
-                e.preventDefault();
-                e.stopPropagation();
-                setFileMenu({ anchor: { x: e.clientX, y: e.clientY }, file: f });
-              }}
-            >
-              <td className="cell-path">
-                {f.path}
-                {f.placement === "save" && f.movedTo === null && <PathActions savePath={summary.savePath} file={f.path} />}
-                {/* Only whole files: a partial one would download with holes. */}
-                {f.placement === "save" && f.progress >= 1 && f.movedTo === null && (
-                  <WebLink savePath={summary.savePath} path={f.path}>
-                    Download
-                  </WebLink>
-                )}
-                {f.reused && <div className="file-reuse muted">{describeReuse(f.reused, f.length)}</div>}
-                {f.movedTo !== null && <MovedTo path={f.movedTo} />}
-                {f.moveError && <div className="file-note error-text">Couldn&apos;t move it: {f.moveError}</div>}
-                {readOnly && f.sequential && <div className="file-note muted">Downloading in order</div>}
-                {/* Only while it matters: a finished file has nothing left to fetch in order. */}
-                {!readOnly && f.priority > 0 && (f.progress < 1 || f.sequential) && (
-                  <div>
-                    <label className="file-sequential">
-                      <input type="checkbox" checked={f.sequential} onChange={(e) => void setSequential(f, e.target.checked)} />
-                      Download in order
-                    </label>
-                  </div>
-                )}
-              </td>
-              <td className="end">{formatBytes(f.length)}</td>
-              <td>
-                <div className="file-progress">
-                  <span className="file-progress-bar" aria-hidden="true">
-                    <span className={`file-progress-fill ${f.progress >= 1 ? "done" : ""}`} style={{ width: `${Math.min(100, f.progress * 100)}%`, display: "block" }} />
-                  </span>
-                  <span>{formatPercent(f.progress)}</span>
-                </div>
-              </td>
-              <td>{location(f)}</td>
-              <td>
-                {readOnly ? (
-                  PRIORITIES.find(([p]) => p === nearestPriority(f.priority))?.[1]
-                ) : (
-                  <select
-                    aria-label={`Priority of ${f.path}`}
-                    value={nearestPriority(f.priority)}
-                    onChange={(e) => {
-                      void api.setFilePriorities(summary.id, [{ index: f.index, priority: Number(e.target.value) }]).then(refetch);
-                    }}
-                  >
-                    {PRIORITIES.map(([p, name]) => (
-                      <option key={p} value={p}>{name}</option>
-                    ))}
-                  </select>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {visibleFiles.length === 0 && needle && <p className="muted">No files match &ldquo;{fileFilter}&rdquo;.</p>}
-      {fileMenu && (
-        <ContextMenu
-          anchor={fileMenu.anchor}
-          ariaLabel={`Actions for ${fileMenu.file.path}`}
-          header={{
-            title: fileMenu.file.path.split("/").pop() || fileMenu.file.path,
-            subtitle: `${formatBytes(fileMenu.file.length)} · ${formatPercent(fileMenu.file.progress)}`,
-          }}
-          entries={fileMenuEntries(fileMenu.file)}
-          onClose={() => setFileMenu(null)}
         />
       )}
     </>
@@ -1158,7 +1014,7 @@ export function DetailPane({
   const [tab, setTab] = useState<DetailTab>(() => tabRequest?.tab ?? "general");
   const [height, setHeight] = useState<number>(loadDetailHeight);
   const [resizing, setResizing] = useState(false);
-  const { detail, error, refetch } = useDetail(summary.id, summary);
+  const { detail, error, refetch } = useDetail(summary.id, summary, tab === "trackers" ? TRACKERS_MS : null);
 
   useEffect(() => {
     if (tabRequest) setTab(tabRequest.tab);
@@ -1187,6 +1043,11 @@ export function DetailPane({
     window.addEventListener("pointercancel", up);
   }
 
+  const singleFileSource = useMemo(
+    () => (detail ? [{ summary, detail }] : []),
+    [summary, detail],
+  );
+
   const tabCounts: Partial<Record<DetailTab, number>> = {
     files: detail?.files.length,
     peers: detail ? detail.peers.length : summary.peers,
@@ -1197,17 +1058,17 @@ export function DetailPane({
     <section
       className={`detail ${sheet ? "detail-sheet" : ""} ${resizable ? "detail-resizable" : ""} ${resizing ? "detail-resizing" : ""}`}
       style={resizable ? { height } : undefined}
-      aria-label={`Details of ${summary.name}`}
+      aria-label={tr`Details of ${{ name: summary.name }}`}
     >
       {resizable && (
         <div
           className="detail-resize"
           role="separator"
           aria-orientation="horizontal"
-          aria-label="Resize details panel"
+          aria-label={tr`Resize details panel`}
           aria-valuenow={height}
           tabIndex={0}
-          title="Drag to resize; double-click to reset height"
+          title={tr`Drag to resize; double-click to reset height`}
           onPointerDown={startResize}
           onDoubleClick={() => {
             setHeight(DEFAULT_DETAIL_HEIGHT);
@@ -1231,7 +1092,7 @@ export function DetailPane({
       {sheet && onClose && (
         <div className="sheet-head">
           <button type="button" onClick={onClose}>
-            ← Back
+            <Trans>← Back</Trans>
           </button>
           <span className="sheet-title">{summary.name}</span>
         </div>
@@ -1250,11 +1111,11 @@ export function DetailPane({
           <span className="tabs-actions">
             {onPopOut && (
               <button type="button" className="tabs-action" onClick={onPopOut}>
-                ⧉ Window
+                <Trans>⧉ Window</Trans>
               </button>
             )}
             {onClose && (
-              <button type="button" className="tabs-action" aria-label="Close details" onClick={onClose}>
+              <button type="button" className="tabs-action" aria-label={tr`Close details`} onClick={onClose}>
                 ✕
               </button>
             )}
@@ -1263,105 +1124,145 @@ export function DetailPane({
       </div>
       <div className="tab-body" role="tabpanel">
         {error && <p className="error-text">{error}</p>}
-        {summary.inDeluge && <InDelugeBanner key={summary.id} summary={summary} readOnly={readOnly} />}
+        {/* Keys are prefixed: siblings here sharing a key (the Trackers tab's) get duplicated on every re-render. */}
+        {summary.waitingIn && <WaitingBanner key={`waiting-${summary.id}`} summary={summary} origin={summary.waitingIn} readOnly={readOnly} />}
         {tab === "general" && (
           <dl className="facts">
-            <Row label="Name" value={summary.name} />
+            <Row label={tr`Name`} value={summary.name} />
+            {detail?.originalName && <Row label={tr`Original name`} value={detail.originalName} />}
             <Row
-              label="Status"
+              label={tr`Status`}
               value={
-                summary.error ? <span className="error-text">Error: {summary.error}</span>
-                : summary.inDeluge ? `${STATE_LABEL[summary.state]} here, in Deluge`
+                summary.error ? <span className="error-text"><Trans>Error: {ph({ error: summary.error })}</Trans></span>
+                : summary.waitingIn ? tr`${{ state: STATE_LABEL[summary.state] }} here, in ${{ client: clientName(summary.waitingIn.client) }}`
+                : summary.allSkipped ? tr`${{ state: STATE_LABEL[summary.state] }}. Every file matched a pattern to skip.`
+                : summary.lowSpaceOn ? tr`Waiting for free space on the disk holding ${{ folder: summary.lowSpaceOn }}`
                 : STATE_LABEL[summary.state]
               }
             />
-            <Row label="Progress" value={`${formatPercent(summary.progress)} (${summary.piecesHave} of ${summary.piecesTotal} pieces)`} />
-            <Row label="Size" value={formatBytes(summary.size)} />
-            <Row label="Peers" value={`${summary.peers} connected, ${summary.seeds} of them seeds`} />
-            <Row label="Downloaded" value={formatBytes(summary.downloaded)} />
-            <Row label="Uploaded" value={`${formatBytes(summary.uploaded)} (ratio ${formatRatio(summary.uploaded, summary.downloaded)})`} />
+            <Row label={tr`Progress`} value={tr`${{ progress: formatPercent(summary.progress) }} (${{ piecesHave: summary.piecesHave }} of ${{ piecesTotal: summary.piecesTotal }} pieces)`} />
+            <Row label={tr`Size`} value={formatBytes(summary.size)} />
+            <Row label={tr`Peers`} value={tr`${{ peers: summary.peers }} connected, ${{ seeds: summary.seeds }} of them seeds`} />
+            <Row label={tr`Downloaded`} value={formatBytes(summary.downloaded)} />
+            <Row label={tr`Uploaded`} value={tr`${{ uploaded: formatBytes(summary.uploaded) }} (ratio ${{ ratio: formatRatio(summary.uploaded, summary.downloaded) }})`} />
             <Row
-              label="Save path"
+              label={tr`Save path`}
               value={
                 <>
                   <code>{summary.savePath}</code>
-                  <button type="button" className="detail-copy-btn" onClick={() => copy(summary.savePath, "save path")}>
-                    <IconCopy size={12} /> Copy
+                  <button type="button" className="detail-copy-btn" onClick={() => copy(summary.savePath, tr`save path`)}>
+                    <IconCopy size={12} /> <Trans>Copy</Trans>
                   </button>
                   <WebLink savePath={summary.savePath} dir>
-                    Browse
+                    <Trans>Browse</Trans>
                   </WebLink>
-                  <PathActions savePath={summary.savePath} file={summary.name} explain />
+                  {!summary.unfinishedDir && <PathActions savePath={summary.savePath} file={rootOf(summary)} explain />}
                 </>
               }
             />
-            <Row label="Label" value={<LabelEditor id={summary.id} label={summary.label} readOnly={readOnly} />} />
-            <Row label="Group" value={summary.group ?? <span className="muted">None (set up groups in Settings → Groups)</span>} />
-            <Row label="Queue" value={`Position ${summary.queuePosition + 1}`} />
-            {summary.supersededBy && <Row label="Superseded" value={<SupersededBy id={summary.supersededBy} />} />}
+            {detail?.topFolderClash && (
+              <Row
+                label={tr`Top folder`}
+                value={
+                  <Trans>
+                    Kept as the torrent has it: something else was already at <code>{ph({ path: detail.topFolderClash })}</code>
+                  </Trans>
+                }
+              />
+            )}
+            {summary.unfinishedDir && (
+              <Row
+                label={tr`Unfinished files`}
+                value={
+                  <>
+                    <code>{summary.unfinishedDir}</code>
+                    <PathActions savePath={summary.unfinishedDir} explain />
+                  </>
+                }
+              />
+            )}
+            <Row label={tr`Label`} value={<LabelEditor id={summary.id} label={summary.label} readOnly={readOnly} />} />
+            <Row label={tr`Tags`} value={<TagsEditor key={summary.id} id={summary.id} tags={summary.tags ?? []} readOnly={readOnly} />} />
+            <Row label={tr`Group`} value={summary.group ?? <span className="muted"><Trans>None (set up groups in Settings → Groups)</Trans></span>} />
+            <Row
+              label={tr`Queue`}
+              value={
+                summary.forced
+                  ? tr`Position ${{ number: summary.queuePosition + 1 }}, force started: it ignores the queue's limits`
+                  : tr`Position ${{ number: summary.queuePosition + 1 }}`
+              }
+            />
+            {summary.supersededBy && <Row label={summary.supersededByUpdate ? tr`Newer version` : tr`Superseded`} value={<SupersededBy id={summary.supersededBy} update={summary.supersededByUpdate} />} />}
             {detail && detail.libraryBytes > 0 && (
-              <Row label="From the library" value={`${formatBytes(detail.libraryBytes)} reused from other torrents, not downloaded (see Files)`} />
+              <Row label={tr`From the library`} value={tr`${{ libraryBytes: formatBytes(detail.libraryBytes) }} reused from other torrents, not downloaded (see Files)`} />
             )}
-            {detail && <Row label="File names" value={detail.naming === "native" ? "Native" : "Portable"} />}
-            {detail && <Row label="Limits" value={<LimitsEditor id={summary.id} limits={detail.limits} refetch={refetch} readOnly={readOnly} />} />}
-            {detail && <Row label="Seeding limits" value={<SeedLimitsEditor key={summary.id} id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />} />}
-            {detail && detail.seedingSecs > 0 && <Row label="Seeding time" value={formatSeedingTime(detail.seedingSecs)} />}
-            {detail && <Row label="Download order" value={<FileOrderEditor id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />} />}
+            {detail && <Row label={tr`File names`} value={detail.naming === "native" ? tr`Native` : tr`Portable`} />}
+            {detail && <Row label={tr`Limits`} value={<LimitsEditor id={summary.id} limits={detail.limits} refetch={refetch} readOnly={readOnly} />} />}
+            {detail && <Row label={tr`Seeding limits`} value={<SeedLimitsEditor key={summary.id} id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />} />}
+            {detail && detail.seedingSecs > 0 && <Row label={tr`Seeding time`} value={formatSeedingTime(detail.seedingSecs)} />}
+            {detail && detail.idleSecs >= 60 && <Row label={tr`Without an upload for`} value={formatSeedingTime(detail.idleSecs)} />}
+            {detail && <Row label={tr`Download order`} value={<FileOrderEditor id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />} />}
             {detail && (
               <Row
-                label="Previews"
+                label={tr`Previews`}
                 value={
-                  <PieceSwitch on={detail.firstLast} label="First and last pieces first" save={(on) => api.setFirstLast(summary.id, on)} refetch={refetch} readOnly={readOnly}>
-                    Each wanted file&apos;s first and last piece come before the rest, so a video or archive can be opened to check it before it completes.
+                  <PieceSwitch on={detail.firstLast} label={tr`First and last pieces first`} save={(on) => api.setFirstLast(summary.id, on)} refetch={refetch} readOnly={readOnly}>
+                    <Trans>Each wanted file&apos;s first and last piece come before the rest, so a video or archive can be opened to check it before it completes.</Trans>
                   </PieceSwitch>
                 }
               />
             )}
             {detail && (
               <Row
-                label="Super-seeding"
+                label={tr`Super-seeding`}
                 value={
-                  <PieceSwitch on={detail.superSeed} label="Super-seed" save={(on) => api.setSuperSeed(summary.id, on)} refetch={refetch} readOnly={readOnly}>
-                    For the first seed of a new torrent. Once complete, each peer is shown a piece or two at a time, the rarest it lacks, and another once it has one, so fewer
-                    bytes leave here before the swarm holds a full copy. It applies to peers that connect afterwards. Once others seed too it only slows things down: turn it off.
+                  <PieceSwitch on={detail.superSeed} label={tr`Super-seed`} save={(on) => api.setSuperSeed(summary.id, on)} refetch={refetch} readOnly={readOnly}>
+                    <Trans>
+                      For the first seed of a new torrent. Once complete, each peer is shown a piece or two at a time, the rarest it lacks, and another once it has one, so fewer
+                      bytes leave here before the swarm holds a full copy. It applies to peers that connect afterwards. Once others seed too it only slows things down: turn it off.
+                    </Trans>
                   </PieceSwitch>
                 }
               />
             )}
             {detail && (
               <Row
-                label="Completed files"
+                label={tr`Completed files`}
                 value={<MoveCompletedEditor key={summary.id} id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />}
               />
             )}
             <Row
-              label="Added"
+              label={tr`Added`}
               value={
                 <>
                   <When ms={summary.addedAt} />
-                  {summary.leftoverFrom && <span className="muted"> (when Deluge saved its .torrent file)</span>}
+                  {summary.leftoverIn && <span className="muted"> <Trans>(when {ph({ client: clientName(summary.leftoverIn.client) })} saved its .torrent file)</Trans></span>}
                 </>
               }
             />
-            {summary.leftoverFrom && (
+            {summary.completedAt != null && <Row label={tr`Completed`} value={<When ms={summary.completedAt} />} />}
+            {summary.importedAt != null && <Row label={tr`Imported`} value={<When ms={summary.importedAt} />} />}
+            {summary.leftoverIn && (
               <Row
-                label="Imported from"
+                label={tr`Imported from`}
                 value={
                   <>
-                    <span className="chip chip-leftover">Deluge leftover</span> A .torrent file left in <code>{summary.leftoverFrom}</code>. Deluge didn&apos;t
-                    list it and never ran it.
+                    <Trans>
+                      <span className="chip chip-leftover">{ph({ client: clientName(summary.leftoverIn.client) })} leftover</span> A .torrent file left in{" "}
+                      <code>{ph({ configDir: summary.leftoverIn.configDir })}</code>. {ph({ client: clientName(summary.leftoverIn.client) })} didn&apos;t list it and never ran it.
+                    </Trans>
                   </>
                 }
               />
             )}
             {summary.infoHashV1 && (
               <Row
-                label="Info-hash v1"
+                label={tr`Info-hash v1`}
                 value={
                   <>
                     <code>{summary.infoHashV1}</code>
-                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV1!, "info-hash v1")}>
-                      <IconCopy size={12} /> Copy
+                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV1!, tr`info-hash v1`)}>
+                      <IconCopy size={12} /> <Trans>Copy</Trans>
                     </button>
                   </>
                 }
@@ -1369,27 +1270,27 @@ export function DetailPane({
             )}
             {summary.infoHashV2 && (
               <Row
-                label="Info-hash v2"
+                label={tr`Info-hash v2`}
                 value={
                   <>
                     <code>{summary.infoHashV2}</code>
-                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV2!, "info-hash v2")}>
-                      <IconCopy size={12} /> Copy
+                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV2!, tr`info-hash v2`)}>
+                      <IconCopy size={12} /> <Trans>Copy</Trans>
                     </button>
                   </>
                 }
               />
             )}
-            {summary.private && <Row label="Private" value="Yes: trackers only" />}
-            {detail?.comment && <Row label="Comment" value={detail.comment} />}
-            {detail?.createdBy && <Row label="Created by" value={detail.createdBy} />}
-            {detail?.creationDate != null && <Row label="Created" value={<When ms={detail.creationDate * 1000} />} />}
+            {summary.private && <Row label={tr`Private`} value={tr`Yes: trackers only`} />}
+            {detail?.comment && <Row label={tr`Comment`} value={detail.comment} />}
+            {detail?.createdBy && <Row label={tr`Created by`} value={detail.createdBy} />}
+            {detail?.creationDate != null && <Row label={tr`Created`} value={<When ms={detail.creationDate * 1000} />} />}
             {detail && (
               <Row
-                label="Magnet"
+                label={tr`Magnet`}
                 value={
-                  <button type="button" className="link" onClick={() => copy(detail.magnet, "magnet link")}>
-                    Copy magnet link
+                  <button type="button" className="link" onClick={() => copy(detail.magnet, tr`magnet link`)}>
+                    <Trans>Copy magnet link</Trans>
                   </button>
                 }
               />
@@ -1397,12 +1298,20 @@ export function DetailPane({
           </dl>
         )}
         {tab === "files" && detail && summary.state === "metadata" && (
-          <p className="muted">The file list arrives with the metadata, which is being fetched from peers{summary.peers > 0 ? ` (${summary.peers} connected)` : ""}.</p>
+          <p className="muted">
+            {summary.peers > 0 ? (
+              <Trans>The file list arrives with the metadata, which is being fetched from peers ({ph({ peers: summary.peers })} connected).</Trans>
+            ) : (
+              <Trans>The file list arrives with the metadata, which is being fetched from peers.</Trans>
+            )}
+          </p>
         )}
-        {tab === "files" && detail && summary.state !== "metadata" && <FilesTab summary={summary} detail={detail} refetch={refetch} readOnly={readOnly} />}
+        {tab === "files" && detail && summary.state !== "metadata" && (
+          <FilesTreeTab sources={singleFileSource} refetch={refetch} readOnly={readOnly} />
+        )}
         {tab === "peers" && detail && <PeersTab detail={detail} readOnly={readOnly} refetch={refetch} />}
         {tab === "trackers" && detail && (
-          <TrackersTab key={summary.id} detail={detail} id={summary.id} mayEdit={!readOnly && summary.state !== "metadata"} refetch={refetch} />
+          <TrackersTab key={`trackers-${summary.id}`} detail={detail} id={summary.id} mayEdit={!readOnly && summary.state !== "metadata"} refetch={refetch} />
         )}
       </div>
     </section>

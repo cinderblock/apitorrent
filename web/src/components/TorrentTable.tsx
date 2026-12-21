@@ -1,17 +1,25 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { ph, plural, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
+import type { QueuePlaceRequest } from "../api/generated/QueuePlaceRequest";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio, stateClass, stateLabel } from "../format";
+import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio } from "../format";
 import { loadColumnPrefs, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, placeColumn, resizeColumn, saveColumnPrefs, toggleColumn, visibleColumns, type ColumnInfo, type ColumnPrefs } from "../state/columns";
 import type { RateSeries } from "../state/history";
+import { draggedRows, QUEUE_DRAG, queuePlacement, type DropAt } from "../state/queueDrag";
 import { etaSeconds, primaryTracker, remainingBytes, type Sort, type SortKey } from "../state/torrents";
+import { clientName } from "./clients";
 import { ColumnChooser } from "./ColumnChooser";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
 import { IconColumns, IconEyeOff, IconRefresh, IconSortAsc, IconSortDesc } from "./Icons";
 import { formatSeedingTime } from "./SeedLimitsFields";
 import { BandwidthSparkline } from "./Sparkline";
+import { StatusCell } from "./StatusCell";
+
+import "./queueDrag.css";
 
 const ROW_HEIGHT = 30;
 
@@ -44,21 +52,21 @@ export const COLUMNS: Column[] = [
   { id: "queuePosition", label: "#", width: 44, align: "end", defaultVisible: false, render: (t) => `${t.queuePosition + 1}` },
   {
     id: "name",
-    label: "Name",
+    label: tr`Name`,
     width: 220,
     flex: 1,
     defaultVisible: true,
     required: true,
     render: (t) => (
       <span className="cell-name" title={t.name}>
-        {t.leftoverFrom && <span className="chip chip-leftover">Deluge leftover</span>} {t.name}
+        {t.leftoverIn && <span className="chip chip-leftover"><Trans>{ph({ client: clientName(t.leftoverIn.client) })} leftover</Trans></span>} {t.name}
       </span>
     ),
   },
-  { id: "size", label: "Size", width: 82, align: "end", defaultVisible: true, render: (t) => formatBytes(t.size) },
+  { id: "size", label: tr`Size`, width: 82, align: "end", defaultVisible: true, render: (t) => formatBytes(t.size) },
   {
     id: "remaining",
-    label: "Remaining",
+    label: tr`Remaining`,
     width: 86,
     align: "end",
     defaultVisible: false,
@@ -67,11 +75,13 @@ export const COLUMNS: Column[] = [
       return left > 0 ? formatBytes(left) : "";
     },
   },
+  { id: "state", label: tr`Status`, width: 136, defaultVisible: true, render: (t) => <StatusCell torrent={t} /> },
+  // The bar alone, for sorting by progress whatever the status.
   {
     id: "progress",
-    label: "Progress",
+    label: tr`Progress`,
     width: 100,
-    defaultVisible: true,
+    defaultVisible: false,
     render: (t) => (
       <div className={`progress progress-${t.state}`} role="progressbar" aria-valuenow={Math.round(t.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
         <div className="progress-fill" style={{ width: `${t.progress * 100}%` }} />
@@ -79,22 +89,37 @@ export const COLUMNS: Column[] = [
       </div>
     ),
   },
+  { id: "downloadRate", label: tr`Down`, width: 82, align: "end", defaultVisible: true, render: (t) => formatRate(t.downloadRate) },
+  { id: "uploadRate", label: tr`Up`, width: 82, align: "end", defaultVisible: true, render: (t) => formatRate(t.uploadRate) },
+  // Down and Up in one column, to show in place of those two.
   {
-    id: "state",
-    label: "Status",
-    width: 90,
-    defaultVisible: true,
+    id: "speed",
+    label: tr`Speed`,
+    width: 176,
+    align: "end",
+    defaultVisible: false,
     render: (t) => (
-      <span className={stateClass(t)} title={t.error ?? undefined}>
-        {stateLabel(t)}
+      <span className="cell-speed">
+        <span>
+          {t.downloadRate > 0 && (
+            <>
+              <span className="spark-down-text">↓</span> {formatRate(t.downloadRate)}
+            </>
+          )}
+        </span>
+        <span>
+          {t.uploadRate > 0 && (
+            <>
+              <span className="spark-up-text">↑</span> {formatRate(t.uploadRate)}
+            </>
+          )}
+        </span>
       </span>
     ),
   },
-  { id: "downloadRate", label: "Down", width: 82, align: "end", defaultVisible: true, render: (t) => formatRate(t.downloadRate) },
-  { id: "uploadRate", label: "Up", width: 82, align: "end", defaultVisible: true, render: (t) => formatRate(t.uploadRate) },
   {
     id: "activity",
-    label: "Activity",
+    label: tr`Activity`,
     width: 84,
     defaultVisible: false,
     render: (t, series) => (
@@ -108,7 +133,7 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "peers",
-    label: "Peers (seeds)",
+    label: tr`Peers (seeds)`,
     width: 96,
     align: "end",
     defaultVisible: true,
@@ -117,7 +142,7 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "seeds",
-    label: "Seeds",
+    label: tr`Seeds`,
     width: 80,
     align: "end",
     defaultVisible: false,
@@ -125,7 +150,7 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "trackerSeeds",
-    label: "Swarm seeds",
+    label: tr`Swarm seeds`,
     width: 94,
     align: "end",
     defaultVisible: false,
@@ -133,17 +158,17 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "trackerLeechers",
-    label: "Swarm leechers",
+    label: tr`Swarm leechers`,
     width: 104,
     align: "end",
     defaultVisible: false,
     render: (t) => (t.trackerLeechers != null ? `${t.trackerLeechers}` : ""),
   },
-  { id: "ratio", label: "Ratio", width: 56, align: "end", defaultVisible: true, render: (t) => formatRatio(t.uploaded, t.downloaded) },
-  { id: "eta", label: "ETA", width: 58, align: "end", defaultVisible: true, render: eta },
+  { id: "ratio", label: tr`Ratio`, width: 56, align: "end", defaultVisible: true, render: (t) => formatRatio(t.uploaded, t.downloaded) },
+  { id: "eta", label: tr`ETA`, width: 58, align: "end", defaultVisible: true, render: eta },
   {
     id: "tracker",
-    label: "Tracker",
+    label: tr`Tracker`,
     width: 120,
     defaultVisible: true,
     render: (t) => {
@@ -158,11 +183,11 @@ export const COLUMNS: Column[] = [
       );
     },
   },
-  { id: "downloaded", label: "Downloaded", width: 92, align: "end", defaultVisible: false, render: (t) => formatBytes(t.downloaded) },
-  { id: "uploaded", label: "Uploaded", width: 92, align: "end", defaultVisible: false, render: (t) => formatBytes(t.uploaded) },
+  { id: "downloaded", label: tr`Downloaded`, width: 92, align: "end", defaultVisible: false, render: (t) => formatBytes(t.downloaded) },
+  { id: "uploaded", label: tr`Uploaded`, width: 92, align: "end", defaultVisible: false, render: (t) => formatBytes(t.uploaded) },
   {
     id: "seedingSecs",
-    label: "Seeding time",
+    label: tr`Seeding time`,
     width: 96,
     align: "end",
     defaultVisible: false,
@@ -170,7 +195,7 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "downloadLimit",
-    label: "Down limit",
+    label: tr`Down limit`,
     width: 88,
     align: "end",
     defaultVisible: false,
@@ -178,7 +203,7 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "uploadLimit",
-    label: "Up limit",
+    label: tr`Up limit`,
     width: 88,
     align: "end",
     defaultVisible: false,
@@ -186,17 +211,18 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "libraryBytes",
-    label: "Library saved",
+    label: tr`Library saved`,
     width: 96,
     align: "end",
     defaultVisible: false,
     render: (t) => ((t.libraryBytes ?? 0) > 0 ? formatBytes(t.libraryBytes) : ""),
   },
-  { id: "label", label: "Label", width: 100, defaultVisible: false, render: (t) => t.label ?? "" },
-  { id: "group", label: "Group", width: 100, defaultVisible: false, render: (t) => t.group ?? "" },
+  { id: "label", label: tr`Label`, width: 100, defaultVisible: false, render: (t) => t.label ?? "" },
+  { id: "tags", label: tr`Tags`, width: 140, defaultVisible: false, render: (t) => (t.tags ?? []).join(", ") },
+  { id: "group", label: tr`Group`, width: 100, defaultVisible: false, render: (t) => t.group ?? "" },
   {
     id: "savePath",
-    label: "Save path",
+    label: tr`Save path`,
     width: 160,
     flex: 0.6,
     defaultVisible: false,
@@ -208,7 +234,7 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "pieces",
-    label: "Pieces",
+    label: tr`Pieces`,
     width: 88,
     align: "end",
     defaultVisible: false,
@@ -216,14 +242,14 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "private",
-    label: "Privacy",
+    label: tr`Privacy`,
     width: 72,
     defaultVisible: false,
-    render: (t) => (t.private ? "Private" : "Public"),
+    render: (t) => (t.private ? tr`Private` : tr`Public`),
   },
   {
     id: "infoHash",
-    label: "Info hash",
+    label: tr`Info hash`,
     width: 140,
     defaultVisible: false,
     render: (t) => {
@@ -237,7 +263,7 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "error",
-    label: "Error",
+    label: tr`Error`,
     width: 180,
     defaultVisible: false,
     render: (t) =>
@@ -251,10 +277,24 @@ export const COLUMNS: Column[] = [
   },
   {
     id: "addedAt",
-    label: "Added",
+    label: tr`Added`,
     width: 132,
     defaultVisible: true,
     render: (t) => formatDateTime(t.addedAt),
+  },
+  {
+    id: "completedAt",
+    label: tr`Completed`,
+    width: 132,
+    defaultVisible: false,
+    render: (t) => (t.completedAt != null ? formatDateTime(t.completedAt) : ""),
+  },
+  {
+    id: "importedAt",
+    label: tr`Imported`,
+    width: 132,
+    defaultVisible: false,
+    render: (t) => (t.importedAt != null ? formatDateTime(t.importedAt) : ""),
   },
 ];
 
@@ -283,6 +323,8 @@ interface Props {
   empty: ReactNode;
   /** Per-torrent bandwidth history, for the Activity sparkline column. */
   history?: ReadonlyMap<string, RateSeries>;
+  /** Reorder the queue; given, rows can be dragged while sorted by queue position. */
+  onQueuePlace?: (req: QueuePlaceRequest) => void;
 }
 
 /** The width of the checkbox column (px). */
@@ -304,7 +346,7 @@ function AllBox({ rows, selected, onSelect }: { rows: TorrentSummary[]; selected
       <input
         ref={box}
         type="checkbox"
-        aria-label={all || some ? "Select none" : "Select all"}
+        aria-label={all || some ? tr`Select none` : tr`Select all`}
         checked={all}
         disabled={rows.length === 0}
         onChange={() => onSelect(all || some ? new Set() : new Set(rows.map((r) => r.id)))}
@@ -329,6 +371,7 @@ export function TorrentTable({
   checkboxes = false,
   empty,
   history,
+  onQueuePlace,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const headScroller = useRef<HTMLDivElement>(null);
@@ -341,6 +384,15 @@ export function TorrentTable({
   const [dropBefore, setDropBefore] = useState<string | null | undefined>(undefined);
   // Live width while dragging a column's resize handle.
   const [resizing, setResizing] = useState<{ id: string; width: number } | null>(null);
+  // Rows being dragged to a new place in the queue, the row the drag started on, and where
+  // they would land.
+  const reorderable = onQueuePlace !== undefined && sort.key === "queuePosition";
+  const [rowDrag, setRowDrag] = useState<{ ids: string[]; source: string } | null>(null);
+  const [dropAt, setDropAt] = useState<DropAt | null>(null);
+  const dragLabel = useRef<HTMLDivElement>(null);
+  // The row a drag started on stays rendered while scrolled away: its element gets dragend.
+  const dragSource = useRef(-1);
+  dragSource.current = rowDrag ? rows.findIndex((r) => r.id === rowDrag.source) : -1;
   const columns = useMemo(() => visibleColumns(COLUMNS, prefs).map((id) => BY_ID.get(id)!), [prefs]);
 
   const { template, minTableWidth } = useMemo(() => {
@@ -370,6 +422,11 @@ export function TorrentTable({
     getScrollElement: () => scroller.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 12,
+    rangeExtractor: (range: Range) => {
+      const shown = defaultRangeExtractor(range);
+      const pinned = dragSource.current;
+      return pinned < 0 || shown.includes(pinned) ? shown : [...shown, pinned].sort((a, b) => a - b);
+    },
   });
 
   function changePrefs(next: ColumnPrefs | null) {
@@ -380,6 +437,52 @@ export function TorrentTable({
   function endDrag() {
     setDragged(null);
     setDropBefore(undefined);
+  }
+
+  function endRowDrag() {
+    setRowDrag(null);
+    setDropAt(null);
+  }
+
+  function startRowDrag(e: DragEvent, id: string) {
+    const ids = draggedRows(rows, selected, id);
+    if (!selected.has(id)) onSelect(new Set([id]), id);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData(QUEUE_DRAG, JSON.stringify(ids));
+    if (ids.length > 1 && dragLabel.current) {
+      dragLabel.current.textContent = plural({ count: ids.length }, { one: "# torrent", other: "# torrents" });
+      e.dataTransfer.setDragImage(dragLabel.current, -12, -12);
+    }
+    setRowDrag({ ids, source: id });
+  }
+
+  /** Show where a drop would land, and accept it. */
+  function overRow(e: DragEvent, at: DropAt) {
+    if (!rowDrag) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDropAt((prev) => (prev?.id === at.id && prev.side === at.side ? prev : at));
+  }
+
+  function dropRows(e: DragEvent, at: DropAt) {
+    if (!rowDrag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const req = queuePlacement(rows, rowDrag.ids, at, sort.descending);
+    if (req) onQueuePlace?.(req);
+    endRowDrag();
+  }
+
+  /** Above or below the row under the pointer, by which half it is in. */
+  function rowSide(e: DragEvent, id: string): DropAt {
+    const box = e.currentTarget.getBoundingClientRect();
+    return { id, side: e.clientY < box.top + box.height / 2 ? "above" : "below" };
+  }
+
+  /** Under the last row: below it. */
+  function belowLast(): DropAt | null {
+    const last = rows[rows.length - 1];
+    return last ? { id: last.id, side: "below" } : null;
   }
 
   function startResize(e: ReactPointerEvent<HTMLSpanElement>, id: string) {
@@ -482,7 +585,7 @@ export function TorrentTable({
         {
           kind: "action",
           id: "sort-asc",
-          label: "Sort ascending",
+          label: tr`Sort ascending`,
           icon: <IconSortAsc size={14} />,
           checked: sort.key === column.id && !sort.descending,
           onSelect: () => applySort(column.id, false),
@@ -490,7 +593,7 @@ export function TorrentTable({
         {
           kind: "action",
           id: "sort-desc",
-          label: "Sort descending",
+          label: tr`Sort descending`,
           icon: <IconSortDesc size={14} />,
           checked: sort.key === column.id && sort.descending,
           onSelect: () => applySort(column.id, true),
@@ -501,7 +604,7 @@ export function TorrentTable({
         entries.push({
           kind: "action",
           id: "hide-col",
-          label: `Hide "${column.label === "#" ? "Queue #" : column.label}"`,
+          label: tr`Hide "${{ column: column.label === "#" ? tr`Queue #` : column.label }}"`,
           icon: <IconEyeOff size={14} />,
           onSelect: () => changePrefs(toggleColumn(COLUMNS, prefs, column.id)),
         });
@@ -510,7 +613,7 @@ export function TorrentTable({
         entries.push({
           kind: "action",
           id: "reset-col-width",
-          label: `Reset "${column.label}" width`,
+          label: tr`Reset "${{ label: column.label }}" width`,
           icon: <IconRefresh size={14} />,
           onSelect: () => changePrefs(resizeColumn(COLUMNS, prefs, column.id, null)),
         });
@@ -520,7 +623,7 @@ export function TorrentTable({
     entries.push({
       kind: "action",
       id: "choose-columns",
-      label: "Choose columns…",
+      label: tr`Choose columns…`,
       icon: <IconColumns size={14} />,
       onSelect: () => setChoosing(true),
     });
@@ -528,7 +631,7 @@ export function TorrentTable({
       entries.push({
         kind: "action",
         id: "reset-all-columns",
-        label: "Reset columns to defaults",
+        label: tr`Reset columns to defaults`,
         icon: <IconRefresh size={14} />,
         onSelect: () => changePrefs(null),
       });
@@ -598,7 +701,7 @@ export function TorrentTable({
                 <span
                   className="th-resize"
                   aria-hidden="true"
-                  title="Drag to resize; double-click to reset width"
+                  title={tr`Drag to resize; double-click to reset width`}
                   onPointerDown={(e) => startResize(e, c.id)}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
@@ -612,8 +715,8 @@ export function TorrentTable({
         <button
           type="button"
           className="th th-columns"
-          title="Choose columns"
-          aria-label="Choose columns"
+          title={tr`Choose columns`}
+          aria-label={tr`Choose columns`}
           aria-haspopup="dialog"
           aria-expanded={choosing}
           onClick={() => setChoosing((v) => !v)}
@@ -625,11 +728,11 @@ export function TorrentTable({
       {headerMenu && (
         <ContextMenu
           anchor={headerMenu.anchor}
-          ariaLabel={headerMenu.column ? `${headerMenu.column.label} column options` : "Column options"}
+          ariaLabel={headerMenu.column ? tr`${{ label: headerMenu.column.label }} column options` : tr`Column options`}
           header={
             headerMenu.column
-              ? { title: headerMenu.column.label === "#" ? "Queue position (#)" : headerMenu.column.label, subtitle: "Column options" }
-              : { title: "Table columns" }
+              ? { title: headerMenu.column.label === "#" ? tr`Queue position (#)` : headerMenu.column.label, subtitle: tr`Column options` }
+              : { title: tr`Table columns` }
           }
           entries={buildHeaderMenuEntries(headerMenu.column)}
           onClose={() => setHeaderMenu(null)}
@@ -645,6 +748,17 @@ export function TorrentTable({
         onKeyDown={move}
         onClick={(e) => {
           if (!(e.target as Element).closest(".tr")) onClear();
+        }}
+        onDragOver={(e) => {
+          const at = belowLast();
+          if (at && !(e.target as Element).closest(".tr")) overRow(e, at);
+        }}
+        onDragLeave={(e) => {
+          if (rowDrag && !e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null);
+        }}
+        onDrop={(e) => {
+          const at = belowLast();
+          if (at && !(e.target as Element).closest(".tr")) dropRows(e, at);
         }}
         onContextMenu={(e) => {
           if (e.shiftKey) return;
@@ -667,8 +781,19 @@ export function TorrentTable({
                   key={t.id}
                   role="row"
                   aria-selected={isSelected}
-                  className={`tr ${isSelected ? "selected" : ""} ${focus === t.id ? "focused" : ""}`}
+                  className={[
+                    "tr",
+                    isSelected ? "selected" : "",
+                    focus === t.id ? "focused" : "",
+                    rowDrag?.ids.includes(t.id) ? "tr-dragged" : "",
+                    dropAt?.id === t.id ? `drop-${dropAt.side}` : "",
+                  ].join(" ")}
                   style={{ gridTemplateColumns: template, transform: `translateY(${v.start}px)`, height: ROW_HEIGHT }}
+                  draggable={reorderable}
+                  onDragStart={reorderable ? (e) => startRowDrag(e, t.id) : undefined}
+                  onDragOver={(e) => overRow(e, rowSide(e, t.id))}
+                  onDrop={(e) => dropRows(e, rowSide(e, t.id))}
+                  onDragEnd={endRowDrag}
                   onMouseDown={(e) => {
                     if (e.shiftKey) e.preventDefault(); // don't select text
                   }}
@@ -683,7 +808,7 @@ export function TorrentTable({
                 >
                   {checkboxes && (
                     <div role="gridcell" className="td td-check" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" tabIndex={-1} aria-label={`Select ${t.name}`} checked={isSelected} onChange={() => toggle(t.id)} />
+                      <input type="checkbox" tabIndex={-1} aria-label={tr`Select ${{ name: t.name }}`} checked={isSelected} onChange={() => toggle(t.id)} />
                     </div>
                   )}
                   {columns.map((c) => (
@@ -697,6 +822,7 @@ export function TorrentTable({
           </div>
         )}
       </div>
+      <div ref={dragLabel} className="queue-drag-label" aria-hidden="true" />
     </div>
   );
 }

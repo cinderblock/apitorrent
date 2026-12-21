@@ -4,7 +4,8 @@
 //! Trackers word "this torrent is gone" differently, and some have APIs that know which
 //! season pack replaced a single episode. A tracker adapter covers the trackers it names;
 //! for those, its answers replace the core's built-in patterns, and it may name the pack
-//! that holds a torrent's files so the core can add it.
+//! that holds a torrent's files, or the newer version that replaced it, so the core can
+//! add it.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -49,6 +50,25 @@ pub struct PackQuery {
     pub files: Vec<PackFile>,
 }
 
+/// The newer version of a torrent, as an adapter's `findUpdate` names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct TorrentUpdate {
+    /// Its v1 or v2 info-hash, in hex.
+    pub info_hash: String,
+    pub name: String,
+}
+
+/// "Give me this newer version." Asked only when the space doesn't have it yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateFetch {
+    /// The old torrent's announce URL, which the adapter covers.
+    pub tracker: String,
+    pub info_hash: String,
+    pub name: String,
+}
+
 /// The core's view of the `tracker-adapter` plugins.
 pub trait TrackerAdapters: Send + Sync + 'static {
     /// Whether some running adapter covers the tracker at this announce URL.
@@ -61,4 +81,11 @@ pub trait TrackerAdapters: Send + Sync + 'static {
 
     /// A pack that holds the torrent's files, as something the core can add, or `None`.
     fn find_pack(&self, query: PackQuery) -> BoxFuture<Option<AddSource>>;
+
+    /// The newer version that replaced the torrent on its tracker, or `None`. Unlike a pack,
+    /// it needn't hold any of the same files.
+    fn find_update(&self, query: PackQuery) -> BoxFuture<Option<TorrentUpdate>>;
+
+    /// A version `find_update` named, as something the core can add, or `None`.
+    fn fetch_update(&self, fetch: UpdateFetch) -> BoxFuture<Option<AddSource>>;
 }

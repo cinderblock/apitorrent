@@ -9,6 +9,8 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+apitorrent-memory.workspace = true
+apitorrent-netif.workspace = true
 rand.workspace = true
 socket2.workspace = true
 thiserror.workspace = true

@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -17,20 +18,24 @@ use apitorrent_wire::extended::{
 };
 use apitorrent_wire::{BlockRef, Decoder, Handshake, HashRequest, MAX_BLOCK_LEN, Message, PeerId};
 
-use crate::announce::{Announcer, Job, Totals, TrackerStatus};
+use crate::announce::{AnnounceNow, AnnounceRefused, Job, Totals, TrackerStatus};
 use crate::ban::BanReason;
 use crate::bitfield::Bitfield;
+use crate::foreign_parts::ForeignParts;
 use crate::hashreq::LayerShape;
 use crate::layout::{BLOCK_LEN, Layout};
-use crate::limits::{Slot, Throttle, TorrentLimits};
+use crate::limits::{Counter, Slot, Throttle, TorrentLimits};
 use crate::metadata::{Carried, TrackerSession};
 use crate::partial::{self, Started};
 use crate::peer::{self, PeerCmd, PeerEvent};
 use crate::picker::{PeerKey, Picker, Received};
 use crate::reputation::Reputation;
-use crate::session::Shared;
+use crate::route::{Lease, Route, Routes};
+use crate::session::{CameIn, Claims, Shared};
 use crate::storage::{AdoptMode, Adopted, FileStorage, Placement, Storage, StoragePaths};
+use crate::uplink::Uplink;
 use crate::verify::{PieceHashes, Verdict};
+use crate::voices::{Heard, Outgoing, VoiceId, Voices};
 use crate::webseed::{self, WebSeedEvent, WebSeedTorrent};
 
 /// How often a torrent with something to do ticks: counts rates, chokes, announces and
@@ -76,6 +81,8 @@ struct WebSeed {
     failures: u32,
     bad_pieces: u32,
     disabled: bool,
+    /// The uplink its piece comes over, by its id.
+    uplink: u32,
 }
 
 /// A piece layer being fetched from peers (BEP 52).
@@ -212,6 +219,9 @@ pub struct EntryStats {
     pub upload_rate: u64,
     pub peers: u32,
     pub seeds: u32,
+    pub incoming: u32,
+    pub utp: u32,
+    pub encrypted: u32,
     pub tracker_seeds: Option<u32>,
     pub tracker_leechers: Option<u32>,
 }
@@ -319,6 +329,7 @@ pub enum UnwantedPolicy {
 }
 
 /// Parameters for adding a torrent. Start from [`AddTorrent::new`].
+#[allow(clippy::struct_excessive_bools, reason = "independent switches")]
 #[derive(Debug, Clone)]
 pub struct AddTorrent {
     pub torrent: Arc<Torrent>,
@@ -329,6 +340,8 @@ pub struct AddTorrent {
     pub parts_path: Option<PathBuf>,
     /// Pieces known to be on disk (resume data). `None` means check the files.
     pub have: Option<Bitfield>,
+    /// Check the files for the pieces `have` lacks: there may be more on disk than it says.
+    pub check_missing: bool,
     /// Each file's placement (resume data). `None` derives them from the priorities:
     /// files with priority 0 live in the part store, the rest in the save path.
     pub placements: Option<Vec<Placement>>,
@@ -373,6 +386,8 @@ pub struct AddTorrent {
     pub first_last: bool,
     /// Super-seeding (see [`TorrentHandle::set_super_seed`]).
     pub super_seed: bool,
+    /// Ask for no data for now (see [`TorrentHandle::hold_downloads`]).
+    pub hold_downloads: bool,
     /// The first entry's tracker sessions from the magnet link's metadata fetch
     /// ([`crate::metadata::Fetched::trackers`]), so trackers see one client from the
     /// fetch's first announce on. Without, the torrent starts its own.
@@ -387,6 +402,7 @@ impl AddTorrent {
             held_path: None,
             parts_path: None,
             have: None,
+            check_missing: false,
             placements: None,
             unwanted: UnwantedPolicy::default(),
             paused: false,
@@ -406,6 +422,7 @@ impl AddTorrent {
             streams: Vec::new(),
             first_last: false,
             super_seed: false,
+            hold_downloads: false,
             tracker_session: None,
         }
     }
@@ -430,6 +447,11 @@ pub(crate) enum Command {
     Have(oneshot::Sender<Bitfield>),
     /// The trackers of one entry, or of every entry.
     Trackers(Option<EntryKey>, oneshot::Sender<Vec<TrackerStatus>>),
+    /// Announce to one entry's trackers as soon as they allow.
+    AnnounceNow(
+        EntryKey,
+        oneshot::Sender<Result<AnnounceNow, AnnounceRefused>>,
+    ),
     Peers(oneshot::Sender<Vec<PeerInfo>>),
     /// One priority per file (0 = skip, up to [`crate::picker::MAX_PRIORITY`]).
     FilePriorities(Vec<u8>),
@@ -437,6 +459,7 @@ pub(crate) enum Command {
     Stream(usize, Option<u64>),
     FirstLast(bool),
     SuperSeed(bool),
+    HoldDownloads(bool),
     SetUnwantedPolicy(UnwantedPolicy),
     SetLimits(EntryKey, TorrentLimits),
     SetGroup(EntryKey, Option<String>),
@@ -475,6 +498,8 @@ pub(crate) enum ActorMsg {
         handshake: Handshake,
         link: peer::Link,
         addr: SocketAddr,
+        /// The uplink it came in on.
+        way: CameIn,
     },
     /// The check of the files on disk: the pieces that verified, or why it couldn't run.
     Checked(Result<Bitfield, String>),
@@ -494,8 +519,9 @@ pub(crate) enum ActorMsg {
     },
     Announced {
         entry: EntryKey,
+        voice: VoiceId,
         job: Job,
-        result: Result<apitorrent_tracker::AnnounceResponse, String>,
+        result: Heard,
     },
     /// A batch of placement changes finished.
     Moved {
@@ -530,9 +556,45 @@ pub struct TorrentHandle {
     /// The pieces the starting check (or the validated resume data) found.
     pub(crate) checked: watch::Receiver<Option<Bitfield>>,
     pub(crate) storage: Arc<dyn Storage>,
+    /// Bytes of piece data the torrent holds in memory.
+    pub(crate) memory: Arc<AtomicU64>,
+    pub(crate) heap: Arc<HeapCounters>,
+}
+
+/// What a torrent holds on the heap besides its pieces and metadata. Its task writes it about
+/// once a tick; the handles read it.
+#[derive(Debug, Default)]
+pub(crate) struct HeapCounters {
+    state: AtomicU64,
+    connections: AtomicU64,
+}
+
+/// A torrent's heap memory besides its pieces and metadata (see [`TorrentHandle::heap`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TorrentHeap {
+    /// Its live state: the piece picker, hashes, file table, trackers, and the peers it
+    /// knows of but isn't connected to.
+    pub state: u64,
+    /// Its connections: what it keeps for each, and their read and write buffers.
+    pub connections: u64,
 }
 
 impl TorrentHandle {
+    /// Bytes of piece data this torrent holds in memory right now: its share of
+    /// [`crate::Session::memory_used`].
+    pub fn memory_used(&self) -> u64 {
+        self.memory.load(Ordering::Relaxed)
+    }
+
+    /// Heap memory the torrent holds besides its pieces and metadata, as of its last tick
+    /// (every second while active, every 30 while idle).
+    pub fn heap(&self) -> TorrentHeap {
+        TorrentHeap {
+            state: self.heap.state.load(Ordering::Relaxed),
+            connections: self.heap.connections.load(Ordering::Relaxed),
+        }
+    }
+
     pub fn info_hashes(&self) -> InfoHashes {
         self.info_hashes
     }
@@ -544,6 +606,13 @@ impl TorrentHandle {
     /// Just the state, without copying the stats: for passes over every torrent.
     pub fn state(&self) -> TorrentState {
         self.stats.borrow().state
+    }
+
+    /// Just the state and what one entry has uploaded, likewise.
+    pub fn state_and_uploaded(&self, entry: EntryKey) -> (TorrentState, u64) {
+        let stats = self.stats.borrow();
+        let mine = stats.entries.iter().find(|e| e.key == entry);
+        (stats.state, mine.map_or(0, |e| e.uploaded))
     }
 
     /// The pieces the torrent's starting check found (or its validated resume data), once
@@ -606,6 +675,14 @@ impl TorrentHandle {
             return Vec::new();
         }
         rx.await.unwrap_or_default()
+    }
+
+    /// Announce to an entry's trackers now, or as soon as each one allows (see
+    /// [`AnnounceNow`]).
+    pub async fn announce_now(&self, entry: EntryKey) -> Result<AnnounceNow, AnnounceRefused> {
+        let (tx, rx) = oneshot::channel();
+        self.command(Command::AnnounceNow(entry, tx)).await;
+        rx.await.unwrap_or(Err(AnnounceRefused::NotRunning))
     }
 
     /// Add an entry (see [`EntryParams`]). An entry with a key already present is ignored.
@@ -672,6 +749,13 @@ impl TorrentHandle {
         self.command(Command::SuperSeed(on)).await;
     }
 
+    /// Ask nobody for data until told otherwise: no requests to peers or web seeds, and
+    /// offered pieces aren't taken. What was asked for before still arrives. The torrent
+    /// stays connected, announces, and uploads what it has.
+    pub async fn hold_downloads(&self, on: bool) {
+        self.command(Command::HoldDownloads(on)).await;
+    }
+
     /// Move file `file` out of the save directory to `to` and keep seeding it from there
     /// (see `Storage::relocate`). The file must be in the save directory, and nothing
     /// may exist at `to`.
@@ -680,6 +764,26 @@ impl TorrentHandle {
         tokio::task::spawn_blocking(move || storage.relocate(file, &to))
             .await
             .map_err(std::io::Error::other)?
+    }
+
+    /// Give file `file` another name and keep using it (see `Storage::rename`): `save` is
+    /// its path in the save directory (or where it was relocated), `held` its path in the
+    /// held area.
+    pub async fn rename_file(
+        &self,
+        file: usize,
+        save: PathBuf,
+        held: PathBuf,
+    ) -> std::io::Result<()> {
+        let storage = self.storage.clone();
+        tokio::task::spawn_blocking(move || storage.rename(file, &save, &held))
+            .await
+            .map_err(std::io::Error::other)?
+    }
+
+    /// Where a file is, or would be, in the held area.
+    pub fn held_path(&self, file: usize) -> Option<PathBuf> {
+        self.storage.held_path(file)
     }
 
     /// Where each file is now: `None` for files kept only in the part store.
@@ -805,11 +909,11 @@ impl TorrentHandle {
         self.command(Command::SetReused(files)).await;
     }
 
-    /// Delete the torrent's held copies and part store, and its downloaded files too when
-    /// `save_files` is set. Call it after [`TorrentHandle::shutdown`].
-    pub async fn delete_data(&self, save_files: bool) -> std::io::Result<()> {
+    /// Delete the torrent's held copies and part store, and with `save_files` its downloaded
+    /// files too, but not those it names. Call it after [`TorrentHandle::shutdown`].
+    pub async fn delete_data(&self, save_files: Option<HashSet<usize>>) -> std::io::Result<()> {
         let storage = self.storage.clone();
-        tokio::task::spawn_blocking(move || storage.delete(save_files))
+        tokio::task::spawn_blocking(move || storage.delete(save_files.as_ref()))
             .await
             .map_err(std::io::Error::other)?
     }
@@ -841,6 +945,12 @@ impl TorrentHandle {
         rx.await.ok().flatten()
     }
 
+    /// Stop a copy of one of its files to another volume that is under way, and start no
+    /// more: the torrent is about to stop. The file stays where it was.
+    pub fn stop_moves(&self) {
+        self.storage.stop_moves();
+    }
+
     /// The pieces had, after flushing everything written so far, so that resume data
     /// never records a piece a power cut could still lose. `None` while checking, or if
     /// the flush fails.
@@ -864,6 +974,12 @@ impl TorrentHandle {
     }
 }
 
+/// Where a connection is, and who we are there.
+struct On {
+    uplink: Arc<Uplink>,
+    our_id: PeerId,
+}
+
 /// Our view of one connection. The four choke/interest flags are the protocol's own state.
 #[allow(clippy::struct_excessive_bools)]
 struct Peer {
@@ -871,6 +987,9 @@ struct Peer {
     outbound: bool,
     /// The entry this connection belongs to.
     entry: EntryKey,
+    on: On,
+    /// The task that runs it.
+    task: Option<tokio::task::AbortHandle>,
     tx: Option<mpsc::UnboundedSender<PeerCmd>>,
     peer_id: Option<PeerId>,
     fast: bool,
@@ -923,12 +1042,17 @@ struct Peer {
     _slots: Vec<Slot>,
     /// A half-open unit, held until the handshake completes.
     half_open: Option<Slot>,
+    /// The connection task's buffers, once connected.
+    buffers: Option<Arc<peer::Buffers>>,
+    /// Units of the session's and space's established counters, held from the handshake on.
+    established: Vec<Slot>,
 }
 
 impl Peer {
     fn new(
         addr: SocketAddr,
         entry: EntryKey,
+        on: On,
         pieces: u32,
         outbound: bool,
         slots: Vec<Slot>,
@@ -937,6 +1061,8 @@ impl Peer {
             addr,
             outbound,
             entry,
+            on,
+            task: None,
             tx: None,
             peer_id: None,
             fast: false,
@@ -970,7 +1096,28 @@ impl Peer {
             shown: HashSet::new(),
             _slots: slots,
             half_open: None,
+            buffers: None,
+            established: Vec::new(),
         }
+    }
+
+    /// Heap bytes this connection holds: our state for it and its task's buffers.
+    fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        let extensions = self.extensions.as_ref().map_or(0, |e| {
+            heap::btree_map(&e.extensions)
+                + e.extensions.keys().map(heap::string).sum::<u64>()
+                + e.client.as_ref().map_or(0, heap::string)
+        });
+        heap::set(&self.pex_sent)
+            + extensions
+            + self.has.heap_bytes()
+            + heap::set(&self.requests)
+            + heap::deque(&self.upload_queue)
+            + heap::set(&self.cancelled)
+            + heap::vec(&self.offered)
+            + heap::set(&self.shown)
+            + self.buffers.as_ref().map_or(0, |b| b.bytes())
     }
 
     fn send(&self, m: Message) {
@@ -992,7 +1139,13 @@ struct Entry {
     paused: bool,
     /// Every announce URL the entry lists, to tell which an older entry covers.
     urls: HashSet<String>,
-    announcer: Announcer,
+    voices: Voices,
+    /// The space it is in, whose network interfaces it uses (see [`Shared::route`]).
+    space: Option<Arc<str>>,
+    /// What the space uses, when the entry last looked.
+    route: Arc<Route>,
+    /// What went over each uplink, by its id.
+    over: Vec<(u32, Totals)>,
     throttle: Arc<Throttle>,
     limits: TorrentLimits,
     downloaded: u64,
@@ -1002,13 +1155,30 @@ struct Entry {
 }
 
 impl Entry {
+    fn heap_bytes(&self) -> u64 {
+        use apitorrent_memory::heap;
+        heap::set(&self.urls)
+            + self.urls.iter().map(heap::string).sum::<u64>()
+            + self.voices.heap_bytes()
+            + heap::vec(&self.over)
+    }
+
     fn new(params: EntryParams, torrent: &Torrent, keys: &[Sha1Hash], shared: &Shared) -> Self {
         let trackers = params.trackers.unwrap_or_else(|| torrent.trackers.clone());
+        let route = shared.route(params.space.as_deref());
         Self {
             key: params.key,
             paused: params.paused,
             urls: trackers.iter().flatten().cloned().collect(),
-            announcer: Announcer::new(&trackers, keys, torrent.info.private, Instant::now()),
+            voices: Voices::new(
+                trackers,
+                keys.to_vec(),
+                torrent.info.private,
+                &route,
+                Instant::now(),
+            ),
+            route,
+            over: Vec::new(),
             throttle: Arc::new(Throttle::new(
                 shared.download.clone(),
                 shared.upload.clone(),
@@ -1016,6 +1186,7 @@ impl Entry {
                 params.group.as_deref().and_then(|g| shared.group(g)),
                 params.limits,
             )),
+            space: params.space.map(Arc::from),
             limits: params.limits,
             downloaded: 0,
             uploaded: 0,
@@ -1024,11 +1195,34 @@ impl Entry {
         }
     }
 
-    fn totals(&self) -> Totals {
-        Totals {
+    /// What a voice reports: everything for the account's, else what went over its uplink.
+    fn totals(&self) -> impl Fn(VoiceId) -> Totals + use<> {
+        let all = Totals {
             uploaded: self.uploaded,
             downloaded: self.downloaded,
+        };
+        let over = self.over.clone();
+        move |voice| match voice {
+            None => all,
+            Some(id) => over
+                .iter()
+                .find(|(u, _)| *u == id)
+                .map_or(Totals::default(), |(_, t)| *t),
         }
+    }
+
+    /// Count bytes that went over `uplink`.
+    fn count(&mut self, uplink: u32, downloaded: u64, uploaded: u64) {
+        self.downloaded += downloaded;
+        self.uploaded += uploaded;
+        let at = self.over.iter().position(|(u, _)| *u == uplink);
+        let at = at.unwrap_or_else(|| {
+            self.over.push((uplink, Totals::default()));
+            self.over.len() - 1
+        });
+        let t = &mut self.over[at].1;
+        t.downloaded += downloaded;
+        t.uploaded += uploaded;
     }
 }
 
@@ -1056,6 +1250,9 @@ pub(crate) struct TorrentActor {
     candidates: VecDeque<(SocketAddr, Option<EntryKey>)>,
     /// What PEX said about candidates' uTP support, until they are dialed.
     utp_hints: HashMap<SocketAddr, peer::UtpHint>,
+    /// Candidates to dial on one uplink, by its id: a holepunch works only from the address the
+    /// other end was told.
+    dial_on: HashMap<SocketAddr, u32>,
     /// Holepunch-capable candidates (PEX flag `0x08`) and the peer that told us of each,
     /// which can introduce us if dialing fails (BEP 55).
     introducers: HashMap<SocketAddr, PeerKey>,
@@ -1063,6 +1260,10 @@ pub(crate) struct TorrentActor {
     punched: HashSet<SocketAddr>,
     /// Candidates we shouldn't dial before the given time.
     retry_at: HashMap<SocketAddr, Instant>,
+    /// Changes when some space uses other network interfaces, or an interface changes.
+    routes: watch::Receiver<Option<Arc<Routes>>>,
+    /// The spaces of the entries that run, for the session to know where it may be found.
+    claims: Claims,
     /// Addresses of seeds, and of peers that wanted nothing more when we had finished. They
     /// aren't dialled while we have everything we want.
     seed_addrs: HashSet<SocketAddr>,
@@ -1085,11 +1286,16 @@ pub(crate) struct TorrentActor {
     streams: Vec<(usize, u64)>,
     first_last: bool,
     super_seed: bool,
+    /// Asking for no data (see [`TorrentHandle::hold_downloads`]).
+    holding: bool,
     unwanted: UnwantedPolicy,
     /// Files whose placement change is in flight.
     moving: HashSet<usize>,
-    /// Bytes this torrent has counted against the session's memory budget.
-    memory_held: u64,
+    /// Bytes this torrent has counted against the session's memory budget. Only the actor
+    /// writes it; the handles read it.
+    memory_held: Arc<AtomicU64>,
+    /// What it holds on the heap besides pieces and metadata (see [`Self::sync_heap`]).
+    heap: Arc<HeapCounters>,
     /// Pieces verified and being written.
     writing: usize,
     /// Set by a shutdown, which finishes once the writes under way are done.
@@ -1166,7 +1372,11 @@ fn spawn_flusher(
 }
 
 impl TorrentActor {
-    pub(crate) fn spawn(params: AddTorrent, shared: Arc<Shared>) -> (TorrentHandle, Vec<Sha1Hash>) {
+    pub(crate) fn spawn(
+        params: AddTorrent,
+        shared: Arc<Shared>,
+        claims: Claims,
+    ) -> (TorrentHandle, Vec<Sha1Hash>) {
         let torrent = params.torrent.clone();
         let info = &torrent.info;
         let info_hashes = info.info_hashes();
@@ -1197,7 +1407,7 @@ impl TorrentActor {
                 })
                 .collect()
         });
-        let file_storage = FileStorage::new(
+        let mut file_storage = FileStorage::new(
             &paths,
             layout.clone(),
             &relative,
@@ -1205,6 +1415,13 @@ impl TorrentActor {
             shared.open_files.clone(),
         );
         file_storage.set_linked(&params.linked);
+        let folder = relative.first().filter(|p| p.len() > 1);
+        file_storage.set_foreign_parts(ForeignParts::of(
+            &params.save_path,
+            folder.map(|p| p[0].as_str()),
+            &info_hashes,
+            &layout,
+        ));
         if let Some(locations) = &params.file_locations {
             file_storage.set_locations(locations);
         }
@@ -1213,7 +1430,7 @@ impl TorrentActor {
         let (tx, rx) = mpsc::channel(1024);
         let (peer_tx, peer_rx) = mpsc::channel(4096);
         let initial = TorrentStats {
-            state: if params.have.is_some() {
+            state: if params.have.is_some() && !params.check_missing {
                 TorrentState::Downloading
             } else {
                 TorrentState::Checking
@@ -1244,6 +1461,8 @@ impl TorrentActor {
             }
         }
         let flusher = spawn_flusher(storage.clone(), shared.files.clone(), info_hashes);
+        let memory = Arc::new(AtomicU64::new(0));
+        let heap = Arc::new(HeapCounters::default());
         let mut actor = TorrentActor {
             info_hashes,
             short_hash: info_hashes.primary_short(),
@@ -1252,6 +1471,8 @@ impl TorrentActor {
             hashes,
             storage,
             picker: None,
+            routes: shared.routes.subscribe(),
+            claims,
             shared,
             rx,
             tx: tx.clone(),
@@ -1261,6 +1482,7 @@ impl TorrentActor {
             buffers: HashMap::new(),
             candidates: VecDeque::new(),
             utp_hints: HashMap::new(),
+            dial_on: HashMap::new(),
             introducers: HashMap::new(),
             punched: HashSet::new(),
             retry_at: HashMap::new(),
@@ -1282,9 +1504,11 @@ impl TorrentActor {
             streams: params.streams,
             first_last: params.first_last,
             super_seed: params.super_seed,
+            holding: params.hold_downloads,
             unwanted: params.unwanted,
             moving: HashSet::new(),
-            memory_held: 0,
+            memory_held: memory.clone(),
+            heap: heap.clone(),
             writing: 0,
             stopping: None,
             started_path: partial::path_for(&paths.parts),
@@ -1317,26 +1541,32 @@ impl TorrentActor {
             flusher,
         };
         actor.set_bookends();
+        actor.claim();
         actor.add_candidates(params.peers, None);
         if let Some(carried) = params
             .tracker_session
             .as_ref()
             .and_then(TrackerSession::take)
         {
-            let tiers = params
-                .trackers
-                .clone()
-                .unwrap_or_else(|| torrent.trackers.clone());
-            actor.carry_on(params.entry, &tiers, carried);
+            actor.carry_on(params.entry, carried);
         }
         match params.have {
             Some(have) => {
+                let claimed = have.clone();
                 let have = validate_resume(actor.storage.as_ref(), &actor.layout, have);
-                actor.start(have);
-                actor.load_started();
-                actor.publish_stats();
+                let shared = lost_shared(actor.storage.as_ref(), &actor.layout, &claimed, &have);
+                if params.check_missing && !have.is_full() {
+                    actor.check_files(Some(have), None);
+                } else if !shared.is_empty() {
+                    actor.check_files(Some(have), Some(shared));
+                    actor.publish_stats();
+                } else {
+                    actor.start(have);
+                    actor.load_started();
+                    actor.publish_stats();
+                }
             }
-            None => actor.check_files(),
+            None => actor.check_files(None, None),
         }
         let storage = actor.storage.clone();
         tokio::spawn(actor.run());
@@ -1347,18 +1577,24 @@ impl TorrentActor {
                 stats: stats_rx,
                 checked: checked_rx,
                 storage,
+                memory,
+                heap,
             },
             keys,
         )
     }
 
-    fn check_files(&self) {
+    /// Check every piece on disk, or only those in `pieces`, except those `known` to be
+    /// there.
+    fn check_files(&self, known: Option<Bitfield>, pieces: Option<Vec<u32>>) {
         let storage = self.storage.clone();
         let hashes = self.hashes.clone();
         let layout = self.layout.clone();
         let tx = self.tx.clone();
+        let known = known.unwrap_or_else(|| Bitfield::new(layout.piece_count()));
         tokio::task::spawn_blocking(move || {
-            let have = check_existing(storage.as_ref(), &hashes, &layout)
+            let pieces = pieces.unwrap_or_else(|| (0..layout.piece_count()).collect());
+            let have = check_existing(storage.as_ref(), &hashes, &layout, known, &pieces)
                 .map_err(|e| format!("could not check the files: {e}"));
             let _ = tx.blocking_send(ActorMsg::Checked(have));
         });
@@ -1392,7 +1628,7 @@ impl TorrentActor {
         self.prefilled.clear();
         self.sync_memory();
         self.publish_stats();
-        self.check_files();
+        self.check_files(None, None);
     }
 
     /// The last of a stop, once no writes are under way: save the pieces started, flush,
@@ -1500,7 +1736,7 @@ impl TorrentActor {
     /// Forget a storage error, as resuming does. A check that failed runs again.
     fn clear_error(&mut self) {
         if self.error.take().is_some() && self.picker.is_none() {
-            self.check_files();
+            self.check_files(None, None);
             self.publish_stats();
         }
     }
@@ -1648,13 +1884,13 @@ impl TorrentActor {
                     failures: 0,
                     bad_pieces: 0,
                     disabled: false,
+                    uplink: 0,
                 },
             );
             webseed::spawn(
                 url,
                 key,
                 shape.clone(),
-                self.shared.http(),
                 throttle.clone(),
                 self.webseed_tx.clone(),
             );
@@ -1667,13 +1903,15 @@ impl TorrentActor {
                 let _ = reply.send(self.webseed_pick(key));
             }
             WebSeedEvent::Piece { key, piece, data } => {
+                let mut uplink = 0;
                 if let Some(ws) = self.webseeds.get_mut(&key) {
                     ws.piece = None;
                     ws.failures = 0;
+                    uplink = ws.uplink;
                 }
                 self.downloaded += data.len() as u64;
                 if let Some(e) = self.default_entry_mut() {
-                    e.downloaded += data.len() as u64;
+                    e.count(uplink, data.len() as u64, 0);
                 }
                 let blocks = self.layout.blocks_in_piece(piece);
                 let size = self.layout.piece_size(piece) as usize;
@@ -1720,8 +1958,14 @@ impl TorrentActor {
     }
 
     /// The next piece for a web seed to fetch: a whole piece of its own.
-    fn webseed_pick(&mut self, key: PeerKey) -> Option<u32> {
-        if !self.running() {
+    fn webseed_pick(&mut self, key: PeerKey) -> Option<(u32, Lease)> {
+        if !self.running() || self.holding {
+            return None;
+        }
+        // On one address, the default entry's: a web seed is one server, and serves it all.
+        let entry = self.default_entry_mut()?;
+        let (entry, uplink) = (entry.key, entry.route.single.clone()?);
+        if !uplink.net.is_up() {
             return None;
         }
         let ws = self.webseeds.get(&key)?;
@@ -1747,9 +1991,10 @@ impl TorrentActor {
         let piece = blocks.first()?.piece;
         if let Some(ws) = self.webseeds.get_mut(&key) {
             ws.piece = Some(piece);
+            ws.uplink = uplink.id;
         }
         self.sync_memory();
-        Some(piece)
+        Some((piece, self.lease(entry, &uplink)))
     }
 
     /// A piece from a web seed failed verification: count it against the seed.
@@ -1964,18 +2209,21 @@ impl TorrentActor {
             if to == Placement::Parts {
                 for piece in self.layout.file_pieces(file) {
                     let have = self.picker.as_ref().is_some_and(|p| p.have().get(piece));
-                    if !have || self.storage.in_parts(piece) {
+                    if !have {
                         continue;
                     }
-                    let shared_with_wanted = self
-                        .layout
-                        .segments(
-                            self.layout.piece_offset(piece),
-                            self.layout.piece_size(piece) as usize,
-                        )
-                        .iter()
-                        .any(|s| s.file != file && !s.pad && wanted_file(s.file));
-                    if shared_with_wanted {
+                    // Another skipped file may have a part of the piece in the store
+                    // already. This file's bytes still have to join it.
+                    let shared = self.storage.in_parts(piece)
+                        || self
+                            .layout
+                            .segments(
+                                self.layout.piece_offset(piece),
+                                self.layout.piece_size(piece) as usize,
+                            )
+                            .iter()
+                            .any(|s| s.file != file && !s.pad && wanted_file(s.file));
+                    if shared {
                         keep.push(piece);
                     } else if let Some(picker) = self.picker.as_mut() {
                         picker.mark_missing(piece);
@@ -2092,6 +2340,9 @@ impl TorrentActor {
                 Some(event) = self.webseed_rx.recv(), if self.stopping.is_none() => {
                     self.on_webseed(event);
                 }
+                Ok(()) = self.routes.changed(), if self.stopping.is_none() => {
+                    self.follow_routes();
+                }
                 () = &mut tick, if self.stopping.is_none() => {
                     self.on_tick();
                     let next = self.next_tick(Instant::now());
@@ -2099,7 +2350,11 @@ impl TorrentActor {
                 }
             }
         }
-        self.shared.memory.sub(self.memory_held);
+        self.shared
+            .memory
+            .sub(self.memory_held.swap(0, Ordering::Relaxed));
+        self.heap.state.store(0, Ordering::Relaxed);
+        self.heap.connections.store(0, Ordering::Relaxed);
         self.shared.unregister(&self.info_hashes);
     }
 
@@ -2123,6 +2378,7 @@ impl TorrentActor {
                     for e in &mut self.entries {
                         e.paused = false;
                     }
+                    self.claim();
                     self.announce();
                     self.connect_more();
                     self.publish_stats();
@@ -2136,6 +2392,7 @@ impl TorrentActor {
                     if let Some(e) = self.entry_mut(key) {
                         e.paused = false;
                     }
+                    self.claim();
                     self.announce();
                     self.connect_more();
                     self.publish_stats();
@@ -2148,6 +2405,7 @@ impl TorrentActor {
                             .and_then(TrackerSession::take);
                         let entry = Entry::new(params, &self.torrent, &self.keys, &self.shared);
                         self.entries.push(entry);
+                        self.claim();
                         // A magnet link's fetch that finished after another entry had
                         // started this torrent (two spaces fetching the same link at once):
                         // the trackers know this peer, the same peer id and key, from that
@@ -2220,6 +2478,7 @@ impl TorrentActor {
                     self.fill_all();
                 }
                 Command::SuperSeed(on) => self.set_super_seed(on),
+                Command::HoldDownloads(on) => self.set_holding(on),
                 Command::SetUnwantedPolicy(policy) => self.unwanted = policy,
                 Command::SetLimits(key, limits) => {
                     if let Some(e) = self.entry_mut(key) {
@@ -2237,19 +2496,23 @@ impl TorrentActor {
                 }
                 Command::SetSpace(key, name) => {
                     let space = name.as_deref().and_then(|s| self.shared.space(s));
-                    if let Some(e) = self.entry(key) {
+                    if let Some(e) = self.entry_mut(key) {
                         e.throttle.set_space(space);
+                        e.space = name.map(Arc::from);
                     }
+                    self.claim();
+                    // The space may use other network interfaces.
+                    self.follow_routes();
                 }
                 Command::SetTrackers(key, tiers) => {
                     let now = Instant::now();
                     let stops = self.entry_mut(key).map(|e| {
                         e.urls = tiers.iter().flatten().cloned().collect();
                         let totals = e.totals();
-                        e.announcer.retarget(&tiers, now, totals)
+                        e.voices.retarget(tiers, &e.route, now, totals)
                     });
-                    for job in stops.unwrap_or_default() {
-                        self.spawn_announce(key, job, false);
+                    for out in stops.unwrap_or_default() {
+                        self.spawn_announce(key, out, false);
                     }
                     self.announce();
                 }
@@ -2267,6 +2530,9 @@ impl TorrentActor {
                 }
                 Command::Trackers(key, reply) => {
                     let _ = reply.send(self.tracker_status(key));
+                }
+                Command::AnnounceNow(key, reply) => {
+                    let _ = reply.send(self.announce_now(key));
                 }
                 Command::OfferPiece(piece, data, reply) => self.offer_piece(piece, data, reply),
                 Command::AdoptFile(file, from, mode, reply) => {
@@ -2291,7 +2557,8 @@ impl TorrentActor {
                 handshake,
                 link,
                 addr,
-            } => self.accept(stream, handshake, link, addr),
+                way,
+            } => self.accept(stream, handshake, link, addr, &way),
             ActorMsg::Checked(Ok(have)) => {
                 self.start(have);
                 self.load_started();
@@ -2316,7 +2583,12 @@ impl TorrentActor {
                 blocks,
                 result,
             } => self.on_blocks_read(peer, &blocks, result),
-            ActorMsg::Announced { entry, job, result } => self.on_announced(entry, &job, result),
+            ActorMsg::Announced {
+                entry,
+                voice,
+                job,
+                result,
+            } => self.on_announced(entry, voice, &job, result),
             ActorMsg::Moved { files, result } => self.on_moved(&files, result),
             ActorMsg::OfferWritten {
                 piece,
@@ -2345,29 +2617,26 @@ impl TorrentActor {
     // ----- trackers -----------------------------------------------------------------------
 
     /// Carry on the tracker sessions of a magnet link's metadata fetch as entry `key`'s
-    /// (see [`TrackerSession`]): its announcer, fitted to the torrent's hashes and the
+    /// (see [`TrackerSession`]): its announcers, fitted to the torrent's hashes and the
     /// entry's trackers. Answers to announces still under way come here. A
     /// paused entry tells the trackers `stopped`, as pausing it would.
-    fn carry_on(&mut self, key: EntryKey, tiers: &[Vec<String>], carried: Carried) {
-        let hashes = self.keys.clone();
+    fn carry_on(&mut self, key: EntryKey, carried: Carried) {
         let Some(e) = self.entries.iter_mut().find(|e| e.key == key) else {
             return; // dropped: the trackers are told `stopped`
         };
-        let (mut announcer, mut answers) = carried.adopt();
-        let now = Instant::now();
+        let (voices, mut answers) = carried.adopt();
         let totals = e.totals();
-        let private = self.torrent.info.private;
-        let stops = announcer.fit_lanes(&hashes, tiers, private, now, totals);
-        e.announcer = announcer;
+        let stops = e.voices.carry_on(voices, &e.route, Instant::now(), totals);
         let paused = e.paused;
-        for job in stops {
-            self.spawn_announce(key, job, false);
+        for out in stops {
+            self.spawn_announce(key, out, false);
         }
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            while let Some((job, result)) = answers.recv().await {
+            while let Some((voice, job, result)) = answers.recv().await {
                 let msg = ActorMsg::Announced {
                     entry: key,
+                    voice,
                     job,
                     result,
                 };
@@ -2382,29 +2651,54 @@ impl TorrentActor {
     }
 
     fn announce(&mut self) {
+        // What is due on a network interface that is down waits for it to come back.
         if self.error.is_some() || self.picker.is_none() {
             return;
         }
         let now = Instant::now();
         let mut jobs = Vec::new();
-        // URLs an older running entry lists are that entry's to announce to.
-        let mut covered: HashSet<String> = HashSet::new();
-        for e in &mut self.entries {
-            if e.paused {
-                continue;
-            }
+        // What an older running entry announces to with the same voice is that entry's, while
+        // it can.
+        let mut covered: HashSet<(String, VoiceId)> = HashSet::new();
+        let several = self.entries.len() > 1;
+        for e in self.entries.iter_mut().filter(|e| !e.paused) {
             let totals = e.totals();
-            for job in e
-                .announcer
-                .due_where(now, totals, |url| !covered.contains(url))
-            {
-                jobs.push((e.key, job));
+            let due = e.voices.due_where(now, totals, |url, voice| {
+                !several || !covered.contains(&(url.to_owned(), voice))
+            });
+            jobs.extend(due.into_iter().map(|out| (e.key, out)));
+            if several {
+                covered.extend(e.voices.urls().map(|(u, v)| (u.to_owned(), v)));
             }
-            covered.extend(e.urls.iter().cloned());
         }
-        for (key, job) in jobs {
-            self.spawn_announce(key, job, true);
+        for (key, out) in jobs {
+            self.spawn_announce(key, out, true);
         }
+    }
+
+    /// Announce to `key`'s trackers as soon as they allow. A URL an older running entry also
+    /// lists is that entry's to announce to, so it is asked to.
+    fn announce_now(&mut self, key: EntryKey) -> Result<AnnounceNow, AnnounceRefused> {
+        let entry = self
+            .entry(key)
+            .filter(|e| !e.paused && self.error.is_none())
+            .ok_or(AnnounceRefused::NotRunning)?;
+        if entry.urls.is_empty() {
+            return Err(AnnounceRefused::NoTrackers);
+        }
+        if self.picker.is_none() {
+            return Err(AnnounceRefused::Checking);
+        }
+        let mut wanted = entry.urls.clone();
+        let now = Instant::now();
+        let mut out = AnnounceNow::default();
+        for e in self.entries.iter_mut().filter(|e| !e.paused) {
+            e.voices
+                .announce_now(now, |url| wanted.contains(url), &mut out);
+            wanted.retain(|u| !e.urls.contains(u));
+        }
+        self.announce();
+        Ok(out)
     }
 
     /// Each tracker's status for one entry (or every entry). A URL an older running entry
@@ -2413,7 +2707,10 @@ impl TorrentActor {
         let mut by_url: HashMap<String, TrackerStatus> = HashMap::new();
         let running = self.entries.iter().filter(|e| !e.paused);
         for e in running.chain(self.entries.iter().filter(|e| e.paused)) {
-            for s in e.announcer.status() {
+            for mut s in e.voices.status() {
+                if e.paused || self.error.is_some() {
+                    s.next = None;
+                }
                 by_url.entry(s.url.clone()).or_insert(s);
             }
         }
@@ -2422,7 +2719,7 @@ impl TorrentActor {
             if key.is_some_and(|k| k != e.key) {
                 continue;
             }
-            for s in e.announcer.status() {
+            for s in e.voices.status() {
                 let tier = s.tier;
                 let shown = by_url.get(&s.url).cloned().unwrap_or(s);
                 if !out.iter().any(|o| o.url == shown.url) {
@@ -2433,20 +2730,19 @@ impl TorrentActor {
         out
     }
 
-    fn spawn_announce(&self, key: EntryKey, job: Job, report: bool) {
-        let req = announce_request(&self.shared, &job, self.bytes_left(), self.finished);
-        let client = self.shared.tracker.clone();
+    fn spawn_announce(&self, key: EntryKey, out: Outgoing, report: bool) {
+        let req = announce_request(&out, self.bytes_left(), self.finished);
+        let space = self.entry(key).and_then(|e| e.space.clone());
+        let sending = send_announce(&self.shared, space.as_ref(), out, req);
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            let result = client
-                .announce(&job.url, &req)
-                .await
-                .map_err(|e| e.to_string());
+            let (out, result) = sending.await;
             if report {
                 let _ = tx
                     .send(ActorMsg::Announced {
                         entry: key,
-                        job,
+                        voice: out.voice,
+                        job: out.job,
                         result,
                     })
                     .await;
@@ -2467,48 +2763,40 @@ impl TorrentActor {
             return;
         };
         let totals = e.totals();
-        let jobs = e.announcer.stop(Instant::now(), totals);
+        let jobs = e.voices.stop(Instant::now(), totals);
         // Reported, so a quick resume's `started` waits for the `stopped` to land.
-        for job in jobs {
-            self.spawn_announce(key, job, true);
+        for out in jobs {
+            self.spawn_announce(key, out, true);
         }
     }
 
-    fn on_announced(
-        &mut self,
-        key: EntryKey,
-        job: &Job,
-        result: Result<apitorrent_tracker::AnnounceResponse, String>,
-    ) {
+    fn on_announced(&mut self, key: EntryKey, voice: VoiceId, job: &Job, result: Heard) {
         let now = Instant::now();
-        if let Ok(resp) = &result {
-            // The tracker knows where we are now, whatever became of the entry.
-            self.shared.reach.announced(resp.external_ip, now);
-        }
         let Some(entry) = self.entry_mut(key) else {
             return;
         };
         match result {
-            Ok(resp) => {
+            None => entry.voices.on_cut_off(voice, job, now),
+            Some(Ok(resp)) => {
                 tracing::debug!(
                     url = %apitorrent_tracker::passkey::redact(&job.url),
                     peers = resp.peers.len(),
                     "announced"
                 );
-                entry.announcer.on_success(job, &resp, now);
+                entry.voices.on_success(voice, job, &resp, now);
                 // A stopped entry's late answer brings no peers.
                 if !entry.paused {
                     self.add_candidates(resp.peers, Some(key));
                     self.connect_more();
                 }
             }
-            Err(e) => {
+            Some(Err(e)) => {
                 tracing::debug!(
                     url = %apitorrent_tracker::passkey::redact(&job.url),
                     error = %apitorrent_tracker::passkey::redact_text(&e),
                     "announce failed"
                 );
-                entry.announcer.on_failure(job, &e, now);
+                entry.voices.on_failure(voice, job, &e, now);
             }
         }
         // A failure may make the next tracker in the tier due right away.
@@ -2571,6 +2859,7 @@ impl TorrentActor {
             return;
         }
         e.paused = true;
+        self.claim();
         self.send_stopped_for(key);
         let peers: Vec<PeerKey> = self
             .peers
@@ -2618,6 +2907,16 @@ impl TorrentActor {
         Some(slots)
     }
 
+    /// Count a finished handshake in the session's and space's established counters, which
+    /// have no limit.
+    fn established_slots(&self, key: EntryKey) -> Vec<Slot> {
+        let space = self.entry(key).and_then(|e| e.throttle.space());
+        std::iter::once(&self.shared.established)
+            .chain(space.as_ref().map(|s| &s.established))
+            .filter_map(Counter::try_acquire)
+            .collect()
+    }
+
     fn connect_more(&mut self) {
         if !self.running() || self.picker.is_none() || self.stopping.is_some() {
             return;
@@ -2659,6 +2958,13 @@ impl TorrentActor {
                 deferred.push((addr, from));
                 continue;
             }
+            // While its network interfaces are down, or have no address of the peer's kind,
+            // it waits.
+            let Some(uplink) = self.uplink_to(entry, addr) else {
+                self.retry_at.insert(addr, now + RETRY_AFTER);
+                deferred.push((addr, from));
+                continue;
+            };
             // Room under every connection limit, and the attempt rate allows one more?
             let Some(slots) = self.connection_slots(entry) else {
                 self.candidates.push_front((addr, from));
@@ -2674,13 +2980,15 @@ impl TorrentActor {
             }
             let throttle = self.entry(entry).expect("checked").throttle.clone();
             let key = self.shared.next_key();
-            let mut peer = Peer::new(addr, entry, self.layout.piece_count(), true, slots);
+            let on = self.on_uplink(entry, &uplink);
+            let ours = self.our_handshake(on.our_id);
+            let lease = self.lease(entry, &uplink);
+            let mut peer = Peer::new(addr, entry, on, self.layout.piece_count(), true, slots);
             peer.half_open = Some(half_open);
-            self.peers.insert(key, peer);
-            let ours = self.our_handshake();
             let hint = self.utp_hints.remove(&addr).unwrap_or_default();
             let upgrade = self.info_hashes.get_v2().map(|v2| v2.truncated());
-            tokio::spawn(peer::run_outbound(
+            self.dial_on.remove(&addr);
+            let task = tokio::spawn(peer::run_outbound(
                 addr,
                 hint,
                 ours,
@@ -2689,18 +2997,111 @@ impl TorrentActor {
                 self.max_message,
                 self.peer_tx.clone(),
                 throttle,
-                self.shared.dialer.clone(),
+                lease,
             ));
+            peer.task = Some(task.abort_handle());
+            self.peers.insert(key, peer);
         }
         self.candidates.extend(deferred);
     }
 
-    fn our_handshake(&self) -> Handshake {
+    /// The uplink to dial `addr` on for an entry: of those that are up and can reach it, the one
+    /// with the fewest connections.
+    fn uplink_to(&self, entry: EntryKey, addr: SocketAddr) -> Option<Arc<Uplink>> {
+        let private = self.torrent.info.private;
+        let only = self.dial_on.get(&addr);
+        let reaches = |u: &Uplink| {
+            // The proxy reaches both.
+            u.reaches(addr.is_ipv6()) || (u.net.is_up() && u.dialer.proxy().is_some())
+        };
+        self.entry(entry)?
+            .route
+            .uplinks(private)
+            .iter()
+            .filter(|u| only.is_none_or(|id| *id == u.id) && reaches(u))
+            .min_by_key(|u| {
+                self.peers
+                    .values()
+                    .filter(|p| p.on.uplink.id == u.id)
+                    .count()
+            })
+            .cloned()
+    }
+
+    fn on_uplink(&self, entry: EntryKey, uplink: &Arc<Uplink>) -> On {
+        let private = self.torrent.info.private;
+        let route = &self.entry(entry).expect("checked").route;
+        On {
+            uplink: uplink.clone(),
+            our_id: route.identity_on(uplink, private).peer_id,
+        }
+    }
+
+    /// The right of an entry to use an uplink, as it is now.
+    fn lease(&self, entry: EntryKey, uplink: &Arc<Uplink>) -> Lease {
+        let space = self.entry(entry).and_then(|e| e.space.clone());
+        self.shared.lease(uplink, space, self.torrent.info.private)
+    }
+
+    /// Tell the session which spaces' interfaces the torrent may be found on.
+    fn claim(&self) {
+        let running = self.entries.iter().filter(|e| !e.paused);
+        let spaces = running.map(|e| e.space.clone()).collect();
+        *self.claims.lock().expect("claims poisoned") = spaces;
+    }
+
+    /// Follow what the entries' spaces use now: close what is on an interface they don't use,
+    /// and on a new one look for peers at once. Trackers there don't know our address, and
+    /// failing to reach a peer from the old one said nothing about the peer.
+    fn follow_routes(&mut self) {
+        self.routes.mark_unchanged();
+        let routes = self.shared.routes();
+        let now = Instant::now();
+        let mut goodbyes = Vec::new();
+        let mut changed = false;
+        for e in &mut self.entries {
+            let route = routes.of(e.space.as_deref());
+            if Arc::ptr_eq(route, &e.route) {
+                continue;
+            }
+            changed = true;
+            e.route = route.clone();
+            let totals = e.totals();
+            let out = e.voices.fit(route, now, totals);
+            if !e.paused {
+                goodbyes.extend(out.into_iter().map(|o| (e.key, o)));
+            }
+        }
+        if !changed {
+            return;
+        }
+        for (key, out) in goodbyes {
+            self.spawn_announce(key, out, false);
+        }
+        let private = self.torrent.info.private;
+        let stale: Vec<PeerKey> = self
+            .peers
+            .iter()
+            .filter(|(_, p)| {
+                self.entry(p.entry)
+                    .is_none_or(|e| !e.route.allows(p.on.uplink.id, private))
+            })
+            .map(|(k, _)| *k)
+            .collect();
+        self.close_peers(&stale);
+        self.retry_at.clear();
+        self.dial_on.clear();
+        self.announce();
+        self.connect_more();
+        self.publish_stats();
+    }
+
+    fn our_handshake(&self, peer_id: PeerId) -> Handshake {
         peer::our_handshake(
             self.short_hash,
-            self.shared.peer_id,
+            peer_id,
             self.info_hashes.get_v2().is_some(),
-            self.shared.dht.is_some(),
+            self.shared.config.dht.is_some(),
         )
     }
 
@@ -2710,14 +3111,18 @@ impl TorrentActor {
         handshake: Handshake,
         link: peer::Link,
         addr: SocketAddr,
+        way: &CameIn,
     ) {
         if !self.running() || self.picker.is_none() {
             return;
         }
-        // Incoming peers are the oldest running entry's, or the next one with room.
+        // Incoming peers are the oldest running entry's, or the next one with room, of those
+        // that use the interface it came in on.
+        let private = self.torrent.info.private;
         let Some(entry) = self
             .entries
             .iter()
+            .filter(|e| e.route.allows(way.uplink.id, private))
             .map(|e| e.key)
             .find(|&k| self.has_room(k))
         else {
@@ -2728,14 +3133,16 @@ impl TorrentActor {
         };
         let throttle = self.entry(entry).expect("has room").throttle.clone();
         let key = self.shared.next_key();
-        self.peers.insert(
-            key,
-            Peer::new(addr, entry, self.layout.piece_count(), false, slots),
-        );
+        let on = self.on_uplink(entry, &way.uplink);
         // Answer with the hash the peer asked for: v1, or truncated v2 for a v2 swarm.
-        let mut ours = self.our_handshake();
+        let mut ours = self.our_handshake(on.our_id);
         ours.info_hash = handshake.info_hash;
-        tokio::spawn(peer::run_inbound(
+        let lease = Lease {
+            generation: way.generation,
+            ..self.lease(entry, &way.uplink)
+        };
+        let mut peer = Peer::new(addr, entry, on, self.layout.piece_count(), false, slots);
+        let task = tokio::spawn(peer::run_inbound(
             stream,
             handshake,
             link,
@@ -2744,7 +3151,10 @@ impl TorrentActor {
             self.max_message,
             self.peer_tx.clone(),
             throttle,
+            lease,
         ));
+        peer.task = Some(task.abort_handle());
+        self.peers.insert(key, peer);
     }
 
     /// Close every connection. Outbound peers stay candidates, so resuming dials them
@@ -2760,6 +3170,10 @@ impl TorrentActor {
         for &key in keys {
             if let Some(p) = self.peers.get(&key) {
                 p.close();
+                // One still being dialed has nobody to tell.
+                if let Some(task) = p.task.as_ref().filter(|_| p.tx.is_none()) {
+                    task.abort();
+                }
                 if p.outbound {
                     self.retry_at.remove(&p.addr);
                     self.candidates.push_back((p.addr, None));
@@ -2792,9 +3206,11 @@ impl TorrentActor {
                 peer_id,
                 link,
                 tx,
+                buffers,
             } => {
                 if let Some(p) = self.peers.get_mut(&key) {
                     p.link = link;
+                    p.buffers = Some(buffers);
                 }
                 self.on_ready(key, reserved, peer_id, tx);
             }
@@ -2851,20 +3267,22 @@ impl TorrentActor {
             return false;
         };
         let (ip, outbound) = (this.addr.ip(), this.outbound);
-        let Some((&other, other_outbound)) = self
+        let (our_id, uplink) = (this.on.our_id, this.on.uplink.id);
+        let Some((&other, other_outbound, other_uplink)) = self
             .peers
             .iter()
             .find(|(k, p)| {
                 **k != key && p.tx.is_some() && p.peer_id == Some(peer_id) && p.addr.ip() == ip
             })
-            .map(|(k, p)| (k, p.outbound))
+            .map(|(k, p)| (k, p.outbound, p.on.uplink.id))
         else {
             return true;
         };
-        if outbound == other_outbound {
+        // Over two of our addresses, the other end takes us for two peers and closes neither.
+        if outbound == other_outbound || uplink != other_uplink {
             return false;
         }
-        let keep_ours = self.shared.peer_id.0 < peer_id.0;
+        let keep_ours = our_id.0 < peer_id.0;
         if outbound != keep_ours {
             tracing::debug!(key, "closing a second connection to the same peer");
             return false;
@@ -2897,12 +3315,18 @@ impl TorrentActor {
         // Brought up to date first, so this peer hears the same as the others.
         self.sync_upload_only();
         let have = self.picker.as_ref().expect("checked").have().clone();
+        let established = self
+            .peers
+            .get(&key)
+            .map(|p| self.established_slots(p.entry))
+            .unwrap_or_default();
         let Some(peer) = self.peers.get_mut(&key) else {
             let _ = tx.send(PeerCmd::Close);
             return;
         };
         peer.tx = Some(tx);
         peer.half_open = None;
+        peer.established = established;
         peer.peer_id = Some(peer_id);
         peer.fast = reserved.fast();
         peer.v2 = reserved.v2();
@@ -2911,7 +3335,12 @@ impl TorrentActor {
         // their peers come only from the tracker.
         if reserved.dht()
             && !self.torrent.info.private
-            && let Some(port) = self.shared.dht_port()
+            && let Some(port) = peer
+                .on
+                .uplink
+                .dht()
+                .as_ref()
+                .and_then(crate::session::dht_port)
         {
             peer.send(Message::Port(port));
         }
@@ -2921,7 +3350,7 @@ impl TorrentActor {
                 request_queue: Some(OUR_REQQ),
                 metadata_size: Some(self.torrent.info.raw().len() as u64),
                 upload_only: self.told_upload_only,
-                listen_port: Some(self.shared.listen_port()),
+                listen_port: Some(peer.on.uplink.port()),
                 your_ip: Some(peer.addr.ip()),
                 ..Default::default()
             };
@@ -3069,7 +3498,7 @@ impl TorrentActor {
                 data,
             } => self.on_piece(key, piece, offset, &data),
             Message::Port(port) => {
-                if let Some(dht) = &self.shared.dht
+                if let Some(dht) = peer.on.uplink.dht()
                     && port != 0
                     && !self.torrent.info.private
                 {
@@ -3080,7 +3509,7 @@ impl TorrentActor {
                 let ext = ExtensionHandshake::decode(&payload)
                     .map_err(|e| format!("bad extension handshake: {e}"))?;
                 if let Some(ip) = ext.your_ip {
-                    self.shared.reach.peer_says(peer.addr.ip(), ip);
+                    peer.on.uplink.reach.peer_says(peer.addr.ip(), ip);
                 }
                 peer.upload_only = ext.upload_only;
                 peer.extensions = Some(ext);
@@ -3354,16 +3783,13 @@ impl TorrentActor {
     /// connected, ask it to introduce us, once (libtorrent does this after a failed
     /// connect too). Both ends then dial each other over uTP at once.
     fn ask_introducer(&mut self, addr: SocketAddr) {
-        if !self.holepunching()
-            || self.shared.dialer.utp_for(addr).is_none()
-            || self.punched.contains(&addr)
-        {
+        if !self.holepunching() || self.punched.contains(&addr) {
             return;
         }
         let Some(&via) = self.introducers.get(&addr) else {
             return;
         };
-        if self.holepunch_id(via).is_none() {
+        if self.holepunch_id(via).is_none() || !self.dials_utp(via, addr) {
             return;
         }
         if self.punched.len() >= MAX_UTP_HINTS {
@@ -3372,6 +3798,13 @@ impl TorrentActor {
         self.punched.insert(addr);
         tracing::debug!(%addr, "asking a peer to introduce us (holepunch)");
         self.send_holepunch(via, HolepunchMessage::Rendezvous(addr));
+    }
+
+    /// Whether `addr` can be dialed over uTP on the uplink peer `key` is on.
+    fn dials_utp(&self, key: PeerKey, addr: SocketAddr) -> bool {
+        self.peers
+            .get(&key)
+            .is_some_and(|p| p.on.uplink.dialer.utp_for(addr).is_some())
     }
 
     /// Where another peer should dial `peer` for a holepunch: over uTP its connection's
@@ -3415,7 +3848,7 @@ impl TorrentActor {
             }
             HolepunchMessage::Connect(addr) => {
                 let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
-                if self.shared.dialer.utp_for(addr).is_none()
+                if !self.dials_utp(key, addr)
                     || self.peers.values().any(|p| p.addr == addr)
                     || self.shared.filter.is_blocked(addr.ip())
                 {
@@ -3424,6 +3857,9 @@ impl TorrentActor {
                 tracing::debug!(%addr, "dialing an introduced peer over uTP (holepunch)");
                 // Now: the other end is dialing us at the same moment.
                 self.utp_hints.insert(addr, peer::UtpHint::Only);
+                if self.dial_on.len() < MAX_UTP_HINTS {
+                    self.dial_on.insert(addr, self.peers[&key].on.uplink.id);
+                }
                 self.retry_at.remove(&addr);
                 self.known.insert(addr);
                 self.candidates.push_front((addr, None));
@@ -3470,7 +3906,7 @@ impl TorrentActor {
         let Some(peer) = self.peers.get_mut(&key) else {
             return;
         };
-        let interested = peer.wanted > 0;
+        let interested = peer.wanted > 0 && !self.holding;
         if interested != peer.am_interested {
             peer.am_interested = interested;
             peer.send(if interested {
@@ -3494,7 +3930,22 @@ impl TorrentActor {
         }
     }
 
+    /// Stop asking for data, or go on. A peer that isn't asked for anything is told we
+    /// aren't interested, so it can give its slot to someone else.
+    fn set_holding(&mut self, on: bool) {
+        if std::mem::replace(&mut self.holding, on) == on {
+            return;
+        }
+        let keys: Vec<PeerKey> = self.peers.keys().copied().collect();
+        for key in keys {
+            self.update_interest(key);
+        }
+    }
+
     fn fill_requests(&mut self, key: PeerKey) {
+        if self.holding {
+            return;
+        }
         let memory_limit = self.memory_limit();
         let (Some(picker), Some(peer)) = (self.picker.as_mut(), self.peers.get_mut(&key)) else {
             return;
@@ -3530,12 +3981,12 @@ impl TorrentActor {
     fn sync_memory(&mut self) {
         let pieces = self.picker.as_ref().map_or(0, Picker::pieces_in_progress) as u64;
         let want = pieces * self.layout.piece_length();
-        if want > self.memory_held {
-            self.shared.memory.add(want - self.memory_held);
+        let held = self.memory_held.swap(want, Ordering::Relaxed);
+        if want > held {
+            self.shared.memory.add(want - held);
         } else {
-            self.shared.memory.sub(self.memory_held - want);
+            self.shared.memory.sub(held - want);
         }
-        self.memory_held = want;
     }
 
     /// Ask every unchoked peer for more blocks: memory freed up, or pieces became wanted.
@@ -3560,11 +4011,11 @@ impl TorrentActor {
             return;
         }
         let peer_ip = peer.addr.ip();
-        let entry = peer.entry;
+        let (entry, uplink) = (peer.entry, peer.on.uplink.id);
         peer.downloaded += data.len() as u64;
         self.downloaded += data.len() as u64;
         if let Some(e) = self.entry_mut(entry) {
-            e.downloaded += data.len() as u64;
+            e.count(uplink, data.len() as u64, 0);
         }
         let picker = self.picker.as_mut().expect("running");
         match picker.block_received(key, &block) {
@@ -3765,7 +4216,7 @@ impl TorrentActor {
             tracing::info!(torrent = %self.info_hashes.id_string(), "download complete");
             let now = Instant::now();
             for e in &mut self.entries {
-                e.announcer.completed(now);
+                e.voices.completed(now);
             }
             self.announce();
         }
@@ -3783,6 +4234,7 @@ impl TorrentActor {
 
     fn offer_piece(&mut self, piece: u32, data: Vec<u8>, reply: oneshot::Sender<Offered>) {
         let needed = self.error.is_none()
+            && !self.holding
             && piece < self.layout.piece_count()
             && data.len() == self.layout.piece_size(piece) as usize
             && self.hashes.can_verify(piece)
@@ -4214,10 +4666,10 @@ impl TorrentActor {
         }
         peer.unsent += sent;
         peer.uploaded += sent;
-        let entry = peer.entry;
+        let (entry, uplink) = (peer.entry, peer.on.uplink.id);
         self.uploaded += sent;
         if let Some(e) = self.entry_mut(entry) {
-            e.uploaded += sent;
+            e.count(uplink, 0, sent);
         }
         self.issue_reads(key);
     }
@@ -4419,7 +4871,7 @@ impl TorrentActor {
             .entries
             .iter()
             .filter(|e| !e.paused)
-            .filter_map(|e| e.announcer.next_due())
+            .filter_map(|e| e.voices.next_due())
             .fold(now + IDLE_TICK, Instant::min)
             .max(now + TICK);
         on_grid(at)
@@ -4460,6 +4912,79 @@ impl TorrentActor {
             e.last_downloaded = e.downloaded;
             e.last_uploaded = e.uploaded;
         }
+        self.sync_heap();
+    }
+
+    /// Measure what the torrent holds on the heap, for the memory breakdown. Piece buffers
+    /// are left out: [`Self::sync_memory`] counts them. So is the metadata, which the
+    /// session's owner counts.
+    fn sync_heap(&self) {
+        use apitorrent_memory::heap;
+        let connections =
+            heap::map(&self.peers) + self.peers.values().map(Peer::heap_bytes).sum::<u64>();
+        let addrs = heap::deque(&self.candidates)
+            + heap::map(&self.utp_hints)
+            + heap::map(&self.dial_on)
+            + heap::map(&self.introducers)
+            + heap::set(&self.punched)
+            + heap::map(&self.retry_at)
+            + heap::set(&self.seed_addrs)
+            + heap::set(&self.known);
+        let block_from =
+            heap::map(&self.block_from) + self.block_from.values().map(heap::vec).sum::<u64>();
+        let layer_fetches = heap::map(&self.layer_fetches)
+            + self
+                .layer_fetches
+                .values()
+                .map(|f| {
+                    heap::vec(&f.chunks)
+                        + f.chunks.iter().flatten().map(heap::vec).sum::<u64>()
+                        + heap::map(&f.asked)
+                        + heap::set(&f.refused)
+                })
+                .sum::<u64>();
+        let webseeds = heap::map(&self.webseeds)
+            + self
+                .webseeds
+                .values()
+                .map(|w| heap::string(&w.url))
+                .sum::<u64>()
+            + heap::map(&self.webseed_pieces);
+        let library = heap::set(&self.offered)
+            + heap::set(&self.adopting)
+            + heap::vec(&self.reused)
+            + heap::vec(&self.bookends)
+            + self.bookends.iter().map(|(_, b)| heap::vec(b)).sum::<u64>()
+            + heap::set(&self.bookend_pieces)
+            + heap::set(&self.prefilling)
+            + heap::map(&self.prefilled)
+            + heap::set(&self.no_prefill);
+        let state = self.layout.heap_bytes()
+            + self.hashes.heap_bytes(&self.torrent.piece_layers)
+            + self.storage.heap_bytes()
+            + self.picker.as_ref().map_or(0, Picker::heap_bytes)
+            + addrs
+            + self
+                .checked
+                .borrow()
+                .as_ref()
+                .map_or(0, Bitfield::heap_bytes)
+            + heap::vec(&self.entries)
+            + self.entries.iter().map(Entry::heap_bytes).sum::<u64>()
+            + heap::vec(&self.keys)
+            + self.file_priorities.as_ref().map_or(0, heap::vec)
+            + self.file_order.as_ref().map_or(0, heap::vec)
+            + heap::vec(&self.streams)
+            + heap::set(&self.moving)
+            + block_from
+            + self.reputation.heap_bytes()
+            + layer_fetches
+            + webseeds
+            + library
+            + self.error.as_ref().map_or(0, heap::string)
+            + heap::path(&self.started_path);
+        self.heap.state.store(state, Ordering::Relaxed);
+        self.heap.connections.store(connections, Ordering::Relaxed);
     }
 
     /// Stops the torrent after a storage error: every further transfer would be wasted (or,
@@ -4547,9 +5072,17 @@ impl TorrentActor {
                     .peers
                     .values()
                     .filter(|p| p.tx.is_some() && p.entry == e.key);
-                let (peers, seeds) =
-                    mine.fold((0, 0), |(n, s), p| (n + 1, s + u32::from(p.is_seed)));
-                let (tracker_seeds, tracker_leechers) = e.announcer.swarm_counts();
+                let (peers, seeds, incoming, utp, encrypted) =
+                    mine.fold((0, 0, 0, 0, 0), |(n, s, inc, u, enc), p| {
+                        (
+                            n + 1,
+                            s + u32::from(p.is_seed),
+                            inc + u32::from(!p.outbound),
+                            u + u32::from(p.link.utp),
+                            enc + u32::from(p.link.encrypted),
+                        )
+                    });
+                let (tracker_seeds, tracker_leechers) = e.voices.swarm_counts();
                 EntryStats {
                     key: e.key,
                     paused: e.paused,
@@ -4559,6 +5092,9 @@ impl TorrentActor {
                     upload_rate: e.uploaded - e.last_uploaded,
                     peers,
                     seeds,
+                    incoming,
+                    utp,
+                    encrypted,
                     tracker_seeds,
                     tracker_leechers,
                 }
@@ -4612,24 +5148,50 @@ pub(crate) fn announce_hashes(hashes: &InfoHashes) -> Vec<Sha1Hash> {
     keys
 }
 
-/// The announce `job` makes, with `left` bytes still to download.
-pub(crate) fn announce_request(
+/// Send an announce over its uplink. It ends with the space's use of the interface, except for
+/// a `stopped`, which is how that is told; one that isn't used at all any more refuses it too.
+pub(crate) fn send_announce(
     shared: &Shared,
-    job: &Job,
+    space: Option<&Arc<str>>,
+    out: Outgoing,
+    req: apitorrent_tracker::AnnounceRequest,
+) -> impl Future<Output = (Outgoing, Heard)> + use<> {
+    // The account's voice is on one uplink of the several a public torrent may use.
+    let lease = shared.lease(&out.uplink, space.cloned(), out.voice.is_none());
+    async move {
+        let sending = out.uplink.tracker.announce(&out.job.url, &req);
+        let result = if out.job.event == apitorrent_tracker::AnnounceEvent::Stopped {
+            Some(sending.await)
+        } else {
+            lease.hold(sending).await.ok()
+        };
+        let result = result.map(|r| r.map_err(|e| e.to_string()));
+        if let Some(Ok(resp)) = &result {
+            // The tracker knows where we are now, whatever became of the entry.
+            out.uplink.reach.announced(resp.external_ip, Instant::now());
+        }
+        (out, result)
+    }
+}
+
+/// The announce `out` makes, with `left` bytes still to download.
+pub(crate) fn announce_request(
+    out: &Outgoing,
     left: u64,
     finished: bool,
 ) -> apitorrent_tracker::AnnounceRequest {
+    let job = &out.job;
     apitorrent_tracker::AnnounceRequest {
         info_hash: job.info_hash,
-        peer_id: shared.peer_id,
-        port: shared.listen_port(),
+        peer_id: out.identity.peer_id,
+        port: out.uplink.port(),
         uploaded: job.report.uploaded,
         downloaded: job.report.downloaded,
         left,
         event: job.event,
         // 0 once finished: a seed needs no peers from the tracker.
         num_want: Some(if finished { 0 } else { NUM_WANT }),
-        key: shared.announce_key,
+        key: out.identity.key,
         tracker_id: job.tracker_id.clone(),
     }
 }
@@ -4777,18 +5339,62 @@ fn verify_pieces(
     Ok(valid)
 }
 
-/// Hash whatever is already on disk and return the pieces that verify.
+/// The pieces resume data claims that only lack a skipped file's part, which the part store
+/// doesn't have: another client may have left it (see [`Storage::recover_shared`]).
+fn lost_shared(
+    storage: &dyn Storage,
+    layout: &Layout,
+    claimed: &Bitfield,
+    known: &Bitfield,
+) -> Vec<u32> {
+    if claimed.len() != known.len() {
+        return Vec::new();
+    }
+    let placements = storage.placements();
+    claimed
+        .iter_ones()
+        .filter(|&p| !known.get(p) && !storage.in_parts(p) && is_shared(layout, &placements, p))
+        .collect()
+}
+
+/// Whether a skipped file and a wanted one both have a part of `piece`.
+fn is_shared(layout: &Layout, placements: &[Placement], piece: u32) -> bool {
+    let size = layout.piece_size(piece) as usize;
+    let segments = layout.segments(layout.piece_offset(piece), size);
+    let skipped = |s: &crate::layout::Segment| placements[s.file] == Placement::Parts;
+    let mut of_files = segments.iter().filter(|s| !s.pad).map(skipped);
+    let Some(first) = of_files.next() else {
+        return false;
+    };
+    of_files.any(|s| s != first)
+}
+
+/// Hash what is already on disk of `pieces` and return the pieces that verify, with those in
+/// `have`, which aren't read.
 fn check_existing(
     storage: &dyn Storage,
     hashes: &PieceHashes,
     layout: &Layout,
+    mut have: Bitfield,
+    pieces: &[u32],
 ) -> std::io::Result<Bitfield> {
-    let mut have = Bitfield::new(layout.piece_count());
+    let mut recovered = false;
     let sizes = storage.file_sizes();
     let placements = storage.placements();
     let files = layout.files();
     let mut buf = Vec::new();
-    for piece in 0..layout.piece_count() {
+    for &piece in pieces {
+        if have.get(piece) {
+            continue;
+        }
+        if !storage.in_parts(piece) && is_shared(layout, &placements, piece) {
+            let valid = |data: &[u8]| hashes.verify(piece, data) == Verdict::Valid;
+            if storage.recover_shared(piece, &valid)? {
+                have.set(piece);
+                recovered = true;
+            }
+            continue;
+        }
         let offset = layout.piece_offset(piece);
         let size = layout.piece_size(piece) as usize;
         // Skip the read when any file under the piece is missing or too short.
@@ -4809,6 +5415,9 @@ fn check_existing(
         {
             have.set(piece);
         }
+    }
+    if recovered {
+        storage.sync()?;
     }
     Ok(have)
 }
@@ -4832,6 +5441,9 @@ mod tests {
     struct Unreadable(std::io::ErrorKind);
 
     impl Storage for Unreadable {
+        fn heap_bytes(&self) -> u64 {
+            0
+        }
         fn read(&self, _: u64, _: &mut [u8]) -> std::io::Result<()> {
             Err(self.0.into())
         }
@@ -4856,7 +5468,7 @@ mod tests {
         fn create_empty_files(&self) -> std::io::Result<()> {
             Ok(())
         }
-        fn delete(&self, _: bool) -> std::io::Result<()> {
+        fn delete(&self, _: Option<&HashSet<usize>>) -> std::io::Result<()> {
             Ok(())
         }
     }
@@ -4875,13 +5487,16 @@ mod tests {
         let layout = Layout::from_info(&info);
         let hashes = PieceHashes::from_info(&info, HashMap::new());
         let too_many = Unreadable(std::io::ErrorKind::Other);
-        assert!(check_existing(&too_many, &hashes, &layout).is_err());
+        let none = || Bitfield::new(layout.piece_count());
+        let all: Vec<u32> = (0..layout.piece_count()).collect();
+        assert!(check_existing(&too_many, &hashes, &layout, none(), &all).is_err());
         assert!(verify_pieces(&too_many, &hashes, &layout, &[0]).is_err());
         for missing in [
             std::io::ErrorKind::NotFound,
             std::io::ErrorKind::UnexpectedEof,
         ] {
-            let have = check_existing(&Unreadable(missing), &hashes, &layout).unwrap();
+            let have =
+                check_existing(&Unreadable(missing), &hashes, &layout, none(), &all).unwrap();
             assert_eq!(have.count_ones(), 0);
             assert!(
                 verify_pieces(&Unreadable(missing), &hashes, &layout, &[0])

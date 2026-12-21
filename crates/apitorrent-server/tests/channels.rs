@@ -18,7 +18,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use apitorrent_auth::{ClientMeta, CreateTokenRequest, PasswordMode, TokenScope};
 use apitorrent_core::Core;
 use apitorrent_core::automation::ChannelKey;
-use apitorrent_server::{AuthMode, TlsServe, TlsServer};
+use apitorrent_server::{AuthMode, Server, TlsServe};
 use apitorrent_tls::{CertSource, CertStore};
 use apitorrent_types::automation::{
     CHANNEL_FORMAT, CandidateFilter, ChannelDocument, ChannelEntry, ChannelSelector, ChannelSpec,
@@ -80,13 +80,17 @@ async fn publisher(root: &std::path::Path) -> (Core, SocketAddr, String, String)
     let tls = TlsServe {
         store,
         acme: None,
-        http_redirect: None,
+        redirect_port: None,
         https_port: 0,
     };
-    let server = TlsServer::bind(core.clone(), server_config(AuthMode::Enabled(f.auth)), tls)
-        .await
-        .unwrap();
-    let addr = server.local_addr().unwrap();
+    let server = Server::bind(
+        core.clone(),
+        server_config(AuthMode::Enabled(f.auth)),
+        Some(tls),
+    )
+    .await
+    .unwrap();
+    let addr = server.addresses().await[0];
     tokio::spawn(server.run(std::future::pending()));
     (core, addr, code, read)
 }
@@ -101,14 +105,12 @@ fn torrent(name: &str, label: &str) -> AddTorrentRequest {
         .build()
         .unwrap();
     AddTorrentRequest {
-        source: AddSource::TorrentFile {
-            data: B64.encode(t),
-        },
-        save_path: None,
         paused: true,
         label: Some(label.into()),
-        file_priorities: None,
-        unwanted_policy: apitorrent_types::UnwantedPolicy::default(),
+        tags: vec![format!("{label} files")],
+        ..AddTorrentRequest::new(AddSource::TorrentFile {
+            data: B64.encode(t),
+        })
     }
 }
 
@@ -116,6 +118,7 @@ fn take_everything() -> RuleSpec {
     RuleSpec {
         name: "mirror".into(),
         enabled: true,
+        cleanup: None,
         filter: CandidateFilter::default(),
         order: apitorrent_types::automation::VersionOrder {
             scheme: apitorrent_types::automation::VersionScheme::Natural,
@@ -123,6 +126,8 @@ fn take_everything() -> RuleSpec {
         },
         keep_latest: 0,
         label: Some("mirrored".into()),
+        tags: Vec::new(),
+        keep_tagged: Vec::new(),
         save_path: None,
         files: apitorrent_types::automation::FileSelection::default(),
         superseded: apitorrent_types::automation::SupersededAction::default(),
@@ -189,6 +194,23 @@ async fn a_subscriber_mirrors_a_pinned_publisher() {
         .unwrap();
     assert_eq!(channel.revision, 1);
     assert_eq!(channel.entries, 1);
+    // By tag, a channel publishes the same one.
+    let tagged = publisher
+        .create_channel(
+            DEFAULT_SPACE,
+            CreateChannelRequest {
+                id: "tagged".into(),
+                channel: ChannelSpec {
+                    selector: ChannelSelector::Tag {
+                        tag: "iso files".into(),
+                    },
+                    ..channel.channel.clone()
+                },
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(tagged.entries, 1);
 
     let subscriber = core(sub_root.path()).await;
     let rule = subscriber

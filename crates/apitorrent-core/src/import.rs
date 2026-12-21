@@ -1,4 +1,4 @@
-//! Turning what [`apitorrent_deluge`] read into torrents to add.
+//! Turning what was read from another client into torrents to add.
 
 use std::path::{Path, PathBuf};
 
@@ -37,7 +37,7 @@ pub fn with_trackers(bytes: &[u8], tiers: &[Vec<String>]) -> Option<Vec<u8>> {
     Some(out.to_bytes())
 }
 
-/// Rewrite a path saved by Deluge with the first matching prefix mapping: Deluge may have
+/// Rewrite a path another client saved with the first matching prefix mapping: it may have
 /// run on another machine, or with the downloads mounted somewhere else.
 pub fn remap(path: &str, map: &[(String, String)]) -> String {
     let norm = |s: &str| s.replace('\\', "/");
@@ -52,8 +52,8 @@ pub fn remap(path: &str, map: &[(String, String)]) -> String {
     path.to_owned()
 }
 
-/// Where each of a Deluge torrent's files is, relative to its save path. A renamed file
-/// keeps its Deluge name. Otherwise libtorrent's layout is matched: the portable name if
+/// Where each of an imported torrent's files is, relative to its save path. A renamed file
+/// keeps its name there. Otherwise libtorrent's layout is matched: the portable name if
 /// that file exists, else the native one (libtorrent only changes what the OS forbids).
 /// Returns `None` when that's just the portable layout.
 pub fn file_layout<S: std::hash::BuildHasher>(
@@ -112,12 +112,12 @@ pub fn pieces_bitfield(pieces: &[u8], count: u32) -> Option<Bitfield> {
 
 /// The absolute save path for an imported torrent.
 pub fn save_path(
-    deluge: Option<&str>,
+    theirs: Option<&str>,
     default: Option<&str>,
     ours: &Path,
     map: &[(String, String)],
 ) -> PathBuf {
-    deluge
+    theirs
         .or(default)
         .map(|p| PathBuf::from(remap(p, map)))
         .filter(|p| p.is_absolute())

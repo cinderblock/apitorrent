@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import type { TagEdit } from "../api/generated/TagEdit";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { cleanEntries } from "./contextMenuModel";
+import { cleanEntries, type ContextMenuSubmenu } from "./contextMenuModel";
 import { buildTorrentMenuEntries, buildTorrentMenuHeader, resolveContextSelection, type TorrentMenuActions } from "./torrentMenuModel";
 
 function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: string }): TorrentSummary {
@@ -21,15 +22,20 @@ function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: st
     peers: 3,
     seeds: 1,
     addedAt: 1700000000000,
+    completedAt: null,
+    importedAt: null,
     label: null,
+    tags: [],
     savePath: "/downloads",
     private: false,
     error: null,
     queuePosition: 0,
+    forced: false,
     group: null,
     supersededBy: null,
-    inDeluge: null,
-    leftoverFrom: null,
+    supersededByUpdate: false,
+    waitingIn: null,
+    leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, allSkipped: false,
     trackers: [],
     trackerSeeds: null,
     trackerLeechers: null,
@@ -47,17 +53,27 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
   return {
     mayWrite: true,
     labels: ["linux", "tv"],
+    tags: ["hd", "old"],
+    onEditTags: noop,
+    onNewTags: noop,
+    onMakePack: noop,
+    onExport: noop,
+    onFilterTag: noop,
+    onExcludeTag: noop,
     canOpenLocal: false,
     webBrowseUrl: null,
     onResume: noop,
     onPause: noop,
+    onForceStart: noop,
     onRecheck: noop,
+    onAnnounce: noop,
     onOpenWindow: noop,
     onInspectTab: noop,
     onOpenLocal: noop,
     onRevealLocal: noop,
     onBrowseWeb: noop,
     onEdit: noop,
+    onRename: noop,
     onSetLabel: noop,
     onNewLabel: noop,
     onQueueMove: noop,
@@ -114,12 +130,36 @@ describe("buildTorrentMenuHeader", () => {
 });
 
 describe("buildTorrentMenuEntries", () => {
+  test("force start is ticked when every torrent is forced, and turns on for the rest otherwise", () => {
+    const calls: [string[], boolean][] = [];
+    const actions = makeActions({ onForceStart: (ids, on) => calls.push([ids, on]) });
+    const one = makeTorrent({ id: "1", name: "A", forced: true });
+    const two = makeTorrent({ id: "2", name: "B" });
+    for (const [torrents, checked, hint] of [
+      [[one], true, undefined],
+      [[one, two], false, "1 of 2"],
+      [[two], false, undefined],
+    ] as const) {
+      const entry = buildTorrentMenuEntries([...torrents], actions).find((e) => e.id === "force-start");
+      if (entry?.kind !== "action") throw new Error("no force start");
+      expect(entry.checked).toBe(checked);
+      expect(entry.hint).toBe(hint);
+      entry.onSelect();
+    }
+    expect(calls).toEqual([
+      [["1"], false],
+      [["1", "2"], true],
+      [["2"], true],
+    ]);
+    expect(buildTorrentMenuEntries([one], makeActions({ mayWrite: false })).some((e) => e.id === "force-start")).toBe(false);
+  });
+
   test("builds full single-torrent menu with desktop/web actions, label checks, filter, and remove", () => {
     const t = makeTorrent({
       id: "1",
       name: "Debian.iso",
       state: "paused",
-      inDeluge: "/srv/deluge",
+      waitingIn: { client: "deluge", configDir: "/srv/deluge" },
       label: "linux",
       group: "isos",
       trackers: ["tracker.debian.org"],
@@ -151,6 +191,7 @@ describe("buildTorrentMenuEntries", () => {
 
     const resume = entries.find((e) => e.kind === "action" && e.id === "resume");
     expect(resume?.kind === "action" && resume.hint).toBe("Deluge first");
+    expect(ids).not.toContain("announce");
 
     const labelSub = entries.find((e) => e.kind === "submenu" && e.id === "label");
     expect(labelSub?.kind).toBe("submenu");
@@ -173,6 +214,25 @@ describe("buildTorrentMenuEntries", () => {
     }
   });
 
+  test("a tag goes on, or off where every torrent has it", () => {
+    const edits: TagEdit[] = [];
+    const actions = makeActions({ onEditTags: (_, edit) => edits.push(edit) });
+    const items = (torrents: TorrentSummary[]) => {
+      const tags = buildTorrentMenuEntries(torrents, actions).find((e) => e.kind === "submenu" && e.id === "tags");
+      return (tags as ContextMenuSubmenu).items.filter((i) => i.kind === "action");
+    };
+    const some = items([makeTorrent({ id: "a", name: "A", tags: ["hd", "old"] }), makeTorrent({ id: "b", name: "B", tags: ["old"] })]);
+    expect(some.map((i) => [i.id, i.checked, i.hint])).toEqual([
+      ["tag-hd", false, "1 of 2"],
+      ["tag-old", true, undefined],
+      ["tag-new", undefined, undefined],
+      ["tag-clear", undefined, undefined],
+    ]);
+    for (const i of some) i.onSelect();
+    expect(edits).toEqual([{ add: ["hd"] }, { remove: ["old"] }, { set: [] }]);
+    expect(items([makeTorrent({ id: "a", name: "A", tags: [] })]).map((i) => i.id)).not.toContain("tag-clear");
+  });
+
   test("restricts menu for read-only viewers while keeping Inspect, Copy, and Filter", () => {
     const t = makeTorrent({ id: "1", name: "Debian.iso", label: "linux" });
     const entries = cleanEntries(buildTorrentMenuEntries([t], makeActions({ mayWrite: false })));
@@ -180,6 +240,7 @@ describe("buildTorrentMenuEntries", () => {
     expect(ids).not.toContain("resume");
     expect(ids).not.toContain("pause");
     expect(ids).not.toContain("recheck");
+    expect(ids).not.toContain("announce");
     expect(ids).not.toContain("edit");
     expect(ids).not.toContain("label");
     expect(ids).not.toContain("queue");
@@ -193,7 +254,11 @@ describe("buildTorrentMenuEntries", () => {
   test("shows both Resume and Pause for mixed multi-selection and omits single-only items", () => {
     const t1 = makeTorrent({ id: "1", name: "A", state: "seeding" });
     const t2 = makeTorrent({ id: "2", name: "B", state: "paused" });
-    const entries = cleanEntries(buildTorrentMenuEntries([t1, t2], makeActions()));
+    let announced: string[] = [];
+    const entries = cleanEntries(buildTorrentMenuEntries([t1, t2], makeActions({ onAnnounce: (ids) => (announced = ids) })));
+    const announce = entries.find((e) => e.kind === "action" && e.id === "announce");
+    if (announce?.kind === "action") announce.onSelect();
+    expect(announced).toEqual(["1"]);
     const ids = entries.map((e) => (e.kind === "separator" ? "---" : e.kind === "label" ? e.text : e.id));
     expect(ids).toContain("resume");
     expect(ids).toContain("pause");
@@ -207,4 +272,26 @@ describe("buildTorrentMenuEntries", () => {
     expect(ids).not.toContain("inspect");
     expect(ids).not.toContain("filter");
   });
+});
+
+test("the .torrent file can be saved once there is one", () => {
+  const entry = (...sizes: number[]) => {
+    const torrents = sizes.map((size, i) => makeTorrent({ id: String(i), name: "One", size }));
+    const e = buildTorrentMenuEntries(torrents, makeActions()).find((x) => "id" in x && x.id === "export");
+    return e?.kind === "action" ? { label: e.label, disabled: e.disabled, hint: e.hint } : null;
+  };
+  expect(entry(5)).toEqual({ label: "Save .torrent file…", disabled: false, hint: undefined });
+  expect(entry(0)).toEqual({ label: "Save .torrent file…", disabled: true, hint: "No metadata yet" });
+  expect(entry(5, 0, 7)).toEqual({ label: "Save .torrent files…", disabled: false, hint: "2 of 3 ready" });
+});
+
+test("a pack is offered for an episode, and for several torrents", () => {
+  const has = (...names: string[]) => {
+    const torrents = names.map((name, i) => makeTorrent({ id: String(i), name }));
+    return (mayWrite: boolean) => buildTorrentMenuEntries(torrents, makeActions({ mayWrite })).some((e) => "id" in e && e.id === "make-pack");
+  };
+  expect(has("Show.S01E01.1080p")(true)).toBe(true);
+  expect(has("ubuntu-26.04.iso")(true)).toBe(false);
+  expect(has("One", "Two")(true)).toBe(true);
+  expect(has("One", "Two")(false)).toBe(false);
 });

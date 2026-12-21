@@ -1,8 +1,11 @@
 // The desktop window's outer layer: choose a profile before anything else, wait while the
 // app connects, then show the normal UI (with desktop notices on top).
 
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import type { ConnectionStatus } from "../api/sync";
 import { AuthHeader } from "../auth/AuthHeader";
 import { IconServer } from "../components/Icons";
 import { refreshDesktopTarget, useDesktopTarget } from "../windowTitle";
@@ -48,7 +51,7 @@ export function DesktopGate({ children }: { children: ReactNode }) {
     const name = state?.profiles.find((p) => p.id === state.activeId)?.name;
     return (
       <div className="auth-page">
-        <p className="muted">{name ? `Connecting to ${name}…` : "Loading…"}</p>
+        <p className="muted">{name ? tr`Connecting to ${name}…` : tr`Loading…`}</p>
       </div>
     );
   }
@@ -71,8 +74,9 @@ export function DesktopGate({ children }: { children: ReactNode }) {
   );
 }
 
-/** The profile list in a dialog, for the toolbar and for connection problems. */
-export function ProfilesDialog({ onClose }: { onClose: () => void }) {
+/** The profile list in a dialog, for the toolbar (with the live connection's `status`) and
+ * for connection problems. */
+export function ProfilesDialog({ status, onClose }: { status?: ConnectionStatus; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<DesktopState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,12 +89,12 @@ export function ProfilesDialog({ onClose }: { onClose: () => void }) {
   }, [load]);
   return (
     <dialog ref={dialog} className="dialog wide" onClose={onClose} aria-labelledby="profiles-title">
-      <h2 id="profiles-title">Connections</h2>
+      <h2 id="profiles-title"><Trans>Connections</Trans></h2>
       {error && <p className="error-text">{error}</p>}
-      {state ? <ProfilesPanel state={state} onChanged={load} /> : <p className="muted">Loading…</p>}
+      {state ? <ProfilesPanel state={state} status={status} onChanged={load} /> : <p className="muted"><Trans>Loading…</Trans></p>}
       <div className="actions">
         <button type="button" onClick={() => dialog.current?.close()}>
-          Close
+          <Trans>Close</Trans>
         </button>
       </div>
     </dialog>
@@ -98,20 +102,20 @@ export function ProfilesDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** The toolbar's connection button: shows the connected server (with optional live dot) and opens Connections. */
-export function DesktopMenu({ status, loadingLabel }: { status?: "connecting" | "live" | "reconnecting"; loadingLabel?: string | null }) {
+export function DesktopMenu({ status, loadingLabel }: { status?: ConnectionStatus; loadingLabel?: string | null }) {
   const [open, setOpen] = useState(false);
   const target = useDesktopTarget();
-  const label = target?.name ?? "Connections";
+  const label = target?.name ?? tr`Connections`;
   const statusText =
-    status === "live" ? (loadingLabel ? `Loading ${loadingLabel}` : "Connected") : status === "connecting" ? "Connecting…" : status === "reconnecting" ? "Reconnecting…" : null;
-  const titleParts = [target?.detail ? `${label} (${target.detail})` : label, statusText, "Click to switch server"].filter(Boolean);
+    status === "live" ? (loadingLabel ?? tr`Connected`) : status === "connecting" ? tr`Connecting…` : status === "reconnecting" ? tr`Reconnecting…` : null;
+  const titleParts = [target?.detail ? `${label} (${target.detail})` : label, statusText, tr`Click to switch server`].filter(Boolean);
   return (
     <>
       <button
         type="button"
         className="server-button"
         title={titleParts.join(" — ")}
-        aria-label={`Server: ${label}${statusText ? `, ${statusText}` : ""}`}
+        aria-label={statusText ? tr`Server: ${label}, ${statusText}` : tr`Server: ${label}`}
         onClick={() => setOpen(true)}
       >
         {status ? <span className={`conn-dot conn-${status}`} aria-hidden="true" /> : <IconServer size={14} />}
@@ -119,6 +123,7 @@ export function DesktopMenu({ status, loadingLabel }: { status?: "connecting" | 
       </button>
       {open && (
         <ProfilesDialog
+          status={status}
           onClose={() => {
             setOpen(false);
             refreshDesktopTarget();

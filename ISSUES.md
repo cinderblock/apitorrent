@@ -13,29 +13,16 @@ a recheck and poll the list. Why it matters: UIs, scripts and plugins can't tell
 recheck ran or when it finished, and state changes in general can appear up to a second
 late.
 
-## Adding torrents one at a time takes about 38 ms each
+## qBittorrent plugin: qBitController can't read the torrent list
 
-Found 2026-12-07 by the client benchmarks (smoke `loaded-1k` cell on the build host, ext4 on
-NVMe). Adding 1,000 small torrents (64 KiB each, data in place) one after another over the
-API took 37.9 s: `POST /api/v1/torrents` followed by `PUT /api/v1/torrents/{id}/limits`,
-about 38 ms per pair. The same loop adds the same 1,000 torrents to qBittorrent in 0.27 s,
-and `GET /api/v1/torrents` with all 1,000 loaded answers in about 1 ms, so the time is in
-the add path, not the client or auth. Timing the adds alone (limits set afterwards; smoke
-pass 3, 2026-12-07 10:15 PM PST, busy host) gave 44.4 s for 1,000 adds with 6.4
-CPU-seconds used, so each add spends most of its time waiting rather than computing.
-Reproduce: `bench/bench.sh run smoke --only
-'loaded-1k.*apitorrent'` and read `timings.add` in the run record. Why it matters: bulk
-adds (imports, RSS, scripts adding hundreds) take minutes at 10k torrents.
-
-## qBittorrent plugin: recheck does nothing, no set location
-
-Found 2026-11-20. `plugins/qbittorrent-api/src/index.ts` answers `torrents/recheck` with
-`ok()` and has no `torrents/setLocation`; the README says recheck "succeeds without doing
-anything". The daemon now has both (`POST /torrents/{id}/recheck`, and `PATCH /torrents`
-with `savePath`), but the plugin API (`apitorrent-plugin-api`, `torrents:control`) has no
-way to call them. Why it matters: Sonarr/Radarr and other qBittorrent clients can't
-recheck or relocate. To start: expose recheck and move in the plugin API, then wire the
-two endpoints and update the README's list of differences.
+Found 2026-12-19, by reading the app's source (github.com/Bartuzen/qBitController,
+`ServerState.kt`). Its main list comes from `sync/maindata`, and it needs fields in
+`server_state` that `plugins/qbittorrent-api` doesn't send: `global_ratio`,
+`total_wasted_session`, `total_peer_connections`, `read_cache_hits`, `total_buffers_size`,
+`write_cache_overload`, `read_cache_overload`, `queued_io_jobs`, `average_time_queue`,
+`total_queued_size`, and `free_space_on_disk`. To reproduce: add apitorrent as a server in
+the app. Why it matters: it is a common Android app for qBittorrent. qBitControl (iPhone)
+takes all of them as optional.
 
 ## Web: native `title=` tooltips left over
 
@@ -109,3 +96,62 @@ Why it matters: the load was extreme, but CI runners are slow too, and wall-cloc
 CPU-bound work (debug-build hashing) are the likely next flakes. To start: reproduce by
 running several suites at once at idle priority, then decide whether those limits should
 scale or wait on progress instead of time.
+
+## Windows: apitorrentd needs the Visual C++ runtime
+
+Found 2026-12-19 on a clean Windows Server VM: `apitorrentd.exe` from a release and from
+`cargo build` both end at once with exit code 0xC0000135 and no message, because
+`vcruntime140.dll` and `vcruntime140_1.dll` aren't there. With the Visual C++
+Redistributable installed, both run. Why it matters: on a new Windows machine the daemon
+doesn't start and doesn't say why. The desktop installers weren't tried. See open question 2
+in `plans/m8-plugins.md` (`+crt-static`).
+
+## Port mapping through a VPN: no gateway to ask, and short leases
+
+Found 2026-12-19 by reading the code, not reproduced. With torrents bound to an interface,
+the port is mapped with NAT-PMP at that interface's gateway. A WireGuard route usually has no
+gateway, while some VPN providers answer NAT-PMP at a fixed address inside the tunnel (often
+10.2.0.1) and hand out a lease of 60 seconds and a port of their choosing. Why it matters: on
+those VPNs no port is forwarded, so peers can't connect in. To start: a setting for the NAT-PMP
+address, or try the interface's DNS server, and renew by the lease that was granted.
+
+## UPnP port mapping isn't available while bound to an interface
+
+Found 2026-12-19. `igd-next` opens its own HTTP connections, which can't be pinned to an
+interface, so a bound session maps ports with NAT-PMP only. Why it matters: someone who binds
+to one of two LAN interfaces, behind a router that only speaks UPnP, loses the mapping. To
+start: a UPnP client whose connections come from `apitorrent-netif`.
+
+## Running web seeds keep the earlier proxy
+
+Found 2026-12-19 by reading the code, not reproduced. Web seeds that are already running keep
+the proxy they started with after the proxy setting changes. Why it matters: requests still go
+the old way until the torrent restarts. To start: restart web seeds in the engine when the
+proxy changes, as a change of network interface does.
+
+## The test for fast same-length adds can fail on a busy machine
+
+Found 2026-12-19. `same_length_torrents_add_as_fast_as_distinct_ones`
+(`crates/apitorrent-core/tests/add_many.rs`) failed once in a full `cargo test` on a machine
+with a load of about 30: "same length 1.284801302s, distinct lengths 321.060255ms". Run alone
+on the same machine it passed 6 of 6, at 0.9 to 2.8 times the distinct-length time; the limit
+is 3 times plus 200 ms. Later that day, run alone 50 times on that machine (24 threads, load
+about 17), it failed 6 times, at 0.4 to 7.1 times the distinct-length time. To reproduce: run
+it while other work keeps the cores busy. Why it matters: a red run that says nothing about the
+change under test.
+
+## Import: a client's folder mounted from another machine counts as not running
+
+Found 2026-12-20 by reading the code (`reach`, `crates/apitorrent-core/src/clients/remote.rs`),
+not reproduced. Import from a config folder that is mounted (sshfs, NFS) or copied from another
+machine, without giving the client's address. Whether it runs is judged by this machine's
+processes, so it looks closed. Why it matters: torrents start here while the client there still
+runs them, on the same files if those are mounted too.
+
+## Two API tests can fail on a busy machine
+
+Seen 2026-12-21 on the build host, in a full `cargo test` with other builds running:
+`announcing_now_respects_the_trackers_minimum_interval` (`crates/apitorrent-server/tests/announce.rs`:
+`announcing` was 1, not 0) and `requests_land_in_their_space` (`…/tests/spaces.rs`: `shared` was
+false). Run alone right after, both passed 8 of 8. To reproduce: run the whole suite while other
+work keeps the cores busy. Why it matters: a red run that says nothing about the change under test.

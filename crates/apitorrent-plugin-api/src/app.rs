@@ -5,7 +5,11 @@ use tokio::sync::broadcast;
 use ts_rs::TS;
 
 use apitorrent_types::automation::{ReleaseCandidate, SubmitCandidatesOutcome};
+use apitorrent_types::blocklist::PluginBlocklist;
+use apitorrent_types::files::{SkipFiles, TopFolder, UnfinishedFiles};
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
+use apitorrent_types::speeds::AltSpeedsStatus;
+use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     AddTorrentRequest, QueueMove, QueueSettings, SeedLimits, TorrentDetail, TorrentId,
     TorrentState, TorrentSummary,
@@ -46,6 +50,7 @@ pub enum TorrentControl {
     Pause,
     Resume,
     SetLabel(Option<String>),
+    EditTags(TagEdit),
     /// The torrent's own seed limits; `None` follows its group's or the instance's.
     SetSeedLimits(Option<SeedLimits>),
     /// The torrent's own rate limits in bytes per second (0: none of its own). Its
@@ -56,6 +61,38 @@ pub enum TorrentControl {
     },
     /// Move it in the queue.
     Queue(QueueMove),
+    /// Verify its pieces on disk again.
+    Recheck,
+    /// Announce to its trackers now, or as soon as each allows.
+    Announce,
+    /// Run it whatever the queue says, or stop doing so.
+    ForceStart(bool),
+    /// The name it is shown under; `None` goes back to its own.
+    SetName(Option<String>),
+    /// Move its files to a folder relative to the download directory (empty: that directory
+    /// itself). Refused at once when it can't be done; otherwise the files move in the
+    /// background. This and `Rename` need `torrents:files`.
+    Move {
+        save_path: String,
+    },
+    /// Rename one of its files or folders: whole paths as its details show them, with `/`.
+    Rename {
+        from: String,
+        to: String,
+    },
+}
+
+/// The server's speed limits, in bytes per second; 0 means unlimited.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSpeeds {
+    /// The usual limits, in force while `alt.on` is false.
+    #[ts(type = "number")]
+    pub download_rate: u64,
+    #[ts(type = "number")]
+    pub upload_rate: u64,
+    /// The alternative limits, and whether they are in force.
+    pub alt: AltSpeedsStatus,
 }
 
 /// About this apitorrent instance, for plugins that describe it to other software (a
@@ -74,6 +111,13 @@ pub struct AppInfo {
     pub queue: QueueSettings,
     /// The port peers connect to.
     pub peer_port: u16,
+    pub speeds: AppSpeeds,
+    /// What happens to new torrents' files until they are complete.
+    pub unfinished: UnfinishedFiles,
+    /// Files new torrents leave out.
+    pub skip_files: SkipFiles,
+    /// The folder new torrents' files are in.
+    pub top_folder: TopFolder,
 }
 
 /// Something that happened to a torrent. Rate and progress ticks are not events; poll
@@ -81,6 +125,8 @@ pub struct AppInfo {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
 pub enum AppEvent {
+    /// Sent about a second after it appears: by then an import has said where it came from
+    /// (`importedAt`).
     #[serde(rename = "torrent.added")]
     TorrentAdded { torrent: TorrentSummary },
     #[serde(rename = "torrent.removed")]
@@ -90,7 +136,8 @@ pub enum AppEvent {
         torrent: TorrentSummary,
         previous: TorrentState,
     },
-    /// Every wanted piece is downloaded (progress reached 1).
+    /// It has every file it wants, for the first time (`completedAt` is now set). Not sent
+    /// for a torrent that came complete from another client.
     #[serde(rename = "torrent.finished")]
     TorrentFinished { torrent: TorrentSummary },
 }
@@ -107,6 +154,17 @@ pub trait AppApi: Send + Sync + 'static {
     fn add_torrent(&self, req: AddTorrentRequest) -> BoxFuture<Result<AddOutcome, AppError>>;
     fn control(&self, id: TorrentId, action: TorrentControl) -> BoxFuture<Result<(), AppError>>;
     fn remove(&self, id: TorrentId, delete_files: bool) -> BoxFuture<Result<(), AppError>>;
+
+    /// Turn the alternative speed limits on or off, for the whole server.
+    fn set_alt_speeds(&self, _on: bool) -> BoxFuture<Result<(), AppError>> {
+        Box::pin(async {
+            Err(AppError::new(
+                "unsupported",
+                "this server has no alternative speed limits",
+            ))
+        })
+    }
+
     /// A stream of events from now on. A receiver that falls behind skips ahead (`Lagged`).
     fn events(&self) -> broadcast::Receiver<AppEvent>;
 
@@ -142,5 +200,36 @@ pub trait AppApi: Send + Sync + 'static {
                 "this server doesn't take release candidates",
             ))
         })
+    }
+
+    /// Replace `plugin`'s blocklist: P2P, DAT or CIDR lines; plain, gzipped or zipped. It
+    /// applies to every space, and stays in force (restarts included) until the plugin
+    /// replaces or clears it, or [`Self::keep_blocklists`] leaves the plugin out. A list
+    /// without a readable address is an error and changes nothing.
+    fn set_blocklist(
+        &self,
+        plugin: &str,
+        list: Vec<u8>,
+    ) -> BoxFuture<Result<PluginBlocklist, AppError>> {
+        let _ = (plugin, list);
+        Box::pin(async {
+            Err(AppError::new(
+                "unsupported",
+                "this server doesn't take blocklists",
+            ))
+        })
+    }
+
+    /// Remove `plugin`'s blocklist, if it has one.
+    fn clear_blocklist(&self, plugin: &str) -> BoxFuture<Result<(), AppError>> {
+        let _ = plugin;
+        Box::pin(async { Ok(()) })
+    }
+
+    /// Only these plugins may have a blocklist: the enabled ones with `blocklist:write`,
+    /// whether they run or have failed. The others' lists are dropped. The host calls this
+    /// before it starts plugins and whenever the answer may have changed.
+    fn keep_blocklists(&self, plugins: &[String]) {
+        let _ = plugins;
     }
 }

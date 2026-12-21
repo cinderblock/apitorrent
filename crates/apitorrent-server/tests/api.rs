@@ -10,7 +10,9 @@ use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 use apitorrent_auth::PasswordMode;
-use apitorrent_server::{AuthMode, ServeError, ServerConfig, TrustedProxies, WebUi, router};
+use apitorrent_server::{
+    AuthMode, ServeError, Server, ServerConfig, TrustedProxies, WebUi, router,
+};
 use apitorrent_types::{SyncMessage, TorrentDetail, TorrentSummary};
 
 use common::{AuthFixture, Req, app, core, send, server_config, torrent_json};
@@ -204,7 +206,7 @@ async fn listen_rules() {
     let core = core(root.path()).await;
     let f = AuthFixture::new(root.path(), PasswordMode::Off, &[]);
     let lan = |auth, proxies: &[&str]| ServerConfig {
-        listen: "0.0.0.0:0".parse().unwrap(),
+        listen: vec!["0.0.0.0:0".parse().unwrap()],
         trusted_proxies: TrustedProxies::parse(
             &proxies.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>(),
         )
@@ -212,31 +214,25 @@ async fn listen_rules() {
         ..server_config(auth)
     };
     // Plain HTTP on the LAN needs a trusted proxy in front, or an explicit opt-in.
-    let err = apitorrent_server::serve(
+    let err = Server::bind(
         core.clone(),
         lan(AuthMode::Enabled(f.auth.clone()), &[]),
-        std::future::pending(),
+        None,
     )
     .await
     .unwrap_err();
     assert!(matches!(err, ServeError::InsecureLan(_)), "{err}");
     // Never without authentication.
-    let err = apitorrent_server::serve(
-        core.clone(),
-        lan(AuthMode::DisabledOnLoopback, &[]),
-        std::future::pending(),
-    )
-    .await
-    .unwrap_err();
+    let err = Server::bind(core.clone(), lan(AuthMode::DisabledOnLoopback, &[]), None)
+        .await
+        .unwrap_err();
     assert!(matches!(err, ServeError::NoAuthNotLoopback(_)), "{err}");
     // And no-auth mode refuses proxies even on loopback.
     let cfg = ServerConfig {
         trusted_proxies: TrustedProxies::parse(&["127.0.0.1".into()]).unwrap(),
         ..server_config(AuthMode::DisabledOnLoopback)
     };
-    let err = apitorrent_server::serve(core.clone(), cfg, std::future::pending())
-        .await
-        .unwrap_err();
+    let err = Server::bind(core.clone(), cfg, None).await.unwrap_err();
     assert!(matches!(err, ServeError::NoAuthWithProxies), "{err}");
     core.shutdown().await.unwrap();
 }
@@ -584,5 +580,46 @@ async fn proxy_password_is_write_only() {
     let mut bad = get().await;
     bad["proxy"]["host"] = "".into();
     assert_eq!(put(bad).await, StatusCode::BAD_REQUEST);
+    core.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stats_includes_connection_and_dht_details() {
+    let root = tempfile::tempdir().unwrap();
+    let core = core(root.path()).await;
+    let app = app(&core, AuthMode::DisabledOnLoopback);
+
+    // Create a second space with its own connection cap to verify per-space stats.
+    let space_resp = send(
+        &app,
+        Req::post("/api/v1/spaces").raw_json(
+            r#"{"slug":"media","name":"Media","settings":{"maxConnections":42}}"#.to_owned(),
+        ),
+    )
+    .await;
+    assert_eq!(space_resp.status, StatusCode::CREATED);
+
+    let default_resp = send(&app, Req::get("/api/v1/stats")).await;
+    assert_eq!(default_resp.status, StatusCode::OK);
+    let default_stats: apitorrent_types::SessionStats =
+        serde_json::from_value(default_resp.json()).unwrap();
+    let conn = default_stats.connection_stats.expect("connectionStats");
+    assert_eq!(conn.space, Some(0));
+    assert_eq!(conn.space_max, 0);
+    assert!(conn.max > 0);
+    assert!(default_stats.dht.is_none());
+    assert_eq!(
+        default_stats.dht_off_reason,
+        Some(apitorrent_types::DhtOffReason::Disabled)
+    );
+
+    let media_resp = send(&app, Req::get("/s/media/api/v1/stats")).await;
+    assert_eq!(media_resp.status, StatusCode::OK);
+    let media_stats: apitorrent_types::SessionStats =
+        serde_json::from_value(media_resp.json()).unwrap();
+    let media_conn = media_stats.connection_stats.expect("media connectionStats");
+    assert_eq!(media_conn.space, Some(0));
+    assert_eq!(media_conn.space_max, 42);
+
     core.shutdown().await.unwrap();
 }

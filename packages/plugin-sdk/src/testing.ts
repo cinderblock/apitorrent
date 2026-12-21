@@ -26,6 +26,7 @@ import type {
   Api,
   AppEvent,
   AppInfo,
+  Email,
   EventType,
   HttpMethod,
   Interval,
@@ -39,10 +40,11 @@ import type {
   RoleImpls,
   RouteHandler,
   SeedLimitsInput,
+  TagEdit,
   TorrentDetail,
   TorrentSummary,
 } from "./index";
-import { allows, grantFromSetting, parseGrant, stringsAt } from "./grants";
+import { allows, allowsMail, grantFromSetting, parseGrant, stringsAt } from "./grants";
 import { withDefaults } from "./schema";
 
 export interface TestHostOptions<S> {
@@ -59,6 +61,13 @@ export interface TestHostOptions<S> {
   tokens?: Record<string, PluginCaller>;
   /** Answers the plugin's `fetch` calls that its grants allow. */
   fetch?: (request: Request) => Response | Promise<Response>;
+  /** Takes the emails the plugin sends; throw an `ApitorrentError` to refuse one. */
+  email?: (message: Email) => unknown;
+  /**
+   * Sees each torrent control (`pause`, `recheck`, `move`, …) before it is recorded; throw an
+   * `ApitorrentError` to refuse one.
+   */
+  control?: (control: Control) => unknown;
   /** Who calls the plugin's routes in `request()`. */
   caller?: PluginCaller;
 }
@@ -72,10 +81,16 @@ export interface Control {
   id: string;
   action: string;
   label?: string | null;
+  edit?: TagEdit;
   limits?: SeedLimitsInput | null;
   download?: number;
   upload?: number;
-  to?: QueueMove;
+  /** Where in the queue, or a rename's new path. */
+  to?: string;
+  from?: string;
+  on?: boolean;
+  name?: string | null;
+  savePath?: string;
 }
 
 /** Options for `request()`: a `RequestInit`, and who calls (`null`: nobody signed in). */
@@ -89,7 +104,7 @@ export class NotCapable extends Error {
   override name = "NotCapable";
 }
 
-class ApitorrentError extends Error {
+export class ApitorrentError extends Error {
   override name = "ApitorrentError";
   constructor(public code: string, message: string) {
     super(message);
@@ -116,6 +131,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const caps: PluginCapabilities = {
     network: declared.network ?? [],
     networkFromSettings: declared.networkFromSettings ?? [],
+    smtpFromSettings: declared.smtpFromSettings ?? [],
     api: declared.api ?? [],
     routes: declared.routes ?? [],
     kv: declared.kv ?? false,
@@ -134,11 +150,14 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const sessions = new Map<string, string>();
   const removed: { id: string; deleteFiles: boolean }[] = [];
   const fetches: Request[] = [];
+  const emails: Email[] = [];
   const candidates = new Map<string, ReleaseCandidate>();
+  let blocklist: string | Uint8Array | null = null;
   const jobs = new Map<string, { handler: () => unknown; interval: Interval }>();
   const routes: { method: string; path: string; handler: RouteHandler }[] = [];
   const roles = new Map<string, unknown>();
   const handlers = new Map<string, Set<(e: AppEvent) => unknown>>();
+  let altSpeeds = false;
   let plugin: Plugin<S> | null = null;
   let realFetch: typeof globalThis.fetch | null = null;
 
@@ -146,6 +165,17 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     if (!ok) throw new NotCapable(`${what} isn't declared in the plugin's manifest`);
   };
   const scope = (s: string) => need((caps.api as string[]).includes(s), `the \`${s}\` capability`);
+
+  const checkSavePath = (p: string) => {
+    if (/^([/\\]|[A-Za-z]:)/.test(p) || /(^|[/\\])\.\.([/\\]|$)/.test(p)) {
+      throw new NotCapable(`savePath ${p} must be relative to the download directory`);
+    }
+  };
+  const control = async (c: Control, needs = "torrents:control") => {
+    scope(needs);
+    await options.control?.(c);
+    controls.push(c);
+  };
 
   const grants = () => [
     ...caps.network.map(parseGrant),
@@ -172,7 +202,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         return {
           version: "0.1.0",
           downloadDir: "/downloads",
-          seedLimits: { ratio: 0, seedMinutes: 0, action: "pause" },
+          seedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
           queue: {
             maxActiveDownloads: 0,
             maxActiveSeeds: 0,
@@ -183,8 +213,30 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
             slowAfterSecs: 60,
           },
           peerPort: 6881,
+          speeds: {
+            downloadRate: 0,
+            uploadRate: 0,
+            alt: {
+              on: altSpeeds,
+              differs: false,
+              downloadRate: 0,
+              uploadRate: 0,
+              scheduled: false,
+              held: false,
+              nextChangeAt: null,
+              timeZone: "UTC",
+              utcOffsetMinutes: 0,
+            },
+          },
+          unfinished: { folder: "", ending: false },
+          skipFiles: { enabled: false, patterns: [] },
+          topFolder: "asIs",
           ...options.app,
         };
+      },
+      async setAltSpeeds(on: boolean) {
+        scope("speeds:control");
+        altSpeeds = on;
       },
     },
     auth: {
@@ -224,9 +276,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
       },
       async add(o: AddOptions): Promise<AddOutcome> {
         scope("torrents:add");
-        if (o.savePath !== undefined && (/^([/\\]|[A-Za-z]:)/.test(o.savePath) || /(^|[/\\])\.\.([/\\]|$)/.test(o.savePath))) {
-          throw new NotCapable(`savePath ${o.savePath} must be relative to the download directory`);
-        }
+        if (o.savePath !== undefined) checkSavePath(o.savePath);
         let id: string | null;
         if (typeof o.magnet === "string") id = infoHashOf(o.magnet);
         else if (o.torrent) id = await digestHex(new Uint8Array(o.torrent as ArrayBuffer));
@@ -237,30 +287,37 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         return { id, duplicate: false };
       },
       async pause(id: string) {
-        scope("torrents:control");
-        controls.push({ id, action: "pause" });
+        await control({ id, action: "pause" });
       },
       async resume(id: string) {
-        scope("torrents:control");
-        controls.push({ id, action: "resume" });
+        await control({ id, action: "resume" });
       },
       async setLabel(id: string, label: string | null) {
-        scope("torrents:control");
-        controls.push({ id, action: "setLabel", label });
+        await control({ id, action: "setLabel", label });
+      },
+      async editTags(id: string, edit: TagEdit) {
+        await control({ id, action: "editTags", edit });
       },
       async setSeedLimits(id: string, limits: SeedLimitsInput | null) {
-        scope("torrents:control");
-        controls.push({ id, action: "setSeedLimits", limits });
+        await control({ id, action: "setSeedLimits", limits });
       },
       async setRateLimits(id: string, l: { download?: number; upload?: number }) {
-        scope("torrents:control");
-        controls.push({ id, action: "setRateLimits", download: l.download ?? 0, upload: l.upload ?? 0 });
+        await control({ id, action: "setRateLimits", download: l.download ?? 0, upload: l.upload ?? 0 });
       },
       async queue(id: string, to: QueueMove) {
-        scope("torrents:control");
         if (!["top", "up", "down", "bottom"].includes(to)) throw new TypeError(`bad queue move ${to}`);
-        controls.push({ id, action: "queue", to });
+        await control({ id, action: "queue", to });
       },
+      recheck: (id: string) => control({ id, action: "recheck" }),
+      announce: (id: string) => control({ id, action: "announce" }),
+      forceStart: (id: string, on = true) => control({ id, action: "forceStart", on }),
+      setName: (id: string, name: string | null) => control({ id, action: "setName", name }),
+      async move(id: string, savePath: string) {
+        checkSavePath(savePath);
+        await control({ id, action: "move", savePath }, "torrents:files");
+      },
+      rename: (id: string, from: string, to: string) =>
+        control({ id, action: "rename", from, to }, "torrents:files"),
       async remove(id: string, o?: { deleteFiles?: boolean }) {
         scope("torrents:remove");
         removed.push({ id, deleteFiles: Boolean(o?.deleteFiles) });
@@ -292,6 +349,34 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
           accepted++;
         }
         return { accepted, rejected };
+      },
+    },
+    email: {
+      async send(message: Email) {
+        const servers = caps.smtpFromSettings.flatMap((p) => stringsAt(settings, p));
+        if (!servers.some((s) => allowsMail(s, message.server, message.security ?? "tls"))) {
+          throw new NotCapable(`sending email through ${message.server} is not allowed: it isn't in a setting`);
+        }
+        message.signal?.throwIfAborted();
+        emails.push(message);
+        await options.email?.(message);
+      },
+    },
+    blocklist: {
+      async set(list: string | Uint8Array | ArrayBuffer) {
+        scope("blocklist:write");
+        const given = typeof list === "string" ? list : new Uint8Array(list).slice();
+        if (given.length === 0) {
+          throw new ApitorrentError("invalid_request", "the blocklist can't be used: nothing in it is an address or a range of addresses");
+        }
+        blocklist = given;
+        // The harness doesn't read the list: every line counts as a range.
+        const ranges = typeof given === "string" ? given.split("\n").filter((l) => l.trim() !== "").length : 1;
+        return { plugin: manifest.id, ranges, skipped: 0, updatedAt: Date.now() };
+      },
+      async clear() {
+        scope("blocklist:write");
+        blocklist = null;
       },
     },
     events: {
@@ -381,8 +466,14 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     },
     /** Every request the plugin's `fetch` made (and was allowed to make). */
     fetches,
+    /** Every email the plugin sent, or tried to: `options.email` may have refused it. */
+    emails,
     /** Release candidates the plugin submitted, by id (the latest submission of each). */
     candidates,
+    /** The blocklist the plugin last set, as it was given; null without one. */
+    get blocklist() {
+      return blocklist;
+    },
     /** The plugin's key-value data. */
     kv,
     jobs,

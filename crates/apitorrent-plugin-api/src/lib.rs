@@ -19,6 +19,7 @@
 //! the core and the server don't.
 
 pub mod capabilities;
+pub mod mail;
 pub mod network;
 pub mod schema;
 pub mod validate;
@@ -30,11 +31,15 @@ mod sources;
 mod tracker;
 
 pub use apitorrent_types::plugins::*;
-pub use app::{AddOutcome, AppApi, AppError, AppEvent, AppInfo, TorrentControl};
+pub use app::{AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, TorrentControl};
 pub use credentials::{Credentials, VerifiedToken};
-pub use service::{PluginError, PluginHttpRequest, PluginHttpResponse, PluginService};
+pub use service::{
+    InstanceMemory, PluginError, PluginHttpRequest, PluginHttpResponse, PluginService,
+};
 pub use sources::SourceFetcher;
-pub use tracker::{PackFile, PackQuery, TrackerAdapters, UnregisteredQuery};
+pub use tracker::{
+    PackFile, PackQuery, TorrentUpdate, TrackerAdapters, UnregisteredQuery, UpdateFetch,
+};
 
 use std::future::Future;
 use std::pin::Pin;
@@ -60,6 +65,8 @@ mod export {
             crate::AddOutcome::export_all(&cfg),
             crate::AppInfo::export_all(&cfg),
             crate::PackQuery::export_all(&cfg),
+            crate::TorrentUpdate::export_all(&cfg),
+            crate::UpdateFetch::export_all(&cfg),
             crate::UnregisteredQuery::export_all(&cfg),
             crate::PluginRouteAuth::export_all(&cfg),
             apitorrent_types::TorrentDetail::export_all(&cfg),
@@ -68,6 +75,7 @@ mod export {
             crate::PluginManifest::export_all(&cfg),
             apitorrent_types::automation::ReleaseCandidate::export_all(&cfg),
             apitorrent_types::automation::SubmitCandidatesOutcome::export_all(&cfg),
+            apitorrent_types::blocklist::PluginBlocklist::export_all(&cfg),
         ] {
             result.expect("export SDK types");
         }

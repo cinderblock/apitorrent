@@ -1,18 +1,17 @@
-// Background jobs the server runs for this browser tab (a Deluge import, a take-over): the
+// Background jobs the server runs for this browser tab (an import, hashing a new torrent): the
 // tab follows each one it started, or found running, until it ends and is dismissed. Any
 // page shows them (see JobsTray), so starting one never ties up the UI.
 
+import { t as tr } from "@lingui/core/macro";
 import { useSyncExternalStore } from "react";
 
-import { ApiRequestError, requestIn } from "./api/client";
+import { ApiRequestError, api, requestIn } from "./api/client";
 import type { Job } from "./api/generated/Job";
 
 /** A job this tab follows. `slug`: the space it runs in (`null` only where spaces are unknown). */
 export interface TrackedJob {
   slug: string | null;
   job: Job;
-  /** Whether the import added its torrents paused (so they can be moved over after). */
-  paused?: boolean;
 }
 
 /** How often a running job's progress is read. */
@@ -42,19 +41,35 @@ function same(a: TrackedJob, slug: string | null, id: number) {
 }
 
 /** Follow `job` (just started, or found running) until it ends. */
-export function trackJob(slug: string | null, job: Job, extra: Omit<TrackedJob, "slug" | "job"> = {}): void {
+export function trackJob(slug: string | null, job: Job): void {
   const others = jobs.filter((t) => !same(t, slug, job.id));
-  set([...others, { slug, job, ...extra }]);
+  set([...others, { slug, job }]);
 }
 
-/** Stop showing a finished job. */
+/** Show what the server now says about a job this tab follows. */
+export function replaceJob(slug: string | null, job: Job): void {
+  set(jobs.map((t) => (same(t, slug, job.id) ? { ...t, job } : t)));
+}
+
+/**
+ * Stop showing a finished job. A torrent that was created stays with its job, so every tab
+ * shows that one until it is dismissed: the server forgets it too.
+ */
 export function dismissJob(slug: string | null, id: number): void {
+  const job = jobs.find((t) => same(t, slug, id))?.job;
   set(jobs.filter((t) => !same(t, slug, id)));
+  // It may be gone already, with a restart or from another tab.
+  if (job?.kind === "create" || job?.kind === "pack") api.forgetJob(slug, id).catch(() => undefined);
+}
+
+/** Worth showing again after the page is reloaded: it runs, or made a `.torrent` to collect. */
+function wanted(job: Job): boolean {
+  return job.outcome === null || job.outcome.kind === "create";
 }
 
 /**
  * Follow the running jobs of the space `slug` (`null`: the page's), such as one another tab
- * started. For its admins: nobody else can see them.
+ * started: those the server shows this user.
  */
 export async function discoverJobs(slug: string | null): Promise<void> {
   let found: Job[];
@@ -64,7 +79,12 @@ export async function discoverJobs(slug: string | null): Promise<void> {
     return;
   }
   for (const job of found) {
-    if (job.outcome === null && !jobs.some((t) => same(t, slug, job.id))) trackJob(slug, job);
+    if (!wanted(job)) continue;
+    // A job's id is the only one like it on the server. It may be followed already from
+    // before the page knew its space's name: give it the name.
+    const known = jobs.find((t) => t.job.id === job.id);
+    if (!known) trackJob(slug, job);
+    else if (known.slug === null && slug !== null) set(jobs.map((t) => (t === known ? { ...t, slug } : t)));
   }
 }
 
@@ -74,7 +94,7 @@ export function currentJobs(): TrackedJob[] {
 }
 
 export function useJobs(): TrackedJob[] {
-  return useSyncExternalStore(subscribe, currentJobs);
+  return useSyncExternalStore(subscribe, currentJobs, currentJobs);
 }
 
 /** One followed job, or `undefined`. */
@@ -103,7 +123,7 @@ async function poll() {
       } catch (e) {
         // Gone: the server restarted (jobs live in its memory) or the space went away.
         if (e instanceof ApiRequestError && e.status === 404) {
-          const message = "The server restarted, so how this ended is unknown. Whatever it finished is kept.";
+          const message = tr`The server restarted, so how this ended is unknown. Whatever it finished is kept.`;
           return { ...t, job: { ...t.job, finishedAt: Date.now(), outcome: { kind: "failed", message } } };
         }
         // Can't reach the server for now: try again next time.

@@ -65,14 +65,17 @@ async fn many_torrents_import_quickly() {
     let core = Core::start(config(root.path())).await.unwrap();
     let started = Instant::now();
     let report = core
-        .import_deluge(
+        .import_client(
             DEFAULT_SPACE,
-            apitorrent_types::ImportDelugeRequest {
+            apitorrent_types::ClientKind::Deluge,
+            apitorrent_types::ImportRequest {
                 config_dir: deluge.to_string_lossy().into_owned(),
                 path_map: Vec::new(),
-                options: apitorrent_types::DelugeImportOptions::default(),
+                options: apitorrent_types::ImportOptions::default(),
                 paused: true,
-                filter: apitorrent_types::DelugeImportFilter::default(),
+                filter: apitorrent_types::ImportFilter::default(),
+                login: None,
+                take_over: false,
             },
         )
         .await
@@ -94,22 +97,32 @@ async fn import_runs_as_a_job() {
     let save = root.path().join("torrents");
     let deluge = deluge_with(root.path(), &save, N);
     let core = Core::start(config(root.path())).await.unwrap();
-    let req = apitorrent_types::ImportDelugeRequest {
+    let req = apitorrent_types::ImportRequest {
         config_dir: deluge.to_string_lossy().into_owned(),
         path_map: Vec::new(),
-        options: apitorrent_types::DelugeImportOptions::default(),
+        options: apitorrent_types::ImportOptions::default(),
         paused: true,
-        filter: apitorrent_types::DelugeImportFilter::default(),
+        filter: apitorrent_types::ImportFilter::default(),
+        login: None,
+        take_over: false,
     };
     let job = core
-        .start_import_deluge(DEFAULT_SPACE, req.clone())
+        .start_import(
+            DEFAULT_SPACE,
+            apitorrent_types::ClientKind::Deluge,
+            req.clone(),
+        )
         .unwrap();
-    assert_eq!(job.kind, JobKind::DelugeImport);
+    assert_eq!(job.kind, JobKind::Import);
     assert_eq!(job.outcome, None);
     // One import into a space at a time.
     if core.job(DEFAULT_SPACE, job.id).unwrap().outcome.is_none() {
         assert!(matches!(
-            core.start_import_deluge(DEFAULT_SPACE, req.clone()),
+            core.start_import(
+                DEFAULT_SPACE,
+                apitorrent_types::ClientKind::Deluge,
+                req.clone()
+            ),
             Err(apitorrent_core::CoreError::Busy(_))
         ));
     }
@@ -125,10 +138,13 @@ async fn import_runs_as_a_job() {
         assert!(Instant::now() < deadline, "never finished: {j:?}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
-    assert_eq!((done.progress.done, done.progress.total), (N, N));
+    assert_eq!(
+        (done.progress.done, done.progress.total),
+        (N.into(), N.into())
+    );
     assert!(done.finished_at.is_some());
     match done.outcome {
-        Some(JobOutcome::DelugeImport { report }) => {
+        Some(JobOutcome::Import { report }) => {
             assert_eq!(report.imported.len(), N as usize, "{report:?}");
         }
         other => panic!("{other:?}"),

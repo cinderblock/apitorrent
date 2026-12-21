@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render";
 
 import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
@@ -92,8 +92,8 @@ describe("the desktop transport", () => {
         : { status: 409, contentType: "application/json", body: '{"code":"duplicate","message":"the torrent is already added"}' },
     );
     setTransport(desktopTransport);
-    await api.remove("abc", true);
-    expect(calls[0]!.args).toMatchObject({ method: "DELETE", path: "/api/v1/torrents/abc?deleteFiles=true" });
+    await api.remove("abc", "delete");
+    expect(calls[0]!.args).toMatchObject({ method: "DELETE", path: "/api/v1/torrents/abc?deleteFiles=true&trash=false" });
     await expect(api.add({ source: { kind: "magnet", uri: "magnet:?x" }, paused: false, label: null, savePath: null, filePriorities: null, unwantedPolicy: "hold" })).rejects.toMatchObject({
       status: 409,
       code: "duplicate",
@@ -357,5 +357,34 @@ describe("adding and editing a server", () => {
     expect(listHtml).toContain("pinned key");
     expect(listHtml).not.toContain("paired key");
     expect(listHtml).not.toContain("no API token saved");
+  });
+
+  test("ProfilesPanel says Connected only while the live connection is up", () => {
+    const state: DesktopState = {
+      version: "0.3.0",
+      platform: "windows",
+      profiles: [
+        {
+          id: "p1",
+          name: "Seedbox",
+          mode: "remote",
+          baseUrl: "https://seedbox.example.com",
+          trust: { kind: "os" },
+          mappings: [],
+          hasToken: true,
+          device: null,
+        },
+      ],
+      activeId: "p1",
+      connection: { profileId: "p1", local: false, lan: null },
+      connectError: null,
+      notice: null,
+    };
+    const html = (status?: "connecting" | "live" | "reconnecting") =>
+      renderToStaticMarkup(createElement(ProfilesPanel, { state, status, onChanged: () => {} }));
+    expect(html("live")).toContain(">Connected</span>");
+    expect(html("connecting")).toContain(">Connecting…</span>");
+    expect(html("reconnecting")).toContain(">Reconnecting…</span>");
+    for (const s of ["connecting", "reconnecting", undefined] as const) expect(html(s)).not.toContain(">Connected<");
   });
 });
