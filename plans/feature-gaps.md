@@ -56,9 +56,9 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 12. [x] **Seeing what's going on** (branch `gaps/visibility`)
     - Piece map, peer countries, speed history that survives a reload, all-time totals, and a
       log viewer. See [`visibility.md`](visibility.md).
-13. [ ] **Control from outside** (branch `gaps/outside-control`)
+13. [x] **Control from outside** (branch `gaps/outside-control`)
     - Control torrents from the command line; an OpenAPI document; Prometheus metrics; the web
-      UI under a URL sub-path.
+      UI under a URL sub-path. See [`outside-control.md`](outside-control.md).
 14. [ ] **Files in the browser** (branch `gaps/browser-files`)
     - Download finished files directly; stream a file while it downloads.
 15. [ ] **Plugins** (branch `gaps/plugins`)
