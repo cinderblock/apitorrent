@@ -88,6 +88,13 @@ import type { UpdateStatus } from "./generated/UpdateStatus";
 import type { RemovedFiles } from "../components/trash";
 import { currentPrefix } from "../spaces/prefix";
 import { transport } from "./transport";
+import type { ConnectMachineAnswer } from "./generated/ConnectMachineAnswer";
+import type { ConnectMachineRequest } from "./generated/ConnectMachineRequest";
+import type { MachineKey } from "./generated/MachineKey";
+import type { Move } from "./generated/Move";
+import type { MoveRequest } from "./generated/MoveRequest";
+import type { RemoteMachine } from "./generated/RemoteMachine";
+import type { ResumeMoveRequest } from "./generated/ResumeMoveRequest";
 
 /** The API, in the page's space (`/s/<slug>/api/v1` under a space's pages). */
 function base(): string {
@@ -237,6 +244,7 @@ export const api = {
   createPack: (slug: string | null, req: CreatePackRequest) => requestIn<Job>(slug, "POST", "/torrents/packs/jobs", req),
   /** Seed the torrent a job made, from the files where they are. Answers with the job. */
   seedCreated: (slug: string | null, id: number) => requestIn<Job>(slug, "POST", `/jobs/${id}/seed`),
+  job: (slug: string | null, id: number) => requestIn<Job>(slug, "GET", `/jobs/${id}`),
   cancelJob: (slug: string | null, id: number) => requestIn<void>(slug, "POST", `/jobs/${id}/cancel`),
   /** Forget a finished job, with the `.torrent` it made. */
   forgetJob: (slug: string | null, id: number) => requestIn<void>(slug, "DELETE", `/jobs/${id}`),
@@ -267,6 +275,18 @@ export const api = {
   replaceTrackerPasskey: (req: ReplacePasskeyRequest) => request<ReplacePasskeyReport>("POST", "/tracker-passkeys/replace", req),
   /** The other clients' installations on the server (the space's admins). */
   findClients: () => request<ClientInstall[]>("GET", "/import/found"),
+  /** Sign in to another machine over SSH, and look for clients there (the space's admins). */
+  connectMachine: (req: ConnectMachineRequest, slug: string | null = null) => requestIn<ConnectMachineAnswer>(slug, "POST", "/import/machines", req),
+  /** The key to sign in there with, instead of a password: made the first time. */
+  machineKey: (machine: RemoteMachine, slug: string | null = null) => requestIn<MachineKey>(slug, "POST", "/import/machines/key", machine),
+  /** Move torrents here from a client on another machine, one at a time, in the background. */
+  startMove: (client: ClientKind, req: MoveRequest, slug: string | null = null) => requestIn<Move>(slug, "POST", `/import/${client}/move`, req),
+  /** The space's moves from other machines, oldest first. */
+  moves: (slug: string | null = null) => requestIn<Move[]>(slug, "GET", "/import/moves"),
+  /** Go on with a move that has stopped. */
+  resumeMove: (id: number, req: ResumeMoveRequest, slug: string | null = null) => requestIn<Move>(slug, "POST", `/import/moves/${id}/resume`, req),
+  /** Clear a stopped move away. What it moved stays. */
+  forgetMove: (id: number, slug: string | null = null) => requestIn<void>(slug, "DELETE", `/import/moves/${id}`),
   /** Pause the space's imported torrents still waiting in the client they came from, and run them here. */
   takeOver: (logins: TakeOverLogin[] = [], slug: string | null = null) =>
     requestIn<TakeOverReport>(slug, "POST", "/import/take-over", { ids: [], logins } satisfies TakeOverRequest),

@@ -251,16 +251,20 @@ a.button-link:hover {
 }
 
 /* A card with only a body (no header) keeps its content off the border. */
-.s-card-body > :is(p, ul.outcomes, .s-choices, .s-empty, .s-status, div:not([class])):first-child {
+.s-card-body > :is(p, ul.outcomes, .s-choices, .s-empty, .s-status, .found-cards, div:not([class])):first-child {
   margin-top: 14px;
 }
 
-.s-card-body > :is(p, ul.outcomes, .s-choices, .s-empty, .s-status, div:not([class])) {
+.s-card-body > :is(p, ul.outcomes, .s-choices, .s-empty, .s-status, .found-cards, div:not([class])) {
   margin-inline: 16px;
 }
 
-.s-card-body > :is(p, ul.outcomes, .s-choices, .s-empty, .s-status, div:not([class])):last-child {
+.s-card-body > :is(p, ul.outcomes, .s-choices, .s-empty, .s-status, .found-cards, div:not([class])):last-child {
   margin-bottom: 14px;
+}
+
+.s-card-body > .found-cards {
+  width: auto;
 }
 
 .s-card-body > .s-choices {

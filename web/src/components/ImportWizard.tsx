@@ -165,7 +165,7 @@ export function ImportWizard({
     setBusy(true);
     setError(null);
     try {
-      const p = await api.previewImport(client, { configDir: configDir.trim(), pathMap: pathMap(), newSpace: chosen.kind === "new" }, chosenSlug);
+      const p = await api.previewImport(client, { configDir: configDir.trim(), pathMap: pathMap(), newSpace: chosen.kind === "new", connection: null }, chosenSlug);
       setPreview(p);
       // One typed for another installation isn't this one's.
       setLogin(NO_LOGIN);
