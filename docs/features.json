@@ -996,7 +996,7 @@
             "deluge": "yes",
             "rt": "yes"
           },
-          "notes": "RAR, ZIP, and 7z, when a torrent finishes: for every torrent, for a label group, or for one torrent. The archives stay, so the torrent keeps seeding."
+          "notes": "Unpacks RAR, ZIP, and 7z when a torrent finishes. Or reads RAR, ZIP, 7z, and tar in place, so you can play, download, or link to the files with no second copy."
         },
         {
           "name": "Cross-seed search",
@@ -1513,7 +1513,7 @@
             },
             "biglybt": "yes"
           },
-          "notes": "In the browser, or through a link in a player such as VLC or mpv."
+          "notes": "In the browser, or through a link in a player such as VLC or mpv. Also from inside an archive."
         },
         {
           "name": "Media server for TVs (DLNA)",

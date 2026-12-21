@@ -5,6 +5,7 @@
 
 pub mod authenticator;
 pub mod contract;
+pub mod files;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};

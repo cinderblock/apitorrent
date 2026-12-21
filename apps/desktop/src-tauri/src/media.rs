@@ -109,7 +109,8 @@ impl Media {
     }
 }
 
-/// Whether an API path is one file's content (`…/torrents/<id>/files/<n>/content`).
+/// Whether an API path is one file's content: `…/torrents/<id>/files/<n>/content`, or for a file
+/// in an archive `…/files/<n>/archive/<number>/content`.
 pub fn is_file_content(path: &str) -> bool {
     let parts = || {
         let (_, rest) = path.split_once("/api/v1/torrents/")?;
@@ -117,11 +118,13 @@ pub fn is_file_content(path: &str) -> bool {
         Some((id, rest.strip_suffix("/content")?))
     };
     apitorrent_client::is_api_path(path)
-        && parts().is_some_and(|(id, n)| {
+        && parts().is_some_and(|(id, file)| {
+            let number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+            let (n, inner) = file.split_once("/archive/").unwrap_or((file, "0"));
             !id.is_empty()
                 && id.bytes().all(|b| b.is_ascii_hexdigit())
-                && !n.is_empty()
-                && n.bytes().all(|b| b.is_ascii_digit())
+                && number(n)
+                && number(inner)
         })
 }
 
@@ -298,8 +301,14 @@ mod tests {
         assert!(is_file_content(
             "/s/tv/api/v1/torrents/0a9f/files/0/content"
         ));
+        assert!(is_file_content(
+            "/api/v1/torrents/0a9f/files/12/archive/3/content"
+        ));
         for other in [
             "/api/v1/settings",
+            "/api/v1/torrents/0a9f/files/12/archive",
+            "/api/v1/torrents/0a9f/files/12/archive/content",
+            "/api/v1/torrents/0a9f/files/12/archive/3/archive/4/content",
             "/api/v1/torrents/0a9f/archive",
             "/api/v1/torrents/0a9f/files/x/content",
             "/api/v1/torrents/0a9f/files//content",

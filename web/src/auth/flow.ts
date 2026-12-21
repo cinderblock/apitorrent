@@ -57,15 +57,20 @@ export class Cancelled extends Error {
  * problems (`invalid_request`, `conflict`) keep the server's own English message.
  */
 function describeApiError(e: ApiRequestError): string {
-  switch (e.code) {
+  if (e.code === "rate_limited" && e.retryAfter !== null) {
+    return plural(e.retryAfter, {
+      one: "Too many attempts. Try again in # second.",
+      other: "Too many attempts. Try again in # seconds.",
+    });
+  }
+  return describeCode(e.code) ?? e.message;
+}
+
+/** What an API error's code says, where that is all there is to say. */
+export function describeCode(code: string): string | null {
+  switch (code) {
     case "unauthorized":
       return t`That didn't work. Check your passkey or password and try again.`;
-    case "rate_limited":
-      if (e.retryAfter === null) return e.message;
-      return plural(e.retryAfter, {
-        one: "Too many attempts. Try again in # second.",
-        other: "Too many attempts. Try again in # seconds.",
-      });
     case "invalid_setup_token":
       return t`The setup token is wrong or has expired.`;
     case "file_checking":
@@ -88,8 +93,15 @@ function describeApiError(e: ApiRequestError): string {
       return t`None of these files are finished yet.`;
     case "too_many_downloads":
       return t`Too many files are being sent at once. Close a player, or wait for a download to finish.`;
+    case "archive_password_needed":
+    case "archive_wrong_password":
+      return t`The archive needs a password. Enter it in the torrent's Files tab.`;
+    case "archive_busy":
+      return t`Too many files are being unpacked at once. Close a player, or wait for a download to finish.`;
+    case "archive_reading":
+      return t`The archive is still being read. Try again in a moment.`;
   }
-  return e.message;
+  return null;
 }
 
 /** A message for the user, from an API error or a WebAuthn `DOMException`. */

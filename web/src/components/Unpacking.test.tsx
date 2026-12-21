@@ -9,7 +9,9 @@ import { canUnpack, describeUnpack, trimUnpack, unpackBusy, unpackProblem, unpac
 
 const archive = (state: ArchiveState, over: Partial<TorrentArchive> = {}): TorrentArchive => ({
   path: "Show/film.rar",
-  parts: 3,
+  parts: [0, 1, 2],
+  canUnpack: true,
+  listedAs: "Show/film",
   state,
   folder: null,
   files: 0,

@@ -7,6 +7,7 @@ pub use readers::{CantRead, FileReader};
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -360,6 +361,8 @@ pub struct AddTorrent {
     pub peers: Vec<SocketAddr>,
     /// One priority per file; `None` downloads everything at the default priority.
     pub file_priorities: Option<Vec<u8>>,
+    /// See [`TorrentHandle::set_files_wanted`].
+    pub file_pieces: FilePieces,
     /// The first entry's key (see [`EntryParams`]). `paused`, `limits` and `group` are the
     /// first entry's too.
     pub entry: EntryKey,
@@ -417,6 +420,7 @@ impl AddTorrent {
             paused: false,
             peers: Vec::new(),
             file_priorities: None,
+            file_pieces: FilePieces::new(),
             entry: 0,
             trackers: None,
             space: None,
@@ -464,7 +468,7 @@ pub(crate) enum Command {
     Peers(oneshot::Sender<Vec<PeerInfo>>),
     PieceMap(oneshot::Sender<PieceMap>),
     /// One priority per file (0 = skip, up to [`crate::picker::MAX_PRIORITY`]).
-    FilePriorities(Vec<u8>),
+    FilePriorities(Vec<u8>, FilePieces),
     FileOrder(Option<Vec<usize>>),
     Stream(usize, Option<u64>),
     /// Someone reads a file (see [`FileReader`]).
@@ -734,9 +738,14 @@ impl TorrentHandle {
     /// Set a download priority per file: 0 skips the file, higher values are fetched first.
     /// A piece shared by several files takes the highest priority among them.
     pub async fn set_file_priorities(&self, priorities: Vec<u8>) {
-        let _ = self
-            .tx
-            .send(ActorMsg::Command(Command::FilePriorities(priorities)))
+        self.set_files_wanted(priorities, FilePieces::new()).await;
+    }
+
+    /// The same, but of the files in `pieces` only the pieces there are downloaded. Such a file
+    /// is in the save path as any wanted one, with gaps, and never completes. The torrent does
+    /// once it has every piece it wants.
+    pub async fn set_files_wanted(&self, priorities: Vec<u8>, pieces: FilePieces) {
+        self.command(Command::FilePriorities(priorities, pieces))
             .await;
     }
 
@@ -1307,6 +1316,7 @@ pub(crate) struct TorrentActor {
     ticks: u32,
     max_message: u32,
     file_priorities: Option<Vec<u8>>,
+    file_pieces: FilePieces,
     file_order: Option<Vec<usize>>,
     streams: Vec<(usize, u64)>,
     /// Who reads its files right now.
@@ -1527,6 +1537,7 @@ impl TorrentActor {
             ticks: 0,
             max_message,
             file_priorities: params.file_priorities,
+            file_pieces: params.file_pieces,
             file_order: params.file_order,
             streams: params.streams,
             readers: Vec::new(),
@@ -1798,7 +1809,7 @@ impl TorrentActor {
         }
     }
 
-    fn set_file_priorities(&mut self, prios: &[u8]) {
+    fn set_file_priorities(&mut self, prios: &[u8], pieces: FilePieces) {
         if prios.len() != self.layout.files().len() {
             tracing::warn!(
                 given = prios.len(),
@@ -1808,6 +1819,7 @@ impl TorrentActor {
             return;
         }
         self.file_priorities = Some(prios.to_vec());
+        self.file_pieces = pieces;
         self.place_files();
         self.refresh_priorities();
         // Newly wanted pieces may need the seeds we let go once we had everything.
@@ -1823,7 +1835,7 @@ impl TorrentActor {
     fn effective_priorities(&self) -> Option<Vec<u8>> {
         self.file_priorities
             .as_ref()
-            .map(|p| piece_priorities(&self.layout, p))
+            .map(|p| piece_priorities(&self.layout, p, &self.file_pieces))
     }
 
     /// Hold back pieces that can't be verified yet (their piece layer hasn't arrived), and
@@ -2483,7 +2495,9 @@ impl TorrentActor {
                     }
                 }
                 Command::Recheck => self.recheck(),
-                Command::FilePriorities(prios) => self.set_file_priorities(&prios),
+                Command::FilePriorities(prios, pieces) => {
+                    self.set_file_priorities(&prios, pieces);
+                }
                 Command::FileOrder(order) => {
                     self.file_order = order;
                     if let Some(picker) = self.picker.as_mut() {
@@ -5279,16 +5293,28 @@ fn new_piece_room(
     if in_progress == 0 { room.max(1) } else { room }
 }
 
-/// Each piece gets the highest priority of the files it overlaps. Pad files don't count.
-fn piece_priorities(layout: &Layout, file_prios: &[u8]) -> Vec<u8> {
+/// The only pieces that are wanted of some files, by the files' indexes. Pieces that aren't a
+/// file's mean nothing there.
+pub type FilePieces = HashMap<usize, Vec<Range<u32>>>;
+
+/// Each piece gets the highest priority of the files it overlaps, as far as they want it. Pad
+/// files don't count.
+fn piece_priorities(layout: &Layout, file_prios: &[u8], only: &FilePieces) -> Vec<u8> {
     let mut out = vec![0u8; layout.piece_count() as usize];
     for (i, f) in layout.files().iter().enumerate() {
         if f.pad {
             continue;
         }
         let prio = file_prios[i];
-        for p in layout.file_pieces(i) {
-            out[p as usize] = out[p as usize].max(prio);
+        let mut want = |p: u32| out[p as usize] = out[p as usize].max(prio);
+        let all = layout.file_pieces(i);
+        match only.get(&i) {
+            None => all.for_each(want),
+            Some(some) => {
+                for r in some {
+                    (r.start.max(all.start)..r.end.min(all.end)).for_each(&mut want);
+                }
+            }
         }
     }
     out
@@ -5479,6 +5505,27 @@ mod tests {
             .build()
             .unwrap();
         Layout::from_info(&Torrent::from_bytes(&bytes).unwrap().info)
+    }
+
+    #[test]
+    #[allow(clippy::single_range_in_vec_init, reason = "lists of ranges")]
+    fn some_pieces_of_a_file() {
+        // Pieces 0 to 2 are the first file's, 2 to 4 the second's.
+        let bytes = TorrentBuilder::new("t", Version::V1)
+            .piece_length(16 * 1024)
+            .file(FileSource::from_bytes(&["a"], vec![0; 40 * 1024]))
+            .file(FileSource::from_bytes(&["b"], vec![0; 40 * 1024]))
+            .build()
+            .unwrap();
+        let layout = Layout::from_info(&Torrent::from_bytes(&bytes).unwrap().info);
+        let of = |prios: [u8; 2], only: &[(usize, Vec<Range<u32>>)]| {
+            piece_priorities(&layout, &prios, &only.iter().cloned().collect())
+        };
+        assert_eq!(of([4, 1], &[]), [4, 4, 4, 1, 1]);
+        assert_eq!(of([4, 1], &[(0, vec![0..1])]), [4, 0, 1, 1, 1]);
+        // Only a file's own pieces count, and only if it is wanted.
+        assert_eq!(of([4, 0], &[(0, vec![1..5])]), [0, 4, 4, 0, 0]);
+        assert_eq!(of([0, 1], &[(0, vec![0..3]), (1, vec![])]), [0; 5]);
     }
 
     /// Storage whose every read fails with one error.

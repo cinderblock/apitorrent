@@ -26,6 +26,7 @@ pub mod folders;
 mod from_url;
 mod identity_removed;
 pub mod import;
+pub mod inside;
 mod jobs;
 mod journal;
 pub mod leftovers;
@@ -57,6 +58,7 @@ mod tags;
 mod top_folder;
 mod transfer;
 pub mod trash;
+pub mod tree;
 #[doc(hidden)]
 mod unfinished;
 mod unpack;
@@ -97,6 +99,7 @@ use apitorrent_types::{
 };
 
 use crate::db::{Completed, Database, ResumeRow, TorrentRow};
+use crate::files::wanted_by;
 pub use crate::store::{Patch, Snapshot, Store};
 use crate::trash::RemovedFiles;
 
@@ -547,6 +550,8 @@ struct Inner {
     trash: trash::TrashState,
     /// See `unpack`.
     unpacks: unpack::Unpacks,
+    /// See `inside`.
+    insides: inside::Insides,
     /// See `leftovers`.
     leftovers: leftovers::LeftoversSlot,
     /// See `backup`.
@@ -696,6 +701,7 @@ impl Core {
                 programs: std::sync::OnceLock::new(),
                 trash: trash::TrashState::default(),
                 unpacks: unpack::Unpacks::default(),
+                insides: inside::Insides::default(),
                 leftovers: leftovers::LeftoversSlot::default(),
                 backup: backup::BackupState::default(),
             }),
@@ -3793,6 +3799,7 @@ impl Core {
                         paused: entry.paused,
                         tracker_session: entry.tracker_session.clone(),
                         file_priorities: Some(file_priorities.clone()),
+                        file_pieces: file_options.wanted_pieces(),
                         limits: entry.limits,
                         group: group.clone(),
                         entry: entry.key,
@@ -3885,24 +3892,13 @@ impl Core {
     /// Give a swarm the file priorities of all its entries: a file any of them wants is
     /// downloaded, at the highest priority any of them gives it.
     async fn sync_priorities(&self, id: &str) {
-        let (handle, merged) = {
+        let (handle, (merged, pieces)) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            let mut handle = None;
-            let mut merged: Vec<u8> = Vec::new();
-            for (k, e) in torrents.iter().filter(|(k, _)| k.id == id) {
-                let _ = k;
-                handle.get_or_insert_with(|| e.handle.clone());
-                if merged.len() < e.file_priorities.len() {
-                    merged.resize(e.file_priorities.len(), 0);
-                }
-                for (m, &p) in merged.iter_mut().zip(&e.file_priorities) {
-                    *m = (*m).max(p);
-                }
-            }
-            (handle, merged)
+            let all = || torrents.iter().filter(|(k, _)| k.id == id).map(|(_, e)| e);
+            (all().next().map(|e| e.handle.clone()), wanted_by(all()))
         };
         if let Some(handle) = handle {
-            handle.set_file_priorities(merged).await;
+            handle.set_files_wanted(merged, pieces).await;
         }
     }
 
@@ -5069,7 +5065,7 @@ impl Core {
         let stored = prios.clone();
         self.db(move |db| db.set_file_priorities(&k, &stored))
             .await?;
-        let mut unskipped = false;
+        let mut changed = false;
         if let Some(e) = self
             .inner
             .torrents
@@ -5079,24 +5075,36 @@ impl Core {
         {
             let before = e.files.skipped.len();
             e.files.skipped.retain(|(f, _)| prios[*f as usize] == 0);
-            unskipped = e.files.skipped.len() != before;
+            changed = e.files.skipped.len() != before;
+            // Skipping an archive ends the choice among its files.
+            let before = e.files.picks.len();
+            let on = |file: u32| prios.get(file as usize).is_some_and(|&p| p > 0);
+            e.files
+                .picks
+                .retain(|p| p.parts.iter().any(|(f, _)| on(*f)));
+            changed |= e.files.picks.len() != before;
             e.file_priorities.clone_from(&prios);
         }
-        if unskipped {
+        if changed {
             self.save_file_options(key).await?;
         }
-        self.sync_priorities(&key.id).await;
+        self.wanted_changed(&key.id).await;
+        Ok(())
+    }
+
+    /// Other files, or parts of them, are wanted now.
+    pub(crate) async fn wanted_changed(&self, id: &str) {
+        self.sync_priorities(id).await;
         // Deselected files leave the file order, selected ones join it.
-        self.sync_file_handling(&key.id).await;
+        self.sync_file_handling(id).await;
         // With fewer files wanted, the torrent may be complete now.
         let core = self.clone();
-        let id = key.id.clone();
+        let id = id.to_owned();
         tokio::spawn(async move {
             if let Some(primary) = core.primary_of_id(&id) {
                 core.sweep_moves(Some(&primary), false).await;
             }
         });
-        Ok(())
     }
 
     /// Choose what happens to files of this torrent that are deselected from now on. Only
@@ -5361,23 +5369,17 @@ impl Core {
         let (params, mut extra) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(first).ok_or(CoreError::NotFound)?;
-            let mut merged: Vec<u8> = e.file_priorities.clone();
-            let extra: Vec<EntryParams> = rest
-                .iter()
-                .filter_map(|k| torrents.get(k).map(|x| (k, x)))
-                .map(|(k, x)| {
-                    for (m, &p) in merged.iter_mut().zip(&x.file_priorities) {
-                        *m = (*m).max(p);
-                    }
-                    EntryParams {
-                        key: k.engine(),
-                        trackers: Some(x.trackers.clone()),
-                        limits: engine_limits(x.limits),
-                        group: x.group.clone(),
-                        space: Some(engine_space(k.space)),
-                        paused: x.paused || x.queued,
-                        tracker_session: None,
-                    }
+            let others = || rest.iter().filter_map(|k| torrents.get(k).map(|x| (k, x)));
+            let (merged, file_pieces) = wanted_by(std::iter::once(e).chain(others().map(|o| o.1)));
+            let extra: Vec<EntryParams> = others()
+                .map(|(k, x)| EntryParams {
+                    key: k.engine(),
+                    trackers: Some(x.trackers.clone()),
+                    limits: engine_limits(x.limits),
+                    group: x.group.clone(),
+                    space: Some(engine_space(k.space)),
+                    paused: x.paused || x.queued,
+                    tracker_session: None,
                 })
                 .collect();
             let file_paths = match (&e.file_paths, naming_from_byte(e.naming)) {
@@ -5391,6 +5393,7 @@ impl Core {
                 unwanted: engine_policy(e.unwanted),
                 paused: e.paused || e.queued,
                 file_priorities: Some(merged),
+                file_pieces,
                 limits: engine_limits(e.limits),
                 group: settings::group_for(&settings, e.label.as_deref()).map(str::to_owned),
                 entry: first.engine(),
@@ -6395,6 +6398,7 @@ impl Core {
         self.inner.stop.notify_waiters();
         self.forget_staged(None);
         self.stop_moves();
+        self.close_insides();
         for p in self
             .inner
             .pending

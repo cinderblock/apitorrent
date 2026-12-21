@@ -259,7 +259,7 @@ impl Core {
 
     /// Run every rule now, and wait for the pass to finish.
     pub async fn run_rules(&self) {
-        self.rules_pass().await;
+        Box::pin(self.rules_pass()).await;
     }
 
     /// What `req.rule` would do with a space's current candidates, or torrents. Changes nothing.

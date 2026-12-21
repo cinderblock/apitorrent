@@ -72,7 +72,7 @@ msgstr "(quando o {client} salvou o arquivo .torrent)"
 msgid "{0, plural, one {…and # more file} other {…and # more files}}"
 msgstr "{0, plural, one {…e mais # arquivo} many {…e mais # de arquivos} other {…e mais # arquivos}}"
 
-#. placeholder {0}: a.parts
+#. placeholder {0}: a.parts.length
 #: src/components/Unpacking.tsx
 msgid "{0, plural, one {(# part)} other {(# parts)}}"
 msgstr "{0, plural, one {(# parte)} many {(# de partes)} other {(# partes)}}"
@@ -615,6 +615,10 @@ msgstr "{downloaded} baixados e {uploaded} enviados no total, e o tempo de seed.
 msgid "{encrypted} of {active}"
 msgstr "{encrypted} de {active}"
 
+#: src/components/ArchiveRows.tsx
+msgid "{entries, plural, one {# entry isn't listed because it isn't a regular file or has an invalid or duplicate path.} other {# entries aren't listed because they aren't regular files or have invalid or duplicate paths.}}"
+msgstr "{entries, plural, one {# item não aparece na lista porque não é um arquivo comum ou tem um caminho inválido ou repetido.} many {# de itens não aparecem na lista porque não são arquivos comuns ou têm caminhos inválidos ou repetidos.} other {# itens não aparecem na lista porque não são arquivos comuns ou têm caminhos inválidos ou repetidos.}}"
+
 #: src/rules/ChannelsSection.tsx
 msgid "{entries, plural, one {# entry} other {# entries}}"
 msgstr "{entries, plural, one {# entrada} many {# de entradas} other {# entradas}}"
@@ -653,6 +657,7 @@ msgstr "{files, plural, one {# arquivo renomeado no {client} mantém o nome (em 
 msgid "{files, plural, one {# file skipped in {client} stays skipped here.} other {# files skipped in {client} stay skipped here (in {torrents, plural, one {# torrent} other {# torrents}}).}}"
 msgstr "{files, plural, one {# arquivo ignorado no {client} continua ignorado aqui (em {torrents, plural, one {# torrent} many {# de torrents} other {# torrents}}).} many {# de arquivos ignorados no {client} continuam ignorados aqui (em {torrents, plural, one {# torrent} many {# de torrents} other {# torrents}}).} other {# arquivos ignorados no {client} continuam ignorados aqui (em {torrents, plural, one {# torrent} many {# de torrents} other {# torrents}}).}}"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/CreateTorrent.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/unpackModel.ts
@@ -1058,6 +1063,14 @@ msgstr "{out}; passam por ele: {what}"
 msgid "{out}; {what} through it; forced"
 msgstr "{out}; passam por ele: {what}; forçado"
 
+#: src/components/FilesTreeTab.tsx
+msgid "{parts, plural, one {# part} other {# parts}}"
+msgstr "{parts, plural, one {# parte} many {# de partes} other {# partes}}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "{parts, plural, one {The archive's # part} other {The archive's # parts}}"
+msgstr "{parts, plural, one {A # parte do arquivo compactado} many {As # de partes do arquivo compactado} other {As # partes do arquivo compactado}}"
+
 #: src/users/UsersPage.tsx
 msgid "{passkeys, plural, one {# passkey} other {# passkeys}}"
 msgstr "{passkeys, plural, one {# chave de acesso} many {# de chaves de acesso} other {# chaves de acesso}}"
@@ -1212,6 +1225,10 @@ msgstr "{service}: enviado."
 #: src/components/FilesTreeTab.tsx
 msgid "{shared, plural, one {# file shared across selected torrents} other {# files shared across selected torrents}}"
 msgstr "{shared, plural, one {# arquivo em comum entre os torrents selecionados} many {# de arquivos em comum entre os torrents selecionados} other {# arquivos em comum entre os torrents selecionados}}"
+
+#: src/components/ArchiveRows.tsx
+msgid "{shown} of {total} files are listed."
+msgstr "{shown} de {total} arquivos estão na lista."
 
 #: src/components/TorrentSearch.tsx
 msgid "{shown} of {total} torrents shown"
@@ -1767,6 +1784,10 @@ msgstr "Um caminho completo, como /srv/torrents"
 #: src/rules/RuleEditor.tsx
 msgid "A hard link to the file (a copy if it's on another drive), replaced in one step when a newer release finishes. It stays valid after the old torrent is removed."
 msgstr "Um hard link para o arquivo (uma cópia, se estiver em outra unidade), substituído de uma só vez quando um lançamento mais recente é concluído. Ele continua válido depois que o torrent antigo é removido."
+
+#: src/components/FileLinks.tsx
+msgid "A link opens a page listing this folder's finished files, including files in archives, without signing in. It works in browsers and tools such as wget and rclone. Anyone with the link can download all of them until it expires or you revoke it."
+msgstr "Um link abre, sem precisar entrar, uma página com os arquivos concluídos desta pasta, inclusive os que estão em arquivos compactados. Ele funciona em navegadores e em ferramentas como wget e rclone. Quem tiver o link pode baixar todos eles até o link expirar ou você o revogar."
 
 #: src/components/FileLinks.tsx
 msgid "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
@@ -2453,8 +2474,8 @@ msgid "Any interface"
 msgstr "Qualquer interface"
 
 #: src/auth/AccountPage.tsx
-msgid "Anyone with one of these links can download its file, without signing in. You make them in a torrent's Files tab."
-msgstr "Qualquer pessoa com um destes links pode baixar o arquivo dele, sem entrar. Você cria os links na aba Arquivos de um torrent."
+msgid "Anyone with one of these links can download its file or folder, without signing in. You make them in a torrent's Files tab."
+msgstr "Qualquer pessoa com um destes links pode baixar o arquivo ou a pasta dele, sem entrar. Você cria os links na aba Arquivos de um torrent."
 
 #: src/rules/RuleEditor.tsx
 msgid "anything"
@@ -3313,7 +3334,7 @@ msgstr "fechada?"
 msgid "Code from the app (ABCD-EFGH)"
 msgstr "Código do aplicativo (ABCD-EFGH)"
 
-#: src/components/FilesTreeTab.tsx
+#: src/components/ArchiveRows.tsx
 msgid "Collapse {name}"
 msgstr "Recolher {name}"
 
@@ -3559,6 +3580,7 @@ msgid "Copy it now: once saved, it isn't shown again."
 msgstr "Copie agora: depois de salvo, não é mostrado de novo."
 
 #: src/auth/AccountPage.tsx
+#: src/components/FileLinks.tsx
 msgid "Copy it now. It won't be shown again."
 msgstr "Copie agora. Ele não será mostrado de novo."
 
@@ -3567,6 +3589,10 @@ msgstr "Copie agora. Ele não será mostrado de novo."
 #: src/components/TorrentWindow.tsx
 msgid "Copy magnet link"
 msgstr "Copiar link magnético"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Copy path in the torrent"
+msgstr "Copiar caminho dentro do torrent"
 
 #: src/components/PackForm.tsx
 msgid "Copy the files instead"
@@ -3656,6 +3682,10 @@ msgstr "Não foi possível pausar"
 #: src/components/BulkEdit.tsx
 msgid "Couldn't read their settings: {loadError}"
 msgstr "Não foi possível ler as configurações deles: {loadError}"
+
+#: src/components/ArchiveRows.tsx
+msgid "Couldn't read this archive: {problem}"
+msgstr "Não foi possível ler este arquivo compactado: {problem}"
 
 #: src/components/TorrentWindow.tsx
 msgid "Couldn't recheck"
@@ -4202,6 +4232,7 @@ msgstr "Limite de download"
 msgid "Download"
 msgstr "Download"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/PlayerDialog.tsx
 #: src/settings/BackupsCard.tsx
@@ -4219,9 +4250,14 @@ msgid "Download (KiB/s)"
 msgstr "Download (KiB/s)"
 
 #: src/components/AddTorrent.tsx
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Download {path}"
 msgstr "Baixar {path}"
+
+#: src/components/ArchiveRows.tsx
+msgid "Download {path} from the torrent"
+msgstr "Baixar {path} do torrent"
 
 #: src/components/AddTorrent.tsx
 msgid "Download anyway"
@@ -4679,7 +4715,7 @@ msgstr "Oculto: {name}"
 msgid "Excluded: {name} — click to include, Alt+click to remove"
 msgstr "Oculto: {name} — clique para mostrar, Alt+clique para remover"
 
-#: src/components/FilesTreeTab.tsx
+#: src/components/ArchiveRows.tsx
 msgid "Expand {name}"
 msgstr "Expandir {name}"
 
@@ -5185,6 +5221,10 @@ msgid "Generate"
 msgstr "Gerar"
 
 #: src/components/FilesTreeTab.tsx
+msgid "Get a link to its contents…"
+msgstr "Obter link para o conteúdo…"
+
+#: src/components/FilesTreeTab.tsx
 msgid "Get a link…"
 msgstr "Obter link…"
 
@@ -5669,9 +5709,17 @@ msgstr "Não tem torrents."
 msgid "It is added again only if it changes."
 msgstr "Ele só é adicionado de novo se mudar."
 
+#: src/components/ArchiveRows.tsx
+msgid "It is empty."
+msgstr "Está vazio."
+
 #: src/auth/DevicesSection.tsx
 msgid "It isn't bound to a server key (it trusts the server through a certificate authority)."
 msgstr "Ele não está vinculado a uma chave do servidor (confia no servidor por meio de uma autoridade certificadora)."
+
+#: src/components/ArchiveRows.tsx
+msgid "It needs a password."
+msgstr "Precisa de uma senha."
 
 #: src/rules/CleanupEditor.tsx
 msgid "It stops once free space plus what's in the trash reaches your target. Which torrents should go first?"
@@ -6239,6 +6287,14 @@ msgstr "Links para arquivos"
 msgid "Links to this file that work now"
 msgstr "Links para este arquivo que funcionam agora"
 
+#: src/components/FileLinks.tsx
+msgid "Links to this folder that work now"
+msgstr "Links para esta pasta que funcionam agora"
+
+#: src/components/ArchiveRows.tsx
+msgid "List all"
+msgstr "Mostrar todos"
+
 #: src/components/trackerTiers.ts
 msgid "Listed twice: {urls}"
 msgstr "Na lista duas vezes: {urls}"
@@ -6537,6 +6593,7 @@ msgstr "Faltando, 5 ou mais peers têm"
 msgid "Missing, and no connected peer has it"
 msgstr "Faltando, e nenhum peer conectado tem"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Mixed"
@@ -7761,6 +7818,7 @@ msgstr "Só é aplicado o que você alterar. Todo o resto fica como está em cad
 msgid "open"
 msgstr "aberta"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/PathActions.tsx
@@ -7980,12 +8038,14 @@ msgstr "Chaves de acesso, tokens de API e sessões são gerenciados no navegador
 #: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
+#: src/components/ArchiveRows.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/Unpacking.tsx
 #: src/settings/ServerSections.tsx
 msgid "Password"
 msgstr "Senha"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/Unpacking.tsx
 msgid "Password for the archives"
 msgstr "Senha dos arquivos compactados"
@@ -8001,6 +8061,10 @@ msgstr "As senhas e os cookies de sessão passam então pela rede sem criptograf
 #: src/desktop/ProfileEditor.tsx
 msgid "Paste token from the server"
 msgstr "Cole o token do servidor"
+
+#: src/components/FilesTreeTab.tsx
+msgid "path"
+msgstr "caminho"
 
 #: src/rules/RuleEditor.tsx
 msgid "Path inside the download directory"
@@ -8273,10 +8337,12 @@ msgstr "Chave fixada <0>{spkiSha256}</0>"
 msgid "Places"
 msgstr "Locais"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Play"
 msgstr "Reproduzir"
 
+#: src/components/ArchiveRows.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Play {path}"
 msgstr "Reproduzir {path}"
@@ -8613,6 +8679,14 @@ msgstr "somente leitura"
 #: src/components/StatusTips.tsx
 msgid "Read-only mode (BEP 43): queries peers without answering incoming lookups."
 msgstr "Modo somente leitura (BEP 43): consulta peers sem responder a buscas recebidas."
+
+#: src/components/ArchiveRows.tsx
+msgid "Reading archive contents…"
+msgstr "Lendo o conteúdo do arquivo compactado…"
+
+#: src/components/ArchiveRows.tsx
+msgid "Reading the rest of the archive…"
+msgstr "Lendo o resto do arquivo compactado…"
 
 #: src/components/BulkEdit.tsx
 msgid "Reading their settings…"
@@ -10042,6 +10116,10 @@ msgstr "Ignorar arquivos que correspondem aos padrões nas configurações"
 msgid "Skip matching ({count})"
 msgstr "Ignorar correspondentes ({count})"
 
+#: src/components/ArchiveRows.tsx
+msgid "Skipped"
+msgstr "Ignorado"
+
 #: src/components/ImportWizard.tsx
 msgid "skipped {count}"
 msgstr "ignorados: {count}"
@@ -10607,6 +10685,14 @@ msgstr "Essa pasta está fora das raízes de armazenamento deste espaço."
 msgid "The alias path must be relative to the download directory, with no “..”."
 msgstr "O caminho do alias deve ser relativo à pasta de download, sem “..”."
 
+#: src/auth/flow.ts
+msgid "The archive is still being read. Try again in a moment."
+msgstr "O arquivo compactado ainda está sendo lido. Tente de novo em instantes."
+
+#: src/auth/flow.ts
+msgid "The archive needs a password. Enter it in the torrent's Files tab."
+msgstr "O arquivo compactado precisa de uma senha. Digite-a na aba Arquivos do torrent."
+
 #: src/settings/backupSettings.ts
 msgid "The backup folder must be a full path: {folder}"
 msgstr "A pasta de backup deve ser um caminho completo: {folder}"
@@ -10782,6 +10868,10 @@ msgstr "O mais antigo é excluído quando há mais que isso. Os backups que voc�
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
 msgstr "A página é recarregada quando a nova versão responder."
+
+#: src/components/FilesTreeTab.tsx
+msgid "the parts of {name}"
+msgstr "as partes de {name}"
 
 #: src/auth/flow.ts
 msgid "The passkey request was cancelled or timed out."
@@ -11077,6 +11167,10 @@ msgstr "Este endereço funciona"
 msgid "This app wasn't paired with permission to manage your account, so it can't sign your browser in. Pair it again with that permission, or register it with a token from the server."
 msgstr "Este aplicativo não foi pareado com permissão para gerenciar sua conta, por isso não pode fazer login no seu navegador. Pareie-o de novo com essa permissão ou registre-o com um token do servidor."
 
+#: src/components/ArchiveRows.tsx
+msgid "This archive needs a password, which can't be entered with read-only access."
+msgstr "Este arquivo compactado precisa de uma senha, que não pode ser digitada com acesso somente leitura."
+
 #: src/auth/flow.ts
 msgid "This authenticator already has a passkey for this account."
 msgstr "Este autenticador já tem uma chave de acesso para esta conta."
@@ -11121,6 +11215,10 @@ msgstr "este dispositivo"
 #: src/settings/SettingsPage.tsx
 msgid "This device"
 msgstr "Este dispositivo"
+
+#: src/components/PlayerDialog.tsx
+msgid "This file is compressed in its archive, so skipping ahead or back takes longer."
+msgstr "Este arquivo está compactado, então avançar ou voltar demora mais."
 
 #: src/auth/flow.ts
 msgid "This file is set to Skip, so it isn't downloading. Give it another priority to download it."
@@ -11342,6 +11440,10 @@ msgstr "Nome do token"
 #: src/auth/flow.ts
 msgid "Too many files are being sent at once. Close a player, or wait for a download to finish."
 msgstr "Há arquivos demais sendo enviados ao mesmo tempo. Feche um player ou espere um download terminar."
+
+#: src/auth/flow.ts
+msgid "Too many files are being unpacked at once. Close a player, or wait for a download to finish."
+msgstr "Há arquivos demais sendo extraídos ao mesmo tempo. Feche um player ou espere um download terminar."
 
 #: src/components/JobProgress.tsx
 msgid "Took over {moved}; {skipped} couldn't be taken over."
@@ -12176,6 +12278,10 @@ msgstr "Aguardando: informado como não registrado há {time} de {of}"
 msgid "Want to search for torrents here?"
 msgstr "Quer buscar torrents aqui?"
 
+#: src/components/ArchiveRows.tsx
+msgid "Wanted"
+msgstr "Desejado"
+
 #: src/settings/LogSection.tsx
 msgid "Warning"
 msgstr "Aviso"
@@ -12550,6 +12656,10 @@ msgstr "Seria substituído"
 #: src/rules/ruleForm.ts
 msgid "Would take"
 msgstr "Seria obtido"
+
+#: src/components/ArchiveRows.tsx
+msgid "Wrong password. Try again."
+msgstr "Senha incorreta. Tente de novo."
 
 #: src/components/TransferDialog.tsx
 msgid "Year"

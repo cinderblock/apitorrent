@@ -7,7 +7,7 @@
 //! nobody ever sees half of one. What was unpacked is written down: those files go with the
 //! torrent when it is removed with its files, and aren't leftovers while it is here.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, watch};
 
 use crate::jobs::Progress;
+use crate::tree::listed_as;
 use crate::{Core, CoreError, Entry, Key, now_ms, storage};
 
 /// Passwords that can be stored, and how long one can be.
@@ -453,8 +454,10 @@ pub(crate) fn delete(unpacked: &[Unpacked]) {
 }
 
 /// The archives of an entry: where every file is on disk, and what `find` makes of them.
-fn archives_of(e: &Entry, here: impl Fn(usize) -> bool) -> (Vec<PathBuf>, Vec<Found>) {
+pub(crate) fn archives_of(e: &Entry, here: impl Fn(usize) -> bool) -> (Vec<PathBuf>, Vec<Found>) {
     let files = &e.torrent.info.files;
+    // An archive of a client that marks unfinished files is one before it is finished.
+    let ending = e.files.unfinished_ending.as_deref().unwrap_or_default();
     let laid_out: Vec<String> = Core::laid_out_paths(e)
         .iter()
         .zip(files)
@@ -464,7 +467,11 @@ fn archives_of(e: &Entry, here: impl Fn(usize) -> bool) -> (Vec<PathBuf>, Vec<Fo
                 .filter(|_| !f.is_pad())
                 .map(|p| {
                     let names = p.components().map(|c| c.as_os_str().to_string_lossy());
-                    names.collect::<Vec<_>>().join("/")
+                    let path = names.collect::<Vec<_>>().join("/");
+                    match crate::files::finished_name(&path, ending) {
+                        Some(name) if !ending.is_empty() => name.to_owned(),
+                        _ => path,
+                    }
                 })
                 .unwrap_or_default()
         })
@@ -480,7 +487,7 @@ fn archives_of(e: &Entry, here: impl Fn(usize) -> bool) -> (Vec<PathBuf>, Vec<Fo
     (Core::entry_paths(e), find(&listed))
 }
 
-fn wanted(e: &Entry, i: usize) -> bool {
+pub(crate) fn wanted(e: &Entry, i: usize) -> bool {
     e.file_priorities.get(i).is_none_or(|&p| p > 0)
 }
 
@@ -577,7 +584,7 @@ impl Core {
         let now = now_ms();
         let new: Vec<Record> = found
             .into_iter()
-            .filter(|f| !done.contains(&f.path))
+            .filter(|f| f.kind.unpacks() && !done.contains(&f.path))
             .map(|f| Record::waiting(f.path, now))
             .collect();
         if new.is_empty() {
@@ -708,6 +715,14 @@ impl Core {
         let cancelled = self.inner.jobs.cancellable(progress.id());
         let mut passwords: Vec<String> =
             Vec::from_iter(self.inner.unpacks.lock().passwords.remove(key));
+        {
+            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+            passwords.extend(
+                torrents
+                    .get(key)
+                    .and_then(|e| e.files.archive_password.clone()),
+            );
+        }
         passwords.extend(self.settings().unpack_passwords.unwrap_or_default());
 
         let is_stopped = || cancelled.load(Ordering::Relaxed) || stop.load(Ordering::Relaxed);
@@ -889,21 +904,29 @@ impl Core {
 
     /// The archives of a torrent, for people.
     pub(crate) fn archives(&self, key: &Key) -> Vec<TorrentArchive> {
-        let found = {
+        let (found, some) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let Some(e) = torrents.get(key) else {
                 return Vec::new();
             };
-            archives_of(e, |i| wanted(e, i)).1
+            let some: HashSet<usize> = e.files.picks.iter().map(|p| p.archive as usize).collect();
+            (archives_of(e, |i| wanted(e, i)).1, some)
         };
         let records = self.records_of(key);
         found
             .into_iter()
             .map(|f| {
+                let whole = !some.contains(&f.parts[0]);
                 let r = records.iter().find(|r| r.archive == f.path);
                 let unpacked = r.filter(|r| !r.files.is_empty());
                 TorrentArchive {
-                    parts: u32::try_from(f.parts.len()).unwrap_or(u32::MAX),
+                    parts: f
+                        .parts
+                        .iter()
+                        .map(|&i| u32::try_from(i).unwrap_or(u32::MAX))
+                        .collect(),
+                    can_unpack: whole && f.kind.unpacks(),
+                    listed_as: listed_as(&f.path, &f),
                     path: f.path,
                     state: r.map(|r| r.state).unwrap_or_default(),
                     folder: unpacked.map(|r| r.folder.clone()),
@@ -1077,6 +1100,7 @@ mod tests {
             path: "Show/Subs/subs.rar".into(),
             folder: "Show/Subs/subs".into(),
             parts: vec![0],
+            usable: 1,
             problem: None,
         };
         let root = std::env::temp_dir();

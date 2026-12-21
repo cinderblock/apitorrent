@@ -112,7 +112,8 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-client` | A Rust client for the API with strict TLS and certificate pinning. Used by the desktop thin client and the CLI. |
 | `crates/apitorrent-plugin-api` | The plugin contract without V8: manifests, capabilities and their expansion, network grants, the settings-schema subset, and the `AppApi` (core implements), `PluginService` (host implements, server calls) and `SourceFetcher` (host implements, core's rules call) traits. |
 | `crates/apitorrent-plugins` | The plugin host on embedded V8 (`deno_core`): one isolate per plugin, capability-checked ops, curated globals, the plugin lifecycle. Only it and `apitorrentd` link V8. |
-| `crates/apitorrent-unpack` | Finds the archives in a list of files, and unpacks RAR, ZIP, and 7z archives that come from strangers. See "Unpacking archives". |
+| `crates/apitorrent-unpack` | Finds the archives in a list of files, and reads and unpacks RAR, ZIP, 7z, and tar archives that come from strangers. See "Archives, read in place" and "Unpacking archives". |
+| `crates/apitorrent-mount` | The finished files as a read-only folder for other programs, through FUSE. See "The read-only folder". |
 | `crates/apitorrent-update` | The daemon's signed self-updates: the compiled-in update key, the latest published GitHub release, the signed manifest, download, verify, swap and restart. See "Updates". |
 | `crates/apitorrentd` | Daemon binary. |
 | `crates/apitorrent-cli` | The `apitorrent` command, which controls a server through its API. `apitorrentd` started under the name `apitorrent` is the same command. |
@@ -1725,7 +1726,10 @@ since it is a read. A file is named by its torrent and its number in it, never b
 - **Links** (`/links`, `apitorrent-auth/src/links.rs`) are for programs that can't sign in. The
   database has the SHA-256 of a 256-bit secret, with its maker, space, torrent, and file. A link
   opens that file and nothing else, until it expires (a day, or up to 30), is revoked, or its
-  maker is disabled or leaves the space; an open download ends then too. The secret is in the
+  maker is disabled or leaves the space; an open download ends then too. It can also be to a file
+  in an archive, by its path there, or to a folder. A folder's page is plain HTML without scripts,
+  sandboxed, with relative links, and lists only what is finished; a path that isn't listed is
+  `404`, whatever the torrent has. The secret is in the
   path, as a player can send nothing else, and is taken out of the server's own log. The
   playlist for a link is made in the page.
 - **Strangers wrote these files.** Every answer is an attachment, with `nosniff`, a
@@ -1739,6 +1743,53 @@ since it is a read. A file is named by its torrent and its number in it, never b
   (`saving.rs`, to a file beside the chosen one until it is whole), and answers the page's player
   on a protocol of its own (`media.rs`) in parts of at most 1 MiB. Between the parts it keeps the
   server's answer open, so what comes next stays ahead of the rest.
+
+### Archives, read in place
+
+The files in a torrent's archives are used like files of the torrent, and never written to disk.
+
+- **Parts.** `apitorrent-unpack` reads an archive from `Part`s (`Read + Seek`), not from paths. The
+  core's parts read through `Core::open_file`, so all of the above holds: only checked pieces,
+  fetched first, and the space's rights on every read.
+- **The catalog** (`core::inside`) is what is known of one archive: its files, and which ranges of
+  the parts each one needs. It is read in the background when someone looks, volume by volume for
+  RAR and header by header for tar, so a list grows while the archive downloads. For that, only
+  the headers are fetched, with nothing read ahead.
+- **Direct or decoded.** A stored file is ranges of the parts, and any range of it can be read. A
+  compressed one is unpacked by a thread from its start, or from the start of its solid block, into
+  a small buffer: a jump forward unpacks what is between, and a jump back starts over. A decoder
+  that is let go of waits half a minute for whoever goes on where it was. All decoders together
+  have a limit on their memory; one too many waits, and then gets `archive_busy`.
+- **Names.** In the API, a file is the number of the archive's first part and its number in the
+  catalog, which only grows. In a stored link, it is the path in the archive. An entry that isn't a
+  plain file, or whose path is absolute, leads out, or is there twice, is left out and counted.
+- **Passwords.** Those in the settings are tried, and the one entered for the torrent, which is
+  stored with it: a link has to work after a restart. It is never sent to a client.
+- **Only some of the files** (`PUT …/archive/wanted`). The archive stays a wanted file. The engine
+  gets the pieces that are wanted of it (`FilePieces`): those with the chosen files, and
+  those with anything that belongs to no file, such as headers. The torrent is complete when these
+  are here. The archive itself then never counts as finished: it isn't moved, unpacked, or served
+  whole. Only for files that are stored.
+- **As others see it** (`core::tree`). Folder pages and the read-only folder show an archive that is
+  complete and can be read as a folder in place of its parts.
+
+### The read-only folder
+
+`apitorrent-mount` shows `core::tree` of every torrent as a file system: `--mount <folder>`, with
+`<space>/<torrent>/…` in it. Where a server mounts something isn't for the web UI, so it is an
+option of the daemon only, off by default.
+
+- **Linux**, with `fuser`, which speaks to the kernel itself. Without root, `fusermount3` mounts.
+- **Read-only**, `nosuid`, `nodev`, and `noexec`, and only for the daemon's user unless
+  `--mount-allow-other` is given. It has the files of every space.
+- **Finished files only**, as with folder pages. A torrent that is being checked answers `EBUSY`
+  rather than looking empty: a media server would drop its files from the library.
+- **In order.** The kernel is told not to send several reads of a file at once, and each open file
+  has a task that answers one after the other. Out of order, a compressed file would be unpacked
+  from its start again and again.
+- **Names.** Of several torrents with the same name in a space, the first added has it, and the
+  others get the start of their id behind it.
+- What a killed daemon left mounted is unmounted at the next start.
 
 ## Automation
 

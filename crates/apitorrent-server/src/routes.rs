@@ -139,6 +139,9 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "piece-map",
         // `GET /torrents/{id}/files/{index}/content` and `GET /torrents/{id}/archive`.
         "file-content",
+        // `GET /torrents/{id}/files/{index}/archive`, and links to a file in an archive and
+        // to a folder.
+        "archive-content",
         // `GET /transfer`.
         "transfer-history",
         // `GET /log` and `GET /log/file` (server admins).
@@ -967,6 +970,27 @@ pub(crate) async fn set_unpack(
     Json(req): Json<apitorrent_types::unpack::SetUnpackRequest>,
 ) -> ApiResult<StatusCode> {
     s.core.set_unpack(&here.key(id), req.settings).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Set the password of a torrent's archives.
+///
+/// It is stored with the torrent, for reading what is in them and for unpacking them.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/archivePassword",
+    operation_id = "setArchivePassword",
+    tag = "Torrents",
+    responses((status = 204))
+)]
+pub(crate) async fn set_archive_password(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::unpack::SetArchivePasswordRequest>,
+) -> ApiResult<StatusCode> {
+    let key = here.key(id);
+    s.core.set_archive_password(&key, req.password).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

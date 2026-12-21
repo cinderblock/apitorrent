@@ -5,6 +5,7 @@
 //! space gets what it wanted itself: a file it skipped stays closed to it, even when another
 //! space with the same torrent has it.
 
+use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -14,6 +15,7 @@ use apitorrent_engine::layout::Layout;
 use apitorrent_engine::{FileReader, TorrentHandle};
 use bytes::Bytes;
 
+use crate::inside::{OpenInside, Which};
 use crate::{Core, Entry, Key};
 
 /// How long a reader waits for its torrent to come back after it restarted on another space's
@@ -32,8 +34,48 @@ pub enum ContentError {
     /// The file on disk is a link to somewhere that isn't the torrent's.
     #[error("the file on disk is a link that leads outside the torrent's folder")]
     LeadsOutside,
+    /// The archive the file is in needs a password, and none is known.
+    #[error("the archive needs a password")]
+    PasswordNeeded,
+    #[error("no password that is known fits the archive")]
+    WrongPassword,
+    /// The archive the file is in can't be read.
+    #[error("{0}")]
+    Archive(String),
+    /// What is in the archive isn't known yet.
+    #[error("the archive is still being read")]
+    Reading,
+    /// There is no memory left to unpack one more.
+    #[error("too many files are being unpacked at once")]
+    Busy,
     #[error(transparent)]
     Cant(#[from] CantRead),
+}
+
+impl ContentError {
+    /// What the API calls it.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+            Self::NoMetadata => "no_metadata",
+            Self::LeadsOutside => "file_leads_outside",
+            Self::PasswordNeeded => "archive_password_needed",
+            Self::WrongPassword => "archive_wrong_password",
+            Self::Archive(_) => "archive_failed",
+            Self::Reading => "archive_reading",
+            Self::Busy => "archive_busy",
+            Self::Cant(e) => match e {
+                CantRead::Checking => "file_checking",
+                CantRead::Stopped => "file_stopped",
+                CantRead::NoSpace => "file_no_space",
+                CantRead::Skipped => "file_skipped",
+                CantRead::NoPeers => "file_no_peers",
+                CantRead::Stalled | CantRead::Gone => "file_stalled",
+                CantRead::OutOfRange => "bad_range",
+                CantRead::Failed(_) => "file_failed",
+            },
+        }
+    }
 }
 
 /// A torrent's file, as far as serving it goes.
@@ -55,6 +97,42 @@ pub struct Contents {
     pub files: Vec<ContentFile>,
 }
 
+/// The pieces of a torrent that are here.
+pub(crate) struct Have {
+    layout: Layout,
+    /// How many there are before each piece, and in all.
+    before: Vec<u32>,
+}
+
+impl Have {
+    /// The pieces that a range of a file is in. The range may end behind the file.
+    pub(crate) fn pieces(&self, file: usize, start: u64, length: u64) -> Range<u32> {
+        let span = &self.layout.files()[file];
+        let end = start.saturating_add(length).min(span.length);
+        if start >= end {
+            return 0..0;
+        }
+        let piece = |at: u64| {
+            let piece = (span.offset + at) / self.layout.piece_length();
+            u32::try_from(piece).expect("piece index fits u32")
+        };
+        piece(start)..piece(end - 1) + 1
+    }
+
+    /// Of the pieces that a range of a file is in, how many are here, and how many there are.
+    /// The range may end behind the file.
+    pub(crate) fn count(&self, file: usize, start: u64, length: u64) -> (u32, u32) {
+        let r = self.pieces(file, start, length);
+        let before = |piece: u32| self.before[piece as usize];
+        (before(r.end) - before(r.start), r.end - r.start)
+    }
+
+    /// How long a file is.
+    pub(crate) fn length(&self, file: usize) -> u64 {
+        self.layout.files()[file].length
+    }
+}
+
 /// One file, open for reading. What it reads is fetched first; dropping it ends that.
 pub struct OpenFile {
     core: Core,
@@ -73,6 +151,46 @@ impl std::fmt::Debug for OpenFile {
             .field("index", &self.index)
             .field("length", &self.length)
             .finish_non_exhaustive()
+    }
+}
+
+/// A file of a torrent, or one in an archive in it, open for reading.
+#[derive(Debug)]
+pub enum Open {
+    File(Box<OpenFile>),
+    Inside(Box<OpenInside>),
+}
+
+impl Open {
+    /// Its name as shown, without its folder.
+    pub fn name(&self) -> &str {
+        match self {
+            Self::File(f) => &f.name,
+            Self::Inside(f) => &f.name,
+        }
+    }
+
+    pub fn length(&self) -> u64 {
+        match self {
+            Self::File(f) => f.length,
+            Self::Inside(f) => f.length,
+        }
+    }
+
+    /// Its number in its archive.
+    pub fn number(&self) -> Option<usize> {
+        match self {
+            Self::File(_) => None,
+            Self::Inside(f) => Some(f.number()),
+        }
+    }
+
+    /// See [`OpenFile::read`] and [`OpenInside::read`].
+    pub async fn read(&mut self, from: u64, len: usize) -> Result<Bytes, ContentError> {
+        match self {
+            Self::File(f) => f.read(from, len).await,
+            Self::Inside(f) => f.read(from, len).await,
+        }
     }
 }
 
@@ -99,6 +217,19 @@ impl Core {
             name: found.path.last().cloned().unwrap_or_default(),
             length: found.length,
             reader: found.handle.read_file(index),
+        })
+    }
+
+    /// Open file `index` of a torrent, or a file in the archive whose first part that is.
+    pub async fn open(
+        &self,
+        key: &Key,
+        index: usize,
+        inside: Option<Which<'_>>,
+    ) -> Result<Open, ContentError> {
+        Ok(match inside {
+            None => Open::File(Box::new(self.open_file(key, index).await?)),
+            Some(which) => Open::Inside(Box::new(self.open_inside(key, index, which).await?)),
         })
     }
 
@@ -131,6 +262,31 @@ impl Core {
             })
             .collect();
         Ok(Contents { name, files })
+    }
+
+    /// The pieces of a torrent that are here.
+    pub(crate) async fn have_of(&self, key: &Key) -> Result<Have, ContentError> {
+        let (torrent, handle) = {
+            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+            let e = torrents.get(key).ok_or_else(|| self.why_missing(key))?;
+            (e.torrent.clone(), e.handle.clone())
+        };
+        let have = handle.have().await.ok_or(CantRead::Checking)?;
+        let mut before = vec![0];
+        let mut n = 0;
+        for piece in 0..have.len() {
+            n += u32::from(have.get(piece));
+            before.push(n);
+        }
+        Ok(Have {
+            layout: Layout::from_info(&torrent.info),
+            before,
+        })
+    }
+
+    /// Whether the space may read file `index` of a torrent.
+    pub(crate) fn may_read(&self, key: &Key, index: usize) -> Result<(), ContentError> {
+        self.find_file(key, index).map(|_| ())
     }
 
     fn why_missing(&self, key: &Key) -> ContentError {
@@ -172,6 +328,16 @@ impl OpenFile {
     ///
     /// Whether the space may still read the file is checked every time.
     pub async fn read(&mut self, from: u64, len: usize) -> Result<Bytes, ContentError> {
+        self.read_until(from, len, u64::MAX).await
+    }
+
+    /// Like [`Self::read`], but nothing from byte `until` on is fetched ahead.
+    pub(crate) async fn read_until(
+        &mut self,
+        from: u64,
+        len: usize,
+        until: u64,
+    ) -> Result<Bytes, ContentError> {
         let mut gone: Option<Instant> = None;
         loop {
             let found = self.core.find_file(&self.key, self.index)?;
@@ -180,7 +346,7 @@ impl OpenFile {
                 self.reader = found.handle.read_file(self.index);
             }
             let answer = if found.runs {
-                self.reader.read(from, len).await
+                self.reader.read_until(from, len, until).await
             } else {
                 self.reader.read_here(from, len).await
             };
@@ -196,6 +362,15 @@ impl OpenFile {
                 other => return Ok(other?),
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+
+    /// Have bytes `from` to `until` fetched, without waiting for them. What keeps them from
+    /// coming shows when they are read.
+    pub(crate) async fn prepare(&mut self, from: u64, until: u64) {
+        let runs = self.core.find_file(&self.key, self.index);
+        if from < until && runs.is_ok_and(|f| f.runs) {
+            let _ = self.reader.prepare(from, until).await;
         }
     }
 }

@@ -6,8 +6,8 @@ import type { FileLink } from "./FileLink";
  */
 export type CreatedLink = { 
 /**
- * Where the file is, at the address this request came to. Whoever has it can download the
- * file until it expires or is revoked.
+ * Where the file or folder is, at the address this request came to. Whoever has it can
+ * download it until it expires or is revoked.
  */
 url: string, 
 /**

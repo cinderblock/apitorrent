@@ -10,8 +10,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use apitorrent_engine::FileEvent;
 use apitorrent_engine::storage::Placement;
+use apitorrent_engine::{FileEvent, FilePieces};
 use apitorrent_types::Settings;
 use apitorrent_types::files::{FileOrder, MoveCompleted, MoveWhen, SequentialFile, TopFolder};
 use apitorrent_types::unpack::Unpack;
@@ -175,6 +175,19 @@ pub fn validate_move(m: &MoveCompleted) -> Result<(), String> {
     Ok(())
 }
 
+/// Only some files of an archive are downloaded.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Picks {
+    /// The archive's first part.
+    pub archive: u32,
+    /// Their paths in it.
+    pub files: Vec<String>,
+    /// For each of the archive's parts, the pieces that takes, and what says which files are in
+    /// the archive: from one, up to another that isn't included.
+    pub parts: Vec<(u32, Vec<(u32, u32)>)>,
+}
+
 /// One entry's own file settings, and the files it moved. Stored as JSON per entry.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -189,6 +202,13 @@ pub struct FileOptions {
     /// instance's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unpack: Option<Unpack>,
+    /// The password of its archives, tried before those in the settings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archive_password: Option<String>,
+    /// The archives of which only some files are wanted. All others are wanted whole, or not at
+    /// all, as their priority says.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub picks: Vec<Picks>,
     /// Files moved out of the save path when they completed, and where to.
     pub moved: Vec<(u32, String)>,
     /// Each wanted file's first and last piece first.
@@ -273,6 +293,32 @@ impl FileOptions {
             .map(|(_, p)| p.as_str())
     }
 
+    /// The only pieces wanted of a file, when it is part of an archive that isn't wanted whole.
+    /// Such a file never completes.
+    pub fn pieces_of(&self, file: usize) -> Option<&[(u32, u32)]> {
+        self.picks
+            .iter()
+            .flat_map(|p| &p.parts)
+            .find(|(f, _)| *f as usize == file)
+            .map(|(_, pieces)| pieces.as_slice())
+    }
+
+    /// The same for all such files, as the engine takes it.
+    pub(crate) fn wanted_pieces(&self) -> FilePieces {
+        let parts = self.picks.iter().flat_map(|p| &p.parts);
+        parts
+            .map(|(file, pieces)| {
+                let pieces = pieces.iter().map(|&(from, to)| from..to).collect();
+                (*file as usize, pieces)
+            })
+            .collect()
+    }
+
+    /// What is wanted of the archive whose first part is `file`, when that isn't all of it.
+    pub fn picks_of(&self, file: usize) -> Option<&Picks> {
+        self.picks.iter().find(|p| p.archive as usize == file)
+    }
+
     pub fn moved_to(&self, file: usize) -> Option<&str> {
         self.moved
             .iter()
@@ -345,6 +391,7 @@ impl FileOptions {
         }
         (0..priorities.len())
             .filter(|f| priorities[*f] > 0 && !errors.contains_key(f))
+            .filter(|f| self.pieces_of(*f).is_none())
             .any(|f| self.unfinished_at(f).is_some() || marked(f))
     }
 
@@ -930,7 +977,7 @@ impl Core {
                         && torrents
                             .iter()
                             .filter(|(k, _)| k.id == key.id)
-                            .any(|(_, x)| x.file_priorities.get(i).is_some_and(|&p| p > 0))
+                            .any(|(_, x)| x.wants_whole(i))
                 })
                 .collect();
             let current = Self::entry_paths(e);
@@ -1001,6 +1048,44 @@ impl Core {
     }
 }
 
+impl crate::Entry {
+    /// Whether all of a file is wanted, so that it completes.
+    pub(crate) fn wants_whole(&self, file: usize) -> bool {
+        self.file_priorities.get(file).is_some_and(|&p| p > 0)
+            && self.files.pieces_of(file).is_none()
+    }
+}
+
+/// What the entries of a torrent want of it together: the highest priority that any gives each
+/// file, and of the files that none wants whole, the pieces.
+pub(crate) fn wanted_by<'a>(
+    entries: impl Iterator<Item = &'a crate::Entry>,
+) -> (Vec<u8>, FilePieces) {
+    let entries: Vec<_> = entries.collect();
+    let files = entries.iter().map(|e| e.file_priorities.len()).max();
+    let mut priorities = vec![0; files.unwrap_or_default()];
+    let mut pieces = FilePieces::new();
+    for e in &entries {
+        for (m, &p) in priorities.iter_mut().zip(&e.file_priorities) {
+            *m = (*m).max(p);
+        }
+        pieces.extend(e.files.wanted_pieces().into_keys().map(|f| (f, Vec::new())));
+    }
+    pieces.retain(|&file, all| {
+        for e in &entries {
+            if e.wants_whole(file) {
+                return false;
+            }
+            if e.file_priorities.get(file).is_some_and(|&p| p > 0) {
+                let some = e.files.pieces_of(file).unwrap_or_default();
+                all.extend(some.iter().map(|&(from, to)| from..to));
+            }
+        }
+        true
+    });
+    (priorities, pieces)
+}
+
 impl Core {
     /// Bring a torrent's files from the folder for unfinished files to their final place,
     /// once every wanted file is complete. Files that failed to move before are left alone
@@ -1025,7 +1110,7 @@ impl Core {
                         && torrents
                             .iter()
                             .filter(|(k, _)| k.id == key.id)
-                            .any(|(_, x)| x.file_priorities.get(i).is_some_and(|&p| p > 0))
+                            .any(|(_, x)| x.wants_whole(i))
                 })
                 .collect();
             let home = Self::laid_out_paths(e);

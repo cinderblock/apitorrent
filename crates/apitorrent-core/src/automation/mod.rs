@@ -318,7 +318,7 @@ impl Core {
             };
             let due = last_pass.is_none_or(|t| t.elapsed() >= PASS_EVERY);
             if woken || due {
-                self.rules_pass().await;
+                Box::pin(self.rules_pass()).await;
                 last_pass = Some(tokio::time::Instant::now());
             } else {
                 self.light_pass().await;

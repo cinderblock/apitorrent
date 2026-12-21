@@ -1,0 +1,30 @@
+[package]
+name = "apitorrent-mount"
+description = "The torrents' finished files as a read-only folder for other programs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+apitorrent-core.workspace = true
+apitorrent-types.workspace = true
+tokio.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+fuser.workspace = true
+rustix = { workspace = true, features = ["mount", "process"] }
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+apitorrent-engine.workspace = true
+apitorrent-metainfo.workspace = true
+base64.workspace = true
+tempfile.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[lints]
+workspace = true
