@@ -65,6 +65,10 @@ on 2026-12-07.
 - Local uTP loopback tests flake on this machine at `e2e10c7` too (2 of 8 runs; 0 of 8
   with the IPv6 change): logged in `ISSUES.md`, not a regression. CI passes.
 
+- A release from a branch (0.3.1, from `release/0.3`) needs its version commit on `master`
+  too. Until then, builds of `master` call themselves the older version and announce the
+  release as an update, though they already have all of it.
+
 ## Open questions
 
 None. (`latest` moves on publish, kept; the GHCR package came up public.)
