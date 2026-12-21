@@ -90,6 +90,7 @@ function makeSource(id: string, name: string, savePath: string, files: TorrentFi
     limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: null },
     naming: "portable",
     peers: [],
+    countriesFrom: null,
     trackerStatus: [],
     seedLimits: null,
     effectiveSeedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },

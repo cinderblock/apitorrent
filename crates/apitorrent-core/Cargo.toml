@@ -48,6 +48,7 @@ tokio = { workspace = true, features = ["process"] }
 tracing.workspace = true
 url.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+maxminddb = "0.34.0"
 
 [dev-dependencies]
 apitorrent-import = { workspace = true, features = ["testing"] }

@@ -553,6 +553,21 @@ zone. A member sees their space, and a server admin also the whole server.
 There is no history per torrent: with 900 of them, the hours alone could be 7.9 million rows a
 year. A backup doesn't have the totals or the history; it is for setting up the torrents again.
 
+### Peers' countries
+
+A peer's country is looked up on the server, in a file in MaxMind's database format. No address is
+ever sent anywhere to find out. By default the file is
+[DB-IP's IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite), which comes out
+each month under CC BY 4.0. The licence asks for a link to DB-IP where its data shows, so that is
+under the peer list and in the settings.
+
+The daemon and the desktop app download it (about 4 MB, from `download.db-ip.com`, with no key)
+when someone looks at a torrent with peers, and again in a new month while someone does. A server
+nobody looks at downloads nothing. The download goes the way the blocklist's does: through the
+torrents' network interface and the proxy. It is kept in `<data dir>/countries`, and in memory
+(about 8 MB) until ten minutes after the last look. The settings can switch it off, or name a file
+of one's own; then nothing is downloaded. Without a database the list simply has no countries.
+
 ## Security model
 
 ### Transport

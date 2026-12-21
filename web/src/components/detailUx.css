@@ -150,6 +150,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* On a phone the peers scroll sideways, so an address keeps its room. */
+.peers-table-wrap {
+  overflow-x: auto;
+}
+
+.peers-table {
+  min-width: 54rem;
+}
+
+.files.peers-table th.peer-client,
+.files.peers-table th.peer-country {
+  width: 9rem;
+}
+
+.files.peers-table th.peer-progress {
+  width: 5rem;
+}
+
+.files.peers-table th.peer-rate {
+  width: 6rem;
+}
+
+.files.peers-table th.peer-flags {
+  width: 5rem;
+}
+
 .peer-ban-btn {
   margin-left: 8px;
   padding: 1px 6px;

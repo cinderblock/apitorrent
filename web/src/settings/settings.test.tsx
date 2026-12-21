@@ -6,6 +6,7 @@ import type { Settings } from "../api/generated/Settings";
 import type { WatchFolder } from "../api/generated/WatchFolder";
 import type { WatchFolderStatus } from "../api/generated/WatchFolderStatus";
 import { blocklistLines } from "./blocklist";
+import { countriesLines } from "./peerCountries";
 import {
   SECTIONS,
   dirtySections,
@@ -69,6 +70,7 @@ const BASE: Settings = {
     force: false,
   },
   blocklist: { enabled: false, source: "", refreshHours: 24 },
+  peerCountries: { enabled: true, file: "" },
   altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
   networks: { interfaces: [], privateOnAll: false },
   newTorrentTrackers: [],
@@ -166,6 +168,24 @@ describe("settings page model", () => {
     for (const bad of ["", " ", "lists/a.p2p", "ftp://list.example/a", "https://"]) expect(on(bad).map((p) => p.section)).toEqual(["bans"]);
     expect(draftProblems({ ...BASE, blocklist: { enabled: false, source: "junk", refreshHours: 24 } })).toEqual([]);
     expect(forSaving({ ...BASE, blocklist: { ...BASE.blocklist, source: " /srv/a " } }).blocklist.source).toBe("/srv/a");
+  });
+
+  test("a file with peers' countries needs a full path, while they're shown", () => {
+    const using = (file: string, enabled = true) => draftProblems({ ...BASE, peerCountries: { enabled, file } });
+    expect(using("")).toEqual([]);
+    expect(using(" /srv/countries.mmdb ")).toEqual([]);
+    expect(using("D:\\geo\\countries.mmdb")).toEqual([]);
+    expect(using("countries.mmdb").map((p) => p.section)).toEqual(["network"]);
+    expect(using("countries.mmdb", false)).toEqual([]);
+    expect(forSaving({ ...BASE, peerCountries: { enabled: true, file: " /a.mmdb " } }).peerCountries.file).toBe("/a.mmdb");
+  });
+
+  test("the countries' status says which database, or what went wrong", () => {
+    const status = { database: null, builtAt: null, downloading: false, error: null };
+    expect(countriesLines({ ...status, database: "DBIP-Country-Lite", builtAt: Date.UTC(2026, 11, 1) }).text).toContain("DBIP-Country-Lite");
+    expect(countriesLines({ ...status, error: "no such file" })).toEqual({ text: null, problem: "Countries can't be shown: no such file" });
+    expect(countriesLines({ ...status, downloading: true, error: "earlier" }).problem).toBeNull();
+    expect(countriesLines(status).problem).toBeNull();
   });
 
   test("the blocklist's status says what's blocked and what went wrong", () => {

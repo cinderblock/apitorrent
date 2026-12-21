@@ -145,7 +145,7 @@ fn parse(bytes: Vec<u8>) -> Result<Parsed, String> {
 }
 
 /// The text of a source: as it is, gzipped, or the first file in a zip.
-fn unpack(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+pub(crate) fn unpack(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     if bytes.starts_with(&[0x1f, 0x8b]) {
         return read_all(
             flate2::read::MultiGzDecoder::new(bytes.as_slice()),
@@ -183,7 +183,7 @@ fn read_all(r: impl Read, max: u64) -> std::io::Result<Vec<u8>> {
     Ok(out)
 }
 
-fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     let read = || -> std::io::Result<Vec<u8>> {
         let file = std::fs::File::open(path)?;
         // Reading a pipe or a device could wait for ever.
@@ -195,9 +195,9 @@ fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     read().map_err(|e| format!("the file couldn't be read: {e}"))
 }
 
-/// Download a list, through `proxy` if there is one, and through the network interface
+/// Download a file, through `proxy` if there is one, and through the network interface
 /// torrent traffic is bound to.
-async fn fetch(
+pub(crate) async fn fetch(
     net: &Net,
     url: &str,
     proxy: Option<apitorrent_engine::Proxy>,

@@ -166,6 +166,8 @@ impl LocalNode {
         #[cfg(any(windows, target_os = "macos"))]
         core.use_system_trash(Arc::new(crate::system_trash::System));
 
+        core.look_up_countries();
+
         let embedded = Embedded::new(core.clone(), AuthMode::Enabled(auth.clone()));
         let node = Arc::new(Self {
             core,

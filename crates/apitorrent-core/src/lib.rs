@@ -11,6 +11,7 @@ mod blocklist;
 pub mod catch_up;
 pub mod client_import;
 pub mod clients;
+mod countries;
 mod create;
 pub mod db;
 pub mod dedupe;
@@ -529,6 +530,7 @@ struct Inner {
     tagging: tokio::sync::Mutex<()>,
     /// The blocklist from the settings (see `blocklist`).
     blocklist: blocklist::BlocklistState,
+    countries: countries::CountriesState,
     /// How the watch folders are doing (see `watch_folders`).
     watch: crate::watch_folders::WatchState,
     /// The alternative speed limits' switch (see `speeds`).
@@ -679,6 +681,7 @@ impl Core {
                 catching_up: tokio::sync::Mutex::new(()),
                 tagging: tokio::sync::Mutex::new(()),
                 blocklist: blocklist::BlocklistState::default(),
+                countries: countries::CountriesState::default(),
                 watch: crate::watch_folders::WatchState::default(),
                 alt_speeds: speeds::AltSpeedsState::default(),
                 programs: std::sync::OnceLock::new(),
@@ -775,6 +778,7 @@ impl Core {
         // First, so nothing the rest starts goes out the old way.
         self.apply_networks().await?;
         self.blocklist_settings_changed(&old.blocklist);
+        self.countries_settings_changed(&old.peer_countries);
         self.alt_speeds_settings_changed(&old.alt_speeds).await?;
         self.apply_session_settings();
         self.regroup().await;
@@ -5582,6 +5586,7 @@ impl Core {
                 limits,
                 naming: policy_of(naming),
                 peers: Vec::new(),
+                countries_from: None,
                 tracker_status: Vec::new(),
                 seed_limits: seed_state.limits,
                 effective_seed_limits,
@@ -5691,6 +5696,14 @@ impl Core {
             file_options.move_completed.as_ref(),
         );
         let entry = key.engine();
+        let peers: Vec<_> = handle
+            .peers()
+            .await
+            .into_iter()
+            .filter(|p| p.entry == entry)
+            .collect();
+        // Without peers there is nothing to look up, nor to download for it.
+        let countries = (!peers.is_empty()).then(|| self.countries()).flatten();
         Ok(TorrentDetail {
             top_folder_clash: file_options.top_folder_clash.clone(),
             original_name: file_options
@@ -5720,13 +5733,11 @@ impl Core {
             unwanted_policy,
             limits,
             naming: policy_of(naming),
-            peers: handle
-                .peers()
-                .await
+            peers: peers
                 .into_iter()
-                .filter(|p| p.entry == entry)
-                .map(peer_info)
+                .map(|p| peer_info(p, countries.as_deref()))
                 .collect(),
+            countries_from: countries.as_deref().map(countries::Countries::from),
             tracker_status: handle
                 .trackers_of(Some(entry))
                 .await
@@ -6599,7 +6610,10 @@ fn select_only_priorities(
         .collect()
 }
 
-fn peer_info(p: apitorrent_engine::PeerInfo) -> apitorrent_types::PeerInfo {
+fn peer_info(
+    p: apitorrent_engine::PeerInfo,
+    countries: Option<&countries::Countries>,
+) -> apitorrent_types::PeerInfo {
     let mut flags = String::new();
     for (on, c) in [
         (p.outbound, 'O'),
@@ -6624,6 +6638,7 @@ fn peer_info(p: apitorrent_engine::PeerInfo) -> apitorrent_types::PeerInfo {
         downloaded: p.downloaded,
         uploaded: p.uploaded,
         flags,
+        country: countries.and_then(|c| c.of(p.addr.ip())),
     }
 }
 

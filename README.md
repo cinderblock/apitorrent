@@ -121,6 +121,10 @@ Most of this is built.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
   at 100,000 pieces.
+- **See which country peers are in.** The server looks it up in a local database, so peers'
+  addresses aren't sent anywhere. It uses DB-IP's free database, updated while you use it, or a
+  file you supply, and you can switch it off.
+  [IP Geolocation by DB-IP](https://db-ip.com).
 - **Speeds and totals that last.** The server records transfer speeds over the last day, week,
   month, year, and longer, and all-time totals for each space and the whole server. Removing a
   torrent doesn't reduce the totals. Click the speeds to see them.

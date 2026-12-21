@@ -11,6 +11,7 @@ import { altSpeedsProblem } from "./altSpeeds";
 import { backupProblem } from "./backupSettings";
 import { networkProblem, trimNetworks } from "./networks";
 import { blocklistProblem } from "./blocklist";
+import { countriesProblem } from "./peerCountries";
 import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
 import { listAnd } from "../i18n/list";
 
@@ -91,9 +92,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, and proxy`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
-    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "peerCountries"],
     visible: always,
   },
   {
@@ -252,6 +253,8 @@ export function draftProblems(draft: Settings): Problem[] {
   if (altSpeeds) out.push({ section: "transfers", message: altSpeeds });
   const blocklist = blocklistProblem(draft.blocklist);
   if (blocklist) out.push({ section: "bans", message: blocklist });
+  const countries = countriesProblem(draft.peerCountries);
+  if (countries) out.push({ section: "network", message: countries });
   return out;
 }
 
@@ -267,6 +270,7 @@ export function forSaving(draft: Settings): Settings {
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
+    peerCountries: { ...draft.peerCountries, file: draft.peerCountries.file.trim() },
   };
 }
 

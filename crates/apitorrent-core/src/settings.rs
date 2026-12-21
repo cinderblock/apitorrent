@@ -49,6 +49,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         watch_folders: Vec::new(),
         proxy: apitorrent_types::ProxySettings::default(),
         blocklist: apitorrent_types::blocklist::BlocklistSettings::default(),
+        peer_countries: apitorrent_types::countries::PeerCountriesSettings::default(),
         alt_speeds: apitorrent_types::speeds::AltSpeeds::default(),
         trash: apitorrent_types::trash::TrashSettings::default(),
         backup: apitorrent_types::backup::BackupSettings::default(),
@@ -366,6 +367,7 @@ pub fn validate(s: &Settings) -> Result<(), String> {
         }
     }
     crate::blocklist::validate(&s.blocklist)?;
+    crate::countries::validate(&s.peer_countries)?;
     crate::speeds::validate(&s.alt_speeds)?;
     let mut names = HashSet::new();
     let mut labels = HashSet::new();
