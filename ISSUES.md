@@ -127,3 +127,11 @@ is 3 times plus 200 ms. Later that day, run alone 50 times on that machine (24 t
 about 17), it failed 6 times, at 0.4 to 7.1 times the distinct-length time. To reproduce: run
 it while other work keeps the cores busy. Why it matters: a red run that says nothing about the
 change under test.
+
+## Import: a client's folder mounted from another machine counts as not running
+
+Found 2026-12-20 by reading the code (`reach`, `crates/apitorrent-core/src/clients/remote.rs`),
+not reproduced. Import from a config folder that is mounted (sshfs, NFS) or copied from another
+machine, without giving the client's address. Whether it runs is judged by this machine's
+processes, so it looks closed. Why it matters: torrents start here while the client there still
+runs them, on the same files if those are mounted too.

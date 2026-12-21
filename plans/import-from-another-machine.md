@@ -1,0 +1,191 @@
+# Import from another machine
+
+## Goal
+
+Step 3 of "Approved by the user" in `plans/client-imports.md`: move everything from a client
+running on another machine, such as from one seedbox to another. Copy its state and its data
+directly between the machines, resumable, with a disk space check first. Then check the pieces,
+stop each torrent there, and start it here.
+
+The bar: nothing lost, nothing downloaded again, nothing started that was stopped.
+
+**Status: design, waiting for the user's yes. Nothing is built.**
+
+## Environment
+
+- Branch `import-remote-machine`, in its own worktree. Rust and web checks run on the build host
+  (`rbuild`), with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0`.
+- Tried only against throwaway containers on the build host: an OpenSSH server beside each real client.
+  The user's servers and seedboxes are off-limits without a yes for each change.
+
+## Decisions already made (by the user)
+
+1. Data is copied directly between the machines. It is fetched over BitTorrent only when the user
+   chooses that.
+2. Resumable, with a disk space check first; pieces checked before anything stops there.
+3. It extends the one-click cards, the wizard, and the take-over. No new page.
+
+## What people have
+
+Read 2026-12-20 from the providers' own pages. The rest of each provider's docs weren't read.
+
+- **Whatbox**: an SSH shell; login by password, or by key once one is added. Port forwarding is
+  documented, both for browsing and for reaching the slot's Deluge daemon. Its own guide for
+  changing slots is `rsync` over SSH, run on the new slot, pulling from the old one.
+  ([rsync](https://whatbox.ca/wiki/rsync), [tunnels](https://whatbox.ca/wiki/SSH_Tunneling),
+  [Deluge](https://whatbox.ca/wiki/Deluge))
+- **Ultra.cc**: SSH and SFTP on port 22, by password or key. Forwarding isn't mentioned on the
+  pages read. ([SSH](https://docs.ultra.cc/connection-details/ssh/connect-to-your-ultra-slot-via-ssh),
+  [keys](https://docs.ultra.cc/connection-details/ssh/public-key-authentication))
+- **Feral**: SSH, SFTP, and FTP with one password. A SOCKS tunnel over SSH is documented.
+  ([SSH](https://www.feralhosting.com/wiki/slots/ssh),
+  [tunnels](https://www.feralhosting.com/wiki/slots/ssh-tunnels))
+- **Seedhost, Bytesized**: not settled by the pages read.
+
+So: SSH with a password is the common ground. Pulling from the new machine is what people do
+already. None of these pages says anything about root, so the design never needs it.
+
+## Options for reaching the other machine
+
+1. **SSH from here, built in** (recommended). SFTP reads the files; forwarding inside the same
+   connection reaches the client's own remote control, even one that listens only on the machine
+   itself. Nothing is installed there, nothing is written there, and no root is needed.
+   For it: works on a shared box, gives one encrypted path for files and control, and lets
+   the current importers and take-over be reused.
+   Against it: SFTP over one connection can be slower than the line, so it needs many requests in
+   flight and several files at once. A box that forbids forwarding needs another way to stop
+   torrents (below).
+2. **`rsync` over the system's `ssh`.** Proven and quick for many small files. It has to be
+   installed on both machines, isn't part of Windows, and progress and errors have to be read
+   from text. It copies files only, so stopping torrents would need option 1 anyway.
+3. **apitorrent on the other machine too.** The best view of that machine: its processes, locks,
+   and hard links. But it makes the user install something on a box they are leaving, needs a
+   port or a tunnel there, and needs a new protocol between two versions of apitorrent. Worth
+   adding later for people who already run it on both; it fits behind the same seam.
+4. **FTP or FTPS.** Files only. It can't show what runs there or stop anything.
+5. **A mounted folder** (sshfs, NFS). The user can set this up today, but see Findings: the
+   importers judge "running" by this machine's processes.
+
+**Recommendation: option 1, and only that at first.**
+
+## The seam
+
+A trait `Machine` in `apitorrent-import`, with one real backend, a new crate `apitorrent-ssh`.
+Everything above it knows only the trait:
+
+- `list`, `stat`, `read_link`, and `read(path, range)`: read-only, so nothing can write there.
+- `dial(address)`: a stream to a TCP port or Unix socket as that machine sees it.
+- `identity`: the name and host key it was confirmed with.
+
+The crate is `russh` 0.66 with `russh-sftp` 4 (both Apache-2.0, released within the last month).
+Its client opens forwarded TCP ports and Unix sockets, and signs in with a password,
+keyboard-interactive, or a key.
+
+What sits on it:
+
+- **State**: the client's own files (not its data) are copied to a private folder here (mode
+  0700, deleted when the move ends), keeping their layout, and the current readers read that copy.
+  They use plain file calls in some 95 places, so a copy is far smaller a change than a virtual
+  file system. Paths found in those files are looked up through the copy's root. A database copied
+  while it is written is checked, and copied again if it is torn.
+- **What runs there**: `/proc` read over SFTP, by the same code that reads it here. "Not running"
+  counts only when that view is certain: our own session is in it, and the client's folder is our
+  own user's. Otherwise it "may be running", and decision 6 of `client-imports.md` applies.
+- **Stopping torrents**: the same `Installation` and `Remote` code, given a way to dial. It never
+  opens a listening port here: on a shared machine, others could use it to reach an rTorrent that
+  has no login. Without forwarding: the client's own web address with its login, as today; else
+  the user stops them there and its files confirm it, or closes the client.
+
+## How a move goes
+
+1. **Connect**: address, port, username, password or key. The first time, the server's fingerprint
+   is shown, and the user confirms it. A different one later stops the move.
+2. **Look**: the clients found there appear as the same cards as local ones, with the same preview.
+   Data that isn't where the client says (it ran in a container) asks for the path as SSH sees it.
+3. **Where to, and does it fit**: the folder here, the layout kept below it. The card shows what
+   will be copied, what is free, and what stays free. Not enough space: it won't start; choose
+   another folder, or fewer torrents with the wizard's filters. Checked again before each torrent.
+4. **For each torrent**, so each moves as soon as it is ready:
+   1. Copy its files while it keeps running there. A complete torrent seeds until the switch.
+   2. Check every piece the client had. One that fails is copied again, never downloaded.
+   3. Ask the client whether it runs, then stop it there, and wait until it has stopped.
+   4. If it was unfinished, copy the pieces it got meanwhile, and check those.
+   5. Add it here: started if it ran there, paused if it was stopped there.
+5. **Report**: what moved, and what didn't, each with its reason and "Try again".
+
+A torrent appears in the list here only at 4.5. Before that, resuming it by hand would download
+what is still being copied. Until then the job shows it, with its progress.
+
+**Resuming.** The move is kept in the database: machine, client, choices, and where each torrent
+is. (Jobs are in memory only today.) A file is written under a temporary name, continues where it
+stopped, and gets its own name once complete. The piece check has the last word. After a crash
+between stopping there and starting here, the record says it ran there, so it is started here.
+
+**Files already here** are never overwritten. If they are the torrent's (someone ran `rsync`
+first), their pieces are checked, and only what is missing is copied.
+
+## Decisions (made by the agent; the user can overrule)
+
+1. This machine pulls. The other one is only read, apart from asking its client to stop torrents.
+2. Nothing is ever deleted there. The report says the old copy can go once the user is happy.
+3. No commands are run there, so SFTP-only accounts work for all but forwarding.
+4. Whoever may import into a space today (its admins) may do this.
+5. A torrent whose client can't be asked is copied and checked, then waits, with the reason.
+6. The user's own private key is never asked for. See question 1.
+7. The copy has its own speed limit, none by default, and can be paused.
+8. The connection isn't tied to the bound network interface, like today's imports from clients on
+   this network. The user named the machine it goes to.
+9. Fetching a torrent from peers instead is offered per torrent, only when copying it failed, and
+   says that it downloads again.
+10. Data here may take more space than there: files hard-linked under two names look like two files
+    over SFTP. The existing duplicate-file merging can join them afterwards.
+
+## Open questions (for the user)
+
+1. **How are credentials kept?** A big move takes days, and an update or reboot in between ends
+   the connection. Recommended: a password is held in memory only, as logins are today, and
+   asked for again after a restart. For a move that carries on by itself, apitorrent makes a key
+   for that one move and shows a line to add to `~/.ssh/authorized_keys` there. Its private half is
+   kept here, readable only by apitorrent, and deleted when the move ends.
+2. **After the switch, is the old client asked again?** On one machine, every start here first asks
+   the old client, because both use the same files. Here the files are separate, and the old
+   machine will likely be gone. Recommended: ask during the move only. Once a torrent was seen to
+   stop there, it starts here freely. If someone resumes it there, its tracker sees two clients.
+3. **Is SSH alone enough for the first version?** Recommended: yes, with FTP or a second
+   apitorrent added behind the seam only if people need it.
+
+## Steps (after the yes)
+
+1. [ ] `Machine` and the SSH backend: sign-in, host key, reading, dialing. Tests against an
+   in-process server, then OpenSSH in a container. Measure speed over a slow, distant link
+   (`netem`) before going on.
+2. [ ] Copy a client's state, and read it through the copy: all clients, discovery included.
+3. [ ] The take-over code dials through `Machine`. All clients that can be asked.
+4. [ ] The move itself: database, space check, copying, checking, switching, resuming. Tests that
+   stop it at every step.
+5. [ ] API and command line (`apitorrentd import <client> --from user@host`).
+6. [ ] Cards, wizard, and progress. Gemini review of the copy.
+7. [ ] Every real client in containers: complete, unfinished, stopped, skipped files, cut
+   connection, daemon killed, full disk, changed host key, no forwarding.
+8. [ ] README, `docs/architecture.md`, `docs/features.json`; tick it in `client-imports.md`.
+
+## Findings
+
+- Reading the code (`clients/remote.rs`, `reach`): with a folder mounted or copied from another
+  machine and no address given, this machine's processes say the client isn't running, and that
+  counts as "not running". Not reproduced. Logged in `ISSUES.md`.
+- `reqwest` 0.13 can't be handed a ready stream (it has `unix_socket` and `connector_layer`), so
+  the HTTP remotes probably need `hyper` on the dialed stream. Settle in step 3.
+- `russh` with only its `ring` feature has a short list of algorithms. RSA and ECDSA host keys and
+  AES need their own features. Settle in step 1.
+- `ImportOrigin` is a client and a folder; it needs the machine too, and so does the `imported`
+  table (a migration).
+
+## Things not to do
+
+- Don't write to the other machine, or delete anything there.
+- Don't open a listening port here for the tunnel.
+- Don't log a password or key, or put one in an error or a job.
+- Don't retry a refused login by itself: shared boxes ban addresses for it.
+- Leave pieces shared by a wanted and a skipped file, and the real µTorrent test, to the thread
+  "One-click import from a client found on the server".

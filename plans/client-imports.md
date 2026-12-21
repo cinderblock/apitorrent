@@ -148,6 +148,7 @@ the data already there, so that path comes first and copies nothing.
    client's state and its data directly between the machines, resumable and with a disk space
    check, then check the pieces, stop the torrent there, and start it here. Never fetch the
    data over BitTorrent unless the user chooses that.
+   Design: `plans/import-from-another-machine.md`.
 
 No importers for more closed-source clients (the user, 2026-12-19), so no Tixati.
 
