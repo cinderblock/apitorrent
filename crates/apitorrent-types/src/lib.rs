@@ -22,6 +22,7 @@ pub mod folders;
 pub mod leftovers;
 pub mod library;
 pub mod memory;
+pub mod moves;
 pub mod network;
 pub mod pack;
 pub mod plugins;
@@ -1580,8 +1581,24 @@ impl std::fmt::Display for ClientKind {
 #[ts(export)]
 pub struct ImportOrigin {
     pub client: ClientKind,
-    /// That client's config directory, on the machine running apitorrent.
+    /// That client's config directory.
     pub config_dir: String,
+    /// The machine it is on (`user@host`), where that isn't the one running apitorrent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub machine: Option<String>,
+}
+
+impl ImportOrigin {
+    /// A client on the machine running apitorrent.
+    #[must_use]
+    pub fn here(client: ClientKind, config_dir: String) -> Self {
+        Self {
+            client,
+            config_dir,
+            machine: None,
+        }
+    }
 }
 
 /// The login of another client's web interface, to stop torrents there. It is used for the
@@ -1873,6 +1890,9 @@ pub struct ImportPreviewRequest {
     /// path fits.
     #[serde(default)]
     pub new_space: bool,
+    /// The client is on another machine: the id of a [`moves::MachineConnection`].
+    #[serde(default)]
+    pub connection: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -2275,6 +2295,8 @@ pub enum JobKind {
     Create,
     /// Making a pack of torrents the space has. Its users see these.
     Pack,
+    /// Moving torrents here from another machine (see [`moves::Move`]).
+    Move,
 }
 
 /// How far a job has got.
@@ -2313,6 +2335,8 @@ pub enum JobOutcome {
     Create {
         torrent: create::CreatedTorrent,
     },
+    /// The torrents were moved, or can't be: see the [`moves::Move`].
+    Move,
     /// Stopped because someone asked for that.
     Cancelled,
     /// It stopped with an error; whatever it finished before that stays done.

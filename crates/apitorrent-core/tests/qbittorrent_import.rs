@@ -394,6 +394,7 @@ async fn the_preview_says_when_files_are_missing() {
             config_dir: film.dir().to_string_lossy().into_owned(),
             path_map: Vec::new(),
             new_space: false,
+            connection: None,
         };
         let p = core
             .preview_import(DEFAULT_SPACE, ClientKind::Qbittorrent, req)

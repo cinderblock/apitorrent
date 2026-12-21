@@ -105,6 +105,7 @@ impl Ours {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn layout(&self) -> &Layout {
         &self.layout
     }

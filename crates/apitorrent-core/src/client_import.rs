@@ -513,6 +513,27 @@ impl Summary {
     }
 }
 
+/// A client's data as the API shows it, with how many of its torrents were imported.
+pub fn install_view(
+    f: apitorrent_import::Found,
+    here: u32,
+    elsewhere: u32,
+) -> apitorrent_types::ClientInstall {
+    apitorrent_types::ClientInstall {
+        client: f.client,
+        config_dir: f.config_dir.display().to_string(),
+        suggested_slug: suggested_slug(f.client, Path::new(&f.name)),
+        name: f.name,
+        running: f.running,
+        units: f.units,
+        control_port: f.control_port,
+        torrents: f.torrents,
+        problem: f.problem,
+        imported_here: here,
+        imported_elsewhere: elsewhere,
+    }
+}
+
 /// The host of a tracker URL, lowercase.
 pub fn tracker_host(url: &str) -> Option<String> {
     url::Url::parse(url.trim())
@@ -1886,10 +1907,7 @@ pub fn run_offline(
             req.space
         ));
     }
-    let origin = ImportOrigin {
-        client: req.client,
-        config_dir: req.config_dir.to_string_lossy().into_owned(),
-    };
+    let origin = ImportOrigin::here(req.client, req.config_dir.to_string_lossy().into_owned());
     let state = crate::clients::load(&origin)?;
     let db_path = data_dir.join("apitorrent.db");
     let mut db = if req.dry_run {
@@ -2294,10 +2312,7 @@ mod tests {
         assert!(b.leftover && b.row.paused);
         assert_eq!(b.row.added_at, 1_000_000);
         assert_eq!(b.row.completed, Completed::Unknown);
-        let origin = ImportOrigin {
-            client: ClientKind::Deluge,
-            config_dir: "/deluge".into(),
-        };
+        let origin = ImportOrigin::here(ClientKind::Deluge, "/deluge".into());
         let choices = ImportChoices::default();
         let r = imported_row(&b.row, &b.client_id, &origin, None, true, b.there, &choices);
         assert!(r.leftover);

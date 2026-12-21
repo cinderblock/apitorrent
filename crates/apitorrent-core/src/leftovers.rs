@@ -593,15 +593,22 @@ impl Core {
                 .iter()
                 .map(|w| PathBuf::from(w.path.trim())),
         );
-        let (folders, moves, imported) = self
+        let (folders, moves, arriving, imported) = self
             .db(move |db| {
                 Ok((
                     db.library_folders()?,
                     db.file_moves()?,
+                    db.arriving()?,
                     if others { db.imported()? } else { Vec::new() },
                 ))
             })
             .await?;
+        if let Some(name) = arriving {
+            return Err(CoreError::Busy(format!(
+                "the files of {name} are arriving from another machine. Look again once it has \
+                 moved"
+            )));
+        }
         let library: Vec<PathBuf> = folders.into_iter().map(|f| f.path.into()).collect();
         dirs.extend(library.iter().cloned());
         let aliases = self.inner.automation.alias_paths()?;
@@ -622,6 +629,9 @@ impl Core {
         let mut origins: Vec<ImportOrigin> = Vec::new();
         let mut waiting: HashSet<ImportOrigin> = HashSet::new();
         for r in imported {
+            if r.origin.machine.is_some() {
+                continue; // Its files are over there.
+            }
             if r.taken_over_at.is_none() {
                 waiting.insert(r.origin.clone());
             }
@@ -629,6 +639,13 @@ impl Core {
                 origins.push(r.origin);
             }
         }
+        let found = if others {
+            clients::discover(&clients::Host::here())
+                .await
+                .map_err(CoreError::InvalidRequest)?
+        } else {
+            Vec::new()
+        };
         tokio::task::spawn_blocking(move || {
             let mut used = InUse {
                 library,
@@ -650,7 +667,7 @@ impl Core {
                 }
             }
             if others {
-                add_clients(&mut used, origins, &waiting)?;
+                add_clients(&mut used, origins, &waiting, found)?;
             }
             Ok(used)
         })
@@ -666,6 +683,7 @@ fn add_clients(
     used: &mut InUse,
     origins: Vec<ImportOrigin>,
     waiting: &HashSet<ImportOrigin>,
+    found: Vec<apitorrent_import::Found>,
 ) -> Result<(), String> {
     let canonical = |o: &ImportOrigin| {
         (
@@ -693,11 +711,8 @@ fn add_clients(
         used.add_dir(PathBuf::from(&o.config_dir));
         done.insert(canonical(&o));
     }
-    for f in clients::discover() {
-        let o = ImportOrigin {
-            client: f.client,
-            config_dir: f.config_dir.display().to_string(),
-        };
+    for f in found {
+        let o = ImportOrigin::here(f.client, f.config_dir.display().to_string());
         if done.insert(canonical(&o)) {
             if let Err(e) = add_client(used, &o) {
                 tracing::debug!(error = %e, dir = o.config_dir, "could not read another client's torrents");

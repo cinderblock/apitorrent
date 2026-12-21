@@ -14,6 +14,7 @@ use crate::watch_folders::Stamp;
 
 pub(crate) mod backup;
 mod library;
+pub mod moves;
 mod trash;
 pub use library::{FolderFile, FolderRow};
 pub(crate) use trash::TrashRow;
@@ -332,6 +333,35 @@ const MIGRATIONS: &[&str] = &[
         done       INTEGER NOT NULL DEFAULT 0
     );
     ",
+    // 30: moves of torrents from clients on other machines (see `db::moves`), and the machine
+    // an imported torrent came from; NULL for this one.
+    "
+    CREATE TABLE moves (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        space_id INTEGER NOT NULL,
+        machine TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        client TEXT NOT NULL,
+        config_dir TEXT NOT NULL,
+        choices TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        paused INTEGER NOT NULL
+    );
+    CREATE TABLE move_torrents (
+        move_id INTEGER NOT NULL,
+        position INTEGER NOT NULL,
+        source_id TEXT NOT NULL,
+        torrent TEXT NOT NULL,
+        name TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        step INTEGER NOT NULL,
+        ran INTEGER,
+        stopped_at INTEGER,
+        reason TEXT,
+        PRIMARY KEY (move_id, position)
+    ) WITHOUT ROWID;
+    ALTER TABLE imported ADD COLUMN machine TEXT;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -507,6 +537,7 @@ fn imported_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ImportedRow> {
         origin: ImportOrigin {
             client: client_kind(8, &r.get::<_, String>(8)?)?,
             config_dir: r.get(2)?,
+            machine: r.get(11)?,
         },
         imported_at: r.get(3)?,
         taken_over_at: r.get(4)?,
@@ -1194,13 +1225,14 @@ impl Database {
         self.conn.execute(
             "INSERT INTO imported
                  (space_id, torrent, source, imported_at, taken_over_at, source_id, leftover,
-                  released_at, client, there, choices)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                  released_at, client, there, choices, machine)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
              ON CONFLICT(space_id, torrent) DO UPDATE SET source = excluded.source,
                  imported_at = excluded.imported_at, taken_over_at = excluded.taken_over_at,
                  source_id = excluded.source_id, leftover = excluded.leftover,
                  released_at = excluded.released_at, client = excluded.client,
-                 there = excluded.there, choices = excluded.choices",
+                 there = excluded.there, choices = excluded.choices,
+                 machine = excluded.machine",
             params![
                 row.key.space,
                 row.key.id,
@@ -1212,7 +1244,8 @@ impl Database {
                 row.released_at,
                 row.origin.client.slug(),
                 row.there,
-                row.choices
+                row.choices,
+                row.origin.machine
             ],
         )?;
         Ok(())
@@ -1352,7 +1385,7 @@ impl Database {
     pub fn imported(&self) -> rusqlite::Result<Vec<ImportedRow>> {
         let mut stmt = self.conn.prepare(
             "SELECT space_id, torrent, source, imported_at, taken_over_at, source_id, leftover,
-                 released_at, client, there, choices
+                 released_at, client, there, choices, machine
              FROM imported",
         )?;
         stmt.query_map([], imported_row)?.collect()
@@ -1363,7 +1396,7 @@ impl Database {
         self.conn
             .query_row(
                 "SELECT space_id, torrent, source, imported_at, taken_over_at, source_id,
-                     leftover, released_at, client, there, choices
+                     leftover, released_at, client, there, choices, machine
                  FROM imported WHERE space_id = ?1 AND torrent = ?2",
                 params![key.space, key.id],
                 imported_row,
@@ -1835,10 +1868,7 @@ mod tests {
         let a = Key::new(1, "a");
         db.set_imported(&ImportedRow {
             key: a.clone(),
-            origin: ImportOrigin {
-                client: ClientKind::Deluge,
-                config_dir: "/home/u/.config/deluge".into(),
-            },
+            origin: ImportOrigin::here(ClientKind::Deluge, "/home/u/.config/deluge".into()),
             imported_at: 5,
             taken_over_at: None,
             source_id: None,
@@ -1888,10 +1918,7 @@ mod tests {
         let rows = db.imported().unwrap();
         assert_eq!(
             rows[0].origin,
-            ImportOrigin {
-                client: ClientKind::Deluge,
-                config_dir: "/srv/deluge".into(),
-            }
+            ImportOrigin::here(ClientKind::Deluge, "/srv/deluge".into())
         );
         db.conn
             .execute("UPDATE imported SET client = 'another'", [])

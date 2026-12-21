@@ -215,10 +215,10 @@ async fn a_magnet_link_goes_on_until_it_is_closed() {
         &[A],
         false,
     );
-    let origin = apitorrent_types::ImportOrigin {
-        client: apitorrent_types::ClientKind::Biglybt,
-        config_dir: m.dir.to_string_lossy().into_owned(),
-    };
+    let origin = apitorrent_types::ImportOrigin::here(
+        apitorrent_types::ClientKind::Biglybt,
+        m.dir.to_string_lossy().into_owned(),
+    );
     let magnet = "62".repeat(20);
     let held =
         crate::clients::until_closed(&Host::here(), &origin, &[A.to_owned(), magnet.clone()]).await;

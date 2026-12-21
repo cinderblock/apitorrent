@@ -19,6 +19,7 @@ apitorrent-engine.workspace = true
 apitorrent-import.workspace = true
 apitorrent-portmap.workspace = true
 apitorrent-metainfo.workspace = true
+apitorrent-ssh.workspace = true
 apitorrent-plugin-api.workspace = true
 apitorrent-tracker.workspace = true
 apitorrent-types.workspace = true
@@ -27,6 +28,7 @@ base64.workspace = true
 flate2 = "1"
 fs4.workspace = true
 futures-util.workspace = true
+hex.workspace = true
 # The speed schedule's time zone.
 jiff = "0.2"
 apitorrent-memory.workspace = true

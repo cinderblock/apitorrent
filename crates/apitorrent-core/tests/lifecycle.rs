@@ -1143,6 +1143,7 @@ async fn deluge_import() {
                     to: real_save.to_string_lossy().into_owned(),
                 }],
                 new_space: false,
+                connection: None,
             },
         )
         .await
@@ -1486,6 +1487,7 @@ async fn deluge_leftover_import() {
                 config_dir: dir.clone(),
                 path_map: Vec::new(),
                 new_space: false,
+                connection: None,
             },
         )
         .await
