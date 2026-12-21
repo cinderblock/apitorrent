@@ -1,0 +1,177 @@
+/* Searching for torrents in the Add dialog */
+
+.torrent-search,
+.search-found {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.torrent-search-field {
+  margin-bottom: 0;
+}
+
+.torrent-search-field > label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.torrent-search-row,
+.search-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.torrent-search-row input,
+.search-filters input[type="search"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.search-filters {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.search-filters input {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.search-min {
+  width: 4.5rem;
+}
+
+.search-filters label {
+  white-space: nowrap;
+}
+
+.search-failed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.search-table-wrap {
+  max-height: min(24rem, 45vh);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.search-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.search-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  box-shadow: 0 1px var(--border);
+}
+
+.search-table th,
+.search-table td {
+  padding: 5px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.search-table th {
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.search-table th button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.search-table th button:hover,
+.search-table th[aria-sort] {
+  color: var(--text);
+}
+
+.search-table tbody tr + tr {
+  border-top: 1px solid var(--border);
+}
+
+.search-table tbody tr:hover {
+  background: var(--surface-2);
+}
+
+.search-table tbody tr.is-picked {
+  background: var(--accent-soft);
+}
+
+.search-table .search-title {
+  overflow-wrap: anywhere;
+}
+
+.search-table .search-size,
+.search-table .search-seeders,
+.search-table .search-published {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.search-table .search-indexer {
+  max-width: 9rem;
+  overflow-wrap: anywhere;
+}
+
+.search-more {
+  display: block;
+  margin: 6px auto;
+}
+
+/* On a phone, a result is its name with the rest below it, and the headings are what sorts. */
+@media (max-width: 600px) {
+  .search-table,
+  .search-table thead,
+  .search-table tbody {
+    display: block;
+  }
+
+  .search-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 6px 8px;
+  }
+
+  .search-table th,
+  .search-table td {
+    padding: 0;
+  }
+
+  .search-table thead td,
+  .search-table th.search-indexer {
+    display: none;
+  }
+
+  .search-table tbody .search-title {
+    flex: 1 1 calc(100% - 3rem);
+  }
+
+  .search-table tbody .search-size {
+    margin-left: 30px;
+  }
+}

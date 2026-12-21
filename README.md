@@ -373,6 +373,7 @@ current version keeps running.
 - `plugins/cloudflare-dns`: ACME DNS-01 records through Cloudflare's API (see "HTTPS").
 - `plugins/remote-add`: add a torrent by opening a link with a key in it (see below).
 - `plugins/notifications`: messages through ntfy, email, Discord, or a webhook (see below).
+- `plugins/torznab`: torrent search through Torznab endpoints (see below).
 
 Release builds ship these first-party plugins: on start the daemon installs any it hasn't
 offered before, and each waits on the Plugins page for an admin to approve what it asks
@@ -384,6 +385,17 @@ cd plugins/rss && bun test && bun run build   # then install dist/rss-1.1.0.plug
 
 Plugins live in `<data dir>/plugins`; `--no-plugins` turns them off. See "Plugins" in
 [`docs/architecture.md`](docs/architecture.md) for the design and the full API.
+
+### Torrent search
+
+The dialog for adding torrents can search your own indexers through Torznab, which Prowlarr and
+Jackett offer. Approve and enable `torznab` on the Plugins page, and add an endpoint for each
+indexer there, with its URL and API key. They can be on your own network. Each space has its
+own endpoints, and only a server admin can change them.
+
+A search asks them all at once and shows results as they arrive. Sort and filter them, pick one
+or several, and add them with the usual options. The server downloads the torrents, so API keys
+never reach the browser.
 
 ### qBittorrent clients (Sonarr, Radarr, Prowlarr, autobrr, cross-seed)
 

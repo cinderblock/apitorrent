@@ -752,13 +752,14 @@
         },
         {
           "name": "Built-in torrent search",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
             "rt": "yes",
             "biglybt": "yes"
-          }
+          },
+          "notes": "Your own Torznab endpoints, such as Prowlarr's and Jackett's, all searched at once from the dialog for adding torrents."
         },
         {
           "name": "Create torrents",

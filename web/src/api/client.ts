@@ -19,6 +19,8 @@ import type { DedupeStatus } from "./generated/DedupeStatus";
 import type { LibraryFolder } from "./generated/LibraryFolder";
 import type { LibraryStatus } from "./generated/LibraryStatus";
 import type { LocatorCheck } from "./generated/LocatorCheck";
+import type { SearchSources } from "./generated/SearchSources";
+import type { SearchState } from "./generated/SearchState";
 import type { SeedLimits } from "./generated/SeedLimits";
 import type { TlsStatus } from "./generated/TlsStatus";
 import type { PeerCountriesStatus } from "./generated/PeerCountriesStatus";
@@ -232,6 +234,14 @@ export const api = {
     requestIn<AddTorrentResponse>(slug, "POST", "/torrents", req),
   /** Inspect a `.torrent` file, magnet link, or URL before adding it. */
   inspect: (source: AddSource) => request<TorrentPreview>("POST", "/torrents/inspect", { source }),
+  /** What a search in this space asks, from its plugins. */
+  searchSources: () => request<SearchSources>("GET", "/search/sources"),
+  /** Ask every source at once. Answers at once; `searchState` says what they found. */
+  startSearch: (query: string) => request<SearchState>("POST", "/search", { query }),
+  /** A search with its results so far, once there is news since version `since`. */
+  searchState: (id: string, since: number) => request<SearchState>("GET", `/search/${enc(id)}?since=${since}`),
+  /** Let the server forget a search. */
+  endSearch: (id: string) => request<void>("DELETE", `/search/${enc(id)}`),
   /** Its `.torrent` file, with the trackers it has now. */
   torrentFile: async (id: string) => (await send(torrentFilePath(id), "GET")).blob(),
   /** The `.torrent` files of several, in a zip. */

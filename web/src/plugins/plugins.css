@@ -75,6 +75,15 @@
   color: inherit;
 }
 
+.plugin-form .field-row {
+  display: flex;
+}
+
+.plugin-form .field-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .plugin-check {
   display: flex;
   align-items: center;
