@@ -147,8 +147,8 @@ fn in_urls(text: &str, found: &mut Vec<Range<usize>>) {
     }
 }
 
-/// Secrets by the word before them (`password: …`, `Bearer …`), apitorrent's own tokens, and
-/// the passkey of an announce path without its host.
+/// Secrets by the word before them (`password: …`, `Bearer …`), apitorrent's own tokens, the
+/// passkey of an announce path without its host, and the secret in a link to a file.
 fn in_words(text: &str, found: &mut Vec<Range<usize>>) {
     let bytes = text.as_bytes();
     let mut at = 0;
@@ -165,6 +165,7 @@ fn in_words(text: &str, found: &mut Vec<Range<usize>>) {
                 && bytes[at - 1] == b'/'
                 && random(word)
                 && (rest.starts_with("/announce") || rest.starts_with("/scrape")))
+            || (word.len() >= 40 && text[..at].ends_with("/links/"))
         {
             found.push(at..end);
         } else if (word.eq_ignore_ascii_case("bearer") || word.eq_ignore_ascii_case("basic"))
@@ -284,6 +285,14 @@ mod tests {
                 "Zk3_9xQ",
             ),
             ("https://h/#setup=Zk39xQ&a=b".into(), "Zk39xQ"),
+            (
+                "GET /api/v1/links/AbcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO-_/a.mkv".into(),
+                "Abcdefghijkl",
+            ),
+            (
+                "https://h/api/v1/links/AbcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO-_/a".into(),
+                "Abcdefghijkl",
+            ),
             // Headers, structures, and JSON.
             ("Authorization: Basic Y2FtOmh1bnRlcjI=".into(), "Y2Ft"),
             (

@@ -21,6 +21,7 @@ mod devices;
 mod enroll;
 mod error;
 mod limit;
+mod links;
 mod password;
 mod registration;
 mod secret;
@@ -53,6 +54,7 @@ pub use clock::{Clock, ManualClock, SystemClock};
 pub use devices::DEVICE_PREFIX;
 pub use enroll::{BROWSER_LINK_TTL, EnrollmentRecord, IssuedLink, UserRecord, joinable};
 pub use error::{AuthError, Result};
+pub use links::LinkedFile;
 pub use password::PasswordCost;
 pub use registration::{IssuedRegistration, REGISTRATION_TTL, create_registration_token};
 

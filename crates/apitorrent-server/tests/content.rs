@@ -21,9 +21,10 @@ use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 use apitorrent_server::AuthMode;
 use apitorrent_types::TorrentState;
 use apitorrent_types::files::UnfinishedFiles;
+use apitorrent_types::links::{CreatedLink, FileLink};
 use apitorrent_types::spaces::DEFAULT_SPACE;
 
-use common::{AuthFixture, PASSWORD, Req, Resp, app, send};
+use common::{AuthFixture, PASSWORD, Req, Resp, app, send, server_config};
 
 const PIECE: usize = 64 * 1024;
 
@@ -529,6 +530,197 @@ async fn only_for_those_who_have_the_torrent() {
     let r = send(&s.app, file(&id, 1).bearer(&tv_token)).await;
     assert_eq!(r.code(), "file_skipped");
     assert!(send(&s.app, s.get(&id, 1)).await.body == files[1].1);
+}
+
+impl Server {
+    async fn link(&self, token: &str, body: serde_json::Value) -> CreatedLink {
+        let r = Req::post("/api/v1/links").bearer(token).json(&body);
+        let r = send(&self.app, r).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.json());
+        r.typed()
+    }
+
+    async fn delete(&self, token: &str, path: &str) -> StatusCode {
+        let r = Req::new("DELETE", format!("/api/v1{path}")).bearer(token);
+        send(&self.app, r).await.status
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_opens_one_file_for_a_while() {
+    let files = [
+        ("Ünï film.mkv", data(3 * PIECE, 1)),
+        ("b.bin", data(1000, 2)),
+    ];
+    let (s, id) = Server::with(&files).await;
+    let made = s
+        .link(&s.token, serde_json::json!({ "torrent": id, "file": 0 }))
+        .await;
+    assert!(
+        made.path.ends_with("/%C3%9Cn%C3%AF%20film.mkv"),
+        "{}",
+        made.path
+    );
+    assert_eq!(made.url, format!("http://localhost:8742{}", made.path));
+    assert_eq!(made.link.name, "Ünï film.mkv");
+    assert_eq!(made.link.expires_at - made.link.created_at, 24 * 3_600_000);
+
+    // Nothing but the link, as a player has it.
+    let r = send(&s.app, Req::get(&made.path).header("range", "bytes=10-")).await;
+    assert_eq!(r.status, StatusCode::PARTIAL_CONTENT);
+    assert!(r.body == files[0].1[10..]);
+    assert_eq!(
+        header(&r, "content-security-policy"),
+        "sandbox; default-src 'none'"
+    );
+    assert_eq!(header(&r, "referrer-policy"), "no-referrer");
+    // It is no key to anything else.
+    let secret = made.path.split('/').nth(4).unwrap();
+    for uri in [
+        "/api/v1/torrents".to_owned(),
+        format!("/api/v1/torrents/{id}/files/0/content"),
+    ] {
+        let r = send(&s.app, Req::get(uri).bearer(secret)).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    }
+    let r = send(&s.app, Req::get("/api/v1/links")).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = send(
+        &s.app,
+        Req::get(format!("/api/v1/links/{}/x", "a".repeat(43))),
+    )
+    .await;
+    assert_eq!(
+        (r.status, r.code()),
+        (StatusCode::NOT_FOUND, "link_gone".into())
+    );
+
+    // The list has it, without its secret.
+    let r = send(&s.app, Req::get("/api/v1/links").bearer(&s.token)).await;
+    assert!(!String::from_utf8_lossy(&r.body).contains(secret));
+    assert_eq!(r.typed::<Vec<FileLink>>(), std::slice::from_ref(&made.link));
+
+    let path = format!("/links/{}", made.link.id);
+    assert_eq!(s.delete(&s.token, &path).await, StatusCode::NO_CONTENT);
+    assert_eq!(s.delete(&s.token, &path).await, StatusCode::NOT_FOUND);
+    assert_eq!(send(&s.app, Req::get(&made.path)).await.code(), "link_gone");
+
+    // It ends by itself.
+    let body = serde_json::json!({ "torrent": id, "file": 1, "hours": 1 });
+    let short = s.link(&s.token, body).await;
+    assert_eq!(
+        send(&s.app, Req::get(&short.path)).await.status,
+        StatusCode::OK
+    );
+    s.auth.advance(Duration::from_secs(3600));
+    assert_eq!(
+        send(&s.app, Req::get(&short.path)).await.code(),
+        "link_gone"
+    );
+
+    for body in [
+        serde_json::json!({ "torrent": id, "file": 0, "hours": 0 }),
+        serde_json::json!({ "torrent": id, "file": 0, "hours": 721 }),
+    ] {
+        let r = Req::post("/api/v1/links").bearer(&s.token).json(&body);
+        assert_eq!(send(&s.app, r).await.status, StatusCode::BAD_REQUEST);
+    }
+    let r = Req::post("/api/v1/links").bearer(&s.token);
+    let r = r.json(&serde_json::json!({ "torrent": id, "file": 7 }));
+    assert_eq!(send(&s.app, r).await.status, StatusCode::NOT_FOUND);
+}
+
+/// A link gives no more than its maker has.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_goes_with_its_maker() {
+    let film = data(200 * PIECE, 1);
+    let files = [("film.mkv", film.clone())];
+    let root = tempfile::tempdir().unwrap();
+    let core = start(root.path()).await;
+    let auth = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
+    let (admin, una) = auth.admin_and_user();
+    let app = app(&core, AuthMode::Enabled(auth.auth.clone()));
+    let s = Server {
+        root,
+        core,
+        auth,
+        app,
+        token: admin,
+    };
+    write(&s.root.path().join("downloads"), &files);
+    let id = s.add(&torrent(&files), &s.token).await;
+    wait_for(&s.core, &key(&id), TorrentState::Seeding).await;
+    let who = s
+        .auth
+        .auth
+        .authenticate_token(&una)
+        .unwrap()
+        .unwrap()
+        .user
+        .id;
+    let body = serde_json::json!({ "torrent": id, "file": 0 });
+
+    // One who may only read the space can still watch what is in it.
+    let member = format!("/spaces/default/members/{who}");
+    s.put(&member, &serde_json::json!({ "role": "viewer" }))
+        .await;
+    let made = s.link(&una, body.clone()).await;
+    // It is theirs alone.
+    let theirs = format!("/links/{}", made.link.id);
+    assert_eq!(s.delete(&s.token, &theirs).await, StatusCode::NOT_FOUND);
+
+    let request = Req::get(&made.path).build();
+    let answer = s.app.clone().oneshot(request).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    let disable = |on: bool| {
+        let meta = ClientMeta::default();
+        let auth = &s.auth.auth;
+        auth.set_user_disabled(&s.admin(), &who, on, &meta).unwrap();
+    };
+    disable(true);
+    assert!(answer.into_body().collect().await.is_err(), "it breaks off");
+    assert_eq!(send(&s.app, Req::get(&made.path)).await.code(), "link_gone");
+    disable(false);
+    assert_eq!(
+        send(&s.app, Req::get(&made.path)).await.status,
+        StatusCode::OK
+    );
+
+    // Out of the space, and back in it: the link is gone for good.
+    assert!(s.delete(&s.token, &member).await.is_success());
+    assert_eq!(send(&s.app, Req::get(&made.path)).await.code(), "link_gone");
+    s.put(&member, &serde_json::json!({ "role": "user" })).await;
+    assert_eq!(send(&s.app, Req::get(&made.path)).await.code(), "link_gone");
+}
+
+/// A server that shares its host with others has its path in the links it makes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_below_a_path() {
+    let files = [("film.mkv", data(1000, 1))];
+    let (s, id) = Server::with(&files).await;
+    let url = url::Url::parse("https://torrents.example.com/bt").unwrap();
+    let mut config = server_config(AuthMode::Enabled(s.auth.auth.clone()));
+    config.base_paths = apitorrent_server::BasePaths::new(&[url]).unwrap();
+    let app = apitorrent_server::router(s.core.clone(), &config);
+    let at = |r: Req| {
+        r.host("torrents.example.com")
+            .header("x-forwarded-proto", "https")
+            .peer("10.0.0.1")
+    };
+    let r = Req::post("/bt/api/v1/links").bearer(&s.token);
+    let r = r.json(&serde_json::json!({ "torrent": id, "file": 0 }));
+    let answer = app.clone().oneshot(at(r).build()).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::CREATED);
+    let made = answer.into_body().collect().await.unwrap().to_bytes();
+    let made: CreatedLink = serde_json::from_slice(&made).unwrap();
+    let path = made
+        .url
+        .strip_prefix("https://torrents.example.com")
+        .unwrap();
+    assert_eq!(path, format!("/bt{}", made.path));
+    let answer = app.oneshot(at(Req::get(path)).build()).await.unwrap();
+    let body = answer.into_body().collect().await.unwrap().to_bytes();
+    assert!(body == files[0].1);
 }
 
 /// Taking a token away ends what is on its way out with it.

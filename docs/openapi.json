@@ -2787,6 +2787,35 @@
         ],
         "type": "object"
       },
+      "CreateLinkRequest": {
+        "description": "Make a link to a file.",
+        "properties": {
+          "file": {
+            "description": "The file's number in the torrent, as in `TorrentFile.index`.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hours": {
+            "description": "How long it works, up to 720. 24 when it is left out.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "torrent": {
+            "description": "The torrent's id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "torrent",
+          "file"
+        ],
+        "type": "object"
+      },
       "CreatePackRequest": {
         "properties": {
           "comment": {
@@ -3006,6 +3035,28 @@
         "required": [
           "link",
           "invitation"
+        ],
+        "type": "object"
+      },
+      "CreatedLink": {
+        "description": "A link that was just made.",
+        "properties": {
+          "link": {
+            "$ref": "#/components/schemas/FileLink"
+          },
+          "path": {
+            "description": "The same without the address: its path below the server's.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where the file is, at the address this request came to. Whoever has it can download the\nfile until it expires or is revoked.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "path",
+          "link"
         ],
         "type": "object"
       },
@@ -4103,6 +4154,49 @@
           "name",
           "path",
           "size"
+        ],
+        "type": "object"
+      },
+      "FileLink": {
+        "description": "A link that still works. The link itself is only shown when it is made.",
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expiresAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file": {
+            "description": "The file's number in the torrent.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The file's name when the link was made.",
+            "type": "string"
+          },
+          "space": {
+            "$ref": "#/components/schemas/i64"
+          },
+          "torrent": {
+            "description": "The torrent's id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "space",
+          "torrent",
+          "file",
+          "name",
+          "createdAt",
+          "expiresAt"
         ],
         "type": "object"
       },
@@ -15995,6 +16089,203 @@
         "summary": "Search a library folder again.",
         "tags": [
           "Library"
+        ]
+      }
+    },
+    "/links": {
+      "get": {
+        "description": "The links themselves are only shown when they are made.",
+        "operationId": "listLinks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FileLink"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Your links that still work, in every space.",
+        "tags": [
+          "Torrents"
+        ]
+      },
+      "post": {
+        "description": "It opens in programs that can't sign in, such as video players, and works for that file\nonly, until it expires or is revoked. Everyone who has it can download the file.",
+        "operationId": "createLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedLink"
+                }
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Make a link to one file of a torrent.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
+    "/links/{id}": {
+      "delete": {
+        "description": "Downloads through it end at once.",
+        "operationId": "revokeLink",
+        "parameters": [
+          {
+            "description": "The link's id, not its secret.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Revoke one of your links.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
+    "/links/{secret}/{name}": {
+      "get": {
+        "description": "It answers as `getFileContent` does, and needs nothing but the link. The name at the end is\nfor the program that opens it, and can be anything.",
+        "operationId": "openLink",
+        "parameters": [
+          {
+            "description": "The link's secret.",
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's name, or anything else.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The whole file."
+          },
+          "206": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The part asked for."
+          },
+          "304": {
+            "description": "The file is the one named in `If-None-Match`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "security": [],
+        "summary": "The file a link is for.",
+        "tags": [
+          "Torrents"
         ]
       }
     },

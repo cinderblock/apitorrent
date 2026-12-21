@@ -83,7 +83,7 @@ const PUBLIC: &[&str] = &[
 
 /// Whether a path (relative to `/api/v1`) works without signing in.
 pub(crate) fn is_public(path: &str) -> bool {
-    PUBLIC.contains(&path)
+    PUBLIC.contains(&path) || crate::link_routes::is_link(path)
 }
 
 /// Routes that name what they act on (a space by slug, an invitation, a user) and check the
@@ -104,7 +104,10 @@ fn space_independent(path: &str) -> bool {
 /// Paths where a person keeps things of their own, which change nothing for anyone else: they
 /// may write there in a space they may only read. A `read` token still may not.
 fn personal(path: &str) -> bool {
-    path == "/filters" || path.starts_with("/filters/")
+    ["/filters", "/links"].iter().any(|p| {
+        path.strip_prefix(p)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
 }
 
 /// Endpoints a session waiting for its second factor may use.

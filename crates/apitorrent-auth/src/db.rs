@@ -176,6 +176,20 @@ const MIGRATIONS: &[&str] = &[
      ALTER TABLE enrollments_new RENAME TO enrollments;
      ALTER TABLE enrollment_spaces_new RENAME TO enrollment_spaces;
      CREATE INDEX enrollments_user ON enrollments(user_id);",
+    // 7: links to one file of a torrent (`file` is its number there), by SHA-256 of their
+    // secret.
+    "CREATE TABLE file_links (
+         id TEXT PRIMARY KEY,
+         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+         space_id INTEGER NOT NULL,
+         secret_hash BLOB NOT NULL UNIQUE,
+         torrent TEXT NOT NULL,
+         file INTEGER NOT NULL,
+         name TEXT NOT NULL,                  -- the file's, when the link was made
+         created_at INTEGER NOT NULL,
+         expires_at INTEGER NOT NULL
+     );
+     CREATE INDEX file_links_user ON file_links(user_id);",
 ];
 
 pub(crate) fn open(path: &Path) -> rusqlite::Result<Connection> {
