@@ -461,8 +461,8 @@ msgid "{errors, plural, one {# error} other {# errors}}"
 msgstr "{errors, plural, one {# error} other {# errors}}"
 
 #: src/components/PackForm.tsx
-msgid "{extras, plural, one {Include # other file (a sample, .nfo, or picture), and keep each torrent in its own folder} other {Include # other files (samples, .nfo files, and pictures), and keep each torrent in its own folder}}"
-msgstr "{extras, plural, one {Include # other file (a sample, .nfo, or picture), and keep each torrent in its own folder} other {Include # other files (samples, .nfo files, and pictures), and keep each torrent in its own folder}}"
+msgid "{extras, plural, one {Keep each torrent in its own folder, and include # extra file (such as a sample, .nfo file, or picture)} other {Keep each torrent in its own folder, and include # extra files (such as samples, .nfo files, and pictures)}}"
+msgstr "{extras, plural, one {Keep each torrent in its own folder, and include # extra file (such as a sample, .nfo file, or picture)} other {Keep each torrent in its own folder, and include # extra files (such as samples, .nfo files, and pictures)}}"
 
 #: src/plugins/api.ts
 msgid "{file} isn't a plugin bundle (build one with apitorrent-plugin-build)"
@@ -1843,8 +1843,8 @@ msgid "Another interface"
 msgstr "Another interface"
 
 #: src/components/PackForm.tsx
-msgid "another release is in"
-msgstr "another release is in"
+msgid "another release is picked"
+msgstr "another release is picked"
 
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
@@ -2439,6 +2439,10 @@ msgstr "Choose columns…"
 #: src/components/packModel.ts
 msgid "Choose the folder to put it in."
 msgstr "Choose the folder to put it in."
+
+#: src/components/PackForm.tsx
+msgid "Choose the pack's tracker. The torrents have different trackers or settings."
+msgstr "Choose the pack's tracker. The torrents have different trackers or settings."
 
 #: src/components/MultiDetailPane.tsx
 #: src/components/StatusBar.tsx
@@ -5569,8 +5573,8 @@ msgid "No one can sign in from the network yet. Open this one-time link in a bro
 msgstr "No one can sign in from the network yet. Open this one-time link in a browser to create the first account: <0>{setupLink}</0>"
 
 #: src/components/PackForm.tsx
-msgid "No other episodes of this release are in this space. To pack different torrents, select them in the list first."
-msgstr "No other episodes of this release are in this space. To pack different torrents, select them in the list first."
+msgid "No other episodes of this release are in this space. To pack other torrents together, select them in the torrent list first."
+msgstr "No other episodes of this release are in this space. To pack other torrents together, select them in the torrent list first."
 
 #: src/auth/DevicesSection.tsx
 msgid "No paired devices."
@@ -8418,8 +8422,8 @@ msgid "The file list arrives with the metadata, which is being fetched from peer
 msgstr "The file list arrives with the metadata, which is being fetched from peers."
 
 #: src/components/PackForm.tsx
-msgid "The files are linked, not copied, so the pack takes no extra space. The original torrents keep seeding."
-msgstr "The files are linked, not copied, so the pack takes no extra space. The original torrents keep seeding."
+msgid "The files are linked, not copied, so the pack takes no extra disk space. The original torrents keep seeding."
+msgstr "The files are linked, not copied, so the pack takes no extra disk space. The original torrents keep seeding."
 
 #: src/components/FoundClients.tsx
 msgid "The files stay where they are, and nothing is copied or downloaded again."
@@ -8434,8 +8438,8 @@ msgid "The folder for unfinished files must be a full path: {folder}"
 msgstr "The folder for unfinished files must be a full path: {folder}"
 
 #: src/components/packModel.ts
-msgid "The folder must be inside the space's storage folders: {roots}"
-msgstr "The folder must be inside the space's storage folders: {roots}"
+msgid "The folder must be inside one of the space's storage folders: {roots}"
+msgstr "The folder must be inside one of the space's storage folders: {roots}"
 
 #: src/components/clientImport.ts
 msgid "the handshake only, when the peer allows"
@@ -8630,8 +8634,8 @@ msgid "The torrent stays as is, and its details name the newer version."
 msgstr "The torrent stays as is, and its details name the newer version."
 
 #: src/components/packModel.ts
-msgid "The torrents come from different places. Choose which one the pack is for."
-msgstr "The torrents come from different places. Choose which one the pack is for."
+msgid "The torrents have different trackers or settings. Choose the pack's tracker."
+msgstr "The torrents have different trackers or settings. Choose the pack's tracker."
 
 #: src/components/storage.ts
 msgid "The torrents here still need {torrentsLeft}, but only {available} is available."
@@ -9726,10 +9730,6 @@ msgstr "Which releases"
 #: src/settings/ServerSections.tsx
 msgid "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
 msgstr "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
-
-#: src/components/PackForm.tsx
-msgid "Who is the pack for? The torrents come from different places."
-msgstr "Who is the pack for? The torrents come from different places."
 
 #: src/plugins/SchemaForm.tsx
 msgid "will be cleared"

@@ -353,7 +353,7 @@ impl PackFolder {
     ) -> Result<(), CoreError> {
         let exists = || {
             invalid(format!(
-                "{} already exists: give the pack another name",
+                "{} already exists: choose another name or folder",
                 dir.display()
             ))
         };
@@ -508,7 +508,7 @@ impl Core {
         }
         if ids.len() > MAX_TORRENTS {
             return Err(invalid(format!(
-                "a pack takes at most {MAX_TORRENTS} torrents"
+                "a pack can have at most {MAX_TORRENTS} torrents"
             )));
         }
         let mut wanted: Vec<TorrentId> = Vec::new();
@@ -611,15 +611,21 @@ impl Core {
         })?;
         let members = self.pack_members(space, &req.torrents, false).await?;
         if members.len() < 2 {
-            return Err(invalid("a pack takes at least two torrents"));
+            return Err(invalid("a pack needs at least two torrents"));
         }
         if let Some(m) = members.iter().find(|m| !m.complete()) {
-            return Err(invalid(format!("{} isn't finished", m.name())));
+            return Err(invalid(format!(
+                "{} isn't finished: wait for it, or leave it out",
+                m.name()
+            )));
         }
         if req.extras
             && let Some(m) = members.iter().find(|m| m.parts.iter().any(|p| !p.present))
         {
-            return Err(invalid(format!("{} doesn't have all its files", m.name())));
+            return Err(invalid(format!(
+                "{} doesn't have all its files: leave it out, or leave out the extra files",
+                m.name()
+            )));
         }
         let files = lay_out(&members, req.extras)?;
         let labels = most_common(members.iter().map(|m| &m.label));
@@ -636,7 +642,7 @@ impl Core {
         let _starting = self.inner.pack_starting.lock().await;
         if self.inner.jobs.runs(JobKind::Pack, space) {
             return Err(CoreError::Busy(
-                "another pack is already being made in this space".into(),
+                "another pack is being made in this space: try again when it is done".into(),
             ));
         }
         let floor = self.settings().min_free_space;
@@ -647,7 +653,7 @@ impl Core {
             if size > 0 && !copying {
                 return Err(CoreError::NeedsCopy(format!(
                     "{} of these files can't be linked into {}, which may be on another disk: \
-                     they would have to be copied",
+                     choose a folder on the same disk, or copy the files instead",
                     shown_size(size),
                     save_path.display()
                 )));
@@ -656,7 +662,7 @@ impl Core {
                 && storage::available(&dir).is_ok_and(|free| free < size.saturating_add(floor))
             {
                 return Err(invalid(format!(
-                    "there isn't enough free space to copy {}",
+                    "there isn't enough free disk space to copy {}: free some, or choose another folder",
                     shown_size(size)
                 )));
             }

@@ -673,6 +673,12 @@
           "notes": "From files on the server: v1, v2, or hybrid, seeded where they are."
         },
         {
+          "name": "Make a pack of several torrents",
+          "apitorrent": "yes",
+          "clients": {},
+          "notes": "Such as a season of single episodes, hard-linked rather than copied."
+        },
+        {
           "name": "Export the `.torrent` or magnet",
           "apitorrent": "partly",
           "clients": {
