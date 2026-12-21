@@ -10,12 +10,13 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 use crate::cleanup::{CleanupEntry, CleanupLogEntry, CleanupSpec};
 use crate::{SeedLimits, TorrentId};
 
 /// A release a source offers. Sources submit these; rules decide which become torrents.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ReleaseCandidate {
@@ -37,7 +38,7 @@ pub struct ReleaseCandidate {
 }
 
 /// Where a candidate's data comes from. A rule needs `torrent` or `magnet` to take it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CandidateLinks {
@@ -53,7 +54,7 @@ pub struct CandidateLinks {
 }
 
 /// A candidate as stored, with its source.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct StoredCandidate {
@@ -70,7 +71,7 @@ pub struct StoredCandidate {
 }
 
 /// What a source's submission did.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SubmitCandidatesOutcome {
@@ -81,7 +82,7 @@ pub struct SubmitCandidatesOutcome {
 }
 
 /// How a text is compared. Comparisons ignore case.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum MatchMode {
@@ -94,7 +95,7 @@ pub enum MatchMode {
     Regex,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TextMatch {
@@ -105,7 +106,7 @@ pub struct TextMatch {
 
 /// A condition on one metadata field. Numbers and booleans compare as their JSON text
 /// (`true`, `42`); a list matches when any element does.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MetadataMatch {
@@ -115,7 +116,7 @@ pub struct MetadataMatch {
 }
 
 /// Which candidates a rule considers.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct CandidateFilter {
@@ -130,7 +131,7 @@ pub struct CandidateFilter {
 }
 
 /// How versions are compared.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum VersionScheme {
@@ -145,7 +146,7 @@ pub enum VersionScheme {
 }
 
 /// Which part of a candidate holds its version.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum VersionField {
@@ -155,7 +156,7 @@ pub enum VersionField {
     Published,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct VersionOrder {
@@ -167,7 +168,7 @@ pub struct VersionOrder {
 /// `/` matches file names in any folder (`*.iso`); one with a `/` matches the whole path
 /// inside the torrent, folder included (`ubuntu-26.04/casper/vmlinuz`; `**` crosses folders,
 /// `*` doesn't). Nothing listed means every file.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct FileSelection {
@@ -178,7 +179,7 @@ pub struct FileSelection {
 }
 
 /// What happens to a torrent a rule took once newer releases push it out of the latest N.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(tag = "action", rename_all = "camelCase")]
 #[ts(export)]
 pub enum SupersededAction {
@@ -193,7 +194,7 @@ pub enum SupersededAction {
 }
 
 /// A stable path that always names the newest completed release's file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AliasSpec {
@@ -207,7 +208,7 @@ pub struct AliasSpec {
 
 /// A rule: which candidates to take, how many to keep, and where they go; or, with `cleanup`,
 /// which torrents to clean up.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RuleSpec {
@@ -258,7 +259,7 @@ fn one() -> u32 {
 }
 
 /// Where one candidate a rule took stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum RuleItemState {
@@ -272,7 +273,7 @@ pub enum RuleItemState {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RuleItem {
@@ -288,7 +289,7 @@ pub struct RuleItem {
 }
 
 /// How an alias was last made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum AliasMethod {
@@ -299,7 +300,7 @@ pub enum AliasMethod {
     Copy,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AliasStatus {
@@ -315,7 +316,7 @@ pub struct AliasStatus {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RuleInfo {
@@ -335,7 +336,7 @@ pub struct RuleInfo {
 }
 
 /// What a dry run says about one matching candidate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum DryRunVerdict {
@@ -353,7 +354,7 @@ pub enum DryRunVerdict {
     Unusable,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DryRunEntry {
@@ -371,7 +372,7 @@ pub struct DryRunEntry {
 
 /// What a rule would take from the current candidates, or do with the current torrents.
 /// Nothing is changed.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DryRun {
@@ -387,7 +388,7 @@ pub struct DryRun {
 
 /// The body of `POST /rules/dry-run`: a rule (saved or not), and optionally the id of the
 /// saved rule whose taken items count.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DryRunRequest {
@@ -399,7 +400,7 @@ pub struct DryRunRequest {
 // --- Distribution channels ---------------------------------------------------------------
 
 /// What a channel publishes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export)]
 pub enum ChannelSelector {
@@ -413,7 +414,7 @@ pub enum ChannelSelector {
     Tag { tag: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ChannelSpec {
@@ -430,7 +431,7 @@ pub struct ChannelSpec {
 }
 
 /// The body of `POST /channels`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CreateChannelRequest {
@@ -441,7 +442,7 @@ pub struct CreateChannelRequest {
     pub channel: ChannelSpec,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ChannelInfo {
@@ -458,7 +459,7 @@ pub struct ChannelInfo {
 }
 
 /// One torrent in a channel.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ChannelEntry {
@@ -480,7 +481,7 @@ pub struct ChannelEntry {
 }
 
 /// The signed content of a channel feed.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ChannelDocument {
@@ -503,7 +504,7 @@ pub const CHANNEL_FORMAT: u32 = 1;
 
 /// `GET /channels/{id}/feed`: the document's exact JSON bytes and an Ed25519 signature over
 /// `"apitorrent-channel-v1\0"` followed by those bytes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SignedChannel {
@@ -518,7 +519,7 @@ pub struct SignedChannel {
 }
 
 /// How a subscriber trusts the publisher's TLS certificate, as the thin client does.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export)]
 pub enum SubscriptionTrust {
@@ -532,7 +533,7 @@ pub enum SubscriptionTrust {
     Pinned { pin: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SubscriptionSpec {
@@ -561,7 +562,7 @@ fn thirty() -> u32 {
     30
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SubscriptionInfo {

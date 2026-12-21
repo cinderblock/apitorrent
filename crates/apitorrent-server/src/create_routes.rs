@@ -9,11 +9,12 @@
 // Refusals are whole responses, built once per refused request; boxing them buys nothing.
 #![allow(clippy::result_large_err)]
 
+use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use apitorrent_core::CoreError;
 use apitorrent_types::create::CreateTorrentRequest;
@@ -24,19 +25,20 @@ use apitorrent_types::{Job, JobKind};
 use crate::AppState;
 use crate::authn::RequestCtx;
 use crate::download::save_as;
+use crate::openapi::Binary;
 use crate::routes::{Failure, TORRENT};
 use crate::space::{Here, server_admin};
 
-pub(crate) fn router() -> Router<AppState> {
-    Router::new()
-        .route("/torrents/create/jobs", post(start))
-        .route("/torrents/packs/preview", post(preview_pack))
-        .route("/torrents/packs/jobs", post(start_pack))
-        .route("/jobs", get(jobs))
-        .route("/jobs/{id}", get(job).delete(forget))
-        .route("/jobs/{id}/cancel", post(cancel))
-        .route("/jobs/{id}/torrent", get(download))
-        .route("/jobs/{id}/seed", post(seed))
+pub(crate) fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::default()
+        .routes(routes!(start))
+        .routes(routes!(preview_pack))
+        .routes(routes!(start_pack))
+        .routes(routes!(jobs))
+        .routes(routes!(job, forget))
+        .routes(routes!(cancel))
+        .routes(routes!(download))
+        .routes(routes!(seed))
 }
 
 /// May the caller see this job? What is being made into a torrent names files on the
@@ -68,7 +70,16 @@ fn visible(s: &AppState, ctx: &RequestCtx, here: &Here, id: u64) -> Result<Job, 
         .map_err(|e| Failure::from(e).into_response())
 }
 
-/// The space's background jobs, running and recently finished: those the caller may see.
+/// The space's background jobs that you may see.
+///
+/// Running and recently finished ones.
+#[utoipa::path(
+    get,
+    path = "/jobs",
+    operation_id = "listJobs",
+    tag = "Jobs",
+    responses((status = 200, body = Vec<Job>))
+)]
 async fn jobs(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -82,7 +93,14 @@ async fn jobs(
     Json(jobs).into_response()
 }
 
-/// One of the space's background jobs: its progress, then its outcome.
+/// One background job: its progress, then its outcome.
+#[utoipa::path(
+    get,
+    path = "/jobs/{id}",
+    operation_id = "getJob",
+    tag = "Jobs",
+    responses((status = 200, body = Job))
+)]
 async fn job(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -95,7 +113,14 @@ async fn job(
     }
 }
 
-/// Stop a running job. It ends as cancelled soon after.
+/// Stop a running job.
+#[utoipa::path(
+    post,
+    path = "/jobs/{id}/cancel",
+    operation_id = "cancelJob",
+    tag = "Jobs",
+    responses((status = 204))
+)]
 async fn cancel(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -111,7 +136,16 @@ async fn cancel(
     }
 }
 
-/// Forget a finished job, and the `.torrent` it made. A torrent that was added stays.
+/// Forget a finished job, and the `.torrent` it made.
+///
+/// A torrent that was added stays.
+#[utoipa::path(
+    delete,
+    path = "/jobs/{id}",
+    operation_id = "forgetJob",
+    tag = "Jobs",
+    responses((status = 204))
+)]
 async fn forget(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -127,7 +161,16 @@ async fn forget(
     }
 }
 
-/// Start making a torrent in the background. Answers at once with the job.
+/// Make a torrent from files on the server, in the background.
+///
+/// For server admins who are also admins of the space.
+#[utoipa::path(
+    post,
+    path = "/torrents/create/jobs",
+    operation_id = "createTorrent",
+    tag = "Making torrents",
+    responses((status = 202, body = Job))
+)]
 async fn start(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -146,7 +189,16 @@ async fn start(
     }
 }
 
-/// What a pack of these torrents would be. One episode stands for its season.
+/// What a pack of these torrents would be.
+///
+/// One episode stands for its season.
+#[utoipa::path(
+    post,
+    path = "/torrents/packs/preview",
+    operation_id = "previewPack",
+    tag = "Making torrents",
+    responses((status = 200, body = apitorrent_types::pack::PackPreview))
+)]
 async fn preview_pack(
     State(s): State<AppState>,
     here: Here,
@@ -161,8 +213,17 @@ async fn preview_pack(
     }
 }
 
-/// Link the torrents' files into a pack, and start making its torrent in the background.
-/// Answers with the job. 409 `needs_copy`: they can't be linked there, only copied.
+/// Make one torrent out of several the space has, in the background.
+///
+/// Their files are linked into the pack. When they can't be, the answer is 409 `needs_copy`:
+/// ask again with `copy` to copy them.
+#[utoipa::path(
+    post,
+    path = "/torrents/packs/jobs",
+    operation_id = "createPack",
+    tag = "Making torrents",
+    responses((status = 202, body = Job))
+)]
 async fn start_pack(
     State(s): State<AppState>,
     here: Here,
@@ -178,6 +239,13 @@ async fn start_pack(
 }
 
 /// The `.torrent` file a job made.
+#[utoipa::path(
+    get,
+    path = "/jobs/{id}/torrent",
+    operation_id = "downloadCreatedTorrent",
+    tag = "Making torrents",
+    responses((status = 200, body = Binary, content_type = "application/x-bittorrent"))
+)]
 async fn download(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -193,7 +261,14 @@ async fn download(
     }
 }
 
-/// Seed the torrent a job made, from the files where they are. Answers with the job.
+/// Seed the torrent a job made, from the files where they are.
+#[utoipa::path(
+    post,
+    path = "/jobs/{id}/seed",
+    operation_id = "seedCreatedTorrent",
+    tag = "Making torrents",
+    responses((status = 200, body = Job))
+)]
 async fn seed(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,

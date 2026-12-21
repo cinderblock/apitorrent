@@ -13,11 +13,12 @@
 //!
 //! The auth crate decides who may do what; this module names spaces and builds links.
 
+use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, post};
-use axum::{Json, Router};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use apitorrent_auth::{Auth, AuthError, EnrollmentRecord, IssuedLink, Principal, Role, joinable};
 use apitorrent_types::auth::CeremonyStart;
@@ -35,19 +36,19 @@ use crate::{AppState, AuthMode};
 
 type R<T> = Result<T, Failure>;
 
-pub(crate) fn router() -> Router<AppState> {
-    Router::new()
-        .route("/auth/enroll/info", post(enroll_info))
-        .route("/auth/enroll/start", post(enroll_start))
-        .route("/auth/enroll/finish", post(enroll_finish))
-        .route("/auth/enroll/password", post(enroll_password))
-        .route("/auth/enroll/accept", post(enroll_accept))
-        .route("/invitations", get(invitations).post(invite))
-        .route("/invitations/{id}", delete(revoke))
-        .route("/spaces/{slug}/invitations", get(space_invitations))
-        .route("/users", get(users))
-        .route("/users/{id}", patch(update_user).delete(delete_user))
-        .route("/users/{id}/recovery", post(recovery))
+pub(crate) fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::default()
+        .routes(routes!(enroll_info))
+        .routes(routes!(enroll_start))
+        .routes(routes!(enroll_finish))
+        .routes(routes!(enroll_password))
+        .routes(routes!(enroll_accept))
+        .routes(routes!(invitations, invite))
+        .routes(routes!(revoke))
+        .routes(routes!(space_invitations))
+        .routes(routes!(users))
+        .routes(routes!(update_user, delete_user))
+        .routes(routes!(recovery))
 }
 
 fn enabled(s: &AppState) -> R<&Auth> {
@@ -125,6 +126,16 @@ fn created(s: &AppState, auth: &Auth, ctx: &RequestCtx, issued: IssuedLink) -> R
 
 // ----- Public: opening a link -----
 
+/// What an invitation or recovery link is for.
+///
+/// The link's secret is the permission.
+#[utoipa::path(
+    post,
+    path = "/auth/enroll/info",
+    operation_id = "getEnrollment",
+    tag = "Signing in",
+    responses((status = 200, body = EnrollInfo))
+)]
 async fn enroll_info(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -154,6 +165,14 @@ async fn enroll_info(
     }))
 }
 
+/// Start creating a passkey from a link.
+#[utoipa::path(
+    post,
+    path = "/auth/enroll/start",
+    operation_id = "startEnroll",
+    tag = "Signing in",
+    responses((status = 200, body = CeremonyStart))
+)]
 async fn enroll_start(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -168,6 +187,14 @@ async fn enroll_start(
     )?))
 }
 
+/// Use a link with the new passkey, and sign in.
+#[utoipa::path(
+    post,
+    path = "/auth/enroll/finish",
+    operation_id = "finishEnroll",
+    tag = "Signing in",
+    responses((status = 200, body = apitorrent_types::auth::AuthStatus))
+)]
 async fn enroll_finish(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -184,6 +211,14 @@ async fn enroll_finish(
     signed_in(&s, &ctx, &session)
 }
 
+/// Use a link with a password, and sign in.
+#[utoipa::path(
+    post,
+    path = "/auth/enroll/password",
+    operation_id = "enrollWithPassword",
+    tag = "Signing in",
+    responses((status = 200, body = apitorrent_types::auth::AuthStatus))
+)]
 async fn enroll_password(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -206,6 +241,14 @@ async fn enroll_password(
     signed_in(&s, &ctx, &session)
 }
 
+/// Accept an invitation into your own account.
+#[utoipa::path(
+    post,
+    path = "/auth/enroll/accept",
+    operation_id = "acceptInvitation",
+    tag = "Signing in",
+    responses((status = 200, body = JoinedInvitation))
+)]
 async fn enroll_accept(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -231,6 +274,16 @@ async fn enroll_accept(
 
 // ----- Invitations -----
 
+/// Invite someone.
+///
+/// Server admins, or a space's admins into that space. The link is shown only here.
+#[utoipa::path(
+    post,
+    path = "/invitations",
+    operation_id = "createInvitation",
+    tag = "Users",
+    responses((status = 201, body = CreatedInvitation))
+)]
 async fn invite(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -261,6 +314,16 @@ async fn invite(
     Ok(created(&s, auth, &ctx, issued))
 }
 
+/// Every invitation.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/invitations",
+    operation_id = "listInvitations",
+    tag = "Users",
+    responses((status = 200, body = Vec<InvitationInfo>))
+)]
 async fn invitations(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -269,6 +332,16 @@ async fn invitations(
     Ok(Json(list.into_iter().map(|r| info(&s, r)).collect()))
 }
 
+/// A space's invitations.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    get,
+    path = "/spaces/{slug}/invitations",
+    operation_id = "listSpaceInvitations",
+    tag = "Users",
+    responses((status = 200, body = Vec<InvitationInfo>))
+)]
 async fn space_invitations(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -291,6 +364,14 @@ fn no_space() -> Response {
     error(StatusCode::NOT_FOUND, "no_such_space", "no such space").into_response()
 }
 
+/// Revoke an invitation.
+#[utoipa::path(
+    delete,
+    path = "/invitations/{id}",
+    operation_id = "revokeInvitation",
+    tag = "Users",
+    responses((status = 204))
+)]
 async fn revoke(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -302,6 +383,16 @@ async fn revoke(
 
 // ----- Users -----
 
+/// Everyone with an account.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/users",
+    operation_id = "listUsers",
+    tag = "Users",
+    responses((status = 200, body = Vec<ManagedUser>))
+)]
 async fn users(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -340,6 +431,16 @@ async fn users(
     ))
 }
 
+/// Change a user's role, or disable their account.
+///
+/// Server admins only.
+#[utoipa::path(
+    patch,
+    path = "/users/{id}",
+    operation_id = "updateUser",
+    tag = "Users",
+    responses((status = 204))
+)]
 async fn update_user(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -357,6 +458,16 @@ async fn update_user(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Delete a user.
+///
+/// Server admins only.
+#[utoipa::path(
+    delete,
+    path = "/users/{id}",
+    operation_id = "deleteUser",
+    tag = "Users",
+    responses((status = 204))
+)]
 async fn delete_user(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -370,6 +481,16 @@ async fn delete_user(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Make a link that lets a user back into their account.
+///
+/// Server admins only. The link is shown only here.
+#[utoipa::path(
+    post,
+    path = "/users/{id}/recovery",
+    operation_id = "createRecovery",
+    tag = "Users",
+    responses((status = 201, body = CreatedInvitation))
+)]
 async fn recovery(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,

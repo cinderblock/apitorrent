@@ -14,7 +14,16 @@ use crate::authn::RequestCtx;
 use crate::routes::Failure;
 use crate::space::server_admin;
 
-/// `GET /library`: dedupe status and library folders with their scan progress.
+/// How the search for identical files is going, and the library folders.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/library",
+    operation_id = "getLibrary",
+    tag = "Library",
+    responses((status = 200, body = apitorrent_types::library::LibraryStatus))
+)]
 pub(crate) async fn status(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -28,8 +37,17 @@ pub(crate) async fn status(
     }
 }
 
-/// `POST /library/dedupe`: start a pass that merges what it finds (202), even in
-/// report-only mode. Refused (400) while dedupe is off.
+/// Merge identical files now.
+///
+/// Server admins only. It merges what it finds, also in report-only mode, and is refused
+/// while merging is off.
+#[utoipa::path(
+    post,
+    path = "/library/dedupe",
+    operation_id = "startDedupe",
+    tag = "Library",
+    responses((status = 202, body = apitorrent_types::library::DedupeStatus))
+)]
 pub(crate) async fn dedupe(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -43,7 +61,16 @@ pub(crate) async fn dedupe(
     }
 }
 
-/// `POST /library/folders`: add a folder (absolute, existing). It is walked at once.
+/// Add a library folder.
+///
+/// Server admins only. It is searched at once.
+#[utoipa::path(
+    post,
+    path = "/library/folders",
+    operation_id = "addLibraryFolder",
+    tag = "Library",
+    responses((status = 201, body = apitorrent_types::library::LibraryFolder))
+)]
 pub(crate) async fn add_folder(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -58,7 +85,16 @@ pub(crate) async fn add_folder(
     }
 }
 
-/// `DELETE /library/folders/{id}`: forget a folder. Its files are never touched.
+/// Forget a library folder.
+///
+/// Server admins only. Its files are never touched.
+#[utoipa::path(
+    delete,
+    path = "/library/folders/{id}",
+    operation_id = "removeLibraryFolder",
+    tag = "Library",
+    responses((status = 204))
+)]
 pub(crate) async fn remove_folder(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -73,8 +109,16 @@ pub(crate) async fn remove_folder(
     }
 }
 
-/// `POST /library/folders/{id}/scan`: walk a folder again soon (204; progress shows in
-/// `GET /library`).
+/// Search a library folder again.
+///
+/// Server admins only. `GET /library` shows the progress.
+#[utoipa::path(
+    post,
+    path = "/library/folders/{id}/scan",
+    operation_id = "scanLibraryFolder",
+    tag = "Library",
+    responses((status = 204))
+)]
 pub(crate) async fn rescan_folder(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,

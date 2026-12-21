@@ -32,6 +32,7 @@ mod guard;
 mod library_routes;
 mod listen;
 mod log_routes;
+mod openapi;
 mod plugin_credentials;
 mod plugin_listener;
 mod plugin_routes;
@@ -46,6 +47,7 @@ mod user_routes;
 mod webui;
 
 pub use listen::{Listen, TRIAL};
+pub use openapi::document as openapi;
 pub use plugin_credentials::plugin_credentials;
 pub use plugin_listener::PluginListener;
 pub use tls::{HANDSHAKE_TIMEOUT, MAX_HANDSHAKES, TlsServe};
@@ -58,9 +60,11 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, HeaderValue, Method, header};
-use axum::routing::{delete, get, patch, post, put};
+use axum::routing::get;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt as _};
+use utoipa_axum::routes;
 
 use apitorrent_auth::Auth;
 use apitorrent_core::Core;
@@ -248,199 +252,9 @@ pub(crate) fn build_router(
         space_hosts: config.space_hosts.clone(),
         listeners,
     };
-    let api = Router::new()
-        .route("/info", get(routes::info))
-        .route(
-            "/torrents",
-            get(routes::list).post(routes::add).patch(routes::bulk_edit),
-        )
-        .route("/torrents/settings", post(routes::torrent_settings))
-        .route("/torrents/inspect", post(routes::inspect))
-        .route("/torrents/queue", post(routes::queue_place))
-        .route("/torrents/announce", post(routes::announce_many))
-        .route("/torrents/export", post(routes::export_many))
-        .route("/torrents/{id}", get(routes::detail).delete(routes::remove))
-        .route("/torrents/{id}/torrent", get(routes::export))
-        .route("/torrents/{id}/pieces", get(routes::pieces))
-        .route("/torrents/{id}/pause", post(routes::pause))
-        .route("/torrents/{id}/resume", post(routes::resume))
-        .route("/torrents/{id}/recheck", post(routes::recheck))
-        .route("/torrents/{id}/announce", post(routes::announce))
-        .route(
-            "/torrents/{id}/files/priorities",
-            put(routes::set_priorities),
-        )
-        .route(
-            "/torrents/{id}/unwanted-policy",
-            put(routes::set_unwanted_policy),
-        )
-        .route("/torrents/{id}/held/release", post(routes::release_held))
-        .route(
-            "/settings",
-            get(routes::get_settings).put(routes::put_settings),
-        )
-        .route("/stats", get(routes::stats))
-        .route("/transfer", get(routes::transfer))
-        .route("/storage", get(routes::storage))
-        .route("/port-check", post(routes::check_port))
-        .route("/network", get(routes::network))
-        .route("/network/web", put(routes::set_web_network))
-        .route("/network/web/confirm", post(routes::confirm_web_network))
-        .route("/network/web/trial", delete(routes::undo_web_network))
-        .route("/roots", get(routes::roots))
-        .route("/roots/{id}/locators", put(routes::set_root_locators))
-        .route(
-            "/roots/{id}/locators/check",
-            post(routes::check_root_locator),
-        )
-        .route("/torrents/{id}/limits", put(routes::set_limits))
-        .route("/torrents/{id}/seed-limits", put(routes::set_seed_limits))
-        .route("/torrents/{id}/file-order", put(routes::set_file_order))
-        .route("/torrents/{id}/sequential", put(routes::set_sequential))
-        .route("/torrents/{id}/first-last", put(routes::set_first_last))
-        .route("/torrents/{id}/super-seed", put(routes::set_super_seed))
-        .route(
-            "/torrents/{id}/move-completed",
-            put(routes::set_move_completed),
-        )
-        .route("/torrents/{id}/name", put(routes::set_name))
-        .route("/torrents/{id}/rename", post(routes::rename))
-        .route("/torrents/{id}/label", put(routes::set_label))
-        .route("/torrents/{id}/tags", put(routes::set_tags))
-        .route("/torrents/{id}/trackers", put(routes::set_trackers))
-        .route("/torrents/{id}/queue", post(routes::queue_move))
-        .route("/torrents/{id}/force-start", put(routes::force_start))
-        .route("/import/found", get(routes::find_clients))
-        .route("/import/waiting", get(routes::imports_waiting))
-        .route("/import/take-over", post(routes::take_over))
-        .route("/import/take-over/jobs", post(routes::start_take_over))
-        .route("/import/machines", post(routes::connect_machine))
-        .route("/import/machines/key", post(routes::machine_key))
-        .route("/import/moves", get(routes::moves))
-        .route(
-            "/import/moves/{id}",
-            get(routes::get_move).delete(routes::forget_move),
-        )
-        .route("/import/moves/{id}/resume", post(routes::resume_move))
-        .route("/import/{client}", post(routes::import_client))
-        .route("/import/{client}/move", post(routes::start_move))
-        .route("/import/{client}/preview", post(routes::preview_import))
-        .route("/import/{client}/jobs", post(routes::start_import))
-        .route("/tracker-passkeys", get(routes::tracker_passkeys))
-        .route(
-            "/tracker-passkeys/replace",
-            post(routes::replace_tracker_passkey),
-        )
-        .route("/bans", get(routes::bans).post(routes::ban))
-        .route("/bans/{ip}", delete(routes::unban))
-        .route("/alt-speeds", put(routes::set_alt_speeds))
-        .route("/blocklist", get(routes::blocklist))
-        .route("/peer-countries", get(routes::peer_countries))
-        .route("/watch-folders", get(routes::watch_folders))
-        .route("/programs", get(routes::programs))
-        .route("/blocklist/refresh", post(routes::refresh_blocklist))
-        .route("/log", get(log_routes::lines))
-        .route("/log/file", get(log_routes::file))
-        .route("/trash", get(trash_routes::status))
-        .route("/trash/empty", post(trash_routes::empty))
-        .route("/trash/{id}/put-back", post(trash_routes::put_back))
-        .route(
-            "/leftovers",
-            get(trash_routes::leftovers).post(trash_routes::find_leftovers),
-        )
-        .route("/leftovers/trash", post(trash_routes::trash_leftovers))
-        .route(
-            "/backups",
-            get(backup_routes::list).post(backup_routes::make),
-        )
-        .route(
-            "/backups/upload",
-            // As large as it is: it goes to the disk as it comes, and only a server admin's.
-            post(backup_routes::upload).layer(DefaultBodyLimit::disable()),
-        )
-        .route("/backups/preview", post(backup_routes::preview))
-        .route("/backups/restore", post(backup_routes::restore))
-        .route(
-            "/backups/{name}",
-            get(backup_routes::download).delete(backup_routes::delete),
-        )
-        .route("/backups/{name}/open", post(backup_routes::open))
-        .route("/library", get(library_routes::status))
-        .route("/library/dedupe", post(library_routes::dedupe))
-        .route("/library/folders", post(library_routes::add_folder))
-        .route(
-            "/library/folders/{id}",
-            delete(library_routes::remove_folder),
-        )
-        .route(
-            "/library/folders/{id}/scan",
-            post(library_routes::rescan_folder),
-        )
-        // CONNECT: the WebSocket over HTTP/2 (RFC 8441).
-        .route("/sync", get(sync::handler).connect(sync::handler))
-        .route("/tls", get(tls::status))
-        .route("/auth/status", get(auth_routes::status))
-        .route("/auth/setup/start", post(auth_routes::setup_start))
-        .route("/auth/setup/finish", post(auth_routes::setup_finish))
-        .route("/auth/setup/password", post(auth_routes::setup_password))
-        .route("/auth/login/passkey/start", post(auth_routes::login_start))
-        .route(
-            "/auth/login/passkey/finish",
-            post(auth_routes::login_finish),
-        )
-        .route("/auth/login/password", post(auth_routes::login_password))
-        .route("/auth/logout", post(auth_routes::logout))
-        .route(
-            "/auth/reauth/passkey/start",
-            post(auth_routes::reauth_start),
-        )
-        .route(
-            "/auth/reauth/passkey/finish",
-            post(auth_routes::reauth_finish),
-        )
-        .route("/auth/reauth/password", post(auth_routes::reauth_password))
-        .route("/auth/passkeys", get(auth_routes::passkeys))
-        .route("/auth/passkeys/start", post(auth_routes::passkey_start))
-        .route("/auth/passkeys/finish", post(auth_routes::passkey_finish))
-        .route(
-            "/auth/passkeys/{id}",
-            patch(auth_routes::passkey_rename).delete(auth_routes::passkey_delete),
-        )
-        .route(
-            "/auth/password",
-            put(auth_routes::password_set).delete(auth_routes::password_delete),
-        )
-        .route(
-            "/auth/tokens",
-            get(auth_routes::tokens).post(auth_routes::token_create),
-        )
-        .route("/auth/tokens/{id}", delete(auth_routes::token_delete))
-        .route("/auth/sessions", get(auth_routes::sessions))
-        .route("/auth/sessions/{id}", delete(auth_routes::session_delete))
-        .route("/auth/devices", get(auth_routes::devices))
-        .route("/auth/devices/{id}", delete(auth_routes::device_delete))
-        .route("/auth/devices/requests", post(auth_routes::device_request))
-        .route(
-            "/auth/devices/browser-link",
-            post(auth_routes::browser_link),
-        )
-        .route("/auth/devices/poll", post(auth_routes::device_poll))
-        .route("/auth/devices/lookup", post(auth_routes::device_lookup))
-        .route("/auth/devices/approve", post(auth_routes::device_approve))
-        .route("/auth/devices/deny", post(auth_routes::device_deny))
-        .merge(plugin_routes::router())
-        .merge(automation_routes::router())
-        .merge(filter_routes::router())
-        .merge(update_routes::router())
-        .merge(space_routes::router())
-        .merge(folder_routes::router())
-        .merge(create_routes::router())
-        .merge(user_routes::router())
-        .fallback(routes::not_found)
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            authn::layer,
-        ));
+    let api = Router::from(api()).fallback(routes::not_found).layer(
+        axum::middleware::from_fn_with_state(state.clone(), authn::layer),
+    );
     let mut app = Router::new()
         .route("/health", get(health))
         .nest("/api/v1", api);
@@ -488,6 +302,149 @@ pub(crate) fn build_router(
             .map_request(space::strip_prefix)
             .service(app),
     )
+}
+
+/// Every route below `/api/v1`, with its description for the OpenAPI document. Routes come from
+/// their handlers' `#[utoipa::path]`, and `clippy.toml` refuses any other way to add one, so
+/// the document can't miss any (see `openapi`).
+pub(crate) fn api() -> OpenApiRouter<AppState> {
+    OpenApiRouter::default()
+        .routes(routes!(routes::info))
+        .routes(routes!(routes::list, routes::add, routes::bulk_edit))
+        .routes(routes!(routes::torrent_settings))
+        .routes(routes!(routes::inspect))
+        .routes(routes!(routes::queue_place))
+        .routes(routes!(routes::announce_many))
+        .routes(routes!(routes::export_many))
+        .routes(routes!(routes::detail, routes::remove))
+        .routes(routes!(routes::export))
+        .routes(routes!(routes::pieces))
+        .routes(routes!(routes::pause))
+        .routes(routes!(routes::resume))
+        .routes(routes!(routes::recheck))
+        .routes(routes!(routes::announce))
+        .routes(routes!(routes::set_priorities))
+        .routes(routes!(routes::set_unwanted_policy))
+        .routes(routes!(routes::release_held))
+        .routes(routes!(routes::get_settings, routes::put_settings))
+        .routes(routes!(routes::stats))
+        .routes(routes!(routes::transfer))
+        .routes(routes!(routes::storage))
+        .routes(routes!(routes::check_port))
+        .routes(routes!(routes::network))
+        .routes(routes!(routes::set_web_network))
+        .routes(routes!(routes::confirm_web_network))
+        .routes(routes!(routes::undo_web_network))
+        .routes(routes!(routes::roots))
+        .routes(routes!(routes::set_root_locators))
+        .routes(routes!(routes::check_root_locator))
+        .routes(routes!(routes::set_limits))
+        .routes(routes!(routes::set_seed_limits))
+        .routes(routes!(routes::set_file_order))
+        .routes(routes!(routes::set_sequential))
+        .routes(routes!(routes::set_first_last))
+        .routes(routes!(routes::set_super_seed))
+        .routes(routes!(routes::set_move_completed))
+        .routes(routes!(routes::set_name))
+        .routes(routes!(routes::rename))
+        .routes(routes!(routes::set_label))
+        .routes(routes!(routes::set_tags))
+        .routes(routes!(routes::set_trackers))
+        .routes(routes!(routes::queue_move))
+        .routes(routes!(routes::force_start))
+        .routes(routes!(routes::find_clients))
+        .routes(routes!(routes::imports_waiting))
+        .routes(routes!(routes::take_over))
+        .routes(routes!(routes::start_take_over))
+        .routes(routes!(routes::connect_machine))
+        .routes(routes!(routes::machine_key))
+        .routes(routes!(routes::moves))
+        .routes(routes!(routes::get_move, routes::forget_move))
+        .routes(routes!(routes::resume_move))
+        .routes(routes!(routes::import_client))
+        .routes(routes!(routes::start_move))
+        .routes(routes!(routes::preview_import))
+        .routes(routes!(routes::start_import))
+        .routes(routes!(routes::tracker_passkeys))
+        .routes(routes!(routes::replace_tracker_passkey))
+        .routes(routes!(routes::bans, routes::ban))
+        .routes(routes!(routes::unban))
+        .routes(routes!(routes::set_alt_speeds))
+        .routes(routes!(routes::blocklist))
+        .routes(routes!(routes::peer_countries))
+        .routes(routes!(routes::watch_folders))
+        .routes(routes!(routes::programs))
+        .routes(routes!(routes::refresh_blocklist))
+        .routes(routes!(log_routes::lines))
+        .routes(routes!(log_routes::file))
+        .routes(routes!(trash_routes::status))
+        .routes(routes!(trash_routes::empty))
+        .routes(routes!(trash_routes::put_back))
+        .routes(routes!(
+            trash_routes::leftovers,
+            trash_routes::find_leftovers
+        ))
+        .routes(routes!(trash_routes::trash_leftovers))
+        .routes(routes!(backup_routes::list, backup_routes::make))
+        .routes(
+            // As large as it is: it goes to the disk as it comes, and only a server admin's.
+            routes!(backup_routes::upload).layer(DefaultBodyLimit::disable()),
+        )
+        .routes(routes!(backup_routes::preview))
+        .routes(routes!(backup_routes::restore))
+        .routes(routes!(backup_routes::download, backup_routes::delete))
+        .routes(routes!(backup_routes::open))
+        .routes(routes!(library_routes::status))
+        .routes(routes!(library_routes::dedupe))
+        .routes(routes!(library_routes::add_folder))
+        .routes(routes!(library_routes::remove_folder))
+        .routes(routes!(library_routes::rescan_folder))
+        // CONNECT: the WebSocket over HTTP/2 (RFC 8441).
+        .routes(routes!(sync::handler).map(|r| r.connect(sync::handler)))
+        .routes(routes!(openapi::handler))
+        .routes(routes!(tls::status))
+        .routes(routes!(auth_routes::status))
+        .routes(routes!(auth_routes::setup_start))
+        .routes(routes!(auth_routes::setup_finish))
+        .routes(routes!(auth_routes::setup_password))
+        .routes(routes!(auth_routes::login_start))
+        .routes(routes!(auth_routes::login_finish))
+        .routes(routes!(auth_routes::login_password))
+        .routes(routes!(auth_routes::logout))
+        .routes(routes!(auth_routes::reauth_start))
+        .routes(routes!(auth_routes::reauth_finish))
+        .routes(routes!(auth_routes::reauth_password))
+        .routes(routes!(auth_routes::passkeys))
+        .routes(routes!(auth_routes::passkey_start))
+        .routes(routes!(auth_routes::passkey_finish))
+        .routes(routes!(
+            auth_routes::passkey_rename,
+            auth_routes::passkey_delete
+        ))
+        .routes(routes!(
+            auth_routes::password_set,
+            auth_routes::password_delete
+        ))
+        .routes(routes!(auth_routes::tokens, auth_routes::token_create))
+        .routes(routes!(auth_routes::token_delete))
+        .routes(routes!(auth_routes::sessions))
+        .routes(routes!(auth_routes::session_delete))
+        .routes(routes!(auth_routes::devices))
+        .routes(routes!(auth_routes::device_delete))
+        .routes(routes!(auth_routes::device_request))
+        .routes(routes!(auth_routes::browser_link))
+        .routes(routes!(auth_routes::device_poll))
+        .routes(routes!(auth_routes::device_lookup))
+        .routes(routes!(auth_routes::device_approve))
+        .routes(routes!(auth_routes::device_deny))
+        .merge(plugin_routes::router())
+        .merge(automation_routes::router())
+        .merge(filter_routes::router())
+        .merge(update_routes::router())
+        .merge(space_routes::router())
+        .merge(folder_routes::router())
+        .merge(create_routes::router())
+        .merge(user_routes::router())
 }
 
 /// `GET /health`: 200 while the server answers, for container health checks and load

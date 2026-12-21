@@ -6,12 +6,13 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 use crate::tags::TagEdit;
 use crate::{SeedLimits, TorrentLimits, UnwantedPolicy};
 
 /// `PATCH /torrents`: change settings on several torrents of the space.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct BulkEdit {
@@ -49,7 +50,7 @@ pub struct BulkEdit {
 }
 
 /// Rate and connection limits to set; a field left out keeps each torrent's own value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct BulkLimits {
@@ -93,7 +94,7 @@ impl BulkLimits {
 }
 
 /// Changes to each torrent's announce list, applied in order: replace, remove, add.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct BulkTrackers {
@@ -109,7 +110,7 @@ pub struct BulkTrackers {
     pub add: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TrackerReplace {
@@ -167,7 +168,7 @@ impl BulkTrackers {
 }
 
 /// What a bulk change did: the torrents changed, and why the others weren't.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct BulkReport {
@@ -175,7 +176,7 @@ pub struct BulkReport {
     pub failed: Vec<BulkFailure>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct BulkFailure {
@@ -186,7 +187,7 @@ pub struct BulkFailure {
 }
 
 /// `POST /torrents/settings`: the torrents to read the editable settings of.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TorrentSettingsRequest {
@@ -195,7 +196,7 @@ pub struct TorrentSettingsRequest {
 
 /// A torrent's own settings, the ones a [`BulkEdit`] changes. Torrents not in the space
 /// are left out of the answer.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TorrentSettings {

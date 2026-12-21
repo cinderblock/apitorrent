@@ -7,8 +7,9 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum Role {
@@ -21,7 +22,7 @@ pub enum Role {
 }
 
 /// How passwords may be used on this instance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum PasswordMode {
@@ -35,7 +36,7 @@ pub enum PasswordMode {
 }
 
 /// What an API token may do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum TokenScope {
@@ -46,7 +47,7 @@ pub enum TokenScope {
 }
 
 /// How a session was signed in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum SessionMethod {
@@ -56,7 +57,7 @@ pub enum SessionMethod {
     PasskeyAndPassword,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct UserInfo {
@@ -69,7 +70,7 @@ pub struct UserInfo {
 }
 
 /// The caller's current cookie session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SessionState {
@@ -85,7 +86,7 @@ pub struct SessionState {
 }
 
 /// `GET /api/v1/auth/status`: everything the UI needs to decide which page to show.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools)]
@@ -112,7 +113,7 @@ pub struct AuthStatus {
 }
 
 /// The first half of a WebAuthn ceremony.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CeremonyStart {
@@ -124,7 +125,7 @@ pub struct CeremonyStart {
 }
 
 /// `POST /api/v1/auth/setup/start`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetupStartRequest {
@@ -136,7 +137,7 @@ pub struct SetupStartRequest {
 }
 
 /// `POST /api/v1/auth/setup/finish`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetupFinishRequest {
@@ -150,7 +151,7 @@ pub struct SetupFinishRequest {
 
 /// `POST /api/v1/auth/setup/password`: bootstrap with a password instead of a passkey.
 /// Only in [`PasswordMode::Fallback`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetupPasswordRequest {
@@ -162,7 +163,7 @@ pub struct SetupPasswordRequest {
 }
 
 /// Finish a login or re-authentication passkey ceremony.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PasskeyFinishRequest {
@@ -174,7 +175,7 @@ pub struct PasskeyFinishRequest {
 
 /// `POST /api/v1/auth/login/password`. In second-factor mode the session from the passkey
 /// step identifies the user and `username` is ignored.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PasswordLoginRequest {
@@ -184,7 +185,7 @@ pub struct PasswordLoginRequest {
 }
 
 /// `POST /api/v1/auth/reauth/password`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PasswordRequest {
@@ -192,7 +193,7 @@ pub struct PasswordRequest {
 }
 
 /// `POST /api/v1/auth/passkeys/finish`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AddPasskeyFinishRequest {
@@ -204,14 +205,14 @@ pub struct AddPasskeyFinishRequest {
     pub name: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RenameRequest {
     pub name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PasskeyInfo {
@@ -225,7 +226,7 @@ pub struct PasskeyInfo {
     pub last_used_at: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CreateTokenRequest {
@@ -236,7 +237,7 @@ pub struct CreateTokenRequest {
     pub expires_in_days: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ApiTokenInfo {
@@ -257,7 +258,7 @@ pub struct ApiTokenInfo {
 }
 
 /// The response to creating a token. The secret is shown this once and never again.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CreatedToken {
@@ -266,7 +267,7 @@ pub struct CreatedToken {
     pub info: ApiTokenInfo,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SessionInfo {
@@ -294,7 +295,7 @@ pub struct SessionInfo {
 
 /// `POST /api/v1/auth/devices/requests` (no sign-in): an app asks to become a device of
 /// whoever approves it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DeviceRequestStart {
@@ -317,7 +318,7 @@ pub struct DeviceRequestStart {
 /// users the token is the setup token it prints at startup, and `username` names the first
 /// admin, made now. Afterwards it is a one-use token from `apitorrentd register-device`.
 /// Either way the device works in all of its user's spaces.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DeviceRegistration {
@@ -330,7 +331,7 @@ pub struct DeviceRegistration {
 
 /// The answer to [`DeviceRequestStart`]. The poll secret stays in the app; the user code is
 /// what the person sees and the approver types or compares.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DeviceRequestStarted {
@@ -350,7 +351,7 @@ pub struct DeviceRequestStarted {
 }
 
 /// `POST /api/v1/auth/devices/poll` (no sign-in).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DevicePollRequest {
@@ -359,7 +360,7 @@ pub struct DevicePollRequest {
 
 /// Where a pairing request stands. `approved` carries the credential, once: the request is
 /// gone afterwards.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(tag = "status", rename_all = "camelCase")]
 #[ts(export)]
 pub enum DevicePollResponse {
@@ -376,7 +377,7 @@ pub enum DevicePollResponse {
 
 /// `POST /api/v1/auth/devices/lookup` and the approval calls: a pairing request by the code
 /// the app shows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DeviceCodeRequest {
@@ -384,7 +385,7 @@ pub struct DeviceCodeRequest {
 }
 
 /// A pending pairing request, as the approver sees it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DeviceRequestInfo {
@@ -402,7 +403,7 @@ pub struct DeviceRequestInfo {
 }
 
 /// `POST /api/v1/auth/devices/approve`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ApproveDeviceRequest {
@@ -417,7 +418,7 @@ pub struct ApproveDeviceRequest {
 /// `POST /api/v1/auth/devices/browser-link` (a device with the `account` permission): a
 /// one-use link that signs its user in on a browser, once they create a passkey there.
 /// The app opens `<server>/enroll#token=<token>`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct BrowserLink {
@@ -427,7 +428,7 @@ pub struct BrowserLink {
 }
 
 /// A paired device, as its owner sees it on the Account page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DeviceInfo {

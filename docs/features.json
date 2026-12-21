@@ -1092,7 +1092,7 @@
         },
         {
           "name": "API reference",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -1106,7 +1106,7 @@
               "sourceLabel": "BiglyBT wiki: Simple API"
             }
           },
-          "notes": "Described in [`architecture.md`](architecture.md). To do: an OpenAPI document."
+          "notes": "An OpenAPI document, [`openapi.json`](openapi.json), made from the code. Every server serves its own at `/api/v1/openapi.json`."
         },
         {
           "name": "Back up and restore torrents",

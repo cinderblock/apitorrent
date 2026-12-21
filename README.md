@@ -36,9 +36,11 @@ Most of this is built.
   host names resolved by the proxy. UDP trackers go through SOCKS5 too. Force proxy turns
   off everything that can't go through it: incoming connections, DHT, local discovery,
   uTP, and UPnP and NAT-PMP port forwarding. The password is write-only: the API never sends it back.
-- **One API for everything.** The web UI, desktop app, CLI and plugins all use it. The
-  desktop app embeds the engine, or acts as a thin client to a headless daemon. Path
-  mappings open remote download folders in your file manager.
+- **One API for everything.** The web UI, desktop app, CLI and plugins all use it, and it
+  has an OpenAPI reference: [`docs/openapi.json`](docs/openapi.json), or
+  `/api/v1/openapi.json` on your own server. The desktop app embeds the engine, or acts as a
+  thin client to a headless daemon. Path mappings open remote download folders in your file
+  manager.
 - **Secure by default.**
   - Passkey login.
   - Strict TLS: a certificate is trusted through a CA or a key pinned at pairing, never

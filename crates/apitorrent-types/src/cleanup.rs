@@ -4,12 +4,13 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 use crate::TorrentId;
 
 /// What a clean-up rule does, and to which torrents. It acts on a torrent once: again only
 /// after the torrent has stopped matching, or after the rule was changed.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CleanupSpec {
@@ -23,7 +24,7 @@ pub struct CleanupSpec {
 
 /// Which torrents: those for which everything given here is so. At least one condition is
 /// needed besides `without_tags` and `unfinished`, which only narrow or widen the others.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct CleanupWhen {
@@ -61,7 +62,7 @@ pub struct CleanupWhen {
 }
 
 /// What a clean-up rule does with a torrent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export)]
 pub enum CleanupAction {
@@ -78,7 +79,7 @@ pub enum CleanupAction {
 }
 
 /// Which matching torrents go first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum CleanupOrder {
@@ -93,7 +94,7 @@ pub enum CleanupOrder {
 }
 
 /// Something that made a torrent match.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export)]
 pub enum CleanupReason {
@@ -139,7 +140,7 @@ pub enum CleanupReason {
 }
 
 /// Why a rule leaves a torrent alone that matches as far as can be told.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export)]
 pub enum CleanupHold {
@@ -173,7 +174,7 @@ pub enum CleanupHold {
 }
 
 /// One torrent in a dry run of a clean-up rule.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CleanupEntry {
@@ -188,7 +189,7 @@ pub struct CleanupEntry {
 }
 
 /// Something a clean-up rule did.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CleanupLogEntry {

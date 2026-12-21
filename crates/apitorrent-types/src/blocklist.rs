@@ -3,10 +3,11 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 /// A blocklist kept up to date from a file or a URL. Peers at its addresses are never
 /// connected to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct BlocklistSettings {
@@ -54,7 +55,7 @@ impl BlocklistSettings {
 }
 
 /// `GET /blocklist`: the list in force, and how its last refresh went.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct BlocklistStatus {
@@ -83,7 +84,7 @@ pub struct BlocklistStatus {
 }
 
 /// A blocklist supplied by a plugin with the `blocklist:write` capability.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PluginBlocklist {

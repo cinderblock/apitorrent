@@ -69,6 +69,11 @@ const PUBLIC: &[&str] = &[
     "/network/web/confirm",
 ];
 
+/// Whether a path (relative to `/api/v1`) works without signing in.
+pub(crate) fn is_public(path: &str) -> bool {
+    PUBLIC.contains(&path)
+}
+
 /// Routes that name what they act on (a space by slug, an invitation, a user) and check the
 /// caller's rights there themselves: the request's own space is optional, and the caller's
 /// role in it doesn't matter. A space's admin may manage its members from a page in another
@@ -357,7 +362,7 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
 
     let full = req.uri().path();
     let path = full.strip_prefix("/api/v1").unwrap_or(full);
-    let public = PUBLIC.contains(&path);
+    let public = is_public(path);
     if plugin_auth
         && ctx
             .principal
