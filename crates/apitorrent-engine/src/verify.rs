@@ -31,7 +31,8 @@ pub struct PieceHashes {
     piece_length: u64,
     v1: Arc<[Sha1Hash]>,
     /// For each piece, the v2 file it belongs to, or `None` for pieces covered only by pad
-    /// data (they never are; kept for robustness) and for v1-only torrents.
+    /// data (they never are; kept for robustness). Empty for v1-only torrents: a table
+    /// costs 24 bytes a piece, more than the v1 hashes themselves.
     v2_pieces: Vec<Option<V2Piece>>,
     files: Vec<(u64, u64, Option<Sha256Hash>)>,
     layers: HashMap<Sha256Hash, Arc<[Sha256Hash]>>,
@@ -58,14 +59,14 @@ impl PieceHashes {
 
     pub fn from_info(info: &Info, layers: HashMap<Sha256Hash, Arc<[Sha256Hash]>>) -> Self {
         let piece_length = info.piece_length;
-        let count = usize::try_from(info.piece_count()).expect("fits");
-        let mut v2_pieces = vec![None; count];
+        let mut v2_pieces = Vec::new();
         let files: Vec<(u64, u64, Option<Sha256Hash>)> = info
             .files
             .iter()
             .map(|f| (f.offset, f.length, f.pieces_root))
             .collect();
         if info.has_v2() {
+            v2_pieces = vec![None; usize::try_from(info.piece_count()).expect("fits")];
             for (i, f) in info.files.iter().enumerate() {
                 if f.is_pad() || f.length == 0 || f.pieces_root.is_none() {
                     continue;
@@ -228,6 +229,18 @@ mod tests {
                     "{version:?} {piece}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_v1_torrent_has_no_v2_table() {
+        for (version, pieces) in [
+            (Version::V1, false),
+            (Version::V2, true),
+            (Version::Hybrid, true),
+        ] {
+            let hashes = PieceHashes::new(&space(version).0);
+            assert_eq!(!hashes.v2_pieces.is_empty(), pieces, "{version:?}");
         }
     }
 
