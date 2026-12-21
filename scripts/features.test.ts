@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { allClientIcons, CLIENTS, renderKeyIcon } from "./client-icons";
-import { DATA_FILE, type FeatureData, ICONS_DIR, PAGE, renderFeatures } from "./features";
+import { DATA_FILE, type FeatureData, headingAnchor, ICONS_DIR, PAGE, renderFeatures } from "./features";
+
+const detailed = (status: "partly" | "plugin") => ({
+  status,
+  detail: 'Does "some" of it.',
+  source: "https://example.com/docs",
+  sourceLabel: "Docs",
+});
 
 const sample = (features: FeatureData["groups"][number]["features"]): FeatureData => ({
   lastChecked: "2026-12-19",
@@ -13,8 +20,8 @@ describe("feature coverage", () => {
   test("counts coverage and packs aligned client icons", () => {
     const page = renderFeatures(
       sample([
-        { name: "A", apitorrent: "yes", clients: { qbt: "yes", qui: "plugin" } },
-        { name: "B", apitorrent: "partly", clients: { qbt: "yes", qui: "partly" }, notes: "Half." },
+        { name: "A", apitorrent: "yes", clients: { qbt: "yes", qui: detailed("plugin") } },
+        { name: "B", apitorrent: "partly", clients: { qbt: "yes", qui: detailed("partly") }, notes: "Half." },
         { name: "C", apitorrent: "no", clients: { qbt: "yes" } },
         { name: "D", apitorrent: "yes", clients: {} },
       ]),
@@ -29,9 +36,19 @@ describe("feature coverage", () => {
     expect(page.match(/^\| Feature \|/gm)).toHaveLength(1);
     expect(page).toContain(
       '<img src="icons/clients/qbt.svg" width="22" height="18" alt="qBittorrent" title="qBittorrent">' +
-        '<img src="icons/clients/qui-plugin.svg" width="22" height="18" alt="qBittorrent + qui (with plugin or app)" title="qBittorrent + qui (with plugin or app)">' +
+        '<a href="#a"><img src="icons/clients/qui-plugin.svg" width="22" height="18" alt="qBittorrent + qui (with plugin or app)" title="qBittorrent + qui (with plugin or app): Does &quot;some&quot; of it."></a>' +
         '<img src="icons/clients/blank.svg" width="22" height="18" alt="">',
     );
+  });
+
+  test("every partly and plugin icon links to its details", async () => {
+    const page = renderFeatures((await Bun.file(DATA_FILE).json()) as FeatureData);
+    const anchors = [...page.matchAll(/^#+ (.+)$/gm)].map((m) => headingAnchor(m[1]!));
+    expect(new Set(anchors).size).toBe(anchors.length);
+    const links = [...page.matchAll(/<a href="#([^"]+)">/g)].map((m) => m[1]!);
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(anchors).toContain(link);
+    expect(headingAnchor("Export the `.torrent` or magnet")).toBe("export-the-torrent-or-magnet");
   });
 
   test("heading icons are grey without a filter", () => {
@@ -51,7 +68,15 @@ describe("feature coverage", () => {
     ).toThrow('unknown client "nope"');
     expect(() =>
       renderFeatures(sample([{ name: "A", apitorrent: "yes", clients: { qbt: "maybe" as never } }])),
-    ).toThrow("unknown qbt status");
+    ).toThrow('qbt status "maybe" is unknown');
+    expect(() =>
+      renderFeatures(sample([{ name: "A", apitorrent: "yes", clients: { qbt: "partly" as never } }])),
+    ).toThrow("needs a detail and a source");
+    expect(() =>
+      renderFeatures(
+        sample([{ name: "A", apitorrent: "yes", clients: { qbt: { ...detailed("partly"), source: "" } } }]),
+      ),
+    ).toThrow("no https source");
     expect(() =>
       renderFeatures(
         sample([
