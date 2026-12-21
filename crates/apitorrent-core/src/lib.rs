@@ -16,6 +16,7 @@ pub mod dedupe;
 mod disk_floor;
 mod episode;
 mod events;
+mod export;
 pub mod files;
 pub mod fingerprint;
 pub mod folders;

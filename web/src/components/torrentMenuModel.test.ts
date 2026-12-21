@@ -57,6 +57,7 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
     onEditTags: noop,
     onNewTags: noop,
     onMakePack: noop,
+    onExport: noop,
     onFilterTag: noop,
     onExcludeTag: noop,
     canOpenLocal: false,
@@ -271,6 +272,17 @@ describe("buildTorrentMenuEntries", () => {
     expect(ids).not.toContain("inspect");
     expect(ids).not.toContain("filter");
   });
+});
+
+test("the .torrent file can be saved once there is one", () => {
+  const entry = (...sizes: number[]) => {
+    const torrents = sizes.map((size, i) => makeTorrent({ id: String(i), name: "One", size }));
+    const e = buildTorrentMenuEntries(torrents, makeActions()).find((x) => "id" in x && x.id === "export");
+    return e?.kind === "action" ? { label: e.label, disabled: e.disabled, hint: e.hint } : null;
+  };
+  expect(entry(5)).toEqual({ label: "Save .torrent file…", disabled: false, hint: undefined });
+  expect(entry(0)).toEqual({ label: "Save .torrent file…", disabled: true, hint: "No metadata yet" });
+  expect(entry(5, 0, 7)).toEqual({ label: "Save .torrent files…", disabled: false, hint: "2 of 3 ready" });
 });
 
 test("a pack is offered for an episode, and for several torrents", () => {

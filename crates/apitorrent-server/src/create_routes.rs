@@ -10,7 +10,7 @@
 #![allow(clippy::result_large_err)]
 
 use axum::extract::{Extension, Path, State};
-use axum::http::{StatusCode, header};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -23,7 +23,8 @@ use apitorrent_types::{Job, JobKind};
 
 use crate::AppState;
 use crate::authn::RequestCtx;
-use crate::routes::Failure;
+use crate::download::save_as;
+use crate::routes::{Failure, TORRENT};
 use crate::space::{Here, server_admin};
 
 pub(crate) fn router() -> Router<AppState> {
@@ -185,18 +186,7 @@ async fn download(
         return r;
     }
     match s.core.created_torrent(here.id(), id) {
-        Ok((name, bytes)) => (
-            [
-                (header::CONTENT_TYPE, "application/x-bittorrent".to_owned()),
-                (
-                    header::CONTENT_DISPOSITION,
-                    attachment(&format!("{name}.torrent")),
-                ),
-                (header::CACHE_CONTROL, "no-store".to_owned()),
-            ],
-            bytes,
-        )
-            .into_response(),
+        Ok((name, bytes)) => save_as(&format!("{name}.torrent"), TORRENT, bytes),
         Err(e) => Failure::from(e).into_response(),
     }
 }
@@ -214,43 +204,5 @@ async fn seed(
     match s.core.seed_created(here.id(), id).await {
         Ok(job) => Json(job).into_response(),
         Err(e) => Failure::from(e).into_response(),
-    }
-}
-
-/// A `Content-Disposition` that saves as `name`: its exact spelling for browsers that know
-/// RFC 5987 (all current ones), and an ASCII stand-in.
-fn attachment(name: &str) -> String {
-    use std::fmt::Write as _;
-    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
-    let ascii: String = name
-        .chars()
-        .map(|c| if plain(c) || c == ' ' { c } else { '_' })
-        .collect();
-    let mut exact = String::new();
-    for b in name.bytes() {
-        if plain(char::from(b)) {
-            exact.push(char::from(b));
-        } else {
-            let _ = write!(exact, "%{b:02X}");
-        }
-    }
-    format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{exact}")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn file_names_in_headers() {
-        assert_eq!(
-            attachment("Ubuntu 26.04.torrent"),
-            "attachment; filename=\"Ubuntu 26.04.torrent\"; \
-             filename*=UTF-8''Ubuntu%2026.04.torrent"
-        );
-        assert_eq!(
-            attachment("é\"\r\n"),
-            "attachment; filename=\"____\"; filename*=UTF-8''%C3%A9%22%0D%0A"
-        );
     }
 }

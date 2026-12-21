@@ -592,6 +592,10 @@ msgstr "{h}h {minutes}m"
 msgid "{have} of {n}"
 msgstr "{have} of {n}"
 
+#: src/components/torrentMenuModel.tsx
+msgid "{have} of {n} ready"
+msgstr "{have} of {n} ready"
+
 #: src/components/reachability.ts
 msgid "{host} couldn't connect ({when})"
 msgstr "{host} couldn't connect ({when})"
@@ -1191,6 +1195,10 @@ msgstr "{used} (no limit)"
 #: src/components/StatusTips.tsx
 msgid "{utp} uTP · {tcp} TCP"
 msgstr "{utp} uTP · {tcp} TCP"
+
+#: src/components/exportTorrents.ts
+msgid "{waiting, plural, one {Left out # magnet link that is still waiting for its metadata.} other {Left out # magnet links that are still waiting for their metadata.}}"
+msgstr "{waiting, plural, one {Left out # magnet link that is still waiting for its metadata.} other {Left out # magnet links that are still waiting for their metadata.}}"
 
 #: src/components/announce.ts
 msgid "{who} {trackers, plural, one {requires} other {require}} a wait between announces. Next {announces, plural, one {announce} other {announces}} {when}."
@@ -3003,6 +3011,10 @@ msgstr "Couldn't resume"
 #: src/components/AddTorrent.tsx
 msgid "Couldn't save routing rule: {error}"
 msgstr "Couldn't save routing rule: {error}"
+
+#: src/App.tsx
+msgid "Couldn't save the .torrent: {error}"
+msgstr "Couldn't save the .torrent: {error}"
 
 #: src/components/AltSpeedsPanel.tsx
 msgid "Couldn't save: {error}"
@@ -5881,6 +5893,10 @@ msgstr "No list loaded yet, so nothing is blocked."
 msgid "No members yet."
 msgstr "No members yet."
 
+#: src/components/torrentMenuModel.tsx
+msgid "No metadata yet"
+msgstr "No metadata yet"
+
 #: src/desktop/ProfilesPanel.tsx
 msgid "No one can sign in from the network yet. Open this one-time link in a browser to create the first account: <0>{setupLink}</0>"
 msgstr "No one can sign in from the network yet. Open this one-time link in a browser to create the first account: <0>{setupLink}</0>"
@@ -7712,6 +7728,14 @@ msgstr "Saturday"
 #: src/spaces/SpacesPage.tsx
 msgid "Save"
 msgstr "Save"
+
+#: src/components/torrentMenuModel.tsx
+msgid "Save .torrent file…"
+msgstr "Save .torrent file…"
+
+#: src/components/torrentMenuModel.tsx
+msgid "Save .torrent files…"
+msgstr "Save .torrent files…"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Save & connect"

@@ -740,6 +740,19 @@ impl Database {
             .filter(|t| !t.is_empty()))
     }
 
+    /// The `.torrent` file of this space's own entry, with its trackers; `None` as above.
+    pub fn torrent_file_of(&self, key: &Key) -> rusqlite::Result<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT torrent FROM torrents WHERE id = ?1 AND space_id = ?2",
+                params![key.id, key.space],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .optional()?
+            .filter(|t| !t.is_empty()))
+    }
+
     /// Every torrent of every space, oldest first within each queue position.
     pub fn torrents(&self) -> rusqlite::Result<Vec<TorrentRow>> {
         let mut stmt = self.conn.prepare(

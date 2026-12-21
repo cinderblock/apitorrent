@@ -1141,6 +1141,14 @@ pub struct SetTagsRequest {
     pub tags: Vec<String>,
 }
 
+/// `POST /torrents/export`: the torrents whose `.torrent` files to send, in one zip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ExportTorrentsRequest {
+    pub ids: Vec<TorrentId>,
+}
+
 /// `PUT /torrents/{id}/trackers`: the entry's announce tiers, first tier first. Each URL
 /// (`http`, `https` or `udp`) once; empty tiers are dropped, and an empty list announces
 /// nowhere.

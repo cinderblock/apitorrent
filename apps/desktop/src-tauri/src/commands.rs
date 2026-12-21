@@ -742,16 +742,22 @@ pub async fn pick_folder<R: Runtime>(
     Ok(Some(path.display().to_string()))
 }
 
-/// The server's path for a `.torrent` a job made, and nothing else: the page names the path,
-/// and what it answers is written to this machine.
-fn is_made_torrent(path: &str) -> bool {
-    let Some((_, job)) = path.split_once("/api/v1/jobs/") else {
-        return false;
+/// The server's path for a `.torrent`, of a torrent it has or one that a job made, and nothing
+/// else: the page names the path, and what it answers is written to this machine.
+fn is_torrent_file(path: &str) -> bool {
+    let id = |kind: &str| {
+        let (_, rest) = path.split_once("/api/v1/")?;
+        rest.strip_prefix(kind)?.strip_suffix("/torrent")
     };
     apitorrent_client::is_api_path(path)
-        && job
-            .strip_suffix("/torrent")
-            .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+        && (id("jobs/").is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+            || id("torrents/")
+                .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit())))
+}
+
+/// The server's path for several `.torrent` files in a zip.
+fn is_torrents_zip(path: &str) -> bool {
+    apitorrent_client::is_api_path(path) && path.ends_with("/api/v1/torrents/export")
 }
 
 /// A name every save dialog takes: what no file name may hold becomes `_`.
@@ -767,24 +773,44 @@ fn file_name(name: &str) -> String {
         .collect()
 }
 
-/// Save the `.torrent` at an API path where the user says, with the OS's own dialog. `false`
-/// when the user cancels. The webview has no downloads of its own here: the page's links
-/// don't reach the server.
+/// Save the `.torrent` at an API path where the user says, with the OS's own dialog; with
+/// `ids`, those of several torrents, as a zip. `false` when the user cancels. The webview has
+/// no downloads of its own here: the page's links don't reach the server.
 #[tauri::command]
 pub async fn save_torrent<R: Runtime>(
     window: tauri::WebviewWindow<R>,
     state: State<'_, AppState>,
     path: String,
     name: String,
+    ids: Option<Vec<String>>,
 ) -> CmdResult<bool> {
     use tauri_plugin_dialog::DialogExt as _;
-    if !is_made_torrent(&path) {
-        return Err(format!("not a .torrent's path: {path}"));
-    }
     let backend = state.backend().await?;
-    let r = backend.request("GET", &path, None, None).await?;
+    let (r, kind, extension) = match ids {
+        None if is_torrent_file(&path) => (
+            backend.request("GET", &path, None, None).await?,
+            "Torrent",
+            "torrent",
+        ),
+        Some(ids) if is_torrents_zip(&path) => {
+            let body = serde_json::to_vec(&apitorrent_types::ExportTorrentsRequest { ids })
+                .expect("ids serialize");
+            let json = Some("application/json");
+            (
+                backend.request("POST", &path, Some(body), json).await?,
+                "Zip",
+                "zip",
+            )
+        }
+        _ => return Err(format!("not a .torrent's path: {path}")),
+    };
     if r.status != 200 {
-        return Err(format!("the server answered {} for the .torrent", r.status));
+        return Err(
+            serde_json::from_slice::<apitorrent_types::ApiError>(&r.body).map_or_else(
+                |_| format!("the server answered {} for the .torrent", r.status),
+                |e| e.message,
+            ),
+        );
     }
     let (tx, rx) = tokio::sync::oneshot::channel();
     window
@@ -792,7 +818,7 @@ pub async fn save_torrent<R: Runtime>(
         .file()
         .set_parent(&window)
         .set_file_name(file_name(&name))
-        .add_filter("Torrent", &["torrent"])
+        .add_filter(kind, &[extension])
         .save_file(move |picked| {
             let _ = tx.send(picked);
         });
@@ -815,17 +841,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_made_torrents_are_saved() {
-        assert!(is_made_torrent("/api/v1/jobs/7/torrent"));
-        assert!(is_made_torrent("/s/tv/api/v1/jobs/7/torrent"));
+    fn only_torrents_are_saved() {
+        assert!(is_torrent_file("/api/v1/jobs/7/torrent"));
+        assert!(is_torrent_file("/s/tv/api/v1/jobs/7/torrent"));
+        assert!(is_torrent_file("/s/tv/api/v1/torrents/0a9f/torrent"));
+        assert!(is_torrents_zip("/s/tv/api/v1/torrents/export"));
+        assert!(!is_torrents_zip(
+            "https://example.com/api/v1/torrents/export"
+        ));
+        assert!(!is_torrents_zip("/api/v1/torrents"));
         for other in [
             "/api/v1/settings",
             "/api/v1/jobs/7",
             "/api/v1/jobs//torrent",
             "/api/v1/jobs/7/../../torrent",
+            "/api/v1/jobs/7f/torrent",
+            "/api/v1/torrents/../torrent",
+            "/api/v1/torrents/x/api/v1/jobs/7/torrent",
             "https://example.com/api/v1/jobs/7/torrent",
         ] {
-            assert!(!is_made_torrent(other), "{other}");
+            assert!(!is_torrent_file(other), "{other}");
         }
         assert_eq!(file_name("a: \"b\"/c.torrent"), "a_ _b__c.torrent");
     }

@@ -73,8 +73,8 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
   secret (`pairing.rs`).
 - **Native dialogs come from Rust.** The folder picker (`tauri-plugin-dialog`) is reached
   only through the app's own `pick_folder` command; the page has no plugin permissions.
-  `save_torrent` saves a `.torrent` that was created here: it fetches the file itself, only
-  from that one kind of API path, and writes it where the user says.
+  `save_torrent` saves the `.torrent` of a torrent, or several in a zip: it fetches the file
+  itself, only from those API paths, and writes it where the user says.
   The folder picker is offered for local paths only: Local mode's folders, path mappings, and the Add
   dialog's folder in Local mode (where the server's paths are this computer's).
 - **Local mode** runs the core in the app process and talks to it through

@@ -592,6 +592,10 @@ msgstr ""
 msgid "{have} of {n}"
 msgstr ""
 
+#: src/components/torrentMenuModel.tsx
+msgid "{have} of {n} ready"
+msgstr ""
+
 #: src/components/reachability.ts
 msgid "{host} couldn't connect ({when})"
 msgstr ""
@@ -1190,6 +1194,10 @@ msgstr ""
 
 #: src/components/StatusTips.tsx
 msgid "{utp} uTP · {tcp} TCP"
+msgstr ""
+
+#: src/components/exportTorrents.ts
+msgid "{waiting, plural, one {Left out # magnet link that is still waiting for its metadata.} other {Left out # magnet links that are still waiting for their metadata.}}"
 msgstr ""
 
 #: src/components/announce.ts
@@ -3002,6 +3010,10 @@ msgstr ""
 
 #: src/components/AddTorrent.tsx
 msgid "Couldn't save routing rule: {error}"
+msgstr ""
+
+#: src/App.tsx
+msgid "Couldn't save the .torrent: {error}"
 msgstr ""
 
 #: src/components/AltSpeedsPanel.tsx
@@ -5881,6 +5893,10 @@ msgstr ""
 msgid "No members yet."
 msgstr ""
 
+#: src/components/torrentMenuModel.tsx
+msgid "No metadata yet"
+msgstr ""
+
 #: src/desktop/ProfilesPanel.tsx
 msgid "No one can sign in from the network yet. Open this one-time link in a browser to create the first account: <0>{setupLink}</0>"
 msgstr ""
@@ -7711,6 +7727,14 @@ msgstr ""
 #: src/rules/RuleEditor.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Save"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Save .torrent file…"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Save .torrent files…"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx

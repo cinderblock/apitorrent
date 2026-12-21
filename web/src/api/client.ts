@@ -39,6 +39,7 @@ import type { PackPreview } from "./generated/PackPreview";
 import type { ApproveDeviceRequest } from "./generated/ApproveDeviceRequest";
 import type { DeviceInfo } from "./generated/DeviceInfo";
 import type { DeviceRequestInfo } from "./generated/DeviceRequestInfo";
+import type { ExportTorrentsRequest } from "./generated/ExportTorrentsRequest";
 import type { FileOrder } from "./generated/FileOrder";
 import type { FilePriority } from "./generated/FilePriority";
 import type { MoveCompleted } from "./generated/MoveCompleted";
@@ -134,13 +135,30 @@ export function createdTorrentPath(slug: string | null, id: number): string {
   return `${baseIn(slug)}/jobs/${id}/torrent`;
 }
 
+/** Where a torrent's `.torrent` file is downloaded from. */
+export function torrentFilePath(id: string): string {
+  return `${base()}/torrents/${encodeURIComponent(id)}/torrent`;
+}
+
+/** Where the `.torrent` files of several are asked for, as a zip. */
+export function torrentsZipPath(): string {
+  return `${base()}/torrents/export`;
+}
+
 async function requestAt<T>(apiBase: string, method: string, path: string, body?: unknown): Promise<T> {
+  const resp = await send(`${apiBase}${path}`, method, body);
+  if (resp.status === 204) return undefined as T;
+  return (await resp.json()) as T;
+}
+
+/** The answer to a request that went well. */
+async function send(url: string, method: string, body?: unknown): Promise<Response> {
   const init: RequestInit = { method, headers: {}, credentials: "same-origin" };
   if (body !== undefined) {
     init.body = JSON.stringify(body);
     init.headers = { "content-type": "application/json" };
   }
-  const resp = await transport.fetch(`${apiBase}${path}`, init);
+  const resp = await transport.fetch(url, init);
   if (!resp.ok) {
     let err: ApiError = { code: "http_error", message: `${resp.status} ${resp.statusText}` };
     try {
@@ -152,8 +170,7 @@ async function requestAt<T>(apiBase: string, method: string, path: string, body?
     const retryAfter = Number.parseInt(resp.headers.get("retry-after") ?? "", 10);
     throw new ApiRequestError(resp.status, err.code, err.message, Number.isNaN(retryAfter) ? null : retryAfter);
   }
-  if (resp.status === 204) return undefined as T;
-  return (await resp.json()) as T;
+  return resp;
 }
 
 const enc = encodeURIComponent;
@@ -166,6 +183,10 @@ export const api = {
     requestIn<AddTorrentResponse>(slug, "POST", "/torrents", req),
   /** Inspect a `.torrent` file, magnet link, or URL before adding it. */
   inspect: (source: AddSource) => request<TorrentPreview>("POST", "/torrents/inspect", { source }),
+  /** Its `.torrent` file, with the trackers it has now. */
+  torrentFile: async (id: string) => (await send(torrentFilePath(id), "GET")).blob(),
+  /** The `.torrent` files of several, in a zip. */
+  torrentsZip: async (ids: string[]) => (await send(torrentsZipPath(), "POST", { ids } satisfies ExportTorrentsRequest)).blob(),
   pause: (id: string) => request<void>("POST", `/torrents/${enc(id)}/pause`),
   resume: (id: string) => request<void>("POST", `/torrents/${enc(id)}/resume`),
   /** Verify its pieces on disk again; it shows as checking meanwhile. */
