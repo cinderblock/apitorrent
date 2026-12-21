@@ -174,8 +174,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    mounted again (`/dev/loop18`). After: copy back, commit, new `SOURCES` in `report.ts`,
    refill and re-check the prose (reports say the rqbit list has no live status), `fstrim`,
    unmount.
-   **Status 2026-12-21 11:20 AM PST:** started 4:05 AM; all apitorrent cells done, 0 failed;
-   rqbit's S5 still running. **The host was too busy to publish the timings** (Findings), so
+   **Ran 2026-12-21, 4:05-11:43 AM PST; pinning reverted.** apitorrent's cells and rqbit's S5-0
+   and S5-1k: 0 failed. rqbit's S5-10k failed (2 of 8 rounds ran, 1 of them a warmup). All six
+   result dirs copied back (293 files, SHA-256 checked) and committed. **The host was too busy to publish the timings** (Findings), so
    `SOURCES` and the reports stay on 2026-12-16 until question 12 is answered.
 9. [ ] The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
@@ -299,6 +300,11 @@ this version", never "can't".
 
 ## Findings
 
+- **The build host's disk filled up (0 bytes free, 2026-12-21 12:52 PM PST).** Not from the bench: its
+  image is preallocated. `fstrim` of the bench disk gave back about 13 GB. Largest folders:
+  `~/build/apitorrent-shared` 209 GB, `~/ephemeral/takkel` 128 GB, other build folders
+  101 GB; Docker's build cache has 65 GB reclaimable. Other threads own these; nothing deleted.
+  A rerun needs up to about 15 GB for the bench disk to grow back.
 - **The 2026-12-21 rerun ran on a busy host.** `sar` load average: 3-5 at the start, mostly
   10-25 from 5 to 10 AM PST, 30-77 after 10 AM (S5-10k and rqbit's S5 fall there). On
   2026-12-16 it was under 3 for most of the run. Pinning keeps other work off the bench
@@ -309,6 +315,16 @@ this version", never "can't".
   - apitorrent, 2026-12-16 -> 2026-12-21: CPU per GiB up 0-14% in nearly every transfer cell;
     S5-10k idle CPU 2.25 -> 5.40%, wakeups 506 -> 617/s, list 16.6 -> 31.7 ms; S5-1k wakeups
     128 -> 147/s. Noise explains much of it; whether eeec0354 also costs more is not settled.
+  - With the control complete: rqbit's idle CPU rose x1.7 (S5-0), x1.8 (S5-1k), and x2.2 (S5-10k,
+    one round); apitorrent's x1.2, x1.2, and x2.4. Wakeups: rqbit x1.0, x1.3, x1.1; apitorrent
+    x1.0, x1.15, x1.2. So noise can explain apitorrent's rise; it doesn't prove there is no
+    regression.
+  - rqbit's S5-10k: the API didn't answer within 120 s in three attempts of round 2. The two
+    rounds that ran took 99 and 103 s to restart, against 25 s on 2026-12-14, so the likely
+    cause is the load.
+  - With live status, rqbit's list reply grows from 1.4 to 7.6 MB at 10,000 torrents, and at
+    1,000 took 2.96 ms (was 0.47), against apitorrent's 1.78 the same morning. apitorrent's own
+    reply grew too: 6.3 -> 7.9 MB.
   - Memory depends less on load: S5-10k 906 -> 449 MiB (433-542), S5-1k 106 -> 73.9, S3 121 ->
     86.6; but S2 equalized 178 -> 216, S4 from disk 41.7 -> 54.3, S7 up about 3 MiB, S5-0 5.3 -> 6.6.
   - Master has moved again: 1a9c55e9 (2026-12-21) returns freed memory to the system, which
@@ -1097,7 +1113,7 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
 11. Rerun rqbit's S5 (1,000 and 10,000 torrents) with live status in the timed list call?
     Answered 2026-12-21: yes, with step 8's rerun.
 
-12. Rerun again on a quiet night, at then-current master (it has 1a9c55e9)? Recommendation:
+12. Rerun again on a quiet night, at then-current master (it has 1a9c55e9), with rqbit's S5? Recommendation:
     yes, with the heavy jobs on the build host paused for that night, and the runner changed to wait
     between runs while the host is busy. Needs the user's yes for that night's pinning.
 
