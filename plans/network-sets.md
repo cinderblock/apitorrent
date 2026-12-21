@@ -14,13 +14,26 @@ What the user asked for (2026-12-19):
 It still fails closed: with no interface of the set up, that traffic stops, and nothing is
 sent over an interface that isn't in the set.
 
-## Design (a proposal, until the open questions are answered)
+## Decisions already made
 
-**A set** is a list of interfaces, each **main** or **backup**, with its own DNS servers.
+The user, 2026-12-20:
+
+1. **Private torrents use one address at a time**, the first main interface that is up: some
+   private trackers flag an account seen from several addresses. A switch in Settings lets
+   them use every interface. It takes effect while running, without a restart.
+2. **The web UI's interfaces can be changed in Settings**, not only by flag. A change undoes
+   itself unless it is confirmed from the new address within a minute.
+3. **A space's set covers its torrents only**, not its web UI, for now.
+
+## Design
+
+**A set** is a list of interfaces, each **main** or **backup**, with its own DNS servers and,
+optionally, its own peer port (VPN providers forward a different one on each).
 
 - Every main interface that is up is used.
 - With no main one up, the first backup in the list that is up is used, alone.
-- When a main one returns, the backup is dropped.
+- When a main one returns, the backup is dropped once the main one has been up for 30
+  seconds, so one that comes and goes doesn't drop every peer each time.
 - With none up, traffic stops and the UI says why, for each interface.
 - An empty set means any interface, as now. The one interface stored today becomes a set of one.
 
@@ -28,24 +41,30 @@ sent over an interface that isn't in the set.
 server admins change either, because a space's own admin could otherwise take its torrents
 off the VPN. Server-wide requests (blocklist, port check) use the server's set.
 
-**Engine.** What is one per session today becomes one per interface in use, an *uplink*: the
-`Net`, the listeners, uTP, DHT, LSD, port forwarding, the tracker and web seed clients, and
+**Engine.** What was one per session is one per interface, an *uplink*: the `Net`, the
+listeners, uTP, DHT, LSD, port forwarding, the tracker and web seed clients, the peer id, and
 the evidence of whether peers can reach it. Spaces that share an interface share its uplink.
 
-- A torrent holds the uplinks its space's set gives it now. Dials, announces, and web seeds
-  go only through those.
+- An uplink no set uses now is *on standby*: its `Net` refuses everything, as when the
+  interface is down. So a backup is closed by the same lock that stops leaks.
+- What a set uses now is its *route*, worked out in one place (`route.rs`, a pure function)
+  and published to every torrent. Each connection, announce, and web seed runs for as long as
+  its route has its uplink, so a change of set ends exactly what no longer belongs.
 - **An incoming connection on an uplink its torrent doesn't use is refused**, as if the
-  torrent weren't there. The DHT, LSD, and PEX on an uplink name only torrents that use it.
+  torrent weren't there, also in the encryption handshake, which would otherwise answer. The
+  DHT and LSD on an uplink name only torrents that use it.
 - New connections go to the uplink with the fewest for that torrent, among those with an
-  address in the peer's family. A peer met on two uplinks is kept once, as now by peer id.
-- Moving a torrent to another space, or changing a set, drops the connections that no
-  longer belong, and only those. One interface failing doesn't touch the others.
-- Each uplink has its own peer port, kept once chosen. VPN providers forward a different
-  port on each, and "any interface" beside a bound one can't share a port on Linux.
+  address in the peer's family. A peer met on two uplinks is kept once.
+- Each uplink has a peer id of its own, so nobody can tie the addresses together by it, and
+  trackers that go by peer id list each address. A torrent held to one address keeps one peer
+  id across a change of interface, so its tracker sees it move rather than appear twice.
+- Peer port: the interface's own, else the server's. When "any interface" and a bound one want
+  the same port, the second to open picks a free one (they can't share a port on Linux).
 - Rate and connection limits stay as they are: across all uplinks.
 
-**Trackers.** A public torrent announces on every uplink it uses, because a tracker records
-one address per announce. A private one: see question 1.
+**Trackers.** Each entry announces once per uplink it uses. As for hybrid torrents' second
+hash, only the first reports transfer, and trackers that credit accounts hear only that one.
+With the private switch on, each uplink reports the bytes that went over it.
 
 **Web UI and API.** `--api` takes several addresses or interface names, and the rule that a
 non-loopback one needs TLS, a trusted proxy, or `--allow-insecure-lan` holds for each. An
@@ -59,9 +78,9 @@ what is down or running on a backup. `SessionStats::network` becomes a list.
 
 Each lands complete, with its tests.
 
-1. [ ] Engine: uplinks, with one per session as today (no change in behavior)
-2. [ ] Server set: several mains, backups, migration of the stored setting, API, UI
-3. [ ] Space sets, refusing incoming connections for other spaces' torrents
+1. [ ] Engine: uplinks and routes, for the server's set and each space's (in progress)
+2. [ ] Server set: migration of the stored setting, API, UI
+3. [ ] Space sets: core, API, UI
 4. [ ] Web UI and API on several addresses and interfaces
 5. [ ] Leak test: two VPNs and an ordinary network; two spaces on different sets; a main one
        going down and returning; nothing of one space on the other's interface
@@ -74,18 +93,8 @@ Each lands complete, with its tests.
 - "Lanes" already means something in the announcer (`Announcer::fit_lanes`), hence "uplink".
 - `ServerConfig::listen` is one `SocketAddr`. `--plugin-listen` already opens extra listeners
   under the same rules (`check_listen`), so the server can serve on several.
-- Step 6 of `feature-gaps.md` is changing `torrent.rs` now. Start step 1 after it lands.
-
-## Open questions
-
-1. **Private torrents on several interfaces.** Recommended: one address at a time (the first
-   main interface that is up), since private trackers often limit or flag an account seen from
-   several addresses; a switch lets a set use all. Public torrents always use all.
-2. **Where the web UI's interfaces are set.** Recommended: in Settings too, not only by flag.
-   A change is undone by itself unless it is confirmed from the new address within a minute,
-   so nobody locks themselves out.
-3. **Per space, for the web UI too?** Recommended: not at first; a space's set covers its
-   torrents. Spaces can already have their own host name (`--space-host`).
+- A VPN whose server stopped answering still counts as up: WireGuard has no notion of a
+  connection. Backups take over when an interface goes down, not when it goes quiet.
 
 ## Things not to do
 
