@@ -1808,6 +1808,28 @@ Adding a client means a reader, those two traits, a `ClientKind`, and its entry 
 - **Private trackers.** Imported torrents announce as apitorrent everywhere. The wizard's
   "What comes over" and the CLI report's "Private" line list the private torrents'
   tracker hosts, to check that each lists apitorrent before starting them here.
+- **From another machine** (`apitorrent_core::moving`). Torrents are copied and moved one at a
+  time, over SSH. `apitorrent_import::machine::Machine` is the seam: list, stat, read a range,
+  follow a link, and dial an address there. Nothing in it can write. `crates/apitorrent-ssh` is
+  its one backend (SFTP, and forwarding inside the connection, so nothing listens here). The
+  readers go through `files::Files` and the clients' remote controls through `Line`, so the same
+  code serves both machines (`clients::Host`). What runs there is read from its `/proc`; where
+  that view isn't certain, a client counts as running.
+  - `POST …/import/machines` signs in and answers with the clients found, or with the machine's
+    key to confirm; nothing is sent before it is. `POST …/import/machines/key` makes an SSH key
+    for that machine and space, kept in `<data>/machine-keys` until no move needs it.
+    `POST …/import/{client}/move` starts a move, and `…/import/moves` lists them. All of it is for
+    the space's admins. A connection belongs to one space, and passwords stay in memory.
+  - Each torrent goes through `Waiting`, `Placing`, and `Here`, or `Failed` with a reason
+    (`move_torrents`). What the client has is fetched by the piece, checked in memory, and
+    written to `.apitorrent-moving/<id>` in the folder it goes to. Then the client is asked to
+    stop it, its state is read again, and what it got meanwhile is copied. The files get their
+    names, never over others, and the torrent is added, started only if it ran there. Every step
+    can be cut short: a second try goes by the table and by what is on the disk.
+  - A lost connection is made again, with longer and longer waits. A refused login isn't tried
+    again: shared servers ban addresses for it.
+  - Its row in `imported` names the machine and has `released_at` set: the files are separate,
+    so the old client isn't asked again.
 - **With the daemon stopped.** The command writes the rows into `apitorrent.db`; they
   start on the daemon's next start. One planner (`apitorrent_core::client_import`) serves
   both ways in.

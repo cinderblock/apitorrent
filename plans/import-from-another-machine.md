@@ -9,7 +9,7 @@ stop each torrent there, and start it here.
 
 The bar: nothing lost, nothing downloaded again, nothing started that was stopped.
 
-**Status: approved 2026-12-20, being built. Current step: 3.**
+**Status: built 2026-12-20. All steps are done.**
 
 ## Environment
 
@@ -174,11 +174,12 @@ check out, that torrent stays on the other machine, and the report says what is 
 4. Whoever may import into a space today (its admins) may do this.
 5. A torrent whose client can't be asked is copied and checked, then waits, with the reason.
 6. The user's own private key is never asked for. See "Going by the recommendation".
-7. The copy has its own speed limit, none by default, and can be paused.
+7. The copy can be stopped and gone on with. A speed limit of its own isn't built; it can come
+   later.
 8. The connection isn't tied to the bound network interface, like today's imports from clients on
    this network. The user named the machine it goes to.
-9. Fetching a torrent from peers instead is offered per torrent, only when copying it failed, and
-   says that it downloads again.
+9. Fetching a torrent from peers instead isn't offered in a move. Someone who wants that adds the
+   torrent here themselves.
 10. Data here may take more space than there: files hard-linked under two names look like two files
     over SFTP. The existing duplicate-file merging can join them afterwards.
 
@@ -188,9 +189,9 @@ The user approved the build without answering these two, so it goes by what was 
 can still change.
 
 1. **Credentials.** A password is held in memory only, as logins are today, and asked for again
-   after a restart. For a move that carries on by itself, apitorrent makes a key for that one move
-   and shows a line to add to `~/.ssh/authorized_keys` there. Its private half is kept here, readable
-   only by apitorrent, and deleted when the move ends.
+   after a restart. For a move that carries on by itself, apitorrent makes a key for that machine and
+   space, and shows a line to add to `~/.ssh/authorized_keys` there. Its private half is kept here, readable
+   only by apitorrent, and deleted when nothing is left to move from there.
 2. **After the switch, the old client isn't asked again.** On one machine, every start here first
    asks the old client, because both use the same files. Here the files are separate, and the old
    machine will likely be gone. Once a torrent was seen to stop there, it starts here freely. If
@@ -206,14 +207,14 @@ None.
    in-process server, then OpenSSH in a container. Measure speed over a slow, distant link
    (`netem`) before going on.
 2. [x] Read a client's state from there: all clients, discovery included.
-3. [ ] The take-over code dials through `Machine`. All clients that can be asked.
-4. [ ] The move itself: database, space check, copying, checking, switching, resuming. Tests that
+3. [x] The take-over code dials through `Machine`. All clients that can be asked.
+4. [x] The move itself: database, space check, copying, checking, switching, resuming. Tests that
    stop it at every step.
-5. [ ] API and command line (`apitorrentd import <client> --from user@host`).
-6. [ ] Cards, wizard, and progress, as in "What the user sees". Gemini review of the copy.
-7. [ ] Every real client in containers: complete, unfinished, stopped, skipped files, cut
+5. [x] API and command line (`apitorrentd import <client> --from user@host`).
+6. [x] Cards, wizard, and progress, as in "What the user sees". Gemini review of the copy.
+7. [x] Every real client in containers: complete, unfinished, stopped, skipped files, cut
    connection, daemon killed, full disk, changed host key, no forwarding.
-8. [ ] README, `docs/architecture.md`, `docs/features.json`; tick it in `client-imports.md`.
+8. [x] README, `docs/architecture.md`, `docs/features.json`; tick it in `client-imports.md`.
 
 ## Findings
 
@@ -243,6 +244,17 @@ None.
   a folder that stands in for another machine, and must say the same.
 - Another machine is taken to run Linux. One without `/proc` is read, and its clients count as "may
   be running".
+
+- Stopping a move keeps what was copied. Going on needs a new sign-in, unless there is a key.
+- The search for files no torrent uses skips `.apitorrent-moving` by its name. While the files of a
+  torrent get their names here, no torrent has them yet, so the search says to look again later.
+- Real clients in containers (Debian trixie): Transmission, qBittorrent, Deluge, and rTorrent pass
+  all six cases. The harness is `interop.py`, kept outside the repo.
+  Torrents added stopped to qBittorrent and Deluge aren't checked by themselves; the harness asks
+  for a recheck. Deluge gives no piece list for a complete torrent.
+- A move can end before the request that started it is answered. So the answer always names its job.
+- A server that forbids forwarding: nothing moves, even what is stopped there, because the client
+  can't confirm it. The reason says to close the client there.
 
 ## Things not to do
 

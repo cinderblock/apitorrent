@@ -739,7 +739,7 @@
           "clients": {
             "qui": "yes"
           },
-          "notes": "Deluge, qBittorrent, Transmission, rTorrent, BiglyBT, Vuze, µTorrent, and BitTorrent. One click for a client found on the server."
+          "notes": "Deluge, qBittorrent, Transmission, rTorrent, BiglyBT, Vuze, µTorrent, and BitTorrent. One click for a client found on the server, and a move from another machine over SSH."
         }
       ]
     },
