@@ -164,7 +164,17 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    more services); the qBittorrent reference peer saturating on uTP (report note).
 7. [x] Reports: Neon drafted, I rewrote, fresh Neon review applied (2026-12-20).
    `bench/RESULTS.md`, `bench/METHODOLOGY.md`.
-8. [ ] ← current The user reads the reports (question 10). Not pushed until then: the
+8. [ ] ← current Third apitorrent rerun, before publishing (approved by the user 2026-12-21:
+   "yes, rerun them at 4am"; pinning for this night included). All apitorrent cells at master
+   eeec0354 (clone df6c1875), then rqbit's S5 cells with live status in the timed list call.
+   `~/apitorrent-bench-final3.sh` on the build host waits for 4:00 AM PST and load under 10, and
+   gives up at 10:00 AM. Logs `~/apitorrent-bench-final3-wait.log`, `~/apitorrent-bench-final3.log`;
+   results `bench/results/2026-12-21-{apitorrent-night1..4,rqbit-s5,rqbit-s5-10k}`.
+   Pre-flight build and smoke: `~/apitorrent-bench-pre3.sh`, `.log`. The bench disk is
+   mounted again (`/dev/loop18`). After: copy back, commit, new `SOURCES` in `report.ts`,
+   refill and re-check the prose (reports say the rqbit list has no live status), `fstrim`,
+   unmount.
+9. [ ] The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
    squash: RESULTS.md links commit 59478eb8, which is only on this branch.
 
@@ -1065,10 +1075,10 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
    image on the build host (see Footprint on the build host).
 10. Publish the reports as written? They compare apitorrent with other clients by name.
     Recommendation (changed 2026-12-21): rerun apitorrent on current master first, since the
-    published idle memory would be out of date (Findings), then publish.
+    published idle memory would be out of date (Findings), then publish. Rerun approved
+    2026-12-21 (step 8); publishing still needs the user's yes.
 11. Rerun rqbit's S5 (1,000 and 10,000 torrents) with live status in the timed list call?
-    Needs one pinned night on the build host. Recommendation: yes, but it needn't hold up the
-    reports, which disclose the difference.
+    Answered 2026-12-21: yes, with step 8's rerun.
 
 ## Things not to do
 
