@@ -10,14 +10,14 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "apitorrent-bencode"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "apitorrent-deluge"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "flate2",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-dht"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "futures-util",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-metainfo"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "data-encoding",
@@ -74,7 +74,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-proxy"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "tokio",
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-tracker"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-wire"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
