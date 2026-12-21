@@ -220,7 +220,7 @@ function FoundCard({ install: f, found, seed, onStart }: { install: ClientInstal
                     )}
               </li>
             )}
-            {o.stopped > 0 && <li>{plural({ torrents: o.stopped }, { one: "# is stopped, and stays stopped here.", other: "# are stopped, and stay stopped here." })}</li>}
+            {o.stopped > 0 && <li>{plural({ torrents: o.stopped }, { one: "# is stopped there, and stays paused here.", other: "# are stopped there, and stay paused here." })}</li>}
             {o.here > 0 && <li className="muted">{plural({ torrents: o.here }, { one: "# is already here.", other: "# are already here." })}</li>}
           </ul>
         </>

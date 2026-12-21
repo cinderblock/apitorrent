@@ -266,9 +266,9 @@ export function ImportWizard({
     <dialog ref={dialog} className="dialog wide" onClose={onClose} aria-labelledby="import-title">
       <h2 id="import-title">{importJob || preview ? tr`Import from ${name}` : tr`Import from another client`}</h2>
       {(importJob && !report) || (moveJob && !importJob) ? (
-        // Running, failed, or a move-over opened from the jobs tray.
+        // Running, failed, or a take-over opened from the jobs tray.
         <JobView
-          title={importJob ? tr`Importing` : tr`Moving torrents over`}
+          title={importJob ? tr`Importing` : tr`Taking torrents over`}
           running={importJob ? importOutcome === null : moving}
           failed={importJob ? importFailed : moveFailed}
           progress={importJob ? <JobProgress job={importJob.job} /> : moveJob ? <JobProgress job={moveJob.job} /> : null}
@@ -304,8 +304,8 @@ export function ImportWizard({
               <p className="hint">
                 <Trans>These stay paused here until they have stopped in {name}.</Trans>{" "}
                 {closeFirst
-                  ? tr`Close ${name}, then take them over. apitorrent checks that ${name} is closed, then starts only the torrents that were running.`
-                  : tr`When you take them over, apitorrent stops each running torrent in ${name}, waits until it has stopped, then starts it here. Stopped torrents stay stopped.`}{" "}
+                  ? tr`Close ${name}, then take them over. apitorrent checks that ${name} is closed, then starts the torrents that were running there. Torrents already stopped there stay paused here.`
+                  : tr`When you take them over, apitorrent pauses each running torrent in ${name}, waits until it has stopped, then starts it here. Torrents already stopped there stay paused here.`}{" "}
                 <Trans>Or do it later, from Settings → Import, or by resuming one torrent at a time.</Trans>
               </p>
             }
@@ -679,13 +679,13 @@ function TakeOverResult({ report }: { report: TakeOverReport }) {
           plural(
             { torrents: report.takenOver },
             {
-              one: "Moved over # torrent: running here now, and stopped in the other client.",
-              other: "Moved over # torrents: running here now, and stopped in the other client.",
+              one: "Took over # torrent: running here now, and stopped in the other client.",
+              other: "Took over # torrents: running here now, and stopped in the other client.",
             },
           )}{" "}
         {report.leftStopped > 0 && `${leftStopped(report.leftStopped)} `}
-        {report.skipped.length > 0 && tr`${{ count: report.skipped.length }} stayed paused here:`}
-        {report.takenOver === 0 && report.leftStopped === 0 && report.skipped.length === 0 && tr`Nothing was left to move over.`}
+        {report.skipped.length > 0 && tr`${{ count: report.skipped.length }} couldn't be taken over, and stayed paused here:`}
+        {report.takenOver === 0 && report.leftStopped === 0 && report.skipped.length === 0 && tr`Nothing was left to take over.`}
       </p>
       <SkippedList skipped={report.skipped} />
     </>

@@ -114,7 +114,8 @@ behind one seam with a backend per client.
 7. [x] Interop against the real clients, in throwaway containers on sentinel.
 8. [x] Windows: importer tests, process detection, and the wizard in a headless browser.
 9. [x] README, `docs/architecture.md`.
-10. [ ] ← Public-facing review of the new copy (Gemini 4 Neon; see Open questions).
+10. [x] Public-facing review of the new copy (Gemini 4 Neon, 2026-12-20). The action is
+    "take over" everywhere, and a torrent stopped there "stays paused here".
 11. [x] Merge `origin/master` into the branch (`edb39b8`, then up to `166838c`).
 12. [x] Land on master, push, watch CI. The user, 2026-12-19: "you can push now", so it
     doesn't wait for 10.
@@ -386,9 +387,7 @@ killed, without the plugin, and closed. All pass after these:
 
 ## Open questions
 
-None. The Gemini review (step 10) can't run until the Antigravity quota resets, about
-2026-12-19 2:00 PM PST (22:00Z). The user had this pushed without waiting for it, so
-anything it changes is a follow-up commit.
+None.
 
 ## Things not to do
 

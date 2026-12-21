@@ -85,6 +85,6 @@ export function clientNames(kinds: Iterable<ClientKind>): string {
 export function leftStopped(n: number): string {
   return plural(
     { count: n },
-    { one: "# was stopped there and stays stopped here.", other: "# were stopped there and stay stopped here." },
+    { one: "# was already stopped there and stays paused here.", other: "# were already stopped there and stay paused here." },
   );
 }
