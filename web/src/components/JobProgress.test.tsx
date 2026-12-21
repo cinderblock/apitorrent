@@ -65,7 +65,7 @@ describe("how a job ended", () => {
 
   test("a take-over counts those left stopped", () => {
     const report = { takenOver: 3, leftStopped: 2, skipped: [{ name: "c", reason: "r" }] };
-    expect(jobSummary(job({}, { kind: "takeOver", report }))).toBe("Moved over 5, 1 stayed paused.");
+    expect(jobSummary(job({}, { kind: "takeOver", report }))).toBe("Took over 5; 1 couldn't be taken over.");
   });
 
   test("a torrent that was made, and whether it seeds", () => {

@@ -7,7 +7,7 @@ import { formatBytes } from "../format";
 import { clientName } from "./clients";
 
 export function jobTitle(job: Job): string {
-  if (job.kind === "takeOver") return t`Moving torrents over`;
+  if (job.kind === "takeOver") return t`Taking torrents over`;
   if (job.kind === "create") return t`Create a torrent`;
   return job.client ? t`Import from ${{ client: clientName(job.client) }}` : t`Import`;
 }
@@ -36,7 +36,7 @@ export function jobSummary(job: Job): string {
       const r = o.report;
       const moved = r.takenOver + r.leftStopped;
       const skipped = r.skipped.length;
-      return skipped > 0 ? t`Moved over ${moved}, ${skipped} stayed paused.` : t`Moved over ${moved}.`;
+      return skipped > 0 ? t`Took over ${moved}; ${skipped} couldn't be taken over.` : t`Took over ${moved}.`;
     }
     case "create":
       return o.torrent.seeding ? t`"${{ name: o.torrent.name }}" is ready, and seeding.` : t`"${{ name: o.torrent.name }}" is ready.`;

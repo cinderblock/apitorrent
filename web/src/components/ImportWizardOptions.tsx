@@ -91,7 +91,10 @@ export function ImportWizardOptions({
             {c.withRenamedFiles > 0 && (
               <>
                 {" "}
-                {t`${plural({ files: c.renamedFiles }, { one: "# file", other: "# files" })} renamed in ${client} (in ${plural({ torrents: c.withRenamedFiles }, { one: "# torrent", other: "# torrents" })}) ${plural({ files: c.renamedFiles }, { one: "keeps its name", other: "keep their names" })}.`}
+                {plural({ files: c.renamedFiles }, {
+                  one: `# file renamed in ${client} keeps its name.`,
+                  other: `# files renamed in ${client} keep their names (in ${plural({ torrents: c.withRenamedFiles }, { one: "# torrent", other: "# torrents" })}).`,
+                })}
               </>
             )}
           </>
@@ -188,7 +191,7 @@ export function ImportWizardOptions({
           c.withTotals === 0
             ? none
             : o.totals
-              ? t`${{ downloaded: formatBytes(c.downloaded) }} downloaded and ${{ uploaded: formatBytes(c.uploaded) }} uploaded in all, and the time spent seeding. Ratios and seed limits count from these.`
+              ? t`${{ downloaded: formatBytes(c.downloaded) }} downloaded and ${{ uploaded: formatBytes(c.uploaded) }} uploaded in all, and the time spent seeding. Ratios and seed limits count from these. They aren't announced to trackers again.`
               : t`Start at zero here: ratios and seed limits count from now.`
         }
       />
@@ -201,7 +204,10 @@ export function ImportWizardOptions({
           c.withSkippedFiles === 0
             ? none
             : o.skippedFiles
-              ? t`${plural({ files: c.skippedFiles }, { one: "# file", other: "# files" })} ${client} doesn't download (in ${plural({ torrents: c.withSkippedFiles }, { one: "# torrent", other: "# torrents" })}) ${plural({ files: c.skippedFiles }, { one: "stays", other: "stay" })} skipped.`
+              ? plural({ files: c.skippedFiles }, {
+                  one: `# file skipped in ${client} stays skipped here.`,
+                  other: `# files skipped in ${client} stay skipped here (in ${plural({ torrents: c.withSkippedFiles }, { one: "# torrent", other: "# torrents" })}).`,
+                })
               : plural({ files: c.skippedFiles }, { one: `# file ${client} skips is downloaded here.`, other: `# files ${client} skips are downloaded here.` })
         }
       />
@@ -253,7 +259,7 @@ export function ImportWizardOptions({
           c.moveCompleted === 0
             ? none
             : o.moveCompleted
-              ? plural({ torrents: c.moveCompleted }, { one: `# torrent moves its files where ${client} would once complete, and seeds from there.`, other: `# torrents move their files where ${client} would once complete, and seed from there.` })
+              ? plural({ torrents: c.moveCompleted }, { one: `# torrent moves its files to where ${client} would move them when complete, and seeds from there.`, other: `# torrents move their files to where ${client} would move them when complete, and seed from there.` })
               : plural({ torrents: c.moveCompleted }, { one: `# torrent keeps its files where they download.`, other: `# torrents keep their files where they download.` })
         }
       />
@@ -323,8 +329,8 @@ export function ImportWizardOptions({
         detail={
           paused
             ? closeFirst
-              ? t`All come over paused and keep running in ${client}. Close ${client} before you resume one here.`
-              : t`All come over paused and keep running in ${client}. Resuming one here pauses it there first.`
+              ? t`All come over paused, and nothing changes in ${client}. Close ${client} before you resume one here.`
+              : t`All come over paused, and nothing changes in ${client}. Resuming one here pauses it there first.`
             : c.running === 0
               ? t`None of the ticked torrents run in ${client}: they come over paused.`
               : closeFirst

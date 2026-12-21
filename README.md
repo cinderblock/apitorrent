@@ -578,7 +578,7 @@ its defaults, and what has no equivalent here.
 With the daemon running, the quickest way is a click. The empty torrent list, the new-space
 form, and Settings → Import show a card for each client found on the server. It says how
 many torrents come over and into which space, how many are running there (they stop there,
-then start here) or stopped (they stay stopped), which private trackers to check first, and
+then start here) or stopped (they stay paused here), which private trackers to check first, and
 which torrents can't come over yet and why: their files aren't where that client says, say.
 The files stay where they are. A login is asked for only where the client wants one. If
 something stops it partway, what didn't move is listed and waits, paused, under Settings →
@@ -598,15 +598,16 @@ sequential download, first and last pieces first, super-seeding, any private tra
 whether running torrents start here, and each of the client's own settings, marked
 when changed from its default), each
 with what it amounts to and a box to leave it out; labels can be renamed on the way in.
-What can't come over is listed too. Afterwards it offers to move them over
+What can't come over is listed too. Afterwards it offers to take them over
 at once, and to go on to the next installation.
 
-A torrent runs in only one client at a time. apitorrent starts an imported torrent only
-after it has stopped in the client it came from, and asks that client to stop it. Moving
-them over starts here what was running there, and leaves stopped what was stopped. Whatever
-the other client downloaded, finished, moved, or renamed since the import comes along:
-apitorrent looks again after the torrent has stopped there, and checks the files of
-unfinished ones for pieces that client hadn't recorded yet. How each client is asked:
+A torrent runs in only one client at a time. apitorrent asks the other client to
+pause an imported torrent, and starts it here only after it has stopped there. Taking
+torrents over starts those that were running there; those already stopped there stay paused
+here. Whatever the other client downloaded, finished, moved, or renamed since the import
+comes along: apitorrent reads that client's state again after the torrent has stopped there,
+and checks the files of unfinished ones for pieces that client hadn't recorded yet. How each
+client is asked:
 
 - **Deluge**: through its daemon, with the port, certificate, and `localclient` password
   from its config folder.
@@ -626,11 +627,11 @@ used for that one request and never stored; on the command line, give it with
 `--username` and `--password-file` (and `--web-url` for another address). apitorrent never
 changes another client's own settings or lists.
 
-It then waits until the client itself reports the torrents stopped and, where the client
-can tell, until its trackers have answered (at most 20 s). The tracker sees the other client quit,
-then apitorrent start from zero: the imported totals are shown here but never
-announced again, so no byte counts twice. If the client isn't running, the torrent just
-starts; one that runs but can't be reached leaves the torrent stopped here, with the
+After asking, apitorrent waits until the client itself reports the torrents stopped and, where
+the client reports what its trackers say, until they have answered (at most 20 s). The tracker
+sees the other client quit, then apitorrent start from zero: the imported totals are shown here but never
+announced again, so no byte counts twice. If the client isn't running, the torrent starts
+right away; if the client is running but can't be reached, the torrent stays paused here, with the
 reason. The import does this for the torrents it starts; ones imported paused wait, and
 resuming one takes it over then. Settings → Import → "Take over all" takes over everything
 still waiting at once. Every later start asks the other client again, in case the torrent

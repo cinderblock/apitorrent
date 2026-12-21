@@ -29,14 +29,14 @@ export function TakeOverSection() {
   return (
     <SettingCard
       title={t`Still in another client`}
-      description={t`Imported torrents stay paused here until they have stopped in the client they came from, so only one client runs each. Taking them over pauses them there and starts here those that were running; µTorrent and BitTorrent have to be closed first. Resuming a single torrent does the same for it.`}
+      description={t`Imported torrents stay paused here until they have stopped in the other client, so only one client runs each. Taking them over pauses each running torrent there, waits until it has stopped, then starts it here. Torrents already stopped there stay paused here. Close µTorrent and BitTorrent first, and BiglyBT or Vuze unless its Web Remote plugin is on. Resuming a single torrent takes over just that one.`}
     >
       <TakeOverList slug={slug} empty={<Empty><Trans>No imported torrent is waiting on another client.</Trans></Empty>} />
     </SettingCard>
   );
 }
 
-/** The space's torrents still waiting on another client, and the button that moves them over. `empty`: what to show with none; `hint`: what to say above them. */
+/** The space's torrents still waiting on another client, and the button that takes them over. `empty`: what to show with none; `hint`: what to say above them. */
 export function TakeOverList({ slug, empty = null, hint = null }: { slug: string | null; empty?: ReactNode; hint?: ReactNode }) {
   const [waiting, setWaiting] = useState<ImportSource[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,7 +109,7 @@ export function TakeOverList({ slug, empty = null, hint = null }: { slug: string
         <p className={report.skipped.length > 0 ? "error-text" : "ok-text"}>
           {plural({ count: report.takenOver + report.leftStopped }, { one: "Took over # torrent.", other: "Took over # torrents." })}
           {report.leftStopped > 0 && ` ${leftStopped(report.leftStopped)}`}
-          {report.skipped.length > 0 && ` ${t`${{ count: report.skipped.length }} stayed paused:`}`}
+          {report.skipped.length > 0 && ` ${t`${{ count: report.skipped.length }} couldn't be taken over, and stayed paused:`}`}
         </p>
       )}
       {report && <SkippedList skipped={report.skipped} />}
