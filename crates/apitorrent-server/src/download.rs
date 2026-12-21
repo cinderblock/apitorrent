@@ -36,7 +36,7 @@ pub(crate) fn file_body(file: std::fs::File) -> Body {
 
 /// A `Content-Disposition` that saves as `name`: its exact spelling for browsers that know
 /// RFC 5987 (all current ones), and an ASCII stand-in.
-fn attachment(name: &str) -> String {
+pub(crate) fn attachment(name: &str) -> String {
     use std::fmt::Write as _;
     let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
     let ascii: String = name

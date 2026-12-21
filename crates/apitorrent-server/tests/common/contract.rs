@@ -74,7 +74,11 @@ pub fn check(x: &Exchange<'_>) {
             matches(&format!("{what} {}", x.status), documented, &answer);
         }
         Some(other) => assert!(
-            documented["content"][other].is_object(),
+            documented["content"][other].is_object()
+                // `video/*`
+                || other.split_once('/').is_some_and(|(kind, _)| {
+                    documented["content"][format!("{kind}/*")].is_object()
+                }),
             "{what} answered with {other}, which its description doesn't name"
         ),
         None => assert!(
