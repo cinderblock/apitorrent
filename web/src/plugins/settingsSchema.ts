@@ -149,7 +149,7 @@ export function describeCapabilities(c: PluginCapabilities): string[] {
   for (const g of c.network ?? []) out.push(t`connect to ${{ g: grantText(g) }}`);
   for (const p of c.networkFromSettings ?? []) out.push(t`connect to the hosts you enter in its \`${p}\` setting`);
   for (const p of c.smtpFromSettings ?? []) {
-    out.push(t`send email through the server you enter in its \`${p}\` setting`);
+    out.push(t`send encrypted email through the mail server you enter in its \`${p}\` setting`);
   }
   for (const s of c.api ?? []) out.push(SCOPES[s] ?? s);
   for (const r of c.routes ?? []) {

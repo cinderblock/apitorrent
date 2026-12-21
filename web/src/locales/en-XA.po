@@ -6521,6 +6521,10 @@ msgstr ""
 msgid "Programs"
 msgstr ""
 
+#: src/settings/ProgramsCard.tsx
+msgid "Programs the server runs when a torrent is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
+msgstr ""
+
 #: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
@@ -7283,10 +7287,6 @@ msgstr ""
 msgid "saved"
 msgstr ""
 
-#: src/plugins/PluginsPage.tsx
-msgid "Saved; the plugin has them now."
-msgstr ""
-
 #: src/components/StorageRootsSection.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Saved."
@@ -7446,7 +7446,7 @@ msgid "Send a test"
 msgstr ""
 
 #: src/plugins/settingsSchema.ts
-msgid "send email through the server you enter in its `{p}` setting"
+msgid "send encrypted email through the mail server you enter in its `{p}` setting"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -7602,6 +7602,10 @@ msgstr ""
 
 #: src/plugins/PluginsPage.tsx
 msgid "Settings for {spaceName}; other spaces have their own."
+msgstr ""
+
+#: src/plugins/PluginsPage.tsx
+msgid "Settings saved."
 msgstr ""
 
 #: src/settings/SettingsPage.tsx
@@ -8461,10 +8465,6 @@ msgstr ""
 
 #: src/jobs.ts
 msgid "The server restarted, so how this ended is unknown. Whatever it finished is kept."
-msgstr ""
-
-#: src/settings/ProgramsCard.tsx
-msgid "The server runs these for each torrent. They are set where it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed here."
 msgstr ""
 
 #: src/settings/model.ts

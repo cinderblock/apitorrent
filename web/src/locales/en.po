@@ -6521,6 +6521,10 @@ msgstr "Program code and mapped files"
 msgid "Programs"
 msgstr "Programs"
 
+#: src/settings/ProgramsCard.tsx
+msgid "Programs the server runs when a torrent is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
+msgstr "Programs the server runs when a torrent is added or finishes. They are set when it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed from the web UI or the API. Their arguments aren't shown."
+
 #: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
@@ -7283,10 +7287,6 @@ msgstr "Save your changes?"
 msgid "saved"
 msgstr "saved"
 
-#: src/plugins/PluginsPage.tsx
-msgid "Saved; the plugin has them now."
-msgstr "Saved; the plugin has them now."
-
 #: src/components/StorageRootsSection.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Saved."
@@ -7446,8 +7446,8 @@ msgid "Send a test"
 msgstr "Send a test"
 
 #: src/plugins/settingsSchema.ts
-msgid "send email through the server you enter in its `{p}` setting"
-msgstr "send email through the server you enter in its `{p}` setting"
+msgid "send encrypted email through the mail server you enter in its `{p}` setting"
+msgstr "send encrypted email through the mail server you enter in its `{p}` setting"
 
 #: src/settings/ServerSections.tsx
 msgid "Send peer, web seed and tracker connections through a SOCKS or HTTP proxy. A change applies to new connections at once."
@@ -7603,6 +7603,10 @@ msgstr "Settings → Import"
 #: src/plugins/PluginsPage.tsx
 msgid "Settings for {spaceName}; other spaces have their own."
 msgstr "Settings for {spaceName}; other spaces have their own."
+
+#: src/plugins/PluginsPage.tsx
+msgid "Settings saved."
+msgstr "Settings saved."
 
 #: src/settings/SettingsPage.tsx
 msgid "Settings sections"
@@ -8462,10 +8466,6 @@ msgstr "The server reports no storage roots."
 #: src/jobs.ts
 msgid "The server restarted, so how this ended is unknown. Whatever it finished is kept."
 msgstr "The server restarted, so how this ended is unknown. Whatever it finished is kept."
-
-#: src/settings/ProgramsCard.tsx
-msgid "The server runs these for each torrent. They are set where it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed here."
-msgstr "The server runs these for each torrent. They are set where it is started, with <0>--on-added</0> and <1>--on-finished</1>, and can't be changed here."
 
 #: src/settings/model.ts
 msgid "The server's certificate and pairing code"

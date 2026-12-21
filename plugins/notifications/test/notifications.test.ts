@@ -278,7 +278,7 @@ test("email is tried again when that can help", async () => {
   expect(host.emails.map((e) => e.subject.at(-1))).toEqual(["0", "0", "0", "1", "2", "3"]);
   expect(logged.filter((l) => l.includes("will try again"))).toHaveLength(2);
   expect(logged.filter((l) => l.includes("not delivered"))).toEqual([
-    "Email: not delivered: smtp.example.com: the username or password was refused: 535 no …, see help.example",
+    "Email: not delivered: smtp.example.com: sign-in was refused. Check the username and password, and whether it needs an app password: 535 no …, see help.example",
     "Email: not delivered: smtp.example.com: 535 no …, see help.example",
     "Email: not delivered: smtp.example.com: 535 no …, see help.example",
   ]);
@@ -297,7 +297,7 @@ test("a test says how each service went, without a secret", async () => {
     results: [
       { name: "ntfy", ok: true },
       { name: "Email", ok: true },
-      { name: "Discord", ok: false, problem: "discord.example answered 404: nothing is at this address" },
+      { name: "Discord", ok: false, problem: expect.stringContaining("discord.example answered 404: nothing was found there.") },
       { name: "Webhook", ok: false, problem: expect.stringContaining("hook.example: error sending request") },
     ],
   });

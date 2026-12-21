@@ -415,11 +415,13 @@ settings.
 - **Webhook**: a URL of yours, which gets a POST with JSON for every event:
   `event` (`added`, `finished`, `error`, or `test`), `time`, `title`, `message`, and
   `torrent` (`id`, `name`, `infoHashV1`, `infoHashV2`, `size`, `label`, `tags`,
-  `savePath`, `error`; null for a test). If it needs a password, set its `Authorization` header.
+  `savePath`, `error`; null for a test). If it needs
+  a token, set its `Authorization` header, such as `Bearer abc123`.
 
 A server on your own network is given by its IP address, and a mail server there needs a
-certificate for that address that the system trusts. URLs, tokens, and the mail password
-are never shown again once saved, and never logged. Events a few seconds apart share one
+certificate for that address that the system trusts. The ntfy topic and token, the mail
+password, the Discord and webhook URLs, and the `Authorization` header are never shown
+again once saved, and never logged. Events a few seconds apart share one
 message, except on a webhook. A message that can't be delivered is tried again for a few
 minutes. Torrents imported from another client don't count as added.
 
@@ -443,14 +445,15 @@ The program reads about the torrent from environment variables:
 | `APITORRENT_TORRENT_ID` | Its id in the API |
 | `APITORRENT_TORRENT_NAME` | Its name |
 | `APITORRENT_TORRENT_SAVE_PATH` | The folder it is saved in |
-| `APITORRENT_TORRENT_PATH` | Its own file or folder in there, by the name it has on disk |
+| `APITORRENT_TORRENT_PATH` | The full path of its own file or folder on disk |
 | `APITORRENT_TORRENT_LABEL` | Its label, or empty |
 | `APITORRENT_TORRENT_TAGS` | Its tags with commas between them, or empty |
 | `APITORRENT_TORRENT_SIZE` | Its size in bytes |
 | `APITORRENT_TORRENT_INFO_HASH_V1`, `…_V2` | Its info-hashes, or empty |
 
-- **The name is whatever its maker chose.** apitorrent starts the program directly, never
-  through a shell. In a shell script, always quote it: `"$APITORRENT_TORRENT_NAME"`.
+- **Torrent names come from strangers.** apitorrent starts the program directly, never
+  through a shell. In a shell script, always quote the variables, such as
+  `"$APITORRENT_TORRENT_NAME"` and `"$APITORRENT_TORRENT_PATH"`.
 - **Only these options set it.** The web UI shows server admins which programs run, under
   Settings, Files. Nothing in the UI or the API can change them, so signing in is never
   enough to run something on the server.

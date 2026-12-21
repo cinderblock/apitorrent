@@ -517,7 +517,7 @@ function SettingsPanel({ id, testable, running }: { id: string; testable: boolea
         <button type="submit" className="primary" disabled={busy}>
           <Trans>Save settings</Trans>
         </button>
-        {saved && <span className="muted"><Trans>Saved; the plugin has them now.</Trans></span>}
+        {saved && <span className="muted"><Trans>Settings saved.</Trans></span>}
       </div>
       {testable && (
         <SendTest
