@@ -39,10 +39,10 @@ use crate::{
 };
 
 /// Used, revoked and expired links are forgotten this long after they stopped working.
-const KEEP_FINISHED: Duration = Duration::from_secs(30 * 24 * 3600);
+const KEEP_FINISHED: Duration = Duration::from_hours(720);
 const MAX_NOTE: usize = 200;
 /// How long a browser sign-in link works.
-pub const BROWSER_LINK_TTL: Duration = Duration::from_secs(10 * 60);
+pub const BROWSER_LINK_TTL: Duration = Duration::from_mins(10);
 
 /// A new link. Give `secret` to the person it is for; it is never shown again.
 #[derive(Clone)]

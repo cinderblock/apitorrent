@@ -23,9 +23,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Generous: a Deluge import or a big `.torrent` upload can take a while.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 /// For whole files, which may be large and the connection slow.
-const TRANSFER_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
+const TRANSFER_TIMEOUT: Duration = Duration::from_hours(6);
 /// For an answer read as it comes: whoever reads it knows when to stop waiting.
-const OPEN_TIMEOUT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+const OPEN_TIMEOUT: Duration = Duration::from_hours(720);
 
 const USER_AGENT: &str = concat!("apitorrent-client/", env!("CARGO_PKG_VERSION"));
 

@@ -67,7 +67,7 @@ const BOOTSTRAP_RETRY: Duration = Duration::from_secs(30);
 const SPARSE_TABLE: usize = 8;
 /// Strangers we pinged recently, so a chatty querier isn't pinged on every query.
 const MAX_RECENT_VERIFY: usize = 1024;
-const VERIFY_AGAIN_AFTER: Duration = Duration::from_secs(5 * 60);
+const VERIFY_AGAIN_AFTER: Duration = Duration::from_mins(5);
 /// External-address votes remembered per family (BEP 42).
 const MAX_IP_VOTES: usize = 32;
 /// Votes needed before we act on an external address.

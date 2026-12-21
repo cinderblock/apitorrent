@@ -22,8 +22,8 @@ pub struct BanPolicy {
 impl Default for BanPolicy {
     fn default() -> Self {
         Self {
-            base: Duration::from_secs(60 * 60),
-            max: Duration::from_secs(7 * 24 * 60 * 60),
+            base: Duration::from_hours(1),
+            max: Duration::from_hours(168),
         }
     }
 }

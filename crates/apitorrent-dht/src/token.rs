@@ -15,7 +15,7 @@ use rand::{Rng, RngExt};
 use sha1::{Digest, Sha1};
 
 /// How often the secret rotates.
-pub const ROTATE_EVERY: Duration = Duration::from_secs(5 * 60);
+pub const ROTATE_EVERY: Duration = Duration::from_mins(5);
 
 /// The length of the tokens we hand out.
 pub const TOKEN_LEN: usize = 8;

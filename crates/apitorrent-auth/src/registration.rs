@@ -32,7 +32,7 @@ use crate::store::{self, UserRow, user_by_id, user_by_name};
 use crate::{Auth, AuthError, ClientMeta, Result, normalize_username, optional_label};
 
 /// How long a registration token from `apitorrentd register-device` works.
-pub const REGISTRATION_TTL: Duration = Duration::from_secs(10 * 60);
+pub const REGISTRATION_TTL: Duration = Duration::from_mins(10);
 
 /// A token made by [`create_registration_token`], to print once.
 #[derive(Clone)]

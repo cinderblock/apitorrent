@@ -182,11 +182,11 @@ fn session_expiry_and_rotation() {
 
     // Idle expiry: activity within the idle window keeps it alive...
     for _ in 0..4 {
-        f.clock.advance(Duration::from_secs(6 * 24 * 3600));
+        f.clock.advance(Duration::from_hours(144));
         assert!(f.auth.authenticate_session(&s2.secret).unwrap().is_some());
     }
     // ...but not past the absolute lifetime (30 days).
-    f.clock.advance(Duration::from_secs(6 * 24 * 3600));
+    f.clock.advance(Duration::from_hours(144));
     assert!(f.auth.authenticate_session(&s2.secret).unwrap().is_none());
     assert!(!f.auth.still_valid(&p2).unwrap());
 
@@ -374,7 +374,7 @@ fn device_pairing() {
         scope: TokenScope::Read,
         account: false,
     };
-    f.clock.advance(Duration::from_secs(11 * 60));
+    f.clock.advance(Duration::from_mins(11));
     assert!(matches!(
         f.auth.approve_device_request(&admin, 1, &approve, &meta()),
         Err(AuthError::ReauthRequired)
@@ -465,7 +465,7 @@ fn device_pairing() {
 fn sensitive_changes_need_recent_auth() {
     let f = fixture(PasswordMode::Fallback);
     let admin = f.admin();
-    f.clock.advance(Duration::from_secs(11 * 60));
+    f.clock.advance(Duration::from_mins(11));
     let req = CreateTokenRequest {
         name: "late".into(),
         scope: TokenScope::Read,
@@ -482,7 +482,7 @@ fn sensitive_changes_need_recent_auth() {
         .unwrap()
         .unwrap();
     f.auth.create_token(&admin, &req, &meta()).unwrap();
-    f.clock.advance(Duration::from_secs(11 * 60));
+    f.clock.advance(Duration::from_mins(11));
     let admin = f
         .auth
         .authenticate_session(
@@ -493,7 +493,7 @@ fn sensitive_changes_need_recent_auth() {
         )
         .unwrap()
         .unwrap();
-    f.clock.advance(Duration::from_secs(11 * 60));
+    f.clock.advance(Duration::from_mins(11));
     let stale = admin;
     assert!(matches!(
         f.auth.create_token(&stale, &req, &meta()),
@@ -635,7 +635,7 @@ fn privileged_actions_outside_the_crate() {
         f.auth.require_recent(&token),
         Err(AuthError::Forbidden(_))
     ));
-    f.clock.advance(Duration::from_secs(11 * 60));
+    f.clock.advance(Duration::from_mins(11));
     assert!(matches!(
         f.auth.require_recent(&admin),
         Err(AuthError::ReauthRequired)
@@ -1116,7 +1116,7 @@ mod enrollment {
             Err(AuthError::NotFound)
         ));
         // Managing users needs a recent sign-in.
-        f.clock.advance(Duration::from_secs(11 * 60));
+        f.clock.advance(Duration::from_mins(11));
         let zed_link = invite(&f, &local, &[(1, SpaceRole::User)]);
         let zed = enroll(&f, &zed_link.secret, "zed").unwrap();
         assert!(matches!(
@@ -1478,10 +1478,10 @@ fn the_first_admin_registers_from_an_app() {
 fn the_setup_token_lasts_ten_minutes() {
     let f = fixture(PasswordMode::Off);
     let first = f.last_token();
-    f.clock.advance(Duration::from_secs(9 * 60));
+    f.clock.advance(Duration::from_mins(9));
     f.auth.tick().unwrap();
     assert_eq!(f.last_token(), first);
-    f.clock.advance(Duration::from_secs(2 * 60));
+    f.clock.advance(Duration::from_mins(2));
     f.auth.tick().unwrap();
     assert_ne!(f.last_token(), first, "a new one replaces it");
     assert!(matches!(

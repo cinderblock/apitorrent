@@ -34,7 +34,7 @@ pub const PORT: u16 = 6771;
 /// Announces from one host are rate-limited by peers, so batch info-hashes per message.
 const HASHES_PER_MESSAGE: usize = 8;
 /// How often each torrent is announced.
-const ANNOUNCE_EVERY: Duration = Duration::from_secs(5 * 60);
+const ANNOUNCE_EVERY: Duration = Duration::from_mins(5);
 /// A datagram larger than this isn't an LSD announce.
 const MAX_DATAGRAM: usize = 1400;
 

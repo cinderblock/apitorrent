@@ -19,9 +19,9 @@ use crate::fsutil::{read_optional, write_atomic};
 use crate::store::{CertSource, CertStore};
 
 /// How long a self-signed certificate is valid.
-pub const SELF_SIGNED_VALIDITY: Duration = Duration::from_secs(365 * 24 * 3600);
+pub const SELF_SIGNED_VALIDITY: Duration = Duration::from_hours(8760);
 /// Reissue when less than this is left.
-const RENEW_BEFORE: Duration = Duration::from_secs(30 * 24 * 3600);
+const RENEW_BEFORE: Duration = Duration::from_hours(720);
 
 /// Load the self-signed certificate in `dir`, creating or reissuing it as needed so that
 /// it names exactly `names` (host names and IP addresses) and has at least 30 days left.
@@ -98,7 +98,7 @@ pub fn spawn_self_signed_renewer(
     names: Vec<String>,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
-        let mut tick = tokio::time::interval(Duration::from_secs(24 * 3600));
+        let mut tick = tokio::time::interval(Duration::from_hours(24));
         tick.tick().await;
         loop {
             tick.tick().await;
@@ -147,7 +147,7 @@ mod tests {
         assert_eq!(c.info.spki_sha256, a.info.spki_sha256);
         assert_eq!(c.info.dns_names, ["localhost", "nas.lan"]);
         // Near expiry: reissued, same key.
-        let later = now + SELF_SIGNED_VALIDITY - Duration::from_secs(10 * 24 * 3600);
+        let later = now + SELF_SIGNED_VALIDITY - Duration::from_hours(240);
         let d = ensure_self_signed(dir.path(), &names2, later).unwrap();
         assert_eq!(d.info.spki_sha256, a.info.spki_sha256);
         assert!(d.info.not_after > c.info.not_after);

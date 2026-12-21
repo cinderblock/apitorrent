@@ -1599,7 +1599,7 @@ async fn read_incoming(
 }
 
 /// How often each public torrent is announced on the DHT.
-const DHT_ANNOUNCE_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+const DHT_ANNOUNCE_EVERY: std::time::Duration = std::time::Duration::from_mins(15);
 
 /// Announce every public torrent on the DHT (BEP 5) of each interface it uses, when it appears
 /// there and every 15 minutes, feeding the peers the lookups find to the torrent. Stops with

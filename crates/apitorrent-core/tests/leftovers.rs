@@ -15,7 +15,7 @@ use apitorrent_types::watch::WatchFolder;
 use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState};
 use base64::Engine as _;
 
-const HOUR: Duration = Duration::from_secs(60 * 60);
+const HOUR: Duration = Duration::from_hours(1);
 
 fn config(root: &Path) -> CoreConfig {
     CoreConfig {

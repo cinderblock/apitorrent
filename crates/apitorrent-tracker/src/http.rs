@@ -395,7 +395,7 @@ mod tests {
         body.extend_from_slice(&[0xc8, 0xd5]);
         body.extend_from_slice(b"10:tracker id3:abc15:warning message4:hmm!e");
         let r = parse_announce(&body).unwrap();
-        assert_eq!(r.interval, Duration::from_secs(1800));
+        assert_eq!(r.interval, Duration::from_mins(30));
         assert_eq!(r.min_interval, Some(Duration::from_secs(60)));
         assert_eq!(r.seeders, Some(5));
         assert_eq!(r.leechers, Some(3));
@@ -489,7 +489,7 @@ mod tests {
     #[test]
     fn ignores_bytes_after_the_dictionary() {
         let r = parse_announce(b"d8:intervali1800e5:peers0:e\n<!-- 0.002s -->").unwrap();
-        assert_eq!(r.interval, Duration::from_secs(1800));
+        assert_eq!(r.interval, Duration::from_mins(30));
         assert_eq!(r.quirks, [ResponseQuirk::TrailingData { bytes: 16 }]);
         assert!(
             parse_announce(b"d8:intervali1ee")

@@ -41,13 +41,13 @@ use apitorrent_tracker::{AnnounceEvent, AnnounceResponse, ResponseQuirk, passkey
 const MIN_INTERVAL: Duration = Duration::from_secs(60);
 /// How long a tracker that names no minimum interval is left alone before an announce asked
 /// for by hand, unless its regular interval is shorter. libtorrent's default.
-const DEFAULT_MIN_INTERVAL: Duration = Duration::from_secs(5 * 60);
+const DEFAULT_MIN_INTERVAL: Duration = Duration::from_mins(5);
 /// The same after a failed announce. Long enough that repeated clicks don't pile up.
 const AFTER_FAILURE: Duration = Duration::from_secs(10);
 /// Never wait longer than this between announces.
-const MAX_INTERVAL: Duration = Duration::from_secs(2 * 3600);
+const MAX_INTERVAL: Duration = Duration::from_hours(2);
 const FIRST_BACKOFF: Duration = Duration::from_secs(60);
-pub(crate) const MAX_BACKOFF: Duration = Duration::from_secs(30 * 60);
+pub(crate) const MAX_BACKOFF: Duration = Duration::from_mins(30);
 /// How long a tier waits for the answer to its `stopped` before announcing again anyway.
 pub(crate) const STOP_WAIT: Duration = Duration::from_secs(20);
 
@@ -760,7 +760,7 @@ mod tests {
         assert!(a.due(t0, NONE).is_empty(), "in flight");
         a.on_success(&jobs[0], &response(1800), t0);
         assert!(a.due(t0 + Duration::from_secs(1799), NONE).is_empty());
-        let jobs = a.due(t0 + Duration::from_secs(1800), NONE);
+        let jobs = a.due(t0 + Duration::from_mins(30), NONE);
         assert_eq!(jobs[0].event, AnnounceEvent::None);
         a.on_success(&jobs[0], &response(1800), t0);
 
@@ -1018,7 +1018,7 @@ mod tests {
             (due[0].url.as_str(), due[0].event),
             ("udp://c", AnnounceEvent::Started)
         );
-        let later = a.due(t0 + Duration::from_secs(1800), NONE);
+        let later = a.due(t0 + Duration::from_mins(30), NONE);
         assert_eq!(later.len(), 1);
         assert_eq!(
             (later[0].url.as_str(), later[0].event),
@@ -1088,7 +1088,7 @@ mod tests {
             (due[0].info_hash, due[0].event),
             (v2, AnnounceEvent::Started)
         );
-        let t1 = t0 + Duration::from_secs(1800);
+        let t1 = t0 + Duration::from_mins(30);
         let later = a.due(t1, totals(10, 20));
         let kept = later.iter().find(|j| j.info_hash == v1).unwrap();
         assert_eq!(kept.event, AnnounceEvent::None);
@@ -1097,7 +1097,7 @@ mod tests {
         // Answers still find their lane after the lanes moved.
         a.on_success(kept, &response(1800), t1);
         assert!(
-            a.due(t1 + Duration::from_secs(1800), NONE)
+            a.due(t1 + Duration::from_mins(30), NONE)
                 .iter()
                 .any(|j| j.info_hash == v1),
             "the answer reached v1's lane, which is due again"
@@ -1120,7 +1120,7 @@ mod tests {
             (stops[0].info_hash, stops[0].event),
             (v2, AnnounceEvent::Stopped)
         );
-        let later = a.due(t0 + Duration::from_secs(1800), NONE);
+        let later = a.due(t0 + Duration::from_mins(30), NONE);
         assert_eq!(later.len(), 1);
         assert_eq!(
             (later[0].info_hash, later[0].event),
