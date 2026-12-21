@@ -63,6 +63,9 @@ const PUBLIC: &[&str] = &[
     "/auth/enroll/password",
     "/auth/devices/requests",
     "/auth/devices/poll",
+    // The link that confirms a change of network interfaces: its token is the permission, and
+    // it is opened where nobody is signed in yet.
+    "/network/web/confirm",
 ];
 
 /// Routes that name what they act on (a space by slug, an invitation, a user) and check the

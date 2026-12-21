@@ -9,7 +9,7 @@ use clap::{Args, ValueEnum};
 use url::Url;
 
 use apitorrent_plugins::dns::PluginDnsProvider;
-use apitorrent_server::TlsServe;
+use apitorrent_server::{Listen, TlsServe};
 use apitorrent_tls::acme::{self, AcmeConfig, AcmeManager, ChallengeKind};
 use apitorrent_tls::{CertSource, CertStore};
 
@@ -98,7 +98,7 @@ pub struct TlsArgs {
     )]
     pub acme_challenge: ChallengeArg,
 
-    /// Also listen for plain HTTP on this port (same address as --api): it answers ACME
+    /// Also listen for plain HTTP on this port, wherever the API listens: it answers ACME
     /// HTTP-01 challenges and redirects everything else to HTTPS.
     #[arg(long, env = "APITORRENT_HTTP_REDIRECT_PORT")]
     pub http_redirect_port: Option<u16>,
@@ -169,7 +169,7 @@ impl TlsArgs {
 /// `--no-plugins`), which DNS-01 needs.
 pub fn setup(
     args: &TlsArgs,
-    api: SocketAddr,
+    api: &[Listen],
     data_dir: &Path,
     public_hosts: &[String],
     public_urls: &[Url],
@@ -181,6 +181,8 @@ pub fn setup(
         }
         return Ok(None);
     }
+    // The settings can add interfaces on the same port.
+    let port = api.first().map_or(0, Listen::port);
     let store = CertStore::new();
     let mut acme_manager = None;
     let mut dns_provider = None;
@@ -209,9 +211,14 @@ pub fn setup(
             "127.0.0.1".to_owned(),
             "::1".to_owned(),
         ];
-        if !api.ip().is_unspecified() && !api.ip().is_loopback() {
-            sans.push(api.ip().to_string());
-        }
+        // Not those of interfaces: whoever sees the certificate on one network would learn
+        // the addresses on the others.
+        sans.extend(api.iter().filter_map(|l| match l {
+            Listen::Address(a) if !a.ip().is_unspecified() && !a.ip().is_loopback() => {
+                Some(a.ip().to_string())
+            }
+            _ => None,
+        }));
         sans.extend(public_hosts.iter().cloned());
         sans.sort();
         sans.dedup();
@@ -295,10 +302,10 @@ pub fn setup(
             .iter()
             .any(|u| u.host_str().is_some_and(|h| h.eq_ignore_ascii_case(&name)));
         if !covered {
-            let origin = if api.port() == 443 {
+            let origin = if port == 443 {
                 format!("https://{name}")
             } else {
-                format!("https://{name}:{}", api.port())
+                format!("https://{name}:{port}")
             };
             extra_urls.push(Url::parse(&origin).map_err(|e| format!("{origin}: {e}"))?);
         }
@@ -308,14 +315,12 @@ pub fn setup(
         .iter()
         .find(|u| u.scheme() == "https")
         .and_then(Url::port_or_known_default)
-        .unwrap_or(api.port());
+        .unwrap_or(port);
     Ok(Some(TlsSetup {
         serve: TlsServe {
             store,
             acme: acme_manager.as_ref().map(AcmeManager::status),
-            http_redirect: args
-                .http_redirect_port
-                .map(|p| SocketAddr::new(api.ip(), p)),
+            redirect_port: args.http_redirect_port,
             https_port,
         },
         public_urls: extra_urls,

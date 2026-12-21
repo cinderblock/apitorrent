@@ -2,6 +2,7 @@
 import type { NetworkInterface } from "./NetworkInterface";
 import type { NetworkStatus } from "./NetworkStatus";
 import type { SpaceNetworkStatus } from "./SpaceNetworkStatus";
+import type { WebNetwork } from "./WebNetwork";
 
 /**
  * `GET /network`: the server's network interfaces, and how those that torrents may use are
@@ -15,4 +16,8 @@ server: Array<NetworkStatus>,
 /**
  * Of each space with its own.
  */
-spaces: Array<SpaceNetworkStatus>, };
+spaces: Array<SpaceNetworkStatus>, 
+/**
+ * Where the web UI and API listen; null when the settings don't decide it.
+ */
+web: WebNetwork | null, };

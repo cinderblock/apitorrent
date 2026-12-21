@@ -28,8 +28,9 @@ Most of this is built.
   Torrents use every main interface at once, and a backup only while no main one is up. If
   none can be used, torrents stop instead of using another connection, and the status bar says
   why. They resume without a restart when one is available again. Each space can have its own
-  interfaces. The web UI doesn't use them, so you can still reach it while they are down. On
-  Linux this needs kernel 5.7 or newer, or the `CAP_NET_RAW` capability.
+  interfaces, and the web UI has a separate setting, so you can still reach it while the
+  torrents' interfaces are down. On Linux this needs kernel 5.7 or newer, or the `CAP_NET_RAW`
+  capability.
 - **Through a proxy, if you like.** Peers, web seeds and trackers can go through a SOCKS4,
   SOCKS5 or HTTP proxy (Settings → Network → Proxy), with or without a password, with
   host names resolved by the proxy. UDP trackers go through SOCKS5 too. Force proxy turns
@@ -759,6 +760,15 @@ unless you pass `--allow-insecure-lan` and accept plain HTTP on your network (pa
 won't work there; use `--passwords fallback`). See "Security model" in
 [`docs/architecture.md`](docs/architecture.md) for the details.
 
+`--api` accepts several addresses and network interfaces, separated by commas. For example,
+`--api 127.0.0.1:8742,wg0:8742` listens on this machine and on whatever addresses `wg0` has,
+even if it comes up later or its address changes. The rules above apply to each.
+
+A server admin can also choose the web UI's interfaces in Settings → Network → Web UI, without
+a restart. That list replaces `--api` and keeps its first port. If the change closes the
+address you are using, open one of the links shown within 60 seconds, or the change is undone.
+`127.0.0.1` always stays open, so you can always get back in through an SSH tunnel to it.
+
 ### Built-in HTTPS
 
 The daemon can also serve HTTPS itself. With built-in TLS a non-loopback `--api` needs no
@@ -781,7 +791,8 @@ it on port 443 (the default `tls-alpn-01` challenge) or on port 80 (`http-01`, w
 needs `--http-redirect-port`; that listener also redirects plain HTTP to HTTPS).
 Certificates renew on their own, two thirds of the way through their lifetime. Using
 `--acme-domain` accepts the CA's terms of service. Try a setup with `--acme-staging`
-first: its certificates aren't trusted, but its rate limits are generous.
+first: its certificates aren't trusted, but its rate limits are generous. If you choose the web
+UI's interfaces, include the one the CA's requests arrive on, or use `dns-01` below.
 
 ```sh
 apitorrentd --api 0.0.0.0:443 --http-redirect-port 80 \

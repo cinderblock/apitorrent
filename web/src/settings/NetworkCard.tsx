@@ -3,7 +3,7 @@
 
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { api } from "../api/client";
 import type { NetworkChoice } from "../api/generated/NetworkChoice";
@@ -14,14 +14,18 @@ import type { NetworkStatus } from "../api/generated/NetworkStatus";
 import { AmountInput, ChoiceCards, ListInput, Note, SettingCard, SettingRow, ToggleRow, type Choice } from "./controls";
 import { interfaceLines, networkSummary, newChoice, offered, stateWords } from "./networks";
 import type { DraftProps } from "./ServerSections";
+import { WebNetworkCard } from "./WebNetworkCard";
 
 /** How often the interfaces and their state are read while the card is open. */
 const POLL_MS = 3000;
 
 /** The server's interfaces and their state, kept up to date. Only server admins may ask. */
-export function useNetworkOverview(allowed: boolean): { overview: NetworkOverview | null; error: string | null } {
+export function useNetworkOverview(allowed: boolean): { overview: NetworkOverview | null; error: string | null; reload: () => void } {
   const [overview, setOverview] = useState<NetworkOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Counted, so that `reload` asks at once and starts the wait again.
+  const [asked, setAsked] = useState(0);
+  const reload = useCallback(() => setAsked((n) => n + 1), []);
   useEffect(() => {
     if (!allowed) return;
     let alive = true;
@@ -41,13 +45,22 @@ export function useNetworkOverview(allowed: boolean): { overview: NetworkOvervie
       alive = false;
       clearInterval(timer);
     };
-  }, [allowed]);
-  return { overview, error };
+  }, [allowed, asked]);
+  return { overview, error, reload };
 }
 
-/** Which interfaces torrents use. */
-export function NetworkCard({ draft, update, serverAdmin }: DraftProps) {
-  const { overview, error } = useNetworkOverview(serverAdmin);
+/** Which interfaces torrents use, and which the web UI. */
+export function NetworkCards({ draft, update, serverAdmin }: DraftProps) {
+  const { overview, error, reload } = useNetworkOverview(serverAdmin);
+  return (
+    <>
+      <NetworkCard draft={draft} update={update} overview={overview} error={error} />
+      {overview?.web && <WebNetworkCard web={overview.web} interfaces={overview.interfaces} reload={reload} lost={error !== null} />}
+    </>
+  );
+}
+
+function NetworkCard({ draft, update, overview, error }: Pick<DraftProps, "draft" | "update"> & { overview: NetworkOverview | null; error: string | null }) {
   return (
     <SettingCard
       title={t`Network interfaces`}

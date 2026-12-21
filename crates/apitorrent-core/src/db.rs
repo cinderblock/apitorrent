@@ -1650,6 +1650,12 @@ impl Database {
         Ok(())
     }
 
+    pub fn remove_meta(&self, key: &str) -> rusqlite::Result<()> {
+        self.conn
+            .execute("DELETE FROM meta WHERE key = ?1", [key])
+            .map(|_| ())
+    }
+
     /// The files in a watch folder that were dealt with and stay there (see `watch_folders`).
     pub fn watched_files(&self, folder: &str) -> rusqlite::Result<Vec<(String, Stamp)>> {
         self.conn

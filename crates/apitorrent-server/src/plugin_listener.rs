@@ -25,13 +25,13 @@ use axum::Router;
 use axum::extract::{OriginalUri, Request};
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use tokio::net::TcpListener;
 use tower::ServiceExt as _;
 
 use apitorrent_core::Core;
 
+use crate::listen::{Listeners, Opened};
 use crate::routes::error;
-use crate::{ServeError, ServerConfig, TlsServe};
+use crate::{Listen, ServeError, ServerConfig, TlsServe};
 
 /// A bound plugin listener, not yet serving.
 #[derive(Debug)]
@@ -42,7 +42,7 @@ pub struct PluginListener {
     /// The space every request is in, by slug.
     space: Option<String>,
     tls: Option<TlsServe>,
-    listener: TcpListener,
+    opened: Opened,
 }
 
 /// The plugin route a request on the plugin's listener is for, as an API path, or `None`
@@ -70,7 +70,7 @@ impl PluginListener {
         core: Core,
         mut config: ServerConfig,
         plugin: String,
-        listen: SocketAddr,
+        listen: Listen,
         tls: Option<&TlsServe>,
     ) -> Result<Self, ServeError> {
         if !apitorrent_plugin_api::validate::valid_id(&plugin) {
@@ -78,22 +78,18 @@ impl PluginListener {
                 "`{plugin}` is not a plugin id"
             ))));
         }
-        config.listen = listen;
-        crate::check_listen(&config, tls.is_some())?;
-        let listener = match TcpListener::bind(listen).await {
-            Ok(l) => l,
-            Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied => {
-                return Err(ServeError::Reserved(listen));
-            }
-            Err(e) => return Err(e.into()),
-        };
+        config.listen = vec![listen];
+        // The settings are about the web UI.
+        config.interfaces_in_settings = false;
+        let acceptor = tls.map(TlsServe::acceptor).transpose()?;
+        let opened = Listeners::open(&core, &config, acceptor, None).await?;
         Ok(Self {
             core,
             config,
             plugin,
             space: None,
             tls: tls.cloned(),
-            listener,
+            opened,
         })
     }
 
@@ -108,8 +104,9 @@ impl PluginListener {
         Ok(self)
     }
 
-    pub fn local_addr(&self) -> std::io::Result<SocketAddr> {
-        self.listener.local_addr()
+    /// The addresses it listens on.
+    pub async fn addresses(&self) -> Vec<SocketAddr> {
+        self.opened.listeners.addresses().await
     }
 
     /// Serve until `shutdown` resolves.
@@ -123,30 +120,13 @@ impl PluginListener {
             plugin,
             space,
             tls,
-            listener,
+            opened,
         } = self;
-        let api = crate::build_router(core, &config, tls.as_ref().map(TlsServe::ctx));
-        let app = mount(api, plugin.clone(), space.clone());
-        let local = listener.local_addr()?;
-        match tls {
-            None => {
-                tracing::info!(addr = %local, %plugin, space = ?space, "plugin listening");
-                axum::serve(
-                    listener,
-                    app.into_make_service_with_connect_info::<SocketAddr>(),
-                )
-                .with_graceful_shutdown(shutdown)
-                .await?;
-            }
-            Some(tls) => {
-                tracing::info!(addr = %local, %plugin, space = ?space, "plugin listening (HTTPS)");
-                let server_config = tls
-                    .store
-                    .server_config()
-                    .map_err(|e| ServeError::Tls(e.to_string()))?;
-                crate::tls::serve_https(listener, server_config, app, shutdown).await?;
-            }
-        }
+        let api = crate::build_router(core, &config, tls.as_ref().map(TlsServe::ctx), None);
+        tracing::info!(on = %config.listen[0], %plugin, space = ?space, "plugin listening");
+        opened
+            .run(mount(api, plugin, space), None, shutdown)
+            .await?;
         Ok(())
     }
 }

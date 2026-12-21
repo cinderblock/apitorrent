@@ -255,7 +255,8 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
     );
 
     let config = ServerConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
+        interfaces_in_settings: true,
         public_hosts: Vec::new(),
         web_ui: WebUi::None,
         auth: mode,
@@ -280,7 +281,7 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
     )
     .await
     .unwrap();
-    let own_addr = own.local_addr().unwrap();
+    let own_addr = own.addresses().await[0];
     tokio::spawn(own.run(std::future::pending()));
 
     // Sonarr, with the URL base /api/v1/plugins/qbittorrent-api.
@@ -657,7 +658,7 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
     .unwrap()
     .with_space("tv")
     .unwrap();
-    let tv_addr = tv_own.local_addr().unwrap();
+    let tv_addr = tv_own.addresses().await[0];
     tokio::spawn(tv_own.run(std::future::pending()));
     let tv_token = auth
         .create_token_in(

@@ -528,6 +528,8 @@ struct Inner {
 pub(crate) const SETTINGS_KEY: &str = "settings";
 /// The DHT's node id and good nodes, base64 of its own encoding.
 const DHT_STATE_KEY: &str = "dht_state";
+/// The names of the network interfaces the web UI listens on, a JSON list.
+const WEB_INTERFACES_KEY: &str = "web_interfaces";
 /// Set once completion dates were filled in from Deluge (see `Core::fill_completed`).
 const COMPLETED_FILLED_KEY: &str = "completed_filled_from_deluge";
 
@@ -707,12 +709,12 @@ impl Core {
 
     /// Replace the instance settings. They are stored, and apply at once: rates,
     /// connection limits, groups (torrents are regrouped by label), the queue, the proxy,
-    /// the network interface, and the blocklist. A changed speed schedule takes over from
+    /// the network interfaces, and the blocklist. A changed speed schedule takes over from
     /// the switch.
     ///
     /// The proxy password is write-only (see [`apitorrent_types::ProxySettings`]): `None`
-    /// keeps the stored one, an empty string removes it. Settings without `bind` keep the
-    /// network interface.
+    /// keeps the stored one, an empty string removes it. Settings without `networks`
+    /// keep the network interfaces.
     pub async fn set_settings(&self, mut new: Settings) -> Result<(), CoreError> {
         match new.proxy.password.as_deref() {
             None => new.proxy.password = self.settings().proxy.password,
@@ -2546,7 +2548,31 @@ impl Core {
             interfaces: Self::network_interfaces().await,
             server,
             spaces,
+            web: None,
         }
+    }
+
+    /// The network interfaces chosen for the web UI and API; `None`: as the server was
+    /// started.
+    pub async fn web_interfaces(&self) -> Result<Option<Vec<String>>, CoreError> {
+        let Some(stored) = self.db(|db| db.meta(WEB_INTERFACES_KEY)).await? else {
+            return Ok(None);
+        };
+        // Not guessed at: that could open the web UI to a network it was kept from.
+        serde_json::from_str(&stored).map(Some).map_err(|e| {
+            CoreError::InvalidRequest(format!(
+                "the stored network interfaces of the web UI can't be read: {e}"
+            ))
+        })
+    }
+
+    pub async fn set_web_interfaces(&self, chosen: Option<&[String]>) -> Result<(), CoreError> {
+        let stored = chosen.map(|c| serde_json::to_string(c).expect("names serialize"));
+        self.db(move |db| match &stored {
+            Some(s) => db.set_meta(WEB_INTERFACES_KEY, s),
+            None => db.remove_meta(WEB_INTERFACES_KEY),
+        })
+        .await
     }
 
     async fn network_interfaces() -> Vec<apitorrent_types::network::NetworkInterface> {

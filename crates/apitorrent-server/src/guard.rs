@@ -1,5 +1,6 @@
 //! Host and Origin checks (see the crate docs).
 
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -8,6 +9,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 use crate::authn::is_websocket;
+use crate::listen::Local;
 use crate::routes::error;
 
 #[derive(Debug, Clone)]
@@ -35,16 +37,20 @@ impl Guard {
         self.hosts.iter().any(|h| h == host)
     }
 
-    fn allows_origin(&self, origin: &str) -> bool {
-        origin_authority(origin).is_some_and(|a| self.allows_authority(&a))
+    /// Also this server's own address that the request came in on. A website can point its
+    /// name at an address, but it can't have the address for a name.
+    pub(crate) fn allows(&self, authority: &str, local: Option<Local>) -> bool {
+        let ip = strip_port(authority).trim_matches(['[', ']']);
+        self.allows_authority(authority)
+            || local.is_some_and(|l| ip.parse::<IpAddr>().is_ok_and(|ip| ip == l.0.ip()))
     }
 
     /// The page's origin is this very server: an allowed host, and the same host and port
     /// the request was sent to. Other ports on the same host are other sites' pages (and
     /// count as `same-site` to browsers, so `SameSite` cookies alone don't stop them).
-    fn same_origin(&self, origin: &str, host: &str) -> bool {
-        self.allows_origin(origin)
-            && origin_authority(origin).is_some_and(|a| a == normalize_host(host))
+    fn same_origin(&self, origin: &str, host: &str, local: Option<Local>) -> bool {
+        origin_authority(origin)
+            .is_some_and(|a| self.allows(&a, local) && a == normalize_host(host))
     }
 }
 
@@ -89,6 +95,7 @@ pub(crate) fn strip_port(authority: &str) -> &str {
 }
 
 pub(crate) async fn check(State(guard): State<Guard>, req: Request, next: Next) -> Response {
+    let local = req.extensions().get::<Local>().copied();
     let headers = req.headers();
     let host = headers
         .get(header::HOST)
@@ -98,7 +105,7 @@ pub(crate) async fn check(State(guard): State<Guard>, req: Request, next: Next) 
                 .authority()
                 .map(axum::http::uri::Authority::as_str)
         });
-    if !host.is_some_and(|h| guard.allows_authority(h)) {
+    if !host.is_some_and(|h| guard.allows(h, local)) {
         return error(
             StatusCode::MISDIRECTED_REQUEST,
             "unknown_host",
@@ -115,7 +122,9 @@ pub(crate) async fn check(State(guard): State<Guard>, req: Request, next: Next) 
     let changes_state = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     if !bearer && (changes_state || is_websocket(req.method(), headers)) {
         if let Some(origin) = headers.get(header::ORIGIN) {
-            let ok = origin.to_str().is_ok_and(|o| guard.same_origin(o, host));
+            let ok = origin
+                .to_str()
+                .is_ok_and(|o| guard.same_origin(o, host, local));
             if !ok {
                 return error(
                     StatusCode::FORBIDDEN,
@@ -156,18 +165,36 @@ mod tests {
         assert!(!g.allows_authority("localhost.evil.com"));
         assert!(!g.allows_authority("127.0.0.2"));
 
-        assert!(g.allows_origin("http://localhost:5173"));
-        assert!(g.allows_origin("https://torrents.example.com"));
-        assert!(!g.allows_origin("https://evil.example.com"));
-        assert!(!g.allows_origin("null"));
-        assert!(!g.allows_origin("file:///x"));
-
-        assert!(g.same_origin("http://localhost:8742", "localhost:8742"));
-        assert!(g.same_origin("https://torrents.example.com", "Torrents.Example.com"));
-        assert!(g.same_origin("https://torrents.example.com:443", "torrents.example.com"));
+        let same_origin = |origin: &str, host: &str| g.same_origin(origin, host, None);
+        assert!(!same_origin("null", "null"));
+        assert!(!same_origin("file:///x", "x"));
+        assert!(same_origin("http://localhost:8742", "localhost:8742"));
+        assert!(same_origin(
+            "https://torrents.example.com",
+            "Torrents.Example.com"
+        ));
+        assert!(same_origin(
+            "https://torrents.example.com:443",
+            "torrents.example.com"
+        ));
         // Another port on the same host is another site's page.
-        assert!(!g.same_origin("http://localhost:5173", "localhost:8742"));
-        assert!(!g.same_origin("http://localhost", "localhost:8742"));
-        assert!(!g.same_origin("https://evil.example.com", "evil.example.com"));
+        assert!(!same_origin("http://localhost:5173", "localhost:8742"));
+        assert!(!same_origin("http://localhost", "localhost:8742"));
+        assert!(!same_origin("https://evil.example.com", "evil.example.com"));
+
+        // An address is a name for this server only where it is one of ours.
+        for (ours, host) in [
+            ("10.1.1.5:8742", "10.1.1.5:8742"),
+            ("[2001:db8::5]:8742", "[2001:DB8::5]:8742"),
+        ] {
+            let local = Some(Local(ours.parse().unwrap()));
+            let origin = format!("https://{host}");
+            assert!(g.allows(host, local));
+            assert!(g.same_origin(&origin, host, local));
+            assert!(!g.allows(host, None));
+            assert!(!g.allows("10.1.1.6:8742", local));
+            assert!(!g.allows("10.1.1.5.example.com", local));
+            assert!(!g.same_origin("https://10.1.1.6:8742", host, local));
+        }
     }
 }

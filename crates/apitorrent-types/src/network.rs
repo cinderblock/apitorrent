@@ -110,6 +110,60 @@ pub struct NetworkOverview {
     pub server: Vec<NetworkStatus>,
     /// Of each space with its own.
     pub spaces: Vec<SpaceNetworkStatus>,
+    /// Where the web UI and API listen; null when the settings don't decide it.
+    pub web: Option<WebNetwork>,
+}
+
+/// Where the web UI and API listen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WebNetwork {
+    pub https: bool,
+    pub port: u16,
+    /// Whether only this machine may be let in, because the server uses plain HTTP.
+    pub this_machine_only: bool,
+    /// The network interfaces chosen in the settings, beside this machine's own address.
+    /// Null: as the server was started.
+    pub interfaces: Option<Vec<String>>,
+    /// Where it was started to listen (`--api`): addresses, or interfaces, with the port.
+    pub started: Vec<String>,
+    /// The addresses it listens on now.
+    pub listening: Vec<String>,
+    /// Addresses it can't listen on, and why. It keeps trying.
+    pub problems: Vec<String>,
+    /// A change that hasn't been confirmed; `interfaces` already has it.
+    pub trial: Option<WebTrial>,
+}
+
+/// A change of the web UI's network interfaces that is undone unless one of the links is
+/// opened in time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WebTrial {
+    /// Until it is undone.
+    pub seconds_left: u32,
+    /// On each address of the change. Each holds a token that confirms it.
+    pub links: Vec<String>,
+}
+
+/// `PUT /network/web`: the network interfaces the web UI and API listen on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SetWebNetwork {
+    /// Null: as the server was started. Empty: only this machine.
+    pub interfaces: Option<Vec<String>>,
+}
+
+/// `POST /network/web/confirm`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ConfirmWebNetwork {
+    /// From the link.
+    pub token: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

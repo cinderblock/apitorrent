@@ -296,7 +296,7 @@ each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
   the UI asks for a server.
 - Port forwarding is NAT-PMP only, to the interface's own gateway: the UPnP library opens its
   own connections, which can't be bound.
-- Not bound, on purpose: the web UI and API (they keep their own address, so they can be
+- Not bound, on purpose: the web UI and API (they have their own choice, below, so they can be
   reached while the interfaces are down), update checks, the web UI's certificates (ACME),
   imports from clients on this machine or network, the check of a storage root's web link,
   and a plugin's requests to a local address it was granted.
@@ -312,6 +312,25 @@ each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
   the web UI's answers may reach the ordinary one. It also takes a main interface away and
   back with a backup beside it, and checks that a space's torrents never show on another
   space's interface.
+
+**The web UI's interfaces** (`apitorrent_server::listen`). `--api` takes several places, each
+an address or an interface with a port. An interface stands for the addresses it has at the
+moment, looked at every 2 seconds. The interfaces chosen in the settings replace `--api`, on
+its first port, and `127.0.0.1` stays open beside them.
+
+- A connection lasts as long as the address it came in on is listened on, so taking an
+  interface away also ends what came through it.
+- When a change closes the address its request came in on, it is on *trial* for a minute: the
+  old addresses stay open beside the new ones, and it is undone unless the link in the answer
+  (`/keep-network#token=…`) is opened at a new address. It is stored only then, so a restart
+  undoes it too. The token is the permission: the browser may not be signed in at that address.
+- Plain HTTP without `--trusted-proxy` or `--allow-insecure-lan`, or with sign-in off, can't be
+  opened to other machines from the settings, as it can't be by `--api`.
+- The `Host` check accepts the literal address a request came in on, so an interface's address
+  works without `--public-url`.
+- A self-signed certificate doesn't name the interfaces' addresses: that would show one
+  network's address to anyone who connects on another. Clients pin its key instead.
+- It covers the whole server. A space's set is for its torrents only.
 
 **Alternative speeds.** `Settings::alt_speeds` holds a second pair of server-wide rates and
 a weekly schedule (`apitorrent_core::speeds`). Whichever pair is in force goes to
@@ -547,7 +566,7 @@ nothing goes through a shell, and batch files and `cmd` are refused. The daemon'
     `--public-url` yourself when a port forward makes the public port differ from the
     listen port. A self-signed certificate adds none, since browsers refuse WebAuthn on a
     page with a certificate error.
-  - `--http-redirect-port` adds a plain-HTTP listener on the API's address that answers
+  - `--http-redirect-port` adds a plain-HTTP listener on the API's addresses that answers
     ACME HTTP-01 and redirects (308) everything else to HTTPS, only for host names the
     server answers to (never an open redirect). Redirects go to the port of the first
     `https` `--public-url`, or the listen port.

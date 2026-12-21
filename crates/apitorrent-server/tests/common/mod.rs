@@ -160,7 +160,8 @@ impl AuthFixture {
 
 pub fn server_config(auth: AuthMode) -> ServerConfig {
     ServerConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
+        interfaces_in_settings: true,
         public_hosts: vec!["torrents.example.com".into()],
         web_ui: WebUi::None,
         auth,
