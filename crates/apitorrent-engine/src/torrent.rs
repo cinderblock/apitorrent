@@ -1,6 +1,10 @@
 //! The per-torrent actor: owns the picker, the peer states and the piece buffers, and makes
 //! every protocol decision for one torrent.
 
+mod readers;
+
+pub use readers::{CantRead, FileReader};
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -458,6 +462,8 @@ pub(crate) enum Command {
     FilePriorities(Vec<u8>),
     FileOrder(Option<Vec<usize>>),
     Stream(usize, Option<u64>),
+    /// Someone reads a file (see [`FileReader`]).
+    Read(readers::Ask),
     FirstLast(bool),
     SuperSeed(bool),
     HoldDownloads(bool),
@@ -1298,6 +1304,8 @@ pub(crate) struct TorrentActor {
     file_priorities: Option<Vec<u8>>,
     file_order: Option<Vec<usize>>,
     streams: Vec<(usize, u64)>,
+    /// Who reads its files right now.
+    readers: Vec<readers::Reader>,
     first_last: bool,
     super_seed: bool,
     /// Asking for no data (see [`TorrentHandle::hold_downloads`]).
@@ -1516,6 +1524,7 @@ impl TorrentActor {
             file_priorities: params.file_priorities,
             file_order: params.file_order,
             streams: params.streams,
+            readers: Vec::new(),
             first_last: params.first_last,
             super_seed: params.super_seed,
             holding: params.hold_downloads,
@@ -2489,6 +2498,7 @@ impl TorrentActor {
                         self.fill_all();
                     }
                 }
+                Command::Read(ask) => self.on_read(ask),
                 Command::FirstLast(on) => {
                     self.first_last = on;
                     if let Some(picker) = self.picker.as_mut() {
@@ -4047,6 +4057,7 @@ impl TorrentActor {
                 let buf = self.buffers.entry(piece).or_insert_with(|| vec![0u8; size]);
                 let start = offset as usize;
                 buf[start..start + data.len()].copy_from_slice(data);
+                self.readers_progress(piece);
                 let blocks = self.layout.blocks_in_piece(piece) as usize;
                 let from = self
                     .block_from
@@ -4240,6 +4251,7 @@ impl TorrentActor {
             self.announce();
         }
         self.sync_upload_only();
+        self.answer_readers();
     }
 
     // ----- the content library ------------------------------------------------------------
@@ -4875,6 +4887,7 @@ impl TorrentActor {
             && self.layer_fetches.is_empty()
             && self.webseeds.is_empty()
             && self.prefilling.is_empty()
+            && self.readers.iter().all(readers::Reader::served)
     }
 
     /// When to tick next: in a `TICK`, or for an idle torrent at its next announce, at most
@@ -4921,6 +4934,7 @@ impl TorrentActor {
         // Another torrent may have banned an address, or freed memory.
         self.drop_blocked_peers();
         self.plan_prefills();
+        self.tick_readers();
         self.fill_all();
         self.announce();
         self.connect_more();
@@ -4994,6 +5008,7 @@ impl TorrentActor {
             + self.file_priorities.as_ref().map_or(0, heap::vec)
             + self.file_order.as_ref().map_or(0, heap::vec)
             + heap::vec(&self.streams)
+            + heap::vec(&self.readers)
             + heap::set(&self.moving)
             + block_from
             + self.reputation.heap_bytes()
