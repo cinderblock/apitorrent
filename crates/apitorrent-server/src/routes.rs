@@ -136,6 +136,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "piece-map",
         // `GET /torrents/{id}/files/{index}/content` and `GET /torrents/{id}/archive`.
         "file-content",
+        // `/links`: links to one file, for programs that can't sign in.
+        "file-links",
         // `GET /transfer`.
         "transfer-history",
         // `GET /log` and `GET /log/file` (server admins).

@@ -62,7 +62,7 @@ impl IntoResponse for Failure {
 
 pub(crate) type AuthResult<T> = Result<T, Failure>;
 
-fn enabled(s: &AppState) -> AuthResult<&Auth> {
+pub(crate) fn enabled(s: &AppState) -> AuthResult<&Auth> {
     match &s.auth {
         AuthMode::Enabled(a) => Ok(a),
         AuthMode::DisabledOnLoopback => Err(Failure(AuthError::Unavailable(
@@ -71,7 +71,7 @@ fn enabled(s: &AppState) -> AuthResult<&Auth> {
     }
 }
 
-fn principal(ctx: &RequestCtx) -> AuthResult<&Principal> {
+pub(crate) fn principal(ctx: &RequestCtx) -> AuthResult<&Principal> {
     ctx.principal
         .as_ref()
         .ok_or(Failure(AuthError::Unauthorized))

@@ -32,6 +32,7 @@ mod filter_routes;
 mod folder_routes;
 mod guard;
 mod library_routes;
+mod link_routes;
 mod listen;
 mod log_routes;
 mod metrics;
@@ -314,7 +315,21 @@ pub(crate) fn build_router(
             HeaderValue::from_static("same-origin"),
         ))
         .layer(axum::middleware::from_fn_with_state(guard, guard::check))
-        .layer(tower_http::trace::TraceLayer::new_for_http())
+        .layer(
+            tower_http::trace::TraceLayer::new_for_http().make_span_with(
+                |req: &axum::extract::Request| {
+                    // As the default one, but for the secret in a link.
+                    let path = link_routes::shown_path(req.uri().path());
+                    let query = req.uri().query().map(|q| format!("?{q}"));
+                    tracing::debug_span!(
+                        "request",
+                        method = %req.method(),
+                        uri = %format_args!("{path}{}", query.unwrap_or_default()),
+                        version = ?req.version(),
+                    )
+                },
+            ),
+        )
         .with_state(state);
     // `/s/<slug>/…`, and the public URL's path before it, are rewritten before routing (a layer
     // on the router runs after it).
@@ -343,6 +358,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::pieces))
         .routes(routes!(content_routes::file))
         .routes(routes!(content_routes::archive))
+        .merge(link_routes::router())
         .routes(routes!(routes::pause))
         .routes(routes!(routes::resume))
         .routes(routes!(routes::recheck))

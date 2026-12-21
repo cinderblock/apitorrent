@@ -94,8 +94,14 @@ pub(crate) struct Access(Option<Watched>);
 struct Watched {
     auth: Auth,
     changes: watch::Receiver<u64>,
-    principal: Principal,
-    space: SpaceId,
+    holder: Holder,
+}
+
+#[derive(Debug)]
+enum Holder {
+    Caller(Principal, SpaceId),
+    /// A link, by its id.
+    Link(String),
 }
 
 impl Access {
@@ -104,11 +110,18 @@ impl Access {
             (AuthMode::Enabled(auth), Some(p)) => Some(Watched {
                 auth: auth.clone(),
                 changes: auth.revocations(),
-                principal: p.clone(),
-                space,
+                holder: Holder::Caller(p.clone(), space),
             }),
             _ => None,
         })
+    }
+
+    pub(crate) fn link(auth: &Auth, id: String) -> Self {
+        Self(Some(Watched {
+            auth: auth.clone(),
+            changes: auth.revocations(),
+            holder: Holder::Link(id),
+        }))
     }
 
     pub(crate) fn holds(&mut self) -> bool {
@@ -119,11 +132,13 @@ impl Access {
             return true;
         }
         w.changes.mark_unchanged();
-        let member = || {
-            w.principal.server_admin()
-                || matches!(w.auth.space_role(&w.principal, w.space), Ok(Some(_)))
-        };
-        w.auth.still_valid(&w.principal).unwrap_or(false) && member()
+        match &w.holder {
+            Holder::Caller(p, space) => {
+                w.auth.still_valid(p).unwrap_or(false)
+                    && (p.server_admin() || matches!(w.auth.space_role(p, *space), Ok(Some(_))))
+            }
+            Holder::Link(id) => w.auth.link_works(id).unwrap_or(false),
+        }
     }
 }
 
