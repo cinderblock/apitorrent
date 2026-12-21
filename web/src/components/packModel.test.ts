@@ -45,8 +45,8 @@ test("episodes are labelled", () => {
 describe("missing episodes", () => {
   test("are those before the last", () => {
     expect(missingEpisodes([episode(1), episode([2, 3]), episode(4)])).toBeNull();
-    expect(missingEpisodes([episode(2), episode(4), episode(8)])).toBe("S01: E01, E03, E05–E07");
-    expect(missingEpisodes([episode(1), episode(3), episode(2, { season: 2 })])).toBe("S01: E02; S02: E01");
+    expect(missingEpisodes([episode(2), episode(4), episode(8)])).toBe("S01 E01, E03, E05–E07");
+    expect(missingEpisodes([episode(1), episode(3), episode(2, { season: 2 })])).toBe("S01 E02; S02 E01");
   });
   test("aren't guessed before the first where seasons don't start over", () => {
     expect(missingEpisodes([episode(105, { season: null }), episode(107, { season: null })])).toBe("106");

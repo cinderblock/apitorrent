@@ -167,7 +167,7 @@ export function PackForm({
         <summary>
           <Trans>Format, trackers, source, and comment</Trans>
         </summary>
-        <OptionsFields draft={draft.options} set={(change) => set({ options: { ...draft.options, ...change } })} />
+        <OptionsFields flat draft={draft.options} set={(change) => set({ options: { ...draft.options, ...change } })} />
       </details>
 
       {!needsCopy && (
@@ -175,10 +175,12 @@ export function PackForm({
           <Trans>The files are linked, not copied, so the pack takes no extra disk space. The original torrents keep seeding.</Trans>
         </p>
       )}
-      {(error ?? problem) && (
+      {error ? (
         <p className="error-text" role="alert">
-          {error ?? problem}
+          {error}
         </p>
+      ) : (
+        problem && <p className="hint">{problem}</p>
       )}
       <div className="actions">
         <button type="button" onClick={onClose}>

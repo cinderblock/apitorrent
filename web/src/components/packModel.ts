@@ -125,7 +125,7 @@ export function missingEpisodes(torrents: readonly PackTorrent[]): string | null
     // Numbers that don't start over each season say nothing about the ones before.
     for (let e = season === null ? all[0]! : 1; e < all.at(-1)!; e++) if (!have.has(e)) missing.push(e);
     // oxlint-disable-next-line lingui/no-unlocalized-strings -- how releases write it everywhere
-    if (missing.length > 0) out.push(season === null ? ranges(missing, "") : `S${two(season)}: ${ranges(missing, "E")}`);
+    if (missing.length > 0) out.push(season === null ? ranges(missing, "") : `S${two(season)} ${ranges(missing, "E")}`);
   }
   return out.length > 0 ? out.join("; ") : null;
 }
@@ -136,7 +136,7 @@ export function packProblem(d: PackDraft, storageRoots: readonly string[]): stri
   if (d.name.trim() === "") return t`Give the pack a name.`;
   if (d.savePath.trim() === "") return t`Choose the folder to put it in.`;
   if (!isPathWithinRoots(d.savePath, storageRoots)) return t`The folder must be inside one of the space's storage folders: ${{ roots: storageRoots.join(", ") }}`;
-  if (d.origin === null) return t`The torrents have different trackers or settings. Choose the pack's tracker.`;
+  if (d.origin === null) return t`Choose the pack's tracker first.`;
   return draftProblem(d.options);
 }
 
