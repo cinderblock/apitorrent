@@ -508,6 +508,18 @@ metadata such as the flavour). **Rules**, on the Rules page (`/rules`) or under
   drive), swapped in one step, and still valid after the old torrent is removed. If a
   program has the old one open on Windows, it is swapped once it's closed.
 
+**Clean-up rules**, on the same page, look at the torrents you already have:
+
+- **Which**: ratio, seeding time, time without an upload, age, tracker, label, tags (with some,
+  or without some), size, less than so much free on their drive, or a tracker that says they
+  aren't registered any more. Everything you fill in has to be true.
+- **What**: pause, change the label, add tags, remove, or remove and move the files to the trash.
+- **You see it first**: a new or changed rule is off. Turning it on shows every torrent it matches
+  now, why, and what would happen to it. The rule keeps a log of what it did.
+- **When something isn't certain, nothing happens**: a tracker that is down hasn't said anything,
+  torrents being checked or moved wait, and removing for space stops as soon as there is enough,
+  counting what the trash holds.
+
 **Channels** publish what a rule keeps, or every torrent with a label or a tag, as a signed,
 revisioned list with the `.torrent` files. Another apitorrent subscribes with an API token
 (a read-only one is enough) over the same strict TLS as the desktop app: by the publisher's

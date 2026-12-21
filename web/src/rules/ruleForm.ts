@@ -17,6 +17,7 @@ export function newRule(): RuleSpec {
   return {
     name: "",
     enabled: true,
+    cleanup: null,
     match: { sources: [], title: null, excludeTitle: null, metadata: [] },
     order: { scheme: "semver", field: "version" },
     keepLatest: 1,

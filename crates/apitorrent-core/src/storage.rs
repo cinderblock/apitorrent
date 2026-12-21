@@ -202,6 +202,11 @@ pub(crate) fn same_volume(a: &Path, b: &Path) -> bool {
     matches!((probe(a), probe(b)), (Ok(a), Ok(b)) if a.key == b.key)
 }
 
+/// Which disk `dir` is (or will be) on: the same for every folder on it.
+pub(crate) fn volume(dir: &Path) -> Result<String, String> {
+    probe(dir).map(|p| p.key)
+}
+
 /// `dir`, or the nearest of its parents that exists (a download folder not made yet is
 /// on its parent's filesystem).
 fn existing(dir: &Path) -> Result<PathBuf, String> {

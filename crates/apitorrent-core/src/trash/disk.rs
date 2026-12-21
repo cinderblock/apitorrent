@@ -37,6 +37,39 @@ pub(crate) struct Plan {
     pub folders: Vec<PathBuf>,
 }
 
+/// How many of each file's names go, by volume and index.
+#[derive(Debug, Default)]
+struct Names(HashMap<(u64, u128), u64>);
+
+impl Names {
+    /// See [`Trashed::frees`]. Each name is asked about once.
+    fn frees(&mut self, file: &Path, meta: &std::fs::Metadata) -> u64 {
+        if !meta.is_file() {
+            return 0;
+        }
+        let Ok(id) = fileid::identity(file) else {
+            return 0;
+        };
+        let going = self.0.entry((id.volume, id.index)).or_default();
+        *going += 1;
+        if *going == id.links {
+            allocated(meta)
+        } else {
+            0
+        }
+    }
+}
+
+/// What deleting all of `files` would free. Files that aren't there, or can't be asked about,
+/// free nothing.
+pub(crate) fn frees(files: &[PathBuf]) -> u64 {
+    let mut names = Names::default();
+    let once: HashSet<&PathBuf> = files.iter().collect();
+    once.into_iter()
+        .filter_map(|f| Some(names.frees(f, &std::fs::symlink_metadata(f).ok()?)))
+        .fold(0, u64::saturating_add)
+}
+
 /// Find a trash for each of `files` that is there, on the drive it is on. `tops` are the
 /// folders a trash may be at the top of; a file in none of them has it beside itself. `name`
 /// is what the item's folders are called.
@@ -47,8 +80,7 @@ pub(crate) fn plan(files: &[PathBuf], tops: &[PathBuf], name: &str) -> io::Resul
     let mut out = Plan::default();
     // Where the files of a folder go: the trash's parent.
     let mut chosen: HashMap<PathBuf, PathBuf> = HashMap::new();
-    // How many of a file's names go, by volume and index.
-    let mut names: HashMap<(u64, u128), u64> = HashMap::new();
+    let mut names = Names::default();
     let mut seen = HashSet::new();
     let result = files.iter().try_for_each(|file| {
         if !seen.insert(file) {
@@ -71,16 +103,7 @@ pub(crate) fn plan(files: &[PathBuf], tops: &[PathBuf], name: &str) -> io::Resul
             top
         };
         let below = file.strip_prefix(&top).expect("the top is above the file");
-        let mut frees = 0;
-        if meta.is_file()
-            && let Ok(id) = fileid::identity(file)
-        {
-            let going = names.entry((id.volume, id.index)).or_default();
-            *going += 1;
-            if *going == id.links {
-                frees = allocated(&meta);
-            }
-        }
+        let frees = names.frees(file, &meta);
         out.files.push(Trashed {
             from: file.clone(),
             at: top.join(FOLDER).join(name).join(below),

@@ -7,6 +7,8 @@
 //!   torrents, with a label, a save path and a file selection. Torrents pushed out by newer
 //!   releases get the rule's superseded action, which reuses seed limits. A dry run shows the
 //!   plan without changing anything.
+//! - **Clean-up rules** ([`cleanup`]) look at the torrents here instead, and stop, label, tag or
+//!   remove those that match.
 //! - **Aliases** ([`alias`]) keep a stable path naming the newest completed release.
 //! - **Channels** ([`channels`]) publish a signed, revisioned list of torrents; other
 //!   instances subscribe with the thin client's strict TLS and pinning and run their own
@@ -18,6 +20,7 @@
 pub mod alias;
 pub mod channel;
 mod channels;
+mod cleanup;
 mod db;
 pub mod matcher;
 mod plan;
@@ -70,6 +73,8 @@ pub(crate) struct Automation {
     feeds: tokio::sync::Mutex<()>,
     /// One poll per subscription at a time.
     polling: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Since when trackers have said they don't know a torrent, for clean-up rules.
+    unregistered: Mutex<cleanup::Unregistered>,
 }
 
 impl std::fmt::Debug for Automation {
@@ -106,6 +111,7 @@ impl Automation {
             pass: tokio::sync::Mutex::new(()),
             feeds: tokio::sync::Mutex::new(()),
             polling: Mutex::new(HashMap::new()),
+            unregistered: Mutex::default(),
         })
     }
 

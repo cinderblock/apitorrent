@@ -211,6 +211,7 @@ mod tests {
         Compiled::new(&RuleSpec {
             name: "ubuntu".into(),
             enabled: true,
+            cleanup: None,
             filter: CandidateFilter {
                 title: Some(TextMatch {
                     mode: MatchMode::Contains,

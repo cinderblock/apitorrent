@@ -413,6 +413,13 @@ impl Core {
         })
     }
 
+    /// How much room a torrent's own files take that nothing else holds: what emptying the trash
+    /// frees once they are in it.
+    pub(crate) async fn would_free(&self, key: &Key) -> Result<u64, CoreError> {
+        let files = self.own_files(key).await?;
+        Ok(blocking(move || disk::frees(&files)).await)
+    }
+
     /// Move a torrent's files to the trash and forget it in the database; the caller removes
     /// the rest. When that isn't possible it goes on as before. `moving` stays set on success,
     /// so nothing touches its files any more.

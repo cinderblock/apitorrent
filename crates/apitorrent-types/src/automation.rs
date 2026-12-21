@@ -4,12 +4,14 @@
 //!
 //! A **source** (a plugin with the `source` role, or a subscribed channel) submits
 //! [`ReleaseCandidate`]s. A [`RuleSpec`] picks some of them, orders them by version and keeps
-//! the latest N as torrents. A [`ChannelSpec`] publishes a signed, revisioned list of
+//! the latest N as torrents. One with a [`CleanupSpec`] looks at the torrents here instead, and
+//! stops, labels, tags or removes those it matches. A [`ChannelSpec`] publishes a signed, revisioned list of
 //! torrents for other instances to subscribe to.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::cleanup::{CleanupEntry, CleanupLogEntry, CleanupSpec};
 use crate::{SeedLimits, TorrentId};
 
 /// A release a source offers. Sources submit these; rules decide which become torrents.
@@ -203,14 +205,20 @@ pub struct AliasSpec {
     pub file: Option<String>,
 }
 
-/// A rule: which candidates to take, how many to keep, and where they go.
+/// A rule: which candidates to take, how many to keep, and where they go; or, with `cleanup`,
+/// which torrents to clean up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RuleSpec {
     pub name: String,
+    /// A clean-up rule that is new, or whose `cleanup` changed, is always switched off; an
+    /// update that leaves `cleanup` as it is switches it on.
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// Clean up torrents instead of taking releases. Everything below is then unused.
+    #[serde(default)]
+    pub cleanup: Option<CleanupSpec>,
     #[serde(default, rename = "match")]
     pub filter: CandidateFilter,
     #[serde(default)]
@@ -318,6 +326,9 @@ pub struct RuleInfo {
     #[ts(type = "number")]
     pub updated_at: i64,
     pub items: Vec<RuleItem>,
+    /// What a clean-up rule did, newest first. Daemons from before this don't send it.
+    #[serde(default)]
+    pub log: Vec<CleanupLogEntry>,
     pub alias: Option<AliasStatus>,
     /// Why the last pass couldn't run the rule (a bad pattern, say).
     pub error: Option<String>,
@@ -358,14 +369,19 @@ pub struct DryRunEntry {
     pub reason: Option<String>,
 }
 
-/// "What would this rule take from the current candidates." Nothing is changed.
+/// What a rule would take from the current candidates, or do with the current torrents.
+/// Nothing is changed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DryRun {
     /// Every matching candidate, newest first, unusable ones last.
     pub entries: Vec<DryRunEntry>,
-    /// Candidates considered (from the rule's sources) before matching.
+    /// For a clean-up rule: every torrent that matches, in the order the rule would go.
+    /// Daemons from before this don't send it.
+    #[serde(default)]
+    pub cleanup: Vec<CleanupEntry>,
+    /// Candidates considered (from the rule's sources) before matching, or torrents.
     pub considered: u32,
 }
 
@@ -591,6 +607,28 @@ mod tests {
         let back = serde_json::to_value(&r).unwrap();
         assert_eq!(back["match"]["metadata"][0]["field"], "flavor");
         assert_eq!(back["superseded"]["action"], "seedLimits");
+        assert_eq!(r.cleanup, None);
+    }
+
+    #[test]
+    fn cleanup_shape() {
+        use crate::cleanup::{CleanupAction, CleanupOrder};
+
+        let r: RuleSpec = serde_json::from_str(
+            r#"{"name":"old","cleanup":{"when":{"ratio":2,"withoutTags":["keep"]},
+                "action":{"kind":"removeWithFiles"}}}"#,
+        )
+        .unwrap();
+        let c = r.cleanup.unwrap();
+        assert_eq!(c.when.ratio, Some(2.0));
+        assert_eq!(c.when.without_tags, ["keep"]);
+        assert!(!c.when.unfinished);
+        assert_eq!(c.first, CleanupOrder::Oldest);
+        assert_eq!(c.action, CleanupAction::RemoveWithFiles);
+        assert_eq!(
+            serde_json::to_value(CleanupAction::Label { label: None }).unwrap(),
+            serde_json::json!({ "kind": "label", "label": null })
+        );
     }
 
     #[test]

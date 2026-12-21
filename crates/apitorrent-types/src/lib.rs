@@ -16,6 +16,7 @@ pub mod automation;
 pub mod backup;
 pub mod blocklist;
 pub mod bulk;
+pub mod cleanup;
 pub mod create;
 pub mod files;
 pub mod folders;

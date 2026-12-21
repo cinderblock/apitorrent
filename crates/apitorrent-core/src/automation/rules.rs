@@ -1,7 +1,8 @@
 //! Rules: storing them, the dry run, and the pass that carries out their plans (taking
-//! candidates, applying file selections, superseding, and keeping aliases current).
+//! candidates, applying file selections, superseding, and keeping aliases current). What
+//! clean-up rules do is in [`cleanup`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use base64::Engine as _;
@@ -17,13 +18,15 @@ use apitorrent_types::{AddSource, AddTorrentRequest, FilePriority, TorrentSummar
 use super::alias::{self, PlaceError};
 use super::db::{AliasRow, ItemRow, RuleRow};
 use super::plan::{Compiled, Planned, keep_tagged, plan};
-use super::{MAX_METAINFO, new_id, now_ms};
+use super::{MAX_METAINFO, cleanup, new_id, now_ms};
 use crate::{Core, CoreError, Key, tags};
 
 /// A failed take is tried again after this long.
 const RETRY_FAILED_MS: i64 = 10 * 60 * 1000;
 /// The most rules an instance keeps.
 const MAX_RULES: usize = 500;
+/// How many of a clean-up rule's past actions come with it.
+const SHOWN_CLEANUPS: usize = 100;
 
 fn invalid(e: impl Into<String>) -> CoreError {
     CoreError::InvalidRequest(e.into())
@@ -60,6 +63,11 @@ impl Core {
         {
             return Err(invalid("the ratio must be a number, 0 or more"));
         }
+        if let Some(c) = &mut spec.cleanup {
+            cleanup::check(c)?;
+            // It takes no releases, so it has no newest one.
+            spec.alias = None;
+        }
         self.rule_save_path(space, spec.save_path.as_deref())
             .map_err(invalid)?;
         Compiled::new(spec).map_err(invalid)?;
@@ -93,8 +101,14 @@ impl Core {
 
     async fn rule_info(&self, row: RuleRow) -> Result<RuleInfo, CoreError> {
         let id = row.id.clone();
-        let (items, alias) = self
-            .auto_db(move |db| Ok((db.items(&id)?, db.alias(&id)?)))
+        let (items, alias, log) = self
+            .auto_db(move |db| {
+                Ok((
+                    db.items(&id)?,
+                    db.alias(&id)?,
+                    db.cleanups(&id, SHOWN_CLEANUPS)?,
+                ))
+            })
             .await?;
         Ok(RuleInfo {
             id: row.id,
@@ -113,6 +127,7 @@ impl Core {
             created_at: row.created_at,
             updated_at: row.updated_at,
             items: items.into_iter().map(|i| i.item).collect(),
+            log,
             error: row.error,
         })
     }
@@ -141,7 +156,8 @@ impl Core {
             .ok_or(CoreError::NotFound)
     }
 
-    /// Store a new rule in a space; it runs straight away.
+    /// Store a new rule in a space; it runs straight away. A clean-up rule starts switched off,
+    /// whatever the request says: someone looks at what it matches first.
     pub async fn create_rule(
         &self,
         space: SpaceId,
@@ -149,6 +165,7 @@ impl Core {
     ) -> Result<RuleInfo, CoreError> {
         self.space(space)?;
         self.check_rule(space, &mut spec, None).await?;
+        spec.enabled &= spec.cleanup.is_none();
         let id = new_id();
         let (id2, spec2) = (id.clone(), spec.clone());
         let alias_path = self.alias_path(space, &spec);
@@ -182,21 +199,28 @@ impl Core {
             .map(|p| p.to_string_lossy().into_owned())
     }
 
-    /// Replace a rule. Torrents it already took stay; the next pass applies the new rule.
+    /// Replace a rule. Torrents it already took stay; the next pass applies the new rule. A
+    /// clean-up rule that now matches or does something else is switched off.
     pub async fn update_rule(
         &self,
         space: SpaceId,
         id: &str,
         mut spec: RuleSpec,
     ) -> Result<RuleInfo, CoreError> {
-        self.rule_row(space, id).await?;
+        let before = self.rule_row(space, id).await?.spec.cleanup;
         self.check_rule(space, &mut spec, Some(id)).await?;
+        let other = spec.cleanup != before;
+        spec.enabled &= spec.cleanup.is_none() || !other;
         let (id2, spec2) = (id.to_owned(), spec.clone());
         let alias_path = self.alias_path(space, &spec);
         let found = self
             .auto_db(move |db| {
                 if !db.update_rule(&id2, &spec2, now_ms())? {
                     return Ok(false);
+                }
+                if other {
+                    // What it did before doesn't count for the new rule.
+                    db.end_cleanups(&id2, &HashSet::new())?;
                 }
                 match alias_path {
                     None => db.delete_alias(&id2)?,
@@ -238,8 +262,27 @@ impl Core {
         self.rules_pass().await;
     }
 
-    /// What `req.rule` would do with a space's current candidates. Changes nothing.
-    pub async fn dry_run(&self, space: SpaceId, req: DryRunRequest) -> Result<DryRun, CoreError> {
+    /// What `req.rule` would do with a space's current candidates, or torrents. Changes nothing.
+    pub async fn dry_run(
+        &self,
+        space: SpaceId,
+        mut req: DryRunRequest,
+    ) -> Result<DryRun, CoreError> {
+        if let Some(mut spec) = req.rule.cleanup.take() {
+            cleanup::check(&mut spec)?;
+            let mut acted = Vec::new();
+            if let Some(id) = req.rule_id {
+                // What the saved rule did counts while it is the same rule.
+                if self.rule_row(space, &id).await?.spec.cleanup.as_ref() == Some(&spec) {
+                    acted = self.auto_db(move |db| db.live_cleanups(&id)).await?;
+                }
+            }
+            return Ok(DryRun {
+                entries: Vec::new(),
+                cleanup: self.cleanup_plan(space, &spec, &acted, None).await.entries,
+                considered: u32::try_from(self.list(Some(space)).len()).unwrap_or(u32::MAX),
+            });
+        }
         let compiled = Compiled::new(&req.rule).map_err(invalid)?;
         if let Some(id) = &req.rule_id {
             self.rule_row(space, id).await?;
@@ -267,6 +310,7 @@ impl Core {
         );
         Ok(DryRun {
             entries: planned.iter().map(dry_entry).collect(),
+            cleanup: Vec::new(),
             considered: u32::try_from(considered).unwrap_or(u32::MAX),
         })
     }
@@ -296,7 +340,26 @@ impl Core {
                 return;
             }
         };
-        for rule in rules.into_iter().filter(|r| r.spec.enabled) {
+        for rule in rules {
+            if let Some(spec) = &rule.spec.cleanup {
+                let done = if rule.spec.enabled {
+                    self.run_cleanup(&rule, spec).await
+                } else {
+                    // Trackers are listened to for a rule that is off, too: when it is switched
+                    // on, it is known for how long they have said so.
+                    if spec.when.unregistered_minutes.is_some() {
+                        self.cleanup_plan(rule.space, spec, &[], None).await;
+                    }
+                    Ok(())
+                };
+                if let Err(e) = done {
+                    tracing::warn!(rule = %rule.id, error = %e, "clean-up rule failed");
+                }
+                continue;
+            }
+            if !rule.spec.enabled {
+                continue;
+            }
             let mine = candidates.get(&rule.space).map_or(&[][..], Vec::as_slice);
             if let Err(e) = self.run_rule(&rule, mine).await {
                 tracing::warn!(rule = %rule.id, error = %e, "rule pass failed");
@@ -310,7 +373,8 @@ impl Core {
         let Ok(rules) = self.auto_db(|db| db.rules()).await else {
             return;
         };
-        for rule in rules.into_iter().filter(|r| r.spec.enabled) {
+        let taking = |r: &RuleRow| r.spec.enabled && r.spec.cleanup.is_none();
+        for rule in rules.into_iter().filter(taking) {
             let Ok(compiled) = Compiled::new(&rule.spec) else {
                 continue;
             };

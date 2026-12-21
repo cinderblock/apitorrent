@@ -84,7 +84,60 @@ struct Candidate {
     link: Link,
 }
 
+/// Whether a torrent's trackers know it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Known {
+    /// One does, or none has said it doesn't: a tracker that is down says nothing.
+    Yes,
+    /// Every one says it doesn't. The first of them, and its words.
+    No { host: String, message: String },
+    /// One says it doesn't, and this one hasn't answered.
+    Unsure { host: String },
+}
+
 impl Core {
+    /// Whether a torrent's trackers still know it, as of their last answers.
+    pub(crate) async fn known_to_trackers(&self, key: &Key, name: &str) -> Known {
+        let Ok(handle) = self.handle(key) else {
+            return Known::Yes;
+        };
+        let adapters = self.tracker_adapters();
+        let (mut gone, mut silent) = (None, None);
+        for t in handle.trackers_of(Some(key.engine())).await {
+            let host = || crate::client_import::tracker_host(&t.url).unwrap_or_default();
+            let Some(message) = t.error.as_deref() else {
+                if t.peers.is_some() {
+                    return Known::Yes;
+                }
+                silent.get_or_insert_with(host);
+                continue;
+            };
+            let unknown = match adapters.as_ref().filter(|a| a.covers(&t.url)) {
+                // An adapter that fails to answer says nothing.
+                Some(a) => a
+                    .unregistered(UnregisteredQuery {
+                        torrent: key.id.clone(),
+                        name: name.to_owned(),
+                        tracker: t.url.clone(),
+                        message: message.to_owned(),
+                    })
+                    .await
+                    .unwrap_or(false),
+                None => library::is_unregistered(message),
+            };
+            if unknown {
+                gone.get_or_insert_with(|| (host(), message.to_owned()));
+            } else {
+                silent.get_or_insert_with(host);
+            }
+        }
+        match (gone, silent) {
+            (None, _) => Known::Yes,
+            (Some(_), Some(host)) => Known::Unsure { host },
+            (Some((host, message)), None) => Known::No { host, message },
+        }
+    }
+
     /// Use these tracker adapters (the plugin host's), or none.
     pub fn set_tracker_adapters(&self, adapters: Option<Arc<dyn TrackerAdapters>>) {
         *self
