@@ -18,6 +18,7 @@ import type { SkipFiles } from "./SkipFiles";
 import type { TopFolder } from "./TopFolder";
 import type { TrashSettings } from "./TrashSettings";
 import type { UnfinishedFiles } from "./UnfinishedFiles";
+import type { Unpack } from "./Unpack";
 import type { WatchFolder } from "./WatchFolder";
 
 /**
@@ -86,6 +87,21 @@ fileOrder: FileOrder,
  * Moving completed files, unless their group or the torrent itself says otherwise.
  */
 moveCompleted: MoveCompleted, 
+/**
+ * Unpacking the archives of finished torrents, unless their group or the torrent itself
+ * says otherwise.
+ */
+unpack: Unpack, 
+/**
+ * Passwords to try on archives that need one. Write-only: the API never sends them back
+ * (see `unpack_password_count`). A settings update without them keeps the stored ones;
+ * an empty list removes them.
+ */
+unpackPasswords?: Array<string>, 
+/**
+ * Read-only: how many passwords are stored. Ignored in updates.
+ */
+unpackPasswordCount: number, 
 /**
  * Where new torrents' files are, and what they are called, until they are complete.
  */

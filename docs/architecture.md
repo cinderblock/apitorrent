@@ -112,6 +112,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-client` | A Rust client for the API with strict TLS and certificate pinning. Used by the desktop thin client and the CLI. |
 | `crates/apitorrent-plugin-api` | The plugin contract without V8: manifests, capabilities and their expansion, network grants, the settings-schema subset, and the `AppApi` (core implements), `PluginService` (host implements, server calls) and `SourceFetcher` (host implements, core's rules call) traits. |
 | `crates/apitorrent-plugins` | The plugin host on embedded V8 (`deno_core`): one isolate per plugin, capability-checked ops, curated globals, the plugin lifecycle. Only it and `apitorrentd` link V8. |
+| `crates/apitorrent-unpack` | Finds the archives in a list of files, and unpacks RAR, ZIP, and 7z archives that come from strangers. See "Unpacking archives". |
 | `crates/apitorrent-update` | The daemon's signed self-updates: the compiled-in update key, the latest published GitHub release, the signed manifest, download, verify, swap and restart. See "Updates". |
 | `crates/apitorrentd` | Daemon binary. |
 | `crates/apitorrent-cli` | The `apitorrent` command, which controls a server through its API. `apitorrentd` started under the name `apitorrent` is the same command. |
@@ -1567,6 +1568,39 @@ list goes to the trash. Looking never changes anything.
   fails rather than list them.
 - Before anything moves, each file is looked at again: it must be the same file as on the list,
   and still unused. Links are never followed.
+
+### Unpacking archives
+
+When a torrent finishes, its RAR archives (with volumes), ZIP archives, and 7z archives can be
+unpacked (`core::unpack`). The setting is the server's (`Settings::unpack`), a label group's, or a
+torrent's own, as with moving completed files. `POST /torrents/{id}/unpack` unpacks what is
+complete and isn't unpacked yet, whatever the setting says. Turning the setting on doesn't unpack
+torrents that finished before. It is a core feature, because plugins can't read files.
+
+- **Where to.** Each archive gets a new folder with its name: next to the archive, or at the
+  archive's own path in the torrent below the folder that was chosen. The archives stay as they
+  are, so the torrent seeds on.
+- **How.** One torrent at a time, as a job of its space. An archive is unpacked to a temporary
+  folder next to its place, which is renamed when everything in it is right. After a stop halfway,
+  the next start deletes the temporary folder and begins again.
+- **Never over anything.** If the folder is there already, it is left alone. If it has every file
+  of the archive with the right size, the archive counts as unpacked before; otherwise it fails.
+- **Archives come from strangers.** `apitorrent-unpack` reads the whole list of names before it
+  writes anything, and refuses the archive for one that is absolute, leads out of the folder,
+  this system doesn't take as it is, or is there twice, and for links and devices. It limits the
+  number of files, the depth of folders, the memory, and how much larger the files are than the
+  archive. What comes out can't be more than the archive said, and checksums are checked. Nothing
+  becomes executable, and nothing in an archive is run or unpacked in turn.
+- **Free space.** It stops before a disk would have less free than the floor.
+- **Passwords.** The ones in the settings (write-only, as the proxy's is), and one that is given
+  for a torrent, which is only held in memory. No others are tried.
+- **Libraries.** `rars` for RAR 4 and 5, `sevenz-rust2`, and `zip`: all in Rust and open source, so
+  no other program is needed. ZIP archives in the old split form (`.z01`) aren't supported.
+- **Removing.** What was unpacked is written down (`unpacks` in the database). Removing the torrent
+  with its files takes those files along, to the trash or for good, if they still have the size
+  they came with and no other torrent has them. Files that were there before stay, and so does all
+  of it when the torrent's files are kept. While the torrent is here, none of it counts as files
+  without a torrent. Moving the torrent leaves the unpacked files where they are.
 
 ### Backups
 

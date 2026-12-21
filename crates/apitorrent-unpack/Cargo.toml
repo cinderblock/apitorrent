@@ -1,0 +1,27 @@
+[package]
+name = "apitorrent-unpack"
+description = "Finding a torrent's archives, and unpacking them safely"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+apitorrent-metainfo.workspace = true
+# RAR in Rust, under the Apache licence. Without `write` it can only read, and without
+# `parallel` it stays on the one thread a background job gets.
+rars = { version = "0.13", default-features = false, features = ["cjk-names", "encryption"] }
+sevenz-rust2 = { version = "0.29", default-features = false, features = ["aes256", "bzip2", "deflate", "ppmd"] }
+thiserror.workspace = true
+zip = { version = "9", default-features = false, features = ["aes-crypto", "bzip2", "deflate-flate2", "deflate64", "lzma", "ppmd"] }
+
+[dev-dependencies]
+# The tests make their own archives.
+rars = { version = "0.13", default-features = false, features = ["write"] }
+sevenz-rust2 = { version = "0.29", default-features = false, features = ["compress"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -167,6 +167,17 @@
               }
             ]
           },
+          "unpack": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Unpack"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "unwantedPolicy": {
             "$ref": "#/components/schemas/UnwantedPolicy",
             "default": "hold"
@@ -393,6 +404,17 @@
               {
                 "$ref": "#/components/schemas/TopFolder",
                 "description": "`None`: as `Settings::top_folder` says."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unpack": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Unpack",
+                "description": "Whether its archives are unpacked when it finishes (`None`: follow group or instance\ndefault)."
               },
               {
                 "type": "null"
@@ -759,6 +781,18 @@
           "version"
         ],
         "type": "object"
+      },
+      "ArchiveState": {
+        "description": "How far an archive is.",
+        "enum": [
+          "notUnpacked",
+          "waiting",
+          "unpacking",
+          "unpacked",
+          "alreadyThere",
+          "failed"
+        ],
+        "type": "string"
       },
       "AuthStatus": {
         "description": "`GET /api/v1/auth/status`: everything the UI needs to decide which page to show.",
@@ -4612,6 +4646,17 @@
               }
             ]
           },
+          "unpack": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Unpack",
+                "description": "Unpacking the group's finished torrents, in place of the instance's setting. `null`\nfollows the instance."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "uploadRate": {
             "format": "int64",
             "minimum": 0,
@@ -5620,7 +5665,8 @@
           "takeOver",
           "create",
           "pack",
-          "move"
+          "move",
+          "unpack"
         ],
         "type": "string"
       },
@@ -5693,6 +5739,25 @@
               }
             },
             "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Every archive was unpacked, or can't be.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "unpack"
+                ],
+                "type": "string"
+              },
+              "report": {
+                "$ref": "#/components/schemas/UnpackReport"
+              }
+            },
+            "required": [
+              "report",
               "kind"
             ],
             "type": "object"
@@ -9435,6 +9500,22 @@
         ],
         "type": "object"
       },
+      "SetUnpackRequest": {
+        "description": "`PUT /torrents/{id}/unpack`: the torrent's own setting. `null` follows its group's or the\ninstance's.",
+        "properties": {
+          "settings": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Unpack"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "SetUnwantedPolicyRequest": {
         "properties": {
           "policy": {
@@ -9604,6 +9685,26 @@
           "unfinished": {
             "$ref": "#/components/schemas/UnfinishedFiles",
             "description": "Where new torrents' files are, and what they are called, until they are complete."
+          },
+          "unpack": {
+            "$ref": "#/components/schemas/Unpack",
+            "description": "Unpacking the archives of finished torrents, unless their group or the torrent itself\nsays otherwise."
+          },
+          "unpackPasswordCount": {
+            "description": "Read-only: how many passwords are stored. Ignored in updates.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unpackPasswords": {
+            "description": "Passwords to try on archives that need one. Write-only: the API never sends them back\n(see `unpack_password_count`). A settings update without them keeps the stored ones;\nan empty list removes them.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "uploadRate": {
             "format": "int64",
@@ -10904,8 +11005,71 @@
         ],
         "type": "object"
       },
+      "TorrentArchive": {
+        "description": "An archive in a torrent.",
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "files": {
+            "description": "The files in it, once it is unpacked, and their size.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "folder": {
+            "description": "The folder with its files, once it is unpacked.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "needsPassword": {
+            "description": "It couldn't be unpacked without a password, or not with one that is known.",
+            "type": "boolean"
+          },
+          "parts": {
+            "description": "The files it consists of.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "description": "The path in the torrent of the archive, or of its first part.",
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why it couldn't be unpacked.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ArchiveState"
+          }
+        },
+        "required": [
+          "path",
+          "parts",
+          "state",
+          "files",
+          "bytes",
+          "needsPassword"
+        ],
+        "type": "object"
+      },
       "TorrentDetail": {
         "properties": {
+          "archives": {
+            "description": "The archives in it, and how far each is.",
+            "items": {
+              "$ref": "#/components/schemas/TorrentArchive"
+            },
+            "type": "array"
+          },
           "comment": {
             "type": [
               "string",
@@ -10947,6 +11111,10 @@
           "effectiveSeedLimits": {
             "$ref": "#/components/schemas/SeedLimits",
             "description": "The limits that apply, wherever they come from."
+          },
+          "effectiveUnpack": {
+            "$ref": "#/components/schemas/Unpack",
+            "description": "The setting that applies, wherever it comes from."
           },
           "fileOrder": {
             "oneOf": [
@@ -11069,6 +11237,17 @@
               "type": "array"
             },
             "type": "array"
+          },
+          "unpack": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Unpack",
+                "description": "The torrent's own setting for unpacking its archives (`null`: its group's or the\ninstance's)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "unwantedPolicy": {
             "$ref": "#/components/schemas/UnwantedPolicy"
@@ -12184,6 +12363,95 @@
             "default": "",
             "description": "A folder on the server unfinished files are in; empty for none. Each torrent has its\nown folder in there. Its files go to their final place together, once every wanted\none is complete, or on their own where move-when-complete sends them one by one.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Unpack": {
+        "description": "Whether a torrent's archives are unpacked when it finishes, and where to. The archives\nstay as they are, so the torrent goes on seeding.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "type": "boolean"
+          },
+          "to": {
+            "default": "",
+            "description": "The folder that archives are unpacked to, each at its own path in the torrent. Empty\nunpacks each beside itself. Either way its files are in a new folder with its name.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UnpackProblem": {
+        "description": "An archive that couldn't be unpacked.",
+        "properties": {
+          "archive": {
+            "description": "Its path in the torrent.",
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "archive",
+          "why"
+        ],
+        "type": "object"
+      },
+      "UnpackReport": {
+        "description": "What came of unpacking a torrent's archives.",
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "files": {
+            "description": "The files that came out of them, and their size.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/UnpackProblem"
+            },
+            "type": "array"
+          },
+          "torrent": {
+            "$ref": "#/components/schemas/String"
+          },
+          "unpacked": {
+            "description": "The archives that are unpacked now, those that were already included.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "torrent",
+          "name",
+          "unpacked",
+          "files",
+          "bytes",
+          "problems"
+        ],
+        "type": "object"
+      },
+      "UnpackRequest": {
+        "description": "`POST /torrents/{id}/unpack`: unpack what can be unpacked now, whatever the settings say.",
+        "properties": {
+          "password": {
+            "default": null,
+            "description": "Tried before the passwords in the settings, and not stored.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -20683,6 +20951,95 @@
           }
         },
         "summary": "Replace a torrent's trackers.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
+    "/torrents/{id}/unpack": {
+      "post": {
+        "description": "All that are complete and aren't unpacked yet, whatever the settings say. A job of the\nspace does it; the torrent's `archives` say how each went.",
+        "operationId": "unpackTorrent",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnpackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Queued"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Unpack a torrent's archives now.",
+        "tags": [
+          "Torrents"
+        ]
+      },
+      "put": {
+        "operationId": "setUnpack",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUnpackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. There is nothing to answer."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Set whether a torrent's archives are unpacked when it finishes.",
         "tags": [
           "Torrents"
         ]

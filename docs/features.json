@@ -844,11 +844,12 @@
         },
         {
           "name": "Unpack archives",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "deluge": "yes",
             "rt": "yes"
-          }
+          },
+          "notes": "RAR, ZIP, and 7z, when a torrent finishes: for every torrent, for a label group, or for one torrent. The archives stay, so the torrent keeps seeding."
         },
         {
           "name": "Cross-seed search",

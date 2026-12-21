@@ -227,7 +227,7 @@ describe("addTorrentModel", () => {
     };
     expect(countCustomizedAdvanced(adv)).toBe(9);
     // Saved and shown again, they are the same: `moveMode: "off"` too.
-    for (const a of [DEFAULT_ADVANCED, adv, { ...DEFAULT_ADVANCED, moveMode: "off" as const }]) expect(advancedFrom(advancedOptions(a))).toEqual(a);
+    for (const a of [DEFAULT_ADVANCED, adv, { ...DEFAULT_ADVANCED, moveMode: "off" as const, unpackMode: "off" as const }, { ...DEFAULT_ADVANCED, unpackMode: "custom" as const, unpack: { enabled: true, to: "/x" } }]) expect(advancedFrom(advancedOptions(a))).toEqual(a);
     const built = buildAddOptions({ savePath: " /srv/dl ", paused: true, label: " tv " }, adv, { filePriorities: [7, 0] });
     expect(built).toEqual({
       savePath: "/srv/dl",

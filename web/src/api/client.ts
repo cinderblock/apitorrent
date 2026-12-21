@@ -106,6 +106,8 @@ import type { Move } from "./generated/Move";
 import type { MoveRequest } from "./generated/MoveRequest";
 import type { RemoteMachine } from "./generated/RemoteMachine";
 import type { ResumeMoveRequest } from "./generated/ResumeMoveRequest";
+import type { Unpack } from "./generated/Unpack";
+import type { UnpackRequest } from "./generated/UnpackRequest";
 
 /** The API, in the page's space (`/s/<slug>/api/v1` under a space's pages). */
 function base(): string {
@@ -381,6 +383,10 @@ export const api = {
   setSuperSeed: (id: string, on: boolean) => request<void>("PUT", `/torrents/${enc(id)}/super-seed`, { on }),
   /** A torrent's own move-when-complete setting; null follows its group's or the instance's. */
   setMoveCompleted: (id: string, settings: MoveCompleted | null) => request<void>("PUT", `/torrents/${enc(id)}/move-completed`, { settings }),
+  /** A torrent's own setting for unpacking its archives; null follows its group's or the instance's. */
+  setUnpack: (id: string, settings: Unpack | null) => request<void>("PUT", `/torrents/${enc(id)}/unpack`, { settings }),
+  /** Unpack every complete archive in it that isn't, whatever the settings say. */
+  unpackTorrent: (id: string, req: UnpackRequest) => request<void>("POST", `/torrents/${enc(id)}/unpack`, req),
   /** Change settings on many torrents at once; answers per torrent. */
   bulkEdit: (edit: BulkEdit) => request<BulkReport>("PATCH", "/torrents", edit),
   /** Change torrents' tags; the ones the edit doesn't name stay. */

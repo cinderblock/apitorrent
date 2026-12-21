@@ -9,6 +9,7 @@ import { countCustomizedAdvanced, DEFAULT_ADVANCED, type AddAdvancedState } from
 import { FILE_ORDERS, topFolders } from "./fileSettings";
 import { IconChevronDown } from "./Icons";
 import { MoveCompletedFields } from "./MoveCompletedFields";
+import { UnpackFolder } from "./Unpacking";
 import { SeedLimitsFields } from "./SeedLimitsFields";
 import "./addTorrent.css";
 
@@ -20,6 +21,7 @@ export function AddAdvancedOptions({
   initialOpen = false,
   moveNote,
   moveErrors = [],
+  unpackError,
 }: {
   value: AddAdvancedState;
   onChange: (value: AddAdvancedState) => void;
@@ -29,6 +31,8 @@ export function AddAdvancedOptions({
   moveNote?: ReactNode;
   /** What is wrong with the move destinations. */
   moveErrors?: readonly string[];
+  /** Why archives can't be unpacked to the folder given. */
+  unpackError?: string | null;
 }) {
   const [open, setOpen] = useState(initialOpen);
   const customizedCount = countCustomizedAdvanced(advanced);
@@ -304,8 +308,39 @@ export function AddAdvancedOptions({
               </p>
             ))}
           </fieldset>
+
+          <fieldset className="add-adv-group">
+            <legend><Trans>Unpack archives</Trans></legend>
+            <div className="add-radio-row" role="radiogroup" aria-label={tr`Unpack archives`}>
+              {UNPACK_MODES.map(([mode, words]) => (
+                <label key={mode} className="check">
+                  <input
+                    type="radio"
+                    name={`${idPrefix}-unpack`}
+                    checked={advanced.unpackMode === mode}
+                    onChange={() => set("unpackMode", mode)}
+                  />
+                  {words}
+                </label>
+              ))}
+            </div>
+            {advanced.unpackMode === "custom" && (
+              <UnpackFolder id={`${idPrefix}-unpack-to`} value={advanced.unpack} onChange={(v) => set("unpack", v)} note={moveNote} />
+            )}
+            {unpackError && (
+              <p className="error-text add-hint" role="alert">
+                {unpackError}
+              </p>
+            )}
+          </fieldset>
         </div>
       )}
     </div>
   );
 }
+
+const UNPACK_MODES: ReadonlyArray<[AddAdvancedState["unpackMode"], string]> = [
+  ["follow", tr`Follow group / server default`],
+  ["off", tr`Don't unpack`],
+  ["custom", tr`Unpack when it finishes`],
+];

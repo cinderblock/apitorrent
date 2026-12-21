@@ -237,6 +237,13 @@ impl Progress {
         }
     }
 
+    /// `n` bytes done in all.
+    pub(crate) fn bytes_done(&self, n: u64) {
+        if let Some(jobs) = &self.jobs {
+            jobs.update(self.id, |j| j.progress.done = n);
+        }
+    }
+
     /// One more step done.
     pub fn step(&self, current: Option<&str>) {
         self.steps(1, current);

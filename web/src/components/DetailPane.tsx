@@ -32,6 +32,8 @@ import { IconBan, IconCopy, IconEdit, IconTracker } from "./Icons";
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
 import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
+import { TorrentUnpacking } from "./Unpacking";
+import { unpackBusy } from "./unpackModel";
 import { rootOf } from "./renameModel";
 import { TagField, TagList } from "./TagField";
 import { Tip } from "./Tip";
@@ -51,6 +53,9 @@ const TAB_NAMES: Record<DetailTab, string> = { general: tr`General`, files: tr`F
 
 /** How often the Trackers tab reads its statuses: an announce doesn't change the summary. */
 const TRACKERS_MS = 3000;
+
+/** The same while its archives are unpacked. */
+const UNPACKING_MS = 1000;
 
 /** Fetch the detail for `id`, refreshing while it is shown; also every `everyMs`, if set. */
 function useDetail(id: string, revision: unknown, everyMs: number | null) {
@@ -76,13 +81,14 @@ function useDetail(id: string, revision: unknown, everyMs: number | null) {
     };
     // Re-fetch whenever the torrent's summary changes; the server pushes those live.
   }, [id, revision, nudge]);
+  const every = everyMs ?? (detail?.archives.some(unpackBusy) ? UNPACKING_MS : null);
   useEffect(() => {
-    if (everyMs === null) return;
+    if (every === null) return;
     const again = () => setNudge((n) => n + 1);
     again();
-    const timer = setInterval(again, everyMs);
+    const timer = setInterval(again, every);
     return () => clearInterval(timer);
-  }, [everyMs]);
+  }, [every]);
   /** Re-fetch now and again shortly, since file moves finish in the background. */
   const refetch = () => {
     setNudge((n) => n + 1);
@@ -1250,6 +1256,21 @@ export function DetailPane({
               <Row
                 label={tr`Completed files`}
                 value={<MoveCompletedEditor key={summary.id} id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />}
+              />
+            )}
+            {detail && (detail.archives.length > 0 || detail.unpack !== null) && (
+              <Row
+                label={tr`Archives`}
+                value={
+                  <TorrentUnpacking
+                    key={summary.id}
+                    id={summary.id}
+                    detail={detail}
+                    refetch={refetch}
+                    readOnly={readOnly}
+                    whose={whose(detail.unpack !== null)}
+                  />
+                }
               />
             )}
             <Row

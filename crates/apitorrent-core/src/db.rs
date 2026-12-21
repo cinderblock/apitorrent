@@ -412,6 +412,16 @@ const MIGRATIONS: &[&str] = &[
                IFNULL(SUM(downloaded), 0), IFNULL(SUM(uploaded), 0)
         FROM transfer_totals;
     ",
+    // 34: the archives in torrents, and how unpacking each went (JSON, see `unpack::Record`).
+    "
+    CREATE TABLE unpacks (
+        space_id INTEGER NOT NULL,
+        torrent  TEXT NOT NULL,
+        archive  TEXT NOT NULL,
+        record   TEXT NOT NULL,
+        PRIMARY KEY (space_id, torrent, archive)
+    ) WITHOUT ROWID;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -1062,6 +1072,31 @@ impl Database {
         tx.commit()
     }
 
+    /// Store how a torrent's archives are doing: each one's path in the torrent, and its
+    /// record (JSON, see `unpack::Record`). Nothing is stored for a torrent that is gone.
+    pub fn save_unpacks(&self, key: &Key, rows: &[(String, String)]) -> rusqlite::Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for (archive, record) in rows {
+            tx.execute(
+                "INSERT OR REPLACE INTO unpacks (space_id, torrent, archive, record)
+                 SELECT space_id, id, ?3, ?4 FROM torrents WHERE space_id = ?1 AND id = ?2",
+                params![key.space, key.id, archive, record],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// The records of every torrent's archives.
+    pub fn unpacks(&self) -> rusqlite::Result<Vec<(Key, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT space_id, torrent, record FROM unpacks ORDER BY archive")?;
+        stmt.query_map([], |r| {
+            Ok((Key::new(r.get(0)?, r.get::<_, String>(1)?), r.get(2)?))
+        })?
+        .collect()
+    }
+
     /// Every file move that was begun and not ended.
     pub fn file_moves(&self) -> rusqlite::Result<Vec<(Key, String)>> {
         let mut stmt = self
@@ -1186,6 +1221,10 @@ impl Database {
         )?;
         self.conn.execute(
             "DELETE FROM file_moves WHERE space_id = ?1 AND torrent = ?2",
+            params![key.space, key.id],
+        )?;
+        self.conn.execute(
+            "DELETE FROM unpacks WHERE space_id = ?1 AND torrent = ?2",
             params![key.space, key.id],
         )?;
         self.conn.execute(

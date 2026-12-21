@@ -5,10 +5,12 @@ import type { MoveCompleted } from "./MoveCompleted";
 import type { NamingPolicy } from "./NamingPolicy";
 import type { PeerInfo } from "./PeerInfo";
 import type { SeedLimits } from "./SeedLimits";
+import type { TorrentArchive } from "./TorrentArchive";
 import type { TorrentFile } from "./TorrentFile";
 import type { TorrentLimits } from "./TorrentLimits";
 import type { TorrentSummary } from "./TorrentSummary";
 import type { TrackerInfo } from "./TrackerInfo";
+import type { Unpack } from "./Unpack";
 import type { UnwantedPolicy } from "./UnwantedPolicy";
 
 export type TorrentDetail = { summary: TorrentSummary, 
@@ -73,6 +75,19 @@ moveCompleted: MoveCompleted | null,
  * The setting that applies, wherever it comes from.
  */
 effectiveMoveCompleted: MoveCompleted, 
+/**
+ * The torrent's own setting for unpacking its archives (`null`: its group's or the
+ * instance's).
+ */
+unpack: Unpack | null, 
+/**
+ * The setting that applies, wherever it comes from.
+ */
+effectiveUnpack: Unpack, 
+/**
+ * The archives in it, and how far each is.
+ */
+archives: Array<TorrentArchive>, 
 /**
  * Each file's first and last piece first (see [`files::SetFirstLastRequest`]).
  */

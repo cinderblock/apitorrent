@@ -42,14 +42,25 @@ Step 15 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/plugins`.
   without its writer. The UnRAR library isn't open source, and an external program would have to be
   installed and would read strangers' archives in C. 7z: `sevenz-rust2` (Apache-2.0). ZIP: `zip`,
   which is here already.
+- Three levels, as for moving completed files: the torrent's own setting, its label group's, the
+  server's. Turning it on doesn't sweep torrents that finished before; "Unpack now" does one.
+- A new folder per archive, always. That way an archive can go to a temporary folder and get its
+  name in one step, and nothing is ever mixed with files that were there.
+- Next to the archive, or `<chosen folder>/<the archive's path in the torrent>`.
+- Removing a torrent with its files takes the unpacked files along (to the trash or for good), if
+  they are unchanged and no other torrent has them. Keeping the files keeps these too.
+- Files that were there already, from before, never become the torrent's.
+- Archives in archives stay packed.
+- A torrent's password for "Unpack now" is held in memory only.
+- The minimum Rust version goes from 1.90 to 1.93, which `sevenz-rust2` needs.
 
 ## Steps
 
 1. [x] Search: grants, secrets in lists, role, host, core, API
 2. [x] Search: the Torznab plugin
 3. [x] Search: the add dialog
-4. [ ] Unpack: core
-5. [ ] Unpack: settings, API, web
+4. [x] Unpack: core
+5. [x] Unpack: settings, API, web
 6. [ ] Gemini review of new text; step 15 ticked
 
 ## Findings
@@ -58,6 +69,10 @@ Step 15 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/plugins`.
   error for an invalid one and for a refused redirect, and the plugin's log had the URL of each
   file fetched for a rule. All three could hold a key, and now name the origin at most. An error
   thrown in a plugin's route also reached its caller as it was, and now loses the plugin's secrets.
+
+- RAR 5 says that a password is wrong when the archive is opened, RAR 4 only when a file is read.
+- On Windows a virus scanner can hold a file that was just written, so giving the finished folder
+  its name is tried for a few seconds.
 
 ## Things not to do
 

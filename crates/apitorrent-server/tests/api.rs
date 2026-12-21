@@ -623,3 +623,52 @@ async fn stats_includes_connection_and_dht_details() {
 
     core.shutdown().await.unwrap();
 }
+
+/// Passwords for archives go in and never come back, and a torrent has its own setting.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unpacking_archives() {
+    let root = tempfile::tempdir().unwrap();
+    let core = core(root.path()).await;
+    let app = app(&core, AuthMode::DisabledOnLoopback);
+    let get = async |path: &str| send(&app, Req::get(format!("/api/v1{path}"))).await.json();
+    let put = async |path: &str, body: serde_json::Value| {
+        let r = Req::new("PUT", format!("/api/v1{path}")).raw_json(body.to_string());
+        send(&app, r).await.status
+    };
+
+    let mut s = get("/settings").await;
+    assert_eq!(s["unpackPasswordCount"], 0);
+    s["unpackPasswords"] = serde_json::json!(["hunter2", "hunter3"]);
+    assert_eq!(put("/settings", s).await, StatusCode::NO_CONTENT);
+    let mut s = get("/settings").await;
+    assert!(!s.to_string().contains("hunter"), "{s}");
+    assert_eq!(s["unpackPasswordCount"], 2);
+    // Left out, they stay; an empty list removes them.
+    s["unpack"] = serde_json::json!({ "enabled": true, "to": "" });
+    assert_eq!(put("/settings", s.clone()).await, StatusCode::NO_CONTENT);
+    assert_eq!(core.settings().unpack_passwords.unwrap().len(), 2);
+    s["unpackPasswords"] = serde_json::json!([]);
+    assert_eq!(put("/settings", s.clone()).await, StatusCode::NO_CONTENT);
+    assert_eq!(get("/settings").await["unpackPasswordCount"], 0);
+    s["unpack"]["to"] = "not/a/full/path".into();
+    assert_eq!(put("/settings", s).await, StatusCode::BAD_REQUEST);
+
+    let r = send(&app, Req::post("/api/v1/torrents").raw_json(torrent_json())).await;
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    let one = format!("/torrents/{id}");
+    let detail = get(&one).await;
+    assert_eq!(detail["unpack"], serde_json::Value::Null);
+    assert_eq!(detail["effectiveUnpack"]["enabled"], true);
+    let own =
+        |to: &std::path::Path| serde_json::json!({ "settings": { "enabled": false, "to": to } });
+    let path = format!("{one}/unpack");
+    let refused = put(&path, own(std::path::Path::new("not/a/full/path"))).await;
+    assert_eq!(refused, StatusCode::BAD_REQUEST);
+    let set = put(&path, own(std::path::Path::new(""))).await;
+    assert_eq!(set, StatusCode::NO_CONTENT);
+    assert_eq!(get(&one).await["effectiveUnpack"]["enabled"], false);
+    // It has no archives.
+    let now = Req::post(format!("/api/v1{path}")).raw_json("{}".into());
+    assert_eq!(send(&app, now).await.status, StatusCode::BAD_REQUEST);
+    core.shutdown().await.unwrap();
+}

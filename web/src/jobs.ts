@@ -52,19 +52,31 @@ export function replaceJob(slug: string | null, job: Job): void {
 }
 
 /**
- * Stop showing a finished job. A torrent that was created stays with its job, so every tab
- * shows that one until it is dismissed: the server forgets it too.
+ * Stop showing a finished job. A torrent that was created stays with its job, and so do
+ * archives that couldn't be unpacked, so every tab shows those until they are dismissed: the
+ * server forgets them too.
  */
 export function dismissJob(slug: string | null, id: number): void {
   const job = jobs.find((t) => same(t, slug, id))?.job;
   set(jobs.filter((t) => !same(t, slug, id)));
   // It may be gone already, with a restart or from another tab.
-  if (job?.kind === "create" || job?.kind === "pack") api.forgetJob(slug, id).catch(() => undefined);
+  if (job?.kind === "create" || job?.kind === "pack" || job?.kind === "unpack") api.forgetJob(slug, id).catch(() => undefined);
 }
 
-/** Worth showing again after the page is reloaded: it runs, or made a `.torrent` to collect. */
+/** An archive couldn't be unpacked. */
+export function hasProblems(job: Job): boolean {
+  return job.outcome?.kind === "unpack" && job.outcome.report.problems.length > 0;
+}
+
+/** Worth showing again after the page is reloaded: it runs, made a `.torrent` to collect, or
+    has problems nobody may have seen. */
 function wanted(job: Job): boolean {
-  return job.outcome === null || job.outcome.kind === "create";
+  return job.outcome === null || job.outcome.kind === "create" || hasProblems(job);
+}
+
+/** Nobody has to know: archives that were unpacked, which the server does by itself. */
+function quiet(job: Job): boolean {
+  return job.outcome?.kind === "unpack" && !hasProblems(job);
 }
 
 /**
@@ -131,7 +143,7 @@ async function poll() {
       }
     }),
   );
-  set(jobs.map((t) => updated.find((u) => same(u, t.slug, t.job.id)) ?? t));
+  set(jobs.map((t) => updated.find((u) => same(u, t.slug, t.job.id)) ?? t).filter((t) => !quiet(t.job)));
 }
 
 /** For tests: forget every job. */

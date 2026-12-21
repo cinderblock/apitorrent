@@ -102,6 +102,7 @@ mod tests {
             seed_limits: Some(limits(0.0, 60)),
             file_order: None,
             move_completed: None,
+            unpack: None,
         });
         assert_eq!(effective(&s, None, None), limits(2.0, 0));
         assert_eq!(effective(&s, Some("linux"), None), limits(0.0, 60));

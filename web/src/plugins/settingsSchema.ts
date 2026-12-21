@@ -163,7 +163,7 @@ const ROLES: Record<string, string> = {
   "api-compat": t`act as another client's API (compatibility layer)`,
   "dns-provider": t`publish DNS records for certificates (DNS provider)`,
   "tracker-adapter": t`adapt behaviour to specific trackers`,
-  search: t`answer searches for torrents, and give links that the server downloads them from`,
+  search: t`answer torrent searches, and return links for the server to download`,
 };
 
 function grantText(g: string): string {

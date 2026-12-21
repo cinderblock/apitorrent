@@ -2,6 +2,7 @@
 import type { FileOrder } from "./FileOrder";
 import type { MoveCompleted } from "./MoveCompleted";
 import type { SeedLimits } from "./SeedLimits";
+import type { Unpack } from "./Unpack";
 
 /**
  * Limits shared by every torrent whose label is in `labels`.
@@ -21,4 +22,9 @@ fileOrder: FileOrder | null,
  * Moving the group's completed files, in place of the instance's setting. `null`
  * follows the instance.
  */
-moveCompleted: MoveCompleted | null, };
+moveCompleted: MoveCompleted | null, 
+/**
+ * Unpacking the group's finished torrents, in place of the instance's setting. `null`
+ * follows the instance.
+ */
+unpack: Unpack | null, };

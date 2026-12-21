@@ -952,6 +952,45 @@ pub(crate) async fn set_move_completed(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Set whether a torrent's archives are unpacked when it finishes.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/unpack",
+    operation_id = "setUnpack",
+    tag = "Torrents",
+    responses((status = 204))
+)]
+pub(crate) async fn set_unpack(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::unpack::SetUnpackRequest>,
+) -> ApiResult<StatusCode> {
+    s.core.set_unpack(&here.key(id), req.settings).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Unpack a torrent's archives now.
+///
+/// All that are complete and aren't unpacked yet, whatever the settings say. A job of the
+/// space does it; the torrent's `archives` say how each went.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/unpack",
+    operation_id = "unpackTorrent",
+    tag = "Torrents",
+    responses((status = 202, description = "Queued"))
+)]
+pub(crate) async fn unpack_now(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::unpack::UnpackRequest>,
+) -> ApiResult<StatusCode> {
+    s.core.unpack_now(&here.key(id), req).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
 /// Rename a torrent in the list.
 ///
 /// Its files keep their names.

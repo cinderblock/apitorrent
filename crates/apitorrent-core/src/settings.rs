@@ -42,6 +42,9 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         },
         file_order: apitorrent_types::files::FileOrder::default(),
         move_completed: apitorrent_types::files::MoveCompleted::default(),
+        unpack: apitorrent_types::unpack::Unpack::default(),
+        unpack_passwords: None,
+        unpack_password_count: 0,
         unfinished: apitorrent_types::files::UnfinishedFiles::default(),
         skip_files: apitorrent_types::files::SkipFiles::default(),
         top_folder: apitorrent_types::files::TopFolder::default(),
@@ -347,7 +350,12 @@ pub fn validate(s: &Settings) -> Result<(), String> {
         if let Some(m) = &g.move_completed {
             crate::files::validate_move(m).map_err(|e| format!("group {}: {e}", g.name))?;
         }
+        if let Some(u) = &g.unpack {
+            crate::unpack::validate(u).map_err(|e| format!("group {}: {e}", g.name))?;
+        }
     }
+    crate::unpack::validate(&s.unpack)?;
+    crate::unpack::validate_passwords(s.unpack_passwords.as_deref().unwrap_or_default())?;
     crate::unfinished::validate(&s.unfinished)?;
     crate::skip::validate(&s.skip_files)?;
     crate::backup::validate(&s.backup)?;
@@ -862,6 +870,7 @@ mod tests {
             seed_limits: None,
             file_order: None,
             move_completed: None,
+            unpack: None,
         });
         assert_eq!(group_for(&s, Some("iso")), Some("linux"));
         assert_eq!(group_for(&s, Some("other")), None);
@@ -876,6 +885,7 @@ mod tests {
             seed_limits: None,
             file_order: None,
             move_completed: None,
+            unpack: None,
         });
         assert!(validate(&s).is_err());
     }

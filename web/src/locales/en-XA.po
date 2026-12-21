@@ -72,6 +72,11 @@ msgstr ""
 msgid "{0, plural, one {…and # more file} other {…and # more files}}"
 msgstr ""
 
+#. placeholder {0}: a.parts
+#: src/components/Unpacking.tsx
+msgid "{0, plural, one {(# part)} other {(# parts)}}"
+msgstr ""
+
 #. placeholder {0}: p.ranges
 #. placeholder {0}: s.fixedRanges
 #: src/settings/blocklist.ts
@@ -95,9 +100,11 @@ msgstr ""
 msgid "{0, plural, one {# file, {1}} other {# files, {2}}}"
 msgstr ""
 
+#. placeholder {0}: a.files
 #. placeholder {0}: f.files
 #. placeholder {0}: i.files
 #: src/components/library.ts
+#: src/components/Unpacking.tsx
 #: src/settings/TrashCard.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr ""
@@ -210,6 +217,10 @@ msgstr ""
 
 #: src/components/StatusTips.tsx
 msgid "{answered} ok"
+msgstr ""
+
+#: src/components/unpackModel.ts
+msgid "{archives, plural, one {Unpacked # archive in \"{name}\": {files}.} other {Unpacked # archives in \"{name}\": {files}.}}"
 msgstr ""
 
 #: src/components/clientImport.ts
@@ -627,6 +638,7 @@ msgstr ""
 
 #: src/components/CreateTorrent.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/unpackModel.ts
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr ""
 
@@ -836,6 +848,10 @@ msgstr ""
 
 #: src/components/trash.ts
 msgid "{more, plural, one {(and # more problem)} other {(and # more problems)}}"
+msgstr ""
+
+#: src/components/unpackModel.ts
+msgid "{more, plural, one {# more archive couldn't be unpacked.} other {# more archives couldn't be unpacked.}}"
 msgstr ""
 
 #: src/components/CreateTorrent.tsx
@@ -1231,6 +1247,10 @@ msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "{status}, {when}"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "{stored, plural, one {# password is saved. What you type here replaces it.} other {# passwords are saved. What you type here replaces them.}}"
 msgstr ""
 
 #: src/components/MemoryStatus.tsx
@@ -1663,7 +1683,7 @@ msgid "90 days"
 msgstr ""
 
 #: src/settings/BackupsCard.tsx
-msgid "A backup contains your tracker passkeys and the proxy password. Store it as safely as you would a password."
+msgid "A backup contains your tracker passkeys, the proxy password, and the passwords for archives. Store it as safely as you would a password."
 msgstr ""
 
 #: src/settings/BackupsCard.tsx
@@ -1708,6 +1728,10 @@ msgstr ""
 
 #: src/components/MoveCompletedFields.tsx
 msgid "A full path on the server. Files keep their folders from the torrent under it, and keep seeding from there. Empty: only the rules move files."
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "A full path on the server. Leave blank to unpack next to each archive. Either way, each archive gets a new folder named after it."
 msgstr ""
 
 #: src/components/CreateTorrent.tsx
@@ -2261,6 +2285,10 @@ msgstr ""
 msgid "Already in this space"
 msgstr ""
 
+#: src/components/Unpacking.tsx
+msgid "Already unpacked: {files}, {size}"
+msgstr ""
+
 #: src/settings/blocklist.ts
 msgid "Also blocking {ranges} from the {plugin} plugin, updated {time}."
 msgstr ""
@@ -2375,7 +2403,7 @@ msgid "Another saved filter has this name."
 msgstr ""
 
 #: src/plugins/settingsSchema.ts
-msgid "answer searches for torrents, and give links that the server downloads them from"
+msgid "answer torrent searches, and return links for the server to download"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -2491,6 +2519,11 @@ msgstr ""
 
 #: src/auth/DevicesSection.tsx
 msgid "Apps that sign in as you, such as the apitorrent desktop app. To pair one, start pairing in the app, then enter the code it shows here (or open the link it offers). Each device can be removed on its own. Devices can't manage passkeys, passwords, tokens or other devices."
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/settings/ServerSections.tsx
+msgid "Archives"
 msgstr ""
 
 #: src/rules/RuleEditor.tsx
@@ -2868,6 +2901,7 @@ msgstr ""
 #: src/components/SaveFilters.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TrackerPasskeysSection.tsx
+#: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
@@ -2909,6 +2943,7 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/Unpacking.tsx
 msgid "Change"
 msgstr ""
 
@@ -3592,6 +3627,18 @@ msgstr ""
 msgid "Couldn't switch the speed limits: {error}"
 msgstr ""
 
+#: src/components/unpackModel.ts
+msgid "Couldn't unpack {archive} in \"{name}\": {why}."
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Couldn't unpack it"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Couldn't unpack it: {problem}"
+msgstr ""
+
 #: src/components/clientImport.ts
 msgid "count against the limits"
 msgstr ""
@@ -4040,6 +4087,11 @@ msgstr ""
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Don't move"
+msgstr ""
+
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/Unpacking.tsx
+msgid "Don't unpack"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -4911,6 +4963,10 @@ msgstr ""
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
 msgstr ""
 
+#: src/components/Unpacking.tsx
+msgid "For one torrent, the folder must be inside one of the space's storage roots."
+msgstr ""
+
 #: src/auth/AccountPage.tsx
 msgid "For scripts and other apps. Send one as <0>Authorization: Bearer <token></0>. Tokens can't manage passkeys, passwords or other tokens."
 msgstr ""
@@ -4957,10 +5013,6 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Forward ports with UPnP"
-msgstr ""
-
-#: src/components/AddTorrent.tsx
-msgid "Found"
 msgstr ""
 
 #: src/components/OtherMachine.tsx
@@ -5618,6 +5670,10 @@ msgstr ""
 msgid "Its own setting"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Its own unpacking of archives"
+msgstr ""
+
 #: src/components/clients.ts
 msgid "its session folder, or the one with .rtorrent.rc"
 msgstr ""
@@ -5719,6 +5775,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "Keep the latest <0>(0: all)</0>"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Keep them"
 msgstr ""
 
 #: src/settings/NetworkCard.tsx
@@ -6065,6 +6125,7 @@ msgid "Light theme"
 msgstr ""
 
 #: src/components/DetailPane.tsx
+#: src/components/Unpacking.tsx
 msgid "Like its group or the settings"
 msgstr ""
 
@@ -6855,6 +6916,10 @@ msgstr ""
 msgid "Next refresh: {next}."
 msgstr ""
 
+#: src/components/Unpacking.tsx
+msgid "Next to each archive"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "No"
 msgstr ""
@@ -7339,6 +7404,10 @@ msgstr ""
 msgid "Not tracker"
 msgstr ""
 
+#: src/components/Unpacking.tsx
+msgid "Not unpacked"
+msgstr ""
+
 #: src/components/PiecesTab.tsx
 msgid "Not wanted"
 msgstr ""
@@ -7418,6 +7487,7 @@ msgid "off"
 msgstr ""
 
 #: src/components/fileSettings.ts
+#: src/components/unpackModel.ts
 #: src/settings/altSpeeds.ts
 #: src/settings/BackupsCard.tsx
 #: src/settings/ServerSections.tsx
@@ -7822,8 +7892,17 @@ msgstr ""
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
 #: src/components/OtherMachine.tsx
+#: src/components/Unpacking.tsx
 #: src/settings/ServerSections.tsx
 msgid "Password"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Password for the archives"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Passwords"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -8651,6 +8730,10 @@ msgstr ""
 msgid "Remove rule {number}"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Remove saved passwords"
+msgstr ""
+
 #: src/App.tsx
 msgid "Remove selected torrents"
 msgstr ""
@@ -9115,6 +9198,7 @@ msgstr ""
 #: src/components/MultiDetailPane.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/StorageRootsSection.tsx
+#: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
@@ -9276,6 +9360,7 @@ msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
+#: src/components/AddTorrent.tsx
 #: src/components/TorrentSearch.tsx
 msgid "Search"
 msgstr ""
@@ -10141,6 +10226,7 @@ msgstr ""
 msgid "Still using the list from the earlier source."
 msgstr ""
 
+#: src/components/Jobs.tsx
 #: src/desktop/DesktopNotices.tsx
 msgid "Stop"
 msgstr ""
@@ -10196,6 +10282,10 @@ msgstr ""
 
 #: src/components/JobProgress.tsx
 msgid "Stopped. What was copied is kept."
+msgstr ""
+
+#: src/components/Jobs.tsx
+msgid "Stopping…"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -10512,6 +10602,10 @@ msgstr ""
 msgid "The folder must be inside one of the space's storage folders: {roots}"
 msgstr ""
 
+#: src/components/unpackModel.ts
+msgid "The folder to unpack to must be a full path: {to}"
+msgstr ""
+
 #: src/settings/PeerCountriesCard.tsx
 msgid "The full path of an .mmdb file on the server, such as GeoLite2 Country. With one, nothing is downloaded."
 msgstr ""
@@ -10666,6 +10760,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "The same, for routers that speak NAT-PMP; tried before UPnP"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "The saved passwords will be removed when you save."
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -11394,6 +11492,10 @@ msgstr ""
 msgid "Tree"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Tried on archives that need one. One per line."
+msgstr ""
+
 #: src/rules/ChannelsSection.tsx
 msgid "Trust its certificate"
 msgstr ""
@@ -11532,6 +11634,52 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Unnamed group"
+msgstr ""
+
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/JobProgress.tsx
+msgid "Unpack archives"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Unpack archives when a torrent finishes"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpack now"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Unpack the RAR, ZIP, and 7z archives in a torrent once it finishes. The archives stay, so the torrent keeps seeding. Files that are already there are never replaced. A group, or a torrent in its details, can override this."
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpack to"
+msgstr ""
+
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/Unpacking.tsx
+msgid "Unpack when it finishes"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpack with this password"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Unpack: {unpack}"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpacked: {files}, {size}"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpacking archives"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpacking…"
 msgstr ""
 
 #: src/settings/SettingsPage.tsx
@@ -11891,6 +12039,10 @@ msgstr ""
 msgid "Waiting for your passkey…"
 msgstr ""
 
+#: src/components/Unpacking.tsx
+msgid "Waiting to be unpacked"
+msgstr ""
+
 #: src/components/library.ts
 msgid "Waiting to be walked."
 msgstr ""
@@ -11936,7 +12088,7 @@ msgid "Watch folder {number} needs a path."
 msgstr ""
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -11944,7 +12096,7 @@ msgid "Watch folders"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
+msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, the trash, backups, and where other computers find downloads"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -12071,6 +12223,14 @@ msgstr ""
 
 #: src/spaces/SpacesPage.tsx
 msgid "When adding a torrent, matching any of these rules selects <0>{name}</0> by default. Separate entries with commas or new lines."
+msgstr ""
+
+#: src/components/unpackModel.ts
+msgid "When finished, next to each archive"
+msgstr ""
+
+#: src/components/unpackModel.ts
+msgid "When finished, to {to}"
 msgstr ""
 
 #: src/components/AltSpeedsSwitch.tsx

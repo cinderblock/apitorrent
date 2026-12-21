@@ -14,7 +14,9 @@ use apitorrent_types::spaces::SpaceId;
 use crate::db::TorrentRow;
 use crate::db::backup::Extras;
 use crate::files::{FileOptions, finished_name};
-use crate::{client_import, import, naming_from_byte, pack_indices, spaces, trash, unpack_indices};
+use crate::{
+    client_import, import, naming_from_byte, pack_indices, spaces, trash, unpack, unpack_indices,
+};
 
 /// Clocks of file servers differ, and writes take a moment.
 const LEEWAY: Duration = Duration::from_secs(60);
@@ -132,6 +134,13 @@ impl Target {
                 .all(|to| to.is_empty() || self.place(to, &[]).is_ok());
             if !ok {
                 files.move_completed = None;
+            }
+        }
+        extras.unpacks = unpack::restored(&extras.unpacks, |p| self.place(p, map));
+        if let Some(u) = &mut files.unpack {
+            u.to = here_string(&u.to, map);
+            if !u.to.is_empty() && self.place(&u.to, &[]).is_err() {
+                files.unpack = None;
             }
         }
         if row.torrent.is_empty() {

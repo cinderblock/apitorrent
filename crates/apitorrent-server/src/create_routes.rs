@@ -42,11 +42,11 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 }
 
 /// May the caller see this job? What is being made into a torrent names files on the
-/// server, which only its admins may browse. A pack is of the space's own torrents, so its
-/// users may see it. The rest is for the space's admins, who start it.
+/// server, which only its admins may browse. A pack is of the space's own torrents, and what is
+/// unpacked is in them, so its users may see both. The rest is for the space's admins, who start it.
 fn shows(ctx: &RequestCtx, here: &Here, job: &Job) -> bool {
     match job.kind {
-        JobKind::Pack => here.require(SpaceRole::User).is_ok(),
+        JobKind::Pack | JobKind::Unpack => here.require(SpaceRole::User).is_ok(),
         JobKind::Create => here.require(SpaceRole::Admin).is_ok() && server_admin(ctx).is_ok(),
         JobKind::Import | JobKind::TakeOver | JobKind::Move => {
             here.require(SpaceRole::Admin).is_ok()

@@ -289,6 +289,8 @@ impl Core {
         let mut tops: Vec<PathBuf> = std::iter::once(&s.move_completed)
             .chain(groups)
             .flat_map(|m| std::iter::once(&m.to).chain(m.rules.iter().map(|r| &r.to)))
+            .chain(std::iter::once(&s.unpack.to))
+            .chain(s.groups.iter().filter_map(|g| Some(&g.unpack.as_ref()?.to)))
             .map(|p| PathBuf::from(p.trim()))
             .chain(crate::unfinished::folder(&s.unfinished))
             .collect();
@@ -475,6 +477,7 @@ impl Core {
         } else {
             None
         };
+        let unpacked = self.unpacked_files(key).await;
         // Asked for again: one may have been on its way to another folder.
         let files = match self.own_files(key).await {
             Ok(files) => files,
@@ -496,7 +499,11 @@ impl Core {
             self.restart_after_move(key, primary, &others, resume);
             return Err(e);
         }
-        blocking(move || relocate::prune_empty_dirs(&left, &source)).await;
+        blocking(move || {
+            crate::unpack::prune(&unpacked);
+            relocate::prune_empty_dirs(&left, &source);
+        })
+        .await;
         Ok(())
     }
 
@@ -558,6 +565,8 @@ impl Core {
             i += 1;
             own
         });
+        let unpacked = self.unpacked_files(key).await;
+        files.extend(unpacked.into_iter().flat_map(|u| u.files));
         Ok(files)
     }
 

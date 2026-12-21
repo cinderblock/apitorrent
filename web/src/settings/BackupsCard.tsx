@@ -106,7 +106,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
           />
         </SettingRow>
         <Note tone="warn">
-          <Trans>A backup contains your tracker passkeys and the proxy password. Store it as safely as you would a password.</Trans>
+          <Trans>A backup contains your tracker passkeys, the proxy password, and the passwords for archives. Store it as safely as you would a password.</Trans>
         </Note>
         <BackupList
           now={now}
