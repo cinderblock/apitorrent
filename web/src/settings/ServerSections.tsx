@@ -118,7 +118,7 @@ function SeedLimitRows({ value, onChange, idPrefix }: { value: SeedLimits; onCha
           onChange={(h) => onChange({ ...value, seedMinutes: Math.round(h * 60) })}
         />
       </SettingRow>
-      <SettingRow label={t`Or after no uploads for`} description={t`Counted while it seeds. Any upload starts it over.`} htmlFor={`${idPrefix}-idle`}>
+      <SettingRow label={t`Or after no uploads for`} description={t`Counted while it seeds. Any upload resets the timer.`} htmlFor={`${idPrefix}-idle`}>
         <AmountInput
           id={`${idPrefix}-idle`}
           integer={false}

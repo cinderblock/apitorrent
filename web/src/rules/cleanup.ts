@@ -84,7 +84,7 @@ export const ACTIONS: { kind: CleanupAction["kind"]; text: string }[] = [
   { kind: "label", text: t`Change the label` },
   { kind: "tag", text: t`Add tags` },
   { kind: "remove", text: t`Remove, keep the files` },
-  { kind: "removeWithFiles", text: t`Remove, files to the trash` },
+  { kind: "removeWithFiles", text: t`Remove, move files to the trash` },
 ];
 
 /** What a rule does: "pause", "move to the trash". */
@@ -97,9 +97,9 @@ export function describeAction(a: CleanupAction): string {
     case "tag":
       return plural({ count: a.tags.length }, { one: `add the tag ${a.tags.join(", ")}`, other: `add the tags ${a.tags.join(", ")}` });
     case "remove":
-      return t`remove, keep the files`;
+      return t`remove and keep the files`;
     case "removeWithFiles":
-      return t`remove, files to the trash`;
+      return t`remove and move the files to the trash`;
   }
 }
 
@@ -170,15 +170,15 @@ export function describeHold(h: CleanupHold): string {
     case "trackerSilent":
       return t`Waits: ${{ host: h.host }} hasn't said anything about it`;
     case "trackerRecent":
-      return t`Waits: its trackers have said so for ${{ time: formatMinutes(h.minutes) }} of ${{ of: formatMinutes(h.of) }}`;
+      return t`Waits: reported unregistered for ${{ time: formatMinutes(h.minutes) }} of ${{ of: formatMinutes(h.of) }}`;
     case "freeSpaceUnknown":
       return t`Left alone: its drive's free space isn't known (${{ error: h.error }})`;
     case "systemTrash":
-      return t`Left alone: files go to this computer's own trash, and how much space that holds isn't known`;
+      return t`Left alone: files go to this computer's own trash, so apitorrent can't measure how much space is in it`;
     case "freesNothing":
       return t`Left alone: its files are also used elsewhere on the drive, so removing it frees nothing`;
     case "enoughRoom":
-      return t`Stays: those above free enough`;
+      return t`Left alone: the torrents above already free enough space`;
     case "done":
       return t`Done before: not again while it still matches`;
     case "failed":
@@ -197,13 +197,13 @@ export function cleanupProblems(r: RuleSpec & { cleanup: CleanupSpec }): string[
   const { when, action } = r.cleanup;
   const out: string[] = [];
   if (!r.name.trim()) out.push(t`Give the rule a name.`);
-  if (!hasCondition(when)) out.push(t`Say which torrents: without a condition the rule would match every one.`);
+  if (!hasCondition(when)) out.push(t`Add at least one condition (excluding tags isn&apos;t enough on its own), so the rule doesn&apos;t match every torrent.`);
   if (when.minSize !== null && when.maxSize !== null && when.minSize > when.maxSize) {
     out.push(t`The smallest size is above the largest.`);
   }
   if (action.kind === "tag" && action.tags.length === 0) out.push(t`Say which tags to add.`);
   if (action.kind === "remove" && when.freeBelow !== null) {
-    out.push(t`Removing torrents and keeping their files frees no space. Send the files to the trash, or leave out the free space.`);
+    out.push(t`Removing torrents and keeping their files frees no space. Move the files to the trash, or clear the free-space condition.`);
   }
   return out;
 }

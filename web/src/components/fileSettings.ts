@@ -127,7 +127,7 @@ export function splitMovedPath(p: string): { dir: string; name: string } {
 
 /** The choices for new torrents' top folder. */
 export const topFolders = (): { value: TopFolder; label: string; description: string }[] => [
-  { value: "asIs", label: t`As the torrent has it`, description: t`A folder for several files, none for a single one.` },
+  { value: "asIs", label: t`As the torrent has it`, description: t`A folder for multiple files, none for a single file.` },
   { value: "always", label: t`Always`, description: t`A single file gets a folder too, named after it.` },
   { value: "never", label: t`Never`, description: t`Files go straight into the save folder. Folders inside the top one stay.` },
 ];

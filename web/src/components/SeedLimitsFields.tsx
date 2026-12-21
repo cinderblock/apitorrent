@@ -1,4 +1,4 @@
-import { t } from "@lingui/core/macro";
+import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 
 import type { SeedLimitAction } from "../api/generated/SeedLimitAction";
@@ -14,17 +14,19 @@ const THEN: Record<SeedLimitAction, (at: string) => string> = {
   removeWithData: (at) => t`${at}, then remove it and its files`,
 };
 
-function hours(minutes: number): string {
-  const h = minutes / 60;
-  return Number.isInteger(h) ? `${h}` : h.toFixed(1);
+/** To a tenth of an hour. */
+function hours(minutes: number): number {
+  return Math.round(minutes / 6) / 10;
 }
 
 /** "Ratio 2 or 48 hours of seeding, then pause", or "No limits". */
 export function describeSeedLimits(l: SeedLimits): string {
   const parts: string[] = [];
   if (l.ratio > 0) parts.push(t`ratio ${{ ratio: l.ratio }}`);
-  if (l.seedMinutes > 0) parts.push(t`${{ hours: hours(l.seedMinutes) }} hours of seeding`);
-  if (l.idleMinutes > 0) parts.push(t`${{ hours: hours(l.idleMinutes) }} hours without an upload`);
+  if (l.seedMinutes > 0) parts.push(plural(ph({ hours: hours(l.seedMinutes) }), { one: "# hour of seeding", other: "# hours of seeding" }));
+  if (l.idleMinutes > 0) {
+    parts.push(plural(ph({ hours: hours(l.idleMinutes) }), { one: "# hour without an upload", other: "# hours without an upload" }));
+  }
   if (parts.length === 0) return t`No limits: seeds for ever`;
   return THEN[l.action](capitalized(listOr(parts)));
 }

@@ -238,7 +238,7 @@ function RuleCard({
       </div>
       {confirm && (
         <p className="muted">
-          {cleanup ? <Trans>What it did stays as it is.</Trans> : <Trans>Its torrents and its alias file stay.</Trans>}
+          {cleanup ? <Trans>Changes it already made stay as they are.</Trans> : <Trans>Its torrents and its alias file stay.</Trans>}
         </p>
       )}
       {failed && (
@@ -249,7 +249,7 @@ function RuleCard({
       {cleanup && preview && !r.rule.enabled && (
         <div className="rule-subform">
           <CleanupPreview dry={preview} action={cleanup.action} />
-          <p className="muted"><Trans>Once it's on, it looks every minute, also at torrents that match later.</Trans></p>
+          <p className="muted"><Trans>Once it's on, it checks every minute, including torrents that match later.</Trans></p>
           <div className="actions start">
             <button
               type="button"

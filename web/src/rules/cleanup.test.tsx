@@ -16,7 +16,7 @@ test("a rule in words", () => {
   };
   cleanup.action = { kind: "removeWithFiles" };
   expect(describeCleanup(cleanup)).toBe(
-    "Label tv or no label, not tagged keep, ratio of at least 2, and no upload for 3 days: remove, files to the trash",
+    "Label tv or no label, not tagged keep, ratio of at least 2, and no upload for 3 days: remove and move the files to the trash",
   );
   cleanup.when = { ...NO_CONDITIONS, unregisteredMinutes: 60, unfinished: true };
   cleanup.action = { kind: "tag", tags: ["gone", "check"] };
@@ -68,7 +68,7 @@ test("the preview says what would happen, and why the rest is left alone", () =>
     ],
   };
   const html = renderToStaticMarkup(<CleanupPreview dry={dry} action={{ kind: "removeWithFiles" }} />);
-  expect(html).toContain("It would act on 1 torrent now (1.00 KiB): remove, files to the trash.");
+  expect(html).toContain("It would act on 1 torrent now (1.00 KiB): remove and move the files to the trash.");
   expect(html).toContain("Ratio 2.50");
   expect(html).toContain("tracker.example.org hasn&#x27;t said anything about it");
   const none = renderToStaticMarkup(<CleanupPreview dry={{ ...dry, cleanup: [] }} action={{ kind: "stop" }} />);
