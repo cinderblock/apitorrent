@@ -9,7 +9,7 @@ this is step 9.
 ## Environment
 
 - Branch `plugin-blocklists`, worktree `~/.t3/worktrees/apitorrent/blocklist-settings`,
-  rebased onto master (`100deb1b`) on 2026-12-20.
+  rebased onto master (`74de66c9`) on 2026-12-20.
 
 ## Decisions
 
@@ -29,7 +29,7 @@ this is step 9.
 - [x] Checks on Linux: lint, all Rust tests, SDK, plugins, web
 - [x] Gemini review of the UI text and docs, applied (2026-12-20)
 - [x] Rebased onto master, fitted to its plugin permissions, wording, and translations
-- [x] On master (`b195771f`), CI green on Linux, Windows, and macOS (2026-12-20)
+- [x] On master (`4887e42d`), CI green on Linux, Windows, and macOS (2026-12-20)
 
 ## Findings
 
