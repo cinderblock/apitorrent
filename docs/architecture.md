@@ -1381,6 +1381,19 @@ hashes, never disk names.
   that don't fit in the Recycle Bin are refused, because Windows would delete those for good.
 - Nothing is saved, moved, or looked for in a trash.
 
+**Files without a torrent** (`core::leftovers`, `/api/v1/leftovers`, server admins only): a look
+through the storage folders lists the files that nothing uses, and what someone picks from that
+list goes to the trash. Looking never changes anything.
+
+- A file counts as used by its path, by its identity on disk (a hard link of a torrent's file is
+  used under any name), or by name, size, and time together. When in doubt, it isn't listed.
+- Left out: unfinished files and their folder, library folders, watch folders, links and aliases
+  that rules made, every trash, files other torrent clients have, and files that changed in the
+  last hour. If the files of a client that torrents were imported from can't be read, the look
+  fails rather than list them.
+- Before anything moves, each file is looked at again: it must be the same file as on the list,
+  and still unused. Links are never followed.
+
 ## Remote file access (thin client)
 
 - Each storage root on the daemon has an optional set of **share locators**: a UNC path

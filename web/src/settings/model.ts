@@ -108,7 +108,7 @@ export const SECTIONS: readonly Section[] = [
     title: t`Files`,
     group: "server",
     summary: t`Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, and where other computers find downloads`,
-    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up`,
     fields: ["watchFolders", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "trash", "maxOpenFiles"],
     visible: always,
   },

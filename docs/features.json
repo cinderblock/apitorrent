@@ -330,10 +330,11 @@
         },
         {
           "name": "Find files that belong to no torrent",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qui": "yes"
-          }
+          },
+          "notes": "Lists them with their sizes. The ones you pick go to the trash."
         },
         {
           "name": "Delete files to the trash",

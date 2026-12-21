@@ -629,3 +629,36 @@ async fn a_skipped_file_costs_no_piece() {
     assert!(!save.join("Show/b.bin").exists());
     core.shutdown().await.unwrap();
 }
+
+/// Files of a client that torrents were imported from aren't leftovers, also those of a torrent
+/// that isn't here, and also under another folder name. When what it has can't be read, nothing
+/// is listed at all.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn another_clients_files_are_not_leftovers() {
+    use apitorrent_types::leftovers::LeftoversState;
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let save = cfg.download_dir.clone();
+    with_torrent(root.path(), &save, "Show", true);
+    let (dir, film) = with_torrent(root.path(), &save, "Film", true);
+    let core = Core::start(cfg.clone()).await.unwrap();
+    import_paused(&core, &dir).await;
+    core.remove(&Key::new(DEFAULT_SPACE, film), false)
+        .await
+        .unwrap();
+    std::fs::write(save.join("old"), b"old").unwrap();
+    // As a container would see it: the folder has another name there.
+    std::fs::create_dir_all(save.join("moved")).unwrap();
+    std::fs::rename(save.join("Film/a.bin"), save.join("moved/a.bin")).unwrap();
+    let l = core.find_leftovers_now(Duration::ZERO).await;
+    let names: Vec<&str> = l.files.iter().map(|f| &*f.path).collect();
+    assert_eq!(names, [save.join("old").to_string_lossy()], "{l:?}");
+
+    let state = dir.join("BT_backup");
+    std::fs::rename(&state, dir.join("away")).unwrap();
+    std::fs::write(&state, b"not a folder").unwrap();
+    let l = core.find_leftovers_now(Duration::ZERO).await;
+    assert_eq!(l.state, LeftoversState::Failed, "{l:?}");
+    assert!(l.files.is_empty());
+    core.shutdown().await.unwrap();
+}

@@ -582,6 +582,14 @@ impl AutoDb {
             .optional()?)
     }
 
+    /// The path of every rule's alias.
+    pub fn alias_paths(&self) -> DbResult<Vec<String>> {
+        let mut stmt = self.conn.prepare("SELECT path FROM aliases")?;
+        Ok(stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn save_alias(&self, rule_id: &str, a: &AliasRow) -> DbResult<()> {
         self.conn.execute(
             "INSERT INTO aliases (rule_id, path, torrent_id, file, source, candidate_id, method,

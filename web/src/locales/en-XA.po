@@ -67,6 +67,11 @@ msgstr ""
 msgid "(when {client} saved its .torrent file)"
 msgstr ""
 
+#. placeholder {0}: group.files.length - SHOWN
+#: src/settings/LeftoversCard.tsx
+msgid "{0, plural, one {…and # more file} other {…and # more files}}"
+msgstr ""
+
 #. placeholder {0}: p.ranges
 #. placeholder {0}: s.fixedRanges
 #: src/settings/blocklist.ts
@@ -76,6 +81,18 @@ msgstr ""
 #. placeholder {0}: s.heldFiles
 #: src/components/library.ts
 msgid "{0, plural, one {# copy ({size}) belongs to torrents imported from another client, which may still be running them, so it is only merged when you press Deduplicate now.} other {# copies ({size}) belong to torrents imported from another client, which may still be running them, so they are only merged when you press Deduplicate now.}}"
+msgstr ""
+
+#. placeholder {0}: now.length
+#: src/settings/LeftoversCard.tsx
+msgid "{0, plural, one {# file selected, {size}} other {# files selected, {size}}}"
+msgstr ""
+
+#. placeholder {0}: group.files.length
+#. placeholder {1}: formatBytes(group.bytes)
+#. placeholder {2}: formatBytes(group.bytes)
+#: src/settings/LeftoversCard.tsx
+msgid "{0, plural, one {# file, {1}} other {# files, {2}}}"
 msgstr ""
 
 #. placeholder {0}: f.files
@@ -108,6 +125,11 @@ msgstr ""
 #. placeholder {0}: s.groups
 #: src/components/library.ts
 msgid "{0, plural, one {# set} other {# sets}}"
+msgstr ""
+
+#. placeholder {0}: groups.length - SHOWN
+#: src/settings/LeftoversCard.tsx
+msgid "{0, plural, one {Show # more} other {Show # more}}"
 msgstr ""
 
 #. placeholder {0}: e.retryAfter
@@ -552,6 +574,12 @@ msgstr ""
 msgid "{folders, plural, one {Folder here} other {Folders here}}"
 msgstr ""
 
+#. placeholder {0}: formatBytes(last.foundBytes)
+#. placeholder {1}: formatBytes(last.foundBytes)
+#: src/settings/LeftoversCard.tsx
+msgid "{found, plural, one {# file, {0}} other {# files, {1}}}"
+msgstr ""
+
 #: src/components/SeedLimitsFields.tsx
 msgid "{h} h {minutes} min"
 msgstr ""
@@ -909,6 +937,10 @@ msgstr ""
 
 #: src/components/StatusTips.tsx
 msgid "{seeds} seeds · {leechers} leechers"
+msgstr ""
+
+#: src/settings/LeftoversCard.tsx
+msgid "{seen, plural, one {Looking… # file so far} other {Looking… # files so far}}"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -3938,6 +3970,10 @@ msgstr ""
 msgid "Files used by another torrent in apitorrent stay."
 msgstr ""
 
+#: src/settings/LeftoversCard.tsx
+msgid "Files without a torrent"
+msgstr ""
+
 #: src/settings/TrashCard.tsx
 msgid "Files you remove can go to a trash folder on the same drive. They take up space until they are deleted from it."
 msgstr ""
@@ -4001,6 +4037,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Finding peers"
+msgstr ""
+
+#: src/settings/LeftoversCard.tsx
+msgid "Finds files in the storage folders that no torrent in apitorrent uses, such as those a removed torrent left behind. Nothing moves until you choose what goes to the trash. Watch folders, library folders, and unfinished files are left out. Files of another torrent client are left out only if apitorrent can see that client, so check the list first."
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -4339,6 +4379,7 @@ msgid "Hide \"{column}\""
 msgstr ""
 
 #: src/components/AddTorrent.tsx
+#: src/settings/LeftoversCard.tsx
 msgid "Hide files"
 msgstr ""
 
@@ -4958,6 +4999,10 @@ msgstr ""
 msgid "Last issued"
 msgstr ""
 
+#: src/settings/LeftoversCard.tsx
+msgid "Last looked {finishedAt}."
+msgstr ""
+
 #: src/users/UsersPage.tsx
 msgid "last seen <0>{lastSeenAt}</0> <1>{utc}</1>"
 msgstr ""
@@ -5156,6 +5201,14 @@ msgstr ""
 
 #: src/plugins/PluginsPage.tsx
 msgid "Logs"
+msgstr ""
+
+#: src/settings/LeftoversCard.tsx
+msgid "Look again"
+msgstr ""
+
+#: src/settings/LeftoversCard.tsx
+msgid "Look for files"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -5733,6 +5786,10 @@ msgstr ""
 msgid "No files match “{fileFilter}”."
 msgstr ""
 
+#: src/settings/LeftoversCard.tsx
+msgid "No files without a torrent were found."
+msgstr ""
+
 #: src/components/library.ts
 msgid "No files."
 msgstr ""
@@ -6136,6 +6193,10 @@ msgstr ""
 msgid "Nothing matches “{query}”."
 msgstr ""
 
+#: src/settings/LeftoversCard.tsx
+msgid "Nothing selected"
+msgstr ""
+
 #: src/components/announce.ts
 msgid "Nothing to announce yet."
 msgstr ""
@@ -6298,6 +6359,10 @@ msgstr ""
 
 #: src/components/Updates.tsx
 msgid "Only releases signed with apitorrent's update key install, and never an older version. Otherwise install from here, or with <0>apitorrentd update</0>. These save at once."
+msgstr ""
+
+#: src/settings/LeftoversCard.tsx
+msgid "Only the biggest {listed} are listed."
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -8109,6 +8174,10 @@ msgstr ""
 
 #: src/components/MultiDetailPane.tsx
 msgid "Show fewer"
+msgstr ""
+
+#: src/settings/LeftoversCard.tsx
+msgid "Show files"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -9928,7 +9997,7 @@ msgid "Watch folder {number} needs a path."
 msgstr ""
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx

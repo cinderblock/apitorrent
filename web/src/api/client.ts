@@ -57,6 +57,7 @@ import type { RenamePathRequest } from "./generated/RenamePathRequest";
 import type { ReplacePasskeyReport } from "./generated/ReplacePasskeyReport";
 import type { ReplacePasskeyRequest } from "./generated/ReplacePasskeyRequest";
 import type { TrackerPasskey } from "./generated/TrackerPasskey";
+import type { Leftovers } from "./generated/Leftovers";
 import type { TrashReport } from "./generated/TrashReport";
 import type { TrashStatus } from "./generated/TrashStatus";
 import type { SetNameRequest } from "./generated/SetNameRequest";
@@ -302,6 +303,12 @@ export const trashApi = {
   empty: (ids: number[]) => request<TrashReport>("POST", "/trash/empty", { ids }),
   /** Move an item's files back to where they were. */
   putBack: (id: number) => request<TrashReport>("POST", `/trash/${id}/put-back`),
+  /** The files no torrent uses, as last looked for. */
+  leftovers: () => request<Leftovers>("GET", "/leftovers"),
+  /** Start looking for them; `leftovers` says how far it is. */
+  findLeftovers: () => request<Leftovers>("POST", "/leftovers"),
+  /** Move some of them to the trash. */
+  trashLeftovers: (paths: string[]) => request<TrashReport>("POST", "/leftovers/trash", { paths }),
 };
 
 /** `/api/v1/system/update`: the daemon's own updates (admins only). */

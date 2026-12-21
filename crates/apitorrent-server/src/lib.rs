@@ -305,6 +305,11 @@ pub(crate) fn build_router(core: Core, config: &ServerConfig, tls: Option<tls::T
         .route("/trash", get(trash_routes::status))
         .route("/trash/empty", post(trash_routes::empty))
         .route("/trash/{id}/put-back", post(trash_routes::put_back))
+        .route(
+            "/leftovers",
+            get(trash_routes::leftovers).post(trash_routes::find_leftovers),
+        )
+        .route("/leftovers/trash", post(trash_routes::trash_leftovers))
         .route("/library", get(library_routes::status))
         .route("/library/dedupe", post(library_routes::dedupe))
         .route("/library/folders", post(library_routes::add_folder))

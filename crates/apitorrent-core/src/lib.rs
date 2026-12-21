@@ -24,6 +24,7 @@ mod identity_removed;
 pub mod import;
 mod jobs;
 mod journal;
+pub mod leftovers;
 pub mod library;
 mod library_index;
 mod memory;
@@ -517,6 +518,8 @@ struct Inner {
     programs: std::sync::OnceLock<programs::Programs>,
     /// See `trash`.
     trash: trash::TrashState,
+    /// See `leftovers`.
+    leftovers: leftovers::LeftoversSlot,
 }
 
 pub(crate) const SETTINGS_KEY: &str = "settings";
@@ -656,6 +659,7 @@ impl Core {
                 alt_speeds: speeds::AltSpeedsState::default(),
                 programs: std::sync::OnceLock::new(),
                 trash: trash::TrashState::default(),
+                leftovers: leftovers::LeftoversSlot::default(),
             }),
         };
         core.restore_alt_speeds().await?;
