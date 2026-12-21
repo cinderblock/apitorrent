@@ -76,6 +76,11 @@ Most of this is built.
 - **Create torrents.** Pick a file or folder on the server to get a `.torrent` file and a
   magnet link: v1, v2, or hybrid, with tracker tiers and web seeds. Hashing runs in the
   background. Then seed the files from where they are, without copying them.
+- **Make a pack.** Right-click any episode of a season to combine its episodes into one
+  torrent. apitorrent finds the other episodes of the same release, points out any that are
+  missing, and suggests the name and trackers. The files are hard-linked, so the pack takes
+  no extra disk space and the original torrents keep seeding. You can also select any group
+  of torrents and pack them together.
 - **A label and any number of tags.** A torrent's label sets its group and the folder for
   new torrents. Tags only describe a torrent, so it can have many. Filter the list by label
   and tags: click a tag in the sidebar, Ctrl+click another to require both, or Alt+click to

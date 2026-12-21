@@ -404,6 +404,33 @@ Resume state is a versioned, serialisable struct that the core stores.
   disk (`torrents.file_paths`), and moving finished files is turned off for this torrent, so
   no group's or instance's setting moves them.
 
+### Packs
+
+`POST /torrents/packs/jobs` makes one torrent of several the space has, such as a season of
+single episodes (`core::pack`). `POST /torrents/packs/preview` says first what it would be.
+
+- **Who may.** Whoever may add torrents to the space: it reads only the files of the space's
+  own torrents, and writes only inside its storage roots. It is a job kind of its own
+  (`pack`), which the space's users see.
+- **Which torrents.** Those named in the request. A preview of a single episode takes in the
+  rest: the space's torrents whose names say the same show, season, resolution, kind of
+  source, and release group (`core::episode`). Of several releases of an episode it picks the
+  finished one, then the most fixed (PROPER, REPACK), then the newest.
+- **Which files.** From a torrent with video in it: the videos, subtitles, and sound tracks.
+  Samples, `.nfo` files, and pictures go in only with `extras`. A torrent without video, or a
+  disc's folder, goes in whole. The files lie side by side when every torrent is a file or a
+  flat folder of video and no names clash; otherwise each torrent keeps its folder.
+- **Links, not copies.** The files are hard-linked (or cloned, on filesystems that can) into
+  the pack's folder before the job starts, so a problem is the request's answer. When they
+  can't be, the answer is 409 `needs_copy`, and nothing is left behind; with `copy`, the job
+  copies them first, if there is room. The engine knows which files are shared
+  (`torrents.linked`), so it never writes through a link.
+- **The rest is making a torrent** of that folder, as above. A pack that fails or is cancelled
+  takes its folder along. After a crash, the same request picks up the links left there.
+- **What it replaces.** Once it seeds, every torrent it has all files of is marked as
+  replaced by it, as for a pack someone else made (see the content library): the setting
+  there decides whether they are retired when their tracker drops them.
+
 ## Torrent events, and running a program
 
 `apitorrent_core::events` turns the state store's changes into events: added, removed, state

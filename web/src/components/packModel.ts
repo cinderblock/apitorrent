@@ -135,8 +135,8 @@ export function packProblem(d: PackDraft, storageRoots: readonly string[]): stri
   if (d.picked.size < 2) return t`Pick at least two torrents.`;
   if (d.name.trim() === "") return t`Give the pack a name.`;
   if (d.savePath.trim() === "") return t`Choose the folder to put it in.`;
-  if (!isPathWithinRoots(d.savePath, storageRoots)) return t`The folder must be inside the space's storage folders: ${{ roots: storageRoots.join(", ") }}`;
-  if (d.origin === null) return t`The torrents come from different places. Choose which one the pack is for.`;
+  if (!isPathWithinRoots(d.savePath, storageRoots)) return t`The folder must be inside one of the space's storage folders: ${{ roots: storageRoots.join(", ") }}`;
+  if (d.origin === null) return t`The torrents have different trackers or settings. Choose the pack's tracker.`;
   return draftProblem(d.options);
 }
 

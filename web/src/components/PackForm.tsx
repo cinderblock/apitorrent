@@ -96,7 +96,7 @@ export function PackForm({
       </fieldset>
       {lone && (
         <p className="hint muted">
-          <Trans>No other episodes of this release are in this space. To pack different torrents, select them in the list first.</Trans>
+          <Trans>No other episodes of this release are in this space. To pack other torrents together, select them in the torrent list first.</Trans>
         </p>
       )}
       {missing !== null && (
@@ -128,7 +128,7 @@ export function PackForm({
       {preview.origins.length > 1 && (
         <fieldset className="pack-origins">
           <legend>
-            <Trans>Who is the pack for? The torrents come from different places.</Trans>
+            <Trans>Choose the pack's tracker. The torrents have different trackers or settings.</Trans>
           </legend>
           {preview.origins.map((o, i) => (
             <label key={i} className="check">
@@ -149,8 +149,8 @@ export function PackForm({
             {plural(
               { extras },
               {
-                one: "Include # other file (a sample, .nfo, or picture), and keep each torrent in its own folder",
-                other: "Include # other files (samples, .nfo files, and pictures), and keep each torrent in its own folder",
+                one: "Keep each torrent in its own folder, and include # extra file (such as a sample, .nfo file, or picture)",
+                other: "Keep each torrent in its own folder, and include # extra files (such as samples, .nfo files, and pictures)",
               },
             )}
           </span>
@@ -170,9 +170,11 @@ export function PackForm({
         <OptionsFields draft={draft.options} set={(change) => set({ options: { ...draft.options, ...change } })} />
       </details>
 
-      <p className="hint muted">
-        <Trans>The files are linked, not copied, so the pack takes no extra space. The original torrents keep seeding.</Trans>
-      </p>
+      {!needsCopy && (
+        <p className="hint muted">
+          <Trans>The files are linked, not copied, so the pack takes no extra disk space. The original torrents keep seeding.</Trans>
+        </p>
+      )}
       {(error ?? problem) && (
         <p className="error-text" role="alert">
           {error ?? problem}
@@ -208,7 +210,7 @@ function PackRow({
 }) {
   const label = episodeLabel(torrent);
   const doubled = !checked && torrent.complete && label !== "" && all.some((x) => episodeLabel(x) === label);
-  const note = !torrent.complete ? tr`not finished` : doubled ? tr`another release is in` : formatBytes(torrent.size);
+  const note = !torrent.complete ? tr`not finished` : doubled ? tr`another release is picked` : formatBytes(torrent.size);
   return (
     <label className="check">
       <input type="checkbox" checked={checked} disabled={!torrent.complete} onChange={onToggle} />
