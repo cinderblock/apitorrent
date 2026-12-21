@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use apitorrent_import::files::Files;
 use rustls::pki_types::ServerName;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -52,9 +53,9 @@ impl Default for ConnectOptions {
 impl ConnectOptions {
     /// The defaults, with the port from `<config_dir>/core.conf` (`daemon_port`) when it's
     /// there.
-    pub fn from_config_dir(config_dir: &Path) -> Self {
+    pub fn from_config_dir(files: &Files, config_dir: &Path) -> Self {
         let mut o = Self::default();
-        if let Some(port) = crate::read_config(&config_dir.join("core.conf"))
+        if let Some(port) = crate::read_config(files, &config_dir.join("core.conf"))
             .ok()
             .and_then(|c| c.get("daemon_port")?.as_u64())
             .and_then(|p| u16::try_from(p).ok())
@@ -258,8 +259,8 @@ impl DelugeClient {
     /// from `core.conf`, the certificate pinned from `ssl/daemon.cert`, the password from
     /// `auth`. Each is read now and not kept.
     pub async fn connect_config_dir(config_dir: &Path) -> Result<Self, RpcError> {
-        Self::connect_config_dir_with(config_dir, &ConnectOptions::from_config_dir(config_dir))
-            .await
+        let opts = ConnectOptions::from_config_dir(&Files::here(), config_dir);
+        Self::connect_config_dir_with(config_dir, &opts).await
     }
 
     /// [`DelugeClient::connect_config_dir`], at `opts`'s address instead of `core.conf`'s:
@@ -268,8 +269,8 @@ impl DelugeClient {
         config_dir: &Path,
         opts: &ConnectOptions,
     ) -> Result<Self, RpcError> {
-        let pin = tls::daemon_certificate(config_dir)?;
-        let creds = Credentials::from_config_dir(config_dir, auth::LOCALCLIENT)?;
+        let pin = tls::daemon_certificate(&Files::here(), config_dir)?;
+        let creds = Credentials::from_config_dir(&Files::here(), config_dir, auth::LOCALCLIENT)?;
         let mut c = Self::connect(opts, &pin).await?;
         c.login(&creds).await?;
         Ok(c)

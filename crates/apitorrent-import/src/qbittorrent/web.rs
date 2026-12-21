@@ -169,7 +169,8 @@ impl Web {
             let base = remote::parse_base(&format!("{scheme}://{}:{}", l.host, l.port))?;
             let pin = match (l.https, &l.certificate) {
                 (true, Some(path)) => Some(
-                    PinnedCert::from_pem_file(path).map_err(|e| AskError::Other(e.to_string()))?,
+                    PinnedCert::from_pem_file(&install.files, path)
+                        .map_err(|e| AskError::Other(e.to_string()))?,
                 ),
                 _ => None,
             };

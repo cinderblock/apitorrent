@@ -22,6 +22,7 @@ use std::time::{Duration, SystemTime};
 
 use apitorrent_engine::bitfield::Bitfield;
 use apitorrent_engine::storage::Placement;
+use apitorrent_import::files::Files;
 use apitorrent_import::{ClientSettings, ClientState, ClientTorrent, Which};
 use apitorrent_metainfo::Torrent;
 use apitorrent_types::spaces::Space;
@@ -94,7 +95,7 @@ pub(crate) fn written_since(saved_at: Option<SystemTime>, files: &[PathBuf]) -> 
         .unwrap_or(SystemTime::UNIX_EPOCH);
     files
         .iter()
-        .any(|f| apitorrent_import::written_at(f).is_some_and(|at| at > since))
+        .any(|f| Files::here().written_at(f).is_some_and(|at| at > since))
 }
 
 /// Where a torrent's files are: a folder, and each file's path in it.
@@ -871,7 +872,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.bin");
         std::fs::write(&file, "a").unwrap();
-        let written = apitorrent_import::written_at(&file).unwrap();
+        let written = Files::here().written_at(&file).unwrap();
         let files = [file, dir.path().join("not there")];
         assert!(written_since(None, &files), "nobody knows");
         assert!(written_since(

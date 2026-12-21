@@ -23,8 +23,9 @@ use apitorrent_types::{ClientKind, ClientLogin};
 use super::settings::Settings;
 use super::{DOWNLOADS, Error};
 use crate::Found;
+use crate::files::Files;
 use crate::remote::{self, AskError, Installation};
-use crate::system::{self, Client, Invocation, Places, Running, Uses};
+use crate::system::{self, Client, Invocation, Places, Running, There, Uses};
 use crate::transmission::rpc::{Listens, Rpc};
 
 /// The plugin's folder, and its name in the settings.
@@ -35,14 +36,16 @@ const PLUGIN: &str = "xmwebui";
 pub struct Install {
     pub kind: ClientKind,
     pub dir: PathBuf,
+    /// The machine it is on.
+    pub files: Files,
 }
 
 impl Install {
     /// The installation `dir` belongs to: its folder, a folder in that, or the one that
     /// holds it.
     #[must_use]
-    pub fn locate(kind: ClientKind, dir: &Path) -> Option<Self> {
-        let at = |dir: &Path| Self::at(kind, dir);
+    pub fn locate(kind: ClientKind, files: &Files, dir: &Path) -> Option<Self> {
+        let at = |dir: &Path| Self::at(kind, files, dir);
         at(dir)
             .or_else(|| {
                 let inside = dir.file_name().is_some_and(|n| {
@@ -60,10 +63,10 @@ impl Install {
             })
     }
 
-    fn at(kind: ClientKind, dir: &Path) -> Option<Self> {
+    fn at(kind: ClientKind, files: &Files, dir: &Path) -> Option<Self> {
         let holds = |name: &str| {
-            starts_as_dictionary(&dir.join(name))
-                || starts_as_dictionary(&dir.join(format!("{name}.bak")))
+            files.starts_with(&dir.join(name), b'd')
+                || files.starts_with(&dir.join(format!("{name}.bak")), b'd')
         };
         let other = Program(match kind {
             ClientKind::Vuze => ClientKind::Biglybt,
@@ -76,6 +79,7 @@ impl Install {
         its.then(|| Self {
             kind,
             dir: dir.to_path_buf(),
+            files: files.clone(),
         })
     }
 
@@ -89,7 +93,7 @@ impl Install {
         if matches!(by_process, Running::Yes(_)) {
             return by_process;
         }
-        match system::lock_held(&self.dir.join(".azlock")) {
+        match system::lock_held(&self.files, &self.dir.join(".azlock")) {
             // Something holds it, though no process that can be seen says it does.
             Some(true) => Running::Maybe,
             // It also runs without it, where the folder can't have one.
@@ -104,7 +108,8 @@ impl Install {
     /// It isn't there, or is off.
     pub(super) fn listens(&self, settings: &Settings) -> Result<Listens, AskError> {
         let key = |name: &str| format!("Plugin.{PLUGIN}.{name}");
-        if !self.dir.join("plugins").join(PLUGIN).is_dir() && !settings.has_any(&key("")) {
+        if !self.files.is_dir(&self.dir.join("plugins").join(PLUGIN)) && !settings.has_any(&key(""))
+        {
             return Err(AskError::NotInstalled);
         }
         if !settings.is_on(&format!("PluginInfo.{PLUGIN}.enabled"), true)
@@ -121,12 +126,6 @@ impl Install {
             path: "/transmission/".to_owned(),
         })
     }
-}
-
-fn starts_as_dictionary(file: &Path) -> bool {
-    use std::io::Read as _;
-    let mut first = [0; 1];
-    std::fs::File::open(file).is_ok_and(|mut f| f.read_exact(&mut first).is_ok()) && first == *b"d"
 }
 
 /// One of the two, as the take-over needs it.
@@ -152,8 +151,8 @@ impl<const VUZE: bool> Installation for Of<VUZE> {
         places(Self::KIND)
     }
 
-    fn locate(dir: &Path) -> Option<Self> {
-        Install::locate(Self::KIND, dir).map(Self)
+    fn locate(places: &Places, dir: &Path) -> Option<Self> {
+        Install::locate(Self::KIND, &places.files, dir).map(Self)
     }
 
     fn running(places: &Places, install: Option<&Self>, dir: &Path) -> Running {
@@ -164,7 +163,7 @@ impl<const VUZE: bool> Installation for Of<VUZE> {
     }
 
     fn has_torrents(&self) -> bool {
-        self.0.dir.join(DOWNLOADS).is_file()
+        self.0.files.is_file(&self.0.dir.join(DOWNLOADS))
     }
 
     /// Every one it has may be running, whatever its files say: they are behind.
@@ -193,6 +192,21 @@ impl<const VUZE: bool> Installation for Of<VUZE> {
     }
 }
 
+/// The places container images use.
+fn usual(names: &Names) -> Vec<PathBuf> {
+    vec![
+        PathBuf::from("/config"),
+        Path::new("/config").join(names.hidden),
+        Path::new("/root").join(names.hidden),
+    ]
+}
+
+/// Another machine, with the places `kind` uses.
+#[must_use]
+pub fn places_there(kind: ClientKind, there: &There) -> Places {
+    Places::there(there, usual(&Program(kind).names()))
+}
+
 /// This machine, with the places `kind` uses.
 #[must_use]
 pub fn places(kind: ClientKind) -> Places {
@@ -202,11 +216,7 @@ pub fn places(kind: ClientKind) -> Places {
     if cfg!(windows) {
         candidates.extend(dir("APPDATA").map(|d| d.join(names.folder)));
     } else if cfg!(target_os = "linux") {
-        // Container images.
-        candidates.push(PathBuf::from("/config"));
-        for home in ["/config", "/root"].map(PathBuf::from) {
-            candidates.push(home.join(names.hidden));
-        }
+        candidates.extend(usual(&names));
         candidates.extend(dir("HOME").map(|h| h.join(names.hidden)));
     }
     Places::system(candidates)
@@ -220,7 +230,7 @@ pub fn discover(kind: ClientKind, places: &Places) -> Vec<Found> {
 
 #[cfg(all(test, target_os = "linux"))]
 pub(super) fn uses(kind: ClientKind, run: &Invocation) -> Uses {
-    Program(kind).uses(run)
+    Program(kind).uses(&Files::here(), run)
 }
 
 /// One of the two programs.
@@ -276,7 +286,7 @@ impl Client for Program {
             .contains(&name.strip_suffix(".exe").unwrap_or(&name))
     }
 
-    fn uses(&self, run: &Invocation) -> Uses {
+    fn uses(&self, files: &Files, run: &Invocation) -> Uses {
         let given = ["-Dbiglybt.config.path", "-Dazureus.config.path"]
             .iter()
             .find_map(|o| run.option(None, o));
@@ -289,12 +299,12 @@ impl Client for Program {
             .map(PathBuf::from)
             .or_else(|| run.account_home.clone())
             .or_else(|| run.home.clone());
-        let dir = if cfg!(windows) {
+        let dir = if files.on_windows() {
             run.var("APPDATA")
                 .map(PathBuf::from)
                 .or_else(|| home.map(|h| h.join("AppData/Roaming")))
                 .map(|d| d.join(names.folder))
-        } else if cfg!(target_os = "macos") {
+        } else if files.on_mac() {
             home.map(|h| h.join("Library/Application Support").join(names.folder))
         } else {
             home.map(|h| h.join(names.hidden))
@@ -303,9 +313,9 @@ impl Client for Program {
         dir.map_or(Uses::Unknown, Uses::Likely)
     }
 
-    fn in_home(&self) -> &[&str] {
-        match (cfg!(target_os = "macos"), self.0) {
-            _ if cfg!(windows) => &[],
+    fn in_home(&self, files: &Files) -> &[&str] {
+        match (files.on_mac(), self.0) {
+            _ if files.on_windows() => &[],
             (true, ClientKind::Vuze) => &["Library/Application Support/Azureus"],
             (true, _) => &["Library/Application Support/BiglyBT"],
             (false, ClientKind::Vuze) => &[".azureus"],
@@ -326,24 +336,25 @@ impl Client for Program {
         ]
     }
 
-    fn inspect(&self, dir: &Path) -> Option<Found> {
-        if !std::fs::metadata(dir).is_ok_and(|m| m.is_dir()) {
+    fn inspect(&self, places: &Places, dir: &Path) -> Option<Found> {
+        let files = &places.files;
+        if !files.is_dir(dir) {
             return None;
         }
         let denied = |e: &std::io::Error| e.kind() == std::io::ErrorKind::PermissionDenied;
         // A directory we can't list: we can't tell whose it is, unless it has the name.
-        if std::fs::read_dir(dir).is_err_and(|e| denied(&e)) {
+        if files.read_dir(dir).is_err_and(|e| denied(&e)) {
             let names = self.names();
             return dir
                 .file_name()
                 .is_some_and(|n| {
                     n.eq_ignore_ascii_case(names.folder) || n.eq_ignore_ascii_case(names.hidden)
                 })
-                .then(|| system::blank(self.0, dir, Some(system::unreadable(self.0))));
+                .then(|| system::blank(files, self.0, dir, Some(system::unreadable(self.0))));
         }
-        let install = Install::at(self.0, dir)?;
-        let mut f = system::blank(self.0, dir, None);
-        f.running = system::lock_held(&dir.join(".azlock")) == Some(true);
+        let install = Install::at(self.0, files, dir)?;
+        let mut f = system::blank(files, self.0, dir, None);
+        f.running = system::lock_held(files, &dir.join(".azlock")) == Some(true);
         f.control_port = Settings::read(&install)
             .ok()
             .and_then(|s| install.listens(&s).ok())

@@ -205,7 +205,7 @@ async fn one_that_keeps_running_is_seen() {
     let mut fake = Fake::new(Door::Open, &[(A, "uploading"), (B, "error")]);
     fake.stubborn = true;
     let m = with_web_ui(serve(shared(fake)).await, "");
-    let install = Install::locate(&m.dir).unwrap();
+    let install = Install::locate(&m.places.files, &m.dir).unwrap();
     let web = Install::connect(Some(&install), None, None).await.unwrap();
     let ids = [A.to_owned(), B.to_owned()];
     web.stop(&ids).await.unwrap();

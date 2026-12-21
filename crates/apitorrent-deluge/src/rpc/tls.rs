@@ -12,11 +12,13 @@
 
 use std::path::Path;
 
+use apitorrent_import::files::Files;
+
 pub use apitorrent_import::pin::{CertError, PinnedCert, client_config};
 
 /// The daemon's certificate: `<config_dir>/ssl/daemon.cert`.
-pub fn daemon_certificate(config_dir: &Path) -> Result<PinnedCert, CertError> {
-    PinnedCert::from_pem_file(&config_dir.join("ssl").join("daemon.cert"))
+pub fn daemon_certificate(files: &Files, config_dir: &Path) -> Result<PinnedCert, CertError> {
+    PinnedCert::from_pem_file(files, &config_dir.join("ssl").join("daemon.cert"))
 }
 
 #[cfg(test)]

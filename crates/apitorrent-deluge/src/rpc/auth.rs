@@ -13,6 +13,8 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use apitorrent_import::files::Files;
+
 /// The account Deluge makes for clients on the same machine.
 pub const LOCALCLIENT: &str = "localclient";
 
@@ -52,12 +54,18 @@ impl Credentials {
     }
 
     /// `username`'s entry in `<config_dir>/auth`.
-    pub fn from_config_dir(config_dir: &Path, username: &str) -> Result<Self, AuthFileError> {
+    pub fn from_config_dir(
+        files: &Files,
+        config_dir: &Path,
+        username: &str,
+    ) -> Result<Self, AuthFileError> {
         let path = config_dir.join("auth");
-        let text = std::fs::read_to_string(&path).map_err(|source| AuthFileError::Io {
-            path: path.clone(),
-            source,
-        })?;
+        let text = files
+            .read_to_string(&path)
+            .map_err(|source| AuthFileError::Io {
+                path: path.clone(),
+                source,
+            })?;
         Self::from_auth_file(&text, username).ok_or(AuthFileError::NoAccount {
             path,
             username: username.to_owned(),
@@ -136,10 +144,10 @@ localclient2:x:10
     fn reads_a_config_dir() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("auth"), "localclient:pw:10\n").unwrap();
-        let c = Credentials::from_config_dir(dir.path(), LOCALCLIENT).unwrap();
+        let c = Credentials::from_config_dir(&Files::here(), dir.path(), LOCALCLIENT).unwrap();
         assert_eq!(c.password(), "pw");
         assert!(matches!(
-            Credentials::from_config_dir(dir.path(), "bob"),
+            Credentials::from_config_dir(&Files::here(), dir.path(), "bob"),
             Err(AuthFileError::NoAccount { .. })
         ));
     }

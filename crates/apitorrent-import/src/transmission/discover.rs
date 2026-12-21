@@ -20,8 +20,9 @@ use apitorrent_types::{ClientKind, ClientLogin};
 use super::rpc::Rpc;
 use super::settings::Settings;
 use crate::Found;
+use crate::files::Files;
 use crate::remote::{AskError, Installation};
-use crate::system::{self, Client, Invocation, Places, Running, Uses};
+use crate::system::{self, Client, Invocation, Places, Running, There, Uses};
 
 const DAEMON: &str = "transmission-daemon";
 
@@ -29,34 +30,38 @@ const DAEMON: &str = "transmission-daemon";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Install {
     pub dir: PathBuf,
+    /// The machine it is on.
+    pub files: Files,
 }
 
 impl Install {
     /// The installation `dir` belongs to: its config directory, a folder in that, or the
     /// one that holds it.
     #[must_use]
-    pub fn locate(dir: &Path) -> Option<Self> {
-        Self::at(dir)
+    pub fn locate(files: &Files, dir: &Path) -> Option<Self> {
+        let at = |dir: &Path| Self::at(files, dir);
+        at(dir)
             .or_else(|| {
                 let inside = dir.file_name().is_some_and(|n| {
                     ["torrents", "resume", "blocklists"]
                         .iter()
                         .any(|d| n.eq_ignore_ascii_case(d))
                 });
-                inside.then(|| dir.parent().and_then(Self::at)).flatten()
+                inside.then(|| dir.parent().and_then(at)).flatten()
             })
             .or_else(|| {
                 [DAEMON, "transmission", "info"]
                     .iter()
-                    .find_map(|n| Self::at(&dir.join(n)))
+                    .find_map(|n| at(&dir.join(n)))
             })
     }
 
-    fn at(dir: &Path) -> Option<Self> {
+    fn at(files: &Files, dir: &Path) -> Option<Self> {
         // Its folders together are like no other client's. A new one may have only settings.
-        let holds = dir.join("torrents").is_dir() && dir.join("resume").is_dir();
-        (holds || Settings::read(dir).is_ok_and(|s| s.is_transmission())).then(|| Self {
+        let holds = files.is_dir(&dir.join("torrents")) && files.is_dir(&dir.join("resume"));
+        (holds || Settings::read(files, dir).is_ok_and(|s| s.is_transmission())).then(|| Self {
             dir: dir.to_path_buf(),
+            files: files.clone(),
         })
     }
 
@@ -66,7 +71,7 @@ impl Install {
         if matches!(by_process, Running::Yes(_)) {
             return by_process;
         }
-        match system::lock_held(&self.dir.join("lock")) {
+        match system::lock_held(&self.files, &self.dir.join("lock")) {
             // Something holds it, though no process that can be seen says it does.
             Some(true) => Running::Maybe,
             // Only newer versions hold it, so one nobody holds says nothing.
@@ -95,8 +100,8 @@ impl Installation for Install {
         places()
     }
 
-    fn locate(dir: &Path) -> Option<Self> {
-        Self::locate(dir)
+    fn locate(places: &Places, dir: &Path) -> Option<Self> {
+        Self::locate(&places.files, dir)
     }
 
     fn running(places: &Places, install: Option<&Self>, dir: &Path) -> Running {
@@ -107,7 +112,7 @@ impl Installation for Install {
     }
 
     fn has_torrents(&self) -> bool {
-        self.dir.join("resume").is_dir()
+        self.files.is_dir(&self.dir.join("resume"))
     }
 
     fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, String> {
@@ -123,19 +128,28 @@ impl Installation for Install {
     }
 }
 
+/// The places Transmission's packages use.
+const USUAL: [&str; 6] = [
+    // Debian and Ubuntu, then Fedora and Arch.
+    "/var/lib/transmission-daemon/.config/transmission-daemon",
+    "/var/lib/transmission-daemon/info",
+    "/var/lib/transmission/.config/transmission-daemon",
+    "/root/.config/transmission-daemon",
+    // Container images.
+    "/config",
+    "/config/transmission-home",
+];
+
+/// Another machine, with the places Transmission's packages use.
+#[must_use]
+pub fn places_there(there: &There) -> Places {
+    Places::there(there, USUAL.map(PathBuf::from).to_vec())
+}
+
 /// This machine, with the places Transmission's packages use.
 #[must_use]
 pub fn places() -> Places {
-    let mut candidates = vec![
-        // Debian and Ubuntu, then Fedora and Arch.
-        PathBuf::from("/var/lib/transmission-daemon/.config/transmission-daemon"),
-        PathBuf::from("/var/lib/transmission-daemon/info"),
-        PathBuf::from("/var/lib/transmission/.config/transmission-daemon"),
-        PathBuf::from("/root/.config/transmission-daemon"),
-        // Container images.
-        PathBuf::from("/config"),
-        PathBuf::from("/config/transmission-home"),
-    ];
+    let mut candidates = USUAL.map(PathBuf::from).to_vec();
     let dir = |var: &str| std::env::var_os(var).map(PathBuf::from);
     candidates.extend(dir("TRANSMISSION_HOME"));
     for base in [
@@ -186,7 +200,7 @@ impl Client for Transmission {
         )
     }
 
-    fn uses(&self, run: &Invocation) -> Uses {
+    fn uses(&self, files: &Files, run: &Invocation) -> Uses {
         if let Some(p) = run
             .option(Some("-g"), "--config-dir")
             .or_else(|| run.var("TRANSMISSION_HOME"))
@@ -195,11 +209,11 @@ impl Client for Transmission {
         }
         let home = run.home.as_ref();
         let daemon = is_daemon(None, Some(run));
-        let dir = if cfg!(windows) {
+        let dir = if files.on_windows() {
             run.var("LOCALAPPDATA")
                 .map(PathBuf::from)
                 .or_else(|| home.map(|h| h.join("AppData/Local")))
-        } else if cfg!(target_os = "macos") {
+        } else if files.on_mac() {
             home.map(|h| h.join("Library/Application Support"))
         } else {
             run.var("XDG_CONFIG_HOME")
@@ -208,7 +222,7 @@ impl Client for Transmission {
         };
         let name = if daemon {
             DAEMON
-        } else if cfg!(target_os = "macos") {
+        } else if files.on_mac() {
             "Transmission"
         } else {
             "transmission"
@@ -221,10 +235,10 @@ impl Client for Transmission {
         }
     }
 
-    fn in_home(&self) -> &[&str] {
-        if cfg!(windows) {
+    fn in_home(&self, files: &Files) -> &[&str] {
+        if files.on_windows() {
             &[]
-        } else if cfg!(target_os = "macos") {
+        } else if files.on_mac() {
             &[
                 "Library/Application Support/Transmission",
                 "Library/Application Support/transmission-daemon",
@@ -242,16 +256,17 @@ impl Client for Transmission {
         &["info", "transmission-home", "Local", "AppData"]
     }
 
-    fn inspect(&self, dir: &Path) -> Option<Found> {
+    fn inspect(&self, places: &Places, dir: &Path) -> Option<Found> {
+        let files = &places.files;
         let denied = |r: std::io::Result<()>| {
             r.is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
         };
         let kind = ClientKind::Transmission;
-        if !std::fs::metadata(dir).is_ok_and(|m| m.is_dir()) {
+        if !files.is_dir(dir) {
             return None;
         }
         // A directory we can't list: we can't tell whose it is, unless it has the name.
-        if denied(std::fs::read_dir(dir).map(|_| ())) {
+        if denied(files.read_dir(dir).map(|_| ())) {
             return dir
                 .file_name()
                 .is_some_and(|n| {
@@ -259,12 +274,12 @@ impl Client for Transmission {
                         .to_lowercase()
                         .starts_with("transmission")
                 })
-                .then(|| system::blank(kind, dir, Some(system::unreadable(kind))));
+                .then(|| system::blank(files, kind, dir, Some(system::unreadable(kind))));
         }
-        let install = Install::at(dir)?;
-        let mut f = system::blank(kind, &install.dir, None);
-        f.running = system::lock_held(&install.dir.join("lock")) == Some(true);
-        let settings = match Settings::read(&install.dir) {
+        let install = Install::at(files, dir)?;
+        let mut f = system::blank(files, kind, &install.dir, None);
+        f.running = system::lock_held(files, &install.dir.join("lock")) == Some(true);
+        let settings = match Settings::read(files, &install.dir) {
             Ok(s) => s,
             Err(e) => {
                 if e.kind() == std::io::ErrorKind::PermissionDenied {
@@ -275,11 +290,11 @@ impl Client for Transmission {
         };
         f.control_port = super::rpc::listens(&settings, is_daemon(Some(&install.dir), None), None)
             .and_then(|l| l.port());
-        match std::fs::read_dir(install.dir.join("torrents")) {
+        match files.read_dir(&install.dir.join("torrents")) {
             Ok(entries) => {
                 let n = entries
-                    .flatten()
-                    .filter(|e| super::is_torrent_file(&e.path()))
+                    .iter()
+                    .filter(|e| super::is_torrent_file(&e.path))
                     .count();
                 f.torrents = Some(u32::try_from(n).unwrap_or(u32::MAX));
             }

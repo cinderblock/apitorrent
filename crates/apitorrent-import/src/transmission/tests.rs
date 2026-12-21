@@ -85,7 +85,8 @@ impl Home {
     }
 
     fn load(&self) -> ClientState {
-        load(self.dir()).unwrap()
+        let dir = self.dir().to_path_buf();
+        crate::testing::from_both(move |places| load_on(places, &dir, Which::All))
     }
 
     /// The only torrent there is.
@@ -514,22 +515,22 @@ fn it_is_found_from_any_of_its_folders() {
         dir.join("resume"),
         root.path().join("config"),
     ] {
-        let found = Install::locate(&from).map(|i| i.dir);
+        let found = Install::locate(&Files::here(), &from).map(|i| i.dir);
         assert_eq!(found.as_ref(), Some(&dir), "{}", from.display());
     }
-    assert_eq!(Install::locate(root.path()), None);
+    assert_eq!(Install::locate(&Files::here(), root.path()), None);
 
     // Another program's settings.json isn't its, and a new one of its own is.
     let other = root.path().join("other");
     std::fs::create_dir(&other).unwrap();
     std::fs::write(other.join("settings.json"), r#"{"theme": "dark"}"#).unwrap();
-    assert_eq!(Install::locate(&other), None);
+    assert_eq!(Install::locate(&Files::here(), &other), None);
     std::fs::write(
         other.join("settings.json"),
         r#"{"download-dir": "/d", "peer-limit-global": 1, "peer-limit-per-torrent": 1}"#,
     )
     .unwrap();
-    assert!(Install::locate(&other).is_some());
+    assert!(Install::locate(&Files::here(), &other).is_some());
 }
 
 #[cfg(target_os = "linux")]
@@ -585,7 +586,13 @@ fn finds_the_one_that_runs() {
             (daemon.clone(), false, Some(8123), Some(1)),
         ]
     );
-    let running = |dir| Install { dir }.is_running(&places);
+    let running = |dir| {
+        Install {
+            dir,
+            files: Files::here(),
+        }
+        .is_running(&places)
+    };
     assert!(matches!(running(desktop), Running::Yes(_)));
     assert!(matches!(running(daemon), Running::No));
 }
@@ -597,7 +604,7 @@ fn finds_the_one_that_runs() {
 fn a_held_lock_says_it_runs() {
     use rustix::fs::{FlockOperation, flock};
     let home = Home::new("{}");
-    let install = Install::locate(home.dir()).unwrap();
+    let install = Install::locate(&Files::here(), home.dir()).unwrap();
     home.write("lock", b"");
     let places = Places::default();
     let free = matches!(install.is_running(&places), Running::Maybe);
@@ -611,7 +618,11 @@ fn a_held_lock_says_it_runs() {
 fn where_it_listens() {
     let at = |settings: &str, daemon: bool, run: Option<&Invocation>| {
         let home = Home::new(settings);
-        listens(&Settings::read(home.dir()).unwrap(), daemon, run)
+        listens(
+            &Settings::read(&Files::here(), home.dir()).unwrap(),
+            daemon,
+            run,
+        )
     };
     let tcp = |host: &str, port: u16| {
         Some(Listens::Tcp {

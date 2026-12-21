@@ -367,6 +367,7 @@ dependencies = [
  "apitorrent-metainfo",
  "apitorrent-types",
  "data-encoding",
+ "futures-util",
  "hex",
  "percent-encoding",
  "quick-xml",

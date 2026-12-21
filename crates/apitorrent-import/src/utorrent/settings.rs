@@ -7,6 +7,7 @@ use apitorrent_bencode::{DecodeOptions, Value};
 use apitorrent_types::{SeedLimitAction, SeedLimits};
 
 use super::text;
+use crate::files::Files;
 use crate::paths::{same_path, under};
 use crate::{ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings};
 
@@ -25,8 +26,8 @@ impl Settings {
     /// # Errors
     ///
     /// They aren't there, or can't be read.
-    pub fn read(dir: &Path) -> std::io::Result<Self> {
-        let bytes = std::fs::read(dir.join("settings.dat"))?;
+    pub fn read(files: &Files, dir: &Path) -> std::io::Result<Self> {
+        let bytes = files.read(&dir.join("settings.dat"))?;
         let wrong = |why: String| std::io::Error::new(std::io::ErrorKind::InvalidData, why);
         let root = apitorrent_bencode::decode_with(&bytes, &DecodeOptions::lenient())
             .map_err(|e| wrong(e.to_string()))?;
@@ -205,7 +206,7 @@ impl Settings {
     }
 
     /// Settings that are on and have no equivalent here, in plain words.
-    pub(super) fn notes(&self, dir: &Path) -> Vec<String> {
+    pub(super) fn notes(&self, files: &Files, dir: &Path) -> Vec<String> {
         let mut notes = Vec::new();
         if self.stops_at_goal() {
             notes.extend(self.goal().limits().err());
@@ -238,7 +239,7 @@ impl Settings {
         if let Some(address) = self.text("net.bind_ip") {
             notes.push(format!("using only the address {address}"));
         }
-        if self.is_on("ipfilter.enable", true) && dir.join("ipfilter.dat").is_file() {
+        if self.is_on("ipfilter.enable", true) && files.is_file(&dir.join("ipfilter.dat")) {
             notes.push("its IP filter".to_owned());
         }
         if let Some(watched) = self.folder("dir_autoload") {

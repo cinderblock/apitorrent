@@ -34,11 +34,11 @@ impl Tags {
     pub(super) fn read(install: &Install) -> Result<Self, Error> {
         let mut out = Self::default();
         let name = "tag.config";
-        if let Some(bytes) = read(&install.dir, name)? {
+        if let Some(bytes) = read(&install.files, &install.dir, name)? {
             out.add_tags(&list_of(install, name, &bytes)?);
         }
         let name = "categories.config";
-        if let Some(bytes) = read(&install.dir, name)? {
+        if let Some(bytes) = read(&install.files, &install.dir, name)? {
             out.add_categories(&list_of(install, name, &bytes)?);
         }
         Ok(out)

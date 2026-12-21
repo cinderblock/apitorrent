@@ -4,6 +4,7 @@ use apitorrent_bencode::OwnedValue;
 use apitorrent_types::{SeedLimitAction, SeedLimits};
 
 use super::*;
+use crate::files::Files;
 use crate::system::{Places, Running};
 use crate::{ClientEncryption, ClientProxyKind};
 
@@ -105,7 +106,8 @@ impl Home {
     }
 
     fn load(&self) -> ClientState {
-        load(KIND, self.dir()).unwrap()
+        let dir = self.dir().to_path_buf();
+        crate::testing::from_both(move |places| load_on(KIND, places, &dir, Which::All))
     }
 
     /// The only torrent there is.
@@ -363,7 +365,7 @@ fn entries_without_an_id_are_still_torrents() {
     assert_eq!(ids, want);
     assert_eq!(s.warnings, ["gone.torrent: its .torrent file isn't there"]);
 
-    let install = Install::locate(home.dir()).unwrap();
+    let install = Install::locate(&Files::here(), home.dir()).unwrap();
     assert_eq!(listed(&install, &want).unwrap(), want);
 }
 
@@ -716,7 +718,7 @@ fn its_list_says_what_it_has() {
     let mut home = Home::new(empty());
     let m = metadata("film");
     home.add(&m, item(&m, "/srv/film"));
-    let install = Install::locate(home.dir()).unwrap();
+    let install = Install::locate(&Files::here(), home.dir()).unwrap();
     let ids = [id_of(&m), "b".repeat(40)];
     assert_eq!(listed(&install, &ids).unwrap(), [id_of(&m)]);
 }

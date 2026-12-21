@@ -9,6 +9,7 @@ use apitorrent_types::{SeedLimitAction, SeedLimits};
 use serde_json::{Map, Value};
 use url::Url;
 
+use crate::files::Files;
 use crate::{ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings};
 
 const FILE: &str = "settings.json";
@@ -23,8 +24,8 @@ impl Settings {
     /// # Errors
     ///
     /// The file can't be read, or isn't JSON.
-    pub fn read(dir: &Path) -> std::io::Result<Self> {
-        let bytes = match std::fs::read(dir.join(FILE)) {
+    pub fn read(files: &Files, dir: &Path) -> std::io::Result<Self> {
+        let bytes = match files.read(&dir.join(FILE)) {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(e) => return Err(e),

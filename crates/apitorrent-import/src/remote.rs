@@ -37,8 +37,8 @@ pub trait Installation: Clone + Send + Sync + 'static {
     /// Where to look for it on this machine.
     fn places() -> Places;
 
-    /// The installation `dir` belongs to, if there is one.
-    fn locate(dir: &Path) -> Option<Self>;
+    /// The installation on that machine that `dir` belongs to, if there is one.
+    fn locate(places: &Places, dir: &Path) -> Option<Self>;
 
     /// Whether the client runs with this installation, or with `dir` when there is no
     /// telling what is in it.

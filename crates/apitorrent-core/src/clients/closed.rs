@@ -45,7 +45,7 @@ pub fn probe(kind: ClientKind, dir: &Path) -> ClientReach {
 fn probe_on(places: &Places, kind: ClientKind, dir: &Path) -> ClientReach {
     if is_running(places, kind, dir) {
         ClientReach::Unreachable {
-            message: close_it(kind, dir),
+            message: close_it(places, kind, dir),
         }
     } else {
         ClientReach::NotRunning
@@ -107,7 +107,9 @@ async fn held(
         return Ok(Held::NotRunning);
     }
     // Without its list, not finding one says nothing.
-    let listed = match Install::locate(dir).filter(|i| i.dir.join("resume.dat").is_file()) {
+    let listed = match Install::locate(&places.files, dir)
+        .filter(|i| i.files.is_file(&i.dir.join("resume.dat")))
+    {
         Some(install) => {
             let ids = ids.to_vec();
             tokio::task::spawn_blocking(move || utorrent::listed(&install, &ids))
@@ -120,7 +122,7 @@ async fn held(
     if listed.is_empty() {
         Ok(Held::None)
     } else {
-        Err(close_it(kind, dir))
+        Err(close_it(places, kind, dir))
     }
 }
 
@@ -128,8 +130,9 @@ fn is_running(places: &Places, kind: ClientKind, dir: &Path) -> bool {
     !matches!(discover::running(kind, places, dir), Running::No)
 }
 
-fn close_it(kind: ClientKind, dir: &Path) -> String {
-    let dir: PathBuf = Install::locate(dir).map_or_else(|| dir.to_path_buf(), |i| i.dir);
+fn close_it(places: &Places, kind: ClientKind, dir: &Path) -> String {
+    let dir: PathBuf =
+        Install::locate(&places.files, dir).map_or_else(|| dir.to_path_buf(), |i| i.dir);
     format!(
         "{kind} runs with {}. Close it, so that only one of the two runs these torrents",
         dir.display()

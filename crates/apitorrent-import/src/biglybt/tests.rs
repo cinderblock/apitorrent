@@ -132,7 +132,8 @@ impl Home {
     }
 
     fn load(&self) -> ClientState {
-        load(self.kind, self.dir()).unwrap()
+        let (kind, dir) = (self.kind, self.dir().to_path_buf());
+        crate::testing::from_both(move |places| load_on(kind, places, &dir, Which::All))
     }
 
     fn one(&self) -> ClientTorrent {
@@ -538,7 +539,7 @@ fn archived_downloads_and_magnet_links_come_too() {
     let some = load_some(home.kind, home.dir(), Which::These(&only)).unwrap();
     assert_eq!(some.torrents.len(), 1);
     // Its files are behind, so each may be running.
-    let install = Biglybt::locate(home.dir()).unwrap();
+    let install = Biglybt::locate(&Places::default(), home.dir()).unwrap();
     let ids = [id.clone(), "aa".repeat(20), "cc".repeat(20)];
     assert_eq!(
         install.saved_states(&ids).unwrap(),
@@ -681,15 +682,21 @@ fn each_program_has_its_own_folder() {
     let home = Home::new();
     let dir = home.dir();
     for inside in [dir.to_path_buf(), dir.join("active")] {
-        let found = Install::locate(ClientKind::Biglybt, &inside).unwrap();
+        let found = Install::locate(ClientKind::Biglybt, &Files::here(), &inside).unwrap();
         assert_eq!(found.dir, dir);
-        assert_eq!(Install::locate(ClientKind::Vuze, &inside), None);
+        assert_eq!(
+            Install::locate(ClientKind::Vuze, &Files::here(), &inside),
+            None
+        );
     }
     // From a machine where nothing was changed, the list could be either's.
     std::fs::remove_file(dir.join("biglybt.config")).unwrap();
-    assert!(Install::locate(ClientKind::Vuze, dir).is_some());
+    assert!(Install::locate(ClientKind::Vuze, &Files::here(), dir).is_some());
     home.write("azureus.config", &OwnedValue::dict());
-    assert_eq!(Install::locate(ClientKind::Biglybt, dir), None);
+    assert_eq!(
+        Install::locate(ClientKind::Biglybt, &Files::here(), dir),
+        None
+    );
     assert!(load(ClientKind::Vuze, dir).is_ok());
 
     let e = load(ClientKind::Biglybt, &dir.join("nowhere")).unwrap_err();
@@ -701,7 +708,7 @@ fn where_its_plugin_listens() {
     let home = Home::new();
     let listens = |s: OwnedValue| {
         home.settings(s);
-        let install = Install::locate(home.kind, home.dir()).unwrap();
+        let install = Install::locate(home.kind, &Files::here(), home.dir()).unwrap();
         install.listens(&Settings::read(&install).unwrap())
     };
     let at = |secure: bool, host: &str, port: u16| Listens::Tcp {
@@ -763,7 +770,7 @@ fn it_is_found_by_its_process() {
     );
     assert!(discover::discover(ClientKind::Vuze, &places).is_empty());
     let running = |dir: &str| {
-        let install = Biglybt::locate(&path(dir)).unwrap();
+        let install = Biglybt::locate(&Places::default(), &path(dir)).unwrap();
         Biglybt::running(&places, Some(&install), &install.0.dir)
     };
     assert!(matches!(running("srv/big"), Running::Yes(_)));
@@ -792,7 +799,7 @@ fn its_home_is_its_accounts() {
 #[test]
 fn a_held_lock_says_it_runs() {
     let home = Home::new();
-    let install = Biglybt::locate(home.dir()).unwrap();
+    let install = Biglybt::locate(&Places::default(), home.dir()).unwrap();
     let lock = home.dir().join(".azlock");
     std::fs::write(&lock, b"").unwrap();
     let running = || Biglybt::running(&Places::default(), Some(&install), home.dir());

@@ -26,6 +26,8 @@ use apitorrent_bencode::{DecodeOptions, Dict, List, OwnedValue, Value};
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::ClientKind;
 
+use crate::files::Files;
+use crate::system::Places;
 use crate::{ClientSettings, ClientState, ClientTorrent, Which};
 use config::Config;
 pub use discover::Install;
@@ -69,7 +71,18 @@ pub fn load(dir: &Path) -> Result<ClientState, Error> {
 ///
 /// As [`load`].
 pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
-    let install = Install::locate(dir).ok_or_else(|| Error::NotRTorrent(dir.to_path_buf()))?;
+    load_on(&discover::places(), dir, which)
+}
+
+/// [`load_some`], on the machine that `places` are on.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
+    let files = &places.files;
+    let install =
+        Install::locate(places, dir).ok_or_else(|| Error::NotRTorrent(dir.to_path_buf()))?;
     let mut out = ClientState::new(ClientKind::Rtorrent);
     let config = install.read_config().unwrap_or_else(|| {
         out.warnings.push(
@@ -81,11 +94,11 @@ pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
     });
     out.settings = config.neutral();
     out.label_options = config.notes();
-    for file in torrent_files(&install.session)? {
+    for file in torrent_files(files, &install.session)? {
         if !id_of(&file).is_some_and(|id| which.has(&id)) {
             continue;
         }
-        match torrent(&file, &config) {
+        match torrent(files, &file, &config) {
             Ok(t) => out.torrents.push(t),
             Err(e) => out.warnings.push(format!(
                 "{}: {e}",
@@ -105,7 +118,7 @@ pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
 ///
 /// Its session directory can't be read.
 pub fn saved_states(install: &Install, ids: &[String]) -> Result<HashMap<String, bool>, Error> {
-    let have: HashSet<String> = torrent_files(&install.session)?
+    let have: HashSet<String> = torrent_files(&install.files, &install.session)?
         .iter()
         .filter_map(|f| id_of(f))
         .collect();
@@ -132,14 +145,14 @@ fn is_torrent_file(path: &Path) -> bool {
     id_of(path).is_some()
 }
 
-fn torrent_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
-    let entries = std::fs::read_dir(dir).map_err(|source| Error::Io {
+fn torrent_files(files: &Files, dir: &Path) -> Result<Vec<PathBuf>, Error> {
+    let entries = files.read_dir(dir).map_err(|source| Error::Io {
         path: dir.to_path_buf(),
         source,
     })?;
     let mut files: Vec<PathBuf> = entries
-        .flatten()
-        .map(|e| e.path())
+        .into_iter()
+        .map(|e| e.path)
         .filter(|p| is_torrent_file(p))
         .collect();
     files.sort();
@@ -147,8 +160,8 @@ fn torrent_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
 }
 
 /// The file kept beside a `.torrent` with this ending. `None` when there is none.
-fn beside(file: &Path, ending: &str) -> std::io::Result<Option<Vec<u8>>> {
-    match std::fs::read(path_beside(file, ending)) {
+fn beside(files: &Files, file: &Path, ending: &str) -> std::io::Result<Option<Vec<u8>>> {
+    match files.read(&path_beside(file, ending)) {
         Ok(b) => Ok(Some(b)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
@@ -166,13 +179,16 @@ fn decoded(bytes: &[u8]) -> Result<Value<'_>, String> {
 }
 
 /// One torrent, from its `.torrent` and what rTorrent keeps about it.
-fn torrent(file: &Path, config: &Config) -> Result<ClientTorrent, String> {
+fn torrent(files: &Files, file: &Path, config: &Config) -> Result<ClientTorrent, String> {
     let id = id_of(file).ok_or("it isn't named by an id")?;
-    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    let bytes = files.read(file);
+    let state = beside(files, file, ".rtorrent");
+    let resume = beside(files, file, ".libtorrent_resume");
+    let bytes = bytes.map_err(|e| e.to_string())?;
     let root = decoded(&bytes)?;
     let root = root.as_dict().ok_or("it isn't a .torrent")?;
-    let state = beside(file, ".rtorrent").map_err(|e| format!("its state: {e}"))?;
-    let resume = beside(file, ".libtorrent_resume").map_err(|e| format!("its resume data: {e}"))?;
+    let state = state.map_err(|e| format!("its state: {e}"))?;
+    let resume = resume.map_err(|e| format!("its resume data: {e}"))?;
     let state = state
         .as_deref()
         .map(decoded)
@@ -212,10 +228,10 @@ fn torrent(file: &Path, config: &Config) -> Result<ClientTorrent, String> {
         return Ok(t);
     };
     if let Some(info) = &info {
-        t.saved_at = crate::written_at(&path_beside(file, ".libtorrent_resume"));
+        t.saved_at = files.written_at(&path_beside(file, ".libtorrent_resume"));
         place(&mut t, state, info, config);
         if let Some(resume) = resume {
-            apply_files(&mut t, resume, info, state.get_bytes(b"directory"));
+            apply_files(files, &mut t, resume, info, state.get_bytes(b"directory"));
             apply_trackers(&mut t, resume, info);
         }
     }
@@ -410,7 +426,13 @@ fn place(t: &mut ClientTorrent, d: &Dict<'_>, torrent: &Torrent, config: &Config
 }
 
 /// What the resume data says about its files and pieces.
-fn apply_files(t: &mut ClientTorrent, d: &Dict<'_>, torrent: &Torrent, dir: Option<&[u8]>) {
+fn apply_files(
+    on: &Files,
+    t: &mut ClientTorrent,
+    d: &Dict<'_>,
+    torrent: &Torrent,
+    dir: Option<&[u8]>,
+) {
     let files = &torrent.info.files;
     let saved: Option<Vec<&Dict<'_>>> = d
         .get_list(b"files")
@@ -429,12 +451,13 @@ fn apply_files(t: &mut ClientTorrent, d: &Dict<'_>, torrent: &Torrent, dir: Opti
             })
             .collect(),
     );
-    t.pieces = pieces(d, &saved, torrent, dir);
+    t.pieces = pieces(on, d, &saved, torrent, dir);
 }
 
 /// Which pieces it has. `None` when the files have to be checked to know, as rTorrent
 /// itself would.
 fn pieces(
+    files: &Files,
     d: &Dict<'_>,
     saved: &[&Dict<'_>],
     torrent: &Torrent,
@@ -455,7 +478,7 @@ fn pieces(
     let dir = dir
         .and_then(|d| std::str::from_utf8(d).ok())
         .map(Path::new)
-        .filter(|d| d.is_dir());
+        .filter(|d| files.is_dir(d));
     for (f, s) in torrent.info.files.iter().zip(saved) {
         if f.is_pad() || f.length == 0 {
             continue;
@@ -479,7 +502,7 @@ fn pieces(
                     f.path[1..].join("/")
                 };
                 // Changed since, where that can be seen from here.
-                if let Some(now) = dir.and_then(|d| modified(&d.join(path)))
+                if let Some(now) = dir.and_then(|d| modified(files, &d.join(path)))
                     && now != at
                 {
                     return None;
@@ -501,8 +524,8 @@ fn pieces(
     Some(have)
 }
 
-fn modified(path: &Path) -> Option<i64> {
-    let at = std::fs::metadata(path).ok()?.modified().ok()?;
+fn modified(files: &Files, path: &Path) -> Option<i64> {
+    let at = files.written_at(path)?;
     i64::try_from(at.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()
 }
 

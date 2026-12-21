@@ -5,6 +5,7 @@
 //! import in `apitorrent-core` plans from. Nothing here writes to another client's files.
 
 pub mod biglybt;
+pub mod files;
 pub mod ini;
 pub mod libtorrent;
 pub mod machine;
@@ -14,12 +15,14 @@ pub mod qbittorrent;
 pub mod remote;
 pub mod rtorrent;
 pub mod system;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 pub mod transmission;
 mod unfinished;
 pub mod utorrent;
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 use apitorrent_types::{ClientKind, SeedLimits};
@@ -229,14 +232,8 @@ impl Default for ClientEncryption {
     }
 }
 
-/// When a file was last written.
-#[must_use]
-pub fn written_at(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).ok()?.modified().ok()
-}
-
 /// What was found, and what couldn't be read.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct ClientState {
     pub client: ClientKind,
     pub torrents: Vec<ClientTorrent>,
