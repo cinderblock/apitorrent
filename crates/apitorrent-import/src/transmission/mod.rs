@@ -28,6 +28,8 @@ use apitorrent_bencode::{DecodeOptions, Dict, List, Value};
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::ClientKind;
 
+use crate::files::Files;
+use crate::system::Places;
 use crate::{ClientSettings, ClientState, ClientTorrent, Which};
 pub use discover::Install;
 use settings::{Settings, idle_note, rate, ratio_limit};
@@ -76,10 +78,21 @@ pub fn load(dir: &Path) -> Result<ClientState, Error> {
 ///
 /// As [`load`].
 pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
-    let install = Install::locate(dir).ok_or_else(|| Error::NotTransmission(dir.to_path_buf()))?;
+    load_on(&discover::places(), dir, which)
+}
+
+/// [`load_some`], on the machine that `places` are on.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
+    let files = &places.files;
+    let install =
+        Install::locate(files, dir).ok_or_else(|| Error::NotTransmission(dir.to_path_buf()))?;
     let dir = &install.dir;
     let mut out = ClientState::new(ClientKind::Transmission);
-    let settings = match Settings::read(dir) {
+    let settings = match Settings::read(files, dir) {
         Ok(s) => s,
         Err(e) => {
             out.warnings.push(format!(
@@ -89,7 +102,9 @@ pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
             Settings::default()
         }
     };
-    if dir.ends_with("Application Support/Transmission") && !dir.join("settings.json").exists() {
+    if dir.ends_with("Application Support/Transmission")
+        && !files.exists(&dir.join("settings.json"))
+    {
         out.warnings.push(
             "Transmission for Mac keeps its settings in the system's preferences, which aren't \
              read: its own settings and limits are taken as its defaults"
@@ -99,15 +114,15 @@ pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
     out.settings = settings.neutral();
     out.label_options = settings.notes();
 
-    let queue = queue(dir, &mut out.warnings);
-    for file in torrent_files(&dir.join("torrents"))? {
+    let queue = queue(files, dir, &mut out.warnings);
+    for file in torrent_files(files, &dir.join("torrents"))? {
         if let Which::These(ids) = which {
             let stem = stem_of(&file);
             if !ids.contains(&stem) && !ids.iter().any(|id| stem_is(&stem, id)) {
                 continue;
             }
         }
-        match torrent(dir, &file, &settings) {
+        match torrent(files, dir, &file, &settings) {
             Ok(mut t) => {
                 // One named the old way can be left beside the new one.
                 if out.torrents.iter().any(|o| o.id == t.id) {
@@ -141,7 +156,7 @@ pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
 /// Its folders can't be read.
 pub fn saved_states(install: &Install, ids: &[String]) -> Result<HashMap<String, bool>, Error> {
     let mut out = HashMap::new();
-    for file in torrent_files(&install.dir.join("torrents"))? {
+    for file in torrent_files(&install.files, &install.dir.join("torrents"))? {
         let stem = stem_of(&file);
         let Some(id) = ids
             .iter()
@@ -150,20 +165,18 @@ pub fn saved_states(install: &Install, ids: &[String]) -> Result<HashMap<String,
             continue;
         };
         // One that can't be read isn't known to be stopped.
-        let stopped = read_resume(&install.dir, &stem, id)
+        let stopped = read_resume(&install.files, &install.dir, &stem, id)
             .ok()
             .flatten()
-            .is_some_and(|(path, bytes)| is_stopped(&path, &bytes));
+            .is_some_and(|(path, bytes)| is_stopped(install.files.written_at(&path), &bytes));
         out.insert(id.clone(), stopped);
     }
     Ok(out)
 }
 
 /// Saved as stopped, and long enough ago that a start since would have been saved too.
-fn is_stopped(path: &Path, resume: &[u8]) -> bool {
-    let settled = std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
+fn is_stopped(saved_at: Option<SystemTime>, resume: &[u8]) -> bool {
+    let settled = saved_at
         .and_then(|at| SystemTime::now().duration_since(at).ok())
         .is_some_and(|age| age >= SAVED_WITHIN);
     settled
@@ -181,8 +194,8 @@ fn is_torrent_file(path: &Path) -> bool {
 
 /// The files in the `torrents` folder. Those named by the whole id come first: up to 3.0
 /// they had other names, and an old one may be left.
-fn torrent_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
-    let entries = match std::fs::read_dir(dir) {
+fn torrent_files(files: &Files, dir: &Path) -> Result<Vec<PathBuf>, Error> {
+    let entries = match files.read_dir(dir) {
         Ok(e) => e,
         // Never used for a torrent.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -194,8 +207,8 @@ fn torrent_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
         }
     };
     let mut files: Vec<PathBuf> = entries
-        .flatten()
-        .map(|e| e.path())
+        .into_iter()
+        .map(|e| e.path)
         .filter(|p| is_torrent_file(p))
         .collect();
     files.sort_by_key(|p| (!is_hex(&stem_of(p), 40), p.clone()));
@@ -233,9 +246,9 @@ fn stem_is(stem: &str, id: &str) -> bool {
 }
 
 /// Each file's place in the queue.
-fn queue(dir: &Path, warnings: &mut Vec<String>) -> HashMap<String, u32> {
+fn queue(files: &Files, dir: &Path, warnings: &mut Vec<String>) -> HashMap<String, u32> {
     let path = dir.join("queue.json");
-    let bytes = match std::fs::read(&path) {
+    let bytes = match files.read(&path) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return HashMap::new(),
         Err(e) => {
@@ -253,10 +266,15 @@ fn queue(dir: &Path, warnings: &mut Vec<String>) -> HashMap<String, u32> {
 }
 
 /// A torrent's resume file, and where it is; `None` when it has none.
-fn read_resume(dir: &Path, stem: &str, id: &str) -> std::io::Result<Option<(PathBuf, Vec<u8>)>> {
+fn read_resume(
+    files: &Files,
+    dir: &Path,
+    stem: &str,
+    id: &str,
+) -> std::io::Result<Option<(PathBuf, Vec<u8>)>> {
     for name in [stem, id] {
         let path = dir.join("resume").join(format!("{name}.resume"));
-        match std::fs::read(&path) {
+        match files.read(&path) {
             Ok(b) => return Ok(Some((path, b))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
@@ -312,8 +330,13 @@ impl<'d, 'a> Keys<'d, 'a> {
 }
 
 /// One torrent, from its file in `torrents` and its resume data.
-fn torrent(dir: &Path, file: &Path, settings: &Settings) -> Result<ClientTorrent, String> {
-    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+fn torrent(
+    files: &Files,
+    dir: &Path,
+    file: &Path,
+    settings: &Settings,
+) -> Result<ClientTorrent, String> {
+    let bytes = files.read(file).map_err(|e| e.to_string())?;
     let (mut t, info) = if file.extension().is_some_and(|x| x == "magnet") {
         let uri = String::from_utf8_lossy(&bytes).trim().to_owned();
         (magnet(&uri)?, None)
@@ -333,8 +356,8 @@ fn torrent(dir: &Path, file: &Path, settings: &Settings) -> Result<ClientTorrent
             },
         }
     };
-    let resume =
-        read_resume(dir, &stem_of(file), &t.id).map_err(|e| format!("its resume file: {e}"))?;
+    let resume = read_resume(files, dir, &stem_of(file), &t.id)
+        .map_err(|e| format!("its resume file: {e}"))?;
     let Some((path, resume)) = resume else {
         // It would be checked there before anything else. Nothing says it was running.
         t.paused = true;
@@ -350,12 +373,12 @@ fn torrent(dir: &Path, file: &Path, settings: &Settings) -> Result<ClientTorrent
             .as_dict()
             .ok_or("its resume file isn't a dictionary")?,
     );
-    t.saved_at = crate::written_at(&path);
+    t.saved_at = files.written_at(&path);
     apply(&mut t, &d, settings);
     if let Some(info) = &info {
         apply_files(&mut t, &d, info);
     }
-    place(&mut t, &d, info.as_ref(), settings);
+    place(files, &mut t, &d, info.as_ref(), settings);
     Ok(t)
 }
 
@@ -578,7 +601,13 @@ fn pieces(progress: &Keys<'_, '_>, torrent: &Torrent) -> Option<Vec<u8>> {
 /// Transmission uses whichever of its two folders has the files, and the resume data names
 /// both, so what is on disk here decides. When it can't be seen from here (it is under
 /// another path, which the import maps later), an unfinished torrent is where those go.
-fn place(t: &mut ClientTorrent, d: &Keys<'_, '_>, torrent: Option<&Torrent>, settings: &Settings) {
+fn place(
+    files: &Files,
+    t: &mut ClientTorrent,
+    d: &Keys<'_, '_>,
+    torrent: Option<&Torrent>,
+    settings: &Settings,
+) {
     let target = d.text("destination").map(str::to_owned);
     let unfinished = d
         .text("incomplete_dir")
@@ -598,7 +627,7 @@ fn place(t: &mut ClientTorrent, d: &Keys<'_, '_>, torrent: Option<&Torrent>, set
     let holds = |dir: &str| {
         names.iter().any(|n| {
             let dir = Path::new(dir);
-            dir.join(n).exists() || dir.join(marked(n)).exists()
+            files.exists(&dir.join(n)) || files.exists(&dir.join(marked(n)))
         })
     };
     t.save_path = match unfinished {
@@ -610,7 +639,7 @@ fn place(t: &mut ClientTorrent, d: &Keys<'_, '_>, torrent: Option<&Torrent>, set
     };
 
     if let Some(torrent) = torrent {
-        crate::unfinished::mark(t, torrent, &names, UNFINISHED, |_, complete| {
+        crate::unfinished::mark(files, t, torrent, &names, UNFINISHED, |_, complete| {
             settings.marks_unfinished() && !complete
         });
     }

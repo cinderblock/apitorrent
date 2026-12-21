@@ -19,6 +19,7 @@ use url::Url;
 
 use super::config::Config;
 use super::discover::Install;
+use crate::files::Files;
 use crate::remote::{self, ANSWER_TIMEOUT, AskError, CONNECT_TIMEOUT, Listed, Remote};
 use crate::system::Invocation;
 
@@ -49,13 +50,13 @@ impl std::fmt::Display for Listens {
 
 /// Where it listens by its configuration. `None` when it is off.
 #[must_use]
-pub fn listens(config: &Config, session: Option<&Path>) -> Option<Listens> {
+pub fn listens(files: &Files, config: &Config, session: Option<&Path>) -> Option<Listens> {
     if let Some(socket) = config.socket() {
         // A container's rTorrent names it by the path it has in there.
         let here = session
             .zip(socket.file_name())
             .map(|(dir, name)| dir.join(name))
-            .filter(|p| !socket.exists() && p.exists());
+            .filter(|p| !files.exists(&socket) && files.exists(p));
         return Some(Listens::Unix(here.unwrap_or(socket)));
     }
     let (host, port) = config.address()?;
@@ -125,12 +126,13 @@ impl Rpc {
         run: Option<&Invocation>,
         login: Option<&ClientLogin>,
     ) -> Result<Self, AskError> {
+        let files = install.map(|i| i.files.clone()).unwrap_or_default();
         let at = match remote::given_address(login) {
             Some(address) => from_typed(address)?,
             None => run
-                .and_then(Config::of)
+                .and_then(|r| Config::of(&files, r))
                 .or_else(|| install.and_then(Install::read_config))
-                .and_then(|c| listens(&c, install.map(|i| i.session.as_path())))
+                .and_then(|c| listens(&files, &c, install.map(|i| i.session.as_path())))
                 .ok_or_else(|| Self::unknown(install, run))?,
         };
         let http = match &at {

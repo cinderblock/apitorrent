@@ -62,7 +62,8 @@ async fn handshake(
         tls.write_all(&b).await?;
         tls.shutdown().await
     });
-    let pin = PinnedCert::from_pem_file(&fixture(&format!("{pinned}-daemon.cert"))).unwrap();
+    let pin = PinnedCert::from_pem_file(&Files::here(), &fixture(&format!("{pinned}-daemon.cert")))
+        .unwrap();
     let connector = tokio_rustls::TlsConnector::from(Arc::new(client_config(&pin)));
     let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
     let result = async {
@@ -117,16 +118,16 @@ fn reads_a_config_dirs_certificate() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("ssl")).unwrap();
     std::fs::copy(fixture("a-daemon.cert"), dir.path().join("ssl/daemon.cert")).unwrap();
-    let pin = daemon_certificate(dir.path()).unwrap();
-    let direct = PinnedCert::from_pem_file(&fixture("a-daemon.cert")).unwrap();
+    let pin = daemon_certificate(&Files::here(), dir.path()).unwrap();
+    let direct = PinnedCert::from_pem_file(&Files::here(), &fixture("a-daemon.cert")).unwrap();
     assert_eq!(pin.der(), direct.der());
     assert!(matches!(
-        daemon_certificate(&dir.path().join("missing")),
+        daemon_certificate(&Files::here(), &dir.path().join("missing")),
         Err(CertError::Io { .. })
     ));
     std::fs::write(dir.path().join("ssl/daemon.cert"), "not a certificate").unwrap();
     assert!(matches!(
-        daemon_certificate(dir.path()),
+        daemon_certificate(&Files::here(), dir.path()),
         Err(CertError::NoCertificate(_))
     ));
 }

@@ -105,7 +105,8 @@ impl Home {
     }
 
     fn load(&self) -> ClientState {
-        load(self.root.path()).unwrap()
+        let dir = self.root.path().to_path_buf();
+        crate::testing::from_both(move |places| load_on(places, &dir, Which::All))
     }
 
     /// The only torrent there is.
@@ -293,7 +294,7 @@ fn a_file_that_changed_since_is_checked() {
     for name in ["a.bin", "b.txt"] {
         std::fs::write(dir.join(name), "").unwrap();
     }
-    let at = |name: &str| modified(&dir.join(name)).unwrap();
+    let at = |name: &str| modified(&Files::here(), &dir.join(name)).unwrap();
     let add = |b: i64| {
         home.add(
             metadata("film"),
@@ -500,8 +501,8 @@ fn a_torrent_can_be_left_out_of_the_ratio_rule() {
 fn where_it_listens() {
     let at = |text: &str| {
         let home = Home::new(text);
-        let c = Config::read(&home.root.path().join(".rtorrent.rc")).unwrap();
-        rpc::listens(&c, None).map(|l| l.to_string())
+        let c = Config::read(&Files::here(), &home.root.path().join(".rtorrent.rc")).unwrap();
+        rpc::listens(&Files::here(), &c, None).map(|l| l.to_string())
     };
     assert_eq!(at(""), None);
     assert_eq!(
@@ -538,11 +539,14 @@ fn it_is_found_from_its_session_or_its_home() {
     home.add(metadata("film"), state(), resume(3i64));
     let config = home.root.path().join(".rtorrent.rc");
     for dir in [home.root.path().to_path_buf(), home.session()] {
-        let i = Install::locate(&dir).unwrap();
+        let i = Install::locate(&discover::places(), &dir).unwrap();
         assert_eq!(i.session, home.session());
         assert_eq!(i.config.as_ref(), Some(&config));
     }
-    assert_eq!(Install::locate(&home.root.path().join("other")), None);
+    assert_eq!(
+        Install::locate(&discover::places(), &home.root.path().join("other")),
+        None
+    );
 }
 
 /// A session directory on another disk, say, has nothing near it.
@@ -559,7 +563,7 @@ fn its_configuration_is_found_in_a_home() {
     std::fs::write(path("home/a/.rtorrent.rc"), "session = ~/elsewhere\n").unwrap();
     let config = path("home/b/.rtorrent.rc");
     std::fs::write(&config, format!("session = {}\n", session.display())).unwrap();
-    let found = |places: &Places| Install::locate_in(&session, places).unwrap().config;
+    let found = |places: &Places| Install::locate(places, &session).unwrap().config;
     assert_eq!(found(&Places::default()), None);
     let in_homes = Places {
         home_parents: vec![path("home")],
@@ -617,10 +621,13 @@ fn finds_the_one_that_runs() {
     let is = |name: &str, running| (name.to_owned(), running, Some(5001), Some(0));
     assert_eq!(found(), [is("b", true), is("a", false), is("c", false)]);
     let running = |user: &str| {
-        Install::locate(&path(&format!("home/{user}/rt/.session")))
-            .or_else(|| Install::locate(&path(&format!("home/{user}"))))
-            .unwrap()
-            .is_running(&places)
+        Install::locate(
+            &discover::places(),
+            &path(&format!("home/{user}/rt/.session")),
+        )
+        .or_else(|| Install::locate(&discover::places(), &path(&format!("home/{user}"))))
+        .unwrap()
+        .is_running(&places)
     };
     assert!(matches!(running("b"), Running::Yes(_)));
     assert!(matches!(running("a"), Running::No));
@@ -645,13 +652,16 @@ fn finds_the_one_that_runs() {
 fn a_process_says_where_its_session_is() {
     let home = Home::new("");
     let session = |args: &[&str]| {
-        Config::of(&Invocation {
-            args: args.iter().map(|&a| a.to_owned()).collect(),
-            env: Some(HashMap::new()),
-            home: Some(home.root.path().to_path_buf()),
-            cwd: Some(PathBuf::from("/work")),
-            ..Invocation::default()
-        })
+        Config::of(
+            &Files::here(),
+            &Invocation {
+                args: args.iter().map(|&a| a.to_owned()).collect(),
+                env: Some(HashMap::new()),
+                home: Some(home.root.path().to_path_buf()),
+                cwd: Some(PathBuf::from("/work")),
+                ..Invocation::default()
+            },
+        )
         .and_then(|c| c.session())
     };
     let is = |p: &str| Some(home.root.path().join(p));

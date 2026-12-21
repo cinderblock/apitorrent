@@ -27,6 +27,8 @@ use apitorrent_bencode::{DecodeOptions, Dict, List, Value};
 use apitorrent_metainfo::{InfoHashes, Magnet, Sha1Hash, Torrent};
 use apitorrent_types::ClientKind;
 
+use crate::files::Files;
+use crate::system::Places;
 use crate::{ClientSettings, ClientState, ClientTorrent, Which};
 pub use discover::{Biglybt, Install, Vuze};
 use settings::Settings;
@@ -70,7 +72,21 @@ pub fn load(kind: ClientKind, dir: &Path) -> Result<ClientState, Error> {
 ///
 /// As [`load`].
 pub fn load_some(kind: ClientKind, dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
-    let install = Install::locate(kind, dir).ok_or_else(|| Error::NotIts {
+    load_on(kind, &discover::places(kind), dir, which)
+}
+
+/// [`load_some`], on the machine that `places` are on.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_on(
+    kind: ClientKind,
+    places: &Places,
+    dir: &Path,
+    which: Which<'_>,
+) -> Result<ClientState, Error> {
+    let install = Install::locate(kind, &places.files, dir).ok_or_else(|| Error::NotIts {
         kind,
         dir: dir.to_path_buf(),
     })?;
@@ -103,7 +119,7 @@ pub fn load_some(kind: ClientKind, dir: &Path, which: Which<'_>) -> Result<Clien
     for item in entries(&root) {
         reader.add(&mut out, which, item, "active", None, &mut its_own);
     }
-    match read(&install.dir, ARCHIVED) {
+    match read(&install.files, &install.dir, ARCHIVED) {
         Ok(None) => {}
         Ok(Some(bytes)) => {
             let root = list_of(&install, ARCHIVED, &bytes)?;
@@ -143,11 +159,11 @@ pub(crate) fn listed(install: &Install) -> Result<HashSet<String>, Error> {
     let bytes = read_list(install)?;
     let root = list_of(install, DOWNLOADS, &bytes)?;
     let mut ids: HashSet<String> = entries(&root).filter_map(id_of).collect();
-    if let Some(bytes) = read(&install.dir, ARCHIVED)? {
+    if let Some(bytes) = read(&install.files, &install.dir, ARCHIVED)? {
         let root = list_of(install, ARCHIVED, &bytes)?;
         ids.extend(stubs(&root).filter_map(|s| s.get_bytes(b"hash").map(hex::encode)));
     }
-    if let Some(bytes) = read(&install.dir, install.settings_file())? {
+    if let Some(bytes) = read(&install.files, &install.dir, install.settings_file())? {
         let root = list_of(install, install.settings_file(), &bytes)?;
         ids.extend(magnets(&root).filter_map(|m| m.get_bytes(b"hash").map(hex::encode)));
     }
@@ -156,11 +172,11 @@ pub(crate) fn listed(install: &Install) -> Result<HashSet<String>, Error> {
 
 /// A file of its, or its `.bak` when that isn't there or is cut short. `None` when neither
 /// is there.
-fn read(dir: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
+fn read(files: &Files, dir: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
     let mut failed = None;
     for name in [name.to_owned(), format!("{name}.bak")] {
         let path = dir.join(name);
-        let e = match std::fs::read(&path) {
+        let e = match files.read(&path) {
             Ok(bytes) => match dictionary(&bytes) {
                 Ok(_) => return Ok(Some(bytes)),
                 Err(why) => Error::Format { path, why },
@@ -183,7 +199,7 @@ fn dictionary(bytes: &[u8]) -> Result<Dict<'_>, String> {
 
 fn read_list(install: &Install) -> Result<Vec<u8>, Error> {
     // Without one it was never used for a torrent.
-    Ok(read(&install.dir, DOWNLOADS)?.unwrap_or_else(|| b"de".to_vec()))
+    Ok(read(&install.files, &install.dir, DOWNLOADS)?.unwrap_or_else(|| b"de".to_vec()))
 }
 
 fn list_of<'a>(install: &Install, name: &str, bytes: &'a [u8]) -> Result<Dict<'a>, Error> {
@@ -350,8 +366,8 @@ impl Reader<'_> {
     ) -> Result<Option<ClientTorrent>, String> {
         let folder = self.install.dir.join(folder);
         let name = format!("{}.dat", id.to_ascii_uppercase());
-        let saved_at = crate::written_at(&folder.join(&name));
-        let dat = read(&folder, &name);
+        let saved_at = self.install.files.written_at(&folder.join(&name));
+        let dat = read(&self.install.files, &folder, &name);
         let state = match &dat {
             Ok(Some(bytes)) => Some(dictionary(bytes)?),
             _ => None,
@@ -372,7 +388,7 @@ impl Reader<'_> {
         let current = state.map(metadata);
         let current = current.and_then(|bytes| Some((its(id, &bytes)?, bytes)));
         let original = text(item, b"torrent")
-            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|path| self.install.files.read(Path::new(&path)).ok())
             .and_then(|bytes| Some((its(id, &bytes)?, bytes)));
         let trackers = current.as_ref().map(|(t, _)| trackers(t));
         let Some((torrent, bytes)) = original.or(current) else {
@@ -546,7 +562,7 @@ impl Reader<'_> {
     fn magnets(&self, out: &mut ClientState, which: Which<'_>) {
         let name = self.install.settings_file();
         // Not being able to read it has been said already.
-        let Ok(Some(bytes)) = read(&self.install.dir, name) else {
+        let Ok(Some(bytes)) = read(&self.install.files, &self.install.dir, name) else {
             return;
         };
         let Ok(root) = dictionary(&bytes) else {

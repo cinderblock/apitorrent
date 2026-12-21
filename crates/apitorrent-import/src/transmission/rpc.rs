@@ -165,7 +165,7 @@ impl Rpc {
         Self::reach(ClientKind::Transmission, login, || {
             let install =
                 install.ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?;
-            let settings = Settings::read(&install.dir)
+            let settings = Settings::read(&install.files, &install.dir)
                 .map_err(|e| AskError::Other(format!("its settings can't be read: {e}")))?;
             listens(&settings, is_daemon(Some(&install.dir), run), run).ok_or(AskError::Off)
         })

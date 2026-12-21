@@ -205,7 +205,7 @@ async fn reach<I: Installation>(
     dir: &Path,
     login: Option<&ClientLogin>,
 ) -> Reached<I> {
-    let install = I::locate(dir);
+    let install = I::locate(places, dir);
     let running = I::running(places, install.as_ref(), dir);
     // At an address the user gave there is one, whatever this machine's processes say.
     let given = login

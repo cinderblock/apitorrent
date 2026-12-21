@@ -9,6 +9,7 @@ use apitorrent_metainfo::{FileEntry, Torrent, sanitize::Naming};
 
 use super::{Own, Reader, flag, text};
 use crate::ClientTorrent;
+use crate::files::Files;
 use crate::paths::{has_drive, same_path, split, under};
 
 impl Reader<'_> {
@@ -46,7 +47,7 @@ impl Reader<'_> {
                 elsewhere += 1;
             }
         }
-        unmarked(t, own, &save, files, &mut names);
+        unmarked(&self.install.files, t, own, &save, files, &mut names);
         for (i, (name, f)) in names.iter().zip(files).enumerate() {
             if !f.is_pad() && *name != f.path.join("/") {
                 t.renamed.insert(i, name.clone());
@@ -81,7 +82,13 @@ impl Reader<'_> {
             .collect();
         let gone: Vec<usize> = (0..files.len())
             .filter(|&i| skipped(t, i) && !files[i].is_pad())
-            .filter(|i| compact.contains(i) || !Path::new(&save).join(&names[*i]).exists())
+            .filter(|i| {
+                compact.contains(i)
+                    || !self
+                        .install
+                        .files
+                        .exists(&Path::new(&save).join(&names[*i]))
+            })
             .collect();
         for i in gone {
             forget(t, &files[i], torrent.info.piece_length);
@@ -186,6 +193,7 @@ fn stored<'r>(own: &'r Own<'_, '_>) -> impl Iterator<Item = (usize, char)> + 'r 
 /// Take the ending of unfinished files off those that no longer have it, and say what it is
 /// when others do.
 fn unmarked(
+    on: &Files,
     t: &mut ClientTorrent,
     own: &Own<'_, '_>,
     save: &str,
@@ -196,7 +204,7 @@ fn unmarked(
         return;
     };
     let save = Path::new(save);
-    let visible = save.is_dir();
+    let visible = on.is_dir(save);
     let mut any = false;
     for (name, f) in names.iter_mut().zip(files) {
         let Some(plain) = name.strip_suffix(&ending) else {
@@ -205,7 +213,7 @@ fn unmarked(
         if f.is_pad() || f.path.last().is_some_and(|n| n.ends_with(&ending)) {
             continue;
         }
-        if visible && !save.join(&*name).exists() && save.join(plain).exists() {
+        if visible && !on.exists(&save.join(&*name)) && on.exists(&save.join(plain)) {
             *name = plain.to_owned();
         } else {
             any = true;

@@ -11,6 +11,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, Row};
 
 use super::{DEFAULT, FOLLOW, ShareLimits, Stored, to_f64};
+use crate::files::{self, Files};
 
 #[derive(Debug)]
 pub enum ReadError {
@@ -33,10 +34,15 @@ impl From<rusqlite::Error> for ReadError {
 /// How often a copy is made again when the database changed meanwhile.
 const TRIES: u32 = 5;
 const AGAIN_AFTER: Duration = Duration::from_millis(200);
+/// What it hasn't merged in yet is in a file with this ending.
+const LOG: &str = "-wal";
 
 /// Every torrent in the database.
-pub fn read(path: &Path) -> Result<Vec<Stored>, ReadError> {
-    let dir = tempfile::Builder::new()
+pub fn read(on: &Files, path: &Path) -> Result<Vec<Stored>, ReadError> {
+    if let Some(copy) = on.together(path, &[LOG])? {
+        return Ok(read_copy(&copy)?);
+    }
+    let dir = files::private_dir()
         .prefix("apitorrent-import-")
         .tempdir()?;
     let copy = dir.path().join("torrents.db");
@@ -55,14 +61,18 @@ pub fn read(path: &Path) -> Result<Vec<Stored>, ReadError> {
 }
 
 /// How many torrents it has, without copying it: nearly right while qBittorrent is writing.
-pub fn count(path: &Path) -> Result<u32, rusqlite::Error> {
+pub fn count(files: &Files, path: &Path) -> Result<u32, ReadError> {
+    const HOW_MANY: &str = "SELECT COUNT(*) FROM torrents";
+    if let Some(copy) = files.together(path, &[LOG])? {
+        return Ok(Connection::open(copy)?.query_row(HOW_MANY, [], |r| r.get(0))?);
+    }
     // `immutable`: no locks are taken and nothing is written beside it.
     let uri = format!("file:{}?immutable=1", uri_path(path));
     let db = Connection::open_with_flags(
         uri,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
     )?;
-    db.query_row("SELECT COUNT(*) FROM torrents", [], |r| r.get(0))
+    Ok(db.query_row(HOW_MANY, [], |r| r.get(0))?)
 }
 
 fn uri_path(path: &Path) -> String {
@@ -99,7 +109,7 @@ fn copy_database(from: &Path, to: &Path) -> std::io::Result<bool> {
             Err(e) => Err(e),
         }
     };
-    let (wal, wal_copy) = (beside(from, "-wal"), beside(to, "-wal"));
+    let (wal, wal_copy) = (beside(from, LOG), beside(to, LOG));
     let before = (mark(from)?, mark(&wal)?);
     // An index of an earlier copy's log would be wrong for this one.
     for stale in [&wal_copy, &beside(to, "-shm")] {

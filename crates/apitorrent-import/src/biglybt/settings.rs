@@ -26,7 +26,8 @@ impl Settings {
     ///
     /// They can't be read.
     pub fn read(install: &Install) -> Result<Self, Error> {
-        let Some(bytes) = super::read(&install.dir, install.settings_file())? else {
+        let Some(bytes) = super::read(&install.files, &install.dir, install.settings_file())?
+        else {
             return Ok(Self::default());
         };
         let root = super::dictionary(&bytes).map_err(|why| Error::Format {

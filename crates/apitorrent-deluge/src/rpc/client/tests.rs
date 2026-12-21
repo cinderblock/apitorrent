@@ -84,7 +84,7 @@ async fn fake_daemon(mut handler: Handler) -> (ConnectOptions, mpsc::UnboundedRe
 }
 
 fn pin() -> PinnedCert {
-    PinnedCert::from_pem_file(&fixture("a-daemon.cert")).unwrap()
+    PinnedCert::from_pem_file(&Files::here(), &fixture("a-daemon.cert")).unwrap()
 }
 
 fn response(id: i64, v: Value) -> Value {
@@ -367,7 +367,7 @@ async fn a_reply_to_another_request_is_a_protocol_error() {
 #[tokio::test]
 async fn refuses_a_daemon_with_another_certificate() {
     let (opts, _) = fake_daemon(Box::new(|_, _, _| vec![])).await;
-    let other = PinnedCert::from_pem_file(&fixture("b-daemon.cert")).unwrap();
+    let other = PinnedCert::from_pem_file(&Files::here(), &fixture("b-daemon.cert")).unwrap();
     let e = DelugeClient::connect(&opts, &other).await.unwrap_err();
     assert!(matches!(e, RpcError::Tls { .. }), "{e}");
     assert!(e.to_string().contains("the one in its own files"), "{e}");
@@ -391,7 +391,7 @@ async fn connect_times_out() {
 fn options_read_the_daemon_port() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(
-        ConnectOptions::from_config_dir(dir.path()).port,
+        ConnectOptions::from_config_dir(&Files::here(), dir.path()).port,
         DEFAULT_PORT
     );
     std::fs::write(
@@ -399,5 +399,8 @@ fn options_read_the_daemon_port() {
         "{\"file\": 1, \"format\": 1}{\"daemon_port\": 58899}",
     )
     .unwrap();
-    assert_eq!(ConnectOptions::from_config_dir(dir.path()).port, 58899);
+    assert_eq!(
+        ConnectOptions::from_config_dir(&Files::here(), dir.path()).port,
+        58899
+    );
 }

@@ -5,6 +5,7 @@ use std::path::Path;
 use apitorrent_metainfo::Torrent;
 
 use crate::ClientTorrent;
+use crate::files::Files;
 
 /// Add `ending` to the files of `t` that have it, in [`ClientTorrent::renamed`]. `names` are
 /// the files' paths without it, relative to the save path.
@@ -13,6 +14,7 @@ use crate::ClientTorrent;
 /// path, which the import maps later), `expected` does, from a file's index and whether the
 /// client has all of it.
 pub(crate) fn mark(
+    files: &Files,
     t: &mut ClientTorrent,
     torrent: &Torrent,
     names: &[String],
@@ -24,7 +26,7 @@ pub(crate) fn mark(
         return;
     }
     let save = Path::new(save);
-    let visible = save.is_dir();
+    let visible = files.is_dir(save);
     let length = torrent.info.piece_length.max(1);
     let complete = |start: u64, end: u64| {
         t.pieces.as_ref().is_some_and(|p| {
@@ -45,7 +47,7 @@ pub(crate) fn mark(
         .filter(|(i, f)| {
             !f.is_pad()
                 && if visible {
-                    save.join(marked(*i)).exists() && !save.join(&names[*i]).exists()
+                    files.exists(&save.join(marked(*i))) && !files.exists(&save.join(&names[*i]))
                 } else {
                     expected(*i, complete(f.offset, f.end()))
                 }

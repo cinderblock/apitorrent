@@ -26,7 +26,9 @@ use std::path::{Path, PathBuf};
 use apitorrent_bencode::{DecodeOptions, Dict, Value};
 use apitorrent_types::{ClientKind, SeedLimitAction, SeedLimits};
 
+use crate::files::Files;
 use crate::ini::Ini;
+use crate::system::Places;
 use crate::{
     ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings, ClientState, ClientTorrent,
     Which, libtorrent,
@@ -262,7 +264,17 @@ pub fn load(dir: &Path) -> Result<ClientState, Error> {
 ///
 /// As [`load`].
 pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
-    let install = Install::locate(dir).ok_or_else(|| Error::NotQbittorrent(dir.to_path_buf()))?;
+    load_on(&discover::places(), dir, which)
+}
+
+/// [`load_some`], on the machine that `places` are on.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_on(places: &Places, dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
+    let install = Install::locate(&places.files, dir)
+        .ok_or_else(|| Error::NotQbittorrent(dir.to_path_buf()))?;
     let data = install
         .data
         .as_deref()
@@ -300,12 +312,17 @@ pub fn load_some(dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
 
     let stored = if install.uses_database(&ini) {
         let path = data.join("torrents.db");
-        database::read(&path).map_err(|e| match e {
+        database::read(&install.files, &path).map_err(|e| match e {
             database::ReadError::Io(source) => Error::Io { path, source },
             database::ReadError::Database(source) => Error::Database { path, source },
         })?
     } else {
-        read_backup(&data.join("BT_backup"), which, &mut out.warnings)?
+        read_backup(
+            &install.files,
+            &data.join("BT_backup"),
+            which,
+            &mut out.warnings,
+        )?
     };
     let queued = ini.flag("BitTorrent/Session/QueueingSystemEnabled") == Some(true);
     for s in stored {
@@ -341,7 +358,7 @@ pub fn saved_states(install: &Install, ids: &[String]) -> Result<HashMap<String,
     if install.uses_database(&ini) {
         let path = data.join("torrents.db");
         let wanted: std::collections::HashSet<&str> = ids.iter().map(String::as_str).collect();
-        let stored = database::read(&path).map_err(|e| match e {
+        let stored = database::read(&install.files, &path).map_err(|e| match e {
             database::ReadError::Io(source) => Error::Io { path, source },
             database::ReadError::Database(source) => Error::Database { path, source },
         })?;
@@ -354,7 +371,7 @@ pub fn saved_states(install: &Install, ids: &[String]) -> Result<HashMap<String,
     let mut out = HashMap::new();
     for id in ids.iter().filter(|id| is_id(id)) {
         let path = data.join("BT_backup").join(format!("{id}.fastresume"));
-        let bytes = match std::fs::read(&path) {
+        let bytes = match install.files.read(&path) {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(source) => return Err(Error::Io { path, source }),
@@ -380,24 +397,23 @@ fn is_id(id: &str) -> bool {
 
 /// The torrents in a `BT_backup` directory.
 fn read_backup(
+    files: &Files,
     dir: &Path,
     which: Which<'_>,
     warnings: &mut Vec<String>,
 ) -> Result<Vec<Stored>, Error> {
-    let entries = std::fs::read_dir(dir).map_err(|source| Error::Io {
+    let entries = files.read_dir(dir).map_err(|source| Error::Io {
         path: dir.to_path_buf(),
         source,
     })?;
     let mut ids: Vec<String> = entries
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            name.strip_suffix(".fastresume").map(str::to_owned)
-        })
+        .iter()
+        .filter_map(|e| e.name.strip_suffix(".fastresume").map(str::to_owned))
         .filter(|id| is_id(id) && which.has(&id.to_ascii_lowercase()))
         .collect();
     ids.sort();
-    let queue: HashMap<String, u32> = std::fs::read_to_string(dir.join("queue"))
+    let queue: HashMap<String, u32> = files
+        .read_to_string(&dir.join("queue"))
         .unwrap_or_default()
         .lines()
         .map(str::trim)
@@ -408,15 +424,17 @@ fn read_backup(
     let mut out = Vec::new();
     for id in ids {
         let path = dir.join(format!("{id}.fastresume"));
-        let saved_at = crate::written_at(&path);
-        let resume = match std::fs::read(&path) {
+        let saved_at = files.written_at(&path);
+        let resume = files.read(&path);
+        let torrent = files.read(&dir.join(format!("{id}.torrent")));
+        let resume = match resume {
             Ok(b) => b,
             Err(e) => {
                 warnings.push(format!("{id}.fastresume: {e}"));
                 continue;
             }
         };
-        let metadata = match std::fs::read(dir.join(format!("{id}.torrent"))) {
+        let metadata = match torrent {
             Ok(b) => Some(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => {

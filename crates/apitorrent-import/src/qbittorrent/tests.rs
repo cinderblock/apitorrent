@@ -87,7 +87,8 @@ impl Home {
     }
 
     fn load(&self) -> ClientState {
-        load(&self.dir()).unwrap()
+        let dir = self.dir();
+        crate::testing::from_both(move |places| load_on(places, &dir, Which::All))
     }
 }
 
@@ -162,7 +163,7 @@ fn stopped_is_told_from_queued() {
     assert!(t(&queued).not_carried.is_empty());
 
     // The same, asked of its files alone.
-    let install = Install::locate(&home.dir()).unwrap();
+    let install = Install::locate(&Files::here(), &home.dir()).unwrap();
     let nobody = "00".repeat(20);
     let saved = saved_states(
         &install,
@@ -483,7 +484,7 @@ fn the_database_store() {
         assert_eq!(s.torrents[0].label.as_deref(), Some("tv"));
         assert_eq!(s.torrents[0].seed_limits.map(|l| l.ratio), Some(2.5));
         assert_eq!(s.torrents[0].tags, ["x", "y"]);
-        let install = Install::locate(&home.dir()).unwrap();
+        let install = Install::locate(&Files::here(), &home.dir()).unwrap();
         assert_eq!(
             saved_states(&install, &ids[..2]).unwrap(),
             HashMap::from([(ids[0].clone(), false), (ids[1].clone(), true)])
@@ -491,7 +492,7 @@ fn the_database_store() {
         // Nothing was written beside it.
         assert_eq!(listing(&home.dir()), before);
         drop(db);
-        assert_eq!(super::database::count(&path).unwrap(), 3);
+        assert_eq!(super::database::count(&Files::here(), &path).unwrap(), 3);
     }
 }
 
@@ -526,14 +527,14 @@ fn every_folder_of_an_installation_leads_to_it() {
         "home/a/.local/share/qBittorrent",
     );
     for dir in [&config, &data] {
-        let i = Install::locate(dir).unwrap();
+        let i = Install::locate(&Files::here(), dir).unwrap();
         assert_eq!((&i.root, i.data.as_ref()), (&config, Some(&data)));
     }
     // A profile: itself, the folder given as `--profile`, or either half.
     let (config, data) = make("p/qBittorrent/config", "p/qBittorrent/data");
     let base = root.path().join("p/qBittorrent");
     for dir in [&base, &root.path().join("p"), &config, &data] {
-        let i = Install::locate(dir).unwrap();
+        let i = Install::locate(&Files::here(), dir).unwrap();
         assert_eq!(
             (&i.root, &i.config, i.data.as_ref()),
             (&base, &config, Some(&data)),
@@ -543,9 +544,9 @@ fn every_folder_of_an_installation_leads_to_it() {
     }
     // A container's, from the folder around it.
     let (both, _) = make("c/config/qBittorrent", "c/config/qBittorrent");
-    let i = Install::locate(&root.path().join("c/config")).unwrap();
+    let i = Install::locate(&Files::here(), &root.path().join("c/config")).unwrap();
     assert_eq!((&i.root, i.data.as_ref()), (&both, Some(&both)));
-    assert_eq!(Install::locate(root.path()), None);
+    assert_eq!(Install::locate(&Files::here(), root.path()), None);
 }
 
 #[cfg(target_os = "linux")]
@@ -588,8 +589,13 @@ fn finds_the_one_that_runs() {
             ("a", false, Some(8123), Some(0))
         ]
     );
-    let install =
-        |user: &str| Install::locate(&path(&format!("home/{user}/.config/qBittorrent"))).unwrap();
+    let install = |user: &str| {
+        Install::locate(
+            &Files::here(),
+            &path(&format!("home/{user}/.config/qBittorrent")),
+        )
+        .unwrap()
+    };
     assert!(matches!(install("b").is_running(&places), Running::Yes(_)));
     assert!(matches!(install("a").is_running(&places), Running::No));
 }
@@ -601,7 +607,7 @@ fn finds_the_one_that_runs() {
 fn its_lock_file_says_whether_it_runs() {
     use rustix::fs::{FlockOperation, flock};
     let home = Home::new("");
-    let install = Install::locate(&home.dir()).unwrap();
+    let install = Install::locate(&Files::here(), &home.dir()).unwrap();
     let places = Places::default();
     let lock = home.dir().join("lockfile");
     std::fs::write(&lock, "").unwrap();

@@ -8,11 +8,16 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 
+[features]
+# A folder that stands in for another machine, for the tests of crates that use this one.
+testing = []
+
 [dependencies]
 apitorrent-bencode.workspace = true
 apitorrent-metainfo.workspace = true
 apitorrent-types.workspace = true
 data-encoding.workspace = true
+futures-util.workspace = true
 hex.workspace = true
 percent-encoding.workspace = true
 # rTorrent answers in XML-RPC.
@@ -27,7 +32,7 @@ thiserror.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
-tokio = { workspace = true, features = ["io-util", "net", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "net", "rt", "time"] }
 tracing.workspace = true
 url.workspace = true
 # A client's own certificate may be X.509 v1, which webpki can't parse: x509-parser finds its

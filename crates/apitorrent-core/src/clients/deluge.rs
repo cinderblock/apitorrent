@@ -19,6 +19,7 @@ use std::time::Duration;
 use super::{ANNOUNCE_WAIT, Rechecked, STOP_TIMEOUT, TakeOver};
 use apitorrent_deluge::discover::{self, Places};
 use apitorrent_deluge::rpc::{AuthFileError, CertError, ConnectOptions, DelugeClient, RpcError};
+use apitorrent_import::files::Files;
 use apitorrent_types::ClientReach;
 
 /// How long a torrent that never showed an announce in flight is watched for one.
@@ -210,7 +211,7 @@ async fn connect(
     config_dir: &Path,
     running: Option<&discover::Running>,
 ) -> Result<DelugeClient, RpcError> {
-    let mut opts = ConnectOptions::from_config_dir(config_dir);
+    let mut opts = ConnectOptions::from_config_dir(&Files::here(), config_dir);
     if let Some(r) = running {
         if let Some(port) = r.port {
             opts.port = port;
@@ -297,12 +298,8 @@ mod tests {
             std::fs::write(p.join("cmdline"), raw).unwrap();
         }
         Places {
-            ask_system: false,
             proc: Some(root.join("proc")),
-            passwd: None,
-            unit_dirs: Vec::new(),
-            home_parents: Vec::new(),
-            candidates: Vec::new(),
+            ..Places::default()
         }
     }
 

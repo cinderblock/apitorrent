@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use apitorrent_types::{SeedLimitAction, SeedLimits};
 use url::Url;
 
+use crate::files::Files;
 use crate::system::Invocation;
 use crate::{ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings};
 
@@ -31,6 +32,8 @@ pub struct Config {
     env: Option<HashMap<String, String>>,
     /// Settings in it that only have to be told about.
     notes: Vec<&'static str>,
+    /// The machine it is on.
+    files: Files,
 }
 
 impl Config {
@@ -39,10 +42,11 @@ impl Config {
     /// # Errors
     ///
     /// The file can't be read.
-    pub fn read(file: &Path) -> std::io::Result<Self> {
+    pub fn read(files: &Files, file: &Path) -> std::io::Result<Self> {
         let mut c = Self {
             home: home_of(file),
             cwd: file.parent().map(Path::to_path_buf),
+            files: files.clone(),
             ..Self::default()
         };
         c.include(file, 0)?;
@@ -52,15 +56,16 @@ impl Config {
     /// The configuration of a process: its file, then its command line. `None` when there
     /// is no telling, because its file can't be read.
     #[must_use]
-    pub fn of(run: &Invocation) -> Option<Self> {
+    pub fn of(files: &Files, run: &Invocation) -> Option<Self> {
         let mut c = Self {
             home: run.home.clone(),
             cwd: run.cwd.clone(),
             env: run.env.clone(),
+            files: files.clone(),
             ..Self::default()
         };
         if !run.args.iter().any(|a| a == "-n")
-            && let Some(file) = file_of(run)
+            && let Some(file) = file_of(files, run)
         {
             c.include(&file, 0).ok()?;
         }
@@ -89,7 +94,7 @@ impl Config {
     }
 
     fn include(&mut self, file: &Path, depth: u8) -> std::io::Result<()> {
-        let text = String::from_utf8_lossy(&std::fs::read(file)?).into_owned();
+        let text = String::from_utf8_lossy(&self.files.read(file)?).into_owned();
         self.run(&text, depth);
         Ok(())
     }
@@ -442,10 +447,10 @@ impl Config {
 }
 
 /// The file a process reads: the first of these that is there.
-pub(super) fn file_of(run: &Invocation) -> Option<PathBuf> {
+pub(super) fn file_of(files: &Files, run: &Invocation) -> Option<PathBuf> {
     let there = |p: &PathBuf| {
         // One that can't be reached may well be there.
-        !matches!(std::fs::metadata(p), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        !matches!(files.metadata(p), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
     };
     run.var("XDG_CONFIG_HOME")
         .map(|d| Path::new(d).join("rtorrent/rtorrent.rc"))
@@ -458,12 +463,12 @@ pub(super) fn file_of(run: &Invocation) -> Option<PathBuf> {
 
 /// The configuration files that `dir` holds: a home directory, a config directory, or
 /// rTorrent's own folder.
-pub(super) fn files_in(dir: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+pub(super) fn files_in(files: &Files, dir: &Path) -> impl Iterator<Item = PathBuf> {
     IN_HOME
         .iter()
         .chain(&["rtorrent/rtorrent.rc", "rtorrent.rc"])
         .map(|f| dir.join(f))
-        .filter(|f| f.is_file())
+        .filter(|f| files.is_file(f))
 }
 
 /// The home directory a file is in, by where rTorrent looks for it.

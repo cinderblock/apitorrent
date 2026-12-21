@@ -24,6 +24,7 @@ use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::ClientKind;
 
 use crate::paths::{is_absolute, same_path, split, under};
+use crate::system::Places;
 use crate::{ClientSettings, ClientState, ClientTorrent, Which};
 pub use discover::Install;
 use settings::{Goal, Settings};
@@ -71,12 +72,26 @@ pub fn load(kind: ClientKind, dir: &Path) -> Result<ClientState, Error> {
 ///
 /// As [`load`].
 pub fn load_some(kind: ClientKind, dir: &Path, which: Which<'_>) -> Result<ClientState, Error> {
-    let install = Install::locate(dir).ok_or_else(|| Error::NotIts {
+    load_on(kind, &discover::places(kind), dir, which)
+}
+
+/// [`load_some`], on the machine that `places` are on.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_on(
+    kind: ClientKind,
+    places: &Places,
+    dir: &Path,
+    which: Which<'_>,
+) -> Result<ClientState, Error> {
+    let install = Install::locate(&places.files, dir).ok_or_else(|| Error::NotIts {
         kind,
         dir: dir.to_path_buf(),
     })?;
     let mut out = ClientState::new(kind);
-    let settings = Settings::read(&install.dir).unwrap_or_else(|e| {
+    let settings = Settings::read(&install.files, &install.dir).unwrap_or_else(|e| {
         out.warnings.push(format!(
             "settings.dat couldn't be read, so {kind}'s own settings and limits are taken as \
              its defaults: {e}"
@@ -84,9 +99,9 @@ pub fn load_some(kind: ClientKind, dir: &Path, which: Which<'_>) -> Result<Clien
         Settings::default()
     });
     out.settings = settings.neutral();
-    out.label_options = settings.notes(&install.dir);
+    out.label_options = settings.notes(&install.files, &install.dir);
 
-    let saved_at = crate::written_at(&install.resume());
+    let saved_at = install.files.written_at(&install.resume());
     let bytes = read_resume(&install)?;
     for (key, item) in entries(&install, &bytes)?.iter().filter_map(entry) {
         if item
@@ -156,7 +171,7 @@ fn count(install: &Install) -> Result<usize, Error> {
 
 fn read_resume(install: &Install) -> Result<Vec<u8>, Error> {
     let path = install.resume();
-    match std::fs::read(&path) {
+    match install.files.read(&path) {
         Ok(b) => Ok(b),
         // Never used for a torrent.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(b"de".to_vec()),
@@ -191,7 +206,7 @@ fn id_by_key(install: &Install, key: &str) -> Option<String> {
     let hashes = if key.starts_with("magnet:") && !is_torrent_file(key) {
         Magnet::parse(key).ok()?.info_hashes
     } else {
-        let settings = Settings::read(&install.dir).unwrap_or_default();
+        let settings = Settings::read(&install.files, &install.dir).unwrap_or_default();
         let bytes = torrent_file(install, &settings, key).ok()?;
         Torrent::from_bytes(&bytes).ok()?.info_hashes()
     };
@@ -206,7 +221,7 @@ fn torrent_file(install: &Install, settings: &Settings, key: &str) -> Result<Vec
         places.push(Path::new(&dir).join(name));
     }
     for path in &places {
-        match std::fs::read(path) {
+        match install.files.read(path) {
             Ok(b) => return Ok(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("its .torrent file: {e}")),
@@ -549,6 +564,7 @@ impl Reader<'_, '_> {
     fn unfinished(&self, t: &mut ClientTorrent, torrent: &Torrent, names: &[String]) {
         let suffixes = self.item.get_bytes(b"suffixes");
         crate::unfinished::mark(
+            &self.install.files,
             t,
             torrent,
             names,

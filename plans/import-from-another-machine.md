@@ -9,7 +9,7 @@ stop each torrent there, and start it here.
 
 The bar: nothing lost, nothing downloaded again, nothing started that was stopped.
 
-**Status: approved 2026-12-20, being built. Current step: 2.**
+**Status: approved 2026-12-20, being built. Current step: 3.**
 
 ## Environment
 
@@ -88,14 +88,17 @@ keyboard-interactive, or a key.
 
 What sits on it:
 
-- **State**: the client's own files (not its data) are copied to a private folder here (mode
-  0700, deleted when the move ends), keeping their layout, and the current readers read that copy.
-  They use plain file calls in some 95 places, so a copy is far smaller a change than a virtual
-  file system. Paths found in those files are looked up through the copy's root. A database copied
-  while it is written is checked, and copied again if it is torn.
+- **State**: `apitorrent_import::files::Files`, which all the readers go through. For another
+  machine it fetches what a reader asks for: the reader runs, everything it asked for that isn't
+  here yet is fetched at once, and it runs again, until it has it all. So nobody has to say
+  beforehand which files a client has, data folders are only looked at, and a round trip is paid
+  for each step from one file to the next, not for each file. Copies are in a private folder
+  (mode 0700), deleted when nothing uses them any more. A database copied while it is written is
+  copied again, with its log, until both stayed the same.
 - **What runs there**: `/proc` read over SFTP, by the same code that reads it here. "Not running"
-  counts only when that view is certain: our own session is in it, and the client's folder is our
-  own user's. Otherwise it "may be running", and decision 6 of `client-imports.md` applies.
+  counts only when that view is certain. Our own session has to be in it, and the first process has
+  to be the system's own (not a container's), or hidden while the client's folder is our own
+  user's. Otherwise it "may be running", and decision 6 of `client-imports.md` applies.
 - **Stopping torrents**: the same `Installation` and `Remote` code, given a way to dial. It never
   opens a listening port here: on a shared machine, others could use it to reach an rTorrent that
   has no login. Without forwarding: the client's own web address with its login, as today; else
@@ -181,7 +184,7 @@ None.
 1. [x] `Machine` and the SSH backend: sign-in, host key, reading, dialing. Tests against an
    in-process server, then OpenSSH in a container. Measure speed over a slow, distant link
    (`netem`) before going on.
-2. [ ] Copy a client's state, and read it through the copy: all clients, discovery included.
+2. [x] Read a client's state from there: all clients, discovery included.
 3. [ ] The take-over code dials through `Machine`. All clients that can be asked.
 4. [ ] The move itself: database, space check, copying, checking, switching, resuming. Tests that
    stop it at every step.
@@ -211,6 +214,14 @@ None.
 - `russh-sftp` keeps file names as bytes only with its `raw-string` feature.
 - `ImportOrigin` is a client and a folder; it needs the machine too, and so does the `imported`
   table (a migration).
+
+- `tempfile` makes folders by the umask (0775 on Debian), so a folder with copies of a client's
+  files needs its permissions set (`files::private_dir`). That holds for the copy of
+  `torrents.db` made for an import on this machine too.
+- The readers' tests run twice, on this machine's files and through `apitorrent_import::testing`,
+  a folder that stands in for another machine, and must say the same.
+- Another machine is taken to run Linux. One without `/proc` is read, and its clients count as "may
+  be running".
 
 ## Things not to do
 

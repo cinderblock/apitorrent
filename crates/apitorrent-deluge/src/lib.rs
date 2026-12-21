@@ -29,6 +29,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use apitorrent_bencode::Value as Bencode;
+use apitorrent_import::files::Files;
 use apitorrent_import::{
     ClientEncryption, ClientProxy, ClientProxyKind, ClientSettings, ClientState, ClientTorrent,
     Which,
@@ -78,16 +79,29 @@ pub fn load(config_dir: &Path) -> Result<ClientState, DelugeError> {
 ///
 /// As [`load`].
 pub fn load_some(config_dir: &Path, which: Which<'_>) -> Result<ClientState, DelugeError> {
+    load_on(&Files::here(), config_dir, which)
+}
+
+/// [`load_some`], on the machine that `files` are on.
+///
+/// # Errors
+///
+/// As [`load`].
+pub fn load_on(
+    files: &Files,
+    config_dir: &Path,
+    which: Which<'_>,
+) -> Result<ClientState, DelugeError> {
     let state_dir = config_dir.join("state");
-    if !state_dir.is_dir() {
+    if !files.is_dir(&state_dir) {
         return Err(DelugeError::NotDeluge(config_dir.to_path_buf()));
     }
     let mut out = ClientState::new(ClientKind::Deluge);
 
     let mut resume: HashMap<String, Vec<u8>> = HashMap::new();
     let resume_path = state_dir.join("torrents.fastresume");
-    let saved_at = apitorrent_import::written_at(&resume_path);
-    match std::fs::read(&resume_path) {
+    let saved_at = files.written_at(&resume_path);
+    match files.read(&resume_path) {
         Ok(bytes) => match parse_fastresume(&bytes) {
             Ok(r) => resume = r,
             Err(e) => out.warnings.push(format!("torrents.fastresume: {e}")),
@@ -95,12 +109,12 @@ pub fn load_some(config_dir: &Path, which: Which<'_>) -> Result<ClientState, Del
         Err(e) => out.warnings.push(format!("torrents.fastresume: {e}")),
     }
 
-    let deluge = read_state(&state_dir).unwrap_or_else(|e| {
+    let deluge = read_state(files, &state_dir).unwrap_or_else(|e| {
         out.warnings.push(format!("torrents.state: {e}"));
         HashMap::new()
     });
 
-    let label_conf = read_config(&config_dir.join("label.conf")).ok();
+    let label_conf = read_config(files, &config_dir.join("label.conf")).ok();
     let labels = label_conf
         .as_ref()
         .and_then(|c| c.get("torrent_labels").cloned())
@@ -120,31 +134,30 @@ pub fn load_some(config_dir: &Path, which: Which<'_>) -> Result<ClientState, Del
         }
     }
 
-    if let Ok(core) = read_config(&config_dir.join("core.conf")) {
+    if let Ok(core) = read_config(files, &config_dir.join("core.conf")) {
         out.settings = settings_from(&core);
         let (proxy, notes) = proxy_from(&core);
         out.settings.proxy = proxy;
         out.label_options.extend(notes);
     }
 
-    let files = torrent_files(&state_dir).map_err(|source| DelugeError::Io {
+    let have = torrent_files(files, &state_dir).map_err(|source| DelugeError::Io {
         path: state_dir.clone(),
         source,
     })?;
     // Every .torrent in the state directory is a torrent Deluge has, and so is every one it
     // lists: a magnet link gets its .torrent only once its metadata is there.
-    let ids: BTreeSet<&String> = files.iter().chain(deluge.keys()).collect();
+    let ids: BTreeSet<&String> = have.iter().chain(deluge.keys()).collect();
     for id in ids.into_iter().filter(|id| which.has(id)) {
         let path = state_dir.join(format!("{id}.torrent"));
         // When Deluge saved it there: the added time of last resort.
-        let modified = std::fs::metadata(&path)
-            .and_then(|m| m.modified())
-            .ok()
+        let modified = files
+            .written_at(&path)
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .and_then(|d| i64::try_from(d.as_secs()).ok());
-        let torrent = match std::fs::read(&path) {
+        let torrent = match files.read(&path) {
             Ok(b) => b,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !files.contains(id) => Vec::new(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !have.contains(id) => Vec::new(),
             Err(e) => {
                 out.warnings.push(format!("{}: {e}", path.display()));
                 continue;
@@ -178,8 +191,10 @@ pub fn load_some(config_dir: &Path, which: Which<'_>) -> Result<ClientState, Del
 }
 
 /// What Deluge keeps for each torrent it has, by its id.
-fn read_state(state_dir: &Path) -> Result<HashMap<String, pickle::Value>, String> {
-    let bytes = std::fs::read(state_dir.join("torrents.state")).map_err(|e| e.to_string())?;
+fn read_state(files: &Files, state_dir: &Path) -> Result<HashMap<String, pickle::Value>, String> {
+    let bytes = files
+        .read(&state_dir.join("torrents.state"))
+        .map_err(|e| e.to_string())?;
     let v = pickle::load(&bytes).map_err(|e| e.to_string())?;
     Ok(v.get("torrents")
         .and_then(pickle::Value::as_list)
@@ -193,21 +208,19 @@ fn read_state(state_dir: &Path) -> Result<HashMap<String, pickle::Value>, String
 }
 
 /// The ids of the torrents Deluge keeps a `.torrent` file for.
-fn torrent_files(state_dir: &Path) -> std::io::Result<BTreeSet<String>> {
-    Ok(std::fs::read_dir(state_dir)?
-        .filter_map(Result::ok)
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            name.strip_suffix(".torrent").map(str::to_ascii_lowercase)
-        })
+fn torrent_files(files: &Files, state_dir: &Path) -> std::io::Result<BTreeSet<String>> {
+    Ok(files
+        .read_dir(state_dir)?
+        .iter()
+        .filter_map(|e| e.name.strip_suffix(".torrent").map(str::to_ascii_lowercase))
         .filter(|id| id.len() == 40 && id.chars().all(|c| c.is_ascii_hexdigit()))
         .collect())
 }
 
 /// How many torrents Deluge has, those still without their metadata too.
-pub(crate) fn count(state_dir: &Path) -> std::io::Result<usize> {
-    let mut ids = torrent_files(state_dir)?;
-    ids.extend(read_state(state_dir).unwrap_or_default().into_keys());
+pub(crate) fn count(files: &Files, state_dir: &Path) -> std::io::Result<usize> {
+    let mut ids = torrent_files(files, state_dir)?;
+    ids.extend(read_state(files, state_dir).unwrap_or_default().into_keys());
     Ok(ids.len())
 }
 
@@ -426,8 +439,8 @@ fn kib_to_bytes(kib: f64) -> u64 {
 }
 
 /// Read a Deluge config file: a format header object, then the settings object.
-pub fn read_config(path: &Path) -> std::io::Result<serde_json::Value> {
-    let text = std::fs::read_to_string(path)?;
+pub fn read_config(files: &Files, path: &Path) -> std::io::Result<serde_json::Value> {
+    let text = files.read_to_string(path)?;
     let mut objects = serde_json::Deserializer::from_str(&text).into_iter::<serde_json::Value>();
     let first = objects.next().transpose().map_err(std::io::Error::other)?;
     let second = objects.next().transpose().map_err(std::io::Error::other)?;

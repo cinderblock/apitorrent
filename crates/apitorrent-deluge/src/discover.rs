@@ -7,20 +7,30 @@
 use std::path::{Path, PathBuf};
 
 use apitorrent_import::Found;
-use apitorrent_import::system::{self, Client, Invocation, Uses};
+use apitorrent_import::files::Files;
+use apitorrent_import::system::{self, Client, Invocation, There, Uses};
 use apitorrent_types::ClientKind;
 
 pub use apitorrent_import::system::Places;
 
+/// The places Deluge's packages use.
+const USUAL: [&str; 4] = [
+    "/var/lib/deluged/config",
+    "/var/lib/deluged",
+    "/var/lib/deluge/.config/deluge",
+    "/root/.config/deluge",
+];
+
+/// Another machine, with the places Deluge's packages use.
+#[must_use]
+pub fn places_there(there: &There) -> Places {
+    Places::there(there, USUAL.map(PathBuf::from).to_vec())
+}
+
 /// This machine, with the places Deluge's packages use.
 #[must_use]
 pub fn places() -> Places {
-    let mut candidates = vec![
-        PathBuf::from("/var/lib/deluged/config"),
-        PathBuf::from("/var/lib/deluged"),
-        PathBuf::from("/var/lib/deluge/.config/deluge"),
-        PathBuf::from("/root/.config/deluge"),
-    ];
+    let mut candidates = USUAL.map(PathBuf::from).to_vec();
     if let Some(home) = std::env::var_os("HOME") {
         candidates.push(PathBuf::from(home).join(".config/deluge"));
     }
@@ -47,16 +57,18 @@ impl Client for Deluge {
         matches!(name, "deluged" | "deluged.exe" | "deluged-script.py")
     }
 
-    fn uses(&self, run: &Invocation) -> Uses {
+    fn uses(&self, files: &Files, run: &Invocation) -> Uses {
         let dir = match run.option(Some("-c"), "--config") {
             Some(given) => run.resolve(given),
-            None if cfg!(windows) => run.var("APPDATA").map(|a| PathBuf::from(a).join("deluge")),
+            None if files.on_windows() => {
+                run.var("APPDATA").map(|a| PathBuf::from(a).join("deluge"))
+            }
             None => run.home.as_ref().map(|h| h.join(".config/deluge")),
         };
         dir.map_or(Uses::Unknown, Uses::This)
     }
 
-    fn in_home(&self) -> &[&str] {
+    fn in_home(&self, _: &Files) -> &[&str] {
         &[".config/deluge"]
     }
 
@@ -64,24 +76,23 @@ impl Client for Deluge {
         &["deluge"]
     }
 
-    fn inspect(&self, dir: &Path) -> Option<Found> {
-        inspect(dir)
+    fn inspect(&self, places: &Places, dir: &Path) -> Option<Found> {
+        inspect(&places.files, dir)
     }
 }
 
 /// A Deluge config directory, or `None` if `dir` isn't one (or doesn't exist).
-fn inspect(dir: &Path) -> Option<Found> {
+fn inspect(files: &Files, dir: &Path) -> Option<Found> {
     let core = dir.join("core.conf");
     let state = dir.join("state");
-    let blank = |problem| system::blank(ClientKind::Deluge, dir, problem);
+    let blank = |problem| system::blank(files, ClientKind::Deluge, dir, problem);
     let unreadable = || system::unreadable(ClientKind::Deluge);
-    match std::fs::metadata(dir) {
-        Ok(m) if m.is_dir() => {}
-        _ => return None,
+    if !files.is_dir(dir) {
+        return None;
     }
     // A directory we can't list: Deluge's or not, we can't tell, unless it is named like it.
-    let entries = match std::fs::read_dir(dir) {
-        Ok(e) => e,
+    match files.read_dir(dir) {
+        Ok(_) => {}
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             let looks = dir.ends_with(".config/deluge")
                 || dir.ends_with("deluged")
@@ -89,14 +100,13 @@ fn inspect(dir: &Path) -> Option<Found> {
             return looks.then(|| blank(Some(unreadable())));
         }
         Err(_) => return None,
-    };
-    drop(entries);
-    let has_core = core.is_file();
-    if !has_core && !state.is_dir() {
+    }
+    let has_core = files.is_file(&core);
+    if !has_core && !files.is_dir(&state) {
         return None;
     }
     let mut f = blank(None);
-    match crate::read_config(&core) {
+    match crate::read_config(files, &core) {
         Ok(c) => {
             f.control_port = c
                 .get("daemon_port")
@@ -108,7 +118,7 @@ fn inspect(dir: &Path) -> Option<Found> {
         }
         Err(_) => {}
     }
-    match crate::count(&state) {
+    match crate::count(files, &state) {
         Ok(n) => f.torrents = Some(u32::try_from(n).unwrap_or(u32::MAX)),
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             f.problem = Some(unreadable());
@@ -174,6 +184,7 @@ mod tests {
             unit_dirs: vec![root.join("etc/systemd/system")],
             home_parents: vec![root.join("home")],
             candidates: vec![root.join("var/lib/deluged/config"), root.join("nowhere")],
+            ..Places::default()
         }
     }
 
@@ -332,12 +343,15 @@ mod tests {
     #[test]
     fn config_arguments() {
         let uses = |args: &[&str], home: Option<&str>, cwd: Option<&str>| {
-            Deluge.uses(&Invocation {
-                args: args.iter().map(|s| (*s).to_owned()).collect(),
-                home: home.map(PathBuf::from),
-                cwd: cwd.map(PathBuf::from),
-                ..Invocation::default()
-            })
+            Deluge.uses(
+                &Files::here(),
+                &Invocation {
+                    args: args.iter().map(|s| (*s).to_owned()).collect(),
+                    home: home.map(PathBuf::from),
+                    cwd: cwd.map(PathBuf::from),
+                    ..Invocation::default()
+                },
+            )
         };
         let this = |p: &str| Uses::This(PathBuf::from(p));
         let home = Some("/home/u");

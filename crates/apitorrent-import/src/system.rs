@@ -21,10 +21,13 @@ use std::path::{Path, PathBuf};
 use apitorrent_types::ClientKind;
 
 use crate::Found;
+use crate::files::Files;
 
 /// Where to look: the real machine, or a fake one in tests.
 #[derive(Debug, Clone, Default)]
 pub struct Places {
+    /// The machine all of these are on.
+    pub files: Files,
     /// `/proc`, or `None` where there is none.
     pub proc: Option<PathBuf>,
     /// Without a `/proc`: ask the operating system for its processes.
@@ -35,6 +38,8 @@ pub struct Places {
     pub unit_dirs: Vec<PathBuf>,
     /// Directories holding home directories (`/home`).
     pub home_parents: Vec<PathBuf>,
+    /// Home directories to look in besides those.
+    pub homes: Vec<PathBuf>,
     /// Config directories to try as they are.
     pub candidates: Vec<PathBuf>,
 }
@@ -46,18 +51,12 @@ impl Places {
         let unix = cfg!(unix);
         let linux = cfg!(target_os = "linux");
         Self {
-            proc: linux.then(|| PathBuf::from("/proc")),
+            files: Files::here(),
+            proc: linux.then(|| PathBuf::from(PROC)),
             ask_system: !linux,
-            passwd: unix.then(|| PathBuf::from("/etc/passwd")),
+            passwd: unix.then(|| PathBuf::from(PASSWD)),
             unit_dirs: if linux {
-                [
-                    "/etc/systemd/system",
-                    "/usr/lib/systemd/system",
-                    "/lib/systemd/system",
-                ]
-                .into_iter()
-                .map(PathBuf::from)
-                .collect()
+                UNIT_DIRS.map(PathBuf::from).to_vec()
             } else {
                 Vec::new()
             },
@@ -68,9 +67,41 @@ impl Places {
             } else {
                 Vec::new()
             },
+            homes: Vec::new(),
             candidates,
         }
     }
+
+    /// Another machine's, taken to run Linux.
+    #[must_use]
+    pub fn there(there: &There, candidates: Vec<PathBuf>) -> Self {
+        Self {
+            files: there.files.clone(),
+            proc: Some(PathBuf::from(PROC)),
+            ask_system: false,
+            passwd: Some(PathBuf::from(PASSWD)),
+            unit_dirs: UNIT_DIRS.map(PathBuf::from).to_vec(),
+            home_parents: vec![PathBuf::from("/home")],
+            homes: vec![there.home.clone()],
+            candidates,
+        }
+    }
+}
+
+const PROC: &str = "/proc";
+const PASSWD: &str = "/etc/passwd";
+const UNIT_DIRS: [&str; 3] = [
+    "/etc/systemd/system",
+    "/usr/lib/systemd/system",
+    "/lib/systemd/system",
+];
+
+/// Another machine, as the account that is signed in to it sees it.
+#[derive(Debug, Clone)]
+pub struct There {
+    pub files: Files,
+    /// The account's home directory.
+    pub home: PathBuf,
 }
 
 /// How a client was started: by a process or a unit.
@@ -175,25 +206,25 @@ pub trait Client {
     fn is_program(&self, file_name: &str) -> bool;
 
     /// The config directory it uses when started like this.
-    fn uses(&self, run: &Invocation) -> Uses;
+    fn uses(&self, files: &Files, run: &Invocation) -> Uses;
 
     /// Where its config directory is in a home directory.
-    fn in_home(&self) -> &[&str];
+    fn in_home(&self, files: &Files) -> &[&str];
 
     /// Directory names that say nothing about whose it is (`config`, the client's own name),
     /// skipped when naming an installation after its directory.
     fn plain_names(&self) -> &[&str];
 
     /// The installation in `dir`, or `None` if it isn't one.
-    fn inspect(&self, dir: &Path) -> Option<Found>;
+    fn inspect(&self, places: &Places, dir: &Path) -> Option<Found>;
 }
 
 /// An installation at `dir` about which nothing is known yet.
 #[must_use]
-pub fn blank(client: ClientKind, dir: &Path, problem: Option<String>) -> Found {
+pub fn blank(files: &Files, client: ClientKind, dir: &Path, problem: Option<String>) -> Found {
     Found {
         client,
-        config_dir: canonical(dir),
+        config_dir: files.canonical(dir),
         name: String::new(),
         running: false,
         units: Vec::new(),
@@ -209,7 +240,7 @@ pub fn unreadable(client: ClientKind) -> String {
     format!("apitorrent can't read it: run apitorrent as the user {client} runs as")
 }
 
-/// The path with links resolved, or as it is when it can't be reached.
+/// A path on this machine with links resolved, or as it is when it can't be reached.
 #[must_use]
 pub fn canonical(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).map_or_else(|_| p.to_path_buf(), usual)
@@ -237,6 +268,7 @@ struct Hint {
 /// A client's installations in `places`, running ones first, then by name.
 #[must_use]
 pub fn discover(places: &Places, client: &dyn Client) -> Vec<Found> {
+    let files = &places.files;
     let users = users(places);
     // Each candidate, with what it learned from where it was found.
     let mut seen: Vec<(PathBuf, Hint)> = Vec::new();
@@ -253,8 +285,8 @@ pub fn discover(places: &Places, client: &dyn Client) -> Vec<Found> {
         }
     }
     for dir in &places.unit_dirs {
-        for (unit, run, user) in units(dir, client, &users) {
-            if let Some(config) = client.uses(&run).dir() {
+        for (unit, run, user) in units(files, dir, client, &users) {
+            if let Some(config) = client.uses(files, &run).dir() {
                 seen.push((
                     config.to_path_buf(),
                     Hint {
@@ -266,20 +298,16 @@ pub fn discover(places: &Places, client: &dyn Client) -> Vec<Found> {
             }
         }
     }
-    for parent in &places.home_parents {
-        if let Ok(entries) = std::fs::read_dir(parent) {
-            for e in entries.flatten() {
-                let user = e.file_name().to_string_lossy().into_owned();
-                for rel in client.in_home() {
-                    seen.push((
-                        e.path().join(rel),
-                        Hint {
-                            user: Some(user.clone()),
-                            ..Hint::default()
-                        },
-                    ));
-                }
-            }
+    for home in home_dirs(places) {
+        let user = home.file_name().map(|n| n.to_string_lossy().into_owned());
+        for rel in client.in_home(files) {
+            seen.push((
+                home.join(rel),
+                Hint {
+                    user: user.clone(),
+                    ..Hint::default()
+                },
+            ));
         }
     }
     for c in &places.candidates {
@@ -288,13 +316,15 @@ pub fn discover(places: &Places, client: &dyn Client) -> Vec<Found> {
 
     let mut found: BTreeMap<PathBuf, Found> = BTreeMap::new();
     for (dir, hint) in seen {
-        let inspected = client.inspect(&dir).or_else(|| {
+        let inspected = client.inspect(places, &dir).or_else(|| {
             // A process's or a unit's directory that we can't even reach is still worth
             // listing: it is this client's, and the reason is the fix.
             let named = hint.running || hint.unit.is_some();
-            let denied = std::fs::metadata(&dir)
+            let denied = files
+                .metadata(&dir)
                 .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
-            (named && denied).then(|| blank(client.kind(), &dir, Some(unreadable(client.kind()))))
+            let kind = client.kind();
+            (named && denied).then(|| blank(files, kind, &dir, Some(unreadable(kind))))
         });
         let Some(mut f) = inspected else { continue };
         let key = f.config_dir.clone();
@@ -366,27 +396,84 @@ pub enum Running {
 /// Whether one of the client's processes runs with `config_dir`.
 #[must_use]
 pub fn running(places: &Places, client: &dyn Client, config_dir: &Path) -> Running {
-    let want = canonical(config_dir);
+    let files = &places.files;
+    let want = files.canonical(config_dir);
     let mut maybe = false;
     let Some(all) = running_with(places, client, &users(places)) else {
         return Running::Maybe;
     };
     for p in all {
         match &p.uses {
-            Uses::This(d) | Uses::Likely(d) if canonical(d) == want => {
+            Uses::This(d) | Uses::Likely(d) if files.canonical(d) == want => {
                 return Running::Yes(Box::new(p));
             }
             Uses::This(_) => {}
             Uses::Likely(_) | Uses::Unknown => maybe = true,
         }
     }
-    if maybe { Running::Maybe } else { Running::No }
+    if maybe || !sees_all(places, config_dir) {
+        Running::Maybe
+    } else {
+        Running::No
+    }
+}
+
+/// Whether a client that runs with `config_dir` would be among the processes that can be
+/// seen. This machine's are taken to be all there. On another, the account may be in a
+/// container of its own, or be shown only its own processes.
+fn sees_all(places: &Places, config_dir: &Path) -> bool {
+    let files = &places.files;
+    if files.is_here() {
+        return true;
+    }
+    let Some(proc) = &places.proc else {
+        return false;
+    };
+    // What answers us is a process itself. Where it can't be seen, others can't either.
+    let me = files.read_to_string(&proc.join("self/status"));
+    let listed = files.read_dir(proc);
+    let first = files.read(&proc.join("1/cmdline"));
+    let owner = files.metadata(config_dir);
+    let (Ok(me), Ok(listed)) = (me, listed) else {
+        return false;
+    };
+    let is_listed = |pid: &str| listed.iter().any(|e| e.name == pid);
+    if !field(&me, "Pid:", 0).is_some_and(is_listed) {
+        return false;
+    }
+    match first {
+        // The system's own first process sees the processes in containers too.
+        Ok(raw) if is_listed("1") => nul_separated(&raw).first().is_some_and(|p| is_init(p)),
+        // It is hidden, as everything of others is. This folder is ours, and what runs with
+        // it is too.
+        _ => {
+            let uid = effective_uid(&me);
+            uid.is_some() && owner.is_ok_and(|m| m.uid == uid)
+        }
+    }
+}
+
+/// Whether this is what a system starts first, and not what a container does.
+fn is_init(program: &str) -> bool {
+    // It can have its options in the same argument.
+    let program = program.split_whitespace().next().unwrap_or_default();
+    file_name(program) == "systemd" || matches!(program, "/sbin/init" | "/usr/sbin/init" | "init")
+}
+
+/// The `n`th word after `name` in a process's `status`.
+fn field<'a>(status: &'a str, name: &str, n: usize) -> Option<&'a str> {
+    let rest = status.lines().find_map(|l| l.strip_prefix(name))?;
+    rest.split_whitespace().nth(n)
+}
+
+fn effective_uid(status: &str) -> Option<u32> {
+    field(status, "Uid:", 1)?.parse().ok()
 }
 
 /// The client's processes, or `None` when the system wouldn't list any.
 fn running_with(places: &Places, client: &dyn Client, users: &Users) -> Option<Vec<Process>> {
     let all = match &places.proc {
-        Some(proc) => processes_in_proc(proc, users),
+        Some(proc) => processes_in_proc(&places.files, proc, client, users)?,
         None if places.ask_system => processes_of_system()?,
         None => Vec::new(),
     };
@@ -395,7 +482,7 @@ fn running_with(places: &Places, client: &dyn Client, users: &Users) -> Option<V
         run.program = program;
         run.args = args;
         Some(Process {
-            uses: client.uses(&run),
+            uses: client.uses(&places.files, &run),
             user,
             run,
         })
@@ -491,60 +578,66 @@ fn is_interpreter(name: &str) -> bool {
             .any(|p| name.starts_with(p))
 }
 
-/// Home directories on this machine, and the config directories to try.
+/// The home directories that can be looked for.
+fn home_dirs(places: &Places) -> Vec<PathBuf> {
+    let files = &places.files;
+    let mut homes = places.homes.clone();
+    for parent in &places.home_parents {
+        for home in files.read_dir(parent).unwrap_or_default() {
+            // On a machine that many share, the others' are closed.
+            let open = files.is_here() || files.read_dir(&home.path).is_ok();
+            if open && !homes.contains(&home.path) {
+                homes.push(home.path);
+            }
+        }
+    }
+    homes
+}
+
+/// Home directories on that machine, and the config directories to try.
 pub(crate) fn homes(places: &Places) -> Vec<PathBuf> {
-    let in_parents = places
-        .home_parents
-        .iter()
-        .filter_map(|p| std::fs::read_dir(p).ok())
-        .flat_map(|entries| entries.flatten().map(|e| e.path()));
-    places
-        .candidates
-        .iter()
-        .cloned()
-        .chain(in_parents)
-        .chain(users(places).by_uid.into_values().map(|(_, home)| home))
-        .collect()
+    let mut homes = places.candidates.clone();
+    homes.extend(home_dirs(places));
+    homes.extend(users(places).by_uid.into_values().map(|(_, home)| home));
+    homes
 }
 
 /// A process: its command line, its user and where it runs (without its program and
 /// arguments, which [`after_program`] finds).
 type RawProcess = (Vec<String>, Option<String>, Invocation);
 
-fn processes_in_proc(proc: &Path, users: &Users) -> Vec<RawProcess> {
+/// The client's processes. `None` when another machine doesn't show any.
+fn processes_in_proc(
+    files: &Files,
+    proc: &Path,
+    client: &dyn Client,
+    users: &Users,
+) -> Option<Vec<RawProcess>> {
     let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(proc) else {
-        return out;
+    let entries = match files.read_dir(proc) {
+        Ok(e) => e,
+        Err(_) if files.is_here() => return Some(out),
+        Err(_) => return None,
     };
-    for e in entries.flatten() {
-        let pid = e.path();
-        if !e
-            .file_name()
-            .to_string_lossy()
-            .bytes()
-            .all(|b| b.is_ascii_digit())
-        {
+    for e in entries {
+        let pid = e.path;
+        if !e.name.bytes().all(|b| b.is_ascii_digit()) {
             continue;
         }
-        let Ok(raw) = std::fs::read(pid.join("cmdline")) else {
+        let Ok(raw) = files.read(&pid.join("cmdline")) else {
             continue;
         };
         let command = nul_separated(&raw);
-        if command.is_empty() {
+        // The rest is worth reading for this client's only.
+        if after_program(&command, client).is_none() {
             continue;
         }
-        let uid = std::fs::read_to_string(pid.join("status"))
-            .ok()
-            .and_then(|s| {
-                s.lines()
-                    .find_map(|l| l.strip_prefix("Uid:"))
-                    .and_then(|l| l.split_whitespace().nth(1))
-                    .and_then(|u| u.parse::<u32>().ok())
-            });
+        let status = files.read_to_string(&pid.join("status"));
+        let env = files.read(&pid.join("environ"));
+        let cwd = files.read_link(&pid.join("cwd"));
+        let uid = status.ok().and_then(|s| effective_uid(&s));
         let user = uid.and_then(|u| users.by_uid.get(&u));
-        let env = std::fs::read(pid.join("environ"))
-            .ok()
-            .map(|raw| variables(&nul_separated(&raw)));
+        let env = env.ok().map(|raw| variables(&nul_separated(&raw)));
         // The process's own `HOME` is what it looks in; its account's when that can't be read.
         let home = env
             .as_ref()
@@ -559,12 +652,12 @@ fn processes_in_proc(proc: &Path, users: &Users) -> Vec<RawProcess> {
                 env,
                 home,
                 account_home: user.map(|(_, h)| h.clone()),
-                cwd: std::fs::read_link(pid.join("cwd")).ok(),
+                cwd: cwd.ok(),
                 ..Invocation::default()
             },
         ));
     }
-    out
+    Some(out)
 }
 
 fn nul_separated(raw: &[u8]) -> Vec<String> {
@@ -656,7 +749,8 @@ impl Users {
 
 fn users(places: &Places) -> Users {
     let mut users = Users::default();
-    let Some(Ok(text)) = places.passwd.as_ref().map(std::fs::read_to_string) else {
+    let text = places.passwd.as_ref();
+    let Some(Ok(text)) = text.map(|p| places.files.read_to_string(p)) else {
         return users;
     };
     for line in text.lines() {
@@ -674,20 +768,21 @@ fn users(places: &Places) -> Users {
 
 /// systemd units that start the client: name, how they start it, and `User=`.
 fn units(
+    files: &Files,
     dir: &Path,
     client: &dyn Client,
     users: &Users,
 ) -> Vec<(String, Invocation, Option<String>)> {
     let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = files.read_dir(dir) else {
         return out;
     };
-    for e in entries.flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
+    for e in entries {
+        let name = e.name;
         if !name.ends_with(".service") {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(e.path()) else {
+        let Ok(text) = files.read_to_string(&e.path) else {
             continue;
         };
         let mut exec = None;
@@ -747,10 +842,10 @@ fn units(
 }
 
 /// Whether another process holds a lock file, without taking it or changing anything:
-/// `None` when there is no such file, or it can't be looked at.
+/// `None` when there is no such file, or it can't be looked at. On another machine it can't.
 #[must_use]
-pub fn lock_held(path: &Path) -> Option<bool> {
-    held(path)
+pub fn lock_held(files: &Files, path: &Path) -> Option<bool> {
+    if files.is_here() { held(path) } else { None }
 }
 
 /// Qt's `QLockFile` takes a `flock` and an `fcntl` lock, and Transmission one or the other.
@@ -835,16 +930,16 @@ mod tests {
         fn is_program(&self, name: &str) -> bool {
             name == "rtorrent"
         }
-        fn uses(&self, _: &Invocation) -> Uses {
+        fn uses(&self, _: &Files, _: &Invocation) -> Uses {
             Uses::Unknown
         }
-        fn in_home(&self) -> &[&str] {
+        fn in_home(&self, _: &Files) -> &[&str] {
             &[]
         }
         fn plain_names(&self) -> &[&str] {
             &[]
         }
-        fn inspect(&self, _: &Path) -> Option<Found> {
+        fn inspect(&self, _: &Places, _: &Path) -> Option<Found> {
             None
         }
     }
@@ -922,15 +1017,15 @@ mod tests {
     fn a_held_lock_is_seen() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("lock");
-        assert_eq!(lock_held(&path), None);
+        assert_eq!(lock_held(&Files::here(), &path), None);
         std::fs::write(&path, "").unwrap();
-        assert_eq!(lock_held(&path), Some(false));
+        assert_eq!(lock_held(&Files::here(), &path), Some(false));
         #[cfg(target_os = "linux")]
         {
             use rustix::fs::{FlockOperation, flock};
             let f = std::fs::File::open(&path).unwrap();
             flock(&f, FlockOperation::NonBlockingLockExclusive).unwrap();
-            assert_eq!(lock_held(&path), Some(true));
+            assert_eq!(lock_held(&Files::here(), &path), Some(true));
             drop(f);
         }
         #[cfg(windows)]
@@ -943,14 +1038,14 @@ mod tests {
                 .share_mode(FILE_SHARE_READ)
                 .open(&path)
                 .unwrap();
-            assert_eq!(lock_held(&path), Some(true));
+            assert_eq!(lock_held(&Files::here(), &path), Some(true));
             drop(f);
             // As Java does it.
             let f = std::fs::File::open(&path).unwrap();
             f.lock().unwrap();
-            assert_eq!(lock_held(&path), Some(true));
+            assert_eq!(lock_held(&Files::here(), &path), Some(true));
             drop(f);
         }
-        assert_eq!(lock_held(&path), Some(false));
+        assert_eq!(lock_held(&Files::here(), &path), Some(false));
     }
 }

@@ -24,6 +24,8 @@ use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName, SubjectPublicKeyInfoDer, UnixTime};
 use rustls::{CertificateError, DigitallySignedStruct, Error, SignatureScheme};
 
+use crate::files::Files;
+
 /// A client's certificate, read from its files.
 #[derive(Clone)]
 pub struct PinnedCert {
@@ -54,8 +56,8 @@ pub enum CertError {
 
 impl PinnedCert {
     /// The first certificate in a PEM file.
-    pub fn from_pem_file(path: &Path) -> Result<Self, CertError> {
-        let pem = std::fs::read(path).map_err(|source| CertError::Io {
+    pub fn from_pem_file(files: &Files, path: &Path) -> Result<Self, CertError> {
+        let pem = files.read(path).map_err(|source| CertError::Io {
             path: path.to_path_buf(),
             source,
         })?;

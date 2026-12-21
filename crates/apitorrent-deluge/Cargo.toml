@@ -23,6 +23,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 apitorrent-bencode.workspace = true
+apitorrent-import = { workspace = true, features = ["testing"] }
 apitorrent-metainfo.workspace = true
 base64.workspace = true
 hex.workspace = true

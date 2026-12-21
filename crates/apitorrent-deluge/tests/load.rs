@@ -7,6 +7,14 @@ use apitorrent_metainfo::{FileSource, TorrentBuilder, Version};
 const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
+/// What it has, read here and as if it were on another machine.
+fn load(dir: &tempfile::TempDir) -> apitorrent_import::ClientState {
+    let dir = dir.path().to_path_buf();
+    apitorrent_import::testing::from_both(move |places| {
+        apitorrent_deluge::load_on(&places.files, &dir, apitorrent_import::Which::All)
+    })
+}
+
 fn fake_deluge() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("state");
@@ -97,7 +105,7 @@ fn torrents_without_a_torrent_file_are_listed() {
         std::fs::create_dir(&state).unwrap();
         let from = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
         std::fs::copy(from, state.join("torrents.state")).unwrap();
-        (apitorrent_deluge::load(dir.path()).unwrap(), dir)
+        (load(&dir), dir)
     };
     let (state, _dir) = fixture("magnet.state");
     let [t] = &state.torrents[..] else {
@@ -118,7 +126,7 @@ fn torrents_without_a_torrent_file_are_listed() {
 #[test]
 fn reads_a_deluge_directory() {
     let dir = fake_deluge();
-    let state = apitorrent_deluge::load(dir.path()).unwrap();
+    let state = load(&dir);
     assert!(state.warnings.is_empty(), "{:?}", state.warnings);
     assert_eq!(state.torrents.len(), 2);
 
@@ -198,7 +206,7 @@ fn leftover_torrent_files() {
         .set_modified(when)
         .unwrap();
 
-    let state = apitorrent_deluge::load(dir.path()).unwrap();
+    let state = load(&dir);
     let get = |id: &str| state.torrents.iter().find(|t| t.id == id).unwrap();
     assert!(get(c).leftover);
     assert_eq!(get(c).added_at, Some(1_778_744_594));
@@ -223,7 +231,7 @@ fn missing_pieces_are_warnings_not_failures() {
         b"garbage",
     )
     .unwrap();
-    let state = apitorrent_deluge::load(dir.path()).unwrap();
+    let state = load(&dir);
     assert_eq!(state.torrents.len(), 2);
     assert_eq!(state.warnings.len(), 2, "{:?}", state.warnings);
 }
@@ -245,7 +253,7 @@ fn reads_the_proxy() {
             format!(r#"{{"file": 1, "format": 1}}{{"proxy": {proxy}}}"#),
         )
         .unwrap();
-        let state = apitorrent_deluge::load(dir.path()).unwrap();
+        let state = load(&dir);
         (state.settings.proxy, state.label_options)
     };
     let full = |ty: u8| {

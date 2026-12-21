@@ -14,8 +14,9 @@ use apitorrent_types::{ClientKind, ClientLogin};
 use super::config::{self, Config};
 use super::rpc::Rpc;
 use crate::Found;
+use crate::files::Files;
 use crate::remote::{AskError, Installation};
-use crate::system::{self, Client, Invocation, Places, Running, Uses};
+use crate::system::{self, Client, Invocation, Places, Running, There, Uses};
 
 /// Who runs with the session directory. Gone when nobody does, unless it crashed.
 const LOCK: &str = "rtorrent.lock";
@@ -27,50 +28,53 @@ pub struct Install {
     pub session: PathBuf,
     /// The configuration file that names it, when that was found.
     pub config: Option<PathBuf>,
+    /// The machine it is on.
+    pub files: Files,
 }
 
 impl Install {
     /// The installation `dir` belongs to: its session directory, or a directory with its
     /// configuration.
+    ///
+    /// `places` say where else on the machine its configuration can be.
     #[must_use]
-    pub fn locate(dir: &Path) -> Option<Self> {
-        Self::locate_in(dir, &places())
-    }
-
-    /// [`Self::locate`], with where else on the machine its configuration can be.
-    pub(super) fn locate_in(dir: &Path, places: &Places) -> Option<Self> {
-        let config = config_near(dir).filter(|_| dir.is_dir());
+    pub fn locate(places: &Places, dir: &Path) -> Option<Self> {
+        let files = &places.files;
+        let config = config_near(files, dir).filter(|_| files.is_dir(dir));
         // A new one has nothing in it yet, and is known by its configuration.
-        if config.is_some() || is_session(dir) {
+        if config.is_some() || is_session(files, dir) {
             return Some(Self {
                 session: dir.to_path_buf(),
                 config: config.or_else(|| config_elsewhere(dir, places)),
+                files: files.clone(),
             });
         }
-        config::files_in(dir)
+        config::files_in(files, dir)
             .find_map(|file| {
-                let session = Config::read(&file).ok()?.session()?;
-                session.is_dir().then_some(Self {
+                let session = Config::read(files, &file).ok()?.session()?;
+                files.is_dir(&session).then(|| Self {
                     session,
                     config: Some(file),
+                    files: files.clone(),
                 })
             })
             .or_else(|| {
                 ["session", ".session"]
                     .iter()
                     .map(|n| dir.join(n))
-                    .find(|d| is_session(d))
+                    .find(|d| is_session(files, d))
                     .map(|session| Self {
-                        config: config_near(&session)
+                        config: config_near(files, &session)
                             .or_else(|| config_elsewhere(&session, places)),
                         session,
+                        files: files.clone(),
                     })
             })
     }
 
     /// Its configuration, when it was found and can be read.
     pub(super) fn read_config(&self) -> Option<Config> {
-        Config::read(self.config.as_deref()?).ok()
+        Config::read(&self.files, self.config.as_deref()?).ok()
     }
 
     /// Whether rTorrent runs with it.
@@ -90,47 +94,50 @@ impl Install {
 
 /// Whether `dir` is a session directory. Its files are named by the id in capitals, which
 /// no other client does.
-fn is_session(dir: &Path) -> bool {
-    dir.join(LOCK).is_file()
-        || std::fs::read_dir(dir)
-            .is_ok_and(|entries| entries.flatten().any(|e| super::is_torrent_file(&e.path())))
+fn is_session(files: &Files, dir: &Path) -> bool {
+    files.is_file(&dir.join(LOCK))
+        || files
+            .read_dir(dir)
+            .is_ok_and(|entries| entries.iter().any(|e| super::is_torrent_file(&e.path)))
 }
 
 /// The configuration that names this session directory, from the directories around it.
-fn config_near(session: &Path) -> Option<PathBuf> {
+fn config_near(files: &Files, session: &Path) -> Option<PathBuf> {
     session
         .ancestors()
         .skip(1)
         .take(4)
-        .flat_map(config::files_in)
-        .find(|file| names(file, session))
+        .flat_map(|dir| config::files_in(files, dir))
+        .find(|file| names(files, file, session))
 }
 
 /// The configuration that names this session directory: the one its process reads, or one
 /// in somebody's home.
 fn config_elsewhere(session: &Path, places: &Places) -> Option<PathBuf> {
+    let files = &places.files;
     if let Running::Yes(p) = system::running(places, &RTorrent, session)
-        && let Some(file) = config::file_of(&p.run)
+        && let Some(file) = config::file_of(files, &p.run)
     {
         return Some(file);
     }
     system::homes(places)
         .iter()
-        .flat_map(|h| config::files_in(h))
-        .find(|file| names(file, session))
+        .flat_map(|h| config::files_in(files, h))
+        .find(|file| names(files, file, session))
 }
 
 /// Whether a configuration file has this as its session directory.
-fn names(file: &Path, session: &Path) -> bool {
-    Config::read(file)
+fn names(files: &Files, file: &Path, session: &Path) -> bool {
+    Config::read(files, file)
         .ok()
         .and_then(|c| c.session())
-        .is_some_and(|s| system::canonical(&s) == system::canonical(session))
+        .is_some_and(|s| files.canonical(&s) == files.canonical(session))
 }
 
 /// Whether the lock file in a session directory is of a running rTorrent, or may be.
 fn locked(session: &Path, places: &Places) -> bool {
-    let text = match std::fs::read_to_string(session.join(LOCK)) {
+    let files = &places.files;
+    let text = match files.read_to_string(&session.join(LOCK)) {
         Ok(t) => t,
         Err(e) => return e.kind() != std::io::ErrorKind::NotFound,
     };
@@ -140,12 +147,21 @@ fn locked(session: &Path, places: &Places) -> bool {
         .rsplit_once(":+")
         .and_then(|(host, pid)| Some((host, pid.parse::<u32>().ok()?)));
     match holder {
-        Some((host, pid)) if Some(host) == host_name().as_deref() => is_alive(places, pid),
+        Some((host, pid)) if Some(host) == name_of(files).as_deref() => is_alive(places, pid),
         _ => true,
     }
 }
 
-/// This machine's name, as rTorrent writes it.
+/// The machine's name, as rTorrent writes it.
+fn name_of(files: &Files) -> Option<String> {
+    if files.is_here() {
+        return host_name();
+    }
+    let name = files.read_to_string(Path::new("/proc/sys/kernel/hostname"));
+    name.ok().map(|n| n.trim().to_owned())
+}
+
+/// This machine's.
 #[cfg(unix)]
 pub(super) fn host_name() -> Option<String> {
     rustix::system::uname()
@@ -162,7 +178,7 @@ pub(super) fn host_name() -> Option<String> {
 
 fn is_alive(places: &Places, pid: u32) -> bool {
     match &places.proc {
-        Some(proc) => proc.join(pid.to_string()).exists(),
+        Some(proc) => places.files.exists(&proc.join(pid.to_string())),
         None => signals_reach(pid),
     }
 }
@@ -195,8 +211,8 @@ impl Installation for Install {
         places()
     }
 
-    fn locate(dir: &Path) -> Option<Self> {
-        Self::locate(dir)
+    fn locate(places: &Places, dir: &Path) -> Option<Self> {
+        Self::locate(places, dir)
     }
 
     fn running(places: &Places, install: Option<&Self>, dir: &Path) -> Running {
@@ -207,7 +223,7 @@ impl Installation for Install {
     }
 
     fn has_torrents(&self) -> bool {
-        self.session.is_dir()
+        self.files.is_dir(&self.session)
     }
 
     fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, String> {
@@ -223,19 +239,25 @@ impl Installation for Install {
     }
 }
 
+/// The places rTorrent's packages and container images use.
+const USUAL: [&str; 5] = [
+    "/root",
+    "/var/lib/rtorrent",
+    "/config/rtorrent",
+    "/data/rtorrent",
+    "/downloads/.session",
+];
+
+/// Another machine, with the places rTorrent's packages and container images use.
+#[must_use]
+pub fn places_there(there: &There) -> Places {
+    Places::there(there, USUAL.map(PathBuf::from).to_vec())
+}
+
 /// This machine, with the places rTorrent's packages and container images use.
 #[must_use]
 pub fn places() -> Places {
-    let mut candidates: Vec<PathBuf> = [
-        "/root",
-        "/var/lib/rtorrent",
-        "/config/rtorrent",
-        "/data/rtorrent",
-        "/downloads/.session",
-    ]
-    .iter()
-    .map(PathBuf::from)
-    .collect();
+    let mut candidates = USUAL.map(PathBuf::from).to_vec();
     let dir = |var: &str| std::env::var_os(var).map(PathBuf::from);
     candidates.extend(dir("XDG_CONFIG_HOME"));
     candidates.extend(dir("HOME"));
@@ -265,8 +287,8 @@ impl Client for RTorrent {
         name.trim_start_matches('.').trim_end_matches("-wrapped") == "rtorrent"
     }
 
-    fn uses(&self, run: &Invocation) -> Uses {
-        match Config::of(run).and_then(|c| c.session()) {
+    fn uses(&self, files: &Files, run: &Invocation) -> Uses {
+        match Config::of(files, run).and_then(|c| c.session()) {
             None => Uses::Unknown,
             Some(d) if run.env.is_some() => Uses::This(d),
             // Its environment, which can't be read, may name another configuration.
@@ -274,7 +296,7 @@ impl Client for RTorrent {
         }
     }
 
-    fn in_home(&self) -> &[&str] {
+    fn in_home(&self, _: &Files) -> &[&str] {
         // The configuration in each says where the session is.
         &["", "rtorrent"]
     }
@@ -283,19 +305,20 @@ impl Client for RTorrent {
         &["session", ".session", "rtorrent", ".rtorrent"]
     }
 
-    fn inspect(&self, dir: &Path) -> Option<Found> {
+    fn inspect(&self, places: &Places, dir: &Path) -> Option<Found> {
+        let files = &places.files;
         let kind = ClientKind::Rtorrent;
-        let install = Install::locate(dir)?;
-        let mut f = system::blank(kind, &install.session, None);
+        let install = Install::locate(places, dir)?;
+        let mut f = system::blank(files, kind, &install.session, None);
         f.control_port = install
             .read_config()
             .and_then(|c| c.address())
             .map(|(_, port)| port);
-        match std::fs::read_dir(&install.session) {
+        match files.read_dir(&install.session) {
             Ok(entries) => {
                 let n = entries
-                    .flatten()
-                    .filter(|e| super::is_torrent_file(&e.path()))
+                    .iter()
+                    .filter(|e| super::is_torrent_file(&e.path))
                     .count();
                 f.torrents = Some(u32::try_from(n).unwrap_or(u32::MAX));
             }
