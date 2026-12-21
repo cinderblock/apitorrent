@@ -2,11 +2,12 @@ import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
-import { authApi } from "../api/client";
+import { api, authApi } from "../api/client";
 import type { ApiTokenInfo } from "../api/generated/ApiTokenInfo";
 import type { AuthStatus } from "../api/generated/AuthStatus";
 import type { CreatedToken } from "../api/generated/CreatedToken";
 import type { DeviceInfo } from "../api/generated/DeviceInfo";
+import type { FileLink } from "../api/generated/FileLink";
 import type { PasskeyInfo } from "../api/generated/PasskeyInfo";
 import type { SessionInfo } from "../api/generated/SessionInfo";
 import type { TokenScope } from "../api/generated/TokenScope";
@@ -49,6 +50,7 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
   const [tokens, setTokens] = useState<ApiTokenInfo[]>([]);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
+  const [links, setLinks] = useState<FileLink[]>([]);
   // `/pair#code=…`, from the desktop app: the code to approve. The fragment is read once
   // and removed, so a reload doesn't look it up again.
   const [pairCode] = useState(() => readPairCode(location.hash));
@@ -65,6 +67,8 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
 
   const load = useCallback(async () => {
     if (status.authDisabled) return;
+    // The desktop app's own server has none, and an older one doesn't know of them.
+    void api.links().then(setLinks, () => setLinks([]));
     try {
       if (inApp) {
         setDevices(await authApi.devices());
@@ -161,6 +165,7 @@ export function AccountPage({ status, onStatus, refresh }: Props) {
       {!inApp && status.passwordMode !== "off" && <PasswordSection status={status} busy={busy} change={change} />}
       {!inApp && <TokensSection tokens={tokens} busy={busy} change={change} onCreated={setCreated} />}
       <DevicesSection devices={devices} busy={busy} change={change} initialCode={pairCode} />
+      {links.length > 0 && <LinksSection links={links} busy={busy} change={change} />}
       {!inApp && <SessionsSection sessions={sessions} busy={busy} change={change} />}
 
       {created && <ShowToken created={created} onClose={() => setCreated(null)} />}
@@ -506,6 +511,52 @@ function TokensSection({
           <Trans>Create token</Trans>
         </button>
       </form>
+    </section>
+  );
+}
+
+/** Links to files that still work; they are made in a torrent's Files tab. */
+function LinksSection({ links, busy, change }: { links: FileLink[]; busy: boolean; change: Change }) {
+  return (
+    <section className="account-section">
+      <h3><Trans>Links to files</Trans></h3>
+      <p className="muted">
+        <Trans>Anyone with one of these links can download its file, without signing in. You make them in a torrent's Files tab.</Trans>
+      </p>
+      <table className="list">
+        <thead>
+          <tr>
+            <th><Trans>File</Trans></th>
+            <th><Trans>Works until</Trans></th>
+            <th><Trans>Created</Trans></th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {links.map((l) => (
+            <tr key={l.id}>
+              <td className="cell-path">{l.name}</td>
+              <td>
+                <When ms={l.expiresAt} />
+              </td>
+              <td>
+                <When ms={l.createdAt} />
+              </td>
+              <td className="end">
+                <button
+                  type="button"
+                  className="link danger-text"
+                  disabled={busy}
+                  aria-label={tr`Revoke the link to ${{ name: l.name }}`}
+                  onClick={() => void change(() => api.revokeLink(l.id))}
+                >
+                  <Trans>Revoke</Trans>
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

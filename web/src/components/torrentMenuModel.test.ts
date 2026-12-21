@@ -62,6 +62,8 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
     onExcludeTag: noop,
     canOpenLocal: false,
     webBrowseUrl: null,
+    sendsFiles: false,
+    onSaveFiles: noop,
     onResume: noop,
     onPause: noop,
     onForceStart: noop,

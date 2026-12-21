@@ -53,6 +53,7 @@ import { StatusBar } from "./components/StatusBar";
 import { ThemeButton } from "./components/ThemePicker";
 import { copyText, showToast, ToastHost } from "./components/Toast";
 import { exportTorrents } from "./components/exportTorrents";
+import { saveTorrentFiles } from "./components/fileContent";
 import { MenuButton, ToolbarMore } from "./components/ToolbarMore";
 import { TorrentCards } from "./components/TorrentCards";
 import { showMakePack } from "./components/createTorrentDialog";
@@ -545,6 +546,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onOpenLocal: (t: TorrentSummary) => (t.unfinishedDir ? runPathAction("open", t.unfinishedDir) : runPathAction("open", t.savePath, rootOf(t))),
       onRevealLocal: (t: TorrentSummary) => (t.unfinishedDir ? runPathAction("reveal", t.unfinishedDir) : runPathAction("reveal", t.savePath, rootOf(t))),
       onBrowseWeb: openWebUrl,
+      onSaveFiles: (t: TorrentSummary) => {
+        saveTorrentFiles(t).catch((e: unknown) => showToast(tr`Couldn't download: ${{ error: describeError(e) ?? "" }}`, "err"));
+      },
       onEdit: (ids: string[]) => setEditing(ids),
       onRename: (id: string) => setRenaming(id),
       onMakePack: showMakePack,

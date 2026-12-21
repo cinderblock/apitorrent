@@ -412,6 +412,15 @@ export function IconMagnet(props: IconProps) {
   );
 }
 
+export function IconLink(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6.75 9.25a2.5 2.5 0 0 0 3.54 0l2.46-2.46a2.5 2.5 0 0 0-3.54-3.54l-.96.96" />
+      <path d="M9.25 6.75a2.5 2.5 0 0 0-3.54 0L3.25 9.21a2.5 2.5 0 0 0 3.54 3.54l.96-.96" />
+    </Icon>
+  );
+}
+
 export function IconDownload(props: IconProps) {
   return (
     <Icon {...props}>

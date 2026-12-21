@@ -1,0 +1,220 @@
+// Plays one file of a torrent in the page, finished or not: the server moves what the player
+// asks for to the front and sends it once it is here. When it can't be played here, it says why
+// and offers a link for another player.
+
+import { ph, plural, t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+
+import { api, ApiRequestError } from "../api/client";
+import type { TorrentFile } from "../api/generated/TorrentFile";
+import type { TorrentSummary } from "../api/generated/TorrentSummary";
+import { describeError } from "../auth/flow";
+import { formatPercent, formatRate } from "../format";
+import { baseName, closePlayer, isFinished, mediaKind, playerUrl, saveTorrentFile, tryFile } from "./fileContent";
+import { FileLinks } from "./FileLinks";
+import "./filePlayer.css";
+
+/** A pause for data shorter than this isn't worth a word. */
+const SAY_AFTER_MS = 1500;
+
+interface Problem {
+  text: string;
+  /** Asking again may work. */
+  again: boolean;
+  /** Starting the torrent would help. */
+  paused: boolean;
+  /** The picture would stay black. */
+  unplayable?: true;
+}
+
+/** What a waiting player waits for. */
+export function waitingFor(t: Pick<TorrentSummary, "state" | "downloadRate" | "peers">, finished: boolean): string {
+  if (finished) return tr`Loading…`;
+  if (t.state === "paused") return tr`The torrent is paused, so only the downloaded parts play.`;
+  if (t.state === "checking") return tr`Waiting until the torrent's files are checked…`;
+  if (t.peers === 0) return tr`Waiting for a peer to download this part from…`;
+  return tr`Waiting for this part: ${{ rate: formatRate(t.downloadRate) }} from ${plural({ peers: t.peers }, { one: "# peer", other: "# peers" })}`;
+}
+
+interface Props {
+  torrent: TorrentSummary;
+  file: TorrentFile;
+  /** Links to files work with this server and connection. */
+  links: boolean;
+  readOnly: boolean;
+  onClose: () => void;
+}
+
+export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const media = useRef<HTMLVideoElement & HTMLAudioElement>(null);
+  const title = useId();
+  const [waiting, setWaiting] = useState(true);
+  const [say, setSay] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [sharing, setSharing] = useState(false);
+  // Where playing stopped, to go on from there.
+  const reached = useRef({ time: 0, share: 0 });
+  // Only the last try's answer counts, and none after the dialog has closed.
+  const tries = useRef(0);
+  const url = playerUrl(torrent.id, file.index);
+  const kind = mediaKind(file.path) ?? "video";
+  const finished = isFinished(file);
+  const torrentId = torrent.id;
+  const { index } = file;
+
+  useEffect(() => {
+    dialog.current?.showModal();
+    const player = media.current;
+    return () => {
+      tries.current++;
+      if (!player) return;
+      // Closes its connection, and with it what the file was given ahead of the rest.
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+      closePlayer(torrentId, index);
+    };
+  }, [torrentId, index]);
+
+  useEffect(() => {
+    if (!waiting) {
+      setSay(false);
+      return;
+    }
+    const timer = setTimeout(() => setSay(true), SAY_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+
+  async function failed() {
+    const player = media.current;
+    const code = player?.error?.code;
+    // Closing takes the source away, which isn't a problem.
+    if (!player || code === undefined) return;
+    const mine = ++tries.current;
+    const started = reached.current.time > 0;
+    let found: Problem;
+    try {
+      await tryFile(torrent.id, { index: file.index, length: file.length, finished }, reached.current.share);
+      // The server has it: the player couldn't use it, or lost the connection.
+      const broke = started && code === MediaError.MEDIA_ERR_NETWORK;
+      found = !broke
+        ? { text: tr`This browser can't play this file's format. Try another player.`, again: false, paused: false, unplayable: true }
+        : !finished && torrent.state === "paused"
+          ? { text: tr`The torrent is paused, so only the downloaded parts play.`, again: true, paused: true }
+          : { text: tr`The connection to the server was lost.`, again: true, paused: false };
+    } catch (e) {
+      const why = e instanceof ApiRequestError ? e.code : "";
+      found = { text: describeError(e) ?? "", again: true, paused: why === "file_stopped" };
+    }
+    if (mine !== tries.current) return;
+    setWaiting(false);
+    setProblem(found);
+    if (!found.again && links) setSharing(true);
+  }
+
+  const again = useCallback(() => {
+    const player = media.current;
+    if (!player) return;
+    setProblem(null);
+    setWaiting(true);
+    const from = reached.current.time;
+    player.load();
+    if (from > 0) player.addEventListener("loadedmetadata", () => (player.currentTime = from), { once: true });
+    // A browser may want a click first; its controls are there for that.
+    player.play().catch(() => {});
+  }, []);
+
+  async function start() {
+    try {
+      await api.resume(torrent.id);
+      again();
+    } catch (e) {
+      setProblem({ text: describeError(e) ?? "", again: true, paused: true });
+    }
+  }
+
+  function note() {
+    const p = media.current;
+    if (!p || p.error || p.currentTime === 0) return;
+    reached.current = { time: p.currentTime, share: Number.isFinite(p.duration) ? p.currentTime / p.duration : 0 };
+  }
+
+  const events = {
+    onPlaying: () => setWaiting(false),
+    onCanPlay: () => setWaiting(false),
+    onWaiting: () => setWaiting(true),
+    onSeeking: () => {
+      setWaiting(true);
+      note();
+    },
+    onSeeked: () => setWaiting(false),
+    onError: () => void failed(),
+    onTimeUpdate: note,
+  };
+
+  return (
+    <dialog
+      ref={dialog}
+      className={`dialog player-dialog${kind === "audio" ? " player-audio" : ""}`}
+      onClose={onClose}
+      aria-labelledby={title}
+    >
+      <h2 id={title} className="file-dialog-title">
+        {baseName(file.path)}
+      </h2>
+      {kind === "audio" ? (
+        <audio ref={media} src={url} controls autoPlay preload="auto" {...events} />
+      ) : (
+        <video ref={media} src={url} controls autoPlay playsInline preload="auto" hidden={problem?.unplayable} {...events} />
+      )}
+      <div className="player-status" role="status">
+        {problem ? (
+          <p className="error-text">{problem.text}</p>
+        ) : waiting && say ? (
+          <p className="muted">{waitingFor(torrent, finished)}</p>
+        ) : (
+          !finished && (
+            <p className="muted">
+              <Trans>{ph({ percent: formatPercent(file.progress) })} of this file is downloaded. The part you're playing downloads first.</Trans>
+            </p>
+          )
+        )}
+      </div>
+      {sharing && <FileLinks file={{ torrentId: torrent.id, space: torrent.space, index: file.index, path: file.path }} />}
+      <div className="actions">
+        {links && !sharing && (
+          <button type="button" className="actions-start" onClick={() => setSharing(true)}>
+            <Trans>Open in another player…</Trans>
+          </button>
+        )}
+        {problem?.paused && !readOnly && torrent.state === "paused" && (
+          <button type="button" className="primary" onClick={() => void start()}>
+            <Trans>Resume the torrent</Trans>
+          </button>
+        )}
+        {problem?.again && (
+          <button type="button" onClick={again}>
+            <Trans>Try again</Trans>
+          </button>
+        )}
+        {finished && (
+          <button
+            type="button"
+            onClick={() =>
+              void saveTorrentFile(torrent.id, file).catch((e: unknown) =>
+                setProblem({ text: describeError(e) ?? "", again: false, paused: false }),
+              )
+            }
+          >
+            <Trans>Download</Trans>
+          </button>
+        )}
+        <button type="button" onClick={() => dialog.current?.close()}>
+          <Trans>Close</Trans>
+        </button>
+      </div>
+    </dialog>
+  );
+}
