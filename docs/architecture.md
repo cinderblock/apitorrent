@@ -531,6 +531,28 @@ The page draws at most a few thousand squares, each for one piece or as many as 
 square's fill height, stripes, and cross say what its colour does, and the same numbers are there
 in words.
 
+### Totals and speed history
+
+The engine counts the bytes of torrents' data per space, at the same place where it counts them
+for a torrent. Once a second the core adds what is new to that space's totals and to the server's
+own. So nothing that happens to a torrent changes a total: not removing it, adding it again,
+moving it, or importing it with numbers of its own. Deleting a space deletes its numbers, and the
+server's stay as they are.
+
+A server from before this starts its totals with what its torrents had transferred, except those
+imported from another client, whose numbers were made there. The answer says since when it counts
+and what it started with, and the page says so too.
+
+Every 30 seconds, and at shutdown, what is new goes to `transfer_totals` and `transfer_history`.
+The history has three widths: five minutes for three days, an hour for 400 days, and a day for
+ever. A space that never rests has about 10,500 rows and gets one more a day; one that does nothing
+gets none. `GET /transfer?range=…` answers with bytes per stretch of time: a day in steps of five
+minutes, a week of one hour, a month of four hours, and longer ranges in days of the caller's time
+zone. A member sees their space, and a server admin also the whole server.
+
+There is no history per torrent: with 900 of them, the hours alone could be 7.9 million rows a
+year. A backup doesn't have the totals or the history; it is for setting up the torrents again.
+
 ## Security model
 
 ### Transport

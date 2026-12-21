@@ -280,6 +280,7 @@ pub(crate) fn build_router(
             get(routes::get_settings).put(routes::put_settings),
         )
         .route("/stats", get(routes::stats))
+        .route("/transfer", get(routes::transfer))
         .route("/storage", get(routes::storage))
         .route("/port-check", post(routes::check_port))
         .route("/network", get(routes::network))

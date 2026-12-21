@@ -37,6 +37,7 @@ pub mod speeds;
 pub mod storage;
 pub mod tags;
 pub mod tls;
+pub mod transfer;
 pub mod trash;
 pub mod update;
 pub mod users;

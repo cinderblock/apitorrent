@@ -4028,6 +4028,7 @@ dependencies = [
  "defmt",
  "jiff-core 0.1.2",
  "jiff-static 0.2.39",
+ "jiff-tzdb",
  "jiff-tzdb-platform",
  "log",
  "portable-atomic",

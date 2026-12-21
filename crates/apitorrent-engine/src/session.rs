@@ -986,6 +986,17 @@ impl Session {
             })
     }
 
+    /// Bytes of torrents' data a space downloaded and uploaded since the session started, or
+    /// since the space was added if that was later. Protocol overhead isn't counted.
+    pub fn space_transferred(&self, name: &str) -> (u64, u64) {
+        self.shared
+            .spaces
+            .lock()
+            .expect("spaces poisoned")
+            .get(name)
+            .map_or((0, 0), |g| g.transferred())
+    }
+
     /// Whether uTP sockets are active for peer connections.
     pub fn utp_enabled(&self) -> bool {
         !self.utp_addrs().is_empty() && !self.shared.forced()

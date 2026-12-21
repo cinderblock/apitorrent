@@ -16,6 +16,7 @@ use crate::watch_folders::Stamp;
 pub(crate) mod backup;
 mod library;
 pub mod moves;
+pub(crate) mod transfer;
 mod trash;
 pub use library::{FolderFile, FolderRow};
 pub(crate) use trash::TrashRow;
@@ -378,6 +379,38 @@ const MIGRATIONS: &[&str] = &[
         filters  TEXT NOT NULL,
         UNIQUE (space_id, user_id, name)
     );
+    ",
+    // 33: what each space and the whole server (space 0) transferred, in all and over time.
+    // `since` is when counting began, in Unix ms; `width` and `start` are in seconds. The
+    // torrents that are here by now start the totals, except those from another client.
+    "
+    CREATE TABLE transfer_totals (
+        space_id         INTEGER PRIMARY KEY,
+        since            INTEGER NOT NULL,
+        downloaded       INTEGER NOT NULL,
+        uploaded         INTEGER NOT NULL,
+        start_downloaded INTEGER NOT NULL DEFAULT 0,
+        start_uploaded   INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE transfer_history (
+        width      INTEGER NOT NULL,
+        space_id   INTEGER NOT NULL,
+        start      INTEGER NOT NULL,
+        downloaded INTEGER NOT NULL,
+        uploaded   INTEGER NOT NULL,
+        PRIMARY KEY (width, space_id, start)
+    ) WITHOUT ROWID;
+    INSERT INTO transfer_totals
+        SELECT s.id, unixepoch() * 1000, IFNULL(SUM(t.downloaded_total), 0),
+               IFNULL(SUM(t.uploaded_total), 0), IFNULL(SUM(t.downloaded_total), 0),
+               IFNULL(SUM(t.uploaded_total), 0)
+        FROM spaces s LEFT JOIN torrents t ON t.space_id = s.id AND NOT EXISTS (
+            SELECT 1 FROM imported i WHERE i.space_id = t.space_id AND i.torrent = t.id)
+        GROUP BY s.id;
+    INSERT INTO transfer_totals
+        SELECT 0, unixepoch() * 1000, IFNULL(SUM(downloaded), 0), IFNULL(SUM(uploaded), 0),
+               IFNULL(SUM(downloaded), 0), IFNULL(SUM(uploaded), 0)
+        FROM transfer_totals;
     ",
 ];
 
@@ -1600,6 +1633,11 @@ impl Database {
         if used > 0 {
             return Ok(false);
         }
+        // Ids are used again.
+        for table in ["transfer_totals", "transfer_history"] {
+            self.conn
+                .execute(&format!("DELETE FROM {table} WHERE space_id = ?1"), [id])?;
+        }
         Ok(self
             .conn
             .execute("DELETE FROM spaces WHERE id = ?1", [id])?
@@ -2023,6 +2061,42 @@ mod tests {
             .execute("UPDATE imported SET client = 'another'", [])
             .unwrap();
         assert!(db.imported().is_err());
+    }
+
+    #[test]
+    fn totals_start_with_the_torrents_that_are_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            for sql in &MIGRATIONS[..32] {
+                conn.execute_batch(sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 32).unwrap();
+            conn.execute_batch(
+                "INSERT INTO spaces (slug, name, created_at) VALUES ('tv', 'TV', 1);
+                 INSERT INTO torrents (space_id, id, name, torrent, save_path, added_at,
+                                       downloaded_total, uploaded_total)
+                 VALUES (1, 'a', 'A', x'01', '/d', 1, 100, 250),
+                        (1, 'b', 'B', x'01', '/d', 1, 10, 20),
+                        (1, 'c', 'C', x'01', '/d', 1, 7000, 8000);
+                 INSERT INTO imported (space_id, torrent, source, imported_at)
+                 VALUES (1, 'c', '/srv/other', 5);",
+            )
+            .unwrap();
+        }
+        let totals = Database::open(&path).unwrap().transfer_totals().unwrap();
+        let start = |down, up| transfer::Moved {
+            downloaded: down,
+            uploaded: up,
+        };
+        // Not what the imported one brought along.
+        for (space, moved) in [(0, start(110, 270)), (1, start(110, 270)), (2, start(0, 0))] {
+            let row = totals[&space];
+            assert_eq!((row.moved, row.start), (moved, moved), "space {space}");
+            assert!(row.since > 1_700_000_000_000);
+        }
+        assert_eq!(totals.len(), 3);
     }
 
     #[test]

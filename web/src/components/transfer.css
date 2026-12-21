@@ -1,0 +1,234 @@
+/* Speeds and totals. The dark steps are a little deeper than the accent and OK colours: as
+   thin lines on the dark surface those glare, and sit closer to each other. */
+
+.transfer-dialog {
+  --transfer-down: light-dark(#2563eb, #5b8def);
+  --transfer-up: light-dark(#15803d, #22a052);
+  width: min(54rem, 94vw);
+}
+
+.transfer-body {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.transfer-dialog .actions {
+  margin-top: 14px;
+}
+
+.transfer-body > .segmented {
+  justify-self: start;
+}
+
+.transfer-stale > :not(.segmented) {
+  opacity: 0.55;
+}
+
+.transfer-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 36px;
+  margin: 0;
+}
+
+.transfer-totals dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.transfer-totals dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.transfer-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.transfer-view {
+  margin-left: auto;
+}
+
+.transfer-key {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+.transfer-key.down {
+  background: var(--transfer-down);
+}
+
+.transfer-key.up {
+  background: var(--transfer-up);
+}
+
+.transfer-chart {
+  position: relative;
+  min-width: 0;
+  height: 220px;
+  border-radius: 6px;
+  touch-action: pan-y;
+}
+
+.transfer-chart svg {
+  display: block;
+}
+
+.transfer-chart text {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.transfer-grid,
+.transfer-base {
+  stroke: var(--border);
+}
+
+.transfer-grid {
+  opacity: 0.6;
+}
+
+.transfer-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.transfer-line.down {
+  stroke: var(--transfer-down);
+}
+
+.transfer-line.up {
+  stroke: var(--transfer-up);
+}
+
+.transfer-area {
+  fill: var(--transfer-down);
+  opacity: 0.1;
+}
+
+.transfer-cross {
+  stroke: var(--muted);
+}
+
+.transfer-dot {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.transfer-dot.down {
+  fill: var(--transfer-down);
+}
+
+.transfer-dot.up {
+  fill: var(--transfer-up);
+}
+
+.transfer-empty {
+  position: absolute;
+  inset: 40% 0 auto;
+  margin: 0;
+  text-align: center;
+}
+
+.transfer-tip {
+  position: absolute;
+  top: 6px;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: 60vw;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px var(--shadow);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.transfer-tip-row strong {
+  margin-right: 6px;
+}
+
+.transfer-when {
+  margin-top: 3px;
+}
+
+.transfer-table {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.transfer-table table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.transfer-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+
+.transfer-counting {
+  margin: 0;
+  font-size: 12px;
+}
+
+.transfer-since {
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+/* The sidebar's chart and the status bar's rates open the dialog. */
+.sidebar-activity-open,
+.statusbar-rates-open {
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.sidebar-activity-open {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin: -3px -4px;
+  padding: 3px 4px;
+  box-sizing: content-box;
+  border-radius: 4px;
+}
+
+.statusbar-rates-open {
+  display: inherit;
+  gap: inherit;
+  padding: 0;
+}
+
+.sidebar-activity-open:hover {
+  background: var(--surface-2);
+}

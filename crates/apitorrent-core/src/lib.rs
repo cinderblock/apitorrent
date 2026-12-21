@@ -52,6 +52,7 @@ pub mod storage;
 pub mod store;
 mod tags;
 mod top_folder;
+mod transfer;
 pub mod trash;
 #[doc(hidden)]
 mod unfinished;
@@ -501,6 +502,7 @@ struct Inner {
     moving: moving::Moving,
     /// The piece maps being looked at (see `piece_map`).
     piece_maps: piece_map::PieceMaps,
+    transfer: transfer::Transfer,
     /// Held while a pack's files are linked, until its job runs (see `pack`).
     pack_starting: tokio::sync::Mutex<()>,
     /// Completed files being moved right now (see `files`), by torrent id and file.
@@ -666,6 +668,7 @@ impl Core {
                 jobs: Arc::default(),
                 moving: moving::Moving::default(),
                 piece_maps: piece_map::PieceMaps::default(),
+                transfer: transfer::Transfer::default(),
                 pack_starting: tokio::sync::Mutex::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
@@ -691,6 +694,7 @@ impl Core {
         core.restore_plugin_blocklists().await;
         core.settle_backups().await;
         core.settle_trash().await?;
+        core.restore_transfer().await?;
         core.restore().await?;
         core.load_fingerprints().await;
         match core.db(|db| db.seed_states()).await {
@@ -6275,10 +6279,14 @@ impl Core {
                     self.note_completed().await;
                     self.refresh();
                     self.inner.piece_maps.tidy();
+                    self.count_transfer();
                 }
                 _ = save.tick() => {
                     if let Err(e) = self.save_resume(None).await {
                         tracing::error!(error = %e, "saving resume state failed");
+                    }
+                    if let Err(e) = self.save_transfer().await {
+                        tracing::error!(error = %e, "saving what was transferred failed");
                     }
                 }
                 _ = retire.tick() => self.retire_superseded().await,
@@ -6345,6 +6353,7 @@ impl Core {
             tracing::warn!("a file move didn't stop in time; the next start finishes it");
         }
         self.save_resume(Some(&finals)).await?;
+        self.save_transfer().await?;
         self.flush_reuse().await;
         self.inner.session.stop_port_mapping().await;
         tracing::info!("core stopped");

@@ -59,6 +59,7 @@ import { showMakePack } from "./components/createTorrentDialog";
 import { looksLikeEpisode } from "./components/packModel";
 import { TorrentContextMenu } from "./components/TorrentContextMenu";
 import { resolveContextSelection } from "./components/torrentMenuModel";
+import { TransferDialog } from "./components/TransferDialog";
 import { TorrentTable } from "./components/TorrentTable";
 import { UpdateButton } from "./components/Updates";
 import { openWebUrl } from "./components/WebLink";
@@ -188,6 +189,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [speedsOpen, setSpeedsOpen] = useState(false);
   const [tabRequest, setTabRequest] = useState<{ tab: DetailTab; seq: number } | null>(null);
   const tabSeq = useRef(0);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -1085,6 +1087,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         totalDown={totals.down}
         totalUp={totals.up}
         connections={connections}
+        onOpenSpeeds={() => setSpeedsOpen(true)}
       />
       <main className="main">
         <div className="table-area">
@@ -1217,7 +1220,11 @@ export function App({ status: auth }: { status: AuthStatus }) {
         </div>
       )}
       <StatusBar
-        rates={rates}
+        rates={
+          <button type="button" className="statusbar-rates-open" aria-label={tr`Speeds and totals`} onClick={() => setSpeedsOpen(true)}>
+            {rates}
+          </button>
+        }
         selectedCount={narrow ? 0 : selection.length}
         selectedSize={narrow ? 0 : selectedSize}
         onClearSelection={clearSelection}
@@ -1316,6 +1323,13 @@ export function App({ status: auth }: { status: AuthStatus }) {
         <QuickTagsDialog count={tagging.length} suggestions={tagNames} onAdd={(add) => applyTags(tagging, { add })} onClose={() => setTagging(null)} />
       )}
       {shortcutsOpen && <ShortcutsDialog mayWrite={mayWrite} onClose={() => setShortcutsOpen(false)} />}
+      {speedsOpen && (
+        <TransferDialog
+          space={space && space.spaces.length > 1 ? space.current.name : null}
+          serverAdmin={serverAdmin}
+          onClose={() => setSpeedsOpen(false)}
+        />
+      )}
       {editing && (
         <BulkEdit
           ids={editing}
