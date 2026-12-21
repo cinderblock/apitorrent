@@ -464,7 +464,9 @@ dependencies = [
 name = "apitorrent-memory"
 version = "0.3.1"
 dependencies = [
+ "libc",
  "memory-stats",
+ "tracing",
  "windows-sys 0.61.2",
 ]
 

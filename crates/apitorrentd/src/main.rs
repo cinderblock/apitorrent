@@ -594,6 +594,7 @@ async fn main() -> ExitCode {
     }
     core.run_programs(programs);
     core.look_up_countries();
+    apitorrent_memory::keep_trimmed();
 
     let web_ui = match args.web_root {
         Some(dir) => WebUi::Dir(dir),

@@ -73,7 +73,10 @@ Split the resident memory the OS reports into parts that are each measured, not 
     the raw info dictionary (12cd56ee). On pokol: metadata 130 → 71 MiB. The process
     was at 323 MiB (102 of it kept by the allocator), but only minutes after a restart
     and with 3 connections, so expect more once it has run for a while.
-14. [ ] **Current:** the allocator (Open question 1).
+14. [ ] **Current:** give freed memory back (the user's yes, 2026-12-21):
+    `apitorrent_memory::keep_trimmed`, a thread in the daemon and the desktop app that looks
+    once a minute and calls `malloc_trim(0)` when spare memory has grown by 32 MiB since the
+    last trim. glibc only. Left: push, deploy, read pokol after a few hours.
 
 ## Findings
 
@@ -152,13 +155,16 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
     there: 249 MiB together (with swap) for 950 torrents, about 340 connections. So the
     allocator is what puts apitorrent above them: without that part it is about 211 MiB.
 
+- What a trim costs (sentinel at load 32 on 24 threads, 900 torrents, 12 threads allocating
+  non-stop): 1-44 ms per trim, off the runtime. The longest stall in the other threads was
+  17-35 ms with a trim and 18-33 ms without, so too noisy to see any effect of the trim.
+  Kept memory 88 -> 26 MiB, and 26-29 after more churn.
+- Spare memory is counted as private minus Rust's live allocations, so V8, SQLite and
+  stacks are in it. What a trim leaves becomes the floor, so those don't cause trims.
+
 ## Open questions
 
-1. How to get back what the allocator keeps? The user said yes to mimalloc before the
-   measurements above. Recommendation now: keep glibc and have the server call
-   `malloc_trim(0)` when much is kept (seen by the breakdown itself), checked every few
-   minutes. It beat every other allocator, needs no new dependency, and also covers what
-   SQLite and V8 free. It is glibc only: other systems keep their own allocator.
+None.
 
 Answered: plugin runtimes stay separate (all of pokol's plugins take under 20 MiB).
 
