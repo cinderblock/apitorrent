@@ -146,7 +146,7 @@ Most of this is built.
   files, progress, labels, queue order, limits, and totals, with no rehash and no
   re-download. apitorrent finds the clients on the server and brings one over with a click:
   what ran there runs here, and what was stopped stays stopped. A wizard has the options and
-  filters.
+  filters. Moving to a new server? It copies the files over SSH too, and checks every piece.
   Move a few torrents at a time if you like: each one stops in the other client before it
   starts here. Two installations can become two spaces.
 - **Tells you when something happens.** A plugin sends a message through ntfy, email,
@@ -662,6 +662,39 @@ still waiting at once. Every later start asks the other client again, in case th
 was resumed there since, and pauses it there first the same way; after a restart, those
 torrents wait until the client has been asked. The asking stops once that client no longer
 has the torrent, or its config folder is gone.
+
+### Moving from another machine
+
+From one seedbox to another, say: Settings → Import → "Move from another machine…". apitorrent
+signs in to the old machine over SSH, with the account your client runs under, and shows the
+clients it finds there. It needs no root and installs nothing there. It only reads files, and
+asks the client to stop each torrent when it is ready here.
+
+Torrents move one at a time. Each keeps running there while its files are copied and every piece
+is checked. Then it stops there, and starts here if it was running. So until the move is done, some run
+there and some run here; the page says where each one is. Nothing is deleted there, and nothing is
+downloaded again.
+
+- **Disk space.** Free space here is checked before the move, and before each torrent. One that doesn't
+  fit stays on the other machine, as it was.
+- **If it stops partway.** If the connection drops, apitorrent reconnects by itself. If apitorrent
+  restarts, or you stop the move, it continues from what was copied. The password is kept in memory
+  only, so you sign in again; with a key, it continues on its own.
+- **The first time**, you confirm the machine's SSH key. If the key ever changes, the move stops.
+- **Stopping them there** goes through the client's own remote control, as above, inside the SSH
+  connection. If the server doesn't allow that, close the client there first.
+- **Files that are here already**, copied with `rsync` say, are checked instead of copied.
+
+Linux machines work; others weren't tried. On the command line, with the daemon stopped (`--config`
+is a folder on the other machine):
+
+```sh
+apitorrentd import qbittorrent --config /home/me/.config/qBittorrent --from me@old-box
+```
+
+It prints the machine's SSH key for you to check, and what to do next. `--to` is the folder for the
+files here, `--ssh-password-file` signs in with a password instead of a key. The filters work as
+above. Run the same command again to continue a move that was stopped.
 
 Private trackers will see apitorrent, so check that each allows apitorrent before
 starting its torrents here.
