@@ -1243,7 +1243,7 @@
         },
         {
           "name": "Phone apps",
-          "apitorrent": "no",
+          "apitorrent": "partly",
           "clients": {
             "qbt": {
               "status": "plugin",
@@ -1277,7 +1277,7 @@
             },
             "biglybt": "yes"
           },
-          "notes": "Through the qBittorrent-compatible API. Not yet tested with phone apps."
+          "notes": "Apps for qBittorrent connect through the compatible API: [qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS) and [qBitControl](https://github.com/Michael-128/qBitControl) (iPhone). Compatibility was checked against their source code and with qBitController's desktop version, not on a phone."
         },
         {
           "name": "Command line or terminal control",

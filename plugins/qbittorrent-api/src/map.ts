@@ -8,11 +8,22 @@
  * - **completion_on** is `-1` until finished, then when it completed, or when it was added
  *   for a torrent that finished without its date being recorded.
  *   **last_activity** is now while data moves, otherwise when it was added.
- * - Session totals equal all-time totals; **super_seeding**, **seq_dl** and **auto_tmm** are
- *   always false.
+ * - A torrent's session totals equal its all-time totals (the server's are its own), and
+ *   **auto_tmm** is always false.
+ * - A peer's **relevance**, the share of the pieces we miss that it has, is only known of peers
+ *   that have everything; for the others it is 0.
  */
 
-import type { AppInfo, SeedLimits, TopFolder, TorrentDetail, TorrentState, TorrentSummary } from "@apitorrent/plugin-sdk";
+import type {
+  AppInfo,
+  AppStats,
+  PeerInfo,
+  SeedLimits,
+  TopFolder,
+  TorrentDetail,
+  TorrentState,
+  TorrentSummary,
+} from "@apitorrent/plugin-sdk";
 
 import { joinPath } from "./paths";
 
@@ -94,11 +105,34 @@ function trackerUrl(d: TorrentDetail | undefined): string {
 
 const secs = (ms: number) => Math.floor(ms / 1000);
 
-/** A torrent as `torrents/info` lists it. */
+/** The month qBittorrent measures a torrent's popularity by, in seconds. */
+const MONTH = 2_629_746;
+
+/** Whether every file that isn't skipped downloads front to back. */
+export function sequential(d: TorrentDetail | undefined): boolean {
+  const wanted = d?.files.filter((f) => f.priority > 0) ?? [];
+  return wanted.length > 0 && wanted.every((f) => f.sequential);
+}
+
+/** Whether torrents wait in a queue at all. */
+export function queueing(app: AppInfo): boolean {
+  const q = app.queue;
+  return q.maxActiveDownloads > 0 || q.maxActiveSeeds > 0 || q.maxActive > 0;
+}
+
+/** Places in the queue as qBittorrent counts them: from 1, only for unfinished torrents. */
+export function queuePlaces(app: AppInfo, torrents: TorrentSummary[]): Map<string, number> {
+  if (!queueing(app)) return new Map();
+  const waiting = torrents.filter((t) => t.progress < 1).sort((a, b) => a.queuePosition - b.queuePosition);
+  return new Map(waiting.map((t, i) => [t.id, i + 1]));
+}
+
+/** A torrent as `torrents/info` lists it. `place` is its place in the queue, 0 without one. */
 export function torrentInfo(
   t: TorrentSummary,
   d: TorrentDetail | undefined,
   now: number,
+  place = 0,
 ) {
   const eff = d?.effectiveSeedLimits ?? { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" as const };
   const lim = limits(eff);
@@ -107,7 +141,8 @@ export function torrentInfo(
   const addedOn = secs(t.addedAt);
   const completedOn = t.progress < 1 ? -1 : t.completedAt != null ? secs(t.completedAt) : addedOn;
   const moving = t.downloadRate > 0 || t.uploadRate > 0;
-  const eta = t.progress >= 1 ? 0 : t.downloadRate > 0 ? Math.ceil(left / t.downloadRate) : ETA_INFINITY;
+  const active = Math.max(0, secs(now - t.addedAt));
+  const eta = t.progress < 1 && t.downloadRate > 0 ? Math.ceil(left / t.downloadRate) : ETA_INFINITY;
   return {
     added_on: addedOn,
     amount_left: left,
@@ -123,7 +158,7 @@ export function torrentInfo(
     downloaded: t.downloaded,
     downloaded_session: t.downloaded,
     eta,
-    f_l_piece_prio: false,
+    f_l_piece_prio: d?.firstLast ?? false,
     force_start: t.forced,
     hash: qbHash(t),
     inactive_seeding_time_limit: lim.idle,
@@ -139,7 +174,8 @@ export function torrentInfo(
     num_incomplete: Math.max(0, ...(d?.trackerStatus.map((s) => s.leechers ?? 0) ?? [0])),
     num_leechs: Math.max(0, t.peers - t.seeds),
     num_seeds: t.seeds,
-    priority: 0,
+    popularity: active > 0 ? (ratio(t) * MONTH) / active : 0,
+    priority: place,
     private: t.private,
     progress: t.progress,
     ratio: ratio(t),
@@ -148,12 +184,12 @@ export function torrentInfo(
     seeding_time: d?.seedingSecs ?? 0,
     seeding_time_limit: lim.minutes,
     seen_complete: completedOn,
-    seq_dl: false,
+    seq_dl: sequential(d),
     size,
     state: qbState(t),
-    super_seeding: false,
+    super_seeding: d?.superSeed ?? false,
     tags: t.tags.join(", "),
-    time_active: Math.max(0, secs(now - t.addedAt)),
+    time_active: active,
     total_size: t.size,
     tracker: trackerUrl(d),
     trackers_count: d?.trackers.flat().length ?? 0,
@@ -166,6 +202,12 @@ export function torrentInfo(
 
 export type TorrentInfo = ReturnType<typeof torrentInfo>;
 
+/** Seconds until the next announce; 0 when none is planned. */
+function nextAnnounce(d: TorrentDetail, now: number): number {
+  const at = d.trackerStatus.map((s) => s.nextAnnounceAt).filter((n) => n !== null);
+  return at.length ? Math.max(0, secs(Math.min(...at) - now)) : 0;
+}
+
 /** `torrents/properties`. */
 export function torrentProperties(t: TorrentSummary, d: TorrentDetail, now: number) {
   const info = torrentInfo(t, d, now);
@@ -175,7 +217,7 @@ export function torrentProperties(t: TorrentSummary, d: TorrentDetail, now: numb
     comment: d.comment ?? "",
     completion_date: info.completion_on,
     created_by: d.createdBy ?? "",
-    creation_date: d.creationDate === null ? -1 : secs(d.creationDate),
+    creation_date: d.creationDate ?? -1, // already in seconds
     dl_limit: info.dl_limit,
     dl_speed: t.downloadRate,
     dl_speed_avg: elapsed > 0 ? Math.round(t.downloaded / elapsed) : 0,
@@ -195,7 +237,7 @@ export function torrentProperties(t: TorrentSummary, d: TorrentDetail, now: numb
     piece_size: d.pieceLength,
     pieces_have: t.piecesHave,
     pieces_num: t.piecesTotal,
-    reannounce: 0,
+    reannounce: nextAnnounce(d, now),
     save_path: t.savePath,
     seeding_time: d.seedingSecs,
     seeds: t.seeds,
@@ -214,11 +256,21 @@ export function torrentProperties(t: TorrentSummary, d: TorrentDetail, now: numb
   };
 }
 
+/** apitorrent's normal file priority, of 0 (skip) to 7. */
+const NORMAL_PRIORITY = 4;
+
 /** qBittorrent's file priorities: 0 skip, 1 normal, 6 high, 7 maximal. */
 function filePriority(p: number): number {
   if (p <= 0) return 0;
   if (p >= 7) return 7;
-  return p >= 4 ? 6 : 1;
+  return p > NORMAL_PRIORITY ? 6 : 1;
+}
+
+const FILE_PRIORITIES = new Map([[0, 0], [1, NORMAL_PRIORITY], [6, 6], [7, 7]]);
+
+/** One of qBittorrent's file priorities as apitorrent's; `undefined` for anything else. */
+export function fromFilePriority(p: number): number | undefined {
+  return FILE_PRIORITIES.get(p);
 }
 
 /** `torrents/files`. */
@@ -273,6 +325,103 @@ export function torrentTrackers(t: TorrentSummary, d: TorrentDetail) {
   return [...pseudo, ...real];
 }
 
+/** `torrents/pieceStates`: 0 missing (or not wanted), 1 downloading, 2 here. */
+export function pieceStates(pieces: Uint8Array | null): number[] {
+  return Array.from(pieces ?? [], (p) => (p === 3 ? 0 : p));
+}
+
+/** An `ip:port` as its parts, without the brackets of an IPv6 address. */
+export function splitAddress(address: string): { ip: string; port: number } | undefined {
+  const m = /^(?:\[([^\]]+)\]|([^:]+)):(\d{1,5})$/.exec(address.trim());
+  return m ? { ip: m[1] ?? m[2]!, port: Number(m[3]) } : undefined;
+}
+
+/** qBittorrent's peer flags, in its order, with its words for them and when they apply. */
+const PEER_FLAGS: [string, string, (has: (flag: string) => boolean) => boolean][] = [
+  ["D", "Interested (local) and unchoked (peer)", (has) => has("I") && !has("c")],
+  ["d", "Interested (local) and choked (peer)", (has) => has("I") && has("c")],
+  ["U", "Interested (peer) and unchoked (local)", (has) => has("i") && !has("C")],
+  ["u", "Interested (peer) and choked (local)", (has) => has("i") && has("C")],
+  ["K", "Not interested (local) and unchoked (peer)", (has) => !has("I") && !has("c")],
+  ["?", "Not interested (peer) and unchoked (local)", (has) => !has("i") && !has("C")],
+  ["I", "Incoming connection", (has) => !has("O")],
+  ["E", "Encrypted traffic", (has) => has("E")],
+  ["P", "μTP", (has) => has("U")],
+];
+
+/** A peer as `sync/torrentPeers` lists it. */
+function peer(t: TorrentSummary, p: PeerInfo) {
+  const flags = PEER_FLAGS.filter(([, , applies]) => applies((f) => p.flags.includes(f)));
+  const { ip, port } = splitAddress(p.address) ?? { ip: p.address, port: 0 };
+  return {
+    client: p.client,
+    connection: p.flags.includes("U") ? "μTP" : "BT",
+    country_code: p.country?.toLowerCase() ?? "",
+    dl_speed: p.downloadRate,
+    downloaded: p.downloaded,
+    // Which files it is sending: apitorrent doesn't keep that.
+    files: "",
+    flags: flags.map(([f]) => f).join(" "),
+    flags_desc: flags.map(([f, words]) => `${f} = ${words}`).join("\n"),
+    ip,
+    peer_id_client: "",
+    port,
+    progress: p.progress,
+    relevance: p.progress >= 1 && t.progress < 1 ? 1 : 0,
+    up_speed: p.uploadRate,
+    uploaded: p.uploaded,
+  };
+}
+
+/** `sync/torrentPeers`, as a full update. */
+export function torrentPeers(t: TorrentSummary, d: TorrentDetail, rid: number) {
+  return {
+    full_update: true,
+    peers: Object.fromEntries(d.peers.map((p) => [p.address, peer(t, p)])),
+    rid,
+    show_flags: d.countriesFrom !== null,
+  };
+}
+
+/** A torrent, and its details unless it was removed meanwhile. */
+export interface Detailed {
+  t: TorrentSummary;
+  d: TorrentDetail | undefined;
+}
+
+/** The torrents of each tracker, by its URL: `trackers` of `sync/maindata`. */
+export function trackerTorrents(torrents: Detailed[]) {
+  const out: Record<string, string[]> = {};
+  for (const { t, d } of torrents) {
+    for (const url of d?.trackers.flat() ?? []) (out[url] ??= []).push(qbHash(t));
+  }
+  return out;
+}
+
+/**
+ * How the server is doing, for `server_state`. For what apitorrent doesn't measure, these are
+ * the values qBittorrent sends when there is nothing to report: nothing wasted, and a disk
+ * cache at rest.
+ */
+export function serverStats(s: AppStats) {
+  return {
+    alltime_dl: s.totalDownloaded,
+    alltime_ul: s.totalUploaded,
+    average_time_queue: 0,
+    // -1 when the disk can't be read, as in qBittorrent.
+    free_space_on_disk: s.freeSpace ?? -1,
+    global_ratio: s.totalDownloaded > 0 && s.totalUploaded > 0 ? (s.totalUploaded / s.totalDownloaded).toFixed(2) : "-",
+    queued_io_jobs: 0,
+    read_cache_hits: "0",
+    read_cache_overload: "0",
+    total_buffers_size: 0,
+    total_peer_connections: s.connections,
+    total_queued_size: 0,
+    total_wasted_session: 0,
+    write_cache_overload: "0",
+  };
+}
+
 /** The server's speed limits now in force, in bytes per second; 0 means unlimited. */
 export function rateLimits(app: AppInfo) {
   const l = app.speeds.alt.on ? app.speeds.alt : app.speeds;
@@ -319,7 +468,7 @@ export function preferences(app: AppInfo) {
     max_seeding_time: l.seedMinutes > 0 ? l.seedMinutes : -1,
     max_seeding_time_enabled: l.seedMinutes > 0,
     pex: true,
-    queueing_enabled: q.maxActiveDownloads > 0 || q.maxActiveSeeds > 0 || q.maxActive > 0,
+    queueing_enabled: queueing(app),
     save_path: app.downloadDir,
     scheduler_enabled: speeds.alt.scheduled,
     start_paused_enabled: false,

@@ -515,6 +515,82 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
     assert_eq!(r.status, 200, "{}", r.text());
     until("whole again", &|t| t.state == TorrentState::Seeding).await;
 
+    // What a phone app shows of it, and changes.
+    let get = async |path: &str| http(api_addr, "GET", &format!("{base}/{path}"), &[c], b"").await;
+    let r = get(&format!("torrents/pieceStates?hash={hash}")).await;
+    assert_eq!(r.json(), serde_json::json!([2, 2, 2, 2, 2]));
+    let r = get(&format!("torrents/webseeds?hash={hash}")).await;
+    assert_eq!(r.json(), serde_json::json!([]));
+    let r = get(&format!("sync/torrentPeers?hash={hash}")).await;
+    assert_eq!(r.json()["peers"], serde_json::json!({}));
+    let state = &get("sync/maindata").await.json()["server_state"];
+    assert!(state["free_space_on_disk"].as_i64().unwrap() > 0, "{state}");
+    assert_eq!(state["global_ratio"], "-");
+    assert_eq!(state["total_peer_connections"], 0);
+
+    let detail = async || core.detail(&key).await.unwrap();
+    for (path, form) in [
+        (
+            "torrents/addTrackers",
+            format!(
+                "hash={hash}&urls=http%3A%2F%2F127.0.0.1%3A9%2Fa%0A%0Ahttp%3A%2F%2F127.0.0.1%3A9%2Fb"
+            ),
+        ),
+        (
+            "torrents/editTracker",
+            format!(
+                "hash={hash}&origUrl=http%3A%2F%2F127.0.0.1%3A9%2Fa&newUrl=http%3A%2F%2F127.0.0.1%3A9%2Fc"
+            ),
+        ),
+        ("torrents/filePrio", format!("hash={hash}&id=0&priority=7")),
+        (
+            "torrents/toggleSequentialDownload",
+            format!("hashes={hash}"),
+        ),
+        (
+            "torrents/toggleFirstLastPiecePrio",
+            format!("hashes={hash}"),
+        ),
+        (
+            "torrents/setSuperSeeding",
+            format!("hashes={hash}&value=true"),
+        ),
+    ] {
+        let r = post(path, form).await;
+        assert_eq!(r.status, 200, "{path}: {}", r.text());
+    }
+    let d = detail().await;
+    assert_eq!(
+        d.trackers,
+        [["http://127.0.0.1:9/c"], ["http://127.0.0.1:9/b"]]
+    );
+    assert_eq!(d.files[0].priority, 7);
+    assert!(d.files[0].sequential && d.first_last && d.super_seed);
+    let r = get(&format!("torrents/export?hash={hash}")).await;
+    assert_eq!(r.header("content-type"), Some("application/x-bittorrent"));
+    let exported = apitorrent_metainfo::Torrent::from_bytes(&r.body).unwrap();
+    assert_eq!(exported.info.name, "Show.S01E01.mkv");
+    let info = &get("torrents/info").await.json()[0];
+    for field in ["seq_dl", "f_l_piece_prio", "super_seeding"] {
+        assert_eq!(info[field], true, "{field}");
+    }
+    let r = post(
+        "torrents/removeTrackers",
+        format!("hash={hash}&urls=http%3A%2F%2F127.0.0.1%3A9%2Fc%7Chttp%3A%2F%2F127.0.0.1%3A9%2Fb"),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(detail().await.trackers.is_empty());
+
+    // The whole server's limits: the usual ones, or the alternative ones while those are on.
+    let r = post("transfer/setDownloadLimit", "limit=1000000".into()).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(core.settings().download_rate, 1_000_000);
+    assert_eq!(get("transfer/downloadLimit").await.text(), "1000000");
+    let r = post("transfer/banPeers", "peers=192.0.2.7%3A6881".into()).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(core.bans().iter().any(|b| b.ip == "192.0.2.7"));
+
     // It has no tracker to announce to, and says so.
     let r = post("torrents/reannounce", format!("hashes={hash}")).await;
     assert_eq!(r.status, 409, "{}", r.text());

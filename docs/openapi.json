@@ -7271,9 +7271,12 @@
           "torrents:add",
           "torrents:control",
           "torrents:files",
+          "torrents:trackers",
           "torrents:remove",
           "events:read",
           "speeds:control",
+          "speeds:limits",
+          "peers:ban",
           "tokens:verify",
           "blocklist:write"
         ],
@@ -11251,6 +11254,13 @@
           },
           "unwantedPolicy": {
             "$ref": "#/components/schemas/UnwantedPolicy"
+          },
+          "webSeeds": {
+            "description": "The addresses it can also be downloaded from over HTTP. Daemons from before this don't\nsend them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [

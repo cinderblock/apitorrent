@@ -15,6 +15,7 @@
 import type { AddOutcome } from "./generated/AddOutcome";
 import type { AppEvent } from "./generated/AppEvent";
 import type { AppInfo } from "./generated/AppInfo";
+import type { AppStats } from "./generated/AppStats";
 import type { PackQuery } from "./generated/PackQuery";
 import type { TorrentUpdate } from "./generated/TorrentUpdate";
 import type { UpdateFetch } from "./generated/UpdateFetch";
@@ -32,10 +33,12 @@ import type { UnregisteredQuery } from "./generated/UnregisteredQuery";
 export type { AddOutcome } from "./generated/AddOutcome";
 export type { AppEvent } from "./generated/AppEvent";
 export type { AppInfo } from "./generated/AppInfo";
+export type { AppStats } from "./generated/AppStats";
 export type { PackFile } from "./generated/PackFile";
 export type { PackQuery } from "./generated/PackQuery";
 export type { TorrentUpdate } from "./generated/TorrentUpdate";
 export type { UpdateFetch } from "./generated/UpdateFetch";
+export type { PeerInfo } from "./generated/PeerInfo";
 export type { PluginBlocklist } from "./generated/PluginBlocklist";
 export type { PluginCaller } from "./generated/PluginCaller";
 export type { PluginCapabilities } from "./generated/PluginCapabilities";
@@ -97,6 +100,14 @@ export interface Torrents {
   list(): Promise<TorrentSummary[]>;
   /** Needs `torrents:read`. Throws an `ApitorrentError` with code `not_found`. */
   get(id: string): Promise<TorrentDetail>;
+  /**
+   * Where each of its pieces stands, in order: 0 missing, 1 downloading, 2 here, 3 not wanted
+   * (only skipped files need it). `null` while that isn't known: its files are being checked,
+   * or it waits for its metadata. Needs `torrents:read`.
+   */
+  pieces(id: string): Promise<Uint8Array | null>;
+  /** Its name, and its `.torrent` file with the trackers it has now. Needs `torrents:read`. */
+  exportFile(id: string): Promise<{ name: string; data: Uint8Array }>;
   /** Needs `torrents:add`. A torrent that already exists comes back as a duplicate. */
   add(options: AddOptions): Promise<AddOutcome>;
   /** Needs `torrents:control`. */
@@ -132,6 +143,16 @@ export interface Torrents {
    * `get()` lists them, with `/`, so a file can also go to another folder of the torrent.
    */
   rename(id: string, from: string, to: string): Promise<void>;
+  /** Files' priorities, 0 (skip) to 7; files that aren't named keep theirs. */
+  setFilePriorities(id: string, files: { index: number; priority: number }[]): Promise<void>;
+  /** Download every file front to back, or stop doing so. */
+  setSequential(id: string, on?: boolean): Promise<void>;
+  /** Fetch each file's first and last piece first, or stop doing so. */
+  setFirstLast(id: string, on?: boolean): Promise<void>;
+  /** Super-seed it (BEP 16), or stop doing so. */
+  setSuperSeed(id: string, on?: boolean): Promise<void>;
+  /** Replace its trackers: announce URLs, by tier. Needs `torrents:trackers`. */
+  setTrackers(id: string, tiers: string[][]): Promise<void>;
   /**
    * Needs `torrents:remove`. With `deleteFiles`, its files go to the trash or are deleted for
    * good, as the server's settings say. It fails, and the torrent stays, if they can't go to
@@ -205,6 +226,19 @@ export interface App {
    * (`caller.role === "admin"`), as apitorrent's own API does.
    */
   setAltSpeeds(on: boolean): Promise<void>;
+  /**
+   * Set the speed limits in force now (the usual or the alternative ones), for the whole
+   * server, in bytes per second; 0 is unlimited, and one left out stays. Needs
+   * `speeds:limits`. When a caller asks for it, allow only server admins.
+   */
+  setSpeedLimits(limits: { download?: number; upload?: number }): Promise<void>;
+  /**
+   * Ban a peer's IP address, for the whole server. Needs `peers:ban`. When a caller asks for
+   * it, allow only server admins.
+   */
+  banPeer(ip: string): Promise<void>;
+  /** How the server is doing: what it transferred, its connections, and the free space. */
+  stats(): Promise<AppStats>;
 }
 
 export interface LoginResult {

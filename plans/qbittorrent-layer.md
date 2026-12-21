@@ -46,8 +46,9 @@ working. Until then recheck and the rest still do nothing.
 - **Tags** are the torrents' own (step 4). The plugin keeps only a list of tags clients used,
   because in qBittorrent a tag stays when its last torrent loses it. At its first start the new
   version puts the tags it kept (`torrent-tags:<id>`) on their torrents, then deletes them.
-- **Stay unsupported (404)**: a download path per torrent, changing preferences, changing the
-  server's speed limits, download order, trackers, RSS, search, and shutdown.
+- **Stay unsupported (404)**: a download path per torrent, automatic management, adding peers,
+  changing preferences, the log, RSS, search, and shutdown. (Trackers, download order, file
+  priorities, and the server's speed limits came with 1.3.0; see below.)
 
 ## Steps
 
@@ -70,12 +71,38 @@ working. Until then recheck and the rest still do nothing.
   `setTags`.
 - qBitControl sends everything that has parameters as a form post, reads included. Reads
   already take any method.
-- qBitController's main list needs fields of `server_state` that `sync/maindata` doesn't send,
-  so that app can't show the list yet. In `ISSUES.md`.
+- qBitController's main list needs fields of `server_state` that `sync/maindata` didn't send.
+  Fixed in 1.3.0.
 - `plugin-blocklists` (one commit, `83f850e`, not on master) already conflicts with master in
   the plugin API's and SDK's files. This step adds lines near the same places, so whoever
   brings it up to date resolves a few more of the same kind; the host needs no new op for
   torrents, only one for the speeds.
+
+## Version 1.3.0: phone apps (step 16)
+
+Every call of qBitController (`de915788`, 2026-12-09) and qBitControl (`6bc1903d`, 2026-08-23) was
+checked against their source. qBitController 2.3.1's desktop build was run against a daemon (2026-12-21): it listed
+torrents, showed every page of one, and paused it. That run found two wrong values, fixed here: the ETA of a finished
+torrent was 0, and the creation date was 1000 times too small. Neither app was run on a phone. [`reach.md`](reach.md) has the progress.
+
+- **New endpoints**: `torrents/pieceStates` (qBitController's torrent page doesn't open without it),
+  `webseeds`, `export`, `filePrio`, `toggleSequentialDownload`, `toggleFirstLastPiecePrio`,
+  `setSuperSeeding`, `addTrackers`, `editTracker`, `removeTrackers`, `sync/torrentPeers`,
+  `transfer/downloadLimit`, `uploadLimit`, `setDownloadLimit`, `setUploadLimit`, and `banPeers`.
+- **Real values** where they were fixed ones: `seq_dl`, `f_l_piece_prio`, `super_seeding`,
+  `priority`, `reannounce`, `dht_nodes`, the session totals, and `trackers` in `sync/maindata`.
+  A file at the normal priority showed as high, because 4 is normal here; now it is qBittorrent's 1.
+- **Neutral values** where apitorrent measures no such thing (the user: never make a number up):
+  what qBittorrent sends with nothing to report. `free_space_on_disk` is -1 when the disk can't be
+  read, as in qBittorrent.
+- **Refused with a reason (409)**: share limits that wait for all of them, super seeding as what
+  happens at a limit, a folder for unfinished files per category, stopping a link at its metadata,
+  and stopping after the check. Before, those were taken without effect.
+- **Three new permissions**, so an admin approves the update and 1.2.0 runs until then:
+  `torrents:trackers`, `speeds:limits`, `peers:ban`. They are separate because each says something
+  an admin would want to know, and because `speeds:control` had been granted for the switch alone.
+  `torrents:control` also covers choosing files and their order: nothing on disk changes, and
+  whoever can add a torrent can already do as much.
 
 ## Things not to do
 

@@ -5584,6 +5584,7 @@ impl Core {
                 (
                     p.uri.clone(),
                     p.magnet.trackers.clone(),
+                    p.magnet.web_seeds.clone(),
                     p.unwanted,
                     p.naming,
                     p.limits,
@@ -5591,8 +5592,16 @@ impl Core {
                     p.own_name(&key.id).to_owned(),
                 )
             });
-        if let Some((uri, trackers, unwanted_policy, naming, limits, file_options, own_name)) =
-            pending
+        if let Some((
+            uri,
+            trackers,
+            web_seeds,
+            unwanted_policy,
+            naming,
+            limits,
+            file_options,
+            own_name,
+        )) = pending
         {
             let summary = self.inner.store.get(key).ok_or(CoreError::NotFound)?;
             let settings = self.settings();
@@ -5627,6 +5636,7 @@ impl Core {
                 summary,
                 files: Vec::new(),
                 trackers: trackers.into_iter().map(|t| vec![t]).collect(),
+                web_seeds,
                 comment: None,
                 created_by: None,
                 creation_date: None,
@@ -5783,6 +5793,7 @@ impl Core {
             summary,
             files,
             trackers,
+            web_seeds: torrent.web_seeds.clone(),
             comment: torrent.comment.clone(),
             created_by: torrent.created_by.clone(),
             creation_date: torrent.creation_date,

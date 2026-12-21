@@ -108,13 +108,17 @@ pub enum PluginApiScope {
     /// Add torrents and magnet links.
     #[serde(rename = "torrents:add")]
     TorrentsAdd,
-    /// Start, pause, check, and announce torrents, and change their names, labels, tags, and
-    /// limits. Nothing on disk changes.
+    /// Start, pause, check, and announce torrents, choose which files they download and in what
+    /// order, and change their names, labels, tags, and limits. Files that are here stay as
+    /// they are.
     #[serde(rename = "torrents:control")]
     TorrentsControl,
     /// Move torrents' files within the download directory, and rename them.
     #[serde(rename = "torrents:files")]
     TorrentsFiles,
+    /// Change which trackers torrents announce to.
+    #[serde(rename = "torrents:trackers")]
+    TorrentsTrackers,
     /// Remove torrents, optionally with their data.
     #[serde(rename = "torrents:remove")]
     TorrentsRemove,
@@ -124,6 +128,12 @@ pub enum PluginApiScope {
     /// Turn the alternative speed limits, which are the whole server's, on and off.
     #[serde(rename = "speeds:control")]
     SpeedsControl,
+    /// Set the whole server's speed limits.
+    #[serde(rename = "speeds:limits")]
+    SpeedsLimits,
+    /// Ban peers' IP addresses, for the whole server.
+    #[serde(rename = "peers:ban")]
+    PeersBan,
     /// Check apitorrent API tokens that clients present (as a password, say), and learn
     /// whose they are. For compatibility layers whose clients sign in their own way.
     #[serde(rename = "tokens:verify")]

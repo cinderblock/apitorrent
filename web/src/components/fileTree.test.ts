@@ -81,6 +81,7 @@ function makeSource(id: string, name: string, savePath: string, files: TorrentFi
     originalName: null, topFolderClash: null,
     files,
     trackers: [],
+    webSeeds: [],
     comment: null,
     createdBy: null,
     creationDate: null,

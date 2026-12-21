@@ -332,6 +332,10 @@ pub struct TorrentDetail {
     pub top_folder_clash: Option<String>,
     pub files: Vec<TorrentFile>,
     pub trackers: Vec<Vec<String>>,
+    /// The addresses it can also be downloaded from over HTTP. Daemons from before this don't
+    /// send them.
+    #[serde(default)]
+    pub web_seeds: Vec<String>,
     pub comment: Option<String>,
     pub created_by: Option<String>,
     #[ts(type = "number | null")]

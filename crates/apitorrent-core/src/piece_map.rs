@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 
-use apitorrent_engine::PieceMap;
+use apitorrent_engine::{PieceMap, TorrentHandle};
 use apitorrent_types::pieces::PieceMapUpdate;
 
 use crate::{Core, CoreError, Key, TorrentId, now_ms};
@@ -173,15 +173,8 @@ impl Core {
         key: &Key,
         since: Option<u64>,
     ) -> Result<Option<PieceMapUpdate>, CoreError> {
-        let handle = {
-            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            torrents.get(key).map(|e| e.handle.clone())
-        };
-        let Some(handle) = handle else {
-            return match self.inner.store.get(key) {
-                Some(_) => Ok(None),
-                None => Err(CoreError::NotFound),
-            };
+        let Some(handle) = self.piece_handle(key)? else {
+            return Ok(None);
         };
         let maps = &self.inner.piece_maps;
         if let Some(answer) = maps.get(&key.id, since, true) {
@@ -192,6 +185,24 @@ impl Core {
         };
         maps.put(&key.id, map);
         Ok(maps.get(&key.id, since, false))
+    }
+
+    /// Where a torrent's pieces stand now. `None` as for [`Core::piece_map`].
+    pub(crate) async fn pieces(&self, key: &Key) -> Result<Option<PieceMap>, CoreError> {
+        match self.piece_handle(key)? {
+            Some(handle) => Ok(handle.piece_map().await),
+            None => Ok(None),
+        }
+    }
+
+    /// `None` for a magnet link that still waits for its metadata.
+    fn piece_handle(&self, key: &Key) -> Result<Option<TorrentHandle>, CoreError> {
+        let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+        match torrents.get(key) {
+            Some(e) => Ok(Some(e.handle.clone())),
+            None if self.inner.store.get(key).is_some() => Ok(None),
+            None => Err(CoreError::NotFound),
+        }
     }
 }
 
