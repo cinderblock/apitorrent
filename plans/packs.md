@@ -36,13 +36,19 @@ pack takes no extra space and the single episodes keep seeding.
 
 ## Steps
 
-- [ ] Core: names, plan, linking, job
-- [ ] API and access tests
-- [ ] Web: menu, dialog, jobs tray
-- [ ] Docs: features row, README, architecture
-- [ ] Wording review by Gemini 4 Neon
+- [x] Core: names, plan, linking, job
+- [x] API and access tests
+- [x] Web: menu, dialog, jobs tray
+- [x] Docs: features row, README, architecture
+- [x] Wording review by Gemini 4 Neon
 - [ ] Checks, on master, CI green
 - [ ] Deployed
 
 ## Findings
 
+- Driven in a headless browser against the real server (2026-12-20): menu, a season with one
+  episode missing and two trackers, the error for a folder that exists, a free selection, and
+  a phone's width. The pack's files were the episodes' own (same inode), and all still seeded.
+- `lay_out` keeps the order of each torrent's own files. Making the torrent sorts them.
+- Not known: how many episodes a season has. Only gaps are seen, not a missing finale.
+- Not done, by choice: offering the pack by itself when a season is complete.
