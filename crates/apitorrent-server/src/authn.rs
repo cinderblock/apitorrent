@@ -47,6 +47,18 @@ pub(crate) const SECURE_COOKIE: &str = "__Host-apitorrent-session";
 /// transport reads only its own name, so neither can stand in for the other.
 pub(crate) const PLAIN_COOKIE: &str = "apitorrent-session";
 
+/// The session cookie over HTTPS below a path (see `base_path`). A `__Host-` cookie goes to
+/// everything on the host. This one goes only to where the server is, so the other things on
+/// the host aren't sent it.
+pub(crate) const PATH_COOKIE: &str = "__Secure-apitorrent-session";
+
+/// Whether a cookie is a session of ours, whichever way it was set.
+pub(crate) fn is_session_cookie(name: &str) -> bool {
+    [SECURE_COOKIE, PATH_COOKIE, PLAIN_COOKIE]
+        .iter()
+        .any(|ours| name.eq_ignore_ascii_case(ours))
+}
+
 /// Endpoints that work without signing in.
 const PUBLIC: &[&str] = &[
     "/info",
@@ -103,6 +115,8 @@ pub(crate) struct RequestCtx {
     pub meta: ClientMeta,
     /// The `Host` header (already checked by the guard).
     pub host: String,
+    /// The path the server is under at that host (`/torrents`), or empty for its root.
+    pub base: std::sync::Arc<str>,
     /// Reached us over HTTPS: built-in TLS, or a trusted proxy that says so.
     pub secure: bool,
     pub principal: Option<Principal>,
@@ -114,19 +128,34 @@ pub(crate) struct RequestCtx {
 
 impl RequestCtx {
     pub(crate) fn cookie_name(&self) -> &'static str {
-        if self.secure {
-            SECURE_COOKIE
-        } else {
-            PLAIN_COOKIE
+        match (self.secure, &*self.base) {
+            (true, "") => SECURE_COOKIE,
+            (true, _) => PATH_COOKIE,
+            (false, _) => PLAIN_COOKIE,
         }
+    }
+
+    fn cookie_path(&self) -> &str {
+        if self.base.is_empty() {
+            "/"
+        } else {
+            &self.base
+        }
+    }
+
+    /// The address this request came to, up to and with the path the server is under.
+    pub(crate) fn here(&self) -> String {
+        let scheme = if self.secure { "https" } else { "http" };
+        format!("{scheme}://{}{}", self.host, self.base)
     }
 
     /// A `Set-Cookie` value for a new session.
     pub(crate) fn session_cookie(&self, secret: &str, max_age_secs: u64) -> HeaderValue {
         let secure = if self.secure { "; Secure" } else { "" };
         HeaderValue::from_str(&format!(
-            "{}={secret}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age_secs}{secure}",
-            self.cookie_name()
+            "{}={secret}; Path={}; HttpOnly; SameSite=Strict; Max-Age={max_age_secs}{secure}",
+            self.cookie_name(),
+            self.cookie_path()
         ))
         .expect("cookie values are ASCII")
     }
@@ -134,8 +163,9 @@ impl RequestCtx {
     pub(crate) fn clear_cookie(&self) -> HeaderValue {
         let secure = if self.secure { "; Secure" } else { "" };
         HeaderValue::from_str(&format!(
-            "{}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{secure}",
-            self.cookie_name()
+            "{}=; Path={}; HttpOnly; SameSite=Strict; Max-Age=0{secure}",
+            self.cookie_name(),
+            self.cookie_path()
         ))
         .expect("cookie values are ASCII")
     }
@@ -298,6 +328,10 @@ pub(crate) async fn layer(State(s): State<AppState>, mut req: Request, next: Nex
         // Built-in TLS, or a trusted proxy that terminated it.
         secure: s.tls.is_some() || forwarded_https(peer, headers, &s.proxies),
         host,
+        base: req
+            .extensions()
+            .get::<crate::base_path::Base>()
+            .map_or_else(|| "".into(), |b| b.0.clone()),
         principal: None,
         plugin_auth,
         space: None,

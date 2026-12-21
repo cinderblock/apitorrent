@@ -210,7 +210,8 @@ struct Args {
 
     /// The https:// URL browsers use to reach the UI, such as
     /// `https://torrents.example.com`. Its host becomes a passkey relying party and an
-    /// accepted host name. Repeatable.
+    /// accepted host name. On a host shared with other things, give the path too, such as
+    /// `https://example.com/torrents`. Repeatable.
     #[arg(
         long = "public-url",
         env = "APITORRENT_PUBLIC_URLS",
@@ -486,6 +487,13 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let base_paths = match apitorrent_server::BasePaths::new(&args.public_urls) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("--public-url: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let mut public_hosts = args.public_hosts;
     public_hosts.extend(
         args.public_urls
@@ -616,6 +624,7 @@ async fn main() -> ExitCode {
         listen: args.api,
         interfaces_in_settings: true,
         public_hosts,
+        base_paths,
         web_ui,
         auth,
         trusted_proxies,

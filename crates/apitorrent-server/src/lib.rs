@@ -23,6 +23,7 @@ mod auth_routes;
 mod authn;
 mod automation_routes;
 mod backup_routes;
+mod base_path;
 mod create_routes;
 mod download;
 mod embed;
@@ -70,6 +71,7 @@ use utoipa_axum::routes;
 use apitorrent_auth::Auth;
 use apitorrent_core::Core;
 
+pub use base_path::BasePaths;
 pub use embed::{EMBEDDED_HOST, Embedded, EmbeddedError, EmbeddedResponse};
 pub use space::SpaceHosts;
 
@@ -147,6 +149,8 @@ pub struct ServerConfig {
     /// Hostnames (without port) the server answers to besides loopback names, such as the
     /// name a reverse proxy forwards. Include the host of every public URL.
     pub public_hosts: Vec<String>,
+    /// The paths below which public hosts have the server, when they share it with others.
+    pub base_paths: BasePaths,
     /// The web UI to serve at `/`.
     pub web_ui: WebUi,
     pub auth: AuthMode,
@@ -170,6 +174,7 @@ impl std::fmt::Debug for ServerConfig {
             .field("listen", &self.listen)
             .field("interfaces_in_settings", &self.interfaces_in_settings)
             .field("public_hosts", &self.public_hosts)
+            .field("base_paths", &self.base_paths)
             .field("web_ui", &self.web_ui)
             .field("auth", &self.auth)
             .field("trusted_proxies", &self.trusted_proxies)
@@ -266,18 +271,20 @@ pub(crate) fn build_router(
         .route("/health", get(health))
         .route("/metrics", get(metrics::handler).layer(signed_in()))
         .nest("/api/v1", api);
+    let under_base = axum::middleware::from_fn(base_path::web_ui);
     match &config.web_ui {
         WebUi::None => {}
         WebUi::Dir(dir) => {
             let index = ServeFile::new(dir.join("index.html"));
-            app = app.fallback_service(ServeDir::new(dir).fallback(index));
+            let files = ServeDir::new(dir).fallback(index);
+            app = app.fallback_service(Router::new().fallback_service(files).layer(under_base));
         }
         &WebUi::Embedded(bundle) => {
-            app = app.fallback(
+            let page =
                 move |method: Method, uri: axum::http::Uri, headers: axum::http::HeaderMap| {
                     std::future::ready(webui::serve(bundle, &method, &uri, &headers))
-                },
-            );
+                };
+            app = app.fallback_service(Router::new().fallback(page).layer(under_base));
         }
     }
     if https {
@@ -304,10 +311,12 @@ pub(crate) fn build_router(
         .layer(axum::middleware::from_fn_with_state(guard, guard::check))
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .with_state(state);
-    // `/s/<slug>/…` is rewritten before routing (a layer on the router runs after it).
+    // `/s/<slug>/…`, and the public URL's path before it, are rewritten before routing (a layer
+    // on the router runs after it).
+    let base_paths = config.base_paths.clone();
     Router::new().fallback_service(
         tower::ServiceBuilder::new()
-            .map_request(space::strip_prefix)
+            .map_request(move |req| space::strip_prefix(base_paths.strip(req)))
             .service(app),
     )
 }

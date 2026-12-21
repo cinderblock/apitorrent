@@ -15,7 +15,9 @@ use apitorrent_plugin_api::{
     PluginHttpRequest, PluginHttpResponse, PluginInfo, PluginLogEntry, PluginRouteAuth,
     PluginService, PluginSettings, PluginStatus,
 };
-use apitorrent_server::{AuthMode, PluginListener, ServerConfig, plugin_credentials, router};
+use apitorrent_server::{
+    AuthMode, BasePaths, PluginListener, ServerConfig, plugin_credentials, router,
+};
 
 use common::{AuthFixture, PASSWORD, Req, core, send, server_config};
 
@@ -419,6 +421,29 @@ async fn plugin_authenticated_routes_take_requests_without_sign_in() {
     assert_eq!(set, ["SID=abc; HttpOnly; SameSite=Strict; path=/"]);
     let csp = r.headers["content-security-policy"].to_str().unwrap();
     assert!(csp.starts_with("sandbox"), "still sandboxed: {csp}");
+
+    // Below a path of a shared host, its cookie stays there, and it is told the whole address.
+    let shared = ServerConfig {
+        public_hosts: vec!["example.com".into()],
+        base_paths: BasePaths::new(&["https://example.com/dl".parse().unwrap()]).unwrap(),
+        ..config(AuthMode::Enabled(f.auth.clone()), &fake)
+    };
+    let shared = router(core.clone(), &shared);
+    for path in ["/dl/api/v1", "/api/v1"] {
+        let r = Req::post(format!("{path}/plugins/rss/api/v2/auth/login"))
+            .header("cookie", "SID=old; __Secure-apitorrent-session=secret");
+        let r = send(&shared, r.host("example.com")).await;
+        assert_eq!(
+            r.set_cookie().unwrap(),
+            "SID=abc; HttpOnly; SameSite=Strict; path=/dl"
+        );
+        let seen = fake.seen.lock().unwrap().pop().unwrap();
+        assert_eq!(
+            seen.url,
+            "http://example.com/dl/api/v1/plugins/rss/api/v2/auth/login"
+        );
+        assert!(!seen.headers.iter().any(|(_, v)| v.contains("secret")));
+    }
 
     // A request that did sign in tells the plugin who called, and whether it may write.
     let r = send(

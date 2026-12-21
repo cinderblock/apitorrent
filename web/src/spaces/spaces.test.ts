@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { emptyForm, formOf, settingsOf, slugFrom } from "./form";
-import { prefixOf, slugOf, stripPrefix, withPrefix } from "./prefix";
+import { prefixOf, slugOf, spaceHome, stripPrefix, withPrefix } from "./prefix";
 
 describe("space prefixes", () => {
   test("are read from the path", () => {
@@ -23,6 +23,21 @@ describe("space prefixes", () => {
     expect(withPrefix("/s/tv/rules", "/")).toBe("/s/tv/");
     expect(withPrefix("/rules", "/")).toBe("/");
     expect(withPrefix("/s/tv/", "/s/movies/")).toBe("/s/movies/");
+  });
+
+  test("follow the path the server is under", () => {
+    const base = "/torrents";
+    expect(slugOf("/torrents/s/tv/rules", base)).toBe("tv");
+    expect(slugOf("/torrents/rules", base)).toBeNull();
+    expect(prefixOf("/torrents/s/tv", base)).toBe("/torrents/s/tv");
+    expect(prefixOf("/torrents/", base)).toBe("/torrents");
+    expect(stripPrefix("/torrents/s/tv/rules", base)).toBe("/rules");
+    expect(stripPrefix("/torrents/rules", base)).toBe("/rules");
+    expect(stripPrefix("/torrents", base)).toBe("/");
+    expect(withPrefix("/torrents", "/rules", base)).toBe("/torrents/rules");
+    expect(withPrefix("/torrents/s/tv/rules", "/", base)).toBe("/torrents/s/tv/");
+    expect(withPrefix("/torrents/s/tv/", "/s/movies/", base)).toBe("/torrents/s/movies/");
+    expect(spaceHome("tv", base)).toBe("/torrents/s/tv/");
   });
 });
 

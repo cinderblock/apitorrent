@@ -1390,6 +1390,7 @@ mod tests {
                 listen: vec!["127.0.0.1:0".parse().unwrap()],
                 interfaces_in_settings: true,
                 public_hosts: Vec::new(),
+                base_paths: crate::BasePaths::default(),
                 web_ui: crate::WebUi::None,
                 auth: AuthMode::Enabled(apitorrent_auth::Auth::open(auth).unwrap()),
                 trusted_proxies: crate::TrustedProxies::default(),

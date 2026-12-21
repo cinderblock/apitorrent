@@ -258,6 +258,7 @@ async fn sonarr_talks_to_apitorrent_as_if_it_were_qbittorrent() {
         listen: vec!["127.0.0.1:0".parse().unwrap()],
         interfaces_in_settings: true,
         public_hosts: Vec::new(),
+        base_paths: apitorrent_server::BasePaths::default(),
         web_ui: WebUi::None,
         auth: mode,
         trusted_proxies: TrustedProxies::default(),

@@ -174,6 +174,7 @@ impl Profile {
                                 "{u}: public URLs must be https://"
                             )));
                         }
+                        apitorrent_server::BasePaths::new(&[url]).map_err(ProfileError::Invalid)?;
                     }
                 }
             }

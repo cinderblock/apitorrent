@@ -91,7 +91,7 @@ import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
 import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { UpdateStatus } from "./generated/UpdateStatus";
 import type { RemovedFiles } from "../components/trash";
-import { currentPrefix } from "../spaces/prefix";
+import { currentPrefix, serverBase } from "../spaces/prefix";
 import { transport } from "./transport";
 import type { ConnectMachineAnswer } from "./generated/ConnectMachineAnswer";
 import type { ConnectMachineRequest } from "./generated/ConnectMachineRequest";
@@ -139,7 +139,7 @@ export function request<T>(method: string, path: string, body?: unknown): Promis
 
 /** The API of the space at `/s/<slug>` (`null`: the page's own space). */
 function baseIn(slug: string | null): string {
-  return slug === null ? base() : `/s/${encodeURIComponent(slug)}/api/v1`;
+  return slug === null ? base() : `${serverBase()}/s/${encodeURIComponent(slug)}/api/v1`;
 }
 
 /** A request to the API of the space at `/s/<slug>` (`null`: the page's own space). */

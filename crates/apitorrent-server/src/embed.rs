@@ -103,6 +103,7 @@ impl Embedded {
             listen: Vec::new(),
             interfaces_in_settings: false,
             public_hosts: Vec::new(),
+            base_paths: crate::BasePaths::default(),
             web_ui: WebUi::None,
             auth,
             trusted_proxies: TrustedProxies::default(),

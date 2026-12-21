@@ -39,6 +39,17 @@ Four things, each landing as its own commit:
 - Each torrent's series only with `?torrents=true`: the scrape job decides, not a setting.
 - No tracker, error, or path in a label.
 
+### URL sub-path
+- The setting is the path of `--public-url`. It belongs to that URL's host only, so
+  `http://localhost:8742` on the server stays at the root.
+- The path is taken off before routing, whether or not the proxy did. A path that begins like
+  one of the server's own (`/api`, `/s`, …) is refused at startup, as those two couldn't be
+  told apart.
+- The cookie there is `__Secure-apitorrent-session; Path=/torrents`: `__Host-` needs `Path=/`.
+- The web UI is built once. Its scripts and styles find each other by relative address, and the
+  server puts the path into the page it serves there.
+- Apps on one host are one origin to a browser: the README says to share only with trusted ones.
+
 ## Findings
 
 - `utoipa` infers bodies and simple path parameters from a handler's arguments, but not
@@ -49,6 +60,9 @@ Four things, each landing as its own commit:
   `--space`, so the command works in the right space in such a script.
 - A `--token-file` isn't refused for being readable by others, because a container's secrets
   usually are. The command's own file of sign-ins is always the owner's alone.
+- The sub-path was checked in a headless browser behind nginx and Caddy (keeping the path, and
+  taking it off): setup and sign-in with a passkey, the live connection, spaces, links, an
+  invitation, and the command line. No request left the path.
 - Schemas used only in parameters aren't collected; `openapi::document` adds them.
 
 ## Progress
@@ -56,7 +70,7 @@ Four things, each landing as its own commit:
 - [x] OpenAPI document
 - [x] Command line
 - [x] Prometheus metrics
-- [ ] URL sub-path
+- [x] URL sub-path
 - [ ] Gemini review of help text and docs
 - [ ] Step 13 ticked, CI green, own build output removed
 
