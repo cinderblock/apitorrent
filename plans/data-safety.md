@@ -83,7 +83,8 @@ stay a way back for one server.
 2. [x] Leftover files
 3. [x] Export the `.torrent`
 4. [x] Backup and restore
-5. [ ] Gemini review of the new UI text, CI, local build, clean up, tick step 10
+5. [x] Gemini review of the new UI text and docs, applied (2026-12-20); checks on Linux,
+   Windows, and macOS; step 10 ticked
 
 ## Findings
 
