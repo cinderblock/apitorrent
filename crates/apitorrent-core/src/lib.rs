@@ -492,6 +492,8 @@ struct Inner {
     reuse: share::ReuseBook,
     /// Long work running in the background, such as an import (see `jobs`).
     jobs: Arc<jobs::Jobs>,
+    /// Torrents moving here from other machines (see `moving`).
+    moving: moving::Moving,
     /// Held while a pack's files are linked, until its job runs (see `pack`).
     pack_starting: tokio::sync::Mutex<()>,
     /// Completed files being moved right now (see `files`), by torrent id and file.
@@ -652,6 +654,7 @@ impl Core {
                 library: library_index::LibraryState::default(),
                 reuse: share::ReuseBook::default(),
                 jobs: Arc::default(),
+                moving: moving::Moving::default(),
                 pack_starting: tokio::sync::Mutex::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
@@ -703,6 +706,7 @@ impl Core {
         tokio::spawn(core.clone().trash_loop());
         tokio::spawn(core.clone().backup_loop());
         core.start_library().await;
+        core.go_on_with_moves().await;
         Ok(core)
     }
 
@@ -1860,6 +1864,35 @@ impl Core {
         self.refresh_one(key);
     }
 
+    /// Take the picked settings of another client over: for the instance when it is the
+    /// default space, else for the space.
+    async fn take_client_settings(
+        &self,
+        space: SpaceId,
+        state: &apitorrent_import::ClientState,
+        pick: apitorrent_types::ImportSettingsPick,
+    ) -> Result<(), CoreError> {
+        if !pick.any() {
+            return Ok(());
+        }
+        if space == DEFAULT_SPACE {
+            let mut s = self.settings();
+            client_import::apply_instance_settings(&mut s, &state.settings, pick);
+            self.set_settings(s).await?;
+        } else {
+            let target = self.space(space)?;
+            let mut s = target.settings;
+            client_import::apply_space_settings(&mut s, &state.settings, pick);
+            let update = apitorrent_types::spaces::UpdateSpaceRequest {
+                name: target.name,
+                description: target.description,
+                settings: s,
+            };
+            self.update_space(space, update).await?;
+        }
+        Ok(())
+    }
+
     /// What another client holds, for choosing what to import into `space`: each
     /// torrent with its label, trackers, path and progress, whether the space has it
     /// already, and why it couldn't be imported. Reads only.
@@ -1871,12 +1904,17 @@ impl Core {
     ) -> Result<apitorrent_types::ImportPreview, CoreError> {
         use apitorrent_types::{ImportPreview, ImportPreviewTorrent};
         let target_space = self.space(space)?;
-        let origin = ImportOrigin {
-            client,
-            config_dir: req.config_dir.clone(),
+        let origin = ImportOrigin::here(client, req.config_dir.clone());
+        // On another machine, the paths are that machine's: the files get new ones here.
+        let elsewhere = req.connection.is_some();
+        let (state, host) = if let Some(id) = &req.connection {
+            let host = self.machine_host(space, id).await?;
+            let state = clients::load_from(&host, &origin, None).await;
+            (state.map_err(CoreError::InvalidRequest)?, host)
+        } else {
+            (load_client(origin.clone()).await?, clients::Host::here())
         };
-        let state = load_client(origin.clone()).await?;
-        let reach = clients::probe(&clients::Host::here(), &origin).await;
+        let reach = clients::probe(&host, &origin).await;
         let map: Vec<(String, String)> = req
             .path_map
             .iter()
@@ -1895,7 +1933,7 @@ impl Core {
                 .map(|k| k.id.clone())
                 .collect()
         };
-        let roots: &[String] = if req.new_space {
+        let roots: &[String] = if req.new_space || elsewhere {
             &[]
         } else {
             &target_space.settings.storage_roots
@@ -1905,7 +1943,11 @@ impl Core {
             let (map, download_dir) = (map.clone(), download_dir.clone());
             tokio::task::spawn_blocking(move || {
                 let summaries = client_import::summarize(&state, &map, &download_dir);
-                let lost = client_import::files_problems(&state, &map, &download_dir);
+                let lost = if elsewhere {
+                    HashMap::new()
+                } else {
+                    client_import::files_problems(&state, &map, &download_dir)
+                };
                 (state, summaries, lost)
             })
             .await
@@ -2105,31 +2147,10 @@ impl Core {
         const BATCH: usize = 64;
         let target_space = self.space(space)?;
         progress.phase(&format!("Reading {client}'s state"), 0);
-        let origin = ImportOrigin {
-            client,
-            config_dir: req.config_dir.clone(),
-        };
+        let origin = ImportOrigin::here(client, req.config_dir.clone());
         let mut state = load_client(origin.clone()).await?;
         let pick = req.options.settings;
-        if pick.any() {
-            if space == DEFAULT_SPACE {
-                let mut s = self.settings();
-                client_import::apply_instance_settings(&mut s, &state.settings, pick);
-                self.set_settings(s).await?;
-            } else {
-                let mut s = target_space.settings.clone();
-                client_import::apply_space_settings(&mut s, &state.settings, pick);
-                self.update_space(
-                    space,
-                    apitorrent_types::spaces::UpdateSpaceRequest {
-                        name: target_space.name.clone(),
-                        description: target_space.description.clone(),
-                        settings: s,
-                    },
-                )
-                .await?;
-            }
-        }
+        self.take_client_settings(space, &state, pick).await?;
         let map: Vec<(String, String)> = req
             .path_map
             .iter()
@@ -2323,57 +2344,16 @@ impl Core {
                     progress.step(None);
                     continue;
                 }
-                let key = Key::new(space, t.row.id.clone());
-                let held_path = PathBuf::from(t.row.held_path.as_deref().expect("set above"));
-                let (added_at, queue_position, paused) =
-                    (t.row.added_at, t.row.queue_position, t.row.paused);
-                let spawned = self
-                    .spawn_entry(Spawn {
-                        key: key.clone(),
-                        peers: Vec::new(),
-                        trackers: t.torrent.trackers.clone(),
-                        torrent: t.torrent.clone(),
-                        save_path: PathBuf::from(&t.row.save_path),
-                        held_path,
-                        have: t.have.clone(),
-                        check_missing: t.check_missing,
-                        placements: None,
-                        paused,
-                        file_priorities: t.row.file_priorities.clone().unwrap_or_default(),
-                        unwanted: UnwantedPolicy::Hold,
-                        label: t.label.clone(),
-                        tags: t.row.tags.clone(),
-                        added_at,
-                        completed: t.row.completed,
-                        totals: (t.row.downloaded_total, t.row.uploaded_total),
-                        queue_position,
-                        limits: t.limits,
-                        queued: !paused && self.queue_limited(),
-                        naming: 0,
-                        linked: Vec::new(),
-                        file_paths: t.file_paths.clone(),
-                        files: t.files.clone(),
-                        tracker_session: None,
-                    })
-                    .await;
-                match spawned {
-                    Ok(_) => {
-                        self.inner
-                            .seeding
-                            .lock()
-                            .expect("seeding lock poisoned")
-                            .insert(key.clone(), t.seed);
-                        self.show_imported(&imported);
-                        added_ids.push(key.id.clone());
-                        report.imported.push(t.name);
+                let (id, name) = (t.row.id.clone(), t.name.clone());
+                match self.spawn_planned(t, &imported, None).await {
+                    Ok(()) => {
+                        added_ids.push(id);
+                        report.imported.push(name);
                     }
-                    Err(e) => {
-                        let _ = self.db(move |db| db.remove_torrent(&key)).await;
-                        report.skipped.push(ImportSkip {
-                            name: t.name,
-                            reason: e.to_string(),
-                        });
-                    }
+                    Err(e) => report.skipped.push(ImportSkip {
+                        name,
+                        reason: e.to_string(),
+                    }),
                 }
                 progress.step(None);
             }
@@ -2410,6 +2390,84 @@ impl Core {
         self.apply_queue().await;
         self.refresh();
         Ok(report)
+    }
+
+    /// Start an imported torrent that is stored, or remove it again when that fails.
+    async fn spawn_planned(
+        &self,
+        t: client_import::PlannedTorrent,
+        imported: &db::ImportedRow,
+        placements: Option<Vec<Placement>>,
+    ) -> Result<(), CoreError> {
+        let key = imported.key.clone();
+        let paused = t.row.paused;
+        let spawned = self
+            .spawn_entry(Spawn {
+                key: key.clone(),
+                peers: Vec::new(),
+                trackers: t.torrent.trackers.clone(),
+                torrent: t.torrent,
+                save_path: PathBuf::from(&t.row.save_path),
+                held_path: PathBuf::from(t.row.held_path.expect("set before it is stored")),
+                have: t.have,
+                check_missing: t.check_missing,
+                placements,
+                paused,
+                file_priorities: t.row.file_priorities.unwrap_or_default(),
+                unwanted: UnwantedPolicy::Hold,
+                label: t.label,
+                tags: t.row.tags,
+                added_at: t.row.added_at,
+                completed: t.row.completed,
+                totals: (t.row.downloaded_total, t.row.uploaded_total),
+                queue_position: t.row.queue_position,
+                limits: t.limits,
+                queued: !paused && self.queue_limited(),
+                naming: 0,
+                linked: Vec::new(),
+                file_paths: t.file_paths,
+                files: t.files,
+                tracker_session: None,
+            })
+            .await;
+        if let Err(e) = spawned {
+            let _ = self.db(move |db| db.remove_torrent(&key)).await;
+            return Err(e);
+        }
+        self.inner
+            .seeding
+            .lock()
+            .expect("seeding lock poisoned")
+            .insert(key, t.seed);
+        self.show_imported(imported);
+        Ok(())
+    }
+
+    /// Add a torrent that was moved here from another machine, with its files in place.
+    async fn add_moved(
+        &self,
+        mut t: client_import::PlannedTorrent,
+        imported: db::ImportedRow,
+        placements: Vec<Placement>,
+    ) -> Result<(), CoreError> {
+        let data = self.inner.config.data_dir.clone();
+        let save = PathBuf::from(&t.row.save_path);
+        let held = tokio::task::spawn_blocking(move || held_dir_for(&data, &save))
+            .await
+            .expect("held path probe panicked");
+        t.row.held_path = Some(held.join(&t.row.id).to_string_lossy().into_owned());
+        let new = db::NewImport {
+            row: t.row.clone(),
+            seed: t.seed,
+            files: t.files.clone(),
+            imported: Some(imported.clone()),
+        };
+        let mut stored = self.db(move |db| db.insert_imported(&[new])).await?;
+        stored.pop().expect("one was stored")?;
+        self.spawn_planned(t, &imported, Some(placements)).await?;
+        self.apply_queue().await;
+        self.refresh();
+        Ok(())
     }
 
     /// Remove superseded torrents whose tracker now says they're unregistered (their files
@@ -2659,7 +2717,7 @@ impl Core {
         let mut by_source: HashMap<String, Vec<db::ImportedRow>> = HashMap::new();
         for r in self.db(|db| db.imported()).await? {
             // Only Deluge's could be imported back then.
-            if r.origin.client == ClientKind::Deluge {
+            if r.origin.client == ClientKind::Deluge && r.origin.machine.is_none() {
                 by_source
                     .entry(r.origin.config_dir.clone())
                     .or_default()
@@ -4171,7 +4229,9 @@ impl Core {
             .map(|f| {
                 let (mut here, mut elsewhere) = (0u32, 0u32);
                 for r in rows.iter().filter(|r| {
-                    r.origin.client == f.client && sources[&r.origin.config_dir] == f.config_dir
+                    r.origin.machine.is_none()
+                        && r.origin.client == f.client
+                        && sources[&r.origin.config_dir] == f.config_dir
                 }) {
                     if r.key.space == space {
                         here += 1;
@@ -4179,19 +4239,7 @@ impl Core {
                         elsewhere += 1;
                     }
                 }
-                apitorrent_types::ClientInstall {
-                    client: f.client,
-                    config_dir: f.config_dir.display().to_string(),
-                    suggested_slug: client_import::suggested_slug(f.client, Path::new(&f.name)),
-                    name: f.name,
-                    running: f.running,
-                    units: f.units,
-                    control_port: f.control_port,
-                    torrents: f.torrents,
-                    problem: f.problem,
-                    imported_here: here,
-                    imported_elsewhere: elsewhere,
-                }
+                client_import::install_view(f, here, elsewhere)
             })
             .collect())
     }
@@ -6131,6 +6179,7 @@ impl Core {
             .store(true, std::sync::atomic::Ordering::Relaxed);
         self.inner.stop.notify_waiters();
         self.forget_staged(None);
+        self.stop_moves();
         for p in self
             .inner
             .pending

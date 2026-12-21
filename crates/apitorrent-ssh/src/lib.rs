@@ -14,6 +14,7 @@ mod sftp;
 
 use std::fmt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use apitorrent_import::machine::{
@@ -103,6 +104,8 @@ pub struct Ssh {
     name: String,
     handle: Handle<Checker>,
     files: Files,
+    /// The part for files broke, though the connection itself may look fine.
+    broken: AtomicBool,
 }
 
 impl fmt::Debug for Ssh {
@@ -155,6 +158,7 @@ pub async fn connect(
         name: target.to_string(),
         handle,
         files,
+        broken: AtomicBool::new(false),
     })
 }
 
@@ -238,10 +242,14 @@ impl Ssh {
 
     /// An error as it is, unless what is behind it is that the connection broke.
     fn told(&self, e: MachineError) -> MachineError {
-        match e {
+        let e = match e {
             MachineError::Other(why) if self.handle.is_closed() => MachineError::Lost(why),
             e => e,
+        };
+        if matches!(e, MachineError::Lost(_)) {
+            self.broken.store(true, Ordering::Relaxed);
         }
+        e
     }
 }
 
@@ -251,7 +259,7 @@ impl Machine for Ssh {
     }
 
     fn connected(&self) -> bool {
-        !self.handle.is_closed()
+        !self.handle.is_closed() && !self.broken.load(Ordering::Relaxed)
     }
 
     fn home(&self) -> Answer<'_, String> {

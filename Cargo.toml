@@ -27,6 +27,7 @@ apitorrent-core = { path = "crates/apitorrent-core" }
 apitorrent-server = { path = "crates/apitorrent-server" }
 apitorrent-deluge = { path = "crates/apitorrent-deluge" }
 apitorrent-import = { path = "crates/apitorrent-import" }
+apitorrent-ssh = { path = "crates/apitorrent-ssh" }
 apitorrent-mse = { path = "crates/apitorrent-mse" }
 apitorrent-utp = { path = "crates/apitorrent-utp" }
 apitorrent-auth = { path = "crates/apitorrent-auth" }

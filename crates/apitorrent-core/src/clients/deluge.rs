@@ -155,7 +155,8 @@ async fn reach(host: &Host, config_dir: &Path) -> Result<Option<DelugeClient>, S
         // On another machine it has to be certain.
         Err(e) if not_running(&e) && running.is_none() && (host.is_here() || !may_run) => Ok(None),
         Err(e) if not_running(&e) => Err(format!(
-            "a Deluge daemon {} with {} but couldn't be reached to pause it there: {e}",
+            "a Deluge daemon {} with {} but couldn't be reached to pause it there: {e}. You \
+             can also stop that daemon",
             if running.is_some() {
                 "is running"
             } else {

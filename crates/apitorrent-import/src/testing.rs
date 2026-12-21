@@ -30,6 +30,8 @@ pub struct Folder {
     pub lost: AtomicBool,
     /// The connection breaks once this many more bytes were read.
     pub breaks_after: AtomicUsize,
+    /// It breaks instead of answering once this many more requests were answered.
+    pub requests_left: AtomicUsize,
     /// It never connects to anything for us.
     pub no_dialing: bool,
     /// Written to while it is copied, this many times.
@@ -43,6 +45,7 @@ impl Default for Folder {
             asked: AtomicUsize::new(0),
             lost: AtomicBool::new(false),
             breaks_after: AtomicUsize::new(usize::MAX),
+            requests_left: AtomicUsize::new(usize::MAX),
             no_dialing: false,
             busy: Mutex::default(),
         }
@@ -73,10 +76,30 @@ impl Folder {
 
     fn at(&self, path: &str) -> Result<PathBuf, MachineError> {
         self.asked.fetch_add(1, Ordering::Relaxed);
+        self.request()?;
+        Ok(self.root.join(path.trim_start_matches('/')))
+    }
+
+    /// The connection breaks.
+    pub fn break_now(&self) {
+        self.lost.store(true, Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn requests_left(&self) -> usize {
+        self.requests_left.load(Ordering::Relaxed)
+    }
+
+    fn request(&self) -> Result<(), MachineError> {
+        match self.requests_left.load(Ordering::Relaxed) {
+            usize::MAX => {}
+            0 => self.break_now(),
+            n => self.requests_left.store(n - 1, Ordering::Relaxed),
+        }
         if self.lost.load(Ordering::Relaxed) {
             return Err(MachineError::Lost("pulled the plug".to_owned()));
         }
-        Ok(self.root.join(path.trim_start_matches('/')))
+        Ok(())
     }
 
     #[must_use]
@@ -190,6 +213,7 @@ impl Machine for Folder {
             if self.no_dialing {
                 return Err(MachineError::NoDialing);
             }
+            self.request()?;
             let refused = |_| MachineError::NothingListens(to.clone());
             match to {
                 Listener::Tcp { host, port } => {

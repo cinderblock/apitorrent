@@ -394,7 +394,14 @@ fn cannot_ask<I: Installation>(dir: &Path, why: &AskError) -> String {
         AskError::Refused => format!(
             "{runs}, and its {remote} refused that username and password. Check them, {otherwise}"
         ),
-        e => format!("{runs}, and couldn't be reached to stop them there: {e}"),
+        e => {
+            let instead = if I::SAVES_STOPS {
+                format!("Stop them in {client} yourself, or close it")
+            } else {
+                format!("Close {client}")
+            };
+            format!("{runs}, and couldn't be reached to stop them there: {e}. {instead}")
+        }
     }
 }
 

@@ -240,6 +240,12 @@ pub fn unreadable(client: ClientKind) -> String {
     format!("apitorrent can't read it: run apitorrent as the user {client} runs as")
 }
 
+/// [`unreadable`], for a client on a machine apitorrent signs in to.
+#[must_use]
+pub fn unreadable_there(client: ClientKind) -> String {
+    format!("this account can't read it: sign in as the user {client} runs as")
+}
+
 /// A path on this machine with links resolved, or as it is when it can't be reached.
 #[must_use]
 pub fn canonical(p: &Path) -> PathBuf {
