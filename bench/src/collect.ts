@@ -2,6 +2,7 @@
 // Nothing here asks a client how it's doing.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { SLICE } from './config';
 import type { Container } from './docker';
 import { pidsOf } from './docker';
 import { bt0Counters } from './net';
@@ -201,6 +202,8 @@ export interface Sample {
   outsideCutPct?: number;
   /** CPU used on the idle SMT siblings, % of those CPUs. */
   siblingsPct?: number;
+  /** Cores kept busy by the rest of the host, anywhere on it: shared cache and memory reach past the pinning. */
+  hostCores?: number;
 }
 
 export interface SamplerOpts {
@@ -220,6 +223,7 @@ export class Sampler {
   private slow?: ReturnType<typeof setInterval>;
   private prevThreads = new Map<string, Map<string, { ticks: number; comm: string }>>();
   private prevCpu = perCpuTimes();
+  private prevOthers = othersCpu();
   private prevCut?: CgroupStat;
   private prevT = mono();
   readonly t0 = mono();
@@ -279,6 +283,9 @@ export class Sampler {
       const cutOwnS = (cg.cpuUsec - (this.prevCut?.cpuUsec ?? cg.cpuUsec)) / 1e6;
       const outside = Math.max(0, cutBusyS - cutOwnS);
       const siblings = this.opts.idleCpus.length ? busy(this.opts.idleCpus) : 0;
+      const others = othersCpu();
+      const hostCores = coresBetween(this.prevOthers, others, dt);
+      this.prevOthers = others;
       this.prevCpu = cpu;
       this.prevCut = cg;
       this.samples.push({
@@ -290,6 +297,7 @@ export class Sampler {
         refMaxThreadPct: refMax,
         refMaxThread,
         outsideCutPct: (outside / (dt * this.opts.cutCpus.length)) * 100,
+        hostCores,
         siblingsPct: this.opts.idleCpus.length ? (siblings / (dt * this.opts.idleCpus.length)) * 100 : 0,
       });
     } catch {
@@ -309,6 +317,26 @@ export async function residentBytes(files: string[]): Promise<number> {
     if (!Number.isFinite(n)) throw new Error(`fincore: unexpected line ${l}`);
     return sum + n;
   }, 0);
+}
+
+/** CPU time (µs) used so far by everything on the host outside the bench, per top-level cgroup. */
+export function othersCpu(root = '/sys/fs/cgroup', bench: string = SLICE): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const name of readdirSync(root)) {
+    if (name === bench || !/\.(slice|scope)$/.test(name)) continue;
+    const m = /^usage_usec (\d+)/m.exec(readText(`${root}/${name}/cpu.stat`));
+    if (!m) throw new Error(`${root}/${name}/cpu.stat has no usage_usec`);
+    out.set(name, Number(m[1]));
+  }
+  if (!out.size) throw new Error(`no cgroups besides ${bench} under ${root}`);
+  return out;
+}
+
+/** Cores the rest of the host kept busy between two readings, on average. */
+export function coresBetween(a: Map<string, number>, b: Map<string, number>, seconds: number): number {
+  let us = 0;
+  for (const [name, v] of b) us += Math.max(0, v - (a.get(name) ?? v));
+  return us / 1e6 / seconds;
 }
 
 /** Host facts for the manifest. */

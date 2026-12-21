@@ -5,7 +5,9 @@
 //   list <suite>               the suite's cell ids
 //   build [image...]           build the images (all, or the named ones)
 //   fixtures <suite|all>       write payloads and make torrents
-//   run <suite> [--only RE] [--seed S] [--retry-failed]
+//   run <suite> [--only RE] [--seed S] [--retry-failed] [--quiet-cores N] [--until TIME]
+//                              --quiet-cores: before each run, wait until the rest of the host uses at
+//                              most N cores. --until: start no run after TIME (ISO); exit code 4
 //   analyze <results-dir>      summary.json, points.csv, summary.md
 //   report                     refill the generated tables in RESULTS.md
 //   clean                      remove harness containers, the work dir and the RAM copies
@@ -78,6 +80,12 @@ async function main(argv: string[]): Promise<number> {
       const retryFailed = args.includes('--retry-failed');
       if (retryFailed) args.splice(args.indexOf('--retry-failed'), 1);
       const seed = flag(args, '--seed');
+      const quiet = flag(args, '--quiet-cores');
+      const quietCores = quiet === undefined ? undefined : Number(quiet);
+      if (quietCores !== undefined && !(quietCores > 0)) throw new Error(`--quiet-cores ${quiet}: not a number of cores`);
+      const untilArg = flag(args, '--until');
+      const until = untilArg === undefined ? undefined : Date.parse(untilArg);
+      if (until !== undefined && Number.isNaN(until)) throw new Error(`--until ${untilArg}: not a time`);
       const suite = args[0];
       if (!suite) throw new Error('run <suite>');
       const host = loadHost();
@@ -94,7 +102,7 @@ async function main(argv: string[]): Promise<number> {
       // The controller itself stays off the client's cores.
       await run(['taskset', '-a', '-p', '-c', cpuList(host.cpus.aux), String(process.pid)]);
       try {
-        return await runSuite(host, suite, { only: only ? new RegExp(only) : undefined, seed, retryFailed });
+        return await runSuite(host, suite, { only: only ? new RegExp(only) : undefined, seed, retryFailed, quietCores, until });
       } finally {
         await giveBack(host.results);
       }

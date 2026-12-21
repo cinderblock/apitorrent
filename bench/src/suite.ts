@@ -10,10 +10,10 @@ import type { Host } from './config';
 import { imageId, removeAllLabelled, startContainer } from './docker';
 import { FIXTURES } from './fixtures';
 import { type Cell, cutLink, estimateSuite, type ProfileId, suiteCells } from './matrix';
-import { setIoDevice } from './collect';
+import { coresBetween, othersCpu, setIoDevice } from './collect';
 import { DataPlane } from './net';
 import { type Ctx, type RunRecord, runOnce } from './runner';
-import { isoNow, log, prng, run, shuffle } from './util';
+import { isoNow, log, mono, prng, run, shuffle, sleep } from './util';
 
 export const MAX_ATTEMPTS = 3;
 
@@ -157,11 +157,49 @@ export interface SuiteOpts {
   only?: RegExp;
   /** Give cells whose earlier attempts all failed a fresh set of attempts (after a fix). */
   retryFailed?: boolean;
+  /** Before each run, wait while the rest of the host keeps more than this many cores busy. */
+  quietCores?: number;
+  /** Start no run after this time (epoch ms); the suite resumes from there next time. */
+  until?: number;
+}
+
+/** Exit code of a suite that stopped at its deadline with runs left. */
+export const STOPPED = 4;
+
+const past = (until?: number) => until !== undefined && Date.now() >= until;
+
+/**
+ * Waits for a quiet host: a two-second look, and if that is busy, a full minute of quiet.
+ * Returns false when the deadline came first.
+ */
+export async function waitQuiet(
+  limit: number,
+  until?: number,
+  measure: (ms: number) => Promise<number> = async ms => {
+    const [a, t] = [othersCpu(), mono()];
+    await sleep(ms);
+    return coresBetween(a, othersCpu(), mono() - t);
+  },
+): Promise<boolean> {
+  const first = await measure(2000);
+  if (first <= limit) return !past(until);
+  log(`the rest of the host keeps ${first.toFixed(1)} cores busy (limit ${limit}); waiting for a quiet minute`);
+  const t0 = mono();
+  for (let quiet = 0; quiet < 6; ) {
+    if (past(until)) return false;
+    quiet = (await measure(10_000)) <= limit ? quiet + 1 : 0;
+  }
+  log(`quiet again after ${((mono() - t0) / 60).toFixed(1)} min`);
+  return !past(until);
 }
 
 export async function runSuite(host: Host, suite: string, opts: SuiteOpts = {}): Promise<number> {
   const cells = suiteCells(suite).filter(c => !opts.only || opts.only.test(c.id));
   if (!cells.length) throw new Error('no cells to run');
+  if (past(opts.until)) {
+    log(`${suite}: not started, the deadline has passed`);
+    return STOPPED;
+  }
   await preflight(host, cells);
   const images = await suiteImages(cells);
   const results = host.results;
@@ -188,6 +226,11 @@ export async function runSuite(host: Host, suite: string, opts: SuiteOpts = {}):
       host: await hostFacts(host),
       ceilings: {},
     };
+  }
+  const ready = () => (opts.quietCores === undefined ? Promise.resolve(!past(opts.until)) : waitQuiet(opts.quietCores, opts.until));
+  if (!(await ready())) {
+    log(`${suite}: not started, the host stayed busy until the deadline`);
+    return STOPPED;
   }
   for (const p of [...new Set(cells.map(c => c.profile))]) {
     if (p === 'S2' || manifest.ceilings[p]) continue;
@@ -216,6 +259,10 @@ export async function runSuite(host: Host, suite: string, opts: SuiteOpts = {}):
       if (prior.some(clean) || prior.length >= budget) continue;
       let ok = false;
       for (let attempt = prior.length + 1; attempt <= budget; attempt++) {
+        if (!(await ready())) {
+          log(`${suite}: stopped at its deadline in round ${round}, after ${ran} runs; run it again to resume`);
+          return STOPPED;
+        }
         const rec = await runOnce(ctx, cell, round, attempt);
         ran++;
         const dir = runDir(results, cell);

@@ -41,6 +41,8 @@ export const TAINT = {
   outsidePct: 10,
   /** Mean CPU on the client's idle SMT siblings, %. */
   siblingsPct: 10,
+  /** Mean cores kept busy by the rest of the host, on any of its CPUs. The build host idles at about 1. */
+  hostCores: 4,
   /** Busiest reference-peer thread, % of a core (the plan's 75%). */
   refThreadPct: 75,
 };
@@ -514,8 +516,11 @@ class Run {
     this.rec.peaks.refThreadPct = refMax;
     this.rec.peaks.outsideCutMeanPct = outside;
     this.rec.peaks.siblingsMeanPct = siblings;
+    const hostCores = mean(s.map(x => x.hostCores ?? 0));
+    this.rec.peaks.hostCoresMean = hostCores;
     if (outside > TAINT.outsidePct) this.rec.tainted.push(`outside load on the client's cores: ${outside.toFixed(1)}%`);
     if (siblings > TAINT.siblingsPct) this.rec.tainted.push(`load on the idle SMT siblings: ${siblings.toFixed(1)}%`);
+    if (hostCores > TAINT.hostCores) this.rec.tainted.push(`the rest of the host kept ${hostCores.toFixed(1)} cores busy`);
     if (refMax > TAINT.refThreadPct) {
       this.rec.tainted.push(`a reference peer thread (${busiest?.refMaxThread ?? '?'}) reached ${refMax.toFixed(0)}% of a core`);
     }

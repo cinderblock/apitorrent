@@ -1,14 +1,60 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { peakAnon, steadyRate } from '../src/analyze';
 import { IMAGES } from '../src/build';
 import { CLIENTS } from '../src/clients';
 import { Api as DelugeApi } from '../src/clients/deluge';
 import type { RValue } from '../src/proto/rencode';
+import { coresBetween, othersCpu } from '../src/collect';
 import { loadVersions, parseCpuList } from '../src/config';
 import { announceHashes, FIXTURES } from '../src/fixtures';
 import { cutLink, rttMs, SUITES, suiteCells } from '../src/matrix';
 import { compare, quantile, summarize } from '../src/stats';
+import { waitQuiet } from '../src/suite';
 import { prng, shuffle, stableJson } from '../src/util';
+
+describe('quiet host', () => {
+  test('counts every top-level cgroup but the bench', () => {
+    const root = mkdtempSync(join(tmpdir(), 'bench-cgroup-'));
+    const use = (name: string, usec: number) => {
+      mkdirSync(join(root, name), { recursive: true });
+      writeFileSync(join(root, name, 'cpu.stat'), `usage_usec ${usec}\nuser_usec 1\n`);
+    };
+    try {
+      use('user.slice', 1e6);
+      use('system.slice', 5e6);
+      use('apitorrentbench.slice', 9e6);
+      const a = othersCpu(root);
+      use('user.slice', 21e6);
+      use('system.slice', 10e6);
+      use('apitorrentbench.slice', 99e6);
+      expect([...a.keys()].sort()).toEqual(['system.slice', 'user.slice']);
+      expect(coresBetween(a, othersCpu(root), 10)).toBe(2.5);
+    } finally {
+      rmSync(root, { recursive: true });
+    }
+  });
+  const feed = (values: number[]) => {
+    const seen: number[] = [];
+    return { seen, measure: async (ms: number) => (seen.push(ms), values[seen.length - 1] ?? 0) };
+  };
+  test('goes at once when quiet', async () => {
+    const f = feed([1]);
+    expect(await waitQuiet(3, undefined, f.measure)).toBe(true);
+    expect(f.seen).toEqual([2000]);
+  });
+  test('after a busy look, waits for a whole quiet minute', async () => {
+    const f = feed([9, 1, 1, 9, 1, 1, 1, 1, 1, 1]);
+    expect(await waitQuiet(3, undefined, f.measure)).toBe(true);
+    expect(f.seen).toHaveLength(10);
+  });
+  test('gives up at the deadline', async () => {
+    expect(await waitQuiet(3, Date.now() - 1, feed([1]).measure)).toBe(false);
+    expect(await waitQuiet(3, Date.now() - 1, feed([9]).measure)).toBe(false);
+  });
+});
 
 describe('deluge', () => {
   // Deluge's torrents_status_update: each call asks libtorrent for an alert, and each alert
