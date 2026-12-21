@@ -141,6 +141,18 @@ pub struct UnfinishedFiles {
     pub ending: bool,
 }
 
+/// Files new torrents leave out, however they arrive: from the dialog, a watch folder, a rule,
+/// or a plugin. Torrents already here, and those imported from another client, keep theirs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct SkipFiles {
+    pub enabled: bool,
+    /// File globs as in [`crate::automation::FileSelection`]: `*.nfo` matches names in any
+    /// folder, and one with a `/` matches the whole path inside the torrent.
+    pub patterns: Vec<String>,
+}
+
 /// `PUT /torrents/{id}/name`: show the torrent under another name. `null` (or nothing but
 /// spaces) goes back to its own. Its files keep their names, and peers and trackers see no
 /// difference.

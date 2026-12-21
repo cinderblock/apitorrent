@@ -100,6 +100,7 @@ pub fn summary(id: &str, state: TorrentState) -> TorrentSummary {
         root: None,
         unfinished_dir: None,
         low_space_on: None,
+        all_skipped: false,
         trackers: Vec::new(),
         tracker_seeds: None,
         tracker_leechers: None,
@@ -120,6 +121,7 @@ impl AppApi for FakeApp {
             peer_port: 6881,
             speeds: apitorrent_plugin_api::AppSpeeds::default(),
             unfinished: apitorrent_types::files::UnfinishedFiles::default(),
+            skip_files: apitorrent_types::files::SkipFiles::default(),
         }
     }
 

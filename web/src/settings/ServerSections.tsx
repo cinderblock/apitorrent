@@ -18,7 +18,7 @@ import { DedupeStatus, LibraryFolders } from "../components/LibrarySection";
 import { MoveCompletedFields } from "../components/MoveCompletedFields";
 import { describeSeedLimits } from "../components/SeedLimitsFields";
 import { StorageRoots } from "../components/StorageRootsSection";
-import { AmountInput, ChoiceCards, ListInput, Note, RateInput, SettingCard, SettingRow, TiersInput, ToggleRow, rateWords, type Choice } from "./controls";
+import { AmountInput, ChoiceCards, LinesInput, ListInput, Note, RateInput, SettingCard, SettingRow, TiersInput, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BackupsCard } from "./BackupsCard";
 import { NetworkCards } from "./NetworkCard";
@@ -543,6 +543,31 @@ export function FilesSection(props: DraftProps) {
   return (
     <>
       {serverAdmin && <WatchFoldersCard {...props} />}
+      <SettingCard
+        title={t`Files to skip`}
+        description={t`For every new torrent, however it is added: here, from a watch folder, by a rule, or by another program. The Add dialog shows what is skipped, and you can tick any file again. Torrents already added, and imported ones, stay as they are.`}
+      >
+        <ToggleRow
+          label={t`Skip files that match a pattern`}
+          checked={draft.skipFiles.enabled}
+          onChange={(enabled) => update({ skipFiles: { ...draft.skipFiles, enabled } })}
+        >
+          <SettingRow
+            label={t`Patterns`}
+            description={<Trans>One per line. <code>*.nfo</code> matches a name in any folder, and <code>**/Sample/**</code> everything in a folder called Sample. Capital letters don&apos;t matter.</Trans>}
+            htmlFor="s-skip-patterns"
+            wide
+          >
+            <LinesInput
+              id="s-skip-patterns"
+              value={draft.skipFiles.patterns}
+              // oxlint-disable-next-line lingui/no-unlocalized-strings -- patterns
+              placeholder={"*.nfo\n*.exe\n**/Sample/**"}
+              onChange={(patterns) => update({ skipFiles: { ...draft.skipFiles, patterns } })}
+            />
+          </SettingRow>
+        </ToggleRow>
+      </SettingCard>
       <SettingCard title={t`File names`} description={t`For new torrents. Torrents already added keep their names.`}>
         <ChoiceCards label={t`File names`} columns={2} value={draft.naming} options={NAMING} onChange={(naming) => update({ naming })} />
       </SettingCard>

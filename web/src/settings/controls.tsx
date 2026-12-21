@@ -7,7 +7,7 @@ import { Children, useEffect, useId, useState, type ReactNode } from "react";
 
 import { sameTiers, tiersFromText, tiersToText } from "../components/trackerTiers";
 import { formatRate } from "../format";
-import { RATE_UNIT_BYTES, parseAmount, parseLabels, pickRateUnit, rateFrom, rateIn, type RateUnit } from "./model";
+import { RATE_UNIT_BYTES, parseAmount, parseLabels, parseLines, pickRateUnit, rateFrom, rateIn, type RateUnit } from "./model";
 
 /** A titled group of settings rows. */
 export function SettingCard({ title, description, children, footer }: { title?: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode }) {
@@ -136,6 +136,29 @@ export function ListInput({ id, value, onChange, placeholder }: { id: string; va
       onChange={(e) => {
         setText(e.target.value);
         onChange(parseLabels(e.target.value));
+      }}
+    />
+  );
+}
+
+/** A list typed one per line; the text is kept as typed, so a new line doesn't vanish. */
+export function LinesInput({ id, value, onChange, placeholder }: { id: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string }) {
+  const [text, setText] = useState(value.join("\n"));
+  useEffect(() => {
+    if (parseLines(text).join("\n") !== value.join("\n")) setText(value.join("\n"));
+  }, [value]);
+  return (
+    <textarea
+      id={id}
+      className="s-text"
+      rows={Math.min(12, Math.max(3, text.split("\n").length))}
+      value={text}
+      placeholder={placeholder}
+      spellCheck={false}
+      autoComplete="off"
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(parseLines(e.target.value));
       }}
     />
   );

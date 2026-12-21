@@ -531,6 +531,11 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                   <Trans>Originally {ph({ path: f.originalPath })}</Trans>
                 </div>
               )}
+              {f.skippedBy && f.priority === 0 && (
+                <div className="file-note muted">
+                  <Trans>Skipped because it matches <code>{ph({ pattern: f.skippedBy })}</code></Trans>
+                </div>
+              )}
               {f.reused && <div className="file-reuse muted">{describeReuse(f.reused, f.length)}</div>}
               {f.movedTo !== null && <MovedTo path={f.movedTo} />}
               {f.moveError && (

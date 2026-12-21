@@ -193,6 +193,14 @@ pub struct FileOptions {
     /// Pending sequential-all request for a magnet whose files aren't known yet; expanded
     /// into `sequential` once metadata arrives.
     pub sequential_all: bool,
+    /// What a magnet's request says about [`Settings::skip_files`], until its files are
+    /// known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skip_files: Option<bool>,
+    /// Files those patterns skipped, each with its pattern. One that is wanted after all
+    /// leaves the list.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<(u32, String)>,
     /// What the client it was imported from adds to the names of unfinished files
     /// (`.!qB`, `.part`). Each file that has it loses it once complete; `None` when no
     /// file has it.
@@ -244,6 +252,14 @@ impl FileOptions {
 
     pub fn is_sequential(&self, file: usize) -> bool {
         self.sequential.iter().any(|&(f, _)| f as usize == file)
+    }
+
+    /// The pattern that skipped a file.
+    pub fn skipped_by(&self, file: usize) -> Option<&str> {
+        self.skipped
+            .iter()
+            .find(|(f, _)| *f as usize == file)
+            .map(|(_, p)| p.as_str())
     }
 
     pub fn moved_to(&self, file: usize) -> Option<&str> {

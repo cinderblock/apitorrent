@@ -13,6 +13,7 @@ import type { NetworkSettings } from "./NetworkSettings";
 import type { ProxySettings } from "./ProxySettings";
 import type { QueueSettings } from "./QueueSettings";
 import type { SeedLimits } from "./SeedLimits";
+import type { SkipFiles } from "./SkipFiles";
 import type { TrashSettings } from "./TrashSettings";
 import type { UnfinishedFiles } from "./UnfinishedFiles";
 import type { WatchFolder } from "./WatchFolder";
@@ -87,6 +88,10 @@ moveCompleted: MoveCompleted,
  * Where new torrents' files are, and what they are called, until they are complete.
  */
 unfinished: UnfinishedFiles, 
+/**
+ * Files new torrents leave out.
+ */
+skipFiles: SkipFiles, 
 /**
  * Trackers every new torrent also announces to, in tiers after its own. Never a private
  * torrent, nor one imported from another client. Torrents already here keep theirs.

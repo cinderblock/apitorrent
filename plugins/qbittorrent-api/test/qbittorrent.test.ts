@@ -82,7 +82,7 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
         supersededBy: null,
         supersededByUpdate: false,
         waitingIn: null,
-        leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null,
+        leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, allSkipped: false,
       };
       host.torrents.push(summary);
       details[a.id] = {
@@ -550,6 +550,7 @@ describe("changes reach apitorrent", () => {
       peerPort: 1,
       speeds: { downloadRate: 100, uploadRate: 0, alt },
       unfinished: { folder: "/data/unfinished", ending: true },
+      skipFiles: { enabled: true, patterns: ["*.nfo", "*.exe"] },
     } as unknown as AppInfo;
     expect(preferences(info)).toMatchObject({
       dl_limit: 100,
@@ -560,6 +561,8 @@ describe("changes reach apitorrent", () => {
       temp_path: "/data/unfinished",
       temp_path_enabled: true,
       incomplete_files_ext: true,
+      excluded_file_names: "*.nfo\n*.exe",
+      excluded_file_names_enabled: true,
     });
     expect(rateLimits(info)).toEqual({ download: 100, upload: 0 });
     alt.on = true;

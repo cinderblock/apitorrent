@@ -68,6 +68,10 @@ pub struct AddOptions {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub tags: Vec<String>,
+    /// `false`: [`crate::Settings::skip_files`] doesn't apply.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub skip_files: Option<bool>,
     #[ts(as = "Option<UnwantedPolicy>", optional)]
     pub unwanted_policy: UnwantedPolicy,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -106,6 +110,7 @@ impl AddOptions {
             paused,
             label,
             tags,
+            skip_files,
             unwanted_policy,
             limits,
             seed_limits,
@@ -123,6 +128,7 @@ impl AddOptions {
             label,
             tags,
             file_priorities: None,
+            skip_files,
             unwanted_policy,
             limits,
             seed_limits,
@@ -191,6 +197,7 @@ mod tests {
             "paused": true,
             "label": "tv",
             "tags": ["hd"],
+            "skipFiles": false,
             "unwantedPolicy": "delete",
             "limits": { "downloadRate": 1024, "uploadRate": 0, "maxConnections": 5, "uploadSlots": 2 },
             "seedLimits": { "ratio": 2.0, "seedMinutes": 60, "action": "pause" },

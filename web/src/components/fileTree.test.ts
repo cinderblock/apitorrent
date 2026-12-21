@@ -25,6 +25,7 @@ function makeFile(partial: Partial<TorrentFile> & { index: number; path: string;
     movedTo: null,
     unfinishedPath: null,
     moveError: null,
+    skippedBy: null,
     ...partial,
   };
 }
@@ -38,6 +39,7 @@ function makeSource(id: string, name: string, savePath: string, files: TorrentFi
     root: null,
     unfinishedDir: null,
     lowSpaceOn: null,
+    allSkipped: false,
     infoHashV1: null,
     infoHashV2: null,
     state: "seeding",

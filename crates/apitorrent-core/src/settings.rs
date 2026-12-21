@@ -43,6 +43,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         file_order: apitorrent_types::files::FileOrder::default(),
         move_completed: apitorrent_types::files::MoveCompleted::default(),
         unfinished: apitorrent_types::files::UnfinishedFiles::default(),
+        skip_files: apitorrent_types::files::SkipFiles::default(),
         new_torrent_trackers: Vec::new(),
         watch_folders: Vec::new(),
         proxy: apitorrent_types::ProxySettings::default(),
@@ -346,6 +347,7 @@ pub fn validate(s: &Settings) -> Result<(), String> {
         }
     }
     crate::unfinished::validate(&s.unfinished)?;
+    crate::skip::validate(&s.skip_files)?;
     crate::backup::validate(&s.backup)?;
     if s.trash.keep_days > MAX_KEEP_DAYS {
         return Err(format!(

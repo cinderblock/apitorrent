@@ -112,6 +112,14 @@ export function AddAdvancedOptions({
               <label className="check">
                 <input
                   type="checkbox"
+                  checked={advanced.skipFiles}
+                  onChange={(e) => set("skipFiles", e.target.checked)}
+                />
+                <Trans>Skip files that match the patterns in settings</Trans>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
                   checked={advanced.sequential}
                   onChange={(e) => set("sequential", e.target.checked)}
                 />

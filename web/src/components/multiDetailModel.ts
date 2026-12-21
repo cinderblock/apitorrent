@@ -94,6 +94,14 @@ export function torrentStatusInfo(t: TorrentSummary): { key: string; label: stri
       tone: "warn",
     };
   }
+  if (t.allSkipped) {
+    return {
+      key: "allSkipped",
+      label: tr`All files skipped`,
+      detail: tr`Every file matched a pattern to skip`,
+      tone: "warn",
+    };
+  }
   if (t.lowSpaceOn) {
     return {
       key: `lowSpace:${t.lowSpaceOn}`,

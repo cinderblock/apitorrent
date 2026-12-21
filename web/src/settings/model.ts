@@ -5,7 +5,7 @@ import { t } from "@lingui/core/macro";
 
 import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
-import { moveProblems, trimMove, unfinishedProblem } from "../components/fileSettings";
+import { moveProblems, skipFilesProblem, trimMove, unfinishedProblem } from "../components/fileSettings";
 import { tiersProblem } from "../components/trackerTiers";
 import { altSpeedsProblem } from "./altSpeeds";
 import { backupProblem } from "./backupSettings";
@@ -108,9 +108,9 @@ export const SECTIONS: readonly Section[] = [
     id: "files",
     title: t`Files`,
     group: "server",
-    summary: t`Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads`,
-    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
-    fields: ["watchFolders", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "trash", "backup", "maxOpenFiles"],
+    summary: t`Watch folders, files to skip, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
+    fields: ["watchFolders", "skipFiles", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "trash", "backup", "maxOpenFiles"],
     visible: always,
   },
   {
@@ -223,6 +223,8 @@ export function draftProblems(draft: Settings): Problem[] {
     }
   });
   for (const p of watchFolderProblems(draft.watchFolders)) out.push({ section: "files", message: p });
+  const skip = skipFilesProblem(draft.skipFiles);
+  if (skip) out.push({ section: "files", message: skip });
   const unfinished = unfinishedProblem(draft.unfinished);
   if (unfinished) out.push({ section: "files", message: unfinished });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
@@ -294,10 +296,14 @@ export function parseAmount(text: string): number {
 
 /** Labels typed comma-separated: trimmed, blanks and repeats dropped. */
 export function parseLabels(text: string): string[] {
-  const out: string[] = [];
-  for (const raw of text.split(",")) {
-    const l = raw.trim();
-    if (l !== "" && !out.includes(l)) out.push(l);
-  }
-  return out;
+  return distinct(text.split(","));
+}
+
+/** Entries typed one per line: trimmed, blanks and repeats dropped. */
+export function parseLines(text: string): string[] {
+  return distinct(text.split("\n"));
+}
+
+function distinct(parts: readonly string[]): string[] {
+  return [...new Set(parts.map((p) => p.trim()).filter(Boolean))];
 }

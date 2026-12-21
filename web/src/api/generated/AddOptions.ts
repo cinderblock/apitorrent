@@ -13,4 +13,8 @@ export type AddOptions = {
 /**
  * `None`: the folder the label's rule names, or the space's download folder.
  */
-savePath?: string, paused?: boolean, label?: string, tags?: Array<string>, unwantedPolicy?: UnwantedPolicy, limits?: TorrentLimits, seedLimits?: SeedLimits, fileOrder?: FileOrder, sequential?: boolean, firstLast?: boolean, superSeed?: boolean, moveCompleted?: MoveCompleted, queueTop?: boolean, };
+savePath?: string, paused?: boolean, label?: string, tags?: Array<string>, 
+/**
+ * `false`: [`crate::Settings::skip_files`] doesn't apply.
+ */
+skipFiles?: boolean, unwantedPolicy?: UnwantedPolicy, limits?: TorrentLimits, seedLimits?: SeedLimits, fileOrder?: FileOrder, sequential?: boolean, firstLast?: boolean, superSeed?: boolean, moveCompleted?: MoveCompleted, queueTop?: boolean, };

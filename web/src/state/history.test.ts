@@ -35,7 +35,7 @@ function torrent(id: string, downloadRate: number, uploadRate: number): TorrentS
     supersededBy: null,
     supersededByUpdate: false,
     waitingIn: null,
-    leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null,
+    leftoverIn: null, root: null, unfinishedDir: null, lowSpaceOn: null, allSkipped: false,
     trackers: [],
     trackerSeeds: null,
     trackerLeechers: null,

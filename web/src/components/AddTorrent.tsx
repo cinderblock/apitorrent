@@ -17,11 +17,12 @@ import { AddAdvancedOptions } from "./AddAdvancedOptions";
 import {
   addTrackerToMatchRules,
   buildAddOptions,
-  buildFilePrioritiesArray,
   buildFolderPresets,
   combineSpaceSuggestions,
   DEFAULT_ADVANCED,
   extractLinks,
+  fileChoice,
+  filePriority,
   formatMatchReason,
   isPathWithinRoots,
   isWebUrl,
@@ -122,6 +123,23 @@ function makeFileEntry(file: File): FileEntry {
 /** What a link itself says, before the server has looked at it. */
 function quickLook(link: string): ReturnType<typeof parseMagnetQuick> {
   return isWebUrl(link) ? { name: urlName(link), trackers: [], totalSize: null } : parseMagnetQuick(link);
+}
+
+/** How many files the server's patterns skip, and that none are left when that's so. */
+function SkippedNote({ summary: s, onKeepAll }: { summary: ReturnType<typeof selectedFilesSummary>; onKeepAll?: () => void }) {
+  if (s.skippedByPattern === 0) return null;
+  return (
+    <p className={`add-skipped ${s.selectedCount === 0 ? "is-warn" : ""}`}>
+      {s.selectedCount === 0
+        ? tr`Every file matches a pattern to skip, so nothing would download. The torrent will be added stopped.`
+        : plural({ count: s.skippedByPattern }, { one: "# file matches a pattern to skip.", other: "# files match a pattern to skip." })}{" "}
+      {onKeepAll && (
+        <button type="button" className="link" onClick={onKeepAll}>
+          <Trans>Download anyway</Trans>
+        </button>
+      )}
+    </p>
+  );
 }
 
 export function AddTorrent({
@@ -429,7 +447,7 @@ export function AddTorrent({
     for (const e of entries) {
       if (e.preview?.hasMetadata) {
         known = true;
-        bytes += selectedFilesSummary(e.preview, e.priorities).selectedBytes;
+        bytes += selectedFilesSummary(e.preview, e.priorities, advanced.skipFiles).selectedBytes;
       }
     }
     for (const link of openLinks) {
@@ -440,7 +458,7 @@ export function AddTorrent({
       }
     }
     return known ? bytes : null;
-  }, [entries, openLinks, linkStates]);
+  }, [entries, openLinks, linkStates, advanced.skipFiles]);
 
   function addFiles(incoming: File[]) {
     const valid = incoming.filter((f) => f.size > 0);
@@ -483,21 +501,15 @@ export function AddTorrent({
 
   function setFilePriority(entryKey: string, fileIndex: number, priority: number) {
     updateFileEntry(entryKey, (e) => {
-      const next = new Map(e.priorities);
-      if (priority === 4) next.delete(fileIndex);
-      else next.set(fileIndex, priority);
-      return { ...e, priorities: next };
+      return { ...e, priorities: new Map(e.priorities).set(fileIndex, priority) };
     });
   }
 
   function setAllFilesPriority(entryKey: string, priority: number) {
-    updateFileEntry(entryKey, (e) => {
-      const next = new Map<number, number>();
-      if (priority !== 4 && e.preview) {
-        for (const f of e.preview.files) next.set(f.index, priority);
-      }
-      return { ...e, priorities: next };
-    });
+    updateFileEntry(entryKey, (e) => ({
+      ...e,
+      priorities: new Map((e.preview?.files ?? []).map((f) => [f.index, priority])),
+    }));
   }
 
 
@@ -529,8 +541,8 @@ export function AddTorrent({
       const displayName = entry.preview?.name ?? entry.name;
       try {
         const data = entry.base64 ?? (await fileToBase64(entry.file!));
-        const prios = buildFilePrioritiesArray(entry.preview, entry.priorities);
-        const options = buildAddOptions({ savePath, paused, label, tags }, advanced, prios);
+        const chosen = fileChoice(entry.preview, entry.priorities, advanced.skipFiles);
+        const options = buildAddOptions({ savePath, paused, label, tags }, advanced, chosen);
         await api.add({ source: { kind: "torrentFile", data }, ...options }, targetSlug);
         results.push({ name: displayName, error: null });
       } catch (err) {
@@ -670,7 +682,7 @@ export function AddTorrent({
                 {entries.map((entry) => {
                   const p = entry.preview;
                   const fileSummary = p?.hasMetadata
-                    ? selectedFilesSummary(p, entry.priorities)
+                    ? selectedFilesSummary(p, entry.priorities, advanced.skipFiles)
                     : null;
                   const inSelected = Boolean(
                     selectedSpace && p?.alreadyInSpaces.includes(selectedSpace.id),
@@ -769,6 +781,19 @@ export function AddTorrent({
                         </div>
                       </div>
 
+                      {fileSummary && (
+                        <SkippedNote
+                          summary={fileSummary}
+                          onKeepAll={() =>
+                            updateFileEntry(entry.key, (e) => {
+                              const priorities = new Map(e.priorities);
+                              for (const f of p?.files ?? []) if (f.skippedBy) priorities.set(f.index, 4);
+                              return { ...e, priorities };
+                            })
+                          }
+                        />
+                      )}
+
                       {entry.filesOpen && p && p.files.length > 0 && (
                         <div className="add-files-panel">
                           <div className="add-files-bar">
@@ -806,7 +831,7 @@ export function AddTorrent({
                           </div>
                           <ul className="add-files-list">
                             {visibleFiles.map((f) => {
-                              const prio = entry.priorities.get(f.index) ?? 4;
+                              const prio = filePriority(f, entry.priorities, advanced.skipFiles);
                               const skipped = prio === 0;
                               return (
                                 <li
@@ -825,8 +850,15 @@ export function AddTorrent({
                                       )
                                     }
                                   />
-                                  <span className="add-file-path" title={f.path}>
-                                    {f.path}
+                                  <span className="add-file-name">
+                                    <span className="add-file-path" title={f.path}>
+                                      {f.path}
+                                    </span>
+                                    {skipped && advanced.skipFiles && f.skippedBy && (
+                                      <span className="add-file-why">
+                                        <Trans>Matches <code>{ph({ pattern: f.skippedBy })}</code></Trans>
+                                      </span>
+                                    )}
                                   </span>
                                   <span className="add-file-size">{formatBytes(f.length)}</span>
                                   <select
@@ -921,6 +953,7 @@ export function AddTorrent({
                           </button>
                         </div>
                       </div>
+                      {p?.hasMetadata && <SkippedNote summary={selectedFilesSummary(p, new Map(), advanced.skipFiles)} />}
                     </li>
                   );
                 })}
