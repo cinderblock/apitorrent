@@ -1711,6 +1711,10 @@ msgstr ""
 msgid "All shown properties match across these {count} torrents."
 msgstr ""
 
+#: src/components/AltSpeedsPanel.tsx
+msgid "All speed settings"
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Allow plain HTTP without a proxy"
 msgstr ""
@@ -1764,12 +1768,17 @@ msgstr ""
 msgid "Alt+Click"
 msgstr ""
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/settings/AltSpeedsCard.tsx
 msgid "Alternative speed limits"
 msgstr ""
 
 #: src/components/AltSpeedsSwitch.tsx
-msgid "Alternative speed limits: {state}"
+msgid "Alternative speeds"
+msgstr ""
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Alternative speeds, until {time}"
 msgstr ""
 
 #: src/components/AltSpeedsSwitch.tsx
@@ -2766,6 +2775,10 @@ msgstr ""
 msgid "Couldn't load magnet link: {error}"
 msgstr ""
 
+#: src/components/AltSpeedsPanel.tsx
+msgid "Couldn't load the schedule: {loadError}"
+msgstr ""
+
 #: src/components/FoundClients.tsx
 msgid "Couldn't look for other clients on this server: {error}"
 msgstr ""
@@ -2800,6 +2813,10 @@ msgstr ""
 
 #: src/components/AddTorrent.tsx
 msgid "Couldn't save routing rule: {error}"
+msgstr ""
+
+#: src/components/AltSpeedsPanel.tsx
+msgid "Couldn't save: {error}"
 msgstr ""
 
 #: src/components/CreateTorrent.tsx
@@ -3202,6 +3219,7 @@ msgstr ""
 msgid "Down now"
 msgstr ""
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
@@ -3477,6 +3495,10 @@ msgstr ""
 
 #: src/components/library.ts
 msgid "Enter a folder on the server."
+msgstr ""
+
+#: src/components/AltSpeedsPanel.tsx
+msgid "Enter a number, or leave it empty for no limit."
 msgstr ""
 
 #: src/settings/bind.ts
@@ -6636,6 +6658,10 @@ msgstr ""
 msgid "Queued in the order they were added to {client}."
 msgstr ""
 
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Quick settings for the alternative speed limits"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "Rates in KiB/s; empty means no limit of its own."
 msgstr ""
@@ -7210,6 +7236,10 @@ msgstr ""
 msgid "Runs on this computer"
 msgstr ""
 
+#: src/components/AltSpeedsPanel.tsx
+msgid "Same as the usual limits right now."
+msgstr ""
+
 #: src/settings/altSpeeds.ts
 msgid "Sat"
 msgstr ""
@@ -7219,6 +7249,7 @@ msgid "Saturday"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
+#: src/components/AltSpeedsPanel.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/StorageRootsSection.tsx
@@ -7238,6 +7269,10 @@ msgstr ""
 
 #: src/settings/SettingsPage.tsx
 msgid "Save and leave"
+msgstr ""
+
+#: src/components/AltSpeedsPanel.tsx
+msgid "Save and turn on"
 msgstr ""
 
 #: src/settings/SettingsPage.tsx
@@ -7305,6 +7340,7 @@ msgstr ""
 msgid "Saved."
 msgstr ""
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/SettingsPage.tsx
@@ -7315,11 +7351,12 @@ msgstr ""
 msgid "Schedule times use the server's time zone ({zone}), where it's {there} now."
 msgstr ""
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/components/AltSpeedsSwitch.tsx
 msgid "Scheduled to turn off: {at} <0>({utc})</0>."
 msgstr ""
 
-#: src/components/AltSpeedsSwitch.tsx
+#: src/components/AltSpeedsPanel.tsx
 msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr ""
 
@@ -8191,11 +8228,12 @@ msgstr ""
 msgid "Switched by hand; the schedule takes over again at its next change."
 msgstr ""
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/components/AltSpeedsSwitch.tsx
 msgid "Switched by hand."
 msgstr ""
 
-#: src/components/AltSpeedsSwitch.tsx
+#: src/components/AltSpeedsPanel.tsx
 msgid "Switching by hand lasts until then."
 msgstr ""
 
@@ -9202,6 +9240,7 @@ msgstr ""
 msgid "Updates"
 msgstr ""
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "Upload"
@@ -9285,6 +9324,7 @@ msgstr ""
 msgid "Use the original name"
 msgstr ""
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/settings/AltSpeedsCard.tsx
 msgid "Use them on a schedule"
 msgstr ""
@@ -9296,6 +9336,10 @@ msgstr ""
 #: src/components/StorageStatus.tsx
 #: src/users/format.ts
 msgid "Used"
+msgstr ""
+
+#: src/components/AltSpeedsPanel.tsx
+msgid "Used in place of the usual limits, for the whole server."
 msgstr ""
 
 #: src/components/ClientLoginFields.tsx

@@ -1711,6 +1711,10 @@ msgstr "All of its files are in <0>{name}</0>. It keeps seeding until its tracke
 msgid "All shown properties match across these {count} torrents."
 msgstr "All shown properties match across these {count} torrents."
 
+#: src/components/AltSpeedsPanel.tsx
+msgid "All speed settings"
+msgstr "All speed settings"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Allow plain HTTP without a proxy"
 msgstr "Allow plain HTTP without a proxy"
@@ -1764,13 +1768,18 @@ msgstr "Also serve the web UI and API to other devices, like the daemon does"
 msgid "Alt+Click"
 msgstr "Alt+Click"
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/settings/AltSpeedsCard.tsx
 msgid "Alternative speed limits"
 msgstr "Alternative speed limits"
 
 #: src/components/AltSpeedsSwitch.tsx
-msgid "Alternative speed limits: {state}"
-msgstr "Alternative speed limits: {state}"
+msgid "Alternative speeds"
+msgstr "Alternative speeds"
+
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Alternative speeds, until {time}"
+msgstr "Alternative speeds, until {time}"
 
 #: src/components/AltSpeedsSwitch.tsx
 msgid "Alternative speeds:"
@@ -2766,6 +2775,10 @@ msgstr "Couldn't copy {what}"
 msgid "Couldn't load magnet link: {error}"
 msgstr "Couldn't load magnet link: {error}"
 
+#: src/components/AltSpeedsPanel.tsx
+msgid "Couldn't load the schedule: {loadError}"
+msgstr "Couldn't load the schedule: {loadError}"
+
 #: src/components/FoundClients.tsx
 msgid "Couldn't look for other clients on this server: {error}"
 msgstr "Couldn't look for other clients on this server: {error}"
@@ -2801,6 +2814,10 @@ msgstr "Couldn't resume"
 #: src/components/AddTorrent.tsx
 msgid "Couldn't save routing rule: {error}"
 msgstr "Couldn't save routing rule: {error}"
+
+#: src/components/AltSpeedsPanel.tsx
+msgid "Couldn't save: {error}"
+msgstr "Couldn't save: {error}"
 
 #: src/components/CreateTorrent.tsx
 msgid "Couldn't start seeding: {reason}"
@@ -3202,6 +3219,7 @@ msgstr "Down limit"
 msgid "Down now"
 msgstr "Down now"
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
@@ -3478,6 +3496,10 @@ msgstr "Enter"
 #: src/components/library.ts
 msgid "Enter a folder on the server."
 msgstr "Enter a folder on the server."
+
+#: src/components/AltSpeedsPanel.tsx
+msgid "Enter a number, or leave it empty for no limit."
+msgstr "Enter a number, or leave it empty for no limit."
 
 #: src/settings/bind.ts
 msgid "Enter DNS servers as IP addresses. \"{bad}\" is not an IP address."
@@ -6636,6 +6658,10 @@ msgstr "Queued in {client}'s order, after what the space already has."
 msgid "Queued in the order they were added to {client}."
 msgstr "Queued in the order they were added to {client}."
 
+#: src/components/AltSpeedsSwitch.tsx
+msgid "Quick settings for the alternative speed limits"
+msgstr "Quick settings for the alternative speed limits"
+
 #: src/components/DetailPane.tsx
 msgid "Rates in KiB/s; empty means no limit of its own."
 msgstr "Rates in KiB/s; empty means no limit of its own."
@@ -7210,6 +7236,10 @@ msgstr "Running in total"
 msgid "Runs on this computer"
 msgstr "Runs on this computer"
 
+#: src/components/AltSpeedsPanel.tsx
+msgid "Same as the usual limits right now."
+msgstr "Same as the usual limits right now."
+
 #: src/settings/altSpeeds.ts
 msgid "Sat"
 msgstr "Sat"
@@ -7219,6 +7249,7 @@ msgid "Saturday"
 msgstr "Saturday"
 
 #: src/auth/AccountPage.tsx
+#: src/components/AltSpeedsPanel.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/StorageRootsSection.tsx
@@ -7239,6 +7270,10 @@ msgstr "Save & start"
 #: src/settings/SettingsPage.tsx
 msgid "Save and leave"
 msgstr "Save and leave"
+
+#: src/components/AltSpeedsPanel.tsx
+msgid "Save and turn on"
+msgstr "Save and turn on"
 
 #: src/settings/SettingsPage.tsx
 msgid "Save changes"
@@ -7305,6 +7340,7 @@ msgstr "saved"
 msgid "Saved."
 msgstr "Saved."
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/SettingsPage.tsx
@@ -7315,11 +7351,12 @@ msgstr "Saving…"
 msgid "Schedule times use the server's time zone ({zone}), where it's {there} now."
 msgstr "Schedule times use the server's time zone ({zone}), where it's {there} now."
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/components/AltSpeedsSwitch.tsx
 msgid "Scheduled to turn off: {at} <0>({utc})</0>."
 msgstr "Scheduled to turn off: {at} <0>({utc})</0>."
 
-#: src/components/AltSpeedsSwitch.tsx
+#: src/components/AltSpeedsPanel.tsx
 msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr "Scheduled to turn on: {at} <0>({utc})</0>."
 
@@ -8191,11 +8228,12 @@ msgstr "Switch space"
 msgid "Switched by hand; the schedule takes over again at its next change."
 msgstr "Switched by hand; the schedule takes over again at its next change."
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/components/AltSpeedsSwitch.tsx
 msgid "Switched by hand."
 msgstr "Switched by hand."
 
-#: src/components/AltSpeedsSwitch.tsx
+#: src/components/AltSpeedsPanel.tsx
 msgid "Switching by hand lasts until then."
 msgstr "Switching by hand lasts until then."
 
@@ -9202,6 +9240,7 @@ msgstr "Updated limits on {count, plural, one {# torrent} other {# torrents}}"
 msgid "Updates"
 msgstr "Updates"
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "Upload"
@@ -9285,6 +9324,7 @@ msgstr "Use the folder's full path on the server."
 msgid "Use the original name"
 msgstr "Use the original name"
 
+#: src/components/AltSpeedsPanel.tsx
 #: src/settings/AltSpeedsCard.tsx
 msgid "Use them on a schedule"
 msgstr "Use them on a schedule"
@@ -9297,6 +9337,10 @@ msgstr "Use this folder"
 #: src/users/format.ts
 msgid "Used"
 msgstr "Used"
+
+#: src/components/AltSpeedsPanel.tsx
+msgid "Used in place of the usual limits, for the whole server."
+msgstr "Used in place of the usual limits, for the whole server."
 
 #: src/components/ClientLoginFields.tsx
 msgid "Used once, to stop them. apitorrent doesn't save it."
