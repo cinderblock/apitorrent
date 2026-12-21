@@ -130,6 +130,27 @@ fn parts(name: &str, depth: usize) -> Result<Vec<String>, Error> {
     Ok(kept)
 }
 
+/// The path to show an entry of an archive by, with `/`, or `None` when it makes no sense:
+/// it leads out of the archive, or nothing can have such a name. Nothing is written there, so
+/// names that only some system refuses are fine.
+pub(crate) fn shown_path(name: &str, depth: usize) -> Option<String> {
+    if name.len() > MAX_PATH || name.chars().any(char::is_control) {
+        return None;
+    }
+    let all: Vec<&str> = name.split(['/', '\\']).collect();
+    let drive = all[0].len() == 2 && all[0].ends_with(':');
+    if (all[0].is_empty() && all.len() > 1) || drive {
+        return None;
+    }
+    let kept: Vec<&str> = all
+        .into_iter()
+        .filter(|p| !matches!(*p, "" | "."))
+        .collect();
+    let fine = |p: &&str| *p != ".." && p.len() <= MAX_COMPONENT_BYTES;
+    let ok = !kept.is_empty() && kept.len() <= depth && kept.iter().all(fine);
+    ok.then(|| kept.join("/"))
+}
+
 /// A key that is the same for two names that are one file here.
 fn key(path: &str) -> String {
     if cfg!(any(windows, target_os = "macos")) {
@@ -245,6 +266,29 @@ mod tests {
         let paths: Vec<_> = contents.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths, ["dir/a.txt", "dir/sub/b.txt", "c..d"]);
         assert_eq!(contents.bytes, 30);
+    }
+
+    #[test]
+    fn shown_paths() {
+        for (name, shown) in [
+            ("a/b", Some("a/b")),
+            (r"a\b", Some("a/b")),
+            ("./a//b", Some("a/b")),
+            ("what?", Some("what?")),
+            ("a..b", Some("a..b")),
+            ("../a", None),
+            ("a/../b", None),
+            ("/a", None),
+            (r"\\server\x", None),
+            ("C:/a", None),
+            ("a\nb", None),
+            ("", None),
+            ("./", None),
+        ] {
+            assert_eq!(shown_path(name, 32).as_deref(), shown, "{name:?}");
+        }
+        assert_eq!(shown_path(&"x".repeat(300), 32), None);
+        assert_eq!(shown_path("a/b/c", 2), None);
     }
 
     #[test]

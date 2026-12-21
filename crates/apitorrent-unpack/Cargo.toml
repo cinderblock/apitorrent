@@ -14,6 +14,9 @@ apitorrent-metainfo.workspace = true
 # `parallel` it stays on the one thread a background job gets.
 rars = { version = "0.13", default-features = false, features = ["cjk-names", "encryption"] }
 sevenz-rust2 = { version = "0.29", default-features = false, features = ["aes256", "bzip2", "deflate", "ppmd"] }
+sha2.workspace = true
+# Only to read: without `xattr`, which is for unpacking to a disk.
+tar = { version = "0.4", default-features = false }
 thiserror.workspace = true
 zip = { version = "9", default-features = false, features = ["aes-crypto", "bzip2", "deflate-flate2", "deflate64", "lzma", "ppmd"] }
 

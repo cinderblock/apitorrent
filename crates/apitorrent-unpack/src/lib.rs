@@ -5,14 +5,19 @@
 //! ([`out`]). An archive with anything wrong in it is refused as a whole, and nothing in it
 //! is ever run, linked to, or made executable.
 //!
+//! Files can also be read out of an archive that stays packed, while it downloads:
+//! [`Catalog`].
+//!
 //! Each format is behind [`Reader`], so nothing outside its module knows which one it is.
 
+mod catalog;
 mod contents;
 mod find;
 mod joined;
 mod out;
 mod rar;
 mod sevenzip;
+mod tarred;
 #[cfg(test)]
 mod tests;
 mod zipped;
@@ -21,9 +26,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub use catalog::{Catalog, Direct, Extent, Inner, Opened, Take, read as read_catalog};
 pub use contents::{Contents, File};
 use contents::{Entry, Planned};
 pub use find::{Found, Kind, Listed, Problem, find};
+pub use joined::{Part, Parts};
 use out::Out;
 
 /// What an archive may unpack to.
@@ -128,6 +135,11 @@ fn open(
         Kind::Rar => Box::new(rar::Rar::open(parts, password, limits)?),
         Kind::Zip => Box::new(zipped::Zip::open(parts, password)?),
         Kind::SevenZip => Box::new(sevenzip::SevenZip::open(parts, password, limits)?),
+        Kind::Tar => {
+            return Err(Error::Unsupported(
+                "a TAR archive is only read in place".to_owned(),
+            ));
+        }
     })
 }
 

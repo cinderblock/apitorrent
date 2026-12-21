@@ -8,6 +8,8 @@ pub enum Kind {
     Rar,
     Zip,
     SevenZip,
+    /// Read in place, but not unpacked to a copy.
+    Tar,
 }
 
 impl Kind {
@@ -16,7 +18,13 @@ impl Kind {
             Self::Rar => "rar",
             Self::Zip => "zip",
             Self::SevenZip => "7z",
+            Self::Tar => "tar",
         }
+    }
+
+    /// Whether it can be unpacked to a copy.
+    pub fn unpacks(self) -> bool {
+        self != Self::Tar
     }
 }
 
@@ -40,6 +48,8 @@ pub struct Found {
     pub folder: String,
     /// Its parts in order, as positions in the list that was searched.
     pub parts: Vec<usize>,
+    /// How many of those, from the first on, are here without a gap.
+    pub usable: usize,
     /// Why it can't be unpacked, when the names of its parts already tell.
     pub problem: Option<Problem>,
 }
@@ -67,6 +77,8 @@ enum Naming {
     SevenZip,
     /// `name.7z.001`, …
     SevenZipCut,
+    /// `name.tar`
+    Tar,
 }
 
 /// The part a file name stands for.
@@ -124,6 +136,9 @@ fn parse_any(name: &str) -> Option<Part<'_>> {
     if let Some(stem) = strip_ending(name, ".7z") {
         return part(Naming::SevenZip, stem, 0, 0);
     }
+    if let Some(stem) = strip_ending(name, ".tar") {
+        return part(Naming::Tar, stem, 0, 0);
+    }
     let (stem, end) = name.rsplit_once('.')?;
     if end.len() < 3 {
         return None;
@@ -167,6 +182,7 @@ fn part_name(naming: Naming, stem: &str, index: usize, width: usize) -> String {
         Naming::SevenZipCut => format!("{stem}.7z.{:0width$}", index + 1),
         Naming::Zip => format!("{stem}.zip"),
         Naming::SevenZip => format!("{stem}.7z"),
+        Naming::Tar => format!("{stem}.tar"),
     }
 }
 
@@ -235,6 +251,7 @@ fn one(
         Naming::RarPart | Naming::RarOld => Kind::Rar,
         Naming::Zip | Naming::ZipCut => Kind::Zip,
         Naming::SevenZip | Naming::SevenZipCut => Kind::SevenZip,
+        Naming::Tar => Kind::Tar,
     };
     let problem = if naming == Naming::Zip && last > 0 {
         Some(Problem::SplitZip)
@@ -247,6 +264,9 @@ fn one(
             })
             .map(Problem::Missing)
     };
+    let usable = (0..=last)
+        .take_while(|i| parts.get(i).is_some_and(|&at| files[at].here))
+        .count();
     // Windows drops spaces and dots at the end of a name.
     let stem = match stem.trim_end_matches([' ', '.']) {
         "" => "archive",
@@ -261,6 +281,7 @@ fn one(
             format!("{dir}/{stem}")
         },
         parts: parts.into_values().collect(),
+        usable,
         problem,
     })
 }
@@ -299,6 +320,7 @@ mod tests {
             "Show/extras.ZIP",
             "Show/book.cbz",
             "Show/.zip",
+            "Show/photos.tar",
         ]);
         let short: Vec<_> = found
             .iter()
@@ -311,6 +333,7 @@ mod tests {
                 ("Show/Subs/subs.part01.rar", "Show/Subs/subs", vec![5, 4]),
                 ("Show/disc.7z.001", "Show/disc", vec![7, 6]),
                 ("Show/extras.ZIP", "Show/extras", vec![8]),
+                ("Show/photos.tar", "Show/photos", vec![11]),
             ]
         );
         assert!(found.iter().all(|f| f.problem.is_none()));

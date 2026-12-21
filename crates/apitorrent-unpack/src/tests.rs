@@ -1,5 +1,7 @@
 //! Whole archives, made here, unpacked to a real folder.
 
+mod place;
+
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -137,13 +139,19 @@ fn zip(options: SimpleFileOptions, files: &[(&str, Vec<u8>)]) -> Vec<u8> {
 }
 
 fn sevenzip(password: Option<&str>, hidden: bool, files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    sevenzip_with(EncoderMethod::LZMA2, password, hidden, files)
+}
+
+fn sevenzip_with(
+    method: EncoderMethod,
+    password: Option<&str>,
+    hidden: bool,
+    files: &[(&str, Vec<u8>)],
+) -> Vec<u8> {
     let mut out = ArchiveWriter::new(Cursor::new(Vec::new())).unwrap();
-    if let Some(password) = password {
-        out.set_content_methods(vec![
-            AesEncoderOptions::new(Password::from(password)).into(),
-            EncoderConfiguration::new(EncoderMethod::LZMA2),
-        ]);
-    }
+    let aes = password.map(|p| AesEncoderOptions::new(Password::from(p)).into());
+    let method = EncoderConfiguration::new(method);
+    out.set_content_methods(aes.into_iter().chain([method]).collect());
     out.set_encrypt_header(hidden);
     // One block for all, as 7-Zip makes them.
     let (entries, readers) = files
