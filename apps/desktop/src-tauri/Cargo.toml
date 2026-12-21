@@ -38,9 +38,11 @@ apitorrent-update.workspace = true
 # The UI the network listener serves (Local mode).
 apitorrent-webui = { workspace = true, features = ["embed"] }
 base64.workspace = true
+bytes.workspace = true
 directories.workspace = true
 futures-util.workspace = true
 keyring = "4.2"
+percent-encoding.workspace = true
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
