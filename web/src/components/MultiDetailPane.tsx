@@ -5,7 +5,7 @@
 // Trackers and Peers aggregate across selected torrents, with an auto-load cap for large selections.
 
 import { ph, plural, t as tr } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
+import { Plural, Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { api } from "../api/client";
@@ -15,7 +15,7 @@ import type { TorrentSettings } from "../api/generated/TorrentSettings";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { describeError } from "../auth/flow";
-import { formatBytes, formatDateTime, formatPercent, formatRate, formatRatio, fromKiB, toKiB } from "../format";
+import { formatBytes, formatDateTime, formatPercent, formatRate, formatRatio, fromKiB, NO_RATE, toKiB } from "../format";
 import {
   clampDetailHeight,
   DEFAULT_DETAIL_HEIGHT,
@@ -887,7 +887,7 @@ export function MultiGeneralTab({
           {(overview.totalDownRate > 0 || overview.totalUpRate > 0) && (
             <span className="muted">
               {" "}
-              · ↓ {formatRate(overview.totalDownRate) || "0 B/s"} ↑ {formatRate(overview.totalUpRate) || "0 B/s"}
+              · ↓ {formatRate(overview.totalDownRate) || NO_RATE} ↑ {formatRate(overview.totalUpRate) || NO_RATE}
             </span>
           )}
         </span>
@@ -1097,7 +1097,7 @@ export function MultiGeneralTab({
         (t) =>
           t.downloadRate > 0 || t.uploadRate > 0 ? (
             <span>
-              ↓ {formatRate(t.downloadRate) || "0 B/s"} ↑ {formatRate(t.uploadRate) || "0 B/s"}
+              ↓ {formatRate(t.downloadRate) || NO_RATE} ↑ {formatRate(t.uploadRate) || NO_RATE}
             </span>
           ) : (
             <span className="muted">—</span>
@@ -1526,7 +1526,7 @@ export function MultiTrackersTab({
                           {t.errorCount > 0 && (
                             <span className="tracker-badge tracker-badge-error">
                               <span className="tracker-dot" aria-hidden="true" />
-                              {tr`${{ count: t.errorCount }} error`}
+                              {plural({ count: t.errorCount }, { one: "# error", other: "# errors" })}
                             </span>
                           )}
                           {t.pendingCount > 0 && (
@@ -1551,13 +1551,13 @@ export function MultiTrackersTab({
                   <td className="tracker-cell-swarm end">
                     {t.maxSeeders != null ? (
                       <div className="tracker-swarm">
-                        <strong>{t.maxSeeders}</strong> {plural({ seeders: t.maxSeeders }, { one: "seed", other: "seeds" })}
+                        <Plural value={t.maxSeeders} one={<Trans><strong>#</strong> seed</Trans>} other={<Trans><strong>#</strong> seeds</Trans>} />
                         <span className="tracker-swarm-sep muted"> · </span>
-                        <strong>{t.maxLeechers ?? 0}</strong> {plural({ leechers: t.maxLeechers ?? 0 }, { one: "leecher", other: "leechers" })}
+                        <Plural value={t.maxLeechers ?? 0} one={<Trans><strong>#</strong> leecher</Trans>} other={<Trans><strong>#</strong> leechers</Trans>} />
                       </div>
                     ) : t.maxPeers != null ? (
                       <div className="tracker-swarm">
-                        <strong>{t.maxPeers}</strong> {plural({ peers: t.maxPeers }, { one: "peer", other: "peers" })}
+                        <Plural value={t.maxPeers} one={<Trans><strong>#</strong> peer</Trans>} other={<Trans><strong>#</strong> peers</Trans>} />
                       </div>
                     ) : (
                       <span className="muted">—</span>

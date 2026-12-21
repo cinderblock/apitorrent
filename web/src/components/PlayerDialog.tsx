@@ -208,7 +208,7 @@ export function PlayerDialog({ torrent, file, links, readOnly, onClose }: Props)
               )
             }
           >
-            <Trans>Download</Trans>
+            <Trans context="save the file here">Download</Trans>
           </button>
         )}
         <button type="button" onClick={() => dialog.current?.close()}>

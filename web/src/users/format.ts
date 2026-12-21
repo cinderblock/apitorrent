@@ -28,7 +28,7 @@ export const SPACE_ROLE_WORD: Record<SpaceRole, string> = {
 
 export const STATE_TEXT: Record<EnrollmentState, string> = {
   pending: t`Waiting`,
-  used: t`Used`,
+  used: t({ message: "Used", context: "invitation" }),
   revoked: t`Revoked`,
   expired: t`Expired`,
 };
@@ -48,7 +48,7 @@ export function timeLeft(expiresAt: number, now: number): string {
   if (ms <= 0) return t`expired`;
   const hours = Math.floor(ms / 3_600_000);
   // Whole days to the nearest: a 3-day link a minute old still says "in 3 days".
-  if (hours >= 48) return t`in ${{ days: Math.round(ms / 86_400_000) }} days`;
+  if (hours >= 48) return plural({ days: Math.round(ms / 86_400_000) }, { one: "in # day", other: "in # days" });
   if (hours >= 1) return plural(hours, { one: "in # hour", other: "in # hours" });
   const minutes = Math.max(1, Math.floor(ms / 60_000));
   return plural(minutes, { one: "in # minute", other: "in # minutes" });

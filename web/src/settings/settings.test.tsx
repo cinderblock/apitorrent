@@ -260,8 +260,8 @@ describe("settings page model", () => {
   test("the nav filter matches titles, summaries and keywords, every word", () => {
     const ids = (q: string) => filterSections(SECTIONS, q).map((s) => s.id);
     expect(ids("")).toHaveLength(SECTIONS.length);
-    // Word starts: "port" finds ports (and portable names), not "import".
-    expect(ids("port")).toEqual(["network", "files"]);
+    // Word starts: "port" finds ports (and portable names, and Português), not "import".
+    expect(ids("port")).toEqual(["network", "files", "appearance"]);
     expect(ids("ports dht")).toEqual(["network"]);
     expect(ids("RATIO")).toEqual(["seeding", "groups"]);
     expect(ids("dark")).toEqual(["appearance"]);

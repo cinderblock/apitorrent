@@ -149,6 +149,15 @@ export function IconServer(props: IconProps) {
   );
 }
 
+export function IconGlobe(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="8" cy="8" r="5.75" />
+      <path d="M2.25 8h11.5M8 2.25c3.6 3.4 3.6 8.1 0 11.5M8 2.25c-3.6 3.4-3.6 8.1 0 11.5" />
+    </Icon>
+  );
+}
+
 export function IconUser(props: IconProps) {
   return (
     <Icon {...props}>

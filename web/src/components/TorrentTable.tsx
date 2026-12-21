@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEven
 
 import type { QueuePlaceRequest } from "../api/generated/QueuePlaceRequest";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio } from "../format";
+import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio, NO_RATE } from "../format";
 import { loadColumnPrefs, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, placeColumn, resizeColumn, saveColumnPrefs, toggleColumn, visibleColumns, type ColumnInfo, type ColumnPrefs } from "../state/columns";
 import type { RateSeries } from "../state/history";
 import { draggedRows, QUEUE_DRAG, queuePlacement, type DropAt } from "../state/queueDrag";
@@ -125,7 +125,7 @@ export const COLUMNS: Column[] = [
     render: (t, series) => (
       <span
         className="cell-spark"
-        title={`↓ ${formatRate(t.downloadRate) || "0 B/s"}  ↑ ${formatRate(t.uploadRate) || "0 B/s"}`}
+        title={`↓ ${formatRate(t.downloadRate) || NO_RATE}  ↑ ${formatRate(t.uploadRate) || NO_RATE}`}
       >
         <BandwidthSparkline down={series?.down ?? []} up={series?.up ?? []} width={72} height={18} />
       </span>
@@ -165,7 +165,7 @@ export const COLUMNS: Column[] = [
     render: (t) => (t.trackerLeechers != null ? `${t.trackerLeechers}` : ""),
   },
   { id: "ratio", label: tr`Ratio`, width: 56, align: "end", defaultVisible: true, render: (t) => formatRatio(t.uploaded, t.downloaded) },
-  { id: "eta", label: tr`ETA`, width: 58, align: "end", defaultVisible: true, render: eta },
+  { id: "eta", label: tr`ETA`, width: 74, align: "end", defaultVisible: true, render: eta },
   {
     id: "tracker",
     label: tr`Tracker`,

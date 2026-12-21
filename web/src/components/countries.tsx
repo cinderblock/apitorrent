@@ -1,5 +1,6 @@
 // Peers' countries in the peer list, and the credit their database asks for.
 
+import { i18n } from "@lingui/core";
 import { Trans } from "@lingui/react/macro";
 
 import type { CountriesFrom } from "../api/generated/CountriesFrom";
@@ -7,10 +8,10 @@ import { isDesktop } from "../desktop/bridge";
 
 let names: Intl.DisplayNames | null = null;
 
-/** A country's name in the viewer's language, or its code when the browser doesn't know it. */
+/** A country's name in the UI's language, or its code when the browser doesn't know it. */
 export function countryName(code: string): string {
   try {
-    names ??= new Intl.DisplayNames(undefined, { type: "region" });
+    names ??= new Intl.DisplayNames(i18n.locale, { type: "region" });
     return names.of(code) ?? code;
   } catch {
     // Not a code at all: a file of one's own can hold anything.

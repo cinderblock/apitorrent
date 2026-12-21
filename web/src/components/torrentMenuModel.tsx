@@ -141,7 +141,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         id: "resume",
         label: pausedIds.length === torrents.length ? tr`Resume` : tr`Resume (${{ count: pausedIds.length }})`,
         icon: <IconPlay size={14} />,
-        shortcut: runningIds.length === 0 ? tr`Space` : undefined,
+        shortcut: runningIds.length === 0 ? tr({ message: "Space", context: "key on the keyboard" }) : undefined,
         hint: waiting.length > 0 ? tr`${{ clients: clientNames(waiting) }} first` : undefined,
         title:
           waiting.length > 0 ? tr`Starting here ${{ waiting: startsAfter(waiting) }}` : undefined,
@@ -154,7 +154,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         id: "pause",
         label: runningIds.length === torrents.length ? tr`Pause` : tr`Pause (${{ count: runningIds.length }})`,
         icon: <IconPause size={14} />,
-        shortcut: tr`Space`,
+        shortcut: tr({ message: "Space", context: "key on the keyboard" }),
         onSelect: () => actions.onPause(runningIds),
       });
     }

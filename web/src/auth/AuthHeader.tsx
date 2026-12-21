@@ -1,4 +1,11 @@
+import { i18n } from "@lingui/core";
+import { t as tr } from "@lingui/core/macro";
 import type { ReactNode } from "react";
+
+import { IconGlobe } from "../components/Icons";
+import { MenuButton } from "../components/ToolbarMore";
+import { chooseLanguage, languageChoices } from "../i18n/choices";
+import { languageName } from "../i18n/languages";
 
 /** The apitorrent mark: a download arrow into a tray on a rounded square (the app icon). */
 export function BrandMark({ size = 28 }: { size?: number }) {
@@ -11,6 +18,26 @@ export function BrandMark({ size = 28 }: { size?: number }) {
         <path d="M260 700 V780 H764 V700" strokeWidth="80" />
       </g>
     </svg>
+  );
+}
+
+/** The language on screen, and a menu to change it before there is a way to the settings. */
+function LanguageMenu() {
+  const language = languageName(i18n.locale);
+  return (
+    <MenuButton
+      className="language-menu"
+      label={
+        <>
+          <IconGlobe /> {language}
+        </>
+      }
+      name={tr`Language: ${language}`}
+      items={languageChoices().map((c) => ({
+        label: c.description ? `${c.label} (${c.description})` : c.label,
+        onSelect: () => chooseLanguage(c.value),
+      }))}
+    />
   );
 }
 
@@ -28,6 +55,7 @@ export function AuthHeader({ title, lead }: Props) {
       <div className="auth-brand">
         <BrandMark />
         <span>apitorrent</span>
+        <LanguageMenu />
       </div>
       {title && <h1>{title}</h1>}
       {lead && <p className="auth-lead">{lead}</p>}

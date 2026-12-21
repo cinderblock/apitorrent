@@ -112,7 +112,7 @@ function MovedTo({ path }: { path: string }) {
       </Trans>
       <PathActions savePath={dir} file={name} />
       <WebLink savePath={dir} path={name}>
-        <Trans>Download</Trans>
+        <Trans context="save the file here">Download</Trans>
       </WebLink>
     </div>
   );
@@ -399,7 +399,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
       entries.push({
         kind: "action",
         id: "file-download",
-        label: tr`Download`,
+        label: tr({ message: "Download", context: "save the file here" }),
         icon: <IconDownload size={14} />,
         onSelect: () => (downloadUrl ? openWebUrl(downloadUrl) : save(saveTorrentFile(from.torrentId, from.file))),
       });
@@ -563,7 +563,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                 )}
                 {f.placement === "save" && f.progress >= 1 && f.movedTo === null && (
                   <WebLink savePath={placed.dir} path={placed.name}>
-                    <Trans>Download</Trans>
+                    <Trans context="save the file here">Download</Trans>
                   </WebLink>
                 )}
                 {serves && from.file.priority > 0 && mediaKind(from.file.path) && (
@@ -583,7 +583,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                     aria-label={tr`Download ${{ path: displayPath }}`}
                     onClick={() => save(saveTorrentFile(from.torrentId, from.file))}
                   >
-                    <Trans>Download</Trans>
+                    <Trans context="save the file here">Download</Trans>
                   </button>
                 )}
                 {!readOnly && singleEntry && !isRenaming && (
@@ -758,7 +758,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
                     aria-label={tr`Download the finished files in ${{ name: folder.name }} as a zip`}
                     onClick={download.start}
                   >
-                    <Trans>Download</Trans>
+                    <Trans context="save the file here">Download</Trans>
                   </button>
                 )}
                 {!readOnly && renameTarget && !isRenaming && (

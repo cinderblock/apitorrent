@@ -5,7 +5,8 @@ import { i18n, type Messages } from "@lingui/core";
 
 import { messages as english } from "../locales/en.po";
 import { LANGUAGES, PSEUDO_LOCALE, SOURCE_LOCALE } from "./languages";
-import { chooseLocale, storedLocale } from "./locale";
+import { setFormatLocale } from "./format";
+import { chooseFormat, chooseLocale, storedLocale } from "./locale";
 
 const catalogs = import.meta.glob<{ messages: Messages }>([
   "../locales/*.po",
@@ -36,6 +37,8 @@ export async function startI18n(): Promise<void> {
     locale = SOURCE_LOCALE;
     messages = english;
   }
-  i18n.loadAndActivate({ locale, messages });
+  const format = chooseFormat(locale, navigator.languages);
+  i18n.loadAndActivate({ locale, locales: [format, locale], messages });
+  setFormatLocale(format);
   document.documentElement.lang = locale;
 }

@@ -3,6 +3,7 @@
 
 import type { HistoryRange } from "../api/generated/HistoryRange";
 import type { TransferHistory } from "../api/generated/TransferHistory";
+import { formatLocale } from "../i18n/format";
 
 /** A stretch of time and what moved in it. */
 export interface Stretch {
@@ -112,20 +113,20 @@ function marksOf({ unit, by }: Step, from: number, to: number, count: number): n
 /** What a mark on the time axis reads. */
 export function markLabel(ms: number, unit: TimeMarks["unit"], range: HistoryRange): string {
   const d = new Date(ms);
-  if (unit === "hour") return d.toLocaleTimeString(undefined, { hour: "numeric" });
-  if (unit === "month") return d.toLocaleDateString(undefined, { month: "short", year: d.getMonth() === 0 || range === "all" ? "numeric" : undefined });
-  if (range === "week") return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (unit === "hour") return d.toLocaleTimeString(formatLocale(), { hour: "numeric" });
+  if (unit === "month") return d.toLocaleDateString(formatLocale(), { month: "short", year: d.getMonth() === 0 || range === "all" ? "numeric" : undefined });
+  if (range === "week") return d.toLocaleDateString(formatLocale(), { weekday: "short", day: "numeric" });
+  return d.toLocaleDateString(formatLocale(), { month: "short", day: "numeric" });
 }
 
 /** A stretch in words, in the viewer's time zone: a time span within a day, or days. */
 export function stretchLabel(s: Pick<Stretch, "from" | "to">, range: HistoryRange): string {
   if (range === "year" || range === "all") {
-    const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+    const day = new Intl.DateTimeFormat(formatLocale(), { dateStyle: "medium" });
     // It ends as the next day begins.
     return day.formatRange(s.from, Math.max(s.from, s.to - 1));
   }
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).formatRange(s.from, s.to);
+  return new Intl.DateTimeFormat(formatLocale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).formatRange(s.from, s.to);
 }
 
 /** The outline of one line of the chart: level through each stretch. */

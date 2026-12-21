@@ -12,6 +12,7 @@ import { formatBytes } from "../format";
 import { useTheme } from "../theme";
 import { applyUpdate, cellOf, cells, missingByReach, piecesPerCell, reachOf, type Cell, type PieceMap, type Reach } from "./pieceMap";
 import "./pieceMap.css";
+import { formatNumber } from "../i18n/format";
 
 const POLL_MS = 1500;
 /** Once every piece is here, little changes. */
@@ -154,7 +155,7 @@ function Legend({ all, reach }: { all: Cell; reach: Record<Reach, number> }) {
         .map((i) => (
           <li key={i.key}>
             <Canvas squares={[i.cell]} columns={1} />
-            <span>{i.label}</span> <strong>{i.count.toLocaleString()}</strong>
+            <span>{i.label}</span> <strong>{formatNumber(i.count)}</strong>
           </li>
         ))}
     </ul>
@@ -164,18 +165,18 @@ function Legend({ all, reach }: { all: Cell; reach: Record<Reach, number> }) {
 /** A square, or all of them, in words. */
 function describe(c: Cell, whole = false): string {
   const parts = [
-    c.here > 0 && t`${{ number: c.here.toLocaleString() }} here`,
-    c.downloading > 0 && t`${{ number: c.downloading.toLocaleString() }} downloading`,
-    c.missing > 0 && t`${{ number: c.missing.toLocaleString() }} missing`,
-    c.skipped > 0 && t`${{ number: c.skipped.toLocaleString() }} not wanted`,
+    c.here > 0 && t`${{ number: formatNumber(c.here) }} here`,
+    c.downloading > 0 && t`${{ number: formatNumber(c.downloading) }} downloading`,
+    c.missing > 0 && t`${{ number: formatNumber(c.missing) }} missing`,
+    c.skipped > 0 && t`${{ number: formatNumber(c.skipped) }} not wanted`,
   ].filter(Boolean);
   const said = parts.join(", ");
   return whole ? t`Piece map: ${said}` : said;
 }
 
 function pieceRange(c: Cell): string {
-  const first = (c.from + 1).toLocaleString();
-  const last = c.to.toLocaleString();
+  const first = formatNumber(c.from + 1);
+  const last = formatNumber(c.to);
   return c.to - c.from === 1 ? t`Piece ${first}` : t`Pieces ${first} to ${last}`;
 }
 

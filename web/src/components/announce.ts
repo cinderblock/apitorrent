@@ -35,7 +35,8 @@ export function announceMessage(report: AnnounceReport, time: (ms: number) => st
     const last = Math.max(...waits.map((w) => w.at));
     const when = time(first) === time(last) ? tr`at ${{ time: time(first) }}` : tr`between ${{ first: time(first) }} and ${{ last: time(last) }}`;
     parts.push(
-      tr`${who} ${plural({ trackers: hosts.length }, { one: "requires", other: "require" })} a wait between announces. Next ${plural({ announces: waits.length }, { one: "announce", other: "announces" })} ${when}.`,
+      plural({ trackers: hosts.length }, { one: `${who} requires a wait between announces.`, other: `${who} require a wait between announces.` }),
+      plural({ announces: waits.length }, { one: `Next announce ${when}.`, other: `Next announces ${when}.` }),
     );
   }
   if (parts.length === 0) parts.push(tr`Nothing to announce yet.`);

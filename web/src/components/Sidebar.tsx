@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
 import type { PluginInfo } from "../api/generated/PluginInfo";
-import { formatRate } from "../format";
+import { formatRate, NO_RATE } from "../format";
 import { pluginsApi } from "../plugins/api";
 import { navigate } from "../router";
 import type { CategoryFilterKind, ExcludeStateFilter, StateFilter } from "../state/torrents";
@@ -403,8 +403,8 @@ export function Sidebar({
           <div className="sidebar-activity" aria-label={tr`Transfer and connection activity`}>
             <button type="button" className="sidebar-activity-open" aria-haspopup="dialog" onClick={onOpenSpeeds}>
               <span className="sidebar-activity-row">
-                <span className="spark-down-text">↓ {formatRate(totalDown) || "0 B/s"}</span>
-                <span className="spark-up-text">↑ {formatRate(totalUp) || "0 B/s"}</span>
+                <span className="spark-down-text">↓ {formatRate(totalDown) || NO_RATE}</span>
+                <span className="spark-up-text">↑ {formatRate(totalUp) || NO_RATE}</span>
               </span>
               <BandwidthSparkline down={sessionDown} up={sessionUp} width={160} height={28} className="sparkline-wide" label={tr`Session bandwidth. Open speeds and totals`} />
             </button>

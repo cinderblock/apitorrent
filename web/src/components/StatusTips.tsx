@@ -135,7 +135,7 @@ export function ConnectionsTip({
 
     const active = detail.seeds + detail.leechers;
     if (active > 0) {
-      rows.push([t`Peers`, t`${{ seeds: detail.seeds }} seeds · ${{ leechers: detail.leechers }} leechers`]);
+      rows.push([t`Peers`, `${plural({ seeds: detail.seeds }, { one: "# seed", other: "# seeds" })} · ${plural({ leechers: detail.leechers }, { one: "# leecher", other: "# leechers" })}`]);
       rows.push([t`Direction`, t`${{ incoming: detail.incoming }} in · ${{ outgoing: detail.outgoing }} out`]);
       rows.push([t`Transport`, t`${{ utp: detail.utpPeers }} uTP · ${{ tcp: detail.tcpPeers }} TCP`]);
       rows.push([t`Encrypted`, t`${{ encrypted: detail.encrypted }} of ${active}`]);
@@ -294,7 +294,7 @@ export function DhtTip({
             <span className="status-row" role="row">
               <span role="rowheader"><Trans>Peer store</Trans></span>
               <span role="cell">
-                {t`${{ peers: detail.storedPeers }} peers · ${{ swarms: detail.storedInfoHashes }} swarms`}
+                {`${plural({ peers: detail.storedPeers }, { one: "# peer", other: "# peers" })} · ${plural({ swarms: detail.storedInfoHashes }, { one: "# swarm", other: "# swarms" })}`}
               </span>
             </span>
           )}

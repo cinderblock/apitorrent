@@ -1207,7 +1207,7 @@ button.danger-outline {
 
 .log-line {
   display: grid;
-  grid-template-columns: max-content 4.5rem 1fr;
+  grid-template-columns: max-content 6.5rem 1fr;
   gap: 10px;
 }
 

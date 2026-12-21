@@ -278,7 +278,7 @@ function SecretField({
         )}
         {isSet && (
           <button type="button" onClick={() => onEdit({ kind: "clear" })}>
-            <Trans>Clear</Trans>
+            <Trans context="remove a stored value">Clear</Trans>
           </button>
         )}
       </div>

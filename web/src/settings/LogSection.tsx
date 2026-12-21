@@ -132,7 +132,7 @@ export function LogView({ log, error, onSave }: { log: ServerLogPage | null; err
           ))}
         </div>
         <button type="button" disabled={!log} onClick={onSave}>
-          <Trans>Download</Trans>
+          <Trans context="save the file here">Download</Trans>
         </button>
       </div>
       {error && <p className="error-text" role="alert">{error}</p>}

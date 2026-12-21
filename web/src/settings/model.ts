@@ -14,6 +14,7 @@ import { networkProblem, trimNetworks } from "./networks";
 import { blocklistProblem } from "./blocklist";
 import { countriesProblem } from "./peerCountries";
 import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
+import { LANGUAGES } from "../i18n/languages";
 import { listAnd } from "../i18n/list";
 
 export type SectionId =
@@ -73,7 +74,7 @@ export const SECTIONS: readonly Section[] = [
   },
   {
     id: "seeding",
-    title: t`Seeding`,
+    title: t({ message: "Seeding", context: "settings section" }),
     group: "server",
     summary: t`When a finished torrent has shared enough`,
     keywords: t`ratio seed time hours idle inactive pause remove limits`,
@@ -174,8 +175,8 @@ export const SECTIONS: readonly Section[] = [
     id: "appearance",
     title: t`Appearance`,
     group: "device",
-    summary: t`Light or dark, where details open, and how selection shows, on this device`,
-    keywords: t`theme dark light mode colour color details panel window popup select selection checkbox checkboxes bulk multiple`,
+    summary: t`Light or dark, the language, where details open, and how selection shows, on this device`,
+    keywords: `${t`theme dark light mode colour color language translation details panel window popup select selection checkbox checkboxes bulk multiple`} ${LANGUAGES.map((l) => l.name).join(" ")}`,
     fields: [],
     visible: always,
   },

@@ -1571,7 +1571,7 @@
         },
         {
           "name": "Interface in other languages",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -1579,7 +1579,8 @@
             "deluge": "yes",
             "rt": "yes",
             "biglybt": "yes"
-          }
+          },
+          "notes": "English, German, Spanish, French, Brazilian Portuguese, and Simplified Chinese. The [translations are machine-made](https://github.com/cinderblock/apitorrent/blob/master/docs/translating.md)."
         },
         {
           "name": "Linux distro, Homebrew, or NAS packages",

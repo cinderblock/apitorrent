@@ -34,12 +34,12 @@ through the package manager they use. Three parts, each pushed to `master` when 
 - [ ] Checks, push, CI
 
 **2. Languages**
-- [ ] Glossary for each language
-- [ ] Spanish, French, German, Brazilian Portuguese, Simplified Chinese
-- [ ] Language choice where the theme is chosen, and before sign-in; numbers, dates, and sizes follow it
-- [ ] Automatic checks: complete, placeholders and plurals, nothing overflows
-- [ ] Look at the main pages in each language
-- [ ] Docs: machine-made, and how to send a correction
+- [x] Glossary for each language
+- [x] Spanish, French, German, Brazilian Portuguese, Simplified Chinese
+- [x] Language choice where the theme is chosen, and before sign-in; numbers, dates, and sizes follow it
+- [x] Automatic checks: complete, placeholders and plurals, nothing overflows
+- [x] Look at the main pages in each language
+- [x] Docs: machine-made, and how to send a correction
 
 **3. Packages**
 - [ ] Check what is done; fix the plan

@@ -54,7 +54,7 @@ export function trimWatchFolder(f: WatchFolder): WatchFolder {
 }
 
 export const WATCHED_WORDS: Record<WatchedState, string> = {
-  added: t`Added`,
+  added: t({ message: "Added", context: "torrent from a watch folder" }),
   alreadyHere: t`Already added`,
   failed: t`Not a valid torrent or magnet link`,
   retrying: t`Not added yet, trying again`,

@@ -210,7 +210,7 @@ export function SpaceSwitcherControl({
         {summary.otherErrors > 0 && (
           <span
             className="space-switcher-alert-dot"
-            aria-label={t`${{ otherErrors: summary.otherErrors }} errors in other spaces`}
+            aria-label={plural({ otherErrors: summary.otherErrors }, { one: "# error in other spaces", other: "# errors in other spaces" })}
           />
         )}
         <IconChevronDown size={14} className="space-switcher-chevron" />

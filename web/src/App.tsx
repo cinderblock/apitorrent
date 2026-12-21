@@ -68,7 +68,7 @@ import { DesktopMenu } from "./desktop/DesktopGate";
 import { isDesktop } from "./desktop/bridge";
 import { useIncomingLinks } from "./desktop/links";
 import { runPathAction } from "./desktop/PathActions";
-import { formatRate, formatTime } from "./format";
+import { formatRate, formatTime, NO_RATE } from "./format";
 import { navigate } from "./router";
 import { openImport } from "./settings/SettingsPage";
 import { SpaceSwitcher } from "./spaces/SpaceSwitcher";
@@ -300,8 +300,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
 
   const rates = (
     <>
-      <span aria-label={tr`Download rate`}>↓ {formatRate(totals.down) || "0 B/s"}</span>
-      <span aria-label={tr`Upload rate`}>↑ {formatRate(totals.up) || "0 B/s"}</span>
+      <span aria-label={tr`Download rate`}>↓ {formatRate(totals.down) || NO_RATE}</span>
+      <span aria-label={tr`Upload rate`}>↑ {formatRate(totals.up) || NO_RATE}</span>
     </>
   );
 

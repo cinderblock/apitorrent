@@ -136,7 +136,7 @@ function PeriodRow({ period, onChange, onRemove }: { period: SpeedPeriod; onChan
         ))}
       </div>
       <div className="s-period-times">
-        <TimeInput label={t`From`} value={period.start} onChange={(start) => onChange({ ...period, start })} />
+        <TimeInput label={t({ message: "From", context: "start time" })} value={period.start} onChange={(start) => onChange({ ...period, start })} />
         <span className="muted"><Trans>to</Trans></span>
         <TimeInput label={t`To`} value={period.end} onChange={(end) => onChange({ ...period, end })} />
         <button type="button" className="icon-btn" aria-label={t`Remove this time range`} onClick={onRemove}>

@@ -277,11 +277,11 @@ function BackupRow({
             </button>
             {isDesktop() ? (
               <button type="button" disabled={busy} onClick={onSave}>
-                <Trans>Download</Trans>
+                <Trans context="save the file here">Download</Trans>
               </button>
             ) : (
               <a className="button-link" href={backupPath(file.name)} download={file.name}>
-                <Trans>Download</Trans>
+                <Trans context="save the file here">Download</Trans>
               </a>
             )}
             <button type="button" disabled={busy} onClick={() => setAsking(true)}>

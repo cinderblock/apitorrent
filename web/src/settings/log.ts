@@ -3,6 +3,7 @@
 import type { LogEntry } from "../api/generated/LogEntry";
 import type { LogLevel } from "../api/generated/LogLevel";
 import type { ServerLogPage } from "../api/generated/ServerLogPage";
+import { formatLocale } from "../i18n/format";
 
 /** The least serious level to show. */
 export type LogDetail = "all" | "info" | "warn" | "error";
@@ -55,5 +56,5 @@ export function logDay(ms: number, zone: Zone): string {
 /** The time of day with seconds: the person's own way of writing it, or `20:54:07Z`. */
 export function logTime(ms: number, zone: Zone): string {
   const d = new Date(ms);
-  return zone === "utc" ? `${d.toISOString().slice(11, 19)}Z` : d.toLocaleTimeString();
+  return zone === "utc" ? `${d.toISOString().slice(11, 19)}Z` : d.toLocaleTimeString(formatLocale());
 }

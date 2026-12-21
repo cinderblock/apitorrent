@@ -492,7 +492,7 @@ export function ImportWizard({
               </select>
             </label>
             <label className="field grow">
-              <span><Trans>Done</Trans></span>
+              <span><Trans context="how much of a torrent is there">Done</Trans></span>
               <select value={filter.state} onChange={(e) => setFilter({ ...filter, state: e.target.value as WizardFilter["state"] })}>
                 <option value="any"><Trans>Any</Trans></option>
                 <option value="complete"><Trans>Complete</Trans></option>
@@ -529,7 +529,7 @@ export function ImportWizard({
                   <th><Trans>Label</Trans></th>
                   {anyTags && <th><Trans>Tags</Trans></th>}
                   <th><Trans>Size</Trans></th>
-                  <th><Trans>Done</Trans></th>
+                  <th><Trans context="how much of a torrent is there">Done</Trans></th>
                 </tr>
               </thead>
               <tbody>
