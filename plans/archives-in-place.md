@@ -86,7 +86,7 @@ stored twice.
 8. [x] The read-only folder: `crates/apitorrent-mount`, its test mounts for real on the build host and in CI
 9. [x] Docs, `features.json`, Gemini review, translations
 10. [x] Lint (Linux and Windows), all tests, the mount test, and a look at the Files tab
-11. [ ] (current) Push to `master`, CI, the desktop app
+11. [x] Push to `master`, CI, the desktop app (2026-12-21)
 
 ## Open questions
 
