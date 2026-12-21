@@ -73,10 +73,12 @@ Split the resident memory the OS reports into parts that are each measured, not 
     the raw info dictionary (12cd56ee). On the seedbox: metadata 130 → 71 MiB. The process
     was at 323 MiB (102 of it kept by the allocator), but only minutes after a restart
     and with 3 connections, so expect more once it has run for a while.
-14. [ ] **Current:** give freed memory back (the user's yes, 2026-12-21):
+14. [x] Give freed memory back (the user's yes, 2026-12-21):
     `apitorrent_memory::keep_trimmed`, a thread in the daemon and the desktop app that looks
     once a minute and calls `malloc_trim(0)` when spare memory has grown by 32 MiB since the
-    last trim. glibc only. Left: push, deploy, read the seedbox after a few hours.
+    last trim. glibc only (1a9c55e9). On the seedbox since 2026-12-21 11:30 AM PST: levelled off at
+    447 MiB after 1 h 45 (588 before); what the allocator keeps rises and falls, 64-151.
+15. [ ] **Current:** cap glibc at 4 pools (`limit_pools`), then read the seedbox after two hours.
 
 ## Findings
 
@@ -159,6 +161,12 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
   non-stop): 1-44 ms per trim, off the runtime. The longest stall in the other threads was
   17-35 ms with a trim and 18-33 ms without, so too noisy to see any effect of the trim.
   Kept memory 88 -> 26 MiB, and 26-29 after more churn.
+- Fewer glibc pools (the build host, 900 torrents; MiB kept after churn, then after a trim):
+  default 88 / 25, 8 pools 75 / 11, 4 pools 11 / 6, 2 pools 68 / 5. The seedbox had 53 pools.
+  Engine throughput test, medians of three passes, busy machine (load 15-18), MiB/s:
+  default TCP 479, 435, 708 (4 leechers 1075, 836, 1482), uTP 140, 134, 161; 4 pools TCP 529,
+  552, 569 (975, 993, 1273), uTP 124, 155, 161. No consistent difference; too noisy for a
+  small one. The seedbox uses no transparent huge pages (`madvise`), so those play no part.
 - Spare memory is counted as private minus Rust's live allocations, so V8, SQLite and
   stacks are in it. What a trim leaves becomes the floor, so those don't cause trims.
 
