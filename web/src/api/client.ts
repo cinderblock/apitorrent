@@ -8,6 +8,7 @@ import type { ClientKind } from "./generated/ClientKind";
 import type { AddPasskeyFinishRequest } from "./generated/AddPasskeyFinishRequest";
 import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
+import type { Backups } from "./generated/Backups";
 import type { Ban } from "./generated/Ban";
 import type { BlocklistStatus } from "./generated/BlocklistStatus";
 import type { WatchFolderStatus } from "./generated/WatchFolderStatus";
@@ -60,6 +61,9 @@ import type { ReplacePasskeyReport } from "./generated/ReplacePasskeyReport";
 import type { ReplacePasskeyRequest } from "./generated/ReplacePasskeyRequest";
 import type { TrackerPasskey } from "./generated/TrackerPasskey";
 import type { Leftovers } from "./generated/Leftovers";
+import type { PreviewRestoreRequest } from "./generated/PreviewRestoreRequest";
+import type { RestorePreview } from "./generated/RestorePreview";
+import type { RestoreRequest } from "./generated/RestoreRequest";
 import type { TrashReport } from "./generated/TrashReport";
 import type { TrashStatus } from "./generated/TrashStatus";
 import type { SetNameRequest } from "./generated/SetNameRequest";
@@ -155,7 +159,10 @@ async function requestAt<T>(apiBase: string, method: string, path: string, body?
 /** The answer to a request that went well. */
 async function send(url: string, method: string, body?: unknown): Promise<Response> {
   const init: RequestInit = { method, headers: {}, credentials: "same-origin" };
-  if (body !== undefined) {
+  if (body instanceof Blob) {
+    init.body = body;
+    init.headers = { "content-type": "application/octet-stream" };
+  } else if (body !== undefined) {
     init.body = JSON.stringify(body);
     init.headers = { "content-type": "application/json" };
   }
@@ -336,6 +343,32 @@ export const trashApi = {
   findLeftovers: () => request<Leftovers>("POST", "/leftovers"),
   /** Move some of them to the trash. */
   trashLeftovers: (paths: string[]) => request<TrashReport>("POST", "/leftovers/trash", { paths }),
+};
+
+/** Where a backup on the server is downloaded from. */
+export function backupPath(name: string): string {
+  return `${base()}/backups/${enc(name)}`;
+}
+
+/** Where a backup from this device is sent to be read. */
+export function backupUploadPath(): string {
+  return `${base()}/backups/upload`;
+}
+
+/** `/api/v1/backups`: backups of the server's torrents, spaces, and settings (server admins only). */
+export const backupApi = {
+  status: () => request<Backups>("GET", "/backups"),
+  /** Start making one; `status` says when it is done. */
+  make: async () => void (await send(`${base()}/backups`, "POST")),
+  remove: (name: string) => request<void>("DELETE", `/backups/${enc(name)}`),
+  /** Read one that is on the server, and say what restoring it would do. Nothing changes yet. */
+  open: (name: string) => request<RestorePreview>("POST", `/backups/${enc(name)}/open`),
+  /** The same for a file from this device. */
+  upload: (file: Blob) => request<RestorePreview>("POST", "/backups/upload", file),
+  /** The same again for the one read last, with folders at other places. */
+  preview: (req: PreviewRestoreRequest) => request<RestorePreview>("POST", "/backups/preview", req),
+  /** Start restoring it; `status` says how far it is. */
+  restore: async (req: RestoreRequest) => void (await send(`${base()}/backups/restore`, "POST", req)),
 };
 
 /** `/api/v1/system/update`: the daemon's own updates (admins only). */

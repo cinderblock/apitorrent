@@ -6,6 +6,7 @@
 
 pub mod adapters;
 pub mod automation;
+pub mod backup;
 mod blocklist;
 pub mod catch_up;
 pub mod client_import;
@@ -523,6 +524,8 @@ struct Inner {
     trash: trash::TrashState,
     /// See `leftovers`.
     leftovers: leftovers::LeftoversSlot,
+    /// See `backup`.
+    backup: backup::BackupState,
 }
 
 pub(crate) const SETTINGS_KEY: &str = "settings";
@@ -662,6 +665,7 @@ impl Core {
                 programs: std::sync::OnceLock::new(),
                 trash: trash::TrashState::default(),
                 leftovers: leftovers::LeftoversSlot::default(),
+                backup: backup::BackupState::default(),
             }),
         };
         core.restore_alt_speeds().await?;
@@ -669,6 +673,7 @@ impl Core {
         // Before any torrent starts, so a listed peer is refused from the first connection.
         core.restore_blocklist().await;
         core.restore_plugin_blocklists().await;
+        core.settle_backups().await;
         core.settle_trash().await?;
         core.restore().await?;
         core.load_fingerprints().await;
@@ -695,6 +700,7 @@ impl Core {
         tokio::spawn(core.clone().watch_loop());
         tokio::spawn(core.clone().floor_loop());
         tokio::spawn(core.clone().trash_loop());
+        tokio::spawn(core.clone().backup_loop());
         core.start_library().await;
         Ok(core)
     }
@@ -754,6 +760,7 @@ impl Core {
         self.apply_queue().await;
         self.files_settings_changed(None);
         self.watch_folders_changed();
+        self.backup_settings_changed();
         if old.min_free_space != self.settings().min_free_space {
             self.inner.floor.wake.notify_one();
         }
@@ -2292,7 +2299,7 @@ impl Core {
                     row: t.row.clone(),
                     seed: t.seed,
                     files: t.files.clone(),
-                    imported: client_import::imported_row(
+                    imported: Some(client_import::imported_row(
                         &t.row,
                         &t.client_id,
                         &origin,
@@ -2300,10 +2307,11 @@ impl Core {
                         t.leftover,
                         t.there,
                         &choices,
-                    ),
+                    )),
                 })
                 .collect();
-            let imported: Vec<db::ImportedRow> = rows.iter().map(|r| r.imported.clone()).collect();
+            let imported: Vec<db::ImportedRow> =
+                rows.iter().filter_map(|r| r.imported.clone()).collect();
             let written = self.db(move |db| db.insert_imported(&rows)).await?;
             for ((t, imported), stored) in batch.into_iter().zip(imported).zip(written) {
                 if let Err(e) = stored {
@@ -2741,73 +2749,8 @@ impl Core {
                     continue;
                 }
             };
-            let pieces = u32::try_from(torrent.info.piece_count()).expect("fits");
-            let have = row
-                .have
-                .as_deref()
-                .and_then(|b| Bitfield::from_bytes(b, pieces));
-            let files = torrent.info.files.len();
-            let prios = row
-                .file_priorities
-                .clone()
-                .filter(|p| p.len() == files)
-                .unwrap_or_else(|| vec![4; files]);
-            let placements = row
-                .placements
-                .as_deref()
-                .filter(|p| p.len() == files)
-                .map(|p| p.iter().map(|&b| placement_from_byte(b)).collect());
-            let save_path = PathBuf::from(&row.save_path);
-            let held_path = row.held_path.as_ref().map_or_else(
-                || held_path_for(&self.inner.config.data_dir, &save_path, &row.id),
-                PathBuf::from,
-            );
-            let trackers = row
-                .trackers
-                .as_deref()
-                .and_then(|t| serde_json::from_str::<Vec<Vec<String>>>(t).ok())
-                .unwrap_or_else(|| torrent.trackers.clone());
-            let spawned = self
-                .spawn_entry(Spawn {
-                    key: key.clone(),
-                    peers: Vec::new(),
-                    trackers,
-                    torrent,
-                    save_path,
-                    held_path,
-                    have,
-                    check_missing: false,
-                    placements,
-                    paused: row.paused,
-                    file_priorities: prios,
-                    unwanted: policy_from_byte(row.unwanted_policy),
-                    label: row.label,
-                    tags: row.tags,
-                    added_at: row.added_at,
-                    completed: row.completed,
-                    totals: (row.downloaded_total, row.uploaded_total),
-                    queue_position: row.queue_position,
-                    limits: TorrentLimits {
-                        download_rate: row.download_rate,
-                        upload_rate: row.upload_rate,
-                        max_connections: row.max_connections,
-                        upload_slots: row.upload_slots,
-                    },
-                    queued: !row.paused && self.queue_limited(),
-                    naming: row.naming,
-                    linked: row
-                        .linked
-                        .as_deref()
-                        .map(unpack_indices)
-                        .unwrap_or_default(),
-                    file_paths: row
-                        .file_paths
-                        .as_deref()
-                        .and_then(|j| serde_json::from_str(j).ok()),
-                    files: file_options.remove(&key).unwrap_or_default(),
-                    tracker_session: None,
-                })
-                .await;
+            let options = file_options.remove(&key).unwrap_or_default();
+            let spawned = self.spawn_entry(self.spawn_of(row, torrent, options)).await;
             if let Err(e) = spawned {
                 tracing::error!(torrent = %key, error = %e, "could not restore the torrent");
             }
@@ -2842,6 +2785,79 @@ impl Core {
             tokio::spawn(async move { core.recheck_restored(held).await });
         }
         Ok(())
+    }
+
+    /// What starts a stored torrent as it was.
+    fn spawn_of(
+        &self,
+        row: TorrentRow,
+        torrent: Arc<Torrent>,
+        options: crate::files::FileOptions,
+    ) -> Spawn {
+        let pieces = u32::try_from(torrent.info.piece_count()).expect("fits");
+        let have = row
+            .have
+            .as_deref()
+            .and_then(|b| Bitfield::from_bytes(b, pieces));
+        let files = torrent.info.files.len();
+        let prios = row
+            .file_priorities
+            .filter(|p| p.len() == files)
+            .unwrap_or_else(|| vec![4; files]);
+        let placements = row
+            .placements
+            .as_deref()
+            .filter(|p| p.len() == files)
+            .map(|p| p.iter().map(|&b| placement_from_byte(b)).collect());
+        let save_path = PathBuf::from(&row.save_path);
+        let held_path = row.held_path.as_ref().map_or_else(
+            || held_path_for(&self.inner.config.data_dir, &save_path, &row.id),
+            PathBuf::from,
+        );
+        let trackers = row
+            .trackers
+            .as_deref()
+            .and_then(|t| serde_json::from_str::<Vec<Vec<String>>>(t).ok())
+            .unwrap_or_else(|| torrent.trackers.clone());
+        Spawn {
+            key: Key::new(row.space, row.id),
+            peers: Vec::new(),
+            trackers,
+            torrent,
+            save_path,
+            held_path,
+            have,
+            check_missing: false,
+            placements,
+            paused: row.paused,
+            file_priorities: prios,
+            unwanted: policy_from_byte(row.unwanted_policy),
+            label: row.label,
+            tags: row.tags,
+            added_at: row.added_at,
+            completed: row.completed,
+            totals: (row.downloaded_total, row.uploaded_total),
+            queue_position: row.queue_position,
+            limits: TorrentLimits {
+                download_rate: row.download_rate,
+                upload_rate: row.upload_rate,
+                max_connections: row.max_connections,
+                upload_slots: row.upload_slots,
+            },
+            queued: !row.paused && self.queue_limited(),
+            naming: row.naming,
+            linked: row
+                .linked
+                .as_deref()
+                .map(unpack_indices)
+                .unwrap_or_default(),
+            file_paths: row
+                .file_paths
+                .as_deref()
+                .and_then(|j| serde_json::from_str(j).ok()),
+            files: options,
+            tracker_session: None,
+        }
     }
 
     /// Bring back a magnet link that was still waiting for metadata.
@@ -6111,6 +6127,7 @@ impl Core {
             .stopping
             .store(true, std::sync::atomic::Ordering::Relaxed);
         self.inner.stop.notify_waiters();
+        self.forget_staged(None);
         for p in self
             .inner
             .pending

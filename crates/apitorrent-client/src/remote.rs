@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
@@ -18,6 +18,8 @@ use crate::trust::{self, PinMismatch, Recorder, SpkiHash, Trust, TrustError};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Generous: a Deluge import or a big `.torrent` upload can take a while.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
+/// For whole files, which may be large and the connection slow.
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
 
 const USER_AGENT: &str = concat!("apitorrent-client/", env!("CARGO_PKG_VERSION"));
 
@@ -41,6 +43,8 @@ pub enum ClientError {
     WebSocket(String),
     #[error("the server's answer is larger than {0} bytes")]
     TooLarge(usize),
+    #[error("couldn't write the file: {0}")]
+    Write(String),
 }
 
 impl ClientError {
@@ -212,6 +216,36 @@ impl fmt::Debug for Remote {
     }
 }
 
+/// Read an API response, of at most [`MAX_RESPONSE`] bytes.
+async fn read(mut resp: reqwest::Response) -> Result<RawResponse, ClientError> {
+    let status = resp.status().as_u16();
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    // Read at most MAX_RESPONSE bytes: a broken or hostile server must not make us
+    // buffer without end.
+    if resp
+        .content_length()
+        .is_some_and(|n| n > MAX_RESPONSE as u64)
+    {
+        return Err(ClientError::TooLarge(MAX_RESPONSE));
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| ClientError::transport(&e))? {
+        if body.len() + chunk.len() > MAX_RESPONSE {
+            return Err(ClientError::TooLarge(MAX_RESPONSE));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(RawResponse {
+        status,
+        content_type,
+        body,
+    })
+}
+
 impl Remote {
     pub fn new(base_url: &str, trust: &Trust, token: Option<Token>) -> Result<Self, ClientError> {
         let base = parse_base_url(base_url)?;
@@ -272,6 +306,53 @@ impl Remote {
         body: Option<Vec<u8>>,
         content_type: Option<&str>,
     ) -> Result<RawResponse, ClientError> {
+        let mut req = self.call(method, path)?;
+        if let Some(body) = body {
+            req = req.body(body);
+        }
+        if let Some(ct) = content_type {
+            req = req.header(reqwest::header::CONTENT_TYPE, ct);
+        }
+        read(req.send().await.map_err(|e| ClientError::transport(&e))?).await
+    }
+
+    /// Send a file as the body of one API request, a piece at a time, however large it is.
+    pub async fn upload(
+        &self,
+        path: &str,
+        file: std::fs::File,
+        content_type: &str,
+    ) -> Result<RawResponse, ClientError> {
+        let req = self
+            .call("POST", path)?
+            .timeout(TRANSFER_TIMEOUT)
+            .header(reqwest::header::CONTENT_TYPE, content_type)
+            .body(tokio::fs::File::from_std(file));
+        read(req.send().await.map_err(|e| ClientError::transport(&e))?).await
+    }
+
+    /// Write what an API path answers to `out`, a piece at a time, however large it is. An
+    /// answer that isn't a success is returned instead, and nothing is written.
+    pub async fn download(
+        &self,
+        path: &str,
+        out: &mut tokio::fs::File,
+    ) -> Result<Option<RawResponse>, ClientError> {
+        let req = self.call("GET", path)?.timeout(TRANSFER_TIMEOUT);
+        let mut resp = req.send().await.map_err(|e| ClientError::transport(&e))?;
+        if !resp.status().is_success() {
+            return read(resp).await.map(Some);
+        }
+        let failed = |e: std::io::Error| ClientError::Write(e.to_string());
+        while let Some(chunk) = resp.chunk().await.map_err(|e| ClientError::transport(&e))? {
+            out.write_all(&chunk).await.map_err(failed)?;
+        }
+        out.flush().await.map_err(failed)?;
+        Ok(None)
+    }
+
+    /// A request to an API path, with the token.
+    fn call(&self, method: &str, path: &str) -> Result<reqwest::RequestBuilder, ClientError> {
         let url = self.api_url(path)?;
         let method = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|_| ClientError::Url(format!("bad method {method}")))?;
@@ -279,40 +360,7 @@ impl Remote {
         if let Some(t) = &self.token {
             req = req.header(reqwest::header::AUTHORIZATION, t.header()?);
         }
-        if let Some(body) = body {
-            req = req.body(body);
-        }
-        if let Some(ct) = content_type {
-            req = req.header(reqwest::header::CONTENT_TYPE, ct);
-        }
-        let resp = req.send().await.map_err(|e| ClientError::transport(&e))?;
-        let status = resp.status().as_u16();
-        let content_type = resp
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
-        // Read at most MAX_RESPONSE bytes: a broken or hostile server must not make us
-        // buffer without end.
-        if resp
-            .content_length()
-            .is_some_and(|n| n > MAX_RESPONSE as u64)
-        {
-            return Err(ClientError::TooLarge(MAX_RESPONSE));
-        }
-        let mut resp = resp;
-        let mut body = Vec::new();
-        while let Some(chunk) = resp.chunk().await.map_err(|e| ClientError::transport(&e))? {
-            if body.len() + chunk.len() > MAX_RESPONSE {
-                return Err(ClientError::TooLarge(MAX_RESPONSE));
-            }
-            body.extend_from_slice(&chunk);
-        }
-        Ok(RawResponse {
-            status,
-            content_type,
-            body,
-        })
+        Ok(req)
     }
 
     /// Open the sync WebSocket (`/api/v1/sync`).

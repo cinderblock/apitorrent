@@ -46,7 +46,7 @@ pub(crate) fn plain(path: &Path) -> bool {
         .all(|c| !matches!(c, Component::ParentDir | Component::CurDir))
 }
 
-fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
+pub(crate) fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
     let absolute = |p: &str, what: &str| {
         let path = Path::new(p);
         if path.is_absolute() && plain(path) {

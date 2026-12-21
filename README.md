@@ -105,6 +105,13 @@ Most of this is built.
   number of days. The desktop app uses the Recycle Bin on Windows and the Trash on macOS. Files
   used by another torrent in apitorrent stay. Settings can also find files that no torrent uses,
   so you can choose which ones go to the trash.
+- **Backups.** One file holds your torrents (progress, labels, tags, and limits), spaces, and
+  settings. Make one in Settings, or have the server make one every few days and choose how
+  many to keep. Before a restore, apitorrent shows what it would add and change. If your files
+  are in other folders now, say where, and torrents go on seeding from there. Restoring never
+  removes a torrent, and never touches your downloaded files. The file also has your tracker
+  passkeys and proxy password in it, so store it as safely as a password. Users, API tokens,
+  automation rules, and plugins aren't in it.
 - **Knows whether peers can reach it.** The peer port takes IPv4 and IPv6 peers, over TCP
   and uTP, on one port number. The status bar says whether that port is open,
   judged from connections that come in on their own (over TCP and uTP, and DHT queries

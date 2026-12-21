@@ -897,10 +897,12 @@
         },
         {
           "name": "Back up and restore torrents",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
-            "qui": "yes"
-          }
+            "qui": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "Torrents, spaces, and settings in one file, by hand or on a schedule. Shows what a restore would do first."
         }
       ]
     },

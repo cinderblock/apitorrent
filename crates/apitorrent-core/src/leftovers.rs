@@ -585,7 +585,7 @@ impl Core {
     async fn in_use(&self, others: bool) -> Result<InUse, CoreError> {
         let settings = self.settings();
         let config = &self.inner.config;
-        let mut dirs = vec![config.data_dir.clone()];
+        let mut dirs = vec![config.data_dir.clone(), self.backup_folder()];
         dirs.extend(unfinished::folder(&settings.unfinished));
         dirs.extend(
             settings

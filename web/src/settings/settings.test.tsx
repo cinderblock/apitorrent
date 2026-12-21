@@ -72,6 +72,7 @@ const BASE: Settings = {
   newTorrentTrackers: [],
   watchFolders: [],
   trash: { byDefault: false, keepDays: 30 },
+  backup: { everyDays: 0, keep: 5, folder: "" },
 };
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };
@@ -272,7 +273,7 @@ describe("settings page model", () => {
 });
 
 describe("settings sections render", () => {
-  const props = { draft: BASE, saved: BASE, update: () => {}, serverAdmin: true };
+  const props = { draft: BASE, saved: BASE, update: () => {}, serverAdmin: true, reload: () => {} };
 
   test("transfers: empty limits read as unlimited, the slow rows only when on", () => {
     const html = renderToStaticMarkup(<TransfersSection {...props} />);

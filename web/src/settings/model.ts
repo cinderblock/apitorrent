@@ -8,6 +8,7 @@ import type { Settings } from "../api/generated/Settings";
 import { moveProblems, trimMove, unfinishedProblem } from "../components/fileSettings";
 import { tiersProblem } from "../components/trackerTiers";
 import { altSpeedsProblem } from "./altSpeeds";
+import { backupProblem } from "./backupSettings";
 import { networkProblem, trimNetworks } from "./networks";
 import { blocklistProblem } from "./blocklist";
 import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
@@ -107,9 +108,9 @@ export const SECTIONS: readonly Section[] = [
     id: "files",
     title: t`Files`,
     group: "server",
-    summary: t`Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, and where other computers find downloads`,
-    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up`,
-    fields: ["watchFolders", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "trash", "maxOpenFiles"],
+    summary: t`Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
+    fields: ["watchFolders", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "trash", "backup", "maxOpenFiles"],
     visible: always,
   },
   {
@@ -225,6 +226,8 @@ export function draftProblems(draft: Settings): Problem[] {
   const unfinished = unfinishedProblem(draft.unfinished);
   if (unfinished) out.push({ section: "files", message: unfinished });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
+  const backup = backupProblem(draft.backup);
+  if (backup) out.push({ section: "files", message: backup });
   const trackers = tiersProblem(draft.newTorrentTrackers);
   if (trackers) out.push({ section: "network", message: `${t`Trackers for new torrents`}: ${trackers}` });
   const networks = networkProblem(draft.networks);
@@ -248,6 +251,7 @@ export function forSaving(draft: Settings): Settings {
     moveCompleted: trimMove(draft.moveCompleted),
     unfinished: { ...draft.unfinished, folder: draft.unfinished.folder.trim() },
     watchFolders: draft.watchFolders.map(trimWatchFolder),
+    backup: { ...draft.backup, folder: draft.backup.folder.trim() },
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
