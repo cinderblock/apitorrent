@@ -1,12 +1,12 @@
 # Client benchmarks
 
 A harness that measures BitTorrent clients side by side on one Linux host: apitorrent,
-qBittorrent-nox, Transmission, Deluge, rTorrent and rqbit, each built from its upstream
+qBittorrent-nox, Transmission, Deluge, rTorrent, and rqbit, each built from its upstream
 source on the same pinned Debian base. Every byte moves between containers on a private,
 shaped network with its own tracker and its own torrents; nothing touches a public swarm.
 
-The design and its reasoning are in [`plans/client-benchmarks.md`](../plans/client-benchmarks.md).
-`METHODOLOGY.md` and `RESULTS.md` come with the first published results.
+The results are in [RESULTS.md](RESULTS.md), and how they were measured and compared is in
+[METHODOLOGY.md](METHODOLOGY.md).
 
 ## Layout
 
@@ -23,6 +23,7 @@ The design and its reasoning are in [`plans/client-benchmarks.md`](../plans/clie
   - `fixtures.ts`, `tools/make_torrents.py`: payloads (ChaCha20 keystream) and torrents
     (made by libtorrent's creator).
   - `analyze.ts`, `stats.ts`: per-cell summaries and the tie rule.
+  - `report.ts`: fills the tables in `RESULTS.md` from the runs listed at its top.
 - `test/`: unit tests (`bun test ./test`).
 - `results/<date>-<host>/`: raw run records, `run-manifest.json`, summaries.
 
@@ -41,6 +42,11 @@ bench/bench.sh run smoke        # resumable; rerun the same command after an int
 bench/bench.sh analyze "$BENCH_RESULTS"
 bench/bench.sh clean            # containers, work dir and RAM copies (keeps fixtures, results)
 ```
+
+After new results, update the list of runs at the top of `src/report.ts` and run
+`bun src/cli.ts report` in `bench/`: it rewrites the tables between the `generated` markers
+in `RESULTS.md`. A test fails if the file and the data disagree. The prose around the tables
+is written by hand, so check it against the new numbers.
 
 `bun src/cli.ts estimate` prints each suite's size and rough duration; `list <suite>`
 prints its cells. CPU placement is chosen from the host's cache topology (the client under

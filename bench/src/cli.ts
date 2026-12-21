@@ -1,5 +1,5 @@
 // bench <command>. Runs inside the controller container (bench.sh starts it), except
-// `estimate`, `list` and `analyze`, which run anywhere Bun does.
+// `estimate`, `list`, `analyze` and `report`, which run anywhere Bun does.
 //
 //   estimate [suite...]        cells, runs and hours per suite
 //   list <suite>               the suite's cell ids
@@ -7,16 +7,18 @@
 //   fixtures <suite|all>       write payloads and make torrents
 //   run <suite> [--only RE] [--seed S] [--retry-failed]
 //   analyze <results-dir>      summary.json, points.csv, summary.md
+//   report                     refill the generated tables in RESULTS.md
 //   clean                      remove harness containers, the work dir and the RAM copies
 
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { analyze } from './analyze';
 import { buildImages } from './build';
-import { cpuList, loadHost } from './config';
+import { benchDir, cpuList, loadHost } from './config';
 import { removeAllLabelled } from './docker';
 import { ensureFixture, FIXTURES } from './fixtures';
 import { estimateSuite, SUITES, suiteCells } from './matrix';
+import { report } from './report';
 import { runSuite } from './suite';
 import { log, run } from './util';
 
@@ -105,6 +107,9 @@ async function main(argv: string[]): Promise<number> {
       log(`wrote ${join(dir, 'summary.md')}, summary.json, points.csv`);
       return 0;
     }
+    case 'report':
+      log(`refilled ${report(benchDir())}`);
+      return 0;
     case 'clean': {
       const host = loadHost();
       await removeAllLabelled();
@@ -114,7 +119,7 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     default:
-      console.error('usage: bench estimate|list|build|fixtures|run|analyze|clean (see src/cli.ts)');
+      console.error('usage: bench estimate|list|build|fixtures|run|analyze|report|clean (see src/cli.ts)');
       return 2;
   }
 }

@@ -158,11 +158,15 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    the build host). The report's apitorrent columns come from these (comparison in Findings).
    Not in it: ad00fa7 (open-file limit), 5625ca6 and d802577 (shutdown, partial pieces,
    open-files setting); merge master into this branch next.
-6. [ ] ← current Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
+6. [x] Investigate anomalies; engine problems into `ISSUES.md` or fixed as own commits.
    S9 regression found and fixed (Findings). Open: S5-10k idle still 2.25% / 506
    wakeups/s in the bench (2026-12-16) (the scale example shows 1.1% / 16; the bench instance runs
    more services); the qBittorrent reference peer saturating on uTP (report note).
-7. [ ] Reports: Neon drafts, I edit, Neon reviews (public-facing-review).
+7. [x] Reports: Neon drafted, I rewrote, fresh Neon review applied (2026-12-20).
+   `bench/RESULTS.md`, `bench/METHODOLOGY.md`.
+8. [ ] ← current The user reads the reports (question 10). Not pushed until then: the
+   repo is public. Then push the branch and merge to master with a merge commit, not a
+   squash: RESULTS.md links commit 59478eb8, which is only on this branch.
 
 ## Design (draft 2, after Neon's critique)
 
@@ -282,6 +286,36 @@ this version", never "can't".
 
 ## Findings
 
+- **What limits a single peer (2026-12-20, step 6; read in the exact sources we build,
+  tarball SHA-256s as in `versions.json`, and checked in the raw samples).** S1, S7, S8 and
+  S10 have one seeder, so per-peer limits decide them; real swarms have many peers.
+  - Transmission 4.1.4 over TCP, ~525 Mbit/s in every one-seeder cell, even unshaped: it
+    asks one peer for at most `reqq` blocks (the peer's, 2,000 from both references) and
+    tops the requests up on its 500 ms timer (`peer-mgr.cc:1151` `BandwidthTimerPeriod`,
+    `peer-msgs.cc:2129` `max_available_reqs`). 2,000 x 16 KiB / 0.5 s = 524 Mbit/s. The
+    samples show it: exactly 2,004 blocks' worth of bytes, then nothing, every 0.5 s.
+  - uTP is capped by the receiver's window over the round trip (20 ms on P1): Transmission
+    256 KiB (`peer-io.h:313` `RcvBuf`) = 105 Mbit/s (measured ~105); libtorrent 1 MiB
+    (`utp_stream.hpp:874`) = 419 (measured ~400-435); apitorrent 4 MiB since 7b5fe1e, so
+    the reference seeder runs out of CPU first. This replaces the guess below that the
+    qBittorrent reference's sender caps uTP. Downloads from the Transmission seeder over
+    uTP take ~98 s for every client, so there the seeder sets the pace.
+  - apitorrent's window was raised during this work, because of these benchmarks. Say so.
+- **S9 (100 torrents at once) is unstable for qBittorrent, Deluge and Transmission:** over
+  all 18 attempts Deluge took 14.5-191 s and qBittorrent 15.6-137 s, apitorrent 15.1-20.2.
+  The slow ones sit in steps of about a minute (~15, ~70, ~130, ~190 s), which looks like a
+  reconnect timer; not confirmed. Tainted in every round besides. Not ranked.
+- **The timed rqbit list call isn't like for like (found by Neon, 2026-12-20).**
+  `bench/src/clients/rqbit.ts` `listForLatency` requests `/torrents` without
+  `with_stats=true`, so it leaves out live status that the other clients' calls return.
+  Both reports say so. Fixing it means rerunning rqbit's S5 cells in a pinned night.
+- **iperf3 on P2 reads 17.5-21 Mbit/s down but 172-187 up:** netem on the sending host
+  reports its drops to the local TCP stack, which resends at once. S7 only downloads, and
+  that data is dropped at the router, so its loss is real.
+- **Report tables are generated** (2026-12-20): `bun src/cli.ts report` merges the runs
+  listed in `bench/src/report.ts` `SOURCES` (every cell of the four suites, once), applies
+  the tie rule and refills the blocks in `bench/RESULTS.md`; `bench/test/report.test.ts`
+  fails if the file and the data disagree.
 - **Second final rerun (2026-12-16, master 4f6352d) against the first (2026-12-15)**
   (medians; `cd ~/apitorrent-bench/bench/results && python3 ~/apitorrent-bench-compare.py
   2026-12-16 2026-12-15` on the build host; the script now takes the new and old date prefixes):
@@ -1025,6 +1059,11 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
 
 9. Answered 2026-12-20 (yes to both, done): compress the captures and `fstrim` the disk
    image on the build host (see Footprint on the build host).
+10. Publish the reports as written? They compare apitorrent with other clients by name.
+    Recommendation: yes, after the user has read them.
+11. Rerun rqbit's S5 (1,000 and 10,000 torrents) with live status in the timed list call?
+    Needs one pinned night on the build host. Recommendation: yes, but it needn't hold up the
+    reports, which disclose the difference.
 
 ## Things not to do
 
