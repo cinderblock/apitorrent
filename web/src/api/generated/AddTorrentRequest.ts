@@ -5,6 +5,7 @@ import type { MoveCompleted } from "./MoveCompleted";
 import type { SeedLimits } from "./SeedLimits";
 import type { TopFolder } from "./TopFolder";
 import type { TorrentLimits } from "./TorrentLimits";
+import type { Unpack } from "./Unpack";
 import type { UnwantedPolicy } from "./UnwantedPolicy";
 
 export type AddTorrentRequest = { source: AddSource, 
@@ -53,6 +54,11 @@ superSeed?: boolean,
  * Per-torrent move-when-complete override (`None`: follow group or instance default).
  */
 moveCompleted?: MoveCompleted, 
+/**
+ * Whether its archives are unpacked when it finishes (`None`: follow group or instance
+ * default).
+ */
+unpack?: Unpack, 
 /**
  * Place at the top of the space's queue instead of the bottom.
  */

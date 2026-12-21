@@ -3,9 +3,10 @@
 // follow them, which any page can open.
 
 import { t as tr } from "@lingui/core/macro";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
-import { discoverJobs, dismissJob, running, useJobs, type TrackedJob } from "../jobs";
+import { api } from "../api/client";
+import { discoverJobs, dismissJob, hasProblems, running, useJobs, type TrackedJob } from "../jobs";
 import { navigateIn } from "../router";
 import { useSpaceContext } from "../spaces/context";
 import { CreateTorrent } from "./CreateTorrent";
@@ -42,6 +43,10 @@ export function BackgroundWork() {
   );
 }
 
+/** How often to look for jobs the server started by itself, such as unpacking a torrent that
+    finished. */
+const LOOK_MS = 10_000;
+
 /** Every job this tab follows. */
 export function JobsTray() {
   const all = useJobs();
@@ -50,7 +55,12 @@ export function JobsTray() {
   // Viewers start none, and may not ask.
   const may = ctx === null || ctx.serverAdmin || ctx.current.role !== "viewer";
   useEffect(() => {
-    if (may) void discoverJobs(slug);
+    if (!may) return;
+    void discoverJobs(slug);
+    const timer = setInterval(() => {
+      if (!document.hidden) void discoverJobs(slug);
+    }, LOOK_MS);
+    return () => clearInterval(timer);
   }, [may, slug]);
   if (all.length === 0) return null;
   return (
@@ -64,7 +74,7 @@ export function JobsTray() {
 
 function TrayItem({ tracked }: { tracked: TrackedJob }) {
   const { job, slug } = tracked;
-  const failed = job.outcome?.kind === "failed";
+  const failed = job.outcome?.kind === "failed" || hasProblems(job);
   const made = job.outcome?.kind === "create";
   const makes = job.kind === "create" || job.kind === "pack";
   const title = jobTitle(job);
@@ -79,7 +89,7 @@ function TrayItem({ tracked }: { tracked: TrackedJob }) {
         )}
       </div>
       {running(tracked) ? <JobProgress job={job} /> : <p className={failed ? "error-text" : "ok-text"}>{jobSummary(job)}</p>}
-      <button type="button" className="link" onClick={() => (job.kind === "move" ? navigateIn(slug, "/settings/import") : (makes ? showCreateTorrent : showImport)({ slug, id: job.id }))}>
+      {job.kind === "unpack" ? running(tracked) && <StopJob tracked={tracked} /> : <button type="button" className="link" onClick={() => (job.kind === "move" ? navigateIn(slug, "/settings/import") : (makes ? showCreateTorrent : showImport)({ slug, id: job.id }))}>
         {running(tracked)
           ? tr`Show details`
           : made
@@ -87,7 +97,24 @@ function TrayItem({ tracked }: { tracked: TrackedJob }) {
             : job.kind === "create"
               ? tr`Try again`
               : tr`See what happened`}
-      </button>
+      </button>}
     </div>
+  );
+}
+
+function StopJob({ tracked: { slug, job } }: { tracked: TrackedJob }) {
+  const [asked, setAsked] = useState(false);
+  return (
+    <button
+      type="button"
+      className="link"
+      disabled={asked}
+      onClick={() => {
+        setAsked(true);
+        api.cancelJob(slug, job.id).catch(() => setAsked(false));
+      }}
+    >
+      {asked ? tr`Stopping…` : tr`Stop`}
+    </button>
   );
 }

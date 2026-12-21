@@ -110,6 +110,10 @@ Most of this is built.
   server stops halfway through a move, it picks up where it left off, and it never replaces
   a file that is already there. Set how much space to keep free on each disk: downloads
   wait when space runs low, while seeding continues.
+- **Archives, unpacked.** RAR (including multi-part), ZIP, and 7z archives can unpack automatically
+  when a torrent finishes: for every torrent, for a label group, or for one torrent. Each archive
+  unpacks into a new folder, next to it or inside a folder you choose. The archives stay, so the
+  torrent keeps seeding. Nothing that is already there is replaced. No other program is needed.
 - **A trash for removed files.** Remove a torrent and keep its files, delete them for good, or
   move them to a trash folder on the same drive. Settings shows what is in the trash and how
   much space it takes. Put files back, empty the trash, or have old files deleted after a set
@@ -121,7 +125,7 @@ Most of this is built.
   many to keep. Before a restore, apitorrent shows what it would add and change. If your files
   are in other folders now, say where, and torrents go on seeding from there. Restoring never
   removes a torrent, and never touches your downloaded files. The file also has your tracker
-  passkeys and proxy password in it, so store it as safely as a password. Users, API tokens,
+  passkeys, proxy password, and archive passwords in it, so store it as safely as a password. Users, API tokens,
   automation rules, and plugins aren't in it.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
@@ -390,11 +394,11 @@ Plugins live in `<data dir>/plugins`; `--no-plugins` turns them off. See "Plugin
 
 The dialog for adding torrents can search your own indexers through Torznab, which Prowlarr and
 Jackett offer. Approve and enable `torznab` on the Plugins page, and add an endpoint for each
-indexer there, with its URL and API key. They can be on your own network. Each space has its
+indexer there, with its URL and API key. Endpoints can be on your own network. Each space has its
 own endpoints, and only a server admin can change them.
 
 A search asks them all at once and shows results as they arrive. Sort and filter them, pick one
-or several, and add them with the usual options. The server downloads the torrents, so API keys
+or several, and add them with the usual options. The server downloads the .torrent files, so API keys
 never reach the browser.
 
 ### qBittorrent clients (Sonarr, Radarr, Prowlarr, autobrr, cross-seed)

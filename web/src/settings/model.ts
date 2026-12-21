@@ -6,6 +6,7 @@ import { t } from "@lingui/core/macro";
 import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
 import { moveProblems, skipFilesProblem, trimMove, unfinishedProblem } from "../components/fileSettings";
+import { trimUnpack, unpackProblem } from "../components/unpackModel";
 import { tiersProblem } from "../components/trackerTiers";
 import { altSpeedsProblem } from "./altSpeeds";
 import { backupProblem } from "./backupSettings";
@@ -110,9 +111,9 @@ export const SECTIONS: readonly Section[] = [
     id: "files",
     title: t`Files`,
     group: "server",
-    summary: t`Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads`,
-    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
-    fields: ["watchFolders", "skipFiles", "topFolder", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "trash", "backup", "maxOpenFiles"],
+    summary: t`Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, the trash, backups, and where other computers find downloads`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
+    fields: ["watchFolders", "skipFiles", "topFolder", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "unpack", "unpackPasswords", "unpackPasswordCount", "trash", "backup", "maxOpenFiles"],
     visible: always,
   },
   {
@@ -226,6 +227,8 @@ export function draftProblems(draft: Settings): Problem[] {
     if (g.moveCompleted) {
       for (const p of moveProblems(g.moveCompleted)) out.push({ section: "groups", message: `${name || t`Group ${{ number: i + 1 }}`}: ${p}` });
     }
+    const unpack = g.unpack && unpackProblem(g.unpack);
+    if (unpack) out.push({ section: "groups", message: `${name || t`Group ${{ number: i + 1 }}`}: ${unpack}` });
     for (const l of g.labels) {
       const other = labels.get(l);
       const group = name || t`group ${{ number: i + 1 }}`;
@@ -239,6 +242,8 @@ export function draftProblems(draft: Settings): Problem[] {
   const unfinished = unfinishedProblem(draft.unfinished);
   if (unfinished) out.push({ section: "files", message: unfinished });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
+  const unpack = unpackProblem(draft.unpack);
+  if (unpack) out.push({ section: "files", message: unpack });
   const backup = backupProblem(draft.backup);
   if (backup) out.push({ section: "files", message: backup });
   const trackers = tiersProblem(draft.newTorrentTrackers);
@@ -262,8 +267,9 @@ export function draftProblems(draft: Settings): Problem[] {
 export function forSaving(draft: Settings): Settings {
   return {
     ...draft,
-    groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted) })),
+    groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted), unpack: g.unpack && trimUnpack(g.unpack) })),
     moveCompleted: trimMove(draft.moveCompleted),
+    unpack: trimUnpack(draft.unpack),
     unfinished: { ...draft.unfinished, folder: draft.unfinished.folder.trim() },
     watchFolders: draft.watchFolders.map(trimWatchFolder),
     backup: { ...draft.backup, folder: draft.backup.folder.trim() },

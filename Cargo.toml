@@ -42,6 +42,7 @@ apitorrent-netif = { path = "crates/apitorrent-netif" }
 apitorrent-proxy = { path = "crates/apitorrent-proxy" }
 apitorrent-memory = { path = "crates/apitorrent-memory" }
 apitorrent-log = { path = "crates/apitorrent-log" }
+apitorrent-unpack = { path = "crates/apitorrent-unpack" }
 
 # Core, server and daemon.
 axum = { version = "0.8", features = ["ws"] }

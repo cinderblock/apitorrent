@@ -96,3 +96,17 @@ test("a torrent that was made stays until it is dismissed, and then the server f
   expect(read()).toEqual([]);
   expect(requested.at(-1)).toBe("DELETE /s/tv/api/v1/jobs/4");
 });
+
+test("archives that were unpacked leave by themselves, and problems stay until dismissed", async () => {
+  const report = { torrent: "a", name: "Show", unpacked: 1, files: 2, bytes: 3, problems: [] };
+  const unpack = (id: number, outcome: Job["outcome"]): Job => ({ ...job(id, 1, outcome), kind: "unpack", client: null });
+  const failed = { ...report, problems: [{ archive: "a.rar", why: "it needs a password" }] };
+  listed = [unpack(1, null), unpack(2, { kind: "unpack", report }), unpack(3, { kind: "unpack", report: failed })];
+  server.set(1, unpack(1, { kind: "unpack", report }));
+  await discoverJobs("tv");
+  expect(read().map((t) => t.job.id)).toEqual([1, 3]);
+  await tick();
+  expect(read().map((t) => t.job.id)).toEqual([3]);
+  dismissJob("tv", 3);
+  expect(requested.at(-1)).toBe("DELETE /s/tv/api/v1/jobs/3");
+});

@@ -166,7 +166,11 @@ impl Staged {
             if let Some(m) = &mut g.move_completed {
                 move_completed_here(m, map);
             }
+            if let Some(u) = &mut g.unpack {
+                u.to = here_string(&u.to, map);
+            }
         }
+        s.unpack.to = here_string(&s.unpack.to, map);
         s.unfinished.folder = here_string(&s.unfinished.folder, map);
         s.backup.folder = here_string(&s.backup.folder, map);
         s.watch_folders.retain_mut(|w| {
@@ -177,6 +181,9 @@ impl Staged {
             if let Some(m) = &mut w.options.move_completed {
                 move_completed_here(m, map);
             }
+            if let Some(u) = &mut w.options.unpack {
+                u.to = here_string(&u.to, map);
+            }
             ids.get(&w.space).inspect(|id| w.space = **id).is_some()
         });
         // The network interfaces are this machine's. Settings without a password would keep
@@ -184,6 +191,7 @@ impl Staged {
         s.networks.clone_from(&now.networks);
         s.proxy.password.get_or_insert_default();
         s.proxy.password_set = false;
+        s.unpack_passwords.get_or_insert_default();
         Some(s)
     }
 }
@@ -212,6 +220,7 @@ fn differing(a: &Settings, b: &Settings) -> Vec<String> {
         let mut s = s.clone();
         s.proxy.password.get_or_insert_default();
         s.proxy.password_set = false;
+        s.unpack_passwords.get_or_insert_default();
         serde_json::to_value(s).expect("settings serialize")
     };
     let (a, b) = (of(a), of(b));
@@ -626,15 +635,19 @@ impl Core {
                     files: p.files.clone(),
                     imported: p.extras.imported.clone(),
                 };
-                (new, p.extras.forced, p.extras.superseded.clone())
+                let more = (
+                    p.extras.forced,
+                    p.extras.superseded.clone(),
+                    p.extras.unpacks.clone(),
+                );
+                (new, more)
             })
             .collect();
         let written = self
             .db(move |db| {
-                let (new, more): (Vec<_>, Vec<_>) =
-                    rows.into_iter().map(|(n, f, s)| (n, (f, s))).unzip();
+                let (new, more): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
                 let written = db.insert_imported(&new)?;
-                for ((n, (forced, superseded)), w) in new.iter().zip(more).zip(&written) {
+                for ((n, (forced, superseded, unpacks)), w) in new.iter().zip(more).zip(&written) {
                     if w.is_err() {
                         continue;
                     }
@@ -645,6 +658,7 @@ impl Core {
                     if let Some((by, update)) = superseded {
                         db.set_superseded(&key, &by, update)?;
                     }
+                    db.save_unpacks(&key, &unpacks)?;
                 }
                 Ok(written)
             })
@@ -709,6 +723,7 @@ impl Core {
         spawn.have = have;
         spawn.check_missing = check_missing;
         self.spawn_entry(spawn).await?;
+        self.know_unpacks(&key, &extras.unpacks);
         let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
         if let Some(e) = torrents.get_mut(&key) {
             e.forced = extras.forced;

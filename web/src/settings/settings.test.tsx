@@ -58,6 +58,9 @@ const BASE: Settings = {
   topFolder: "asIs",
   minFreeSpace: 0,
   moveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
+  unpack: { enabled: false, to: "" },
+  unpackPasswords: undefined,
+  unpackPasswordCount: 0,
   proxy: {
     type: "none",
     host: "",
@@ -81,7 +84,7 @@ const BASE: Settings = {
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };
 
-const group = (name: string, labels: string[]) => ({ name, labels, downloadRate: 0, uploadRate: 0, maxConnections: 0, seedLimits: null, fileOrder: null, moveCompleted: null });
+const group = (name: string, labels: string[]) => ({ name, labels, downloadRate: 0, uploadRate: 0, maxConnections: 0, seedLimits: null, fileOrder: null, moveCompleted: null, unpack: null });
 
 describe("settings page model", () => {
   test("every Settings field belongs to exactly one section", () => {

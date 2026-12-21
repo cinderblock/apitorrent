@@ -10,12 +10,13 @@ use crate::seeding::SeedState;
 
 /// What a backup holds; every other table is emptied. New tables stay out until someone puts
 /// them here.
-const TABLES: [&str; 6] = [
+const TABLES: [&str; 7] = [
     "torrents",
     "spaces",
     "seeding",
     "superseded",
     "imported",
+    "unpacks",
     "meta",
 ];
 
@@ -68,6 +69,8 @@ pub(crate) struct Extras {
     pub imported: Option<ImportedRow>,
     /// By which torrent, and whether that is a newer version of it.
     pub superseded: Option<(String, bool)>,
+    /// Its archives, and how each is doing, as JSON.
+    pub unpacks: Vec<(String, String)>,
 }
 
 impl Database {
@@ -155,7 +158,16 @@ impl Database {
             )?
             .query_row(of, |r| Ok((r.get(0)?, r.get(1)?)))
             .optional()?;
+        let unpacks = self
+            .conn
+            .prepare_cached(
+                "SELECT archive, record FROM unpacks WHERE space_id = ?1 AND torrent = ?2
+                 ORDER BY archive",
+            )?
+            .query_map(of, |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
         Ok(Extras {
+            unpacks,
             seed,
             files,
             forced,

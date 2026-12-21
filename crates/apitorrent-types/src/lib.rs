@@ -43,6 +43,7 @@ pub mod tags;
 pub mod tls;
 pub mod transfer;
 pub mod trash;
+pub mod unpack;
 pub mod update;
 pub mod users;
 pub mod watch;
@@ -379,6 +380,16 @@ pub struct TorrentDetail {
     /// The setting that applies, wherever it comes from.
     #[serde(default)]
     pub effective_move_completed: files::MoveCompleted,
+    /// The torrent's own setting for unpacking its archives (`null`: its group's or the
+    /// instance's).
+    #[serde(default)]
+    pub unpack: Option<unpack::Unpack>,
+    /// The setting that applies, wherever it comes from.
+    #[serde(default)]
+    pub effective_unpack: unpack::Unpack,
+    /// The archives in it, and how far each is.
+    #[serde(default)]
+    pub archives: Vec<unpack::TorrentArchive>,
     /// Each file's first and last piece first (see [`files::SetFirstLastRequest`]).
     #[serde(default)]
     pub first_last: bool,
@@ -723,6 +734,19 @@ pub struct Settings {
     /// Moving completed files, unless their group or the torrent itself says otherwise.
     #[serde(default)]
     pub move_completed: files::MoveCompleted,
+    /// Unpacking the archives of finished torrents, unless their group or the torrent itself
+    /// says otherwise.
+    #[serde(default)]
+    pub unpack: unpack::Unpack,
+    /// Passwords to try on archives that need one. Write-only: the API never sends them back
+    /// (see `unpack_password_count`). A settings update without them keeps the stored ones;
+    /// an empty list removes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unpack_passwords: Option<Vec<String>>,
+    /// Read-only: how many passwords are stored. Ignored in updates.
+    #[serde(default)]
+    pub unpack_password_count: u32,
     /// Where new torrents' files are, and what they are called, until they are complete.
     #[serde(default)]
     pub unfinished: files::UnfinishedFiles,
@@ -768,9 +792,11 @@ pub struct Settings {
 
 impl Settings {
     /// The settings as the API shows them: secrets left out (see
-    /// [`ProxySettings::password`]).
+    /// [`ProxySettings::password`] and [`Settings::unpack_passwords`]).
     #[must_use]
     pub fn redacted(mut self) -> Self {
+        let passwords = self.unpack_passwords.take().map_or(0, |p| p.len());
+        self.unpack_password_count = u32::try_from(passwords).unwrap_or(u32::MAX);
         self.proxy.password_set = self.proxy.password.as_ref().is_some_and(|p| !p.is_empty());
         self.proxy.password = None;
         self
@@ -1187,6 +1213,10 @@ pub struct GroupSettings {
     /// follows the instance.
     #[serde(default)]
     pub move_completed: Option<files::MoveCompleted>,
+    /// Unpacking the group's finished torrents, in place of the instance's setting. `null`
+    /// follows the instance.
+    #[serde(default)]
+    pub unpack: Option<unpack::Unpack>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
@@ -1357,6 +1387,11 @@ pub struct AddTorrentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub move_completed: Option<files::MoveCompleted>,
+    /// Whether its archives are unpacked when it finishes (`None`: follow group or instance
+    /// default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unpack: Option<unpack::Unpack>,
     /// Place at the top of the space's queue instead of the bottom.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(type = "boolean", optional)]
@@ -1384,6 +1419,7 @@ impl AddTorrentRequest {
             first_last: false,
             super_seed: false,
             move_completed: None,
+            unpack: None,
             queue_top: false,
         }
     }
@@ -2382,6 +2418,8 @@ pub enum JobKind {
     Pack,
     /// Moving torrents here from another machine (see [`moves::Move`]).
     Move,
+    /// Unpacking a torrent's archives. The space's users see these.
+    Unpack,
 }
 
 /// How far a job has got.
@@ -2422,6 +2460,10 @@ pub enum JobOutcome {
     },
     /// The torrents were moved, or can't be: see the [`moves::Move`].
     Move,
+    /// Every archive was unpacked, or can't be.
+    Unpack {
+        report: unpack::UnpackReport,
+    },
     /// Stopped because someone asked for that.
     Cancelled,
     /// It stopped with an error; whatever it finished before that stays done.

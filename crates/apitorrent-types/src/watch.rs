@@ -100,6 +100,9 @@ pub struct AddOptions {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub move_completed: Option<files::MoveCompleted>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unpack: Option<crate::unpack::Unpack>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[ts(type = "boolean", optional)]
     pub queue_top: bool,
@@ -125,6 +128,7 @@ impl AddOptions {
             first_last,
             super_seed,
             move_completed,
+            unpack,
             queue_top,
         } = self;
         AddTorrentRequest {
@@ -144,6 +148,7 @@ impl AddOptions {
             first_last,
             super_seed,
             move_completed,
+            unpack,
             queue_top,
         }
     }
@@ -214,6 +219,7 @@ mod tests {
             "firstLast": true,
             "superSeed": true,
             "moveCompleted": { "enabled": true, "to": "/done", "when": "eachFile", "rules": [] },
+            "unpack": { "enabled": true, "to": "/unpacked" },
             "queueTop": true,
         });
         let options: AddOptions = serde_json::from_value(all.clone()).unwrap();

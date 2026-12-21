@@ -33,7 +33,7 @@ import {
   type Wanted,
 } from "./addTorrentModel";
 import { showCreateTorrent } from "./createTorrentDialog";
-import { moveProblems } from "./fileSettings";
+import { isFullPath, moveProblems } from "./fileSettings";
 import { withTags } from "../state/tags";
 import { IconX } from "./Icons";
 import { TagField } from "./TagField";
@@ -434,6 +434,12 @@ export function AddTorrent({
     }
     return errs;
   }, [advanced.moveMode, advanced.moveCompleted, selectedSpace]);
+  const unpackTo = advanced.unpackMode === "custom" ? advanced.unpack.to.trim() : "";
+  const unpackError =
+    unpackTo !== "" && isFullPath(unpackTo) && selectedSpace && selectedSpace.storageRoots.length > 0 && !isPathWithinRoots(unpackTo, selectedSpace.storageRoots)
+      ? tr`${{ path: unpackTo }} is outside ${{ name: selectedSpace.name }}'s storage roots`
+      : null;
+  const unpackBlocked = unpackError !== null || (unpackTo !== "" && !isFullPath(unpackTo));
 
 
   // Totals for footer summary.
@@ -516,7 +522,7 @@ export function AddTorrent({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (totalItemCount === 0 || saveOutsideRoots || moveBlocked || outsideErrors.length > 0) return;
+    if (totalItemCount === 0 || saveOutsideRoots || moveBlocked || unpackBlocked || outsideErrors.length > 0) return;
     setBusy(true);
     setOutcomes([]);
 
@@ -591,7 +597,7 @@ export function AddTorrent({
   // It reads the server's files, so it takes a server admin, as browsing them does.
   const mayCreate = spaceCtx !== null && spaceCtx.serverAdmin && spaceCtx.current.role === "admin";
   const canSubmit =
-    !busy && totalItemCount > 0 && !saveOutsideRoots && !moveBlocked && outsideErrors.length === 0;
+    !busy && totalItemCount > 0 && !saveOutsideRoots && !moveBlocked && !unpackBlocked && outsideErrors.length === 0;
 
   return (
     <dialog
@@ -917,7 +923,7 @@ export function AddTorrent({
                         <div className="add-item-main">
                           <div className="add-item-title-row">
                             <span className="add-item-kind">
-                              {kind === "magnet" ? <Trans>Magnet</Trans> : kind === "url" ? <Trans>URL</Trans> : <Trans>Found</Trans>}
+                              {kind === "magnet" ? <Trans>Magnet</Trans> : kind === "url" ? <Trans>URL</Trans> : <Trans>Search</Trans>}
                             </span>
                             <span className="add-item-name" title={displayName}>
                               {displayName}
@@ -1200,6 +1206,7 @@ export function AddTorrent({
             value={advanced}
             onChange={setAdvanced}
             moveErrors={outsideErrors}
+            unpackError={unpackError}
             moveNote={
               selectedSpace && selectedSpace.storageRoots.length > 0 ? (
                 <Trans>

@@ -2,7 +2,7 @@
   "id": "torznab",
   "name": "Torznab search",
   "version": "1.0.0",
-  "description": "Searches the Torznab endpoints you add, such as those of Prowlarr and Jackett, when you search in the dialog for adding torrents. It asks them all at once, and the server downloads the torrents you pick, so the API keys never reach the browser.",
+  "description": "Searches the Torznab endpoints you add, such as those from Prowlarr and Jackett, when you search in the dialog for adding torrents. It asks them all at once, and the server downloads the .torrent files for the results you pick, so API keys never reach the browser.",
   "author": "apitorrent",
   "apiVersion": 1,
   "spaceAware": true,
@@ -16,7 +16,7 @@
       "endpoints": {
         "type": "array",
         "title": "Torznab endpoints",
-        "description": "One for each indexer. Prowlarr and Jackett show an indexer's Torznab URL, and have one API key for all of them. They can be on your own network.",
+        "description": "One for each indexer. In Prowlarr and Jackett, each indexer has its own Torznab URL, and one API key works for all of them. Endpoints can be on your own network.",
         "default": [],
         "maxItems": 100,
         "items": {
@@ -35,11 +35,11 @@
             "categories": {
               "type": "string",
               "title": "Categories",
-              "description": "Their numbers, separated by commas, such as 2000,5000. Leave it empty to search them all.",
+              "description": "Category numbers, separated by commas, such as 2000,5000. Leave blank to search all categories.",
               "default": "",
               "maxLength": 500
             },
-            "enabled": { "type": "boolean", "title": "Search it", "default": true }
+            "enabled": { "type": "boolean", "title": "Enabled", "default": true }
           }
         }
       }

@@ -14,6 +14,7 @@ use apitorrent_engine::FileEvent;
 use apitorrent_engine::storage::Placement;
 use apitorrent_types::Settings;
 use apitorrent_types::files::{FileOrder, MoveCompleted, MoveWhen, SequentialFile, TopFolder};
+use apitorrent_types::unpack::Unpack;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
@@ -184,6 +185,10 @@ pub struct FileOptions {
     pub sequential: Vec<(u32, u64)>,
     /// Its own move-when-complete setting; `None` follows its group's or the instance's.
     pub move_completed: Option<MoveCompleted>,
+    /// Its own setting for unpacking its archives; `None` follows its group's or the
+    /// instance's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unpack: Option<Unpack>,
     /// Files moved out of the save path when they completed, and where to.
     pub moved: Vec<(u32, String)>,
     /// Each wanted file's first and last piece first.
@@ -1128,6 +1133,7 @@ mod tests {
                 to: "/public".into(),
                 ..MoveCompleted::default()
             }),
+            unpack: None,
         });
         assert_eq!(effective_order(&s, None, None), FileOrder::Name);
         assert_eq!(

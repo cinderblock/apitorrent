@@ -59,6 +59,7 @@ mod transfer;
 pub mod trash;
 #[doc(hidden)]
 mod unfinished;
+mod unpack;
 pub mod watch_folders;
 
 pub use jobs::Progress;
@@ -544,6 +545,8 @@ struct Inner {
     programs: std::sync::OnceLock<programs::Programs>,
     /// See `trash`.
     trash: trash::TrashState,
+    /// See `unpack`.
+    unpacks: unpack::Unpacks,
     /// See `leftovers`.
     leftovers: leftovers::LeftoversSlot,
     /// See `backup`.
@@ -692,6 +695,7 @@ impl Core {
                 alt_speeds: speeds::AltSpeedsState::default(),
                 programs: std::sync::OnceLock::new(),
                 trash: trash::TrashState::default(),
+                unpacks: unpack::Unpacks::default(),
                 leftovers: leftovers::LeftoversSlot::default(),
                 backup: backup::BackupState::default(),
             }),
@@ -705,6 +709,7 @@ impl Core {
         core.settle_trash().await?;
         core.restore_transfer().await?;
         core.restore().await?;
+        core.restore_unpacks().await?;
         core.load_fingerprints().await;
         match core.db(|db| db.seed_states()).await {
             Ok(rows) => core
@@ -729,6 +734,7 @@ impl Core {
         tokio::spawn(core.clone().watch_loop());
         tokio::spawn(core.clone().floor_loop());
         tokio::spawn(core.clone().trash_loop());
+        tokio::spawn(core.clone().unpack_loop());
         tokio::spawn(core.clone().backup_loop());
         core.start_library().await;
         core.go_on_with_moves().await;
@@ -758,6 +764,10 @@ impl Core {
             Some(_) => {}
         }
         new.proxy.password_set = false;
+        if new.unpack_passwords.is_none() {
+            new.unpack_passwords = self.settings().unpack_passwords;
+        }
+        new.unpack_password_count = 0;
         if new.networks.is_none() {
             new.networks = self.settings().networks;
         }
@@ -3034,7 +3044,7 @@ impl Core {
             tokio::select! {
                 fetched = fetch.wait() => {
                     if let Some(fetched) = fetched
-                        && let Err(e) = core.metadata_arrived(&key, fetched).await
+                        && let Err(e) = Box::pin(core.metadata_arrived(&key, fetched)).await
                     {
                         tracing::error!(torrent = %key, error = %e, "could not start the torrent from its metadata");
                     }
@@ -3368,6 +3378,9 @@ impl Core {
                 }
             }
         }
+        if let Some(u) = &req.unpack {
+            self.check_unpack(space, u)?;
+        }
         if let (Some(count), Some(apitorrent_types::files::FileOrder::Manual { files })) =
             (file_count, &req.file_order)
             && let Some(bad) = files.iter().find(|&&f| f as usize >= count)
@@ -3622,6 +3635,7 @@ impl Core {
             order: req.file_order,
             sequential: Vec::new(),
             move_completed: req.move_completed,
+            unpack: req.unpack,
             moved: Vec::new(),
             first_last: req.first_last,
             super_seed: req.super_seed,
@@ -3973,6 +3987,7 @@ impl Core {
             order: req.file_order,
             sequential: Vec::new(),
             move_completed: req.move_completed,
+            unpack: req.unpack,
             moved: Vec::new(),
             first_last: req.first_last,
             super_seed: req.super_seed,
@@ -5195,6 +5210,12 @@ impl Core {
             tracing::info!(torrent = %key, "magnet link removed");
             return Ok(());
         }
+        {
+            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+            let e = torrents.get(key).ok_or(CoreError::NotFound)?;
+            Self::check_removable(e, files != RemovedFiles::Keep)?;
+        }
+        self.stop_unpacking(key).await;
         if files == RemovedFiles::Trash {
             self.trash_torrent(key).await?;
         }
@@ -5223,6 +5244,11 @@ impl Core {
                 .await;
             self.keep_as_folder_files(&entry.torrent, &mine, &complete)
                 .await;
+        }
+        if delete_files {
+            // Before its own files, so the folders above both are empty after those.
+            let unpacked = self.unpacked_files(key).await;
+            let _ = tokio::task::spawn_blocking(move || unpack::delete(&unpacked)).await;
         }
         // Files another torrent also uses are never deleted: this one in another space that
         // saves to the same folder, or another one of the same content.
@@ -5277,6 +5303,7 @@ impl Core {
         }
         let k = key.clone();
         self.db(move |db| db.remove_torrent(&k)).await?;
+        self.forget_unpacks(key);
         self.show_removed(key);
         self.inner
             .seeding
@@ -5589,6 +5616,11 @@ impl Core {
                 summary.group.as_deref(),
                 file_options.move_completed.as_ref(),
             );
+            let effective_unpack = unpack::effective(
+                &settings,
+                summary.group.as_deref(),
+                file_options.unpack.as_ref(),
+            );
             return Ok(TorrentDetail {
                 original_name: file_options.name.is_some().then_some(own_name),
                 top_folder_clash: None,
@@ -5616,6 +5648,9 @@ impl Core {
                 effective_file_order,
                 move_completed: file_options.move_completed,
                 effective_move_completed,
+                unpack: file_options.unpack,
+                effective_unpack,
+                archives: Vec::new(),
                 first_last: file_options.first_last,
                 super_seed: file_options.super_seed,
             });
@@ -5713,6 +5748,8 @@ impl Core {
             group.as_deref(),
             file_options.move_completed.as_ref(),
         );
+        let effective_unpack =
+            unpack::effective(&settings, group.as_deref(), file_options.unpack.as_ref());
         let entry = key.engine();
         let peers: Vec<_> = handle
             .peers()
@@ -5732,6 +5769,9 @@ impl Core {
             effective_file_order,
             move_completed: file_options.move_completed.clone(),
             effective_move_completed,
+            unpack: file_options.unpack.clone(),
+            effective_unpack,
+            archives: self.archives(key),
             first_last: file_options.first_last,
             super_seed: file_options.super_seed,
             seed_limits: seed.limits,
@@ -6121,6 +6161,15 @@ impl Core {
         if changed.is_empty() {
             return;
         }
+        // First, so that a stop in between doesn't lose them; queueing them again does nothing.
+        self.unpack_finished(
+            changed
+                .iter()
+                .filter(|(_, next)| next.at().is_some())
+                .map(|(key, _)| key.clone())
+                .collect(),
+        )
+        .await;
         let rows = changed.clone();
         if let Err(e) = self.db(move |db| db.set_completed(&rows)).await {
             tracing::warn!(error = %e, "could not record completed torrents; trying again");
@@ -6373,6 +6422,12 @@ impl Core {
                 "torrents didn't stop in time; the pieces they hadn't saved download again"
             );
             stopping.abort_all();
+        }
+        if tokio::time::timeout_at(deadline, self.unpacking_ended())
+            .await
+            .is_err()
+        {
+            tracing::warn!("an archive is still being unpacked; it starts again next time");
         }
         // Moves stop by themselves; the record of the last one closes after it.
         if tokio::time::timeout_at(deadline, self.inner.recording.write())

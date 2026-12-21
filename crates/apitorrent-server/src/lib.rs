@@ -386,6 +386,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::set_first_last))
         .routes(routes!(routes::set_super_seed))
         .routes(routes!(routes::set_move_completed))
+        .routes(routes!(routes::set_unpack, routes::unpack_now))
         .routes(routes!(routes::set_name))
         .routes(routes!(routes::rename))
         .routes(routes!(routes::set_label))
