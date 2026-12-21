@@ -147,8 +147,8 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
     rqbit 54.0, qBittorrent 58.3, Deluge 111. With 10,000 only the old build is measured
     (906 MiB, the most of all); the rerun is in progress.
   - The seedbox, 9:27 AM PST, 2 h after a restart: 588 MiB. Default 93.2, delugex 56.6, plugins
-    3.4, server 58.2, program 32.8, freed but kept 344 (102 minutes after the previous
-    restart). Anonymous: 555 MiB for 899 torrents, 48 connections. The two Deluge daemons
+    3.4, server 58.2, program 32.8, freed but kept 344 (it was 102 MiB just after the
+    previous restart). Anonymous: 555 MiB for 899 torrents, 48 connections. The two Deluge daemons
     there: 249 MiB together (with swap) for 950 torrents, about 340 connections. So the
     allocator is what puts apitorrent above them: without that part it is about 211 MiB.
 
