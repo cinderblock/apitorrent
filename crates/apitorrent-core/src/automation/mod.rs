@@ -109,6 +109,12 @@ impl Automation {
         })
     }
 
+    /// Where aliases are, or were last.
+    pub(crate) fn alias_paths(&self) -> Result<Vec<PathBuf>, CoreError> {
+        let db = self.db.lock().expect("automation db poisoned");
+        Ok(db.alias_paths()?.into_iter().map(PathBuf::from).collect())
+    }
+
     /// Whether a space still has rules, channels or subscriptions.
     pub(crate) fn space_in_use(&self, space: SpaceId) -> Result<bool, CoreError> {
         Ok(self

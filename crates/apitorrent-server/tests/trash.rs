@@ -1,12 +1,15 @@
-//! `DELETE /torrents/{id}` with its files, and `/api/v1/trash`.
+//! `DELETE /torrents/{id}` with its files, `/api/v1/trash`, and `/api/v1/leftovers`.
 
 mod common;
+
+use std::time::{Duration, SystemTime};
 
 use axum::http::StatusCode;
 use serde_json::json;
 
 use apitorrent_auth::PasswordMode;
 use apitorrent_server::AuthMode;
+use apitorrent_types::leftovers::{Leftovers, LeftoversState};
 use apitorrent_types::trash::{TrashReport, TrashStatus};
 
 use common::{AuthFixture, Req, app, core, send, torrent_json};
@@ -86,5 +89,70 @@ async fn removing_says_where_the_files_go() {
     let again = Req::post(format!("/api/v1/trash/{one}/put-back")).bearer(&admin);
     assert_eq!(send(&app, again).await.status, StatusCode::NOT_FOUND);
     assert_eq!(std::fs::read(&file).unwrap(), b"hello world");
+    core.shutdown().await.unwrap();
+}
+
+/// Looking lists files, and only what a server admin picks from the list goes to the trash.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn files_without_a_torrent() {
+    let root = tempfile::tempdir().unwrap();
+    let core = core(root.path()).await;
+    let f = AuthFixture::new(root.path(), PasswordMode::Fallback, &[]);
+    let app = app(&core, AuthMode::Enabled(f.auth.clone()));
+    let (admin, una) = f.admin_and_user();
+    let dir = root.path().join("downloads");
+    std::fs::create_dir_all(dir.join("Old")).unwrap();
+    let old = SystemTime::now() - Duration::from_secs(2 * 60 * 60);
+    let outside = root.path().join("outside.txt");
+    for (path, bytes) in [
+        (dir.join("Old/a"), 30),
+        (dir.join("b"), 20),
+        (outside.clone(), 5),
+    ] {
+        std::fs::write(&path, vec![1; bytes]).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+    }
+
+    let pick = |token: &str, paths: &[&std::path::Path]| {
+        Req::post("/api/v1/leftovers/trash")
+            .bearer(token)
+            .json(&json!({ "paths": paths }))
+    };
+    for req in [
+        Req::get("/api/v1/leftovers").bearer(&una),
+        Req::post("/api/v1/leftovers").bearer(&una),
+        pick(&una, &[&dir.join("b")]),
+    ] {
+        assert_eq!(send(&app, req).await.status, StatusCode::FORBIDDEN);
+    }
+
+    let resp = send(&app, Req::post("/api/v1/leftovers").bearer(&admin)).await;
+    assert_eq!(resp.status, StatusCode::ACCEPTED);
+    let mut last: Leftovers = resp.typed();
+    while last.state == LeftoversState::Looking {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        last = send(&app, Req::get("/api/v1/leftovers").bearer(&admin))
+            .await
+            .typed();
+    }
+    assert_eq!(last.state, LeftoversState::Done, "{:?}", last.error);
+    let sizes: Vec<u64> = last.files.iter().map(|f| f.bytes).collect();
+    assert_eq!((sizes, last.found, last.found_bytes), (vec![30, 20], 2, 50));
+
+    // One it listed goes; one it didn't list stays, whoever asks.
+    let resp = send(&app, pick(&admin, &[&dir.join("b"), &outside])).await;
+    assert_eq!(resp.status, StatusCode::OK, "{}", resp.json());
+    let r: TrashReport = resp.typed();
+    assert_eq!((r.files, r.bytes, r.problems.len()), (1, 20, 1));
+    assert!(outside.exists() && dir.join("Old/a").exists() && !dir.join("b").exists());
+    let st: TrashStatus = send(&app, Req::get("/api/v1/trash").bearer(&admin))
+        .await
+        .typed();
+    assert_eq!(st.items.len(), 1);
     core.shutdown().await.unwrap();
 }

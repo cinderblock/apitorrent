@@ -96,10 +96,12 @@ Most of this is built.
   server stops halfway through a move, it picks up where it left off, and it never replaces
   a file that is already there. Set how much space to keep free on each disk: downloads
   wait when space runs low, while seeding continues.
-- **A trash for what you remove.** Remove a torrent and keep its files, delete them, or move
-  them to a trash on the same drive. Settings shows what is in it and how much space it holds.
-  Put files back, empty it, or let old ones go after a number of days. The desktop app uses the
-  Recycle Bin on Windows and the Trash on macOS. Files that another torrent uses always stay.
+- **A trash for removed files.** Remove a torrent and keep its files, delete them for good, or
+  move them to a trash folder on the same drive. Settings shows what is in the trash and how
+  much space it takes. Put files back, empty the trash, or have old files deleted after a set
+  number of days. The desktop app uses the Recycle Bin on Windows and the Trash on macOS. Files
+  used by another torrent in apitorrent stay. Settings can also find files that no torrent uses,
+  so you can choose which ones go to the trash.
 - **Knows whether peers can reach it.** The peer port takes IPv4 and IPv6 peers, over TCP
   and uTP, on one port number. The status bar says whether that port is open,
   judged from connections that come in on their own (over TCP and uTP, and DHT queries

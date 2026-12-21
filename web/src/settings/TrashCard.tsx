@@ -1,5 +1,6 @@
 // Settings → Files → Trash: whether removed files go there by default and how long they stay
-// (saved with the page's Save bar), and what is in it, to put back or delete at once.
+// (saved with the page's Save bar), and what is in it, to put back or delete at once. Under it,
+// the files that belong to no torrent, which can go there too.
 
 import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -12,6 +13,7 @@ import type { TrashStatus } from "../api/generated/TrashStatus";
 import { trashProblems, trashTotals } from "../components/trash";
 import { formatBytes, formatDateTime } from "../format";
 import { AmountInput, Empty, SettingCard, SettingRow, ToggleRow } from "./controls";
+import { LeftoversCard } from "./LeftoversCard";
 import type { DraftProps } from "./ServerSections";
 
 const MAX_DAYS = 3650;
@@ -46,6 +48,7 @@ export function TrashCard({ draft, update, serverAdmin }: DraftProps) {
   const set = (patch: Partial<typeof draft.trash>) => update({ trash: { ...draft.trash, ...patch } });
   const system = status?.system ?? false;
   return (
+    <>
     <SettingCard
       title={t`Trash`}
       description={
@@ -70,6 +73,8 @@ export function TrashCard({ draft, update, serverAdmin }: DraftProps) {
       )}
       {error && <p className="error-text">{error}</p>}
     </SettingCard>
+    {serverAdmin && status && <LeftoversCard system={system} onTrashed={load} />}
+    </>
   );
 }
 

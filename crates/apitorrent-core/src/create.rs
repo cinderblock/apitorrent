@@ -192,7 +192,7 @@ fn clean_web_seeds(given: &[String]) -> Result<Vec<String>, CoreError> {
 }
 
 /// apitorrent's own temporary files and folders, wherever it puts them.
-fn own_file(name: &str) -> bool {
+pub(crate) fn own_file(name: &str) -> bool {
     name == ".apitorrent" || name.contains(".apitorrent-")
 }
 
