@@ -293,6 +293,10 @@ msgstr "{client}'s own settings"
 msgid "{client}'s tracker lists"
 msgstr "{client}'s tracker lists"
 
+#: src/components/OtherMachine.tsx
+msgid "{clients, plural, one {# more couldn't be read} other {# more couldn't be read}}"
+msgstr "{clients, plural, one {# more couldn't be read} other {# more couldn't be read}}"
+
 #: src/components/torrentMenuModel.tsx
 msgid "{clients} first"
 msgstr "{clients} first"
@@ -858,6 +862,14 @@ msgstr "{name} has no IPv4 address, so torrents use only IPv6 on it."
 msgid "{name} has no IPv6 address, so torrents use only IPv4 on it."
 msgstr "{name} has no IPv6 address, so torrents use only IPv4 on it."
 
+#: src/components/OtherMachine.tsx
+msgid "{name} has stopped on {host} and is starting here. The rest keep running as they were."
+msgstr "{name} has stopped on {host} and is starting here. The rest keep running as they were."
+
+#: src/components/OtherMachine.tsx
+msgid "{name} is being copied. It stays as it is on {host} until its files are checked here. Then it switches, and the next one starts copying."
+msgstr "{name} is being copied. It stays as it is on {host} until its files are checked here. Then it switches, and the next one starts copying."
+
 #: src/settings/networks.ts
 msgid "{name} is down"
 msgstr "{name} is down"
@@ -1131,7 +1143,16 @@ msgstr "{torrents, plural, one {(# torrent)} other {(# torrents)}}"
 msgid "{torrents, plural, one {# can't come over yet:} other {# can't come over yet:}}"
 msgstr "{torrents, plural, one {# can't come over yet:} other {# can't come over yet:}}"
 
+#: src/components/OtherMachine.tsx
+msgid "{torrents, plural, one {# can't move:} other {# can't move:}}"
+msgstr "{torrents, plural, one {# can't move:} other {# can't move:}}"
+
+#: src/components/moveModel.ts
+msgid "{torrents, plural, one {# couldn't be moved} other {# couldn't be moved}}"
+msgstr "{torrents, plural, one {# couldn't be moved} other {# couldn't be moved}}"
+
 #: src/components/FoundClients.tsx
+#: src/components/OtherMachine.tsx
 msgid "{torrents, plural, one {# is already here.} other {# are already here.}}"
 msgstr "{torrents, plural, one {# is already here.} other {# are already here.}}"
 
@@ -1147,13 +1168,41 @@ msgstr "{torrents, plural, one {# is private. Many private trackers allow only t
 msgid "{torrents, plural, one {# is running: it stops in {client}, then starts here.} other {# are running: they stop in {client}, then start here.}}"
 msgstr "{torrents, plural, one {# is running: it stops in {client}, then starts here.} other {# are running: they stop in {client}, then start here.}}"
 
+#: src/components/moveModel.ts
+msgid "{torrents, plural, one {# is still on {host}.} other {# are still on {host}.}}"
+msgstr "{torrents, plural, one {# is still on {host}.} other {# are still on {host}.}}"
+
 #: src/components/FoundClients.tsx
 msgid "{torrents, plural, one {# is stopped there, and stays paused here.} other {# are stopped there, and stay paused here.}}"
 msgstr "{torrents, plural, one {# is stopped there, and stays paused here.} other {# are stopped there, and stay paused here.}}"
 
+#: src/components/OtherMachine.tsx
+msgid "{torrents, plural, one {# is stopped there: it stays stopped here.} other {# are stopped there: they stay stopped here.}}"
+msgstr "{torrents, plural, one {# is stopped there: it stays stopped here.} other {# are stopped there: they stay stopped here.}}"
+
+#: src/components/moveModel.ts
+msgid "{torrents, plural, one {# moved, and runs here} other {# moved, and run here}}"
+msgstr "{torrents, plural, one {# moved, and runs here} other {# moved, and run here}}"
+
+#: src/components/moveModel.ts
+msgid "{torrents, plural, one {# moved, stopped as it was there} other {# moved, stopped as they were there}}"
+msgstr "{torrents, plural, one {# moved, stopped as it was there} other {# moved, stopped as they were there}}"
+
 #: src/components/FoundClients.tsx
 msgid "{torrents, plural, one {# of its torrents is in the space {space}.} other {# of its torrents are in the space {space}.}}"
 msgstr "{torrents, plural, one {# of its torrents is in the space {space}.} other {# of its torrents are in the space {space}.}}"
+
+#: src/components/OtherMachine.tsx
+msgid "{torrents, plural, one {# runs there: it will run here.} other {# run there: they will run here.}}"
+msgstr "{torrents, plural, one {# runs there: it will run here.} other {# run there: they will run here.}}"
+
+#: src/components/moveModel.ts
+msgid "{torrents, plural, one {# still on {host}} other {# still on {host}}}"
+msgstr "{torrents, plural, one {# still on {host}} other {# still on {host}}}"
+
+#: src/components/moveModel.ts
+msgid "{torrents, plural, one {# switching} other {# switching}}"
+msgstr "{torrents, plural, one {# switching} other {# switching}}"
 
 #: src/components/PackForm.tsx
 msgid "{torrents, plural, one {# torrent · {size}} other {# torrents · {size}}}"
@@ -1178,6 +1227,10 @@ msgstr "{torrents, plural, one {# torrent fetches each file's first and last pie
 #: src/components/ImportWizardOptions.tsx
 msgid "{torrents, plural, one {# torrent goes back to the trackers in the .torrent file, undoing what was edited in {client}.} other {# torrents go back to the trackers in the .torrent file, undoing what was edited in {client}.}}"
 msgstr "{torrents, plural, one {# torrent goes back to the trackers in the .torrent file, undoing what was edited in {client}.} other {# torrents go back to the trackers in the .torrent file, undoing what was edited in {client}.}}"
+
+#: src/components/moveModel.ts
+msgid "{torrents, plural, one {# torrent is here.} other {# torrents are here.}}"
+msgstr "{torrents, plural, one {# torrent is here.} other {# torrents are here.}}"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "{torrents, plural, one {# torrent keeps its files where they download.} other {# torrents keep their files where they download.}}"
@@ -1250,6 +1303,10 @@ msgstr "{torrents, plural, one {Brings # torrent into the space {space}.} other 
 #: src/components/JobProgress.tsx
 msgid "{torrents, plural, one {Brought over # torrent.} other {Brought over # torrents.}}"
 msgstr "{torrents, plural, one {Brought over # torrent.} other {Brought over # torrents.}}"
+
+#: src/components/OtherMachine.tsx
+msgid "{torrents, plural, one {Move # torrent here} other {Move # torrents here}}"
+msgstr "{torrents, plural, one {Move # torrent here} other {Move # torrents here}}"
 
 #: src/components/torrentMenuModel.tsx
 msgid "{torrents, plural, one {Remove # torrent…} other {Remove # torrents…}}"
@@ -1784,6 +1841,10 @@ msgstr "Add them all paused"
 msgid "Add these spaces to <0>{displayName}</0> ({name}), the account you're signed in with. A role you already have that is higher stays."
 msgstr "Add these spaces to <0>{displayName}</0> ({name}), the account you're signed in with. A role you already have that is higher stays."
 
+#: src/components/OtherMachine.tsx
+msgid "Add this line to <0>~/.ssh/authorized_keys</0> on that machine, then click Connect. This login key can read files and open connections on that machine, such as to the client. It can't run commands."
+msgstr "Add this line to <0>~/.ssh/authorized_keys</0> on that machine, then click Connect. This login key can read files and open connections on that machine, such as to the client. It can't run commands."
+
 #: src/components/DetailPane.tsx
 msgid "Add tier"
 msgstr "Add tier"
@@ -1840,6 +1901,7 @@ msgstr "Adding…"
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/OtherMachine.tsx
 msgid "Address"
 msgstr "Address"
 
@@ -2111,6 +2173,10 @@ msgstr "apitorrent couldn't reach the server."
 msgid "apitorrent has nothing like these, so they stay behind:"
 msgstr "apitorrent has nothing like these, so they stay behind:"
 
+#: src/components/OtherMachine.tsx
+msgid "apitorrent signs in to the other machine over SSH, with the account your client runs under. It only reads files there, and asks the client to stop each torrent when it is ready here."
+msgstr "apitorrent signs in to the other machine over SSH, with the account your client runs under. It only reads files there, and asks the client to stop each torrent when it is ready here."
+
 #: src/components/ClientLoginFields.tsx
 msgid "apitorrent stops torrents in {name} through its {interface}, which asks for a login."
 msgstr "apitorrent stops torrents in {name} through its {interface}, which asks for a login."
@@ -2368,6 +2434,10 @@ msgstr "be told when torrents are added, change state or finish"
 msgid "Before downloading, look for the same files among other torrents and library folders."
 msgstr "Before downloading, look for the same files among other torrents and library folders."
 
+#: src/components/moveModel.ts
+msgid "Being copied; unchanged on {host} until that is done"
+msgstr "Being copied; unchanged on {host} until that is done"
+
 #: src/components/announce.ts
 msgid "between {first} and {last}"
 msgstr "between {first} and {last}"
@@ -2510,6 +2580,7 @@ msgstr "Can't use"
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/OtherMachine.tsx
 #: src/components/PackForm.tsx
 #: src/components/QuickLabelDialog.tsx
 #: src/components/QuickTagsDialog.tsx
@@ -2639,6 +2710,7 @@ msgid "Channels this server publishes"
 msgstr "Channels this server publishes"
 
 #: src/components/FoundClients.tsx
+#: src/components/OtherMachine.tsx
 msgid "Check again"
 msgstr "Check again"
 
@@ -2757,6 +2829,10 @@ msgstr "Choose the pack's tracker first."
 #: src/components/PackForm.tsx
 msgid "Choose the pack's tracker. The torrents have different trackers or settings."
 msgstr "Choose the pack's tracker. The torrents have different trackers or settings."
+
+#: src/components/OtherMachine.tsx
+msgid "Choose which torrents…"
+msgstr "Choose which torrents…"
 
 #: src/components/MultiDetailPane.tsx
 #: src/components/StatusBar.tsx
@@ -2929,6 +3005,7 @@ msgstr "Confirm with password"
 msgid "Confirming the change…"
 msgstr "Confirming the change…"
 
+#: src/components/OtherMachine.tsx
 #: src/desktop/ProfilesPanel.tsx
 msgid "Connect"
 msgstr "Connect"
@@ -2948,6 +3025,10 @@ msgstr "Connect to a server"
 #: src/desktop/ProfilesPanel.tsx
 msgid "Connect to an apitorrent server (a seedbox or NAS running the daemon), or run apitorrent right here."
 msgstr "Connect to an apitorrent server (a seedbox or NAS running the daemon), or run apitorrent right here."
+
+#: src/components/OtherMachine.tsx
+msgid "Connect to another machine…"
+msgstr "Connect to another machine…"
 
 #: src/plugins/settingsSchema.ts
 msgid "connect to the hosts you enter in its `{p}` setting"
@@ -2988,6 +3069,7 @@ msgid "Connecting, all spaces"
 msgstr "Connecting, all spaces"
 
 #: src/App.tsx
+#: src/components/OtherMachine.tsx
 #: src/components/TorrentWindow.tsx
 #: src/desktop/DesktopGate.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -3012,6 +3094,10 @@ msgstr "contains"
 #: src/components/StatusTips.tsx
 msgid "Content library"
 msgstr "Content library"
+
+#: src/components/OtherMachine.tsx
+msgid "Continue…"
+msgstr "Continue…"
 
 #: src/auth/EnrollPage.tsx
 msgid "Continuing signs you out of that account here."
@@ -3783,6 +3869,14 @@ msgstr "Each installation can go into a space of its own."
 msgid "Each is added now, with no completed date."
 msgstr "Each is added now, with no completed date."
 
+#: src/components/OtherMachine.tsx
+msgid "Each is copied from {host} and checked here, and stays stopped."
+msgstr "Each is copied from {host} and checked here, and stays stopped."
+
+#: src/components/OtherMachine.tsx
+msgid "Each keeps running on {host} until its files are copied and checked here. Then it stops there, and starts here if it was running. Until the move is done, some run there and some run here."
+msgstr "Each keeps running on {host} until its files are copied and checked here. Then it stops there, and starts here if it was running. Until the move is done, some run there and some run here."
+
 #: src/components/ImportWizardOptions.tsx
 msgid "Each keeps the dates it was added to {client} and completed there."
 msgstr "Each keeps the dates it was added to {client} and completed there."
@@ -4190,6 +4284,10 @@ msgstr "Filter by \"{label}\""
 msgid "Filter by \"{value}\""
 msgstr "Filter by \"{value}\""
 
+#: src/components/OtherMachine.tsx
+msgid "Filter by name"
+msgstr "Filter by name"
+
 #: src/App.tsx
 msgid "Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
 msgstr "Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
@@ -4275,6 +4373,10 @@ msgstr "Folder"
 msgid "Folder <0>(absolute, or inside the download directory)</0>"
 msgstr "Folder <0>(absolute, or inside the download directory)</0>"
 
+#: src/components/OtherMachine.tsx
+msgid "Folder here for the files"
+msgstr "Folder here for the files"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Folder mappings ({count})"
 msgstr "Folder mappings ({count})"
@@ -4330,6 +4432,10 @@ msgstr "Follow this device's setting."
 #: src/components/BulkEdit.tsx
 msgid "Following its group or the settings"
 msgstr "Following its group or the settings"
+
+#: src/settings/OtherSections.tsx
+msgid "For a client that runs somewhere else, such as on the server you are leaving. apitorrent copies the files straight from that machine over SSH and checks them. Torrents move one at a time: each keeps running there until it is ready here."
+msgstr "For a client that runs somewhere else, such as on the server you are leaving. apitorrent copies the files straight from that machine over SSH and checks them. Torrents move one at a time: each keeps running there until it is ready here."
 
 #: src/settings/ServerSections.tsx
 msgid "For all torrents together. Leave empty for no limit."
@@ -4414,6 +4520,10 @@ msgstr "Forward ports with NAT-PMP"
 #: src/settings/ServerSections.tsx
 msgid "Forward ports with UPnP"
 msgstr "Forward ports with UPnP"
+
+#: src/components/OtherMachine.tsx
+msgid "Found on {machine}:"
+msgstr "Found on {machine}:"
 
 #: src/components/ImportWizard.tsx
 msgid "Found on this server"
@@ -4512,6 +4622,18 @@ msgstr "Give the pack a name."
 msgid "Give the rule a name."
 msgstr "Give the rule a name."
 
+#: src/components/OtherMachine.tsx
+msgid "Give up the move"
+msgstr "Give up the move"
+
+#: src/components/OtherMachine.tsx
+msgid "Give up the move…"
+msgstr "Give up the move…"
+
+#: src/components/OtherMachine.tsx
+msgid "Give up this move? {left} Torrents already here stay. Unfinished copies of the rest are deleted here."
+msgstr "Give up this move? {left} Torrents already here stay. Unfinished copies of the rest are deleted here."
+
 #: src/components/ServerFolders.tsx
 msgid "Go"
 msgstr "Go"
@@ -4570,6 +4692,14 @@ msgstr "Held"
 msgid "Here"
 msgstr "Here"
 
+#: src/components/moveModel.ts
+msgid "Here, running"
+msgstr "Here, running"
+
+#: src/components/moveModel.ts
+msgid "Here, stopped as it was there"
+msgstr "Here, stopped as it was there"
+
 #: src/components/TorrentTable.tsx
 msgid "Hide \"{column}\""
 msgstr "Hide \"{column}\""
@@ -4578,6 +4708,10 @@ msgstr "Hide \"{column}\""
 #: src/settings/LeftoversCard.tsx
 msgid "Hide files"
 msgstr "Hide files"
+
+#: src/components/OtherMachine.tsx
+msgid "Hide the list"
+msgstr "Hide the list"
 
 #: src/settings/ServerSections.tsx
 msgid "Hides all of it, but shuts out peers that can't encrypt, so some torrents find fewer peers."
@@ -4886,6 +5020,14 @@ msgstr "IPv4 peers only, and no UDP trackers. A username is sent as the user ID;
 msgid "is"
 msgstr "is"
 
+#: src/components/OtherMachine.tsx
+msgid "Is this the right machine? Its server fingerprint is:"
+msgstr "Is this the right machine? Its server fingerprint is:"
+
+#: src/components/EmptyStart.tsx
+msgid "Is your client on another machine?"
+msgstr "Is your client on another machine?"
+
 #: src/plugins/PluginsPage.tsx
 msgid "It asks for nothing beyond what it has."
 msgstr "It asks for nothing beyond what it has."
@@ -4901,6 +5043,10 @@ msgstr "It asks to: {capabilities}."
 #: src/components/DetailPane.tsx
 msgid "It can start here once {client} is closed."
 msgstr "It can start here once {client} is closed."
+
+#: src/components/OtherMachine.tsx
+msgid "It has no torrents."
+msgstr "It has no torrents."
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "It is added again only if it changes."
@@ -5028,6 +5174,7 @@ msgstr "Keep editing"
 msgid "Keep free on each disk"
 msgstr "Keep free on each disk"
 
+#: src/components/OtherMachine.tsx
 #: src/settings/ServerSections.tsx
 msgid "Keep it"
 msgstr "Keep it"
@@ -5339,6 +5486,10 @@ msgstr "Like its group or the settings ({order})"
 msgid "Limits"
 msgstr "Limits"
 
+#: src/components/OtherMachine.tsx
+msgid "Line for authorized_keys"
+msgstr "Line for authorized_keys"
+
 #: src/components/trackerTiers.ts
 msgid "Listed twice: {urls}"
 msgstr "Listed twice: {urls}"
@@ -5433,6 +5584,7 @@ msgid "Look up"
 msgstr "Look up"
 
 #: src/components/FoundClients.tsx
+#: src/components/OtherMachine.tsx
 msgid "Looking at its torrents…"
 msgstr "Looking at its torrents…"
 
@@ -5654,6 +5806,22 @@ msgstr "Move down the queue"
 msgid "Move files out of the save folder when they finish, into a shared folder say. Moved files keep seeding from their new place. A group, or a torrent in its details, can set its own."
 msgstr "Move files out of the save folder when they finish, into a shared folder say. Moved files keep seeding from their new place. A group, or a torrent in its details, can set its own."
 
+#: src/components/OtherMachine.tsx
+msgid "Move from {client} on {host}: stopped"
+msgstr "Move from {client} on {host}: stopped"
+
+#: src/settings/OtherSections.tsx
+msgid "Move from another machine"
+msgstr "Move from another machine"
+
+#: src/components/OtherMachine.tsx
+msgid "Move from another machine…"
+msgstr "Move from another machine…"
+
+#: src/components/EmptyStart.tsx
+msgid "Move its torrents here"
+msgstr "Move its torrents here"
+
 #: src/components/MoveCompletedFields.tsx
 msgid "Move rule {number} down"
 msgstr "Move rule {number} down"
@@ -5749,6 +5917,10 @@ msgstr "Move: {move}"
 msgid "Moved"
 msgstr "Moved"
 
+#: src/components/OtherMachine.tsx
+msgid "Moved from {client} on {host}"
+msgstr "Moved from {client} on {host}"
+
 #: src/components/FilesTreeTab.tsx
 msgid "Moved to <0>{path}</0>, seeding from there"
 msgstr "Moved to <0>{path}</0>, seeding from there"
@@ -5769,9 +5941,17 @@ msgstr "Moving"
 msgid "Moving completed files"
 msgstr "Moving completed files"
 
+#: src/components/OtherMachine.tsx
+msgid "Moving from {client} on {host}"
+msgstr "Moving from {client} on {host}"
+
 #: src/spaces/SpacesPage.tsx
 msgid "Moving in from another torrent client?"
 msgstr "Moving in from another torrent client?"
+
+#: src/components/JobProgress.tsx
+msgid "Moving torrents here"
+msgstr "Moving torrents here"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Multi-torrent layout"
@@ -6011,6 +6191,10 @@ msgstr "No boxes. Ctrl-click (⌘ on a Mac) adds a torrent, Shift-click a range,
 #: src/rules/ChannelsSection.tsx
 msgid "No channels yet."
 msgstr "No channels yet."
+
+#: src/components/OtherMachine.tsx
+msgid "No client that this account can read was found on {machine}. apitorrent looks in the usual folders of the account you signed in with."
+msgstr "No client that this account can read was found on {machine}. apitorrent looks in the usual folders of the account you signed in with."
 
 #: src/users/UsersPage.tsx
 msgid "no credentials"
@@ -6387,6 +6571,14 @@ msgstr "Not label"
 msgid "not listening"
 msgstr "not listening"
 
+#: src/components/moveModel.ts
+msgid "Not moved, and stopped on {host}"
+msgstr "Not moved, and stopped on {host}"
+
+#: src/components/moveModel.ts
+msgid "Not moved: still on {host}, as it was"
+msgstr "Not moved: still on {host}, as it was"
+
 #: src/components/ImportWizard.tsx
 msgid "not running"
 msgstr "not running"
@@ -6438,6 +6630,10 @@ msgstr "nothing"
 #: src/components/ServerFolders.tsx
 msgid "Nothing inside."
 msgstr "Nothing inside."
+
+#: src/components/OtherMachine.tsx
+msgid "Nothing is deleted on {host}, and nothing is downloaded again."
+msgstr "Nothing is deleted on {host}, and nothing is downloaded again."
 
 #: src/plugins/PluginsPage.tsx
 msgid "Nothing logged yet."
@@ -6531,6 +6727,10 @@ msgstr "on"
 #: src/settings/ServerSections.tsx
 msgid "On"
 msgstr "On"
+
+#: src/components/moveModel.ts
+msgid "On {host}, as it was"
+msgstr "On {host}, as it was"
 
 #: src/components/StorageStatus.tsx
 msgid "On disk"
@@ -6860,6 +7060,7 @@ msgstr "Passkeys, API tokens and sessions are managed in your browser. Open the 
 #: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
+#: src/components/OtherMachine.tsx
 #: src/settings/ServerSections.tsx
 msgid "Password"
 msgstr "Password"
@@ -7560,6 +7761,7 @@ msgstr "remote control"
 #: src/components/DetailPane.tsx
 #: src/components/LibrarySection.tsx
 #: src/components/MoveCompletedFields.tsx
+#: src/components/OtherMachine.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/desktop/ProfilesPanel.tsx
 #: src/plugins/PluginsPage.tsx
@@ -7598,6 +7800,10 @@ msgstr "Remove and delete files"
 #: src/components/ActiveFiltersBar.tsx
 msgid "Remove filter {filter}: {value}"
 msgstr "Remove filter {filter}: {value}"
+
+#: src/components/OtherMachine.tsx
+msgid "Remove from list…"
+msgstr "Remove from list…"
 
 #: src/settings/ServerSections.tsx
 msgid "Remove group"
@@ -7648,6 +7854,10 @@ msgstr "Remove the saved token"
 #: src/rules/RuleEditor.tsx
 msgid "Remove this condition"
 msgstr "Remove this condition"
+
+#: src/components/OtherMachine.tsx
+msgid "Remove this from the list? Your torrents stay."
+msgstr "Remove this from the list? Your torrents stay."
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Remove this time range"
@@ -7862,6 +8072,10 @@ msgstr "Resume it by hand to seed on; its limits then leave it alone."
 #: src/settings/ServerSections.tsx
 msgid "Retire torrents a pack has replaced"
 msgstr "Retire torrents a pack has replaced"
+
+#: src/components/OtherMachine.tsx
+msgid "Retry failed…"
+msgstr "Retry failed…"
 
 #: src/settings/ServerSections.tsx
 msgid "Reuse files"
@@ -8685,6 +8899,10 @@ msgstr "Slug (in URLs)"
 msgid "Smallest first"
 msgstr "Smallest first"
 
+#: src/components/OtherMachine.tsx
+msgid "Some are private. Many private trackers allow only the clients they approve, and some ask to be told about a new IP address. Check these first:"
+msgstr "Some are private. Many private trackers allow only the clients they approve, and some ask to be told about a new IP address. Check these first:"
+
 #: src/settings/RestoreBackup.tsx
 msgid "Some folders aren't on this server. If your files are in another folder now, enter it here, and then check the folders."
 msgstr "Some folders aren't on this server. If your files are in another folder now, enter it here, and then check the folders."
@@ -8812,6 +9030,10 @@ msgstr "Speed limits, their schedule, and how many torrents run at once"
 msgid "Speed, connection and upload slot limits"
 msgstr "Speed, connection and upload slot limits"
 
+#: src/components/OtherMachine.tsx
+msgid "SSH port"
+msgstr "SSH port"
+
 #: src/rules/RuleEditor.tsx
 msgid "Stable “latest” path"
 msgstr "Stable “latest” path"
@@ -8866,6 +9088,7 @@ msgstr "Starting it here pauses it in {client} first."
 #: src/components/DetailPane.tsx
 #: src/components/FoundClients.tsx
 #: src/components/ImportWizard.tsx
+#: src/components/OtherMachine.tsx
 #: src/components/PackForm.tsx
 #: src/components/TakeOverSection.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -8920,6 +9143,10 @@ msgstr "Stop excluding \"{label}\""
 msgid "Stop excluding \"{value}\""
 msgstr "Stop excluding \"{value}\""
 
+#: src/components/OtherMachine.tsx
+msgid "Stop for now"
+msgstr "Stop for now"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Stop publishing"
 msgstr "Stop publishing"
@@ -8927,6 +9154,18 @@ msgstr "Stop publishing"
 #: src/components/clientImport.ts
 msgid "Stop seeding at"
 msgstr "Stop seeding at"
+
+#: src/components/OtherMachine.tsx
+msgid "stopped"
+msgstr "stopped"
+
+#: src/components/moveModel.ts
+msgid "Stopped on {host}, not started here yet"
+msgstr "Stopped on {host}, not started here yet"
+
+#: src/components/OtherMachine.tsx
+msgid "stopped on {host}, not started here: {reason}. Retry it here, or start it on {host}."
+msgstr "stopped on {host}, not started here: {reason}. Retry it here, or start it on {host}."
 
 #: src/components/Sidebar.tsx
 #: src/plugins/PluginsPage.tsx
@@ -8940,6 +9179,10 @@ msgstr "Stopped: {why}"
 #: src/settings/networks.ts
 msgid "Stopped: no network interface can be used"
 msgstr "Stopped: no network interface can be used"
+
+#: src/components/JobProgress.tsx
+msgid "Stopped. What was copied is kept."
+msgstr "Stopped. What was copied is kept."
 
 #: src/settings/ServerSections.tsx
 msgid "Storage roots"
@@ -9045,6 +9288,10 @@ msgstr "Switched by hand."
 msgid "Switching by hand lasts until then."
 msgstr "Switching by hand lasts until then."
 
+#: src/components/moveModel.ts
+msgid "Switching: stopped on {host}, starting here"
+msgstr "Switching: stopped on {host}, starting here"
+
 #: src/settings/ServerSections.tsx
 msgid "System cap"
 msgstr "System cap"
@@ -9126,6 +9373,10 @@ msgstr "Text, numbers compared as numbers"
 msgid "That didn't work. Check your passkey or password and try again."
 msgstr "That didn't work. Check your passkey or password and try again."
 
+#: src/components/OtherMachine.tsx
+msgid "That folder is outside this space's storage roots."
+msgstr "That folder is outside this space's storage roots."
+
 #: src/rules/ruleForm.ts
 msgid "The alias path must be relative to the download directory, with no “..”."
 msgstr "The alias path must be relative to the download directory, with no “..”."
@@ -9198,6 +9449,10 @@ msgstr "The file list arrives with the metadata, which is being fetched from pee
 msgid "The files are linked, not copied, so the pack takes no extra disk space. The original torrents keep seeding."
 msgstr "The files are linked, not copied, so the pack takes no extra disk space. The original torrents keep seeding."
 
+#: src/components/OtherMachine.tsx
+msgid "The files on {host} are still there. Delete them once you are happy with the ones here."
+msgstr "The files on {host} are still there. Delete them once you are happy with the ones here."
+
 #: src/components/FoundClients.tsx
 msgid "The files stay where they are, and nothing is copied or downloaded again."
 msgstr "The files stay where they are, and nothing is copied or downloaded again."
@@ -9246,6 +9501,10 @@ msgstr "The link works for"
 msgid "the magnet link"
 msgstr "the magnet link"
 
+#: src/components/JobProgress.tsx
+msgid "The move is done. See where each torrent is."
+msgstr "The move is done. See where each torrent is."
+
 #: src/components/BulkEdit.tsx
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
@@ -9273,6 +9532,10 @@ msgstr "The page reloads when the new version answers."
 #: src/auth/flow.ts
 msgid "The passkey request was cancelled or timed out."
 msgstr "The passkey request was cancelled or timed out."
+
+#: src/components/OtherMachine.tsx
+msgid "The password is kept in memory only. If apitorrent restarts, sign in again to continue."
+msgstr "The password is kept in memory only. If apitorrent restarts, sign in again to continue."
 
 #: src/auth/AccountPage.tsx
 msgid "The passwords don't match."
@@ -9666,6 +9929,10 @@ msgstr "Thu"
 msgid "Thursday"
 msgstr "Thursday"
 
+#: src/components/OtherMachine.tsx
+msgid "Tick all shown"
+msgstr "Tick all shown"
+
 #: src/components/ImportWizard.tsx
 msgid "Tick every torrent shown"
 msgstr "Tick every torrent shown"
@@ -9714,6 +9981,10 @@ msgstr "To {to} {when}"
 msgid "To {to} {when}, {rules}"
 msgstr "To {to} {when}, {rules}"
 
+#: src/components/OtherMachine.tsx
+msgid "To <0>{folder}</0>"
+msgstr "To <0>{folder}</0>"
+
 #: src/spaces/SpacesPage.tsx
 msgid "To add someone who already has an account, invite them: signed in, they join with that account."
 msgstr "To add someone who already has an account, invite them: signed in, they join with that account."
@@ -9745,6 +10016,10 @@ msgstr "Took over {moved}."
 #: src/components/AddTorrent.tsx
 msgid "Torrent"
 msgstr "Torrent"
+
+#: src/components/OtherMachine.tsx
+msgid "Torrent {nowAt} of {total}"
+msgstr "Torrent {nowAt} of {total}"
 
 #: src/App.tsx
 #: src/components/TorrentWindow.tsx
@@ -9808,6 +10083,10 @@ msgstr "Torrents keep their files where {name} left them, with their progress, l
 #: src/spaces/SpacesPage.tsx
 msgid "Torrents matching any of these rules suggest this space by default in the Add Torrent dialog. Separate entries with commas or new lines."
 msgstr "Torrents matching any of these rules suggest this space by default in the Add Torrent dialog. Separate entries with commas or new lines."
+
+#: src/components/OtherMachine.tsx
+msgid "Torrents move one at a time."
+msgstr "Torrents move one at a time."
 
 #: src/components/AddTorrent.tsx
 msgid "Torrents to add"
@@ -9972,6 +10251,14 @@ msgstr "Tree"
 msgid "Trust its certificate"
 msgstr "Trust its certificate"
 
+#: src/components/OtherMachine.tsx
+msgid "Trust the new fingerprint and connect"
+msgstr "Trust the new fingerprint and connect"
+
+#: src/components/OtherMachine.tsx
+msgid "Trust this fingerprint and connect"
+msgstr "Trust this fingerprint and connect"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Trusted reverse proxies <0>(addresses or networks, comma-separated)</0>"
 msgstr "Trusted reverse proxies <0>(addresses or networks, comma-separated)</0>"
@@ -9983,6 +10270,7 @@ msgstr "Trusts certificates from a public CA or already trusted by this computer
 #: src/auth/AuthGate.tsx
 #: src/components/FoundClients.tsx
 #: src/components/Jobs.tsx
+#: src/components/OtherMachine.tsx
 #: src/desktop/DesktopProblem.tsx
 #: src/desktop/ProfileEditor.tsx
 msgid "Try again"
@@ -10106,6 +10394,10 @@ msgstr "Unsaved changes"
 msgid "Unsubscribe"
 msgstr "Unsubscribe"
 
+#: src/components/OtherMachine.tsx
+msgid "Untick all shown"
+msgstr "Untick all shown"
+
 #: src/settings/OtherSections.tsx
 msgid "until {until}"
 msgstr "until {until}"
@@ -10124,6 +10416,18 @@ msgstr "Up {uploaded} (ratio {ratio})"
 #: src/components/TorrentTable.tsx
 msgid "Up limit"
 msgstr "Up limit"
+
+#: src/components/OtherMachine.tsx
+msgid "Up to {size} to copy, and only {free} is free. Choose another folder, or fewer torrents."
+msgstr "Up to {size} to copy, and only {free} is free. Choose another folder, or fewer torrents."
+
+#: src/components/OtherMachine.tsx
+msgid "Up to {size} to copy. {free} is free, so at least {left} stays free."
+msgstr "Up to {size} to copy. {free} is free, so at least {left} stays free."
+
+#: src/components/OtherMachine.tsx
+msgid "Up to {size} to copy. Free space here is checked before each torrent."
+msgstr "Up to {size} to copy. Free space here is checked before each torrent."
 
 #: src/components/Updates.tsx
 msgid "Up to date."
@@ -10228,6 +10532,10 @@ msgstr "Use {name}"
 msgid "Use a blocklist"
 msgstr "Use a blocklist"
 
+#: src/components/OtherMachine.tsx
+msgid "Use a key instead"
+msgstr "Use a key instead"
+
 #: src/auth/ReauthDialog.tsx
 msgid "Use a passkey"
 msgstr "Use a passkey"
@@ -10236,6 +10544,10 @@ msgstr "Use a passkey"
 #: src/auth/SetupPage.tsx
 msgid "Use a password"
 msgstr "Use a password"
+
+#: src/components/OtherMachine.tsx
+msgid "Use a password instead"
+msgstr "Use a password instead"
 
 #: src/components/EmptyStart.tsx
 msgid "Use Add for a .torrent file or a magnet link."
@@ -10299,6 +10611,7 @@ msgstr "User (adds and manages torrents)"
 #: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
+#: src/components/OtherMachine.tsx
 #: src/settings/ServerSections.tsx
 msgid "Username"
 msgstr "Username"
@@ -10496,6 +10809,10 @@ msgstr "What is a leftover .torrent file?"
 msgid "What to share"
 msgstr "What to share"
 
+#: src/components/OtherMachine.tsx
+msgid "What was copied is kept. Sign in again to continue."
+msgstr "What was copied is kept. Sign in again to continue."
+
 #: src/components/MoveCompletedFields.tsx
 msgid "When"
 msgstr "When"
@@ -10559,6 +10876,10 @@ msgstr "Where {name} is"
 #: src/settings/OtherSections.tsx
 msgid "Where a torrent's details show on a wide screen. Torrent windows stay open after the list's window closes. Only for this browser or app."
 msgstr "Where a torrent's details show on a wide screen. Torrent windows stay open after the list's window closes. Only for this browser or app."
+
+#: src/components/OtherMachine.tsx
+msgid "Where is each torrent?"
+msgstr "Where is each torrent?"
 
 #: src/settings/ServerSections.tsx
 msgid "Where other computers reach each download folder over the network: <0>\\\\nas\\torrents</0>, <1>smb://</1> or <2>nfs://</2> (the desktop app suggests its folder mappings from these), or a web server listing its files, such as <3>https://files.example.com/downloads/</3> (files get download links; the first web address is used). Every user can see these, so don't put passwords here. Each folder saves on its own."
@@ -10640,6 +10961,10 @@ msgstr "will be replaced"
 #: src/rules/ChannelsSection.tsx
 msgid "with .torrent files"
 msgstr "with .torrent files"
+
+#: src/components/OtherMachine.tsx
+msgid "With a key, a move continues on its own if apitorrent restarts. Once everything has moved, apitorrent deletes its copy of the key, and you can remove the line there."
+msgstr "With a key, a move continues on its own if apitorrent restarts. Once everything has moved, apitorrent deletes its copy of the key, and you can remove the line there."
 
 #: src/settings/ServerSections.tsx
 msgid "With no incoming connections, peers who can't accept connections either can't reach you, so some torrents find fewer peers. Turning force proxy off brings incoming connections, DHT, local peer discovery, uTP and port forwarding back when the daemon next restarts."
@@ -10725,6 +11050,10 @@ msgstr "your own certificate (reloaded when the files change)"
 #: src/auth/LoginPage.tsx
 msgid "Your passkey worked. This server also asks for your password."
 msgstr "Your passkey worked. This server also asks for your password."
+
+#: src/components/OtherMachine.tsx
+msgid "Your provider may list it. On that machine, this command shows it:"
+msgstr "Your provider may list it. On that machine, this command shows it:"
 
 #: src/auth/EnrollPage.tsx
 msgid "Your server role: {role}."

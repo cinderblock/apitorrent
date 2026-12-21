@@ -10,4 +10,8 @@ export type ImportPreviewRequest = { configDir: string, pathMap: Array<PathMappi
  * Preview for a space that doesn't exist yet: nothing is "already here" and every
  * path fits.
  */
-newSpace: boolean, };
+newSpace: boolean, 
+/**
+ * The client is on another machine: the id of a [`moves::MachineConnection`].
+ */
+connection: string | null, };

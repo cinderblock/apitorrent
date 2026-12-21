@@ -1,6 +1,7 @@
 import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 
+import { navigate } from "../router";
 import { CLIENTS, clientNames } from "./clients";
 import { FoundClients } from "./FoundClients";
 
@@ -27,6 +28,12 @@ export function EmptyStart({ mayWrite, mayImport, narrow, onAdd, onImport }: { m
         <FoundClients>
           <p className="muted"><Trans>The import finds {ph({ clients: clientNames(CLIENTS.map((c) => c.kind)) })} on this server, and keeps each torrent&apos;s files, progress, and labels.</Trans></p>
         </FoundClients>
+      )}
+      {mayImport && (
+        <p className="muted">
+          <Trans>Is your client on another machine?</Trans>{" "}
+          <button type="button" className="link" onClick={() => navigate("/settings/import")}><Trans>Move its torrents here</Trans></button>
+        </p>
       )}
     </div>
   );

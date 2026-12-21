@@ -8,6 +8,7 @@ import { clientName } from "./clients";
 
 export function jobTitle(job: Job): string {
   if (job.kind === "takeOver") return t`Taking torrents over`;
+  if (job.kind === "move") return t`Moving torrents here`;
   if (job.kind === "create") return t`Create a torrent`;
   if (job.kind === "pack") return t`Make a pack`;
   return job.client ? t`Import from ${{ client: clientName(job.client) }}` : t`Import`;
@@ -41,7 +42,10 @@ export function jobSummary(job: Job): string {
     }
     case "create":
       return o.torrent.seeding ? t`"${{ name: o.torrent.name }}" is ready, and seeding.` : t`"${{ name: o.torrent.name }}" is ready.`;
+    case "move":
+      return t`The move is done. See where each torrent is.`;
     case "cancelled":
+      if (job.kind === "move") return t`Stopped. What was copied is kept.`;
       return t`Cancelled.`;
     case "failed":
       return o.message;

@@ -1620,6 +1620,7 @@ code {
 }
 
 .field input,
+.move-pick input[type="search"],
 .field textarea,
 .field select {
   min-width: 0;
@@ -2555,6 +2556,30 @@ button.link.danger-text {
   gap: 4px;
   padding-inline-start: 10px;
   border-inline-start: 3px solid var(--accent);
+}
+
+/* Signing in to another machine, and the lists of a move's torrents. */
+.other-machine {
+  display: grid;
+  gap: 8px;
+}
+.move-pick {
+  display: grid;
+  gap: 6px;
+}
+.move-pick ul,
+.move-list {
+  max-height: 16rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.move-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  padding: 2px 0;
 }
 
 /* A folder on the server: a text field with Browse… beside it, or a list of them with a

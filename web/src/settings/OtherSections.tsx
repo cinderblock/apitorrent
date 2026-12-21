@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { Ban } from "../api/generated/Ban";
 import { FoundClients } from "../components/FoundClients";
+import { OtherMachine } from "../components/OtherMachine";
 import { TakeOverSection } from "../components/TakeOverSection";
 import { formatDateTime } from "../format";
 import { setDetailsMode, useDetailsMode, type DetailsMode } from "../state/details";
@@ -102,6 +103,12 @@ export function ImportSection({ onImport }: { onImport: () => void }) {
             <Trans>Import from another client…</Trans>
           </button>
         </div>
+      </SettingCard>
+      <SettingCard
+        title={tr`Move from another machine`}
+        description={tr`For a client that runs somewhere else, such as on the server you are leaving. apitorrent copies the files straight from that machine over SSH and checks them. Torrents move one at a time: each keeps running there until it is ready here.`}
+      >
+        <OtherMachine />
       </SettingCard>
       <TakeOverSection />
     </>

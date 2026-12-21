@@ -81,7 +81,7 @@ function FoundCard({ install: f, found, seed, onStart }: { install: ClientInstal
   const look = useCallback(
     () =>
       placeFor(f, { found, ctx, seed: form.current?.() ?? null }, (slug, newSpace) =>
-        api.previewImport(f.client, { configDir: f.configDir, pathMap: [], newSpace }, slug),
+        api.previewImport(f.client, { configDir: f.configDir, pathMap: [], newSpace, connection: null }, slug),
       ),
     [f, found, ctx],
   );
