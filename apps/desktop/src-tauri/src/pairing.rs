@@ -40,7 +40,7 @@ struct Pairing {
 }
 
 /// Pairings are dropped this long after they start, collected or not.
-const KEEP: Duration = Duration::from_secs(20 * 60);
+const KEEP: Duration = Duration::from_mins(20);
 
 #[derive(Default)]
 pub struct Pairings(Mutex<HashMap<String, Pairing>>);

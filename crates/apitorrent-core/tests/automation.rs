@@ -142,7 +142,7 @@ fn rule() -> RuleSpec {
 async fn settle(core: &Core, id: &str, what: &str, done: impl Fn(&RuleInfo) -> bool) -> RuleInfo {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {
-        core.run_rules().await;
+        Box::pin(core.run_rules()).await;
         let info = core.rule(DEFAULT_SPACE, id).await.unwrap();
         if done(&info) {
             return info;
