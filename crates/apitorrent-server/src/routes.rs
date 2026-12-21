@@ -101,6 +101,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "rename",
         // `POST /torrents/create/jobs` (server admins), and `GET /folders?files=true`.
         "create-torrent",
+        // `POST /torrents/packs/preview` and `POST /torrents/packs/jobs`.
+        "make-pack",
     ]
     .map(str::to_owned)
     .into();
