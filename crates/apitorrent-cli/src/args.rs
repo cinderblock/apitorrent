@@ -86,6 +86,8 @@ pub(crate) enum Command {
     Label(Label),
     /// Add tags to torrents, or take them off.
     Tag(Tag),
+    /// Make a link to one file, for a player or another browser: `mpv "$(apitorrent link 3f2a)"`.
+    Link(Link),
     /// Show or set speed and connection limits: torrents', or the whole server's.
     Limits(Limits),
     /// Show speeds, connections, and totals.
@@ -298,6 +300,20 @@ pub(crate) struct Tag {
     /// Tags to take off, separated by commas.
     #[arg(long, value_delimiter = ',', value_name = "TAGS")]
     pub(crate) remove: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct Link {
+    /// Its id, or its whole name.
+    pub(crate) torrent: String,
+
+    /// Which file, by its name or a part of the name. Not needed when the torrent has only one.
+    #[arg(long, value_name = "NAME")]
+    pub(crate) file: Option<String>,
+
+    /// How many hours the link works, up to 720.
+    #[arg(long, default_value_t = 24, value_parser = clap::value_parser!(u32).range(1..=720), value_name = "HOURS")]
+    pub(crate) hours: u32,
 }
 
 /// With no options, show the limits.
