@@ -5,6 +5,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bytes::Bytes;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioIo;
 use rustls::ClientConfig;
@@ -23,6 +24,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 /// For whole files, which may be large and the connection slow.
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
+/// For an answer read as it comes: whoever reads it knows when to stop waiting.
+const OPEN_TIMEOUT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 const USER_AGENT: &str = concat!("apitorrent-client/", env!("CARGO_PKG_VERSION"));
 
@@ -201,6 +204,25 @@ pub struct RawResponse {
     pub body: Vec<u8>,
 }
 
+/// What an API path answers, read a piece at a time, however long it is.
+#[derive(Debug)]
+pub struct Answer(reqwest::Response);
+
+impl Answer {
+    pub fn status(&self) -> u16 {
+        self.0.status().as_u16()
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.0.headers().get(name)?.to_str().ok()
+    }
+
+    /// The next piece of the body; `None` at its end.
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, ClientError> {
+        self.0.chunk().await.map_err(|e| ClientError::transport(&e))
+    }
+}
+
 /// A connection profile's view of one daemon.
 #[derive(Clone)]
 pub struct Remote {
@@ -352,6 +374,17 @@ impl Remote {
         }
         out.flush().await.map_err(failed)?;
         Ok(None)
+    }
+
+    /// Get an API path and read the answer as it comes, whatever its status; with `range`, only
+    /// that part of it (a `Range` header). Dropping the answer ends it.
+    pub async fn open(&self, path: &str, range: Option<&str>) -> Result<Answer, ClientError> {
+        let mut req = self.call("GET", path)?.timeout(OPEN_TIMEOUT);
+        if let Some(range) = range {
+            req = req.header(reqwest::header::RANGE, range);
+        }
+        let resp = req.send().await.map_err(|e| ClientError::transport(&e))?;
+        Ok(Answer(resp))
     }
 
     /// A request to an API path, with the token.

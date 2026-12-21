@@ -19,7 +19,7 @@ use crate::mapping::{self, MappingStatus, PathMapping, RemotePath};
 use crate::profiles::{self, Profile, ProfileKind, token_key};
 use crate::state::{self, AppState, ConnectionView};
 
-type CmdResult<T> = Result<T, String>;
+pub(crate) type CmdResult<T> = Result<T, String>;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -425,6 +425,13 @@ pub fn sync_close(state: State<'_, AppState>, id: u32) {
     }
 }
 
+/// The window's player of the file at an API path closed.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+pub fn media_close(state: State<'_, AppState>, path: String) {
+    state.media.close(&path);
+}
+
 /// The links (magnets, `.torrent` files) the OS handed over since the last call.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
@@ -799,7 +806,7 @@ fn is_backup_upload(path: &str) -> bool {
 }
 
 /// Ask where to save a file, with the OS's own dialog. `None` when the user cancels.
-async fn ask_where<R: Runtime>(
+pub(crate) async fn ask_where<R: Runtime>(
     window: &tauri::WebviewWindow<R>,
     name: &str,
     kind: &str,

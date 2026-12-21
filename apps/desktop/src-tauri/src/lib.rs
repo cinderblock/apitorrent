@@ -12,9 +12,11 @@ mod finish;
 mod links;
 mod local;
 mod mapping;
+mod media;
 mod notify;
 mod pairing;
 mod profiles;
+mod saving;
 mod shares;
 mod single_instance;
 mod state;
@@ -263,6 +265,12 @@ pub fn run() {
         .plugin(app_update::plugin())
         .manage(AppState::new(dirs(), Arc::new(profiles::Keychain)))
         .manage(app_update::AppUpdates::default())
+        .register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(media::answer(&app, request).await);
+            });
+        })
         .invoke_handler(tauri::generate_handler![
             commands::desktop_state,
             commands::profile_save,
@@ -283,6 +291,11 @@ pub fn run() {
             commands::save_torrent,
             commands::save_backup,
             commands::save_log,
+            commands::media_close,
+            saving::check_content,
+            saving::save_content,
+            saving::stop_saving,
+            saving::save_playlist,
             commands::open_backup,
             commands::device_pair_start,
             commands::device_pair_poll,

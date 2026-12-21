@@ -75,7 +75,7 @@ use apitorrent_auth::Auth;
 use apitorrent_core::Core;
 
 pub use base_path::BasePaths;
-pub use embed::{EMBEDDED_HOST, Embedded, EmbeddedError, EmbeddedResponse};
+pub use embed::{EMBEDDED_HOST, Embedded, EmbeddedError, EmbeddedResponse, EmbeddedStream};
 pub use space::SpaceHosts;
 
 /// Large enough for a base64-encoded `.torrent` with a long piece list.

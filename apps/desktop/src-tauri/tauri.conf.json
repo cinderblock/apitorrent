@@ -16,6 +16,7 @@
         "default-src": "'self'",
         "connect-src": "'self' ipc: http://ipc.localhost",
         "img-src": "'self' data:",
+        "media-src": "'self' apitorrent-media: http://apitorrent-media.localhost",
         "style-src": "'self'",
         "script-src": "'self'",
         "object-src": "'none'",
