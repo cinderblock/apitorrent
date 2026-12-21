@@ -9,6 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 pub mod announce;
 pub mod auth;
@@ -17,25 +18,32 @@ pub mod backup;
 pub mod blocklist;
 pub mod bulk;
 pub mod cleanup;
+pub mod countries;
 pub mod create;
 pub mod files;
 pub mod filters;
 pub mod folders;
 pub mod leftovers;
 pub mod library;
+pub mod links;
+pub mod log;
 pub mod memory;
 pub mod moves;
 pub mod network;
 pub mod pack;
+pub mod pieces;
 pub mod plugins;
 pub mod programs;
+pub mod search;
 pub mod share;
 pub mod spaces;
 pub mod speeds;
 pub mod storage;
 pub mod tags;
 pub mod tls;
+pub mod transfer;
 pub mod trash;
+pub mod unpack;
 pub mod update;
 pub mod users;
 pub mod watch;
@@ -47,7 +55,7 @@ pub const API_VERSION: u32 = 1;
 /// Stable across restarts and the same on every instance.
 pub type TorrentId = String;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum TorrentState {
@@ -66,7 +74,7 @@ pub enum TorrentState {
     Moving,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "independent facts")]
@@ -194,7 +202,7 @@ pub struct TorrentSummary {
     pub library_bytes: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TorrentFile {
@@ -237,7 +245,7 @@ pub struct TorrentFile {
 }
 
 /// How much of a file the content library supplied, and from where.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct FileReuse {
@@ -252,7 +260,7 @@ pub struct FileReuse {
 }
 
 /// How the content library supplied a file's bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum ReuseMethod {
@@ -267,7 +275,7 @@ pub enum ReuseMethod {
 }
 
 /// Where a file's data is kept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum FilePlacement {
@@ -282,7 +290,7 @@ pub enum FilePlacement {
 }
 
 /// What happens to a file that is deselected after some of it was downloaded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum UnwantedPolicy {
@@ -293,14 +301,14 @@ pub enum UnwantedPolicy {
     Delete,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetUnwantedPolicyRequest {
     pub policy: UnwantedPolicy,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ReleaseHeldRequest {
@@ -309,7 +317,7 @@ pub struct ReleaseHeldRequest {
     pub files: Option<Vec<u32>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TorrentDetail {
@@ -324,6 +332,10 @@ pub struct TorrentDetail {
     pub top_folder_clash: Option<String>,
     pub files: Vec<TorrentFile>,
     pub trackers: Vec<Vec<String>>,
+    /// The addresses it can also be downloaded from over HTTP. Daemons from before this don't
+    /// send them.
+    #[serde(default)]
+    pub web_seeds: Vec<String>,
     pub comment: Option<String>,
     pub created_by: Option<String>,
     #[ts(type = "number | null")]
@@ -336,6 +348,9 @@ pub struct TorrentDetail {
     /// The naming the torrent's files were laid out with.
     pub naming: NamingPolicy,
     pub peers: Vec<PeerInfo>,
+    /// Whose data the peers' countries are from; null while they aren't looked up.
+    #[serde(default)]
+    pub countries_from: Option<countries::CountriesFrom>,
     pub tracker_status: Vec<TrackerInfo>,
     /// The torrent's own seed limits (`null`: its group's or the instance's).
     pub seed_limits: Option<SeedLimits>,
@@ -369,6 +384,16 @@ pub struct TorrentDetail {
     /// The setting that applies, wherever it comes from.
     #[serde(default)]
     pub effective_move_completed: files::MoveCompleted,
+    /// The torrent's own setting for unpacking its archives (`null`: its group's or the
+    /// instance's).
+    #[serde(default)]
+    pub unpack: Option<unpack::Unpack>,
+    /// The setting that applies, wherever it comes from.
+    #[serde(default)]
+    pub effective_unpack: unpack::Unpack,
+    /// The archives in it, and how far each is.
+    #[serde(default)]
+    pub archives: Vec<unpack::TorrentArchive>,
     /// Each file's first and last piece first (see [`files::SetFirstLastRequest`]).
     #[serde(default)]
     pub first_last: bool,
@@ -378,7 +403,7 @@ pub struct TorrentDetail {
 }
 
 /// A connected peer.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PeerInfo {
@@ -398,10 +423,13 @@ pub struct PeerInfo {
     /// interested, `c` it chokes us, `i` it's interested, `P` on parole, `U` over uTP,
     /// `E` encrypted.
     pub flags: String,
+    /// The two-letter code of the country its address is in; null when that isn't known.
+    #[serde(default)]
+    pub country: Option<String>,
 }
 
 /// A tracker and how its last announce went.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TrackerInfo {
@@ -422,7 +450,7 @@ pub struct TrackerInfo {
 }
 
 /// Something wrong with a tracker's responses that apitorrent works around.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export)]
 pub enum TrackerNote {
@@ -431,7 +459,7 @@ pub enum TrackerNote {
 }
 
 /// Session-wide numbers for a status bar.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SessionStats {
@@ -478,7 +506,7 @@ pub struct SessionStats {
 }
 
 /// Live peer connection breakdown and limits, for the status bar hover.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct ConnectionStats {
@@ -525,7 +553,7 @@ pub struct ConnectionStats {
 }
 
 /// One DHT address family's routing table on one network interface.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DhtTableStats {
@@ -539,7 +567,7 @@ pub struct DhtTableStats {
 }
 
 /// Detailed DHT status and session counters, for the status bar hover.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct DhtDetail {
@@ -566,7 +594,7 @@ pub struct DhtDetail {
 }
 
 /// Why the DHT is not running.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum DhtOffReason {
@@ -580,7 +608,7 @@ pub enum DhtOffReason {
 }
 
 /// A torrent's own limits. 0 or null means no limit of its own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TorrentLimits {
@@ -601,7 +629,7 @@ pub struct TorrentLimits {
 
 /// When a finished torrent stops seeding: at the first of these it reaches. 0 means no limit
 /// of that kind; with none set it seeds for ever.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct SeedLimits {
@@ -625,7 +653,7 @@ impl SeedLimits {
 }
 
 /// What happens to a torrent that reaches its seed limits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum SeedLimitAction {
@@ -639,7 +667,7 @@ pub enum SeedLimitAction {
 }
 
 /// A torrent's own seed limits. `null` follows its group's, or the instance's.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetSeedLimitsRequest {
@@ -651,7 +679,7 @@ fn default_max_open_files() -> u32 {
 }
 
 /// Instance-wide settings. Rates are bytes per second; 0 means unlimited throughout.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Settings {
@@ -710,6 +738,19 @@ pub struct Settings {
     /// Moving completed files, unless their group or the torrent itself says otherwise.
     #[serde(default)]
     pub move_completed: files::MoveCompleted,
+    /// Unpacking the archives of finished torrents, unless their group or the torrent itself
+    /// says otherwise.
+    #[serde(default)]
+    pub unpack: unpack::Unpack,
+    /// Passwords to try on archives that need one. Write-only: the API never sends them back
+    /// (see `unpack_password_count`). A settings update without them keeps the stored ones;
+    /// an empty list removes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unpack_passwords: Option<Vec<String>>,
+    /// Read-only: how many passwords are stored. Ignored in updates.
+    #[serde(default)]
+    pub unpack_password_count: u32,
     /// Where new torrents' files are, and what they are called, until they are complete.
     #[serde(default)]
     pub unfinished: files::UnfinishedFiles,
@@ -733,6 +774,9 @@ pub struct Settings {
     /// A blocklist kept up to date from a file or a URL.
     #[serde(default)]
     pub blocklist: blocklist::BlocklistSettings,
+    /// Whether peers' countries are looked up, and in what.
+    #[serde(default)]
+    pub peer_countries: countries::PeerCountriesSettings,
     /// A second pair of server-wide rates, for parts of the week or at the flip of a switch.
     #[serde(default)]
     pub alt_speeds: speeds::AltSpeeds,
@@ -752,9 +796,11 @@ pub struct Settings {
 
 impl Settings {
     /// The settings as the API shows them: secrets left out (see
-    /// [`ProxySettings::password`]).
+    /// [`ProxySettings::password`] and [`Settings::unpack_passwords`]).
     #[must_use]
     pub fn redacted(mut self) -> Self {
+        let passwords = self.unpack_passwords.take().map_or(0, |p| p.len());
+        self.unpack_password_count = u32::try_from(passwords).unwrap_or(u32::MAX);
         self.proxy.password_set = self.proxy.password.as_ref().is_some_and(|p| !p.is_empty());
         self.proxy.password = None;
         self
@@ -773,7 +819,7 @@ impl Settings {
 }
 
 /// The kind of proxy, or none.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum ProxyType {
@@ -791,7 +837,7 @@ pub enum ProxyType {
 }
 
 /// A proxy for outgoing connections. The options follow Deluge's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
@@ -846,7 +892,7 @@ impl Default for ProxySettings {
 /// Finding peers beyond the trackers (none of it for private torrents), and forwarding the
 /// peer and DHT ports on the router so peers outside can connect in. All on by default.
 #[allow(clippy::struct_excessive_bools, reason = "four independent switches")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct DiscoverySettings {
@@ -872,7 +918,7 @@ impl Default for DiscoverySettings {
 }
 
 /// The router's port forwards, as last tried.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PortForwardStatus {
@@ -886,7 +932,7 @@ pub struct PortForwardStatus {
 /// Whether peers on the internet can connect to us, judged from what has happened: an
 /// incoming connection from a public address proves a port open; none for a long while
 /// after the swarms learned our address suggests it is closed.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct Reachability {
@@ -895,7 +941,7 @@ pub struct Reachability {
 }
 
 /// One address family's public address and ports.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct FamilyReachability {
@@ -917,7 +963,7 @@ pub struct FamilyReachability {
     pub dht: Option<PortReachability>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PortReachability {
@@ -938,7 +984,7 @@ pub struct PortReachability {
     pub check: Option<PortCheckResult>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum PortState {
@@ -954,7 +1000,7 @@ pub enum PortState {
 }
 
 /// A public service that connects back to the port it's given, at the address asking.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum PortCheckService {
@@ -965,7 +1011,7 @@ pub enum PortCheckService {
 }
 
 /// What a port check service found.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PortCheckResult {
@@ -978,7 +1024,7 @@ pub struct PortCheckResult {
 
 /// `POST /api/v1/port-check`: ask a public service to connect back to the TCP peer port
 /// from the daemon, once per address family it listens on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PortCheckRequest {
@@ -986,7 +1032,7 @@ pub struct PortCheckRequest {
 }
 
 /// What the check found on each network interface the peer port listens on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PortCheckResponse {
@@ -994,7 +1040,7 @@ pub struct PortCheckResponse {
 }
 
 /// The answer per family; null where the peer port doesn't listen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct InterfacePortCheck {
@@ -1005,7 +1051,7 @@ pub struct InterfacePortCheck {
 }
 
 /// Whether the service got through, or why there's no answer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PortCheckAnswer {
@@ -1016,7 +1062,7 @@ pub struct PortCheckAnswer {
 /// Message stream encryption (MSE) for peer connections. It hides BitTorrent traffic from
 /// passive inspection (and ISP throttling); it doesn't authenticate the peer. Data
 /// integrity never depends on it: every piece is checked against the torrent's hashes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum EncryptionPolicy {
@@ -1033,7 +1079,7 @@ pub enum EncryptionPolicy {
 }
 
 /// Reusing files that other torrents already have.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
@@ -1087,7 +1133,7 @@ impl Default for LibrarySettings {
 }
 
 /// How torrent file names are turned into names on disk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum NamingPolicy {
@@ -1101,7 +1147,7 @@ pub enum NamingPolicy {
 }
 
 /// How many torrents run at once. The rest wait, in queue order. 0 means no limit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct QueueSettings {
@@ -1148,7 +1194,7 @@ impl QueueSettings {
 }
 
 /// Limits shared by every torrent whose label is in `labels`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct GroupSettings {
@@ -1171,9 +1217,13 @@ pub struct GroupSettings {
     /// follows the instance.
     #[serde(default)]
     pub move_completed: Option<files::MoveCompleted>,
+    /// Unpacking the group's finished torrents, in place of the instance's setting. `null`
+    /// follows the instance.
+    #[serde(default)]
+    pub unpack: Option<unpack::Unpack>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetLabelRequest {
@@ -1182,7 +1232,7 @@ pub struct SetLabelRequest {
 
 /// `PUT /torrents/{id}/tags`: every tag the torrent has from now on. To change some and
 /// keep the rest, use `PATCH /torrents` (see [`tags::TagEdit`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetTagsRequest {
@@ -1190,7 +1240,7 @@ pub struct SetTagsRequest {
 }
 
 /// `POST /torrents/export`: the torrents whose `.torrent` files to send, in one zip.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ExportTorrentsRequest {
@@ -1200,7 +1250,7 @@ pub struct ExportTorrentsRequest {
 /// `PUT /torrents/{id}/trackers`: the entry's announce tiers, first tier first. Each URL
 /// (`http`, `https` or `udp`) once; empty tiers are dropped, and an empty list announces
 /// nowhere.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetTrackersRequest {
@@ -1208,7 +1258,7 @@ pub struct SetTrackersRequest {
 }
 
 /// Where to move a torrent in the queue.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum QueueMove {
@@ -1218,7 +1268,7 @@ pub enum QueueMove {
     Bottom,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct QueueMoveRequest {
@@ -1228,7 +1278,7 @@ pub struct QueueMoveRequest {
 /// `PUT /torrents/{id}/force-start`: run the torrent whatever the queue says, starting it
 /// if it is paused. It still takes one of the queue's slots, and still stops at its seed
 /// limits. Kept across restarts, until this turns it off or the torrent is paused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ForceStartRequest {
@@ -1236,7 +1286,7 @@ pub struct ForceStartRequest {
 }
 
 /// Which side of the anchor a placed block lands on: before is nearer the front of the queue.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum QueueSide {
@@ -1247,7 +1297,7 @@ pub enum QueueSide {
 /// `POST /torrents/queue`: place torrents, as one block in their present queue order, right
 /// before or after `anchor`. When `anchor` is one of `ids`, it stays where it is and the rest
 /// gather around it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct QueuePlaceRequest {
@@ -1257,7 +1307,7 @@ pub struct QueuePlaceRequest {
 }
 
 /// Where a new torrent comes from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export)]
 pub enum AddSource {
@@ -1273,9 +1323,17 @@ pub enum AddSource {
     Url {
         url: String,
     },
+    /// A result of a search (`POST /search`). The server knows where the torrent is, and
+    /// fetches it.
+    Search {
+        /// The search's id.
+        search: String,
+        /// The result's id.
+        result: String,
+    },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "independent add-time flags")]
@@ -1333,6 +1391,11 @@ pub struct AddTorrentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub move_completed: Option<files::MoveCompleted>,
+    /// Whether its archives are unpacked when it finishes (`None`: follow group or instance
+    /// default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unpack: Option<unpack::Unpack>,
     /// Place at the top of the space's queue instead of the bottom.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(type = "boolean", optional)]
@@ -1360,12 +1423,13 @@ impl AddTorrentRequest {
             first_last: false,
             super_seed: false,
             move_completed: None,
+            unpack: None,
             queue_top: false,
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AddTorrentResponse {
@@ -1373,7 +1437,7 @@ pub struct AddTorrentResponse {
 }
 
 /// `POST /api/v1/torrents/inspect`: inspect a `.torrent` file or magnet link before adding it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct InspectTorrentRequest {
@@ -1381,7 +1445,7 @@ pub struct InspectTorrentRequest {
 }
 
 /// One non-pad file inside an inspected `.torrent`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PreviewFile {
@@ -1397,7 +1461,7 @@ pub struct PreviewFile {
 }
 
 /// What the daemon learned from inspecting a `.torrent` file or magnet link before adding.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TorrentPreview {
@@ -1430,7 +1494,7 @@ pub struct TorrentPreview {
     pub source: Option<AddSource>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetFilePrioritiesRequest {
@@ -1438,7 +1502,7 @@ pub struct SetFilePrioritiesRequest {
     pub priorities: Vec<FilePriority>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct FilePriority {
@@ -1449,7 +1513,7 @@ pub struct FilePriority {
 }
 
 /// The body of every error response.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ApiError {
@@ -1458,7 +1522,7 @@ pub struct ApiError {
     pub message: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ServerInfo {
@@ -1470,7 +1534,7 @@ pub struct ServerInfo {
 
 /// A directory the daemon manages downloads in. Clients map it to a local path (a network
 /// share, say) to open its files, and check the mapping through its marker file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct StorageRoot {
@@ -1487,7 +1551,7 @@ pub struct StorageRoot {
 }
 
 /// `PUT /api/v1/roots/{id}/locators`: replace a storage root's share locators.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetLocatorsRequest {
@@ -1495,7 +1559,7 @@ pub struct SetLocatorsRequest {
 }
 
 /// `POST /api/v1/roots/{id}/locators/check`: check a web locator from the daemon.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CheckLocatorRequest {
@@ -1506,7 +1570,7 @@ pub struct CheckLocatorRequest {
 /// What the daemon found when it fetched a web locator's marker file. Advisory: the
 /// daemon may not reach a URL browsers can (its own public address, say), so a failed
 /// check doesn't hide the web UI's links.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LocatorCheck {
@@ -1518,7 +1582,7 @@ pub struct LocatorCheck {
 
 /// The contents of `.apitorrent-root`, the marker file at the top of every storage root.
 /// A client trusts a path mapping only once it reads the right id through the local path.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RootMarker {
@@ -1548,7 +1612,9 @@ impl RootMarker {
 }
 
 /// A client whose torrents apitorrent can import.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS, ToSchema,
+)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum ClientKind {
@@ -1560,6 +1626,21 @@ pub enum ClientKind {
     Bittorrent,
     Biglybt,
     Vuze,
+}
+
+/// As the `client` in a path.
+impl utoipa::IntoParams for ClientKind {
+    fn into_params(
+        _: impl Fn() -> Option<utoipa::openapi::path::ParameterIn>,
+    ) -> Vec<utoipa::openapi::path::Parameter> {
+        use utoipa::openapi::path::{ParameterBuilder, ParameterIn};
+        let client = ParameterBuilder::new()
+            .name("client")
+            .parameter_in(ParameterIn::Path)
+            .required(utoipa::openapi::Required::True)
+            .schema(Some(utoipa::openapi::Ref::from_schema_name("ClientKind")));
+        vec![client.build()]
+    }
 }
 
 impl ClientKind {
@@ -1618,7 +1699,9 @@ impl std::fmt::Display for ClientKind {
 }
 
 /// Where an imported torrent came from.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS, ToSchema,
+)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ImportOrigin {
@@ -1645,7 +1728,7 @@ impl ImportOrigin {
 
 /// The login of another client's web interface, to stop torrents there. It is used for the
 /// request it comes with and then forgotten: never stored, logged or sent back.
-#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct ClientLogin {
@@ -1664,7 +1747,7 @@ impl std::fmt::Debug for ClientLogin {
 }
 
 /// `POST /api/v1/import/{client}`: import another client's torrents.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ImportRequest {
@@ -1698,7 +1781,7 @@ pub struct ImportRequest {
 
 /// What an import carries over besides each torrent's files and progress (which always
 /// come). The default carries everything per torrent and none of the client's own settings.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "one switch per option")]
@@ -1798,7 +1881,7 @@ impl ImportOptions {
 }
 
 /// A label renamed (or dropped, with no `to`) on import.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LabelRename {
@@ -1807,7 +1890,7 @@ pub struct LabelRename {
 }
 
 /// Which of the client's settings an import takes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "one switch per setting")]
@@ -1855,7 +1938,7 @@ impl ImportSettingsPick {
 }
 
 /// The client's own settings that an import can take, as it has them.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ImportSettingsView {
@@ -1889,7 +1972,7 @@ pub struct ImportSettingsView {
 /// Which of the client's torrents to import. Each list that isn't empty must
 /// match (a torrent matches a list when it matches any entry); empty lists and `None`
 /// don't filter.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct ImportFilter {
@@ -1921,7 +2004,7 @@ impl ImportFilter {
 
 /// `POST /api/v1/import/{client}/preview`: what the client holds, for choosing what to
 /// import.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ImportPreviewRequest {
@@ -1937,7 +2020,7 @@ pub struct ImportPreviewRequest {
     pub connection: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ImportPreview {
@@ -1959,7 +2042,7 @@ pub struct ImportPreview {
 }
 
 /// One torrent in the client.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "facts about one torrent")]
@@ -2033,7 +2116,7 @@ pub struct ImportPreviewTorrent {
     pub not_carried: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PathMapping {
@@ -2041,7 +2124,7 @@ pub struct PathMapping {
     pub to: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ImportReport {
@@ -2058,7 +2141,7 @@ pub struct ImportReport {
     pub take_over: Option<TakeOverReport>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ImportSkip {
@@ -2067,7 +2150,7 @@ pub struct ImportSkip {
 }
 
 /// Why an address is banned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum BanReason {
@@ -2080,7 +2163,7 @@ pub enum BanReason {
 }
 
 /// A banned peer address.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Ban {
@@ -2093,7 +2176,7 @@ pub struct Ban {
     pub until: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct BanRequest {
@@ -2109,7 +2192,7 @@ pub struct BanRequest {
 /// A client that asks with `?chunks=1` may get a large snapshot in parts: the `snapshot`
 /// carries the first torrents and `total`, then `snapshotPart`s follow until `total`
 /// torrents have arrived. Patches come only after the last part.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(tag = "type", rename_all = "camelCase")]
 #[ts(export)]
 pub enum SyncMessage {
@@ -2174,7 +2257,7 @@ mod tests {
 
 /// `GET /api/v1/tracker-passkeys`: one tracker passkey found in the space's announce URLs. The
 /// passkey itself is never sent; `id` names it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TrackerPasskey {
@@ -2190,7 +2273,7 @@ pub struct TrackerPasskey {
 
 /// `POST /api/v1/tracker-passkeys/replace`: put `new_passkey` in place of the passkey `id` in
 /// every announce URL of the space's torrents.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ReplacePasskeyRequest {
@@ -2198,7 +2281,7 @@ pub struct ReplacePasskeyRequest {
     pub new_passkey: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ReplacePasskeyReport {
@@ -2210,7 +2293,7 @@ pub struct ReplacePasskeyReport {
 
 /// `GET /api/v1/import/waiting`: imported torrents the client they came from may still run,
 /// from one of its config directories.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ImportSource {
@@ -2222,7 +2305,7 @@ pub struct ImportSource {
 }
 
 /// Whether another client can be asked to stop torrents, for them to run here.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", tag = "state")]
 #[ts(export)]
 pub enum ClientReach {
@@ -2239,7 +2322,7 @@ pub enum ClientReach {
 
 /// `GET /api/v1/import/found`: a client's installation on the server, found by its running
 /// process, its systemd unit, or where the client usually keeps its config.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ClientInstall {
@@ -2266,7 +2349,7 @@ pub struct ClientInstall {
 
 /// `POST /api/v1/import/take-over`: pause these imported torrents in the clients they came
 /// from, and run here those that ran there. No ids: every one still waiting in the space.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TakeOverRequest {
@@ -2278,7 +2361,7 @@ pub struct TakeOverRequest {
 }
 
 /// The login of one of the installations torrents were imported from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TakeOverLogin {
@@ -2288,7 +2371,7 @@ pub struct TakeOverLogin {
     pub login: ClientLogin,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TakeOverReport {
@@ -2305,7 +2388,7 @@ pub struct TakeOverReport {
 /// Work the server does in the background, so no request waits on it: an import, a
 /// take-over, the hashing for a new torrent. Started by a `POST …/jobs` that answers at
 /// once; `GET /api/v1/jobs/{id}` reports its progress, then its outcome.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Job {
@@ -2327,7 +2410,7 @@ pub struct Job {
     pub outcome: Option<JobOutcome>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum JobKind {
@@ -2339,10 +2422,12 @@ pub enum JobKind {
     Pack,
     /// Moving torrents here from another machine (see [`moves::Move`]).
     Move,
+    /// Unpacking a torrent's archives. The space's users see these.
+    Unpack,
 }
 
 /// How far a job has got.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct JobProgress {
@@ -2363,7 +2448,7 @@ pub struct JobProgress {
 }
 
 /// How a job ended.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 #[ts(export)]
 pub enum JobOutcome {
@@ -2379,6 +2464,10 @@ pub enum JobOutcome {
     },
     /// The torrents were moved, or can't be: see the [`moves::Move`].
     Move,
+    /// Every archive was unpacked, or can't be.
+    Unpack {
+        report: unpack::UnpackReport,
+    },
     /// Stopped because someone asked for that.
     Cancelled,
     /// It stopped with an error; whatever it finished before that stays done.

@@ -5,12 +5,14 @@ import { plural, t } from "@lingui/core/macro";
 import type { Job } from "../api/generated/Job";
 import { formatBytes } from "../format";
 import { clientName } from "./clients";
+import { unpackSummary } from "./unpackModel";
 
 export function jobTitle(job: Job): string {
   if (job.kind === "takeOver") return t`Taking torrents over`;
   if (job.kind === "move") return t`Moving torrents here`;
   if (job.kind === "create") return t`Create a torrent`;
   if (job.kind === "pack") return t`Make a pack`;
+  if (job.kind === "unpack") return t`Unpack archives`;
   return job.client ? t`Import from ${{ client: clientName(job.client) }}` : t`Import`;
 }
 
@@ -44,6 +46,8 @@ export function jobSummary(job: Job): string {
       return o.torrent.seeding ? t`"${{ name: o.torrent.name }}" is ready, and seeding.` : t`"${{ name: o.torrent.name }}" is ready.`;
     case "move":
       return t`The move is done. See where each torrent is.`;
+    case "unpack":
+      return unpackSummary(o.report);
     case "cancelled":
       if (job.kind === "move") return t`Stopped. What was copied is kept.`;
       return t`Cancelled.`;

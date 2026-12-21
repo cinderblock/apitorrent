@@ -215,6 +215,10 @@ impl Auth {
             "DELETE FROM api_tokens WHERE user_id = ?1 AND space_id = ?2",
             params![user_id, space],
         )?;
+        conn.execute(
+            "DELETE FROM file_links WHERE user_id = ?1 AND space_id = ?2",
+            params![user_id, space],
+        )?;
         self.log_with(
             &conn,
             "member_removed",
@@ -223,26 +227,24 @@ impl Auth {
             &format!("{user_id} from space {space} ({tokens} tokens revoked)"),
         );
         drop(conn);
-        if tokens > 0 {
-            self.bump_revocations();
-        }
+        // Whatever they hold: a browser may be downloading a file of the space.
+        self.bump_revocations();
         Ok(())
     }
 
-    /// Forget a deleted space: its memberships and tokens.
+    /// Forget a deleted space: its memberships, tokens, and links.
     pub fn forget_space(&self, space: SpaceId) -> Result<()> {
         let conn = self.db();
         conn.execute("DELETE FROM space_members WHERE space_id = ?1", [space])?;
         conn.execute("DELETE FROM enrollment_spaces WHERE space_id = ?1", [space])?;
-        let tokens = conn.execute("DELETE FROM api_tokens WHERE space_id = ?1", [space])?;
+        conn.execute("DELETE FROM api_tokens WHERE space_id = ?1", [space])?;
+        conn.execute("DELETE FROM file_links WHERE space_id = ?1", [space])?;
         conn.execute(
             "UPDATE users SET last_space_id = NULL WHERE last_space_id = ?1",
             [space],
         )?;
         drop(conn);
-        if tokens > 0 {
-            self.bump_revocations();
-        }
+        self.bump_revocations();
         Ok(())
     }
 

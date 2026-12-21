@@ -1,5 +1,5 @@
 import { ph, plural, t as tr } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
+import { Plural, Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { api } from "../api/client";
@@ -25,16 +25,20 @@ import {
 import { announceMessage, WAITS_MS } from "./announce";
 import { clientInfo, clientName } from "./clients";
 import { ContextMenu } from "./ContextMenu";
+import { CountriesCredit, countryName } from "./countries";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
 import { FilesTreeTab } from "./FilesTreeTab";
 import { IconBan, IconCopy, IconEdit, IconTracker } from "./Icons";
 import { describeSeedLimits, formatSeedingTime, SeedLimitsFields } from "./SeedLimitsFields";
 import { FILE_ORDERS, NO_MOVE, describeFileOrder, describeMove, fileOrderOf, moveProblems, trimMove, type FileOrderBy } from "./fileSettings";
 import { MoveCompletedFields } from "./MoveCompletedFields";
+import { TorrentUnpacking } from "./Unpacking";
+import { unpackBusy } from "./unpackModel";
 import { rootOf } from "./renameModel";
 import { TagField, TagList } from "./TagField";
 import { Tip } from "./Tip";
 import { copyText, showToast } from "./Toast";
+import { PiecesTab } from "./PiecesTab";
 import { WebLink } from "./WebLink";
 import { fromDrafts, moveTier, newTier, sameTiers, tiersProblem, toDrafts, type TierDraft } from "./trackerTiers";
 import { parseTrackerUrl, summarizeTrackers, trackerState } from "./trackerView";
@@ -43,12 +47,15 @@ import "./detailUx.css";
 /** Explains trailing data after a tracker's reply, for the tracker's operator. */
 const TRACKER_TRAILING_DATA_URL = "https://github.com/cinderblock/apitorrent/issues/25";
 
-export type DetailTab = "general" | "files" | "peers" | "trackers";
+export type DetailTab = "general" | "files" | "pieces" | "peers" | "trackers";
 
-const TAB_NAMES: Record<DetailTab, string> = { general: tr`General`, files: tr`Files`, peers: tr`Peers`, trackers: tr`Trackers` };
+const TAB_NAMES: Record<DetailTab, string> = { general: tr`General`, files: tr`Files`, pieces: tr`Pieces`, peers: tr`Peers`, trackers: tr`Trackers` };
 
 /** How often the Trackers tab reads its statuses: an announce doesn't change the summary. */
 const TRACKERS_MS = 3000;
+
+/** The same while its archives are unpacked. */
+const UNPACKING_MS = 1000;
 
 /** Fetch the detail for `id`, refreshing while it is shown; also every `everyMs`, if set. */
 function useDetail(id: string, revision: unknown, everyMs: number | null) {
@@ -74,13 +81,14 @@ function useDetail(id: string, revision: unknown, everyMs: number | null) {
     };
     // Re-fetch whenever the torrent's summary changes; the server pushes those live.
   }, [id, revision, nudge]);
+  const every = everyMs ?? (detail?.archives.some(unpackBusy) ? UNPACKING_MS : null);
   useEffect(() => {
-    if (everyMs === null) return;
+    if (every === null) return;
     const again = () => setNudge((n) => n + 1);
     again();
-    const timer = setInterval(again, everyMs);
+    const timer = setInterval(again, every);
     return () => clearInterval(timer);
-  }, [everyMs]);
+  }, [every]);
   /** Re-fetch now and again shortly, since file moves finish in the background. */
   const refetch = () => {
     setNudge((n) => n + 1);
@@ -252,10 +260,10 @@ function LimitsEditor({ id, limits, refetch, readOnly }: { id: string; limits: T
       }}
     >
       <label>
-        ↓ <input type="number" min={0} aria-label={tr`Download limit in KiB/s`} value={down || ""} placeholder="KiB/s" onChange={(e) => setDown(Number(e.target.value) || 0)} />
+        ↓ <input type="number" min={0} aria-label={tr`Download limit in KiB/s`} value={down || ""} placeholder={tr`KiB/s`} onChange={(e) => setDown(Number(e.target.value) || 0)} />
       </label>
       <label>
-        ↑ <input type="number" min={0} aria-label={tr`Upload limit in KiB/s`} value={up || ""} placeholder="KiB/s" onChange={(e) => setUp(Number(e.target.value) || 0)} />
+        ↑ <input type="number" min={0} aria-label={tr`Upload limit in KiB/s`} value={up || ""} placeholder={tr`KiB/s`} onChange={(e) => setUp(Number(e.target.value) || 0)} />
       </label>
       <label>
         <Trans>Peers</Trans> <input type="number" min={1} aria-label={tr`Most peers`} value={peers} placeholder={tr`default`} onChange={(e) => setPeers(e.target.value)} />
@@ -592,59 +600,78 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
         {totalUp > 0 && <span>↑ {formatRate(totalUp)}</span>}
         <span className="muted"><Trans>Right-click a peer for actions</Trans></span>
       </div>
-      <table className="files">
-        <thead>
-          <tr>
-            <th><Trans>Address</Trans></th>
-            <th><Trans>Client</Trans></th>
-            <th><Trans>Progress</Trans></th>
-            <th className="end"><Trans>Down</Trans></th>
-            <th className="end"><Trans>Up</Trans></th>
-            <th><Trans>Flags</Trans></th>
-          </tr>
-        </thead>
-        <tbody>
-          {detail.peers.map((p) => (
-            <tr
-              key={p.address}
-              onContextMenu={(e) => {
-                if (e.shiftKey) return;
-                e.preventDefault();
-                e.stopPropagation();
-                setPeerMenu({ anchor: { x: e.clientX, y: e.clientY }, peer: p });
-              }}
-            >
-              <td className="cell-path">
-                <code>{p.address}</code>
-                {!readOnly && (
-                  <button
-                    type="button"
-                    className="peer-ban-btn"
-                    disabled={banning === p.address}
-                    title={tr`Ban ${{ address: peerIpFromAddress(p.address) }}`}
-                    onClick={() => void banPeer(p)}
-                  >
-                    <Trans>Ban</Trans>
-                  </button>
-                )}
-              </td>
-              <td>{p.client || <span className="muted"><Trans>unknown</Trans></span>}</td>
-              <td>{formatPercent(p.progress)}</td>
-              <td className="end">{formatRate(p.downloadRate)}</td>
-              <td className="end">{formatRate(p.uploadRate)}</td>
-              <td>
-                <code>{p.flags}</code>
-              </td>
+      <div className="peers-table-wrap">
+        <table className="files peers-table">
+          <thead>
+            <tr>
+              <th><Trans>Address</Trans></th>
+              <th className="peer-client"><Trans>Client</Trans></th>
+              {detail.countriesFrom && <th className="peer-country"><Trans>Country</Trans></th>}
+              <th className="peer-progress"><Trans>Progress</Trans></th>
+              <th className="peer-rate end"><Trans>Down</Trans></th>
+              <th className="peer-rate end"><Trans>Up</Trans></th>
+              <th className="peer-flags"><Trans>Flags</Trans></th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {detail.peers.map((p) => (
+              <tr
+                key={p.address}
+                onContextMenu={(e) => {
+                  if (e.shiftKey) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setPeerMenu({ anchor: { x: e.clientX, y: e.clientY }, peer: p });
+                }}
+              >
+                <td className="cell-path">
+                  <code>{p.address}</code>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="peer-ban-btn"
+                      disabled={banning === p.address}
+                      title={tr`Ban ${{ address: peerIpFromAddress(p.address) }}`}
+                      onClick={() => void banPeer(p)}
+                    >
+                      <Trans>Ban</Trans>
+                    </button>
+                  )}
+                </td>
+                <td>{p.client || <span className="muted"><Trans>unknown</Trans></span>}</td>
+                {detail.countriesFrom && (
+                  <td>
+                    {p.country ? (
+                      <>
+                        <code>{p.country}</code> {countryName(p.country)}
+                      </>
+                    ) : (
+                      <span className="muted"><Trans>unknown</Trans></span>
+                    )}
+                  </td>
+                )}
+                <td>{formatPercent(p.progress)}</td>
+                <td className="end">{formatRate(p.downloadRate)}</td>
+                <td className="end">{formatRate(p.uploadRate)}</td>
+                <td>
+                  <code>{p.flags}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className="hint muted">
         <Trans>
           Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole
           pieces only), U over uTP, E encrypted.
         </Trans>
       </p>
+      {detail.countriesFrom && (
+        <p className="hint muted">
+          <CountriesCredit from={detail.countriesFrom} />
+        </p>
+      )}
       {peerMenu && (
         <ContextMenu
           anchor={peerMenu.anchor}
@@ -808,7 +835,7 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
         <div className="trackers-summary">
           <span>
             {plural({ total: stats.total }, { one: "# tracker", other: "# trackers" })}
-            {stats.tiers > 1 && ` · ${tr`${{ tiers: stats.tiers }} tiers`}`}
+            {stats.tiers > 1 && ` · ${plural({ tiers: stats.tiers }, { one: "# tier", other: "# tiers" })}`}
           </span>
           {stats.working > 0 && <span className="trackers-stat-ok"><Trans>{ph({ working: stats.working })} working</Trans></span>}
           {stats.errors > 0 && (
@@ -918,9 +945,9 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
                     {t.seeders != null ? (
                       <div className="tracker-swarm">
                         <div>
-                          <strong>{t.seeders}</strong> {plural({ seeders: t.seeders }, { one: "seed", other: "seeds" })}
+                          <Plural value={t.seeders} one={<Trans><strong>#</strong> seed</Trans>} other={<Trans><strong>#</strong> seeds</Trans>} />
                           <span className="tracker-swarm-sep muted"> · </span>
-                          <strong>{t.leechers ?? 0}</strong> {plural({ leechers: t.leechers ?? 0 }, { one: "leecher", other: "leechers" })}
+                          <Plural value={t.leechers ?? 0} one={<Trans><strong>#</strong> leecher</Trans>} other={<Trans><strong>#</strong> leechers</Trans>} />
                         </div>
                         {t.peers != null && (
                           <div className="tracker-swarm-peers muted">
@@ -1098,7 +1125,7 @@ export function DetailPane({
         </div>
       )}
       <div className="tabs" role="tablist">
-        {(["general", "files", "peers", "trackers"] as const).map((t) => {
+        {(["general", "files", "pieces", "peers", "trackers"] as const).map((t) => {
           const count = tabCounts[t];
           return (
             <button key={t} type="button" role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "active" : ""}`} onClick={() => setTab(t)}>
@@ -1231,6 +1258,21 @@ export function DetailPane({
                 value={<MoveCompletedEditor key={summary.id} id={summary.id} detail={detail} refetch={refetch} readOnly={readOnly} />}
               />
             )}
+            {detail && (detail.archives.length > 0 || detail.unpack !== null) && (
+              <Row
+                label={tr`Archives`}
+                value={
+                  <TorrentUnpacking
+                    key={summary.id}
+                    id={summary.id}
+                    detail={detail}
+                    refetch={refetch}
+                    readOnly={readOnly}
+                    whose={whose(detail.unpack !== null)}
+                  />
+                }
+              />
+            )}
             <Row
               label={tr`Added`}
               value={
@@ -1309,6 +1351,7 @@ export function DetailPane({
         {tab === "files" && detail && summary.state !== "metadata" && (
           <FilesTreeTab sources={singleFileSource} refetch={refetch} readOnly={readOnly} />
         )}
+        {tab === "pieces" && <PiecesTab key={`pieces-${summary.id}`} summary={summary} pieceLength={detail?.pieceLength ?? 0} />}
         {tab === "peers" && detail && <PeersTab detail={detail} readOnly={readOnly} refetch={refetch} />}
         {tab === "trackers" && detail && (
           <TrackersTab key={`trackers-${summary.id}`} detail={detail} id={summary.id} mayEdit={!readOnly && summary.state !== "metadata"} refetch={refetch} />

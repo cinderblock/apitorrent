@@ -36,13 +36,22 @@ pub(crate) fn file_body(file: std::fs::File) -> Body {
 
 /// A `Content-Disposition` that saves as `name`: its exact spelling for browsers that know
 /// RFC 5987 (all current ones), and an ASCII stand-in.
-fn attachment(name: &str) -> String {
-    use std::fmt::Write as _;
-    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
+pub(crate) fn attachment(name: &str) -> String {
     let ascii: String = name
         .chars()
         .map(|c| if plain(c) || c == ' ' { c } else { '_' })
         .collect();
+    let exact = encoded(name);
+    format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{exact}")
+}
+
+fn plain(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')
+}
+
+/// `name` as one part of a URL's path.
+pub(crate) fn encoded(name: &str) -> String {
+    use std::fmt::Write as _;
     let mut exact = String::new();
     for b in name.bytes() {
         if plain(char::from(b)) {
@@ -51,7 +60,7 @@ fn attachment(name: &str) -> String {
             let _ = write!(exact, "%{b:02X}");
         }
     }
-    format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{exact}")
+    exact
 }
 
 #[cfg(test)]

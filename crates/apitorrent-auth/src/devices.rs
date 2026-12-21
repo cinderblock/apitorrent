@@ -43,7 +43,7 @@ use crate::{
 pub const DEVICE_PREFIX: &str = "apd_";
 
 /// How long a pairing request waits for approval.
-const REQUEST_TTL: Duration = Duration::from_secs(10 * 60);
+const REQUEST_TTL: Duration = Duration::from_mins(10);
 /// How often the app should poll.
 const POLL_INTERVAL_SECS: u32 = 2;
 /// Pending requests beyond this are refused.

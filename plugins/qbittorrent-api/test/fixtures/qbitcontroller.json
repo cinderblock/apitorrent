@@ -1,11 +1,11 @@
 {
   "client": "qBitController (Android, github.com/Bartuzen/qBitController)",
-  "source": "Written from qBitController's TorrentService.kt and RequestManager.kt (2025): the endpoints behind its torrent and transfer actions, and the parameters it sends, as form posts. Its main list reads sync/maindata, whose server_state it needs more of than apitorrent sends (see ISSUES.md), so that answer's torrents are checked here, not its whole model.",
+  "source": "Written from qBitController's source at commit de915788 (2026-12-09), not recorded from a phone: TorrentService.kt and its repositories for the calls, and its models for the fields each answer needs. Reads are GET requests, changes are form posts, and an add is a multipart post as its HTTP library (Ktor) writes it.",
   "hash": "magnet",
   "multipart": {
     "boundary": "Boundary-5E9B6C1A-7D43-4C55-9F0B-2B1F4F3C8A10",
-    "file": "Content-Disposition: form-data; name=\"{name}\"; filename=\"{filename}\"\r\nContent-Type: application/x-bittorrent",
-    "field": "Content-Disposition: form-data; name=\"{name}\""
+    "file": "Content-Disposition: form-data; name={name}; filename=\"{filename}\"\r\nContent-Type: application/x-bittorrent\r\nContent-Length: {length}",
+    "field": "Content-Disposition: form-data; name={name}\r\nContent-Length: {length}"
   },
   "steps": [
     {
@@ -14,6 +14,26 @@
       "path": "/api/v2/auth/login",
       "form": { "username": "phone", "password": "$TOKEN" },
       "expect": { "status": 200, "body": "Ok.", "cookie": "SID" }
+    },
+    {
+      "name": "add a file, stopped at its metadata",
+      "method": "POST",
+      "path": "/api/v2/torrents/add",
+      "multipart": [{ "name": "torrents", "filename": "Some.Release.torrent", "file": "torrent" }, { "name": "paused", "value": "false" }, { "name": "skip_checking", "value": "true" }, { "name": "sequentialDownload", "value": "true" }, { "name": "firstLastPiecePrio", "value": "true" }, { "name": "stopCondition", "value": "MetadataReceived" }, { "name": "contentLayout", "value": "NoSubfolder" }],
+      "expect": { "status": 200, "body": "Ok." }
+    },
+    {
+      "name": "it is paused, and has its order",
+      "method": "GET",
+      "path": "/api/v2/torrents/info",
+      "expect": { "status": 200, "count": 1, "bodyMatches": "\"f_l_piece_prio\":true.*\"seq_dl\":true.*\"state\":\"pausedDL\"" }
+    },
+    {
+      "name": "remove it again",
+      "method": "POST",
+      "path": "/api/v2/torrents/delete",
+      "form": { "hashes": "all", "deleteFiles": "true" },
+      "expect": { "status": 200 }
     },
     {
       "name": "which names to use: 4.x",
@@ -25,14 +45,165 @@
       "name": "add a magnet link, named and tagged",
       "method": "POST",
       "path": "/api/v2/torrents/add",
-      "multipart": [{ "name": "urls", "value": "$MAGNET" }, { "name": "rename", "value": "From my phone" }, { "name": "tags", "value": "phone" }, { "name": "paused", "value": "true" }],
+      "multipart": [{ "name": "urls", "value": "$MAGNET" }, { "name": "paused", "value": "true" }, { "name": "skip_checking", "value": "false" }, { "name": "sequentialDownload", "value": "false" }, { "name": "firstLastPiecePrio", "value": "false" }, { "name": "tags", "value": "phone" }, { "name": "rename", "value": "From my phone" }],
       "expect": { "status": 200, "body": "Ok." }
     },
     {
       "name": "the list",
       "method": "GET",
       "path": "/api/v2/sync/maindata",
-      "expect": { "status": 200, "object": { "torrents": "object", "categories": "object", "tags": "object", "server_state": "object" }, "bodyMatches": "\"name\":\"From my phone\".*\"state\":\"pausedDL\".*\"tags\":\"phone\"" }
+      "expect": { "status": 200, "object": { "rid": "number", "torrents": "object", "categories": "object", "tags": "object", "trackers": "object" }, "at": { "server_state": { "alltime_ul": "number", "alltime_dl": "number", "total_wasted_session": "number", "total_peer_connections": "number", "total_buffers_size": "number", "queued_io_jobs": "number", "average_time_queue": "number", "total_queued_size": "number", "dl_info_data": "number", "dl_info_speed": "number", "dl_rate_limit": "number", "up_info_data": "number", "up_info_speed": "number", "up_rate_limit": "number", "free_space_on_disk": "number", "global_ratio": "string", "read_cache_hits": "string", "write_cache_overload": "string", "read_cache_overload": "string", "use_subcategories": "boolean", "use_alt_speed_limits": "boolean", "queueing": "boolean" }, "torrents/$HASH": { "added_on": "number", "completion_on": "number", "completed": "number", "size": "number", "eta": "number", "dlspeed": "number", "upspeed": "number", "dl_limit": "number", "up_limit": "number", "progress": "number", "priority": "number", "num_seeds": "number", "num_leechs": "number", "num_complete": "number", "num_incomplete": "number", "time_active": "number", "downloaded": "number", "downloaded_session": "number", "uploaded": "number", "uploaded_session": "number", "ratio": "number", "last_activity": "number", "seen_complete": "number", "ratio_limit": "number", "seeding_time_limit": "number", "inactive_seeding_time_limit": "number", "seeding_time": "number", "trackers_count": "number", "popularity": "number", "availability": "number", "hash": "string", "infohash_v1": "string", "infohash_v2": "string", "name": "string", "state": "string", "save_path": "string", "download_path": "string", "category": "string", "tags": "string", "magnet_uri": "string", "seq_dl": "boolean", "f_l_piece_prio": "boolean", "auto_tmm": "boolean", "force_start": "boolean", "super_seeding": "boolean", "private": "boolean" } }, "bodyMatches": "\"name\":\"From my phone\".*\"state\":\"pausedDL\".*\"tags\":\"phone\"" }
+    },
+    {
+      "name": "the torrent's page: its properties",
+      "method": "GET",
+      "path": "/api/v2/torrents/properties?hash=$HASH",
+      "expect": { "status": 200, "object": { "piece_size": "number", "pieces_num": "number", "pieces_have": "number", "total_size": "number", "addition_date": "number", "completion_date": "number", "creation_date": "number", "reannounce": "number", "nb_connections": "number", "nb_connections_limit": "number", "seeds": "number", "seeds_total": "number", "peers": "number", "peers_total": "number", "total_wasted": "number", "created_by": "string", "save_path": "string", "comment": "string" } }
+    },
+    {
+      "name": "the torrent's page: its pieces, without which it doesn't open",
+      "method": "GET",
+      "path": "/api/v2/torrents/pieceStates?hash=$HASH",
+      "expect": { "status": 200, "json": [2, 1, 0, 0] }
+    },
+    {
+      "name": "the torrent's page: its peers",
+      "method": "GET",
+      "path": "/api/v2/sync/torrentPeers?hash=$HASH",
+      "expect": { "status": 200, "at": { "peers/192.0.2.7:51413": { "dl_speed": "number", "up_speed": "number", "downloaded": "number", "uploaded": "number", "progress": "number", "relevance": "number", "port": "number", "client": "string", "connection": "string", "files": "string", "flags": "string", "flags_desc": "string", "ip": "string", "peer_id_client": "string", "country_code": "string" } }, "bodyMatches": "\"country_code\":\"nl\".*\"flags\":\"D U E P\"" }
+    },
+    {
+      "name": "the torrent's page: its web seeds",
+      "method": "GET",
+      "path": "/api/v2/torrents/webseeds?hash=$HASH",
+      "expect": { "status": 200, "json": [{ "url": "https://files.example/" }] }
+    },
+    {
+      "name": "the torrent's page: its trackers",
+      "method": "GET",
+      "path": "/api/v2/torrents/trackers?hash=$HASH",
+      "expect": { "status": 200, "count": 4, "arrayOf": { "tier": "number", "num_peers": "number", "num_seeds": "number", "num_leeches": "number", "num_downloaded": "number", "url": "string", "msg": "string" } }
+    },
+    {
+      "name": "add trackers",
+      "method": "POST",
+      "path": "/api/v2/torrents/addTrackers",
+      "form": { "hash": "$HASH", "urls": "https://two.example/announce\nhttps://three.example/announce" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "change one",
+      "method": "POST",
+      "path": "/api/v2/torrents/editTracker",
+      "form": { "hash": "$HASH", "origUrl": "https://two.example/announce", "newUrl": "https://two.example/a" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "take one off",
+      "method": "POST",
+      "path": "/api/v2/torrents/removeTrackers",
+      "form": { "hash": "$HASH", "urls": "https://three.example/announce" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "the list, by tracker",
+      "method": "GET",
+      "path": "/api/v2/sync/maindata",
+      "expect": { "status": 200, "at": { "trackers/https:%2F%2Ftwo.example%2Fa": { "0": "string" } } }
+    },
+    {
+      "name": "skip a file",
+      "method": "POST",
+      "path": "/api/v2/torrents/filePrio",
+      "form": { "hash": "$HASH", "id": "0", "priority": "0" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "it shows as skipped",
+      "method": "GET",
+      "path": "/api/v2/torrents/files?hash=$HASH",
+      "expect": { "status": 200, "bodyMatches": "\"priority\":0" }
+    },
+    {
+      "name": "and want it again",
+      "method": "POST",
+      "path": "/api/v2/torrents/filePrio",
+      "form": { "hash": "$HASH", "id": "0", "priority": "1" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "at the usual priority",
+      "method": "GET",
+      "path": "/api/v2/torrents/files?hash=$HASH",
+      "expect": { "status": 200, "bodyMatches": "\"priority\":1" }
+    },
+    {
+      "name": "in order",
+      "method": "POST",
+      "path": "/api/v2/torrents/toggleSequentialDownload",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "first and last pieces first",
+      "method": "POST",
+      "path": "/api/v2/torrents/toggleFirstLastPiecePrio",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "super seeding",
+      "method": "POST",
+      "path": "/api/v2/torrents/setSuperSeeding",
+      "form": { "hashes": "$HASH", "value": "true" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "all three show",
+      "method": "GET",
+      "path": "/api/v2/torrents/info?hashes=$HASH",
+      "expect": { "status": 200, "bodyMatches": "\"f_l_piece_prio\":true.*\"seq_dl\":true.*\"super_seeding\":true" }
+    },
+    {
+      "name": "limits of its own",
+      "method": "POST",
+      "path": "/api/v2/torrents/setShareLimits",
+      "form": { "hashes": "$HASH", "ratioLimit": "2.0", "seedingTimeLimit": "-2", "inactiveSeedingTimeLimit": "-1", "shareLimitsMode": "Default", "shareLimitAction": "Remove" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "both limits at once: not supported, and it says so",
+      "method": "POST",
+      "path": "/api/v2/torrents/setShareLimits",
+      "form": { "hashes": "$HASH", "ratioLimit": "2.0", "seedingTimeLimit": "60", "inactiveSeedingTimeLimit": "-1", "shareLimitsMode": "MatchAll", "shareLimitAction": "Default" },
+      "expect": { "status": 409 }
+    },
+    {
+      "name": "ban a peer",
+      "method": "POST",
+      "path": "/api/v2/transfer/banPeers",
+      "form": { "peers": "192.0.2.7:51413" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "the server's download limit",
+      "method": "POST",
+      "path": "/api/v2/transfer/setDownloadLimit",
+      "form": { "limit": "1048576" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "the server's upload limit",
+      "method": "POST",
+      "path": "/api/v2/transfer/setUploadLimit",
+      "form": { "limit": "0" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "the new limits show",
+      "method": "GET",
+      "path": "/api/v2/sync/maindata",
+      "expect": { "status": 200, "bodyMatches": "\"dl_rate_limit\":1048576.*\"up_rate_limit\":0" }
     },
     {
       "name": "resume",
@@ -180,6 +351,51 @@
       "method": "GET",
       "path": "/api/v2/sync/maindata",
       "expect": { "status": 200, "bodyMatches": "\"use_alt_speed_limits\":true" }
+    },
+    {
+      "name": "a category without a folder for unfinished files",
+      "method": "POST",
+      "path": "/api/v2/torrents/createCategory",
+      "form": { "category": "films", "savePath": "$DOWNLOADS/films", "downloadPathEnabled": "false", "downloadPath": "" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "a category with one: not supported, and it says so",
+      "method": "POST",
+      "path": "/api/v2/torrents/createCategory",
+      "form": { "category": "tv", "savePath": "", "downloadPathEnabled": "true", "downloadPath": "$DOWNLOADS/tmp" },
+      "expect": { "status": 409 }
+    },
+    {
+      "name": "the categories",
+      "method": "GET",
+      "path": "/api/v2/torrents/categories",
+      "expect": { "status": 200, "json": { "films": { "name": "films", "savePath": "/data/torrents/films" } } }
+    },
+    {
+      "name": "export the torrent",
+      "method": "GET",
+      "path": "/api/v2/torrents/export?hash=$HASH",
+      "expect": { "status": 200, "bodyMatches": "^d" }
+    },
+    {
+      "name": "automatic management: not supported, and it says so",
+      "method": "POST",
+      "path": "/api/v2/torrents/setAutoManagement",
+      "form": { "hashes": "$HASH", "enable": "true" },
+      "expect": { "status": 404 }
+    },
+    {
+      "name": "the server's log: not supported, and it says so",
+      "method": "GET",
+      "path": "/api/v2/log/main",
+      "expect": { "status": 404 }
+    },
+    {
+      "name": "its feeds: not supported, and it says so",
+      "method": "GET",
+      "path": "/api/v2/rss/items",
+      "expect": { "status": 404 }
     }
   ]
 }

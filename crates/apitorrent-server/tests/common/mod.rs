@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod authenticator;
+pub mod contract;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
@@ -163,6 +164,7 @@ pub fn server_config(auth: AuthMode) -> ServerConfig {
         listen: vec!["127.0.0.1:0".parse().unwrap()],
         interfaces_in_settings: true,
         public_hosts: vec!["torrents.example.com".into()],
+        base_paths: apitorrent_server::BasePaths::default(),
         web_ui: WebUi::None,
         auth,
         trusted_proxies: TrustedProxies::parse(&["10.0.0.0/8".into()]).unwrap(),
@@ -285,6 +287,7 @@ impl Resp {
 }
 
 pub async fn send(app: &axum::Router, r: Req) -> Resp {
+    let (method, uri, request) = (r.method, r.uri.clone(), r.body.clone());
     let resp: Response<Body> = app.clone().oneshot(r.build()).await.unwrap();
     let status = resp.status();
     let headers = resp.headers().clone();
@@ -295,6 +298,14 @@ pub async fn send(app: &axum::Router, r: Req) -> Resp {
         .unwrap()
         .to_bytes()
         .to_vec();
+    contract::check(&contract::Exchange {
+        method,
+        uri: &uri,
+        request: request.as_deref(),
+        status,
+        content_type: headers.get("content-type").and_then(|v| v.to_str().ok()),
+        answer: &body,
+    });
     Resp {
         status,
         headers,

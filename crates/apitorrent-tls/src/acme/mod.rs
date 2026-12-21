@@ -740,14 +740,14 @@ mod tests {
         let mut params = rcgen::CertificateParams::new(vec!["a.example".to_owned()]).unwrap();
         let now = SystemTime::now();
         params.not_before = (now - Duration::from_secs(3600)).into();
-        params.not_after = (now + Duration::from_secs(90 * 24 * 3600)).into();
+        params.not_after = (now + Duration::from_hours(2160)).into();
         let cert = params.self_signed(&key).unwrap();
         let bundle = format!("{}{}", cert.pem(), key.serialize_pem());
         write_atomic(&c.cert_path(), bundle.as_bytes(), true).unwrap();
         let loaded = load_stored(&c, SystemTime::now()).unwrap().unwrap();
         assert_eq!(loaded.info.dns_names, ["a.example"]);
         // Expired: not used.
-        let later = now + Duration::from_secs(91 * 24 * 3600);
+        let later = now + Duration::from_hours(2184);
         assert!(load_stored(&c, later).unwrap().is_none());
     }
 }

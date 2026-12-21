@@ -6,6 +6,7 @@ import { t } from "@lingui/core/macro";
 import type { WatchFolder } from "../api/generated/WatchFolder";
 import type { WatchedState } from "../api/generated/WatchedState";
 import { isFullPath, moveProblems, trimMove } from "../components/fileSettings";
+import { trimUnpack, unpackProblem } from "../components/unpackModel";
 
 /** A new one, as the server would fill it in. */
 export function newWatchFolder(space: number): WatchFolder {
@@ -28,13 +29,15 @@ export function watchFolderProblems(folders: readonly WatchFolder[]): string[] {
     if (f.options.moveCompleted) {
       for (const p of moveProblems(f.options.moveCompleted)) out.push(`${name}: ${p}`);
     }
+    const unpack = f.options.unpack && unpackProblem(f.options.unpack);
+    if (unpack) out.push(`${name}: ${unpack}`);
   });
   return out;
 }
 
 /** A watch folder as it is sent: its texts trimmed, and empty ones left out. */
 export function trimWatchFolder(f: WatchFolder): WatchFolder {
-  const { savePath, label, moveCompleted, ...rest } = f.options;
+  const { savePath, label, moveCompleted, unpack, ...rest } = f.options;
   const to = savePath?.trim();
   const named = label?.trim();
   return {
@@ -45,12 +48,13 @@ export function trimWatchFolder(f: WatchFolder): WatchFolder {
       ...(named ? { label: named } : {}),
       ...rest,
       ...(moveCompleted ? { moveCompleted: trimMove(moveCompleted) } : {}),
+      ...(unpack ? { unpack: trimUnpack(unpack) } : {}),
     },
   };
 }
 
 export const WATCHED_WORDS: Record<WatchedState, string> = {
-  added: t`Added`,
+  added: t({ message: "Added", context: "torrent from a watch folder" }),
   alreadyHere: t`Already added`,
   failed: t`Not a valid torrent or magnet link`,
   retrying: t`Not added yet, trying again`,

@@ -30,8 +30,8 @@ export function CleanupPreview({ dry, action }: { dry: DryRun; action: CleanupAc
           : plural(
               { count: acts.length },
               {
-                one: `It would act on # torrent now (${bytes}): ${describeAction(action)}.`,
-                other: `It would act on # torrents now (${bytes}): ${describeAction(action)}.`,
+                one: `It would act on # torrent now (${bytes}): ${{ action: describeAction(action) }}.`,
+                other: `It would act on # torrents now (${bytes}): ${{ action: describeAction(action) }}.`,
               },
             )}{" "}
         <span className="muted"><Trans>Nothing has been changed.</Trans></span>

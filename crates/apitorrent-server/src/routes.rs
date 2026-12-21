@@ -11,7 +11,9 @@ use apitorrent_core::trash::RemovedFiles;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
 use apitorrent_types::moves;
 use apitorrent_types::network::{ConfirmWebNetwork, SetWebNetwork};
+use apitorrent_types::pieces::{PieceMapQuery, PieceMapUpdate};
 use apitorrent_types::tags::TagEdit;
+use apitorrent_types::transfer::TransferQuery;
 use apitorrent_types::{
     API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest, ClientKind,
     ExportTorrentsRequest, ImportReport, ImportRequest, InspectTorrentRequest, QueueMoveRequest,
@@ -21,9 +23,11 @@ use apitorrent_types::{
 };
 
 use crate::AppState;
+use crate::auth_routes::enabled;
 use crate::authn::RequestCtx;
 use crate::download::{file_body, save_as};
 use crate::listen::{ChangeError, Local};
+use crate::openapi::Binary;
 use crate::space::{Here, server_admin};
 use apitorrent_types::spaces::SpaceRole;
 
@@ -74,6 +78,16 @@ impl IntoResponse for Failure {
 
 type ApiResult<T> = Result<T, Failure>;
 
+/// The server's version, and what it can do.
+///
+/// Clients check `capabilities` before they use something newer than API version 1 itself.
+#[utoipa::path(
+    get,
+    path = "/info",
+    operation_id = "getInfo",
+    tag = "Server",
+    responses((status = 200, body = ServerInfo))
+)]
 pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
     let mut capabilities: Vec<String> = [
         "sync",
@@ -91,12 +105,17 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "announce",
         // `GET /blocklist`, `POST /blocklist/refresh` and `Settings.blocklist`.
         "blocklist",
+        // `Settings.peer_countries`, `GET /peer-countries` (server admins), and
+        // `PeerInfo.country`.
+        "peer-countries",
         // `PUT /alt-speeds`, `Settings.altSpeeds` and `SessionStats.altSpeeds`.
         "altSpeeds",
         // `PUT /torrents/{id}/force-start` and `TorrentSummary.forced`.
         "force-start",
         // `AddSource` of kind `url`, and `TorrentPreview.source`.
         "add-url",
+        // `/search`, and `AddSource` of kind `search`.
+        "search",
         // `Settings.newTorrentTrackers`.
         "new-torrent-trackers",
         // `GET /watch-folders` (admins) and `Settings.watchFolders`.
@@ -116,9 +135,21 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "trash",
         // `/backups` (server admins) and `Settings.backup`.
         "backup",
+        // `GET /torrents/{id}/pieces`.
+        "piece-map",
+        // `GET /torrents/{id}/files/{index}/content` and `GET /torrents/{id}/archive`.
+        "file-content",
+        // `GET /transfer`.
+        "transfer-history",
+        // `GET /log` and `GET /log/file` (server admins).
+        "log",
     ]
     .map(str::to_owned)
     .into();
+    if enabled(&s).is_ok() {
+        // `/links`: links to one file, for programs that can't sign in. Each is somebody's.
+        capabilities.push("file-links".to_owned());
+    }
     if s.core.has_system_trash() {
         // The trash is the system's own (the Recycle Bin on Windows).
         capabilities.push("system-trash".to_owned());
@@ -134,13 +165,28 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
     })
 }
 
-/// The storage roots, so a desktop client can map them to local paths.
+/// The storage folders, and where other machines reach them.
+#[utoipa::path(
+    get,
+    path = "/roots",
+    operation_id = "listRoots",
+    tag = "Settings",
+    responses((status = 200, body = Vec<apitorrent_types::StorageRoot>))
+)]
 pub(crate) async fn roots(State(s): State<AppState>) -> Json<Vec<apitorrent_types::StorageRoot>> {
     Json(s.core.storage_roots())
 }
 
-/// Set where other machines reach a storage root (UNC, `smb://`, `nfs://`, `https://`).
-/// Roots belong to the instance: server admins only.
+/// Set where other machines reach a storage folder.
+///
+/// Server admins only. Such as `smb://`, `nfs://`, or `https://` addresses.
+#[utoipa::path(
+    put,
+    path = "/roots/{id}/locators",
+    operation_id = "setRootLocators",
+    tag = "Settings",
+    responses((status = 200, body = apitorrent_types::StorageRoot))
+)]
 pub(crate) async fn set_root_locators(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -156,8 +202,16 @@ pub(crate) async fn set_root_locators(
     }
 }
 
-/// Check from the daemon that a web locator serves a storage root (it fetches the root's
-/// marker file there). Server admins only: it makes the daemon fetch a URL.
+/// Check that a web address serves a storage folder.
+///
+/// Server admins only: the server fetches the address.
+#[utoipa::path(
+    post,
+    path = "/roots/{id}/locators/check",
+    operation_id = "checkRootLocator",
+    tag = "Settings",
+    responses((status = 200, body = apitorrent_types::LocatorCheck))
+)]
 pub(crate) async fn check_root_locator(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -173,12 +227,22 @@ pub(crate) async fn check_root_locator(
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub(crate) struct ListQuery {
     /// `all`: every space's torrents (server admins only).
     space: Option<String>,
 }
 
+/// The space's torrents.
+#[utoipa::path(
+    get,
+    path = "/torrents",
+    operation_id = "listTorrents",
+    tag = "Torrents",
+    params(ListQuery),
+    responses((status = 200, body = Vec<apitorrent_types::TorrentSummary>))
+)]
 pub(crate) async fn list(
     State(s): State<AppState>,
     here: Here,
@@ -194,6 +258,17 @@ pub(crate) async fn list(
     Json(s.core.list(Some(here.id()))).into_response()
 }
 
+/// Add a torrent.
+///
+/// From a `.torrent` file, a magnet link, a URL the server downloads it from, or a search
+/// result. A torrent the space already has is refused with 409 `duplicate`.
+#[utoipa::path(
+    post,
+    path = "/torrents",
+    operation_id = "addTorrent",
+    tag = "Torrents",
+    responses((status = 201, body = AddTorrentResponse))
+)]
 pub(crate) async fn add(
     State(s): State<AppState>,
     here: Here,
@@ -203,8 +278,17 @@ pub(crate) async fn add(
     Ok((StatusCode::CREATED, Json(AddTorrentResponse { id })))
 }
 
-/// `POST /torrents/inspect`: parse a `.torrent` file or magnet link without adding it,
-/// reporting its files, trackers, existing space presence, and auto-matched space.
+/// Look into a torrent without adding it.
+///
+/// Its files and trackers, the spaces that have it already, and the space whose rules match
+/// it.
+#[utoipa::path(
+    post,
+    path = "/torrents/inspect",
+    operation_id = "inspectTorrent",
+    tag = "Torrents",
+    responses((status = 200, body = apitorrent_types::TorrentPreview))
+)]
 pub(crate) async fn inspect(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -233,6 +317,14 @@ pub(crate) async fn inspect(
     }
 }
 
+/// One torrent, with its files, trackers, and peers.
+#[utoipa::path(
+    get,
+    path = "/torrents/{id}",
+    operation_id = "getTorrent",
+    tag = "Torrents",
+    responses((status = 200, body = TorrentDetail))
+)]
 pub(crate) async fn detail(
     State(s): State<AppState>,
     here: Here,
@@ -241,11 +333,39 @@ pub(crate) async fn detail(
     Ok(Json(s.core.detail(&here.key(id)).await?))
 }
 
+/// A torrent's piece map, or what changed in it.
+///
+/// Null while its files are being checked, or before it has its metadata.
+#[utoipa::path(
+    get,
+    path = "/torrents/{id}/pieces",
+    operation_id = "getPieces",
+    tag = "Torrents",
+    params(PieceMapQuery),
+    responses((status = 200, body = Option<PieceMapUpdate>))
+)]
+pub(crate) async fn pieces(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Query(q): Query<PieceMapQuery>,
+) -> ApiResult<Json<Option<PieceMapUpdate>>> {
+    Ok(Json(s.core.piece_map(&here.key(id), q.since).await?))
+}
+
 /// What a `.torrent` file is sent as.
 pub(crate) const TORRENT: &str = "application/x-bittorrent";
 
-/// `GET /torrents/{id}/torrent`: its `.torrent` file, with the trackers it has now. For those
-/// who may change torrents here: the space's tracker passkeys are in it.
+/// A torrent's `.torrent` file, with the trackers it has now.
+///
+/// For users of the space, not its viewers: tracker passkeys are in the file.
+#[utoipa::path(
+    get,
+    path = "/torrents/{id}/torrent",
+    operation_id = "exportTorrent",
+    tag = "Torrents",
+    responses((status = 200, body = Binary, content_type = "application/x-bittorrent"))
+)]
 pub(crate) async fn export(
     State(s): State<AppState>,
     here: Here,
@@ -260,7 +380,16 @@ pub(crate) async fn export(
     }
 }
 
-/// `POST /torrents/export`: the same of several torrents, in a zip.
+/// Several torrents' `.torrent` files, in a zip.
+///
+/// For users of the space, not its viewers: tracker passkeys are in the files.
+#[utoipa::path(
+    post,
+    path = "/torrents/export",
+    operation_id = "exportTorrents",
+    tag = "Torrents",
+    responses((status = 200, body = Binary, content_type = "application/zip"))
+)]
 pub(crate) async fn export_many(
     State(s): State<AppState>,
     here: Here,
@@ -276,6 +405,14 @@ pub(crate) async fn export_many(
     }
 }
 
+/// Pause a torrent.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/pause",
+    operation_id = "pauseTorrent",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn pause(
     State(s): State<AppState>,
     here: Here,
@@ -285,6 +422,14 @@ pub(crate) async fn pause(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Resume a torrent.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/resume",
+    operation_id = "resumeTorrent",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn resume(
     State(s): State<AppState>,
     here: Here,
@@ -294,7 +439,14 @@ pub(crate) async fn resume(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /torrents/{id}/recheck`: verify its pieces on disk again.
+/// Check a torrent's files on disk again.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/recheck",
+    operation_id = "recheckTorrent",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn recheck(
     State(s): State<AppState>,
     here: Here,
@@ -304,7 +456,14 @@ pub(crate) async fn recheck(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /torrents/{id}/announce`: announce to its trackers now, or as soon as each allows.
+/// Announce a torrent to its trackers, now or as soon as each allows.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/announce",
+    operation_id = "announceTorrent",
+    tag = "Torrents",
+    responses((status = 200, body = apitorrent_types::announce::TorrentAnnounce))
+)]
 pub(crate) async fn announce(
     State(s): State<AppState>,
     here: Here,
@@ -313,8 +472,16 @@ pub(crate) async fn announce(
     Ok(Json(s.core.announce_now(&here.key(id)).await?))
 }
 
-/// `POST /torrents/announce`: the same for several of the space's torrents. Answers per
-/// torrent; ones that can't announce don't fail the request.
+/// Announce several torrents to their trackers now.
+///
+/// Answers for each torrent. One that can't announce doesn't fail the request.
+#[utoipa::path(
+    post,
+    path = "/torrents/announce",
+    operation_id = "announceTorrents",
+    tag = "Torrents",
+    responses((status = 200, body = apitorrent_types::announce::AnnounceReport))
+)]
 pub(crate) async fn announce_many(
     State(s): State<AppState>,
     here: Here,
@@ -323,6 +490,14 @@ pub(crate) async fn announce_many(
     Json(s.core.announce_many(here.id(), &req.ids).await)
 }
 
+/// Choose which files to download, and how urgently.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/files/priorities",
+    operation_id = "setFilePriorities",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_priorities(
     State(s): State<AppState>,
     here: Here,
@@ -335,6 +510,14 @@ pub(crate) async fn set_priorities(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Choose what happens to parts of files that aren't wanted.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/unwanted-policy",
+    operation_id = "setUnwantedPolicy",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_unwanted_policy(
     State(s): State<AppState>,
     here: Here,
@@ -347,6 +530,14 @@ pub(crate) async fn set_unwanted_policy(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Write out files that were held back.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/held/release",
+    operation_id = "releaseHeldFiles",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn release_held(
     State(s): State<AppState>,
     here: Here,
@@ -357,12 +548,59 @@ pub(crate) async fn release_held(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Speeds, connections, and reachability right now.
+#[utoipa::path(
+    get,
+    path = "/stats",
+    operation_id = "getStats",
+    tag = "Server",
+    responses((status = 200, body = SessionStats))
+)]
 pub(crate) async fn stats(State(s): State<AppState>, here: Here) -> Json<SessionStats> {
     Json(s.core.session_stats(here.id()))
 }
 
-/// The filesystems holding this space's storage folders and torrents, with their free
-/// space, for the status bar. Any member: the paths are already in the torrents' save paths.
+/// What was downloaded and uploaded, in all and over time.
+///
+/// The space's, or with `server=true` the whole server's, for server admins.
+#[utoipa::path(
+    get,
+    path = "/transfer",
+    operation_id = "getTransfer",
+    tag = "Server",
+    params(TransferQuery),
+    responses((status = 200, body = apitorrent_types::transfer::TransferHistory))
+)]
+pub(crate) async fn transfer(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    here: Here,
+    Query(q): Query<TransferQuery>,
+) -> Response {
+    if q.server
+        && let Err(e) = server_admin(&ctx)
+    {
+        return e.into_response();
+    }
+    let space = (!q.server).then(|| here.id());
+    match s
+        .core
+        .transfer_history(space, q.range, q.zone.as_deref())
+        .await
+    {
+        Ok(h) => Json(h).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+/// The disks that hold the space's files, with their free space.
+#[utoipa::path(
+    get,
+    path = "/storage",
+    operation_id = "getStorage",
+    tag = "Server",
+    responses((status = 200, body = Vec<apitorrent_types::storage::StorageVolume>))
+)]
 pub(crate) async fn storage(
     State(s): State<AppState>,
     here: Here,
@@ -370,8 +608,16 @@ pub(crate) async fn storage(
     Ok(Json(s.core.storage_volumes(here.id()).await?))
 }
 
-/// Ask a public service to connect back to the peer port. The daemon makes the request,
-/// so the service tests the daemon's address; it names only the port.
+/// Ask a public service to connect to the peer port.
+///
+/// The server makes the request, which names only the port.
+#[utoipa::path(
+    post,
+    path = "/port-check",
+    operation_id = "checkPort",
+    tag = "Settings",
+    responses((status = 200, body = apitorrent_types::PortCheckResponse))
+)]
 pub(crate) async fn check_port(
     State(s): State<AppState>,
     here: Here,
@@ -380,8 +626,16 @@ pub(crate) async fn check_port(
     Ok(Json(s.core.check_port(req.service, here.id()).await?))
 }
 
-/// The server's network interfaces, and how those that torrents may use are doing: server
-/// admins only, who can change which ones they use.
+/// The server's network interfaces, and the ones torrents and the web UI use.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/network",
+    operation_id = "getNetwork",
+    tag = "Settings",
+    responses((status = 200, body = apitorrent_types::network::NetworkOverview))
+)]
 pub(crate) async fn network(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -419,8 +673,17 @@ impl IntoResponse for ChangeError {
     }
 }
 
-/// Choose the network interfaces the web UI and API listen on: server admins only. On trial
-/// when the address the request came in on isn't one of them (see `listen`).
+/// Choose the network interfaces the web UI and API listen on.
+///
+/// Server admins only. When the address this request came in on isn't among them, the change
+/// is on trial until it is confirmed.
+#[utoipa::path(
+    put,
+    path = "/network/web",
+    operation_id = "setWebNetwork",
+    tag = "Settings",
+    responses((status = 200, body = apitorrent_types::network::WebNetwork))
+)]
 pub(crate) async fn set_web_network(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -440,7 +703,16 @@ pub(crate) async fn set_web_network(
     }
 }
 
-/// Confirm a change on trial, from one of its addresses. The token is the permission.
+/// Confirm a change of network interfaces from a new address.
+///
+/// The token from the change is the permission.
+#[utoipa::path(
+    post,
+    path = "/network/web/confirm",
+    operation_id = "confirmWebNetwork",
+    tag = "Settings",
+    responses((status = 204))
+)]
 pub(crate) async fn confirm_web_network(
     State(s): State<AppState>,
     local: Option<Extension<Local>>,
@@ -456,7 +728,16 @@ pub(crate) async fn confirm_web_network(
     }
 }
 
-/// Undo a change on trial now.
+/// Undo a change of network interfaces that is on trial.
+///
+/// Server admins only.
+#[utoipa::path(
+    delete,
+    path = "/network/web/trial",
+    operation_id = "undoWebNetwork",
+    tag = "Settings",
+    responses((status = 200, body = apitorrent_types::network::WebNetwork))
+)]
 pub(crate) async fn undo_web_network(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -473,20 +754,39 @@ pub(crate) async fn undo_web_network(
     }
 }
 
-/// Which programs run when torrents are added or finish. Read only, and it stays that way:
-/// whoever could set them here could run anything on the server.
+/// The programs that run when a torrent is added or finishes.
+///
+/// Server admins only. They are set when the server starts, never through the API.
+#[utoipa::path(
+    get,
+    path = "/programs",
+    operation_id = "getPrograms",
+    tag = "Settings",
+    responses((status = 200, body = apitorrent_types::programs::ProgramsStatus))
+)]
 pub(crate) async fn programs(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
 ) -> Response {
+    // Read only, and it stays that way: whoever could set them here could run anything on the
+    // server.
     if let Err(e) = server_admin(&ctx) {
         return e.into_response();
     }
     Json(s.core.programs()).into_response()
 }
 
-/// Secrets (the proxy password) are left out; see [`Settings::redacted`]. Those who can't
-/// change the settings also don't see what may be a credential in the blocklist's URL.
+/// The server's settings.
+///
+/// Secrets are left out. Those who can't change the settings also don't see the blocklist's
+/// URL when it may hold a credential.
+#[utoipa::path(
+    get,
+    path = "/settings",
+    operation_id = "getSettings",
+    tag = "Settings",
+    responses((status = 200, body = Settings))
+)]
 pub(crate) async fn get_settings(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -499,7 +799,17 @@ pub(crate) async fn get_settings(
     })
 }
 
-/// The instance's settings apply to every space: server admins only.
+/// Change the server's settings.
+///
+/// Server admins only. Send the whole object, as `GET` answers it, with the changes. Secrets
+/// left out stay as they are.
+#[utoipa::path(
+    put,
+    path = "/settings",
+    operation_id = "setSettings",
+    tag = "Settings",
+    responses((status = 204))
+)]
 pub(crate) async fn put_settings(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -514,6 +824,14 @@ pub(crate) async fn put_settings(
     }
 }
 
+/// Set a torrent's own speed and connection limits.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/limits",
+    operation_id = "setLimits",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_limits(
     State(s): State<AppState>,
     here: Here,
@@ -524,6 +842,14 @@ pub(crate) async fn set_limits(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Set when a torrent stops seeding.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/seed-limits",
+    operation_id = "setSeedLimits",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_seed_limits(
     State(s): State<AppState>,
     here: Here,
@@ -534,6 +860,14 @@ pub(crate) async fn set_seed_limits(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Set the order a torrent's files download in.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/file-order",
+    operation_id = "setFileOrder",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_file_order(
     State(s): State<AppState>,
     here: Here,
@@ -544,6 +878,14 @@ pub(crate) async fn set_file_order(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Download each file's first and last pieces first, or stop doing so.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/first-last",
+    operation_id = "setFirstLast",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_first_last(
     State(s): State<AppState>,
     here: Here,
@@ -554,6 +896,14 @@ pub(crate) async fn set_first_last(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Turn super-seeding on or off.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/super-seed",
+    operation_id = "setSuperSeed",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_super_seed(
     State(s): State<AppState>,
     here: Here,
@@ -564,6 +914,14 @@ pub(crate) async fn set_super_seed(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Choose files to download from start to end.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/sequential",
+    operation_id = "setSequential",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_sequential(
     State(s): State<AppState>,
     here: Here,
@@ -574,6 +932,14 @@ pub(crate) async fn set_sequential(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Set where a torrent's finished files move.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/move-completed",
+    operation_id = "setMoveCompleted",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_move_completed(
     State(s): State<AppState>,
     here: Here,
@@ -586,6 +952,55 @@ pub(crate) async fn set_move_completed(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Set whether a torrent's archives are unpacked when it finishes.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/unpack",
+    operation_id = "setUnpack",
+    tag = "Torrents",
+    responses((status = 204))
+)]
+pub(crate) async fn set_unpack(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::unpack::SetUnpackRequest>,
+) -> ApiResult<StatusCode> {
+    s.core.set_unpack(&here.key(id), req.settings).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Unpack a torrent's archives now.
+///
+/// All that are complete and aren't unpacked yet, whatever the settings say. A job of the
+/// space does it; the torrent's `archives` say how each went.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/unpack",
+    operation_id = "unpackTorrent",
+    tag = "Torrents",
+    responses((status = 202, description = "Queued"))
+)]
+pub(crate) async fn unpack_now(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::unpack::UnpackRequest>,
+) -> ApiResult<StatusCode> {
+    s.core.unpack_now(&here.key(id), req).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Rename a torrent in the list.
+///
+/// Its files keep their names.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/name",
+    operation_id = "setName",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_name(
     State(s): State<AppState>,
     here: Here,
@@ -598,6 +1013,14 @@ pub(crate) async fn set_name(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Rename one of a torrent's files or folders on disk.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/rename",
+    operation_id = "renamePath",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn rename(
     State(s): State<AppState>,
     here: Here,
@@ -610,6 +1033,14 @@ pub(crate) async fn rename(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Set or clear a torrent's label.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/label",
+    operation_id = "setLabel",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_label(
     State(s): State<AppState>,
     here: Here,
@@ -620,6 +1051,14 @@ pub(crate) async fn set_label(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Replace a torrent's tags.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/tags",
+    operation_id = "setTags",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_tags(
     State(s): State<AppState>,
     here: Here,
@@ -632,7 +1071,14 @@ pub(crate) async fn set_tags(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// An entry's own tracker list (the space's users; viewers are refused before this).
+/// Replace a torrent's trackers.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/trackers",
+    operation_id = "setTrackers",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn set_trackers(
     State(s): State<AppState>,
     here: Here,
@@ -643,8 +1089,17 @@ pub(crate) async fn set_trackers(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `PATCH /torrents`: change settings on several of the space's torrents. Answers with
-/// what changed and what didn't, per torrent; refused ids don't fail the request.
+/// Change settings of several torrents at once.
+///
+/// Answers what changed and what didn't, for each torrent. One that can't be changed doesn't
+/// fail the request.
+#[utoipa::path(
+    patch,
+    path = "/torrents",
+    operation_id = "editTorrents",
+    tag = "Torrents",
+    responses((status = 200, body = BulkReport))
+)]
 pub(crate) async fn bulk_edit(
     State(s): State<AppState>,
     here: Here,
@@ -653,7 +1108,14 @@ pub(crate) async fn bulk_edit(
     Json(s.core.bulk_edit(here.id(), req).await)
 }
 
-/// `POST /torrents/settings`: the settings a bulk edit changes, for each torrent asked.
+/// The settings that can be changed for several torrents at once.
+#[utoipa::path(
+    post,
+    path = "/torrents/settings",
+    operation_id = "getTorrentSettings",
+    tag = "Torrents",
+    responses((status = 200, body = Vec<TorrentSettings>))
+)]
 pub(crate) async fn torrent_settings(
     State(s): State<AppState>,
     here: Here,
@@ -662,6 +1124,14 @@ pub(crate) async fn torrent_settings(
     Json(s.core.torrent_settings(here.id(), &req.ids))
 }
 
+/// Move a torrent up or down in the queue.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/queue",
+    operation_id = "moveInQueue",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn queue_move(
     State(s): State<AppState>,
     here: Here,
@@ -672,7 +1142,14 @@ pub(crate) async fn queue_move(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `PUT /torrents/{id}/force-start`: run it whatever the queue says, or stop doing so.
+/// Run a torrent whatever the queue says, or stop doing so.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/force-start",
+    operation_id = "forceStart",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn force_start(
     State(s): State<AppState>,
     here: Here,
@@ -683,7 +1160,14 @@ pub(crate) async fn force_start(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /torrents/queue`: place a block of torrents next to another in the queue.
+/// Place torrents before or after another in the queue.
+#[utoipa::path(
+    post,
+    path = "/torrents/queue",
+    operation_id = "placeInQueue",
+    tag = "Torrents",
+    responses((status = 204))
+)]
 pub(crate) async fn queue_place(
     State(s): State<AppState>,
     here: Here,
@@ -693,7 +1177,17 @@ pub(crate) async fn queue_place(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Import another client's torrents into the request's space: its admins only.
+/// Import another client's torrents.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/import/{client}",
+    operation_id = "importClient",
+    tag = "Import",
+    params(ClientKind),
+    responses((status = 200, body = ImportReport))
+)]
 pub(crate) async fn import_client(
     State(s): State<AppState>,
     here: Here,
@@ -709,8 +1203,17 @@ pub(crate) async fn import_client(
     }
 }
 
-/// Start importing into the request's space in the background (its admins only). Answers
-/// at once with the job; `GET /jobs/{id}` follows it.
+/// Import another client's torrents in the background.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/import/{client}/jobs",
+    operation_id = "startImport",
+    tag = "Import",
+    params(ClientKind),
+    responses((status = 202, body = apitorrent_types::Job))
+)]
 pub(crate) async fn start_import(
     State(s): State<AppState>,
     here: Here,
@@ -726,7 +1229,16 @@ pub(crate) async fn start_import(
     }
 }
 
-/// Start a take-over in the background (the space's admins).
+/// Pause imported torrents in the client they came from, in the background.
+///
+/// They run here then, as with `POST /import/take-over`. Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/import/take-over/jobs",
+    operation_id = "startTakeOver",
+    tag = "Import",
+    responses((status = 202, body = apitorrent_types::Job))
+)]
 pub(crate) async fn start_take_over(
     State(s): State<AppState>,
     here: Here,
@@ -741,7 +1253,17 @@ pub(crate) async fn start_take_over(
     }
 }
 
-/// What another client holds, for choosing what to import (this space's admins).
+/// What another client holds, for choosing what to import.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/import/{client}/preview",
+    operation_id = "previewImport",
+    tag = "Import",
+    params(ClientKind),
+    responses((status = 200, body = apitorrent_types::ImportPreview))
+)]
 pub(crate) async fn preview_import(
     State(s): State<AppState>,
     here: Here,
@@ -757,7 +1279,16 @@ pub(crate) async fn preview_import(
     }
 }
 
-/// Sign in to another machine to move torrents here from a client there (this space's admins).
+/// Sign in to another machine, to move torrents here from a client there.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/import/machines",
+    operation_id = "connectMachine",
+    tag = "Import",
+    responses((status = 200, body = moves::ConnectMachineAnswer))
+)]
 pub(crate) async fn connect_machine(
     State(s): State<AppState>,
     here: Here,
@@ -772,7 +1303,16 @@ pub(crate) async fn connect_machine(
     }
 }
 
-/// The key to sign in to another machine with, made the first time (this space's admins).
+/// The SSH key this server signs in to another machine with.
+///
+/// Admins of the space only. It is made the first time.
+#[utoipa::path(
+    post,
+    path = "/import/machines/key",
+    operation_id = "getMachineKey",
+    tag = "Import",
+    responses((status = 200, body = moves::MachineKey))
+)]
 pub(crate) async fn machine_key(
     State(s): State<AppState>,
     here: Here,
@@ -787,8 +1327,17 @@ pub(crate) async fn machine_key(
     }
 }
 
-/// Start moving torrents here from a client on another machine (this space's admins).
-/// Answers at once.
+/// Start moving torrents here from a client on another machine.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/import/{client}/move",
+    operation_id = "startMove",
+    tag = "Import",
+    params(ClientKind),
+    responses((status = 202, body = moves::Move))
+)]
 pub(crate) async fn start_move(
     State(s): State<AppState>,
     here: Here,
@@ -804,7 +1353,16 @@ pub(crate) async fn start_move(
     }
 }
 
-/// The moves into the space from other machines (its admins).
+/// The moves into the space from other machines.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    get,
+    path = "/import/moves",
+    operation_id = "listMoves",
+    tag = "Import",
+    responses((status = 200, body = Vec<moves::Move>))
+)]
 pub(crate) async fn moves(State(s): State<AppState>, here: Here) -> Response {
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
@@ -815,6 +1373,16 @@ pub(crate) async fn moves(State(s): State<AppState>, here: Here) -> Response {
     }
 }
 
+/// One move, and how far it is.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    get,
+    path = "/import/moves/{id}",
+    operation_id = "getMove",
+    tag = "Import",
+    responses((status = 200, body = moves::Move))
+)]
 pub(crate) async fn get_move(
     State(s): State<AppState>,
     here: Here,
@@ -829,7 +1397,16 @@ pub(crate) async fn get_move(
     }
 }
 
-/// Go on with a move that has stopped (the space's admins). Answers at once.
+/// Go on with a move that has stopped.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/import/moves/{id}/resume",
+    operation_id = "resumeMove",
+    tag = "Import",
+    responses((status = 202, body = moves::Move))
+)]
 pub(crate) async fn resume_move(
     State(s): State<AppState>,
     here: Here,
@@ -845,7 +1422,16 @@ pub(crate) async fn resume_move(
     }
 }
 
-/// Clear a move away that doesn't run (the space's admins). What it moved stays.
+/// Clear away a move that isn't running.
+///
+/// Admins of the space only. What it moved stays.
+#[utoipa::path(
+    delete,
+    path = "/import/moves/{id}",
+    operation_id = "forgetMove",
+    tag = "Import",
+    responses((status = 204))
+)]
 pub(crate) async fn forget_move(
     State(s): State<AppState>,
     here: Here,
@@ -860,8 +1446,16 @@ pub(crate) async fn forget_move(
     }
 }
 
-/// The other clients' installations on the server, for the import wizard (this space's admins,
-/// who can import from any of them).
+/// The other clients found on the server.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    get,
+    path = "/import/found",
+    operation_id = "findClients",
+    tag = "Import",
+    responses((status = 200, body = Vec<apitorrent_types::ClientInstall>))
+)]
 pub(crate) async fn find_clients(State(s): State<AppState>, here: Here) -> Response {
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
@@ -872,7 +1466,16 @@ pub(crate) async fn find_clients(State(s): State<AppState>, here: Here) -> Respo
     }
 }
 
-/// Imported torrents the client they came from may still run (the space's admins).
+/// Imported torrents that the client they came from may still run.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    get,
+    path = "/import/waiting",
+    operation_id = "listImportsWaiting",
+    tag = "Import",
+    responses((status = 200, body = Vec<apitorrent_types::ImportSource>))
+)]
 pub(crate) async fn imports_waiting(State(s): State<AppState>, here: Here) -> Response {
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
@@ -883,7 +1486,16 @@ pub(crate) async fn imports_waiting(State(s): State<AppState>, here: Here) -> Re
     }
 }
 
-/// Pause imported torrents in the client they came from and run them here (the space's admins).
+/// Pause imported torrents in the client they came from, and run them here.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/import/take-over",
+    operation_id = "takeOver",
+    tag = "Import",
+    responses((status = 200, body = apitorrent_types::TakeOverReport))
+)]
 pub(crate) async fn take_over(
     State(s): State<AppState>,
     here: Here,
@@ -898,7 +1510,16 @@ pub(crate) async fn take_over(
     }
 }
 
-/// The space's tracker passkeys, masked (the space's admins: they are its credentials).
+/// The space's tracker passkeys, masked.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    get,
+    path = "/tracker-passkeys",
+    operation_id = "listTrackerPasskeys",
+    tag = "Torrents",
+    responses((status = 200, body = Vec<apitorrent_types::TrackerPasskey>))
+)]
 pub(crate) async fn tracker_passkeys(State(s): State<AppState>, here: Here) -> Response {
     if let Err(e) = here.require(SpaceRole::Admin) {
         return e.into_response();
@@ -906,7 +1527,16 @@ pub(crate) async fn tracker_passkeys(State(s): State<AppState>, here: Here) -> R
     Json(s.core.tracker_passkeys(here.id())).into_response()
 }
 
-/// Change one passkey on every torrent in the space that uses it.
+/// Change a tracker passkey on every torrent in the space that uses it.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/tracker-passkeys/replace",
+    operation_id = "replaceTrackerPasskey",
+    tag = "Torrents",
+    responses((status = 200, body = apitorrent_types::ReplacePasskeyReport))
+)]
 pub(crate) async fn replace_tracker_passkey(
     State(s): State<AppState>,
     here: Here,
@@ -921,11 +1551,28 @@ pub(crate) async fn replace_tracker_passkey(
     }
 }
 
+/// The banned peers.
+#[utoipa::path(
+    get,
+    path = "/bans",
+    operation_id = "listBans",
+    tag = "Settings",
+    responses((status = 200, body = Vec<Ban>))
+)]
 pub(crate) async fn bans(State(s): State<AppState>) -> Json<Vec<Ban>> {
     Json(s.core.bans())
 }
 
-/// Bans apply to every space: server admins only.
+/// Ban a peer's address.
+///
+/// Server admins only: bans apply to every space.
+#[utoipa::path(
+    post,
+    path = "/bans",
+    operation_id = "banPeer",
+    tag = "Settings",
+    responses((status = 204))
+)]
 pub(crate) async fn ban(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -940,6 +1587,16 @@ pub(crate) async fn ban(
     }
 }
 
+/// Lift a ban.
+///
+/// Server admins only.
+#[utoipa::path(
+    delete,
+    path = "/bans/{ip}",
+    operation_id = "unbanPeer",
+    tag = "Settings",
+    responses((status = 204))
+)]
 pub(crate) async fn unban(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -955,14 +1612,50 @@ pub(crate) async fn unban(
 }
 
 /// The blocklist in force, and how its last refresh went.
+#[utoipa::path(
+    get,
+    path = "/blocklist",
+    operation_id = "getBlocklist",
+    tag = "Settings",
+    responses((status = 200, body = apitorrent_types::blocklist::BlocklistStatus))
+)]
 pub(crate) async fn blocklist(
     State(s): State<AppState>,
 ) -> Json<apitorrent_types::blocklist::BlocklistStatus> {
     Json(s.core.blocklist_status())
 }
 
-/// `GET /watch-folders`: how the watch folders that are on are doing. Server admins only:
-/// they are part of the settings, and say what is on the server's disks.
+/// The database that peers' countries are looked up in.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/peer-countries",
+    operation_id = "getPeerCountries",
+    tag = "Settings",
+    responses((status = 200, body = apitorrent_types::countries::PeerCountriesStatus))
+)]
+pub(crate) async fn peer_countries(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    // An error can name a file on the server.
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    Json(s.core.peer_countries_status()).into_response()
+}
+
+/// How the watch folders are doing.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/watch-folders",
+    operation_id = "listWatchFolders",
+    tag = "Settings",
+    responses((status = 200, body = Vec<apitorrent_types::watch::WatchFolderStatus>))
+)]
 pub(crate) async fn watch_folders(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -973,8 +1666,16 @@ pub(crate) async fn watch_folders(
     Json(s.core.watch_folder_status()).into_response()
 }
 
-/// `POST /blocklist/refresh`: load the list again now. Answers at once; `GET /blocklist`
-/// says how it went. Server admins only: the list applies to every space.
+/// Load the blocklist again now.
+///
+/// Server admins only. Answers at once; `GET /blocklist` says how it went.
+#[utoipa::path(
+    post,
+    path = "/blocklist/refresh",
+    operation_id = "refreshBlocklist",
+    tag = "Settings",
+    responses((status = 202, body = apitorrent_types::blocklist::BlocklistStatus))
+)]
 pub(crate) async fn refresh_blocklist(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -988,8 +1689,16 @@ pub(crate) async fn refresh_blocklist(
     }
 }
 
-/// `PUT /alt-speeds`: turn the alternative speed limits on or off. Server admins only: they
-/// are the whole server's limits. `GET /stats` says which are in force.
+/// Turn the alternative speed limits on or off.
+///
+/// Server admins only: they are the whole server's limits.
+#[utoipa::path(
+    put,
+    path = "/alt-speeds",
+    operation_id = "setAltSpeeds",
+    tag = "Settings",
+    responses((status = 200, body = apitorrent_types::speeds::AltSpeedsStatus))
+)]
 pub(crate) async fn set_alt_speeds(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -1004,7 +1713,8 @@ pub(crate) async fn set_alt_speeds(
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RemoveQuery {
     /// Remove the files too: to the trash or for good, whichever the settings say, unless
@@ -1016,6 +1726,15 @@ pub(crate) struct RemoveQuery {
     trash: Option<bool>,
 }
 
+/// Remove a torrent, and its files if asked.
+#[utoipa::path(
+    delete,
+    path = "/torrents/{id}",
+    operation_id = "removeTorrent",
+    tag = "Torrents",
+    params(RemoveQuery),
+    responses((status = 204))
+)]
 pub(crate) async fn remove(
     State(s): State<AppState>,
     here: Here,

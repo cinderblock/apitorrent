@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 /// The most characters a saved filter's name may have.
 pub const MAX_NAME: usize = 100;
@@ -13,7 +14,7 @@ const MAX_VALUES: usize = 200;
 const MAX_VALUE: usize = 1000;
 
 /// A status to filter by: a [`TorrentState`](crate::TorrentState), or `active`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum FilterStatus {
@@ -30,7 +31,7 @@ pub enum FilterStatus {
 }
 
 /// Which torrents to show: those for which everything given here is so.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct TorrentFilters {
@@ -79,7 +80,7 @@ impl TorrentFilters {
 }
 
 /// Filters saved under a name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SavedFilter {
@@ -91,7 +92,7 @@ pub struct SavedFilter {
 }
 
 /// Save filters under a name, or change saved ones.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SaveFilterRequest {

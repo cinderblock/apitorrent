@@ -149,6 +149,15 @@ export function IconServer(props: IconProps) {
   );
 }
 
+export function IconGlobe(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="8" cy="8" r="5.75" />
+      <path d="M2.25 8h11.5M8 2.25c3.6 3.4 3.6 8.1 0 11.5M8 2.25c-3.6 3.4-3.6 8.1 0 11.5" />
+    </Icon>
+  );
+}
+
 export function IconUser(props: IconProps) {
   return (
     <Icon {...props}>
@@ -408,6 +417,15 @@ export function IconMagnet(props: IconProps) {
     <Icon {...props}>
       <path d="M4 3v5a4 4 0 0 0 8 0V3" />
       <path d="M4 5.75h2.5V3H4zM9.5 5.75H12V3H9.5z" />
+    </Icon>
+  );
+}
+
+export function IconLink(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6.75 9.25a2.5 2.5 0 0 0 3.54 0l2.46-2.46a2.5 2.5 0 0 0-3.54-3.54l-.96.96" />
+      <path d="M9.25 6.75a2.5 2.5 0 0 0-3.54 0L3.25 9.21a2.5 2.5 0 0 0 3.54 3.54l.96-.96" />
     </Icon>
   );
 }

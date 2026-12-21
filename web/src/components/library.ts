@@ -5,6 +5,7 @@ import { plural, t } from "@lingui/core/macro";
 import type { DedupeStatus } from "../api/generated/DedupeStatus";
 import type { LibraryFolder } from "../api/generated/LibraryFolder";
 import { formatBytes } from "../format";
+import { formatPercentage } from "../i18n/format";
 
 /** What the last dedupe pass found: the space that merging would free, or that there is none. */
 export function dedupeFinding(s: DedupeStatus): string {
@@ -45,8 +46,8 @@ export function folderProgress(f: LibraryFolder): string {
   const files = plural(f.files, { one: "# file", other: "# files" });
   const size = formatBytes(f.bytes);
   if (f.hashedFiles >= f.files) return t`${files}, ${size}, all fingerprinted.`;
-  const pct = f.bytes > 0 ? Math.floor((f.hashedBytes / f.bytes) * 100) : 0;
-  return t`${files}, ${size}; ${pct}% fingerprinted (${plural({ hashedFiles: f.hashedFiles }, { one: "# file", other: "# files" })}).`;
+  const percent = formatPercentage(f.bytes > 0 ? Math.floor((f.hashedBytes / f.bytes) * 100) : 0);
+  return t`${files}, ${size}; ${percent} fingerprinted (${plural({ hashedFiles: f.hashedFiles }, { one: "# file", other: "# files" })}).`;
 }
 
 /** A path typed for a new folder: trimmed, and plausibly absolute (Unix, a drive, or UNC). */

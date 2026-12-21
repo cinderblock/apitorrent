@@ -6,6 +6,7 @@ import { plural } from "@lingui/core/macro";
 import { api, torrentFilePath, torrentsZipPath } from "../api/client";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { desktop, isDesktop } from "../desktop/bridge";
+import { saveFile } from "./saveFile";
 
 /** A magnet link that is still waiting for its metadata has no `.torrent` file yet. */
 export function hasTorrentFile(t: Pick<TorrentSummary, "state" | "size">): boolean {
@@ -23,7 +24,7 @@ export async function exportTorrents(torrents: readonly TorrentSummary[]): Promi
     const saved = await (one ? desktop.saveTorrent(torrentFilePath(one.id), name) : desktop.saveTorrents(torrentsZipPath(), name, ids));
     if (!saved) return null;
   } else {
-    download(await (one ? api.torrentFile(one.id) : api.torrentsZip(ids)), name);
+    saveFile(await (one ? api.torrentFile(one.id) : api.torrentsZip(ids)), name);
   }
   const waiting = torrents.length - ready.length;
   return waiting === 0
@@ -32,14 +33,4 @@ export async function exportTorrents(torrents: readonly TorrentSummary[]): Promi
         one: "Left out # magnet link that is still waiting for its metadata.",
         other: "Left out # magnet links that are still waiting for their metadata.",
       });
-}
-
-function download(file: Blob, name: string) {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  // Some browsers start reading it only after the click has returned.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

@@ -1,6 +1,10 @@
 //! The per-torrent actor: owns the picker, the peer states and the piece buffers, and makes
 //! every protocol decision for one torrent.
 
+mod readers;
+
+pub use readers::{CantRead, FileReader};
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -28,7 +32,7 @@ use crate::limits::{Counter, Slot, Throttle, TorrentLimits};
 use crate::metadata::{Carried, TrackerSession};
 use crate::partial::{self, Started};
 use crate::peer::{self, PeerCmd, PeerEvent};
-use crate::picker::{PeerKey, Picker, Received};
+use crate::picker::{PeerKey, Picker, PieceMap, Received};
 use crate::reputation::Reputation;
 use crate::route::{Lease, Route, Routes};
 use crate::session::{CameIn, Claims, Shared};
@@ -120,6 +124,11 @@ const READ_RUN_MAX: u32 = 256 * 1024;
 /// to this many seconds of its download rate (libtorrent's `request_queue_time`), within
 /// what the peer takes.
 const REQUEST_QUEUE_SECS: u64 = 3;
+/// The same while someone reads a file that is still downloading. What a peer was asked for
+/// before arrives first, so this is about how long a player waits after a jump.
+const READING_QUEUE_SECS: u64 = 1;
+/// The fewest requests to a peer meanwhile, whatever the session's `request_queue`.
+const READING_QUEUE: usize = 16;
 /// The most requests outstanding to one peer, and what we assume a peer takes when its
 /// handshake doesn't say (libtorrent's defaults, `max_out_request_queue` and 250).
 const MAX_REQUEST_QUEUE: usize = 500;
@@ -453,10 +462,13 @@ pub(crate) enum Command {
         oneshot::Sender<Result<AnnounceNow, AnnounceRefused>>,
     ),
     Peers(oneshot::Sender<Vec<PeerInfo>>),
+    PieceMap(oneshot::Sender<PieceMap>),
     /// One priority per file (0 = skip, up to [`crate::picker::MAX_PRIORITY`]).
     FilePriorities(Vec<u8>),
     FileOrder(Option<Vec<usize>>),
     Stream(usize, Option<u64>),
+    /// Someone reads a file (see [`FileReader`]).
+    Read(readers::Ask),
     FirstLast(bool),
     SuperSeed(bool),
     HoldDownloads(bool),
@@ -652,6 +664,16 @@ impl TorrentHandle {
         let (tx, rx) = oneshot::channel();
         self.tx
             .send(ActorMsg::Command(Command::Have(tx)))
+            .await
+            .ok()?;
+        rx.await.ok()
+    }
+
+    /// Where every piece stands. `None` while its files are being checked.
+    pub async fn piece_map(&self) -> Option<PieceMap> {
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(ActorMsg::Command(Command::PieceMap(tx)))
             .await
             .ok()?;
         rx.await.ok()
@@ -1223,6 +1245,9 @@ impl Entry {
         let t = &mut self.over[at].1;
         t.downloaded += downloaded;
         t.uploaded += uploaded;
+        if let Some(space) = self.throttle.space() {
+            space.count(downloaded, uploaded);
+        }
     }
 }
 
@@ -1284,6 +1309,8 @@ pub(crate) struct TorrentActor {
     file_priorities: Option<Vec<u8>>,
     file_order: Option<Vec<usize>>,
     streams: Vec<(usize, u64)>,
+    /// Who reads its files right now.
+    readers: Vec<readers::Reader>,
     first_last: bool,
     super_seed: bool,
     /// Asking for no data (see [`TorrentHandle::hold_downloads`]).
@@ -1502,6 +1529,7 @@ impl TorrentActor {
             file_priorities: params.file_priorities,
             file_order: params.file_order,
             streams: params.streams,
+            readers: Vec::new(),
             first_last: params.first_last,
             super_seed: params.super_seed,
             holding: params.hold_downloads,
@@ -2433,6 +2461,11 @@ impl TorrentActor {
                         let _ = reply.send(p.have().clone());
                     }
                 }
+                Command::PieceMap(reply) => {
+                    if let Some(p) = &self.picker {
+                        let _ = reply.send(p.piece_map());
+                    }
+                }
                 Command::HaveFlushed(reply) => {
                     if let Some(p) = &self.picker {
                         // Every piece had is written; flushing after taking the bitfield
@@ -2470,6 +2503,7 @@ impl TorrentActor {
                         self.fill_all();
                     }
                 }
+                Command::Read(ask) => self.on_read(ask),
                 Command::FirstLast(on) => {
                     self.first_last = on;
                     if let Some(picker) = self.picker.as_mut() {
@@ -3950,9 +3984,16 @@ impl TorrentActor {
         let (Some(picker), Some(peer)) = (self.picker.as_mut(), self.peers.get_mut(&key)) else {
             return;
         };
+        let floor = self.shared.config.request_queue;
+        let (secs, floor) = if picker.has_readers() {
+            (READING_QUEUE_SECS, floor.min(READING_QUEUE))
+        } else {
+            (REQUEST_QUEUE_SECS, floor)
+        };
         let depth = request_depth(
             peer.rate_down,
-            self.shared.config.request_queue,
+            secs,
+            floor,
             peer.extensions.as_ref().and_then(|e| e.request_queue),
         );
         if peer.peer_choking || !peer.am_interested || peer.requests.len() >= depth {
@@ -4028,6 +4069,7 @@ impl TorrentActor {
                 let buf = self.buffers.entry(piece).or_insert_with(|| vec![0u8; size]);
                 let start = offset as usize;
                 buf[start..start + data.len()].copy_from_slice(data);
+                self.readers_progress(piece);
                 let blocks = self.layout.blocks_in_piece(piece) as usize;
                 let from = self
                     .block_from
@@ -4221,6 +4263,7 @@ impl TorrentActor {
             self.announce();
         }
         self.sync_upload_only();
+        self.answer_readers();
     }
 
     // ----- the content library ------------------------------------------------------------
@@ -4856,6 +4899,7 @@ impl TorrentActor {
             && self.layer_fetches.is_empty()
             && self.webseeds.is_empty()
             && self.prefilling.is_empty()
+            && self.readers.iter().all(readers::Reader::served)
     }
 
     /// When to tick next: in a `TICK`, or for an idle torrent at its next announce, at most
@@ -4902,6 +4946,7 @@ impl TorrentActor {
         // Another torrent may have banned an address, or freed memory.
         self.drop_blocked_peers();
         self.plan_prefills();
+        self.tick_readers();
         self.fill_all();
         self.announce();
         self.connect_more();
@@ -4975,6 +5020,7 @@ impl TorrentActor {
             + self.file_priorities.as_ref().map_or(0, heap::vec)
             + self.file_order.as_ref().map_or(0, heap::vec)
             + heap::vec(&self.streams)
+            + heap::vec(&self.readers)
             + heap::set(&self.moving)
             + block_from
             + self.reputation.heap_bytes()
@@ -5204,14 +5250,13 @@ fn send_budget(rate: u64) -> u64 {
 }
 
 /// How many requests to keep outstanding to a peer sending `rate` bytes a second: enough
-/// for [`REQUEST_QUEUE_SECS`] of it, at least `floor`, and no more than the peer takes
+/// for `secs` seconds of it, at least `floor`, and no more than the peer takes
 /// (`reqq`, or [`DEFAULT_PEER_REQQ`] when it doesn't say) or [`MAX_REQUEST_QUEUE`].
-fn request_depth(rate: u64, floor: usize, peer_reqq: Option<u32>) -> usize {
+fn request_depth(rate: u64, secs: u64, floor: usize, peer_reqq: Option<u32>) -> usize {
     let cap = peer_reqq
         .map_or(DEFAULT_PEER_REQQ, |q| q as usize)
         .clamp(1, MAX_REQUEST_QUEUE);
-    let for_rate =
-        usize::try_from(rate * REQUEST_QUEUE_SECS / u64::from(BLOCK_LEN)).unwrap_or(usize::MAX);
+    let for_rate = usize::try_from(rate * secs / u64::from(BLOCK_LEN)).unwrap_or(usize::MAX);
     // Not `clamp`: the floor may be above the peer's cap, and the cap wins.
     for_rate.max(floor).min(cap)
 }
@@ -5517,15 +5562,16 @@ mod tests {
     fn request_depth_follows_the_rate_within_the_peers_queue() {
         let block = u64::from(BLOCK_LEN);
         // Slow or new peers get the floor.
-        assert_eq!(request_depth(0, 64, Some(2000)), 64);
+        assert_eq!(request_depth(0, 3, 64, Some(2000)), 64);
         // Three seconds of a 10 MiB/s peer: 1920 blocks, capped at 500.
-        assert_eq!(request_depth(640 * block, 64, Some(2000)), 500);
-        assert_eq!(request_depth(100 * block, 64, Some(2000)), 300);
+        assert_eq!(request_depth(640 * block, 3, 64, Some(2000)), 500);
+        assert_eq!(request_depth(100 * block, 3, 64, Some(2000)), 300);
+        assert_eq!(request_depth(100 * block, 1, 16, Some(2000)), 100);
         // Never more than the peer takes, even below the floor.
-        assert_eq!(request_depth(100 * block, 64, Some(250)), 250);
-        assert_eq!(request_depth(0, 64, Some(16)), 16);
-        assert_eq!(request_depth(100 * block, 64, None), DEFAULT_PEER_REQQ);
-        assert_eq!(request_depth(0, 64, Some(0)), 1);
+        assert_eq!(request_depth(100 * block, 3, 64, Some(250)), 250);
+        assert_eq!(request_depth(0, 3, 64, Some(16)), 16);
+        assert_eq!(request_depth(100 * block, 3, 64, None), DEFAULT_PEER_REQQ);
+        assert_eq!(request_depth(0, 3, 64, Some(0)), 1);
     }
 
     #[test]

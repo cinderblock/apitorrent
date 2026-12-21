@@ -52,7 +52,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,id=cargo-registry-$TARGE
     --mount=type=cache,target=/usr/local/cargo/git,id=cargo-git-$TARGETARCH \
     --mount=type=cache,target=/src/target,id=apitorrent-target-$TARGETARCH,sharing=locked \
     cargo build --release --locked -p apitorrentd --features embedded-ui,first-party-plugins \
- && install -D -m 0755 target/release/apitorrentd /out/apitorrentd
+ && install -D -m 0755 target/release/apitorrentd /out/bin/apitorrentd
+# Under this name it is the command that controls a server.
+RUN ln -s apitorrentd /out/bin/apitorrent
 # The volumes' mount points, owned by the runtime user (the runtime image has no shell).
 RUN install -d -m 0750 -o 65532 -g 65532 /out/state/config \
  && install -d -m 0755 -o 65532 -g 65532 /out/state/downloads
@@ -68,7 +70,7 @@ LABEL org.opencontainers.image.title="apitorrent" \
       org.opencontainers.image.source="https://github.com/cinderblock/apitorrent" \
       org.opencontainers.image.licenses="MIT"
 
-COPY --from=daemon /out/apitorrentd /usr/local/bin/apitorrentd
+COPY --from=daemon /out/bin/ /usr/local/bin/
 COPY --from=daemon --chown=65532:65532 /out/state/ /
 COPY LICENSE /usr/share/doc/apitorrent/LICENSE
 
@@ -83,13 +85,16 @@ COPY LICENSE /usr/share/doc/apitorrent/LICENSE
 #
 # The peer and DHT ports are fixed so they can be published as they are. Updates come from
 # pulling a new image, so the daemon doesn't look for releases itself.
+#
+# The last one is for `docker exec … apitorrent`: where it keeps its sign-ins.
 ENV APITORRENT_DATA_DIR=/config \
     APITORRENT_DOWNLOAD_DIR=/downloads \
     APITORRENT_API=0.0.0.0:8742 \
     APITORRENT_ALLOW_INSECURE_LAN=true \
     APITORRENT_PEER_LISTEN=0.0.0.0:28742,[::]:28742 \
     APITORRENT_DHT_PORT=28743 \
-    APITORRENT_NO_UPDATE_CHECK=true
+    APITORRENT_NO_UPDATE_CHECK=true \
+    APITORRENT_SERVERS_FILE=/config/command/servers.json
 
 USER 65532:65532
 VOLUME ["/config", "/downloads"]

@@ -494,7 +494,7 @@ async fn passkey_flow_end_to_end() {
     );
 
     // ----- Expiry -----
-    f.advance(Duration::from_secs(7 * 24 * 3600 + 60));
+    f.advance(Duration::from_mins(10081));
     assert_eq!(
         get(&app, "/api/v1/torrents", &c3).await.status,
         StatusCode::UNAUTHORIZED,

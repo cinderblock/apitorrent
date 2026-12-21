@@ -8,9 +8,10 @@ import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
 import { networkShort } from "../settings/networks";
 import { AltSpeedsSwitch } from "./AltSpeedsSwitch";
+import { HoverPanel } from "./HoverPanel";
 import { IconBan, IconKeyboard, IconPeers } from "./Icons";
 import { MemoryStatus } from "./MemoryStatus";
-import { checkSummary, checkerHost, PORT_CHECKERS, reachSections, reachSummary, type ReachTone } from "./reachability";
+import { checkSummary, checkerHost, PORT_CHECKERS, reachSections, reachSummary } from "./reachability";
 import { ReachabilityTip } from "./ReachabilityTip";
 import {
   BannedTip,
@@ -28,7 +29,6 @@ import {
 import { StorageStatus } from "./StorageStatus";
 import { Tip } from "./Tip";
 import { showToast } from "./Toast";
-import { MenuButton } from "./ToolbarMore";
 import "./statusbar.css";
 
 function toneClass(base: string, tone: StatusTone): string {
@@ -36,29 +36,36 @@ function toneClass(base: string, tone: StatusTone): string {
 }
 
 /**
- * Whether the peer port is open, as the button that checks it: a click lists the public
- * services to check with, and it says so while one is being asked.
+ * The end of the peer port's panel: ask a public service to connect back to the port. `note`
+ * is the last answer. It sits above the buttons, so that they stay under the pointer when it
+ * appears (the panel grows upward from the status bar).
  */
-export function PortStatusButton({
-  text,
-  tone,
+export function PortCheck({
   checking,
+  note,
   onCheck,
 }: {
-  text: string;
-  tone: ReachTone;
   checking: PortCheckService | null;
+  note: string | null;
   onCheck: (service: PortCheckService) => void;
 }) {
   return (
-    <MenuButton
-      className={`statusbar-check reach-${checking ? "muted" : tone}`}
-      label={checking ? t`checking with ${{ checking: checkerHost(checking) }}…` : text}
-      name={checking ? t`Checking the peer port with ${{ checking: checkerHost(checking) }}` : t`Peer port ${text}. Check it with a public service`}
-      up
-      disabled={checking !== null}
-      items={PORT_CHECKERS.map((c) => ({ label: t`Check with ${{ host: c.host }}`, onSelect: () => onCheck(c.service) }))}
-    />
+    <div className="port-check">
+      <div className="port-check-note" role="status">
+        {checking ? t`Checking with ${{ checking: checkerHost(checking) }}…` : note}
+      </div>
+      <div className="port-check-services" role="group" aria-label={t`Check from outside with`}>
+        <span className="muted" aria-hidden="true">
+          <Trans>Check from outside with</Trans>
+        </span>
+        {PORT_CHECKERS.map((c) => (
+          // Not `disabled` while one is asked: that would take the keyboard's focus away.
+          <button key={c.service} type="button" aria-disabled={checking !== null || undefined} onClick={() => checking === null && onCheck(c.service)}>
+            {c.host}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -106,7 +113,8 @@ export function StatusBar({
   }, [load]);
   const [checking, setChecking] = useState<PortCheckService | null>(null);
   const [checkNote, setCheckNote] = useState<string | null>(null);
-  // The answer stays a minute; after that the port hover has it, with its time.
+  const [portOpen, setPortOpen] = useState(false);
+  // The answer stays a minute; after that the table above it has it, with its time.
   useEffect(() => {
     if (checkNote === null) return;
     const timer = setTimeout(() => setCheckNote(null), 60_000);
@@ -187,6 +195,7 @@ export function StatusBar({
     <>
       <IconPort size={13} className={reach ? `reach-${reach.tone}` : undefined} />
       <span>{stats.peerPort}</span>
+      {reach && <span className={`reach-${checking ? "muted" : reach.tone}`}>{checking ? t`checking…` : reach.short}</span>}
     </>
   );
 
@@ -260,11 +269,17 @@ export function StatusBar({
       <StorageStatus key="storage" />
       <div className="statusbar-port">
         {hasReachDetail ? (
-          <Tip
-            label={reach ? t`Peer port ${{ peerPort: stats.peerPort }} ${{ status: reach.text }}` : t`Peer port ${{ peerPort: stats.peerPort }}`}
+          <HoverPanel
+            name={t`Peer port reachability`}
             className="reach-tip"
-            buttonClassName="status-seg"
+            open={portOpen}
+            onOpenChange={setPortOpen}
+            hold={checking !== null}
             trigger={portTrigger}
+            buttonProps={{
+              className: "tip-button status-seg",
+              "aria-label": reach ? t`Peer port ${{ peerPort: stats.peerPort }} ${{ status: reach.text }}` : t`Peer port ${{ peerPort: stats.peerPort }}`,
+            }}
           >
             {inUse.length > 1 ? (
               inUse.map((n, i) => (
@@ -273,15 +288,12 @@ export function StatusBar({
             ) : (
               <ReachabilityTip reachability={stats.reachability} portForward={stats.portForward} />
             )}
-          </Tip>
+            {reach && <PortCheck checking={checking} note={checkNote} onCheck={checkPort} />}
+          </HoverPanel>
         ) : (
           <span className="status-seg">{portTrigger}</span>
         )}
-        {reach && (
-          <PortStatusButton text={reach.short} tone={reach.tone} checking={checking} onCheck={checkPort} />
-        )}
       </div>
-      {checkNote && <span className="statusbar-check-note">{checkNote}</span>}
       {shortcutsBtn}
     </footer>
   );

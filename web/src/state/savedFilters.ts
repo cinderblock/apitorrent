@@ -8,6 +8,7 @@ import type { SavedFilter } from "../api/generated/SavedFilter";
 import type { SaveFilterRequest } from "../api/generated/SaveFilterRequest";
 import type { TorrentFilters } from "../api/generated/TorrentFilters";
 import { clearAllViewFilters, type View } from "./torrents";
+import { formatLocale } from "../i18n/format";
 
 /** What the list is filtered by now, in the form it is saved in. */
 export function filtersOf(view: View): TorrentFilters {
@@ -73,7 +74,7 @@ export function savedFor(view: View, saved: readonly SavedFilter[], picked: numb
   return same.find((s) => s.id === picked) ?? same[0] ?? null;
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const collator = new Intl.Collator(formatLocale(), { numeric: true, sensitivity: "base" });
 
 export function byName(a: SavedFilter, b: SavedFilter): number {
   return collator.compare(a.name, b.name) || a.id - b.id;

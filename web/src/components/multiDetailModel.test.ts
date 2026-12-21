@@ -66,6 +66,7 @@ function detail(s: TorrentSummary, overrides: Partial<TorrentDetail> = {}): Torr
     originalName: null, topFolderClash: null,
     files: [],
     trackers: [],
+    webSeeds: [],
     comment: null,
     createdBy: null,
     creationDate: null,
@@ -75,6 +76,7 @@ function detail(s: TorrentSummary, overrides: Partial<TorrentDetail> = {}): Torr
     limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: null },
     naming: "portable",
     peers: [],
+    countriesFrom: null,
     trackerStatus: [],
     seedLimits: null,
     effectiveSeedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
@@ -85,6 +87,9 @@ function detail(s: TorrentSummary, overrides: Partial<TorrentDetail> = {}): Torr
     fileOrder: null,
     effectiveFileOrder: { by: "off" },
     moveCompleted: null,
+    unpack: null,
+    effectiveUnpack: { enabled: false, to: "" },
+    archives: [],
     effectiveMoveCompleted: { enabled: false, to: "", when: "wholeTorrent", rules: [] },
     firstLast: false,
     superSeed: false,
@@ -239,13 +244,13 @@ describe("multiDetailModel", () => {
   test("aggregatePeers deduplicates peers across torrents and sums rates", () => {
     const d1 = detail(summary("1", { name: "Alpha" }), {
       peers: [
-        { address: "1.2.3.4:51413", client: "Transmission", progress: 1, downloadRate: 100, uploadRate: 200, downloaded: 0, uploaded: 0, flags: "OI" },
+        { address: "1.2.3.4:51413", client: "Transmission", progress: 1, downloadRate: 100, uploadRate: 200, downloaded: 0, uploaded: 0, flags: "OI", country: null },
       ],
     });
     const d2 = detail(summary("2", { name: "Beta" }), {
       peers: [
-        { address: "1.2.3.4:51413", client: "", progress: 0.5, downloadRate: 50, uploadRate: 300, downloaded: 0, uploaded: 0, flags: "UE" },
-        { address: "5.6.7.8:6881", client: "qBittorrent", progress: 0.2, downloadRate: 0, uploadRate: 10, downloaded: 0, uploaded: 0, flags: "O" },
+        { address: "1.2.3.4:51413", client: "", progress: 0.5, downloadRate: 50, uploadRate: 300, downloaded: 0, uploaded: 0, flags: "UE", country: null },
+        { address: "5.6.7.8:6881", client: "qBittorrent", progress: 0.2, downloadRate: 0, uploadRate: 10, downloaded: 0, uploaded: 0, flags: "O", country: null },
       ],
     });
 

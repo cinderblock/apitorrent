@@ -36,7 +36,7 @@ use crate::{Core, CoreError, Key, Spawn, SwarmResume, clients, import};
 
 /// How far behind its files a client's saved state can be: the clients save every few
 /// minutes (rTorrent every 20), and one file can hold state of different ages.
-const SAVED_LATE: Duration = Duration::from_secs(60 * 60);
+const SAVED_LATE: Duration = Duration::from_hours(1);
 
 /// What an import was told, kept to read its torrents again the same way.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

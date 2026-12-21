@@ -7,8 +7,8 @@ import { formatBytes } from "./format";
 /** How the content library supplied a file, in words. */
 export const REUSE_METHOD: Record<ReuseMethod, string> = {
   hardLink: t`hard link`,
-  clone: "clone",
-  copy: "copy",
+  clone: t`clone`,
+  copy: t`copy`,
   pieceSharing: t`piece sharing`,
 };
 

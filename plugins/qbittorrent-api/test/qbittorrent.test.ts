@@ -7,7 +7,18 @@ import { ApitorrentError, createTestHost, type Control } from "@apitorrent/plugi
 
 import plugin, { QB_VERSION, WEBAPI_VERSION } from "../src/index";
 import { readParams } from "../src/form";
-import { preferences, qbHash, qbState, rateLimits, topFolder, torrentInfo } from "../src/map";
+import {
+  preferences,
+  qbHash,
+  qbState,
+  queuePlaces,
+  rateLimits,
+  serverStats,
+  splitAddress,
+  topFolder,
+  torrentInfo,
+  torrentPeers,
+} from "../src/map";
 import { cleanPath, joinPath, relativeSavePath } from "../src/paths";
 import manifestJson from "../manifest.json";
 
@@ -38,8 +49,17 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
   const host = createTestHost<{ downloadHosts: string[]; categorySavePaths: boolean }>({
     manifest,
     torrents: [],
-    details,
+    // A torrent's details are there from the moment it is added, also within the request.
+    details: new Proxy(details, {
+      get(all, id) {
+        sync();
+        return Reflect.get(all, id);
+      },
+    }),
     app: { downloadDir: DOWNLOADS },
+    stats: { totalDownloaded: 4_000, totalUploaded: 5_000, connections: 4, dhtNodes: 300, freeSpace: 1_000_000 },
+    pieces: { [MAGNET_HASH]: [2, 1, 0, 3] },
+    torrentFiles: { [MAGNET_HASH]: TORRENT },
     tokens: { [TOKEN]: admin, [READ_TOKEN]: reader },
     control: (c) => {
       const why = refuse(c, host.torrents.find((t) => t.id === c.id));
@@ -87,7 +107,8 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
       host.torrents.push(summary);
       details[a.id] = {
         summary,
-        files: [{ index: 0, path: `${name}.mkv`, length: 1_048_576, priority: 1, progress: 0.25, placement: "save" }],
+        files: [{ index: 0, path: `${name}.mkv`, length: 1_048_576, priority: 4, progress: 0.25, placement: "save", sequential: false }],
+        webSeeds: ["https://files.example/"],
         trackers: [["https://tracker.example/announce"]],
         comment: null,
         createdBy: null,
@@ -97,8 +118,13 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
         unwantedPolicy: "hold",
         limits: { downloadRate: 0, uploadRate: 0, maxConnections: null },
         naming: "portable",
-        peers: [],
-        trackerStatus: [{ url: "https://tracker.example/announce", tier: 0, peers: 7, seeders: 5, leechers: 2, error: null, warning: null }],
+        peers: [
+          { address: "192.0.2.7:51413", client: "Client 1.0", progress: 1, downloadRate: 65_536, uploadRate: 0, downloaded: 262_144, uploaded: 0, flags: "OIiUE", country: "NL" },
+        ],
+        countriesFrom: "geoip",
+        firstLast: false,
+        superSeed: false,
+        trackerStatus: [{ url: "https://tracker.example/announce", tier: 0, peers: 7, seeders: 5, leechers: 2, error: null, warning: null, nextAnnounceAt: null }],
         seedLimits: null,
         effectiveSeedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
         seedingSecs: 0,
@@ -126,6 +152,13 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
           else if (f.path.startsWith(`${c.from}/`)) f.path = c.to! + f.path.slice(c.from!.length);
         }
       }
+      if (c.action === "setFilePriorities") {
+        for (const f of c.files!) details[t.id]!.files[f.index]!.priority = f.priority;
+      }
+      if (c.action === "setSequential") for (const f of details[t.id]!.files) f.sequential = c.on!;
+      if (c.action === "setFirstLast") details[t.id]!.firstLast = c.on!;
+      if (c.action === "setSuperSeed") details[t.id]!.superSeed = c.on!;
+      if (c.action === "setTrackers") details[t.id]!.trackers = c.tiers!.filter((tier) => tier.length);
       if (c.action === "pause") t.state = "paused";
       if (c.action === "resume") t.state = "downloading";
       if (c.action === "setSeedLimits") {
@@ -161,6 +194,8 @@ interface Step {
     bodyMatches?: string;
     cookie?: string;
     object?: Record<string, string>;
+    /** Fields of objects inside the answer, by their path: `/` between the keys, themselves URL-encoded. */
+    at?: Record<string, Record<string, string>>;
     objectOfObjects?: Record<string, string>;
     arrayOf?: Record<string, string>;
     count?: number;
@@ -215,7 +250,8 @@ describe("pinned client conversations", () => {
           for (const p of step.multipart) {
             const header = (p.file ? fx.multipart.file : fx.multipart.field)
               .replace("{name}", p.name)
-              .replace("{filename}", subst(p.filename ?? ""));
+              .replace("{filename}", subst(p.filename ?? ""))
+              .replace("{length}", String(p.file ? TORRENT.length : enc.encode(subst(p.value ?? "")).length));
             chunks.push(enc.encode(`--${fx.multipart.boundary}\r\n${header}\r\n\r\n`));
             chunks.push(p.file ? TORRENT : enc.encode(subst(p.value ?? "")));
             chunks.push(enc.encode("\r\n"));
@@ -241,10 +277,14 @@ describe("pinned client conversations", () => {
           sid = null;
         }
         const e = step.expect;
-        if (e.object || e.objectOfObjects || e.arrayOf || e.count !== undefined || e.json !== undefined) {
+        if (e.object || e.at || e.objectOfObjects || e.arrayOf || e.count !== undefined || e.json !== undefined) {
           const v = JSON.parse(raw);
           if (e.json !== undefined) expect(v, where).toEqual(e.json);
           if (e.object) expectFields(v, e.object, where);
+          for (const [path, fields] of Object.entries(e.at ?? {})) {
+            const inner = subst(path).split("/").reduce((o, k) => o?.[decodeURIComponent(k)], v);
+            expectFields(inner, fields, `${where}: ${path}`);
+          }
           if (e.objectOfObjects) for (const [k, o] of Object.entries(v)) expectFields(o, e.objectOfObjects, `${where} [${k}]`);
           if (e.arrayOf) {
             expect(Array.isArray(v), where).toBe(true);
@@ -411,9 +451,25 @@ describe("changes reach apitorrent", () => {
       ["transfer/setSpeedLimitsMode", { mode: "on" }, 400, /mode/],
       // Not supported, and says so.
       ["torrents/setDownloadPath", { id: H, path: `${DOWNLOADS}/x` }, 404, /Not Found/],
-      ["torrents/toggleSequentialDownload", { hashes: H }, 404, /Not Found/],
       ["app/setPreferences", { json: "{}" }, 404, /Not Found/],
-      ["transfer/setDownloadLimit", { limit: "1000" }, 404, /Not Found/],
+      ["torrents/setAutoManagement", { hashes: H, enable: "true" }, 404, /Not Found/],
+      ["torrents/addPeers", { hashes: H, peers: "192.0.2.1:1" }, 404, /Not Found/],
+      ["torrents/add", { urls: MAGNET2, stopCondition: "MetadataReceived" }, 409, /Add it paused/],
+      ["torrents/add", { urls: MAGNET2, stopCondition: "FilesChecked" }, 409, /after its files are checked/],
+      ["torrents/add", { urls: MAGNET2, shareLimitsMode: "MatchAll" }, 409, /first limit/],
+      ["torrents/setShareLimits", { hashes: H, shareLimitAction: "Explode" }, 400, /Unknown/],
+      ["torrents/setShareLimits", { hashes: H, shareLimitAction: "EnableSuperSeeding" }, 409, /Super seeding/],
+      ["torrents/createCategory", { category: "x", downloadPathEnabled: "true" }, 409, /unfinished files/],
+      ["torrents/setSuperSeeding", { hashes: H }, 400, /value/],
+      ["torrents/filePrio", { hash: H, id: "0", priority: "3" }, 400, /Priority/],
+      ["torrents/filePrio", { hash: H, id: "a", priority: "1" }, 400, /integers/],
+      ["torrents/filePrio", { hash: H, id: "0|9", priority: "1" }, 409, /not valid: 9/],
+      ["torrents/filePrio", { hash: "0".repeat(40), id: "0", priority: "1" }, 404, /Not Found/],
+      ["torrents/editTracker", { hash: H, origUrl: "https://tracker.example/announce", newUrl: "nonsense" }, 400, /invalid/],
+      ["torrents/removeTrackers", { hash: H, urls: "https://nowhere.example/" }, 409, /No trackers/],
+      ["transfer/setDownloadLimit", {}, 400, /limit/],
+      ["transfer/setDownloadLimit", { limit: "fast" }, 400, /limit/],
+      ["transfer/banPeers", { peers: "192.0.2.1" }, 400, /address with a port/],
     ];
     for (const [path, form, status, message] of cases) {
       const r = await post(path, form);
@@ -538,6 +594,73 @@ describe("changes reach apitorrent", () => {
     expect((await get("sync/maindata")).server_state.use_alt_speed_limits).toBe(true);
     expect((await post("transfer/setSpeedLimitsMode", { mode: "0" })).status).toBe(200);
     expect(await mode()).toBe("0");
+    await host.stop();
+  });
+
+  test("the server's speed limits and bans take a server admin", async () => {
+    const { host, call, post } = await running();
+    const owner: PluginCaller = { userId: "u3", userName: "carol", role: "user", mayWrite: true };
+    for (const [path, form] of [
+      ["transfer/setDownloadLimit", { limit: "1" }],
+      ["transfer/setUploadLimit", { limit: "1" }],
+      ["transfer/banPeers", { peers: "192.0.2.1:1" }],
+    ] as const) {
+      expect([path, (await post(path, form, owner)).status]).toEqual([path, 403]);
+    }
+    expect([host.speedLimits, host.bans]).toEqual([{}, []]);
+    await post("transfer/setDownloadLimit", { limit: "2048" });
+    await post("transfer/setUploadLimit", { limit: "-1" });
+    expect(host.speedLimits).toEqual({ download: 2048, upload: 0 });
+    expect((await call("GET", "transfer/downloadLimit", undefined, owner)).text).toBe("2048");
+    await post("transfer/banPeers", { peers: "192.0.2.1:6881|[2001:db8::1]:51413" });
+    expect(host.bans).toEqual(["192.0.2.1", "2001:db8::1"]);
+    await host.stop();
+  });
+
+  test("new trackers go in tiers, and those it has are left alone", async () => {
+    const { host, post, detail } = await running();
+    const own = "https://tracker.example/announce";
+    await post("torrents/addTrackers", { hash: H, urls: `${own}\nhttps://a.example/\n\n\r\nhttps://b.example/\n` });
+    expect(detail.trackers).toEqual([[own, "https://a.example/"], ["https://b.example/"]]);
+    host.controls.length = 0;
+    await post("torrents/addTrackers", { hash: H, urls: own });
+    expect(taken(host)).toEqual([]);
+    await host.stop();
+  });
+
+  test("a magnet link without its metadata has no order or files to choose yet", async () => {
+    const { host, post, detail } = await running();
+    detail.files = [];
+    for (const [path, form] of [
+      ["torrents/toggleSequentialDownload", { hashes: H }],
+      ["torrents/toggleFirstLastPiecePrio", { hashes: H }],
+      ["torrents/setSuperSeeding", { hashes: H, value: "true" }],
+      ["torrents/filePrio", { hash: H, id: "0", priority: "0" }],
+    ] as const) {
+      const r = await post(path, form);
+      expect([path, r.status]).toEqual([path, 409]);
+      expect(r.text).toMatch(/metadata isn't here yet/);
+    }
+    expect(taken(host)).toEqual([]);
+    await host.stop();
+  });
+
+  test("the server's own totals, and what qBittorrent sends where there is no such thing", async () => {
+    const { host, get } = await running();
+    const { server_state: s } = await get("sync/maindata");
+    expect(s).toMatchObject({
+      alltime_dl: 4_000,
+      alltime_ul: 5_000,
+      dl_info_data: 0,
+      global_ratio: "1.25",
+      dht_nodes: 300,
+      total_peer_connections: 4,
+      free_space_on_disk: 1_000_000,
+      total_wasted_session: 0,
+      read_cache_hits: "0",
+    });
+    const none = { sessionDownloaded: 0, sessionUploaded: 0, totalDownloaded: 0, totalUploaded: 0, connections: 0, dhtNodes: null, freeSpace: null };
+    expect(serverStats(none)).toMatchObject({ global_ratio: "-", free_space_on_disk: -1 });
     await host.stop();
   });
 
@@ -677,6 +800,74 @@ describe("pieces", () => {
     expect(on({})).toBe(20);
     expect(on({ completedAt: null })).toBe(10);
     expect(on({ progress: 0.5 })).toBe(-1);
+  });
+
+  /** A torrent that is still downloading, and its details. */
+  const one = () => {
+    const t = {
+      id: "a", name: "x", savePath: DOWNLOADS, progress: 0.5, size: 10, addedAt: 10_000, completedAt: null, tags: [], queuePosition: 0,
+      downloaded: 0, uploaded: 0, downloadRate: 0, uploadRate: 0,
+    } as unknown as TorrentSummary;
+    return { t, d: { summary: t, files: [], trackers: [], trackerStatus: [], countriesFrom: "geoip" } as unknown as TorrentDetail };
+  };
+
+  test("peers as qBittorrent lists them", () => {
+    const { t, d } = one();
+    const peer = { client: "x", progress: 0.5, downloadRate: 1, uploadRate: 2, downloaded: 3, uploaded: 4, country: null };
+    d.peers = [
+      { ...peer, address: "192.0.2.1:6881", flags: "OCIciUE" },
+      { ...peer, address: "[2001:db8::1]:51413", flags: "", progress: 1, country: "NL" },
+    ];
+    const answer = torrentPeers(t, d, 7);
+    expect(answer).toMatchObject({ full_update: true, rid: 7, show_flags: true });
+    expect(answer.peers["192.0.2.1:6881"]).toEqual({
+      client: "x",
+      connection: "μTP",
+      country_code: "",
+      dl_speed: 1,
+      downloaded: 3,
+      files: "",
+      flags: "d u E P",
+      flags_desc: [
+        "d = Interested (local) and choked (peer)",
+        "u = Interested (peer) and choked (local)",
+        "E = Encrypted traffic",
+        "P = μTP",
+      ].join("\n"),
+      ip: "192.0.2.1",
+      peer_id_client: "",
+      port: 6881,
+      progress: 0.5,
+      relevance: 0,
+      up_speed: 2,
+      uploaded: 4,
+    });
+    expect(answer.peers["[2001:db8::1]:51413"]).toMatchObject({
+      ip: "2001:db8::1",
+      port: 51413,
+      connection: "BT",
+      country_code: "nl",
+      flags: "K ? I",
+      relevance: 1,
+    });
+    expect(splitAddress("2001:db8::1")).toBeUndefined();
+    expect(splitAddress("192.0.2.1")).toBeUndefined();
+  });
+
+  test("places in the queue count unfinished torrents, from 1, and only while there is a queue", () => {
+    const { t } = one();
+    const list = [
+      { ...t, id: "c", queuePosition: 9 },
+      { ...t, id: "done", queuePosition: 1, progress: 1 },
+      { ...t, id: "a", queuePosition: 4 },
+    ];
+    const queue = { maxActiveDownloads: 3, maxActiveSeeds: 0, maxActive: 0 };
+    expect([...queuePlaces({ queue } as AppInfo, list)]).toEqual([["a", 1], ["c", 2]]);
+    expect(queuePlaces({ queue: { ...queue, maxActiveDownloads: 0 } } as AppInfo, list).size).toBe(0);
+    // No time left to count down: qBittorrent's "unlimited", which its apps leave out.
+    expect(torrentInfo({ ...t, progress: 1, state: "seeding", downloadRate: 0 }, undefined, t.addedAt).eta).toBe(8_640_000);
+    expect(torrentInfo(t, undefined, t.addedAt).popularity).toBe(0);
+    expect(torrentInfo({ ...t, downloaded: 10, uploaded: 20 }, undefined, t.addedAt + 2_629_746_000).popularity).toBe(2);
   });
 
   test("states and hashes as qBittorrent reports them", () => {

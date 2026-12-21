@@ -1,0 +1,137 @@
+/* Playing a file, and links to one. */
+
+.file-dialog-title {
+  overflow-wrap: anywhere;
+}
+
+.player-dialog {
+  width: min(60rem, 96vw);
+}
+
+.player-dialog.player-audio {
+  width: min(34rem, 96vw);
+}
+
+.player-dialog video,
+.player-dialog audio {
+  display: block;
+  width: 100%;
+}
+
+.player-dialog video[hidden] {
+  display: none;
+}
+
+/* Room for the picture before its size is known, and never taller than leaves the buttons. */
+.player-dialog video {
+  max-height: min(70vh, 34rem);
+  min-height: 9rem;
+  border-radius: 6px;
+  background: #000;
+}
+
+/* Keeps its line, so what's below doesn't jump as it comes and goes. */
+.player-status {
+  min-height: 1.5em;
+  margin: 8px 0 12px;
+}
+
+.player-status p {
+  margin: 0;
+}
+
+.file-links {
+  margin-bottom: 14px;
+}
+
+.file-link-new,
+.file-link-made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-link-made {
+  margin-top: 12px;
+}
+
+.file-link-made input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.file-link-made .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.file-link-heading {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+
+.file-link-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-link-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+/* Beside a file's or folder's name, like the links there. */
+.file-action {
+  margin-left: 10px;
+  font-family: var(--font);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* On a phone the columns leave no room for a name: each file gets it all, with the rest below.
+   Keep the width in step with NARROW_QUERY in useNarrow.ts. */
+@media (max-width: 720px) {
+  .files-tree-table,
+  .files-tree-table tbody {
+    display: block;
+  }
+
+  .files-tree-table thead {
+    display: none;
+  }
+
+  .files-tree-table tbody tr {
+    display: grid;
+    grid-template-columns: 5rem 1fr max-content max-content;
+    align-items: center;
+    border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  }
+
+  .files-tree-table td {
+    border-top: none;
+  }
+
+  .files-tree-table .cell-path {
+    grid-column: 1 / -1;
+  }
+
+  .files-tree-table td:empty {
+    display: none;
+  }
+
+  /* Room for a finger. */
+  .file-action {
+    padding: 6px 4px;
+  }
+}

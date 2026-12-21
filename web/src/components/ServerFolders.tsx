@@ -123,7 +123,7 @@ export function ServerFolderPicker({
         {up !== null && (
           <li>
             <button type="button" onClick={() => void open(up || undefined)}>
-              <span aria-hidden="true">↑</span> {up ? t`Up` : t`Places`}
+              <span aria-hidden="true">↑</span> {up ? t({ message: "Up", context: "to the parent folder" }) : t`Places`}
             </button>
           </li>
         )}

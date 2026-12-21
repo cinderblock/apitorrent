@@ -6,6 +6,7 @@ import {
   generateToken,
   labelFor,
   parseNumber,
+  editListSecret,
   secretNames,
   toRequest,
   type JsonSchema,
@@ -77,6 +78,7 @@ test("a route the plugin authenticates says so", () => {
     describeCapabilities({
       network: [],
       networkFromSettings: [],
+      localNetworkFromSettings: [],
       smtpFromSettings: [],
       api: ["tokens:verify"],
       routes: [{ path: "/api/v2/*", methods: ["POST"], auth: "plugin" }],
@@ -96,6 +98,7 @@ test("capabilities in words", () => {
     describeCapabilities({
       network: ["changelogs.ubuntu.com", "http://127.0.0.1:8080"],
       networkFromSettings: ["feeds[].url"],
+      localNetworkFromSettings: [],
       smtpFromSettings: ["emailServer"],
       api: ["torrents:add"],
       routes: [{ path: "/status", methods: ["GET"] }],
@@ -119,4 +122,38 @@ test("generated tokens are long, URL-safe and different each time", () => {
   const a = generateToken();
   expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(generateToken()).not.toBe(a);
+});
+
+test("a secret in a list is kept by its handle, replaced, or cleared", () => {
+  const list: JsonSchema = {
+    type: "object",
+    properties: {
+      servers: { type: "array", items: { type: "object", properties: { key: { type: "string", writeOnly: true } } } },
+    },
+  };
+  const sent = (key: unknown) => (toRequest(list, { servers: [{ key }] }, {}).servers as unknown[])[0];
+  const saved = { secret: "h" };
+  expect(sent(saved)).toEqual({ key: { secret: "h" } });
+  const typed = editListSecret(saved, { kind: "set", value: "new" });
+  expect(sent(typed)).toEqual({ key: "new" });
+  expect(sent(editListSecret(saved, { kind: "clear" }))).toEqual({ key: null });
+  // Emptying the field again keeps the saved one.
+  expect(sent(editListSecret(typed, { kind: "keep" }))).toEqual({ key: { secret: "h" } });
+  expect(sent(editListSecret(undefined, { kind: "set", value: "first" }))).toEqual({ key: "first" });
+  expect(sent(editListSecret("fir", { kind: "keep" }))).toEqual({});
+});
+
+test("reaching the local network is said", () => {
+  const said = describeCapabilities({
+    network: [],
+    networkFromSettings: [],
+    localNetworkFromSettings: ["endpoints[].url"],
+    smtpFromSettings: [],
+    api: [],
+    routes: [],
+    kv: false,
+    schedule: false,
+    roles: ["search"],
+  });
+  expect(said.join("\n")).toMatch(/your own network too[\s\S]*searches/);
 });

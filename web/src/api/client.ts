@@ -19,9 +19,14 @@ import type { DedupeStatus } from "./generated/DedupeStatus";
 import type { LibraryFolder } from "./generated/LibraryFolder";
 import type { LibraryStatus } from "./generated/LibraryStatus";
 import type { LocatorCheck } from "./generated/LocatorCheck";
+import type { SearchSources } from "./generated/SearchSources";
+import type { SearchState } from "./generated/SearchState";
 import type { SeedLimits } from "./generated/SeedLimits";
 import type { TlsStatus } from "./generated/TlsStatus";
+import type { PeerCountriesStatus } from "./generated/PeerCountriesStatus";
 import type { SessionStats } from "./generated/SessionStats";
+import type { TransferHistory } from "./generated/TransferHistory";
+import type { HistoryRange } from "./generated/HistoryRange";
 import type { MemoryUsage } from "./generated/MemoryUsage";
 import type { NetworkOverview } from "./generated/NetworkOverview";
 import type { WebNetwork } from "./generated/WebNetwork";
@@ -33,7 +38,10 @@ import type { ApiError } from "./generated/ApiError";
 import type { ApiTokenInfo } from "./generated/ApiTokenInfo";
 import type { AuthStatus } from "./generated/AuthStatus";
 import type { CeremonyStart } from "./generated/CeremonyStart";
+import type { CreatedLink } from "./generated/CreatedLink";
 import type { CreatedToken } from "./generated/CreatedToken";
+import type { CreateLinkRequest } from "./generated/CreateLinkRequest";
+import type { FileLink } from "./generated/FileLink";
 import type { CreateTokenRequest } from "./generated/CreateTokenRequest";
 import type { CreatePackRequest } from "./generated/CreatePackRequest";
 import type { CreateTorrentRequest } from "./generated/CreateTorrentRequest";
@@ -72,7 +80,9 @@ import type { StorageVolume } from "./generated/StorageVolume";
 import type { StorageRoot } from "./generated/StorageRoot";
 import type { TorrentLimits } from "./generated/TorrentLimits";
 import type { PasskeyInfo } from "./generated/PasskeyInfo";
+import type { PieceMapUpdate } from "./generated/PieceMapUpdate";
 import type { ServerInfo } from "./generated/ServerInfo";
+import type { ServerLogPage } from "./generated/ServerLogPage";
 import type { SessionInfo } from "./generated/SessionInfo";
 import type { SetupPasswordRequest } from "./generated/SetupPasswordRequest";
 import type { SetupStartRequest } from "./generated/SetupStartRequest";
@@ -86,7 +96,8 @@ import type { UnwantedPolicy } from "./generated/UnwantedPolicy";
 import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { UpdateStatus } from "./generated/UpdateStatus";
 import type { RemovedFiles } from "../components/trash";
-import { currentPrefix } from "../spaces/prefix";
+import { currentPrefix, serverBase } from "../spaces/prefix";
+import { desktop, isDesktop } from "../desktop/bridge";
 import { transport } from "./transport";
 import type { ConnectMachineAnswer } from "./generated/ConnectMachineAnswer";
 import type { ConnectMachineRequest } from "./generated/ConnectMachineRequest";
@@ -95,6 +106,8 @@ import type { Move } from "./generated/Move";
 import type { MoveRequest } from "./generated/MoveRequest";
 import type { RemoteMachine } from "./generated/RemoteMachine";
 import type { ResumeMoveRequest } from "./generated/ResumeMoveRequest";
+import type { Unpack } from "./generated/Unpack";
+import type { UnpackRequest } from "./generated/UnpackRequest";
 
 /** The API, in the page's space (`/s/<slug>/api/v1` under a space's pages). */
 function base(): string {
@@ -134,7 +147,7 @@ export function request<T>(method: string, path: string, body?: unknown): Promis
 
 /** The API of the space at `/s/<slug>` (`null`: the page's own space). */
 function baseIn(slug: string | null): string {
-  return slug === null ? base() : `/s/${encodeURIComponent(slug)}/api/v1`;
+  return slug === null ? base() : `${serverBase()}/s/${encodeURIComponent(slug)}/api/v1`;
 }
 
 /** A request to the API of the space at `/s/<slug>` (`null`: the page's own space). */
@@ -152,6 +165,31 @@ export function torrentFilePath(id: string): string {
   return `${base()}/torrents/${encodeURIComponent(id)}/torrent`;
 }
 
+/** Where the content of one of a torrent's files is. */
+export function fileContentPath(id: string, index: number): string {
+  return `${base()}/torrents/${encodeURIComponent(id)}/files/${index}/content`;
+}
+
+/** Where a torrent's finished files are, as a zip: the `files` named (`0-9,12`), or all of them. */
+export function archivePath(id: string, files: string | null): string {
+  return `${base()}/torrents/${encodeURIComponent(id)}/archive${files === null ? "" : `?files=${files}`}`;
+}
+
+/**
+ * Ask for the byte at `at` of a file, or for the start of an archive, and throw what the server
+ * says when it can't send it.
+ */
+export async function checkContent(path: string, at = 0): Promise<void> {
+  if (isDesktop()) {
+    const refused = await desktop.checkContent(path, at);
+    if (refused) throw new ApiRequestError(refused.status, refused.code, refused.message);
+    return;
+  }
+  const resp = await send(path, "GET", undefined, { range: `bytes=${at}-${at}` });
+  // An archive has no ranges, and would go on.
+  await resp.body?.cancel();
+}
+
 /** Where the `.torrent` files of several are asked for, as a zip. */
 export function torrentsZipPath(): string {
   return `${base()}/torrents/export`;
@@ -164,14 +202,14 @@ async function requestAt<T>(apiBase: string, method: string, path: string, body?
 }
 
 /** The answer to a request that went well. */
-async function send(url: string, method: string, body?: unknown): Promise<Response> {
-  const init: RequestInit = { method, headers: {}, credentials: "same-origin" };
+async function send(url: string, method: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
+  const init: RequestInit = { method, headers, credentials: "same-origin" };
   if (body instanceof Blob) {
     init.body = body;
-    init.headers = { "content-type": "application/octet-stream" };
+    init.headers = { ...headers, "content-type": "application/octet-stream" };
   } else if (body !== undefined) {
     init.body = JSON.stringify(body);
-    init.headers = { "content-type": "application/json" };
+    init.headers = { ...headers, "content-type": "application/json" };
   }
   const resp = await transport.fetch(url, init);
   if (!resp.ok) {
@@ -198,10 +236,26 @@ export const api = {
     requestIn<AddTorrentResponse>(slug, "POST", "/torrents", req),
   /** Inspect a `.torrent` file, magnet link, or URL before adding it. */
   inspect: (source: AddSource) => request<TorrentPreview>("POST", "/torrents/inspect", { source }),
+  /** What a search in this space asks, from its plugins. */
+  searchSources: () => request<SearchSources>("GET", "/search/sources"),
+  /** Ask every source at once. Answers at once; `searchState` says what they found. */
+  startSearch: (query: string) => request<SearchState>("POST", "/search", { query }),
+  /** A search with its results so far, once there is news since version `since`. */
+  searchState: (id: string, since: number) => request<SearchState>("GET", `/search/${enc(id)}?since=${since}`),
+  /** Let the server forget a search. */
+  endSearch: (id: string) => request<void>("DELETE", `/search/${enc(id)}`),
   /** Its `.torrent` file, with the trackers it has now. */
   torrentFile: async (id: string) => (await send(torrentFilePath(id), "GET")).blob(),
   /** The `.torrent` files of several, in a zip. */
   torrentsZip: async (ids: string[]) => (await send(torrentsZipPath(), "POST", { ids } satisfies ExportTorrentsRequest)).blob(),
+  /** Its piece map, or what changed in it since a revision. null while that isn't known. */
+  pieces: (id: string, since?: number) =>
+    request<PieceMapUpdate | null>("GET", `/torrents/${enc(id)}/pieces${since === undefined ? "" : `?since=${since}`}`),
+  /** Your links to files that still work, in every space. */
+  links: () => request<FileLink[]>("GET", "/links"),
+  /** Make a link to one file, for programs that can't sign in. */
+  createLink: (req: CreateLinkRequest) => request<CreatedLink>("POST", "/links", req),
+  revokeLink: (id: string) => request<void>("DELETE", `/links/${enc(id)}`),
   pause: (id: string) => request<void>("POST", `/torrents/${enc(id)}/pause`),
   resume: (id: string) => request<void>("POST", `/torrents/${enc(id)}/resume`),
   /** Verify its pieces on disk again; it shows as checking meanwhile. */
@@ -215,6 +269,11 @@ export const api = {
     request<void>("PUT", `/torrents/${enc(id)}/files/priorities`, { priorities }),
   settings: () => request<Settings>("GET", "/settings"),
   stats: () => request<SessionStats>("GET", "/stats"),
+  /** What this space, or the whole server (server admins), transferred, by the viewer's own days. */
+  transfer: (range: HistoryRange, server: boolean) => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return request<TransferHistory>("GET", `/transfer?${new URLSearchParams({ range, server: String(server), ...(zone && { zone }) })}`);
+  },
   /** Have the daemon ask `service` to connect back to the peer port. */
   checkPort: (service: PortCheckService) => request<PortCheckResponse>("POST", "/port-check", { service }),
   /** The server's network interfaces, and how those that torrents may use are doing (server admins). */
@@ -263,6 +322,8 @@ export const api = {
   watchFolders: () => request<WatchFolderStatus[]>("GET", "/watch-folders"),
   /** The blocklist in force, and how its last refresh went. */
   blocklist: () => request<BlocklistStatus>("GET", "/blocklist"),
+  /** The database peers' countries are looked up in (server admins). */
+  peerCountries: () => request<PeerCountriesStatus>("GET", "/peer-countries"),
   /** Load the blocklist again now (server admins). Answers at once; `blocklist` says how it went. */
   refreshBlocklist: () => request<BlocklistStatus>("POST", "/blocklist/refresh"),
   /** Import into the page's space, or the space `slug`, waiting until it's done. */
@@ -322,6 +383,10 @@ export const api = {
   setSuperSeed: (id: string, on: boolean) => request<void>("PUT", `/torrents/${enc(id)}/super-seed`, { on }),
   /** A torrent's own move-when-complete setting; null follows its group's or the instance's. */
   setMoveCompleted: (id: string, settings: MoveCompleted | null) => request<void>("PUT", `/torrents/${enc(id)}/move-completed`, { settings }),
+  /** A torrent's own setting for unpacking its archives; null follows its group's or the instance's. */
+  setUnpack: (id: string, settings: Unpack | null) => request<void>("PUT", `/torrents/${enc(id)}/unpack`, { settings }),
+  /** Unpack every complete archive in it that isn't, whatever the settings say. */
+  unpackTorrent: (id: string, req: UnpackRequest) => request<void>("POST", `/torrents/${enc(id)}/unpack`, req),
   /** Change settings on many torrents at once; answers per torrent. */
   bulkEdit: (edit: BulkEdit) => request<BulkReport>("PATCH", "/torrents", edit),
   /** Change torrents' tags; the ones the edit doesn't name stay. */
@@ -363,6 +428,18 @@ export const trashApi = {
   findLeftovers: () => request<Leftovers>("POST", "/leftovers"),
   /** Move some of them to the trash. */
   trashLeftovers: (paths: string[]) => request<TrashReport>("POST", "/leftovers/trash", { paths }),
+};
+
+/** Where the server's log is downloaded from, as a text file. */
+export function logFilePath(): string {
+  return `${base()}/log/file`;
+}
+
+/** `/api/v1/log`: the server's own log (server admins only). */
+export const logApi = {
+  /** The newest lines, or those after number `after`. */
+  lines: (after?: number) => request<ServerLogPage>("GET", after === undefined ? "/log" : `/log?after=${after}`),
+  file: async () => (await send(logFilePath(), "GET")).blob(),
 };
 
 /** Where a backup on the server is downloaded from. */

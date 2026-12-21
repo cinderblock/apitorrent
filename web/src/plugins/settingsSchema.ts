@@ -58,6 +58,32 @@ export function emptyValue(schema: JsonSchema): unknown {
   }
 }
 
+/**
+ * A saved secret in a list, as the server sends it: the handle stands in for the value, and
+ * goes back to keep it. `edit` is what the person did to it since.
+ */
+export interface SavedSecret {
+  secret: string;
+  edit?: SecretEdit;
+}
+
+export function isSavedSecret(value: unknown): value is SavedSecret {
+  return typeof value === "object" && value !== null && "secret" in value;
+}
+
+/** What a secret in a list is after an edit: a saved one stays known, so it can be kept yet. */
+export function editListSecret(value: unknown, edit: SecretEdit): unknown {
+  if (isSavedSecret(value)) return { secret: value.secret, ...(edit.kind !== "keep" && { edit }) };
+  return edit.kind === "set" ? edit.value : undefined;
+}
+
+/** How a secret in a list is sent: its new value, `null` to clear it, or its handle. */
+function sentSecret(value: unknown): unknown {
+  if (!isSavedSecret(value)) return value;
+  if (value.edit?.kind === "set") return value.edit.value;
+  return value.edit?.kind === "clear" ? null : { secret: value.secret };
+}
+
 /** Top-level properties that are secrets: never shown, only set or cleared. */
 export function secretNames(schema: JsonSchema | null): string[] {
   return Object.entries(schema?.properties ?? {})
@@ -102,7 +128,7 @@ function prune(schema: JsonSchema, value: unknown): unknown {
       if (v === undefined || (v === "" && sub.type === "string" && !required.has(k) && sub.default === undefined)) {
         continue;
       }
-      out[k] = prune(sub, v);
+      out[k] = sub.writeOnly ? sentSecret(v) : prune(sub, v);
     }
     return out;
   }
@@ -123,11 +149,14 @@ export function parseNumber(text: string, integer: boolean): number | undefined 
 const SCOPES: Record<string, string> = {
   "torrents:read": t`see all torrents and their details`,
   "torrents:add": t`add torrents and magnet links`,
-  "torrents:control": t`start, pause, and recheck torrents, and change their display names, labels, tags, and limits`,
+  "torrents:control": t`start, pause, and recheck torrents, choose their files, and change their display names, labels, tags, and limits`,
   "torrents:files": t`move torrent data within the download folder, and rename files and folders`,
+  "torrents:trackers": t`change which trackers torrents announce to`,
   "torrents:remove": t`remove torrents, and delete their data`,
   "events:read": t`be told when torrents are added, change state or finish`,
   "speeds:control": t`turn the alternative speed limits on and off for the whole server`,
+  "speeds:limits": t`change the speed limits for the whole server`,
+  "peers:ban": t`ban peer IP addresses for the whole server`,
   "tokens:verify": t`check the apitorrent API tokens its clients sign in with, and learn whose they are`,
   "blocklist:write": t`block peer connections to and from the IP addresses on its own blocklist, for the whole server`,
 };
@@ -137,6 +166,7 @@ const ROLES: Record<string, string> = {
   "api-compat": t`act as another client's API (compatibility layer)`,
   "dns-provider": t`publish DNS records for certificates (DNS provider)`,
   "tracker-adapter": t`adapt behaviour to specific trackers`,
+  search: t`answer torrent searches, and return links for the server to download`,
 };
 
 function grantText(g: string): string {
@@ -149,6 +179,9 @@ export function describeCapabilities(c: PluginCapabilities): string[] {
   const out: string[] = [];
   for (const g of c.network ?? []) out.push(t`connect to ${{ g: grantText(g) }}`);
   for (const p of c.networkFromSettings ?? []) out.push(t`connect to the hosts you enter in its \`${p}\` setting`);
+  for (const p of c.localNetworkFromSettings ?? []) {
+    out.push(t`connect to the hosts you enter in its \`${p}\` setting, on your own network too`);
+  }
   for (const p of c.smtpFromSettings ?? []) {
     out.push(t`send encrypted email through the mail server you enter in its \`${p}\` setting`);
   }

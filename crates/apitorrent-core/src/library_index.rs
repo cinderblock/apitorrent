@@ -21,12 +21,12 @@ use crate::{Core, CoreError, EngineState, Key, dedupe, folders, now_ms};
 /// The meta key of the dedupe totals over the instance's life (JSON `[bytes, files]`).
 const TOTALS_KEY: &str = "library_dedupe_totals";
 /// How often a dedupe pass runs (report or merge), the first a few minutes after start.
-const DEDUPE_EVERY: Duration = Duration::from_secs(60 * 60);
-const DEDUPE_FIRST: Duration = Duration::from_secs(3 * 60);
+const DEDUPE_EVERY: Duration = Duration::from_hours(1);
+const DEDUPE_FIRST: Duration = Duration::from_mins(3);
 /// How often the folder walker looks for folders due a walk.
 const SCAN_TICK: Duration = Duration::from_secs(60);
 /// How often the folder hasher looks for files to fingerprint.
-const HASH_TICK: Duration = Duration::from_secs(5 * 60);
+const HASH_TICK: Duration = Duration::from_mins(5);
 
 /// Dedupe and library-folder state shared by the background tasks and the API.
 #[derive(Debug, Default)]

@@ -15,7 +15,9 @@ use apitorrent_plugin_api::{
     PluginHttpRequest, PluginHttpResponse, PluginInfo, PluginLogEntry, PluginRouteAuth,
     PluginService, PluginSettings, PluginStatus,
 };
-use apitorrent_server::{AuthMode, PluginListener, ServerConfig, plugin_credentials, router};
+use apitorrent_server::{
+    AuthMode, BasePaths, PluginListener, ServerConfig, plugin_credentials, router,
+};
 
 use common::{AuthFixture, PASSWORD, Req, core, send, server_config};
 
@@ -162,9 +164,12 @@ impl PluginService for Fake {
     fn shutdown(&self) -> BoxFuture<()> {
         Box::pin(async {})
     }
-    /// `rss` runs per space; anything else is shared.
+    /// `rss` and `near` run per space; anything else is shared.
     fn space_aware(&self, id: &str) -> bool {
-        id == "rss"
+        matches!(id, "rss" | "near")
+    }
+    fn reaches_local_network(&self, id: &str) -> bool {
+        id == "near"
     }
 }
 
@@ -271,7 +276,7 @@ async fn management_needs_an_admin_and_recent_sign_in_for_grants() {
     .await;
     assert_eq!(r.status, StatusCode::OK);
     // Ten minutes later it needs to sign in again.
-    f.advance(Duration::from_secs(11 * 60));
+    f.advance(Duration::from_mins(11));
     let r = send(
         &app,
         Req::new("DELETE", "/api/v1/plugins/rss")
@@ -419,6 +424,29 @@ async fn plugin_authenticated_routes_take_requests_without_sign_in() {
     assert_eq!(set, ["SID=abc; HttpOnly; SameSite=Strict; path=/"]);
     let csp = r.headers["content-security-policy"].to_str().unwrap();
     assert!(csp.starts_with("sandbox"), "still sandboxed: {csp}");
+
+    // Below a path of a shared host, its cookie stays there, and it is told the whole address.
+    let shared = ServerConfig {
+        public_hosts: vec!["example.com".into()],
+        base_paths: BasePaths::new(&["https://example.com/dl".parse().unwrap()]).unwrap(),
+        ..config(AuthMode::Enabled(f.auth.clone()), &fake)
+    };
+    let shared = router(core.clone(), &shared);
+    for path in ["/dl/api/v1", "/api/v1"] {
+        let r = Req::post(format!("{path}/plugins/rss/api/v2/auth/login"))
+            .header("cookie", "SID=old; __Secure-apitorrent-session=secret");
+        let r = send(&shared, r.host("example.com")).await;
+        assert_eq!(
+            r.set_cookie().unwrap(),
+            "SID=abc; HttpOnly; SameSite=Strict; path=/dl"
+        );
+        let seen = fake.seen.lock().unwrap().pop().unwrap();
+        assert_eq!(
+            seen.url,
+            "http://example.com/dl/api/v1/plugins/rss/api/v2/auth/login"
+        );
+        assert!(!seen.headers.iter().any(|(_, v)| v.contains("secret")));
+    }
 
     // A request that did sign in tells the plugin who called, and whether it may write.
     let r = send(
@@ -686,6 +714,7 @@ async fn space_admins_manage_their_space_aware_plugins_only() {
         ("GET", "/s/tv/api/v1/plugins/rss/-/settings"),
         ("PUT", "/s/tv/api/v1/plugins/rss/-/settings"),
         ("GET", "/s/tv/api/v1/plugins/rss/-/logs"),
+        ("GET", "/s/tv/api/v1/plugins/near/-/settings"),
     ] {
         let r = send(&app, as_(method, path, &sam)).await;
         assert_eq!(r.status, StatusCode::OK, "{method} {path}: {}", r.json());
@@ -694,6 +723,8 @@ async fn space_admins_manage_their_space_aware_plugins_only() {
     for (method, path) in [
         ("GET", "/s/tv/api/v1/plugins/shared/-/settings"),
         ("GET", "/s/tv/api/v1/plugins/shared/-/logs"),
+        // Its settings say which servers on the network it may ask.
+        ("PUT", "/s/tv/api/v1/plugins/near/-/settings"),
         ("POST", "/s/tv/api/v1/plugins/rss/-/disable"),
         ("POST", "/s/tv/api/v1/plugins/rss/-/enable"),
         ("DELETE", "/s/tv/api/v1/plugins/rss"),

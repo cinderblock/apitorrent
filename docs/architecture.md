@@ -103,6 +103,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to a network interface and failing while it is down or not in use. |
 | `crates/apitorrent-proxy` | Outgoing connections through SOCKS4/4a, SOCKS5 (`tokio-socks`) and HTTP `CONNECT`, and SOCKS5 UDP associations. Test proxy servers behind the `testing` feature. |
 | `crates/apitorrent-dht` | The Mainline DHT: BEP 5, 32 (IPv6), 33 (scrape), 42 (secure IDs) and 43 (read-only). A sans-IO node plus a tokio driver; persistence as opaque bytes the core stores. |
+| `crates/apitorrent-log` | Logs in memory: the ring that plugins' logs and the server's own share, and taking secrets out of the server's. |
 | `crates/apitorrent-types` | Shared domain and API DTO types. Exported to TypeScript. |
 | `crates/apitorrent-core` | Orchestration: registry, persistence, queue, labels, tags, seed limits, content library, the event store, and automation (candidates, rules, aliases, channels and subscriptions). |
 | `crates/apitorrent-auth` | Users, passkeys (WebAuthn), optional passwords (Argon2id), sessions, scoped API tokens, device pairing. |
@@ -111,13 +112,14 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-client` | A Rust client for the API with strict TLS and certificate pinning. Used by the desktop thin client and the CLI. |
 | `crates/apitorrent-plugin-api` | The plugin contract without V8: manifests, capabilities and their expansion, network grants, the settings-schema subset, and the `AppApi` (core implements), `PluginService` (host implements, server calls) and `SourceFetcher` (host implements, core's rules call) traits. |
 | `crates/apitorrent-plugins` | The plugin host on embedded V8 (`deno_core`): one isolate per plugin, capability-checked ops, curated globals, the plugin lifecycle. Only it and `apitorrentd` link V8. |
+| `crates/apitorrent-unpack` | Finds the archives in a list of files, and unpacks RAR, ZIP, and 7z archives that come from strangers. See "Unpacking archives". |
 | `crates/apitorrent-update` | The daemon's signed self-updates: the compiled-in update key, the latest published GitHub release, the signed manifest, download, verify, swap and restart. See "Updates". |
 | `crates/apitorrentd` | Daemon binary. |
-| `crates/apitorrent-cli` | `apitorrent` CLI. |
+| `crates/apitorrent-cli` | The `apitorrent` command, which controls a server through its API. `apitorrentd` started under the name `apitorrent` is the same command. |
 | `apps/desktop` | Tauri 2 app. |
 | `web/` | The web UI (TypeScript, React, Vite, Bun), shared with the desktop app. |
 | `packages/plugin-sdk` | `@apitorrent/plugin-sdk`: types, a `bun test` harness and a build script for plugin authors. |
-| `plugins/` | First-party plugins: `rss`, `ubuntu-releases`, `qbittorrent-api`, `cloudflare-dns`, `remote-add` and `notifications`; planned: Raspberry Pi images. Release daemons embed them (the `first-party-plugins` feature). |
+| `plugins/` | First-party plugins: `rss`, `ubuntu-releases`, `qbittorrent-api`, `cloudflare-dns`, `remote-add`, `notifications` and `torznab`; planned: Raspberry Pi images. Release daemons embed them (the `first-party-plugins` feature). |
 
 ## Engine
 
@@ -389,7 +391,19 @@ Resume state is a versioned, serialisable struct that the core stores.
   exact new one at the last part. Older clients, which don't ask, get one message.
 - **Versioning**: `/api/v1` stays stable once released, and capabilities are negotiated in
   the hello message (`server_capabilities`).
-- An **OpenAPI** document is generated for the HTTP surface.
+- **The reference** is an OpenAPI 3.1 document: [`openapi.json`](openapi.json) here, and
+  `GET /api/v1/openapi.json` from a server, for the version it runs. It is made from the code
+  (`utoipa`): the schemas from the types in `apitorrent-types`, as the TypeScript ones are, and
+  the operations from the handlers in `apitorrent-server`, whose `#[utoipa::path]` is also
+  their route, so a route can't be left out (clippy refuses a plain `.route`). Tests keep the
+  rest true: every request and answer in the server's tests is checked against the document
+  (`tests/common/contract.rs`), and `tests/openapi.rs` fails while the copy here is out of
+  date. After a change to the API, write it again:
+  `UPDATE_OPENAPI=1 cargo test -p apitorrent-server --test openapi`.
+- **Metrics**: `GET /metrics` (`metrics.rs`) is outside `/api/v1`, where Prometheus looks for it,
+  and behind the same sign-in, space, and `Host` checks. `apitorrent_space_*` are the figures of
+  the spaces the caller may use, so an API token's are its own space's. The rest are the whole
+  server's, for server admins, and name no space. `?torrents=true` adds `apitorrent_torrent_*`.
 
 ## Adding torrents
 
@@ -405,6 +419,8 @@ Resume state is a versioned, serialisable struct that the core stores.
   what the URL led to, and the Add dialog adds that, so a link that works once is enough.
   Error messages leave the URL out: it may hold a passkey. Plugins can't use it; they fetch
   within their own grants.
+- **From a search** (`AddSource::Search`): a result's id and its search's. See "Torrent
+  search".
 - **Trackers for new torrents** (`Settings::new_torrent_trackers`) go in tiers after the
   torrent's own. A private torrent never gets them. A magnet link doesn't say whether it is
   private, so it gets them only once its metadata is here. Imported torrents keep the lists
@@ -501,6 +517,72 @@ variables only. Names come from strangers, and on a command line one could be re
 nothing goes through a shell, and batch files and `cmd` are refused. The daemon's own
 `APITORRENT_*` variables aren't passed on. The desktop app's local server has no such options.
 
+## Seeing what's going on
+
+### The server's log
+
+Server admins read the server's own log in the settings (`GET /log`, and `GET /log/file` for a
+text file). `apitorrent_log::init` sends each `tracing` event the filter lets through to the
+console, as ever, and to a ring in memory: the newest 8,192 lines, and at most 1 MiB of text. The
+console, the journal, or the container's log is the full record, so nothing is written to disk
+for this. The page asks for what came after the last line it has, and filters by itself.
+
+A line's secrets are taken out before it is kept, whatever the code that logged it did: tokens in
+URLs' paths and queries, who signs in to a proxy, `Authorization` and `Cookie` headers, and the
+value of anything named like a password, a token, or a key. It would rather hide a word too many.
+Libraries' debug lines, which can hold whole requests, go to the console alone. A test signs in,
+sets a proxy, and announces to a tracker with a passkey, all with the finest logging there is,
+and looks for each secret in what an admin gets.
+
+### A torrent's pieces
+
+`GET /torrents/{id}/pieces` is a byte for each piece: here, on its way, missing, or not wanted,
+and how many connected peers have it (up to 63). It comes as run lengths, so 100,000 pieces of
+which few are missing take a few hundred bytes. With `?since=` and the revision an answer gave,
+it is only what changed since. The server keeps a torrent's last map, and the revision each byte
+changed at, only while someone looks at it: 30 seconds after the last question it is dropped.
+
+The page draws at most a few thousand squares, each for one piece or as many as needed. A
+square's fill height, stripes, and cross say what its colour does, and the same numbers are there
+in words.
+
+### Totals and speed history
+
+The engine counts the bytes of torrents' data per space, at the same place where it counts them
+for a torrent. Once a second the core adds what is new to that space's totals and to the server's
+own. So nothing that happens to a torrent changes a total: not removing it, adding it again,
+moving it, or importing it with numbers of its own. Deleting a space deletes its numbers, and the
+server's stay as they are.
+
+A server from before this starts its totals with what its torrents had transferred, except those
+imported from another client, whose numbers were made there. The answer says since when it counts
+and what it started with, and the page says so too.
+
+Every 30 seconds, and at shutdown, what is new goes to `transfer_totals` and `transfer_history`.
+The history has three widths: five minutes for three days, an hour for 400 days, and a day for
+ever. A space that never rests has about 10,500 rows and gets one more a day; one that does nothing
+gets none. `GET /transfer?range=…` answers with bytes per stretch of time: a day in steps of five
+minutes, a week of one hour, a month of four hours, and longer ranges in days of the caller's time
+zone. A member sees their space, and a server admin also the whole server.
+
+There is no history per torrent: with 900 of them, the hours alone could be 7.9 million rows a
+year. A backup doesn't have the totals or the history; it is for setting up the torrents again.
+
+### Peers' countries
+
+A peer's country is looked up on the server, in a file in MaxMind's database format. No address is
+ever sent anywhere to find out. By default the file is
+[DB-IP's IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite), which comes out
+each month under CC BY 4.0. The licence asks for a link to DB-IP where its data shows, so that is
+under the peer list and in the settings.
+
+The daemon and the desktop app download it (about 4 MB, from `download.db-ip.com`, with no key)
+when someone looks at a torrent with peers, and again in a new month while someone does. A server
+nobody looks at downloads nothing. The download goes the way the blocklist's does: through the
+torrents' network interface and the proxy. It is kept in `<data dir>/countries`, and in memory
+(about 8 MB) until ten minutes after the last look. The settings can switch it off, or name a file
+of one's own; then nothing is downloaded. Without a database the list simply has no countries.
+
 ## Security model
 
 ### Transport
@@ -511,6 +593,14 @@ nothing goes through a shell, and batch files and `cmd` are refused. The daemon'
   honoured only from those peers. The client address is the right-most untrusted entry of
   `X-Forwarded-For`. The proxy must pass the `Host` header through, because the Host,
   Origin and passkey checks all use it. `--public-url https://…` names the public origin.
+- **Under a path** (`--public-url https://example.com/torrents/`, `base_path.rs`): the path
+  belongs to requests whose `Host` is that URL's, and is taken off before routing, if the proxy
+  hasn't done so. Nothing behind that knows of it, and the Host, Origin and sign-in checks are
+  the same ones. What a browser is given has the path back on: the web UI's page (its files'
+  addresses, and a `<meta name="apitorrent-base">` that `spaces/prefix.ts` reads), cookies'
+  `Path`, a plugin's cookies and the `url` it is told, links, and the OpenAPI document's
+  `servers`. Other apps on that host are the same origin to a browser, which no check of ours
+  can tell apart; the README says so.
 - **Built-in TLS** (rustls, `crates/apitorrent-tls`) is for direct exposure. It runs on the
   **ring** provider, always passed explicitly: ring builds on Windows MSVC with only a C
   compiler, where aws-lc-rs needs CMake and NASM, and nothing depends on rustls's
@@ -559,7 +649,7 @@ nothing goes through a shell, and batch files and `cmd` are refused. The daemon'
   - Responses carry `Strict-Transport-Security: max-age=31536000`, except for loopback
     names and IP literals: HSTS covers every port of a host, so on `localhost` it would
     force the user's other local servers to HTTPS.
-  - Session cookies are `__Host-…; Secure`.
+  - Session cookies are `__Host-…; Secure` (under a path, `__Secure-…; Secure`).
   - Passkey relying parties follow the TLS origin: each ACME domain, and each
     non-wildcard DNS name in a bring-your-own certificate (read at startup), becomes an
     `https://name[:port]` public URL unless `--public-url` already names that host. Pass
@@ -656,6 +746,9 @@ from the torrent database.
   deletes it; users can list their sessions and end any of them.
   - Over HTTPS (built-in TLS, or a trusted proxy reporting `X-Forwarded-Proto: https`)
     the cookie is `__Host-apitorrent-session` with `Secure; HttpOnly; SameSite=Strict; Path=/`.
+    Under a path (`--public-url https://example.com/torrents/`) it is
+    `__Secure-apitorrent-session` with `Path=/torrents`, since `__Host-` allows no other path
+    than `/`: the other things on that host aren't sent it.
   - Over plain HTTP (loopback, or a LAN with `--allow-insecure-lan`) it is
     `apitorrent-session` with the same attributes minus `Secure`: browsers reject
     `__Host-` without `Secure`, and Safari refuses `Secure` cookies on `http://localhost`
@@ -745,8 +838,8 @@ from the torrent database.
   role held **per space** (`admin`, `user`, `viewer`; see "Spaces"); viewers may only
   read. An instance role of `viewer` caps a user at reading everywhere.
 - **Invitations**: everyone after the first admin joins with a one-time link,
-  `<origin>/enroll#token=<secret>`. The origin is the first `--public-url` when there is
-  one (passkeys work there), else the one the inviter is using. The secret (256 bits) sits
+  `<server>/enroll#token=<secret>`. The server is the first `--public-url` when there is
+  one (passkeys work there), else the address the inviter is using. The secret (256 bits) sits
   in the fragment, as the setup token does, so it never reaches a server or access log;
   the enrollment page reads it, removes it from the address bar, and sends it in request
   bodies only. `auth.db` keeps only its SHA-256 (`enrollments`, with the spaces and roles
@@ -852,6 +945,11 @@ plugin runs. Undeclared calls throw `NotCapable`.
 - **`networkFromSettings`**: settings fields whose values are also grants, so a feed reader
   can reach the feeds an admin types in. A URL grants its origin; anything else is read as
   a pattern. Grants update when the settings change.
+- **`localNetworkFromSettings`**: the same, for servers that may be on the local network,
+  such as Prowlarr's. Exactly the scheme, host, and port that were entered may then resolve
+  to a private or loopback address, and every redirect is checked the same way. Only server
+  admins can change the settings of a plugin that has it, in a space too: whoever can enter
+  an address there can make the server connect to it.
 - **`smtpFromSettings`**: settings fields that name a mail server `api.email.send` may use:
   on ports 465 and 587, or only on the port the setting gives. A manifest can't name a
   server itself. The plugin gives the message and the sign-in; the host connects, by
@@ -861,11 +959,14 @@ plugin runs. Undeclared calls throw `NotCapable`.
   plain text after the answer to STARTTLS is never read as SMTP. Errors have a code that
   says whether trying again can help, and never hold the password.
 - **`api`**: `torrents:read`, `torrents:add`, `torrents:control`, `torrents:files`,
-  `torrents:remove`, `events:read`, `speeds:control`, `tokens:verify`, `blocklist:write`.
+  `torrents:trackers`, `torrents:remove`, `events:read`, `speeds:control`, `speeds:limits`,
+  `peers:ban`, `tokens:verify`, `blocklist:write`.
   `torrents:control` changes nothing on disk; moving torrents' files and renaming them
   takes `torrents:files`, and goes through the core's own moves. A plugin's save path is
   relative to the download directory; absolute paths and `..` are refused.
-  `speeds:control` switches the alternative speed limits, which are the whole server's: a
+  `torrents:trackers` replaces a torrent's trackers, since a tracker learns the server's
+  address. `speeds:control` switches the alternative speed limits, `speeds:limits` sets the
+  limits in force, and `peers:ban` bans an address. Those three change the whole server: a
   plugin that does it for a caller must allow only server admins.
 - **`tokens:verify`** (only with the `api-compat` role): `api.auth.login(token)` checks an
   apitorrent API token a client presented (as a password, say) and returns an opaque
@@ -879,7 +980,7 @@ plugin runs. Undeclared calls throw `NotCapable`.
   `api.blocklist.set(list)` replaces the plugin's own blocklist, and `clear()` removes it.
   See "Misbehaving peers" for how long a list stays.
 - **`routes`**, **`kv`**, **`schedule`**, **`roles`** (`source`, `api-compat`,
-  `dns-provider`, `tracker-adapter`). A route may declare `"auth": "plugin"` (only with
+  `dns-provider`, `tracker-adapter`, `search`). A route may declare `"auth": "plugin"` (only with
   `api-compat`): see "Management API and plugin routes".
 
 Plugins get **no** filesystem, process, environment or socket access, and open no
@@ -898,6 +999,8 @@ listeners. An admin can mount one plugin's routes at the root of an extra listen
   `findUpdate(…)` (the same query) returning `{ infoHash, name }` or `null` with
   `fetchUpdate({ tracker, infoHash, name })` returning what `findPack` does (see "Newer
   versions").
+- `search`: `sources()` names what the plugin searches (`{ id, name }`), and
+  `search({ query, source })` asks one of them and returns hits (see "Torrent search").
 - `api-compat`: no calls; it permits routes the plugin authenticates and `tokens:verify`.
 
 **Approval and upgrades.** A new plugin waits for approval; the admin approves a specific
@@ -907,11 +1010,37 @@ capabilities listed in words, while the old version keeps running.
 
 **Settings** are described by a JSON Schema subset (types, titles, defaults, enums,
 ranges, lengths, `uri` and `multiline` formats, nested objects and arrays) that the host
-validates and the UI renders; unsupported keywords are refused at install. Top-level
-`writeOnly` strings are secrets: the API never returns them. A secret with
+validates and the UI renders; unsupported keywords are refused at install. `writeOnly`
+strings are secrets, at the top level and in the objects of a top-level list
+(`endpoints[].apiKey`): the API never returns them. One in a list is shown as
+`{ "secret": "<handle>" }`, which says nothing about it; sending that back keeps the secret,
+wherever its item is in the list by then. Whatever a plugin logs or throws has its own secrets
+taken out, as they are and as they look in a URL. A secret with
 `format: "token"` is a key the plugin checks itself (`remote-add`'s): the form offers
 **Generate** (32 random bytes, base64url) and shows the value until it's saved, then
 never again.
+
+### Torrent search
+
+`POST /api/v1/search` asks every source that the space's `search` plugins name, each in its own
+task (`core::search`), so a slow or broken one holds up nothing. `GET /api/v1/search/{id}` has
+the results so far, with how each source is doing and what went wrong; with `since` it waits up
+to 20 seconds for something new. A source has 90 seconds. The Add dialog shows it all.
+
+- **Links stay on the server.** They often hold an API key, and so does a tracker's own
+  download link. A result has an id, and `AddSource::Search` adds or inspects it. The server
+  downloads the `.torrent` file within the plugin's network grants, or from public addresses
+  only when the link leads elsewhere, as it does with an add from a URL. A redirect to a magnet
+  link is followed. If one source's link doesn't work, the next one's is tried.
+- **The same torrent is shown once**: when the info hash is the same, or the page on the
+  indexer's website, or the name and size on one indexer. The same name and size on two
+  indexers isn't enough, since those are often two torrents. Without any link, a hash makes a
+  magnet link.
+- A search belongs to its space, stays in memory for an hour after its last use, and takes the
+  right to add torrents.
+- **`plugins/torznab`** asks [Torznab](https://torznab.github.io/spec-1.3-draft/) endpoints,
+  which Prowlarr and Jackett offer for each indexer. It comes without any: the person enters
+  each one's URL, API key, and categories.
 
 ### Management API and plugin routes
 
@@ -983,16 +1112,24 @@ They prove the plugin API, and they ship in the box:
     instance, `-1` none); `topPrio` and friends move the queue (409 without queueing, as
     qBittorrent); `setLocation` and the renames go through the core, and paths outside the
     download directory are refused; the speed limits mode is the alternative speed limits,
-    which only a server admin's token can switch; `temp_path` is the folder for unfinished
-    files.
+    and `transfer/setDownloadLimit` and `setUploadLimit` set the limits in force; only a
+    server admin's token can change those or ban peers; `temp_path` is the folder for
+    unfinished files. qBittorrent's file priorities 1, 6, and 7 are 4 (normal), 6, and 7 here.
+  - **`server_state`** has the server's own numbers: totals, ratio, connections, DHT nodes,
+    and free space. For what apitorrent doesn't measure (wasted bytes, and the disk cache's
+    queue, hits, and overload), it has what qBittorrent sends when there is nothing to
+    report, because some clients can't read the answer without those fields.
   - **Errors**: 400 for a missing parameter, 404 for an unknown endpoint or torrent, 409 with
     the reason when apitorrent refuses. `reannounce` counts a torrent that hasn't started as
     done, since it announces when it starts.
-  - **Approximations**: completion time and last activity are approximate, session totals are
-    all-time totals, and `sync/maindata` is always a full update.
+  - **Approximations**: completion time and last activity are approximate, a torrent's session
+    totals are its all-time totals, a peer's relevance is 0 unless it has the whole torrent, and
+    `sync/maindata` and `sync/torrentPeers` are always full updates.
   - Tested by replaying pinned conversations of Sonarr (shared by Radarr and Prowlarr),
-    autobrr, cross-seed, qBitController (Android) and qBitControl (iPhone), multipart layouts
-    included, and end to end in Rust.
+    autobrr, cross-seed, qBitController (Android and iOS), and qBitControl (iPhone), multipart
+    layouts included, and end to end in Rust. The two phone apps' conversations are written from
+    their source, and check every field their models need. qBitController's desktop build was also run
+    against a daemon; neither app was run on a phone.
 - **`remote-add`** (built): `GET /add?key=…&url=…` fetches a `.torrent` and adds it, for
   links injected into a tracker's pages by the user's own script there, which can only
   open a URL: no `Authorization` header cross-site (no CORS preflight is ever granted) and
@@ -1443,6 +1580,39 @@ list goes to the trash. Looking never changes anything.
 - Before anything moves, each file is looked at again: it must be the same file as on the list,
   and still unused. Links are never followed.
 
+### Unpacking archives
+
+When a torrent finishes, its RAR archives (with volumes), ZIP archives, and 7z archives can be
+unpacked (`core::unpack`). The setting is the server's (`Settings::unpack`), a label group's, or a
+torrent's own, as with moving completed files. `POST /torrents/{id}/unpack` unpacks what is
+complete and isn't unpacked yet, whatever the setting says. Turning the setting on doesn't unpack
+torrents that finished before. It is a core feature, because plugins can't read files.
+
+- **Where to.** Each archive gets a new folder with its name: next to the archive, or at the
+  archive's own path in the torrent below the folder that was chosen. The archives stay as they
+  are, so the torrent seeds on.
+- **How.** One torrent at a time, as a job of its space. An archive is unpacked to a temporary
+  folder next to its place, which is renamed when everything in it is right. After a stop halfway,
+  the next start deletes the temporary folder and begins again.
+- **Never over anything.** If the folder is there already, it is left alone. If it has every file
+  of the archive with the right size, the archive counts as unpacked before; otherwise it fails.
+- **Archives come from strangers.** `apitorrent-unpack` reads the whole list of names before it
+  writes anything, and refuses the archive for one that is absolute, leads out of the folder,
+  this system doesn't take as it is, or is there twice, and for links and devices. It limits the
+  number of files, the depth of folders, the memory, and how much larger the files are than the
+  archive. What comes out can't be more than the archive said, and checksums are checked. Nothing
+  becomes executable, and nothing in an archive is run or unpacked in turn.
+- **Free space.** It stops before a disk would have less free than the floor.
+- **Passwords.** The ones in the settings (write-only, as the proxy's is), and one that is given
+  for a torrent, which is only held in memory. No others are tried.
+- **Libraries.** `rars` for RAR 4 and 5, `sevenz-rust2`, and `zip`: all in Rust and open source, so
+  no other program is needed. ZIP archives in the old split form (`.z01`) aren't supported.
+- **Removing.** What was unpacked is written down (`unpacks` in the database). Removing the torrent
+  with its files takes those files along, to the trash or for good, if they still have the size
+  they came with and no other torrent has them. Files that were there before stay, and so does all
+  of it when the torrent's files are kept. While the torrent is here, none of it counts as files
+  without a torrent. Moving the torrent leaves the unpacked files where they are.
+
 ### Backups
 
 `core::backup`, `/api/v1/backups`, server admins only. A backup is a zip with a `manifest.json`
@@ -1516,7 +1686,8 @@ verifies is suggested; otherwise the first one is, unverified, with a note to mo
 Only the instance's download directory is a storage root so far (see `ISSUES.md`).
 
 **Web locators** (`http://`, `https://`) name a web server listing the root's files (an
-nginx `autoindex`, say); apitorrent never serves the files itself. They are normalised with a
+nginx `autoindex`, say), which then sends finished files in place of apitorrent (see "Files over
+HTTP"). They are normalised with a
 trailing `/`, may name the top of a host, and give the desktop app no local candidates. The
 web UI (`web/src/components/webLinks.ts`) links a finished file, and the save folder, through
 the first web locator of the innermost root holding the save path: the path below the root
@@ -1527,6 +1698,47 @@ verified in the browser, which couldn't read another origin without CORS headers
 `<locator>.apitorrent-root` with the strict HTTP client and compare the id; Settings runs it
 on save and on request. It is advice only, so a failure never hides the links: the daemon may
 not reach its own public address, or get past the web server's sign-in.
+
+## Files over HTTP
+
+A torrent's files, to whoever may see the torrent in its space: viewers and read-only tokens too,
+since it is a read. A file is named by its torrent and its number in it, never by a path.
+
+- **Reading** (`apitorrent-engine/src/torrent/readers.rs`). A `FileReader` asks the torrent's
+  actor for a range, and gets the bytes once every piece of it has been checked and written, or a
+  reason why they can't come: checking, paused, no free space, skipped, no peers, or nothing new
+  for 30 seconds. Meanwhile the pieces from its place on (32 MiB, at least 4) come before all
+  others, in turn for several readers, and a piece that is waited for longer than 3 seconds is
+  asked of a second peer. Peers are then asked for one second of data ahead rather than three, so
+  that a jump isn't stuck behind what was asked for before it. Dropping the reader ends all that.
+- **Finding the file** (`apitorrent-core/src/content.rs`). The engine's storage knows where a file
+  is, so renames, moves, and the unfinished folder need nothing here. A symbolic link is followed
+  only to the torrent's own save folder or a storage folder. When several spaces share a torrent,
+  each has only the files that it wants.
+- **One file** (`GET /torrents/{id}/files/{n}/content`) has ranges, an `ETag`, and `HEAD`. The
+  first answer waits up to 45 seconds for a part that isn't here, and is an error with a code
+  after that, not a file that never comes.
+- **Several** (`GET /torrents/{id}/archive`, `zip_stream.rs`) are a zip made as it is sent. Its
+  length is known before, so a browser can tell one that was cut short. The files in it are in
+  Deflate's "stored" blocks rather than the zip's own "stored" method: their sizes and checksums
+  then follow the data, which readers accept only for compressed entries. ZIP64 when needed.
+- **Links** (`/links`, `apitorrent-auth/src/links.rs`) are for programs that can't sign in. The
+  database has the SHA-256 of a 256-bit secret, with its maker, space, torrent, and file. A link
+  opens that file and nothing else, until it expires (a day, or up to 30), is revoked, or its
+  maker is disabled or leaves the space; an open download ends then too. The secret is in the
+  path, as a player can send nothing else, and is taken out of the server's own log. The
+  playlist for a link is made in the page.
+- **Strangers wrote these files.** Every answer is an attachment, with `nosniff`, a
+  `Content-Security-Policy` of `sandbox; default-src 'none'`, and a type from a fixed list of
+  audio and video, by the file's ending; anything else is `application/octet-stream`. So a page
+  or an SVG in a torrent never runs beside the web UI, while `<video>` still plays.
+- **Limits.** 64 answers at once, and 16 for one user or link. Each holds 256 KiB at a time and
+  reads outside the threads that serve peers. It isn't torrent traffic: totals, ratios, and speed
+  limits leave it out.
+- **The desktop app** can't let the page reach the server. It saves a file itself
+  (`saving.rs`, to a file beside the chosen one until it is whole), and answers the page's player
+  on a protocol of its own (`media.rs`) in parts of at most 1 MiB. Between the parts it keeps the
+  server's answer open, so what comes next stays ahead of the rest.
 
 ## Automation
 
@@ -1974,6 +2186,9 @@ works as before, and the UI hides the switcher.
     Rust's live allocations. V8 (each plugin isolate's heap statistics, sampled on its own
     thread) and SQLite (`sqlite3_memory_used`) allocate outside it and say what they hold.
     Private memory left over is what the allocator keeps for reuse, and threads' stacks.
+    glibc returns little of that by itself, so on Linux both look once a minute and
+    calls `malloc_trim` when it has grown by 32 MiB since the last trim
+    (`apitorrent_memory::keep_trimmed`).
   - Rust's allocations are split by owner from `heap_bytes()` estimates (capacities) of the
     structures that grow: each space gets its torrents' pieces being downloaded, metadata,
     live state (picker, hashes, file tables, trackers, known peers, the core's records and
@@ -2128,8 +2343,9 @@ update key signed, so no paid code-signing certificate is involved. Plan and dec
   GitHub's latest *published* release (`/releases/latest` never returns drafts or
   prereleases), so nothing ships until a person publishes it.
 - **The daemon** checks once a day (`UpdateSettings.checkDaily`, on by default, kept in
-  `<data dir>/update.json`) and tells admins in the web UI. `--no-update-check`
-  (`APITORRENT_NO_UPDATE_CHECK`), for installs a package manager keeps current, starts no
+  `<data dir>/update.json`) and tells admins in the web UI. An executable in `/usr/bin` or a
+  Homebrew `Cellar` belongs to a package manager, and `--no-update-check`
+  (`APITORRENT_NO_UPDATE_CHECK`) says so for any other. Then the daemon starts no
   updater at all: no check, the update endpoints answer `updates_unavailable` (so the UI
   shows nothing), and `apitorrentd update` reports but won't install. An admin installs with
   `POST /api/v1/system/update/install` (audited), the UI's button, or `apitorrentd
@@ -2159,5 +2375,10 @@ update key signed, so no paid code-signing certificate is involved. Plan and dec
   systemd unit, with the executable in `/opt/apitorrent` owned by the service user so
   self-update can replace it. Any systemd unit needs `Restart=on-failure` (or `always`)
   for self-updates: the daemon exits with code 75 to be restarted into the new binary.
-  There is no Windows service or launchd plist yet.
+  Homebrew's service covers macOS (`Formula/apitorrentd.rb`). There is no Windows service yet.
+- **Packages** ([`packaging/linux`](../packaging/linux/README.md)): the release workflow builds the Linux programs against
+  glibc 2.28 (cargo-zigbuild) and makes the daemon's `.deb` and `.rpm` (nfpm). Publishing a release runs
+  `.github/workflows/packages.yml`, which rebuilds the apt and dnf repositories on GitHub Pages from the last three
+  releases and points the Homebrew formula and cask, both in this repository, at the new one. The packages are signed
+  with an OpenPGP key of their own, not the update key.
 - **Desktop**: Tauri 2, with WebView2 on Windows, WKWebView on macOS and WebKitGTK on Linux.

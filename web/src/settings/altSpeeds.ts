@@ -6,6 +6,7 @@ import type { AltSpeeds } from "../api/generated/AltSpeeds";
 import type { AltSpeedsStatus } from "../api/generated/AltSpeedsStatus";
 import type { SpeedPeriod } from "../api/generated/SpeedPeriod";
 import type { Weekday } from "../api/generated/Weekday";
+import { formatLocale } from "../i18n/format";
 
 export const DAYS: readonly { day: Weekday; short: string; name: string }[] = [
   { day: "monday", short: t`Mon`, name: t`Monday` },
@@ -22,9 +23,9 @@ export const NEW_PERIOD: SpeedPeriod = { days: ["monday", "tuesday", "wednesday"
 
 const DAY_MINUTES = 24 * 60;
 
-/** Minutes after midnight as a time of day, the way the user's locale writes it. */
+/** Minutes after midnight as a time of day, the way the UI's language writes it. */
 export function formatMinutes(minutes: number): string {
-  return new Date(minutes * 60_000).toLocaleTimeString(undefined, { timeStyle: "short", timeZone: "UTC" });
+  return new Date(minutes * 60_000).toLocaleTimeString(formatLocale(), { timeStyle: "short", timeZone: "UTC" });
 }
 
 /** A typed time of day ("9", "9:30 pm", "21:30") as minutes after midnight, or null. */
@@ -89,6 +90,6 @@ export function soon(ms: number, now: number, zone = false): string {
   const at = new Date(ms);
   const time = { hour: "numeric", minute: "2-digit", timeZoneName: zone ? "short" : undefined } as const;
   return at.toDateString() === new Date(now).toDateString()
-    ? at.toLocaleTimeString(undefined, time)
-    : at.toLocaleString(undefined, { weekday: "short", ...time });
+    ? at.toLocaleTimeString(formatLocale(), time)
+    : at.toLocaleString(formatLocale(), { weekday: "short", ...time });
 }

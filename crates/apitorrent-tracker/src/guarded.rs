@@ -67,6 +67,34 @@ impl Resolve for PublicOnly {
     }
 }
 
+/// Resolves names, keeping only addresses on this machine or its network: for a service the
+/// user pointed at by name, whose traffic must not go anywhere else.
+#[derive(Debug, Clone)]
+pub struct LocalOnly {
+    net: Net,
+}
+
+impl LocalOnly {
+    pub fn new(net: Net) -> Self {
+        Self { net }
+    }
+}
+
+impl Resolve for LocalOnly {
+    fn resolve(&self, name: Name) -> Resolving {
+        let host = name.as_str().to_owned();
+        let net = self.net.clone();
+        Box::pin(async move {
+            let mut found = net.resolve(&host, 0).await?;
+            found.retain(|a| !is_public(a.ip()));
+            if found.is_empty() {
+                return Err(format!("{host} has no address on this server's network").into());
+            }
+            Ok(Box::new(found.into_iter()) as Addrs)
+        })
+    }
+}
+
 /// Of the addresses a name resolved to, those a request may go to: the public ones, or for
 /// `localhost` this machine's own.
 pub fn keep_reachable(host: &str, addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
@@ -91,7 +119,7 @@ pub fn is_local_host<S: AsRef<str>>(host: &Host<S>) -> bool {
 
 /// Whether a host name is of a kind that only local networks use. A proxy that looks names
 /// up itself doesn't say where they lead, so their form is all there is to go by.
-fn is_local_name(name: &str) -> bool {
+pub fn is_local_name(name: &str) -> bool {
     let name = name.trim_end_matches('.');
     !name.contains('.')
         || [
@@ -297,6 +325,20 @@ mod tests {
         assert_eq!(keep_reachable("app.localhost.", addrs).len(), 2);
         // A name that only resolves to the LAN yields nothing.
         assert!(keep_reachable("nas.example", vec!["192.168.1.2:0".parse().unwrap()]).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_near_name_leads_nowhere_else() {
+        let near = LocalOnly::new(Net::unbound());
+        let found = near.resolve("localhost".parse().unwrap()).await.unwrap();
+        assert!(found.into_iter().all(|a| a.ip().is_loopback()));
+        let Err(e) = near.resolve("192.0.32.7".parse().unwrap()).await else {
+            panic!("that is a public address");
+        };
+        assert!(
+            e.to_string()
+                .contains("no address on this server's network")
+        );
     }
 
     #[test]

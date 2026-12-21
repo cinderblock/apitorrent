@@ -62,7 +62,7 @@ impl IntoResponse for Failure {
 
 pub(crate) type AuthResult<T> = Result<T, Failure>;
 
-fn enabled(s: &AppState) -> AuthResult<&Auth> {
+pub(crate) fn enabled(s: &AppState) -> AuthResult<&Auth> {
     match &s.auth {
         AuthMode::Enabled(a) => Ok(a),
         AuthMode::DisabledOnLoopback => Err(Failure(AuthError::Unavailable(
@@ -71,7 +71,7 @@ fn enabled(s: &AppState) -> AuthResult<&Auth> {
     }
 }
 
-fn principal(ctx: &RequestCtx) -> AuthResult<&Principal> {
+pub(crate) fn principal(ctx: &RequestCtx) -> AuthResult<&Principal> {
     ctx.principal
         .as_ref()
         .ok_or(Failure(AuthError::Unauthorized))
@@ -161,6 +161,14 @@ pub(crate) fn signed_in(
     Ok(resp)
 }
 
+/// Who is signed in, and how one can sign in.
+#[utoipa::path(
+    get,
+    path = "/auth/status",
+    operation_id = "getAuthStatus",
+    tag = "Signing in",
+    responses((status = 200, body = AuthStatus))
+)]
 pub(crate) async fn status(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -168,6 +176,16 @@ pub(crate) async fn status(
     Ok(Json(status_for(&s, &ctx, ctx.principal.as_ref())?))
 }
 
+/// Start creating the first admin's passkey.
+///
+/// The setup token is the permission.
+#[utoipa::path(
+    post,
+    path = "/auth/setup/start",
+    operation_id = "startSetup",
+    tag = "Signing in",
+    responses((status = 200, body = CeremonyStart))
+)]
 pub(crate) async fn setup_start(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -183,6 +201,14 @@ pub(crate) async fn setup_start(
     )?))
 }
 
+/// Create the first admin with the new passkey.
+#[utoipa::path(
+    post,
+    path = "/auth/setup/finish",
+    operation_id = "finishSetup",
+    tag = "Signing in",
+    responses((status = 200, body = AuthStatus))
+)]
 pub(crate) async fn setup_finish(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -199,6 +225,14 @@ pub(crate) async fn setup_finish(
     signed_in(&s, &ctx, &session)
 }
 
+/// Create the first admin with a password.
+#[utoipa::path(
+    post,
+    path = "/auth/setup/password",
+    operation_id = "setupWithPassword",
+    tag = "Signing in",
+    responses((status = 200, body = AuthStatus))
+)]
 pub(crate) async fn setup_password(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -219,6 +253,14 @@ pub(crate) async fn setup_password(
     signed_in(&s, &ctx, &session)
 }
 
+/// Start signing in with a passkey.
+#[utoipa::path(
+    post,
+    path = "/auth/login/passkey/start",
+    operation_id = "startLogin",
+    tag = "Signing in",
+    responses((status = 200, body = CeremonyStart))
+)]
 pub(crate) async fn login_start(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -226,6 +268,16 @@ pub(crate) async fn login_start(
     Ok(Json(enabled(&s)?.start_login(&ctx.host, &ctx.meta)?))
 }
 
+/// Sign in with a passkey.
+///
+/// Sets the session cookie.
+#[utoipa::path(
+    post,
+    path = "/auth/login/passkey/finish",
+    operation_id = "finishLogin",
+    tag = "Signing in",
+    responses((status = 200, body = AuthStatus))
+)]
 pub(crate) async fn login_finish(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -241,7 +293,16 @@ pub(crate) async fn login_finish(
     signed_in(&s, &ctx, &session)
 }
 
-/// A password sign-in, or the password step after a passkey when it's a second factor.
+/// Sign in with a password.
+///
+/// Also the second step after a passkey, for accounts that use both. Sets the session cookie.
+#[utoipa::path(
+    post,
+    path = "/auth/login/password",
+    operation_id = "loginWithPassword",
+    tag = "Signing in",
+    responses((status = 200, body = AuthStatus))
+)]
 pub(crate) async fn login_password(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -265,6 +326,14 @@ pub(crate) async fn login_password(
     signed_in(&s, &ctx, &session)
 }
 
+/// Sign out.
+#[utoipa::path(
+    post,
+    path = "/auth/logout",
+    operation_id = "logout",
+    tag = "Signing in",
+    responses((status = 204))
+)]
 pub(crate) async fn logout(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -278,6 +347,16 @@ pub(crate) async fn logout(
     Ok(resp)
 }
 
+/// Start confirming it's you with a passkey.
+///
+/// Creating tokens and other sensitive steps need a recent sign-in.
+#[utoipa::path(
+    post,
+    path = "/auth/reauth/passkey/start",
+    operation_id = "startReauth",
+    tag = "Signing in",
+    responses((status = 200, body = CeremonyStart))
+)]
 pub(crate) async fn reauth_start(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -289,6 +368,14 @@ pub(crate) async fn reauth_start(
     )?))
 }
 
+/// Confirm it's you with a passkey.
+#[utoipa::path(
+    post,
+    path = "/auth/reauth/passkey/finish",
+    operation_id = "finishReauth",
+    tag = "Signing in",
+    responses((status = 200, body = AuthStatus))
+)]
 pub(crate) async fn reauth_finish(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -304,6 +391,14 @@ pub(crate) async fn reauth_finish(
     signed_in(&s, &ctx, &session)
 }
 
+/// Confirm it's you with a password.
+#[utoipa::path(
+    post,
+    path = "/auth/reauth/password",
+    operation_id = "reauthWithPassword",
+    tag = "Signing in",
+    responses((status = 200, body = AuthStatus))
+)]
 pub(crate) async fn reauth_password(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -316,6 +411,14 @@ pub(crate) async fn reauth_password(
     signed_in(&s, &ctx, &session)
 }
 
+/// Your passkeys.
+#[utoipa::path(
+    get,
+    path = "/auth/passkeys",
+    operation_id = "listPasskeys",
+    tag = "Account",
+    responses((status = 200, body = Vec<PasskeyInfo>))
+)]
 pub(crate) async fn passkeys(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -323,6 +426,14 @@ pub(crate) async fn passkeys(
     Ok(Json(enabled(&s)?.list_passkeys(principal(&ctx)?)?))
 }
 
+/// Start adding a passkey.
+#[utoipa::path(
+    post,
+    path = "/auth/passkeys/start",
+    operation_id = "startAddPasskey",
+    tag = "Account",
+    responses((status = 200, body = CeremonyStart))
+)]
 pub(crate) async fn passkey_start(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -332,6 +443,14 @@ pub(crate) async fn passkey_start(
     ))
 }
 
+/// Add a passkey.
+#[utoipa::path(
+    post,
+    path = "/auth/passkeys/finish",
+    operation_id = "finishAddPasskey",
+    tag = "Account",
+    responses((status = 201, body = PasskeyInfo))
+)]
 pub(crate) async fn passkey_finish(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -348,6 +467,14 @@ pub(crate) async fn passkey_finish(
     Ok((StatusCode::CREATED, Json(info)))
 }
 
+/// Rename a passkey.
+#[utoipa::path(
+    patch,
+    path = "/auth/passkeys/{id}",
+    operation_id = "renamePasskey",
+    tag = "Account",
+    responses((status = 204))
+)]
 pub(crate) async fn passkey_rename(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -358,6 +485,14 @@ pub(crate) async fn passkey_rename(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Remove a passkey.
+#[utoipa::path(
+    delete,
+    path = "/auth/passkeys/{id}",
+    operation_id = "deletePasskey",
+    tag = "Account",
+    responses((status = 204))
+)]
 pub(crate) async fn passkey_delete(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -367,6 +502,14 @@ pub(crate) async fn passkey_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Set your password.
+#[utoipa::path(
+    put,
+    path = "/auth/password",
+    operation_id = "setPassword",
+    tag = "Account",
+    responses((status = 204))
+)]
 pub(crate) async fn password_set(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -379,6 +522,14 @@ pub(crate) async fn password_set(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Remove your password.
+#[utoipa::path(
+    delete,
+    path = "/auth/password",
+    operation_id = "deletePassword",
+    tag = "Account",
+    responses((status = 204))
+)]
 pub(crate) async fn password_delete(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -387,6 +538,14 @@ pub(crate) async fn password_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Your API tokens.
+#[utoipa::path(
+    get,
+    path = "/auth/tokens",
+    operation_id = "listTokens",
+    tag = "Account",
+    responses((status = 200, body = Vec<ApiTokenInfo>))
+)]
 pub(crate) async fn tokens(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -394,6 +553,17 @@ pub(crate) async fn tokens(
     Ok(Json(enabled(&s)?.list_tokens(principal(&ctx)?)?))
 }
 
+/// Create an API token.
+///
+/// It works in the space this request is in. Needs a browser session with a recent sign-in.
+/// The token itself is shown only here.
+#[utoipa::path(
+    post,
+    path = "/auth/tokens",
+    operation_id = "createToken",
+    tag = "Account",
+    responses((status = 201, body = CreatedToken))
+)]
 pub(crate) async fn token_create(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -412,6 +582,14 @@ pub(crate) async fn token_create(
     Ok(resp)
 }
 
+/// Revoke an API token.
+#[utoipa::path(
+    delete,
+    path = "/auth/tokens/{id}",
+    operation_id = "deleteToken",
+    tag = "Account",
+    responses((status = 204))
+)]
 pub(crate) async fn token_delete(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -421,6 +599,14 @@ pub(crate) async fn token_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The browsers you are signed in with.
+#[utoipa::path(
+    get,
+    path = "/auth/sessions",
+    operation_id = "listSessions",
+    tag = "Account",
+    responses((status = 200, body = Vec<SessionInfo>))
+)]
 pub(crate) async fn sessions(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -428,6 +614,14 @@ pub(crate) async fn sessions(
     Ok(Json(enabled(&s)?.list_sessions(principal(&ctx)?)?))
 }
 
+/// Sign a browser out.
+#[utoipa::path(
+    delete,
+    path = "/auth/sessions/{id}",
+    operation_id = "deleteSession",
+    tag = "Account",
+    responses((status = 204))
+)]
 pub(crate) async fn session_delete(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -453,7 +647,16 @@ fn no_store(mut resp: Response) -> Response {
     resp
 }
 
-/// An app asks to be paired (no sign-in).
+/// Ask to be paired, as an app does.
+///
+/// Answers a code for the user to approve in a browser, and a secret to poll with.
+#[utoipa::path(
+    post,
+    path = "/auth/devices/requests",
+    operation_id = "requestDevice",
+    tag = "Devices",
+    responses((status = 201, body = DeviceRequestStarted))
+)]
 pub(crate) async fn device_request(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -467,7 +670,16 @@ pub(crate) async fn device_request(
     ))
 }
 
-/// The app polls for the approval (no sign-in; the poll secret is the proof).
+/// Ask whether the pairing was approved.
+///
+/// The poll secret is the permission.
+#[utoipa::path(
+    post,
+    path = "/auth/devices/poll",
+    operation_id = "pollDevice",
+    tag = "Devices",
+    responses((status = 200, body = DevicePollResponse))
+)]
 pub(crate) async fn device_poll(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -477,6 +689,14 @@ pub(crate) async fn device_poll(
     Ok(no_store(Json(r).into_response()))
 }
 
+/// What asks to be paired with a code.
+#[utoipa::path(
+    post,
+    path = "/auth/devices/lookup",
+    operation_id = "lookupDevice",
+    tag = "Devices",
+    responses((status = 200, body = DeviceRequestInfo))
+)]
 pub(crate) async fn device_lookup(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -489,7 +709,16 @@ pub(crate) async fn device_lookup(
     )?))
 }
 
-/// Approve a device into the space the request is in, as tokens are bound.
+/// Approve a device.
+///
+/// It works in the space this request is in.
+#[utoipa::path(
+    post,
+    path = "/auth/devices/approve",
+    operation_id = "approveDevice",
+    tag = "Devices",
+    responses((status = 204))
+)]
 pub(crate) async fn device_approve(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -503,6 +732,14 @@ pub(crate) async fn device_approve(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Refuse a device.
+#[utoipa::path(
+    post,
+    path = "/auth/devices/deny",
+    operation_id = "denyDevice",
+    tag = "Devices",
+    responses((status = 204))
+)]
 pub(crate) async fn device_deny(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -512,6 +749,14 @@ pub(crate) async fn device_deny(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Your paired devices.
+#[utoipa::path(
+    get,
+    path = "/auth/devices",
+    operation_id = "listDevices",
+    tag = "Devices",
+    responses((status = 200, body = Vec<DeviceInfo>))
+)]
 pub(crate) async fn devices(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -519,8 +764,16 @@ pub(crate) async fn devices(
     Ok(Json(enabled(&s)?.list_devices(principal(&ctx)?)?))
 }
 
-/// A one-use link that signs the device's user in on a browser, once they create a
-/// passkey there (a device with the `account` permission).
+/// A link that signs the device's user in on a browser, once.
+///
+/// They create a passkey there. For devices with the `account` permission.
+#[utoipa::path(
+    post,
+    path = "/auth/devices/browser-link",
+    operation_id = "createBrowserLink",
+    tag = "Devices",
+    responses((status = 200, body = BrowserLink))
+)]
 pub(crate) async fn browser_link(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -532,6 +785,14 @@ pub(crate) async fn browser_link(
     }))
 }
 
+/// Remove a paired device.
+#[utoipa::path(
+    delete,
+    path = "/auth/devices/{id}",
+    operation_id = "deleteDevice",
+    tag = "Devices",
+    responses((status = 204))
+)]
 pub(crate) async fn device_delete(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,

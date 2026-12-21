@@ -3,7 +3,12 @@
 
 use std::sync::Arc;
 
+use std::time::Duration;
+
+use bytes::Bytes;
+
 use apitorrent_client::{RawResponse, Remote, SyncSocket};
+use apitorrent_server::EmbeddedStream;
 use apitorrent_types::backup::RestorePreview;
 use apitorrent_types::{ApiError, StorageRoot};
 
@@ -15,6 +20,97 @@ pub fn problem(answer: &RawResponse) -> String {
         |_| format!("the server answered {}", answer.status),
         |e| e.message,
     )
+}
+
+/// The server ends a file it can't go on with sooner than this, so a longer silence is a
+/// connection that went away.
+const SILENCE: Duration = Duration::from_secs(120);
+
+/// The most that is read of an answer that says what is wrong.
+const MAX_PROBLEM: usize = 64 * 1024;
+
+/// An answer that is read a piece at a time, however long it is.
+pub enum Answer {
+    Remote(apitorrent_client::Answer),
+    Local(EmbeddedStream),
+    #[cfg(test)]
+    Made {
+        status: u16,
+        headers: Vec<(&'static str, String)>,
+        chunks: std::collections::VecDeque<Bytes>,
+    },
+}
+
+impl Answer {
+    pub fn status(&self) -> u16 {
+        match self {
+            Self::Remote(a) => a.status(),
+            Self::Local(a) => a.status(),
+            #[cfg(test)]
+            Self::Made { status, .. } => *status,
+        }
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        match self {
+            Self::Remote(a) => a.header(name),
+            Self::Local(a) => a.header(name),
+            #[cfg(test)]
+            Self::Made { headers, .. } => headers
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| v.as_str()),
+        }
+    }
+
+    /// The next piece of the body; `None` at its end.
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, String> {
+        let next = async {
+            match self {
+                Self::Remote(a) => a.chunk().await.map_err(|e| e.to_string()),
+                Self::Local(a) => a.chunk().await.map_err(|e| e.to_string()),
+                #[cfg(test)]
+                Self::Made { chunks, .. } => Ok(chunks.pop_front()),
+            }
+        };
+        tokio::time::timeout(SILENCE, next)
+            .await
+            .map_err(|_| "the server stopped answering".to_owned())?
+    }
+
+    /// The whole answer, for one that isn't a file.
+    pub async fn read(&mut self) -> Result<RawResponse, String> {
+        let mut body = Vec::new();
+        while let Some(chunk) = self.chunk().await? {
+            body.extend_from_slice(&chunk);
+            if body.len() > MAX_PROBLEM {
+                break;
+            }
+        }
+        Ok(RawResponse {
+            status: self.status(),
+            content_type: self.header("content-type").map(str::to_owned),
+            body,
+        })
+    }
+}
+
+#[cfg(test)]
+impl Answer {
+    pub fn of(status: u16, chunks: &[&'static [u8]]) -> Self {
+        Self::Made {
+            status,
+            headers: Vec::new(),
+            chunks: chunks.iter().map(|c| Bytes::from_static(c)).collect(),
+        }
+    }
+
+    pub fn with_header(mut self, name: &'static str, value: &str) -> Self {
+        if let Self::Made { headers, .. } = &mut self {
+            headers.push((name, value.to_owned()));
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -50,6 +146,28 @@ impl Backend {
                     content_type: r.content_type,
                     body: r.body,
                 })
+            }
+        }
+    }
+
+    /// Get an API path and read the answer as it comes, from byte `range` on when it is given
+    /// (as in a `Range` header).
+    pub async fn open(&self, path: &str, range: Option<&str>) -> Result<Answer, String> {
+        match self {
+            Self::Remote(r) => r
+                .open(path, range)
+                .await
+                .map(Answer::Remote)
+                .map_err(|e| e.to_string()),
+            Self::Local(node) => {
+                if !apitorrent_client::is_api_path(path) {
+                    return Err(format!("not an API path: {path}"));
+                }
+                node.embedded
+                    .open(path, range)
+                    .await
+                    .map(Answer::Local)
+                    .map_err(|e| e.to_string())
             }
         }
     }

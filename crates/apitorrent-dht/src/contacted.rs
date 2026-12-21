@@ -13,7 +13,7 @@ use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 /// How long each window lasts; an IP is remembered for between one and two of them.
-pub const WINDOW: Duration = Duration::from_secs(10 * 60);
+pub const WINDOW: Duration = Duration::from_mins(10);
 /// Most IPs a window holds. A full window can't vouch for anything, so queries aren't
 /// judged until it has rotated out.
 const MAX_PER_WINDOW: usize = 1 << 16;

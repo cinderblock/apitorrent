@@ -1,0 +1,6 @@
+#!/bin/sh
+# $1 is how many versions stay installed: 0 on removal, 1 on an upgrade.
+if [ "$1" -eq 0 ]; then
+	systemctl --no-reload disable --now apitorrentd.service >/dev/null 2>&1
+fi
+exit 0

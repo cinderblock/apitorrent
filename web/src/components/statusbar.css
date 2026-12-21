@@ -49,11 +49,15 @@
   color: var(--err);
 }
 
-/* Status-bar port cluster: port trigger + clickable reachability status. */
+/* The peer port and whether it is open; its panel has the details and the check. */
 .statusbar-port {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+.statusbar-port > .hover-panel-root {
+  display: flex;
 }
 
 .statusbar-port-dot {

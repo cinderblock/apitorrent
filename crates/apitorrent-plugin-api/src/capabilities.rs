@@ -10,16 +10,19 @@ pub fn describe_scope(s: PluginApiScope) -> &'static str {
         PluginApiScope::TorrentsRead => "see all torrents and their details",
         PluginApiScope::TorrentsAdd => "add torrents and magnet links",
         PluginApiScope::TorrentsControl => {
-            "start, pause, and recheck torrents, and change their display names, labels, tags, and limits"
+            "start, pause, and recheck torrents, choose their files, and change their display names, labels, tags, and limits"
         }
         PluginApiScope::TorrentsFiles => {
             "move torrent data within the download folder, and rename files and folders"
         }
+        PluginApiScope::TorrentsTrackers => "change which trackers torrents announce to",
         PluginApiScope::TorrentsRemove => "remove torrents, and delete their data",
         PluginApiScope::EventsRead => "be told when torrents are added, change state or finish",
         PluginApiScope::SpeedsControl => {
             "turn the alternative speed limits on and off for the whole server"
         }
+        PluginApiScope::SpeedsLimits => "change the speed limits for the whole server",
+        PluginApiScope::PeersBan => "ban peer IP addresses for the whole server",
         PluginApiScope::TokensVerify => {
             "check the apitorrent API tokens its clients sign in with, and learn whose they are"
         }
@@ -35,6 +38,9 @@ pub fn describe_role(r: PluginRole) -> &'static str {
         PluginRole::ApiCompat => "act as another client's API (compatibility layer)",
         PluginRole::DnsProvider => "publish DNS records for certificates (DNS provider)",
         PluginRole::TrackerAdapter => "adapt behaviour to specific trackers",
+        PluginRole::Search => {
+            "answer torrent searches, and have the server download the torrents you pick from the results"
+        }
     }
 }
 
@@ -70,6 +76,13 @@ pub fn expansion(wanted: &PluginCapabilities, granted: &PluginCapabilities) -> V
         if !granted.network_from_settings.contains(path) {
             out.push(format!(
                 "connect to the hosts you enter in its `{path}` setting"
+            ));
+        }
+    }
+    for path in &wanted.local_network_from_settings {
+        if !granted.local_network_from_settings.contains(path) {
+            out.push(format!(
+                "connect to the servers whose URLs you enter in its `{path}` setting, also on your own network"
             ));
         }
     }
@@ -194,8 +207,9 @@ mod tests {
             ],
             kv: true,
             schedule: true,
-            roles: vec![PluginRole::DnsProvider],
+            roles: vec![PluginRole::DnsProvider, PluginRole::Search],
             network_from_settings: vec!["feeds[].url".into()],
+            local_network_from_settings: vec!["servers[].url".into()],
             smtp_from_settings: vec!["emailServer".into()],
         };
         let e = expansion(&wanted, &granted);
@@ -204,6 +218,7 @@ mod tests {
             [
                 "connect to http://example.com",
                 "connect to the hosts you enter in its `feeds[].url` setting",
+                "connect to the servers whose URLs you enter in its `servers[].url` setting, also on your own network",
                 "send encrypted email through the mail server you enter in its `emailServer` setting",
                 "remove torrents, and delete their data",
                 "check the apitorrent API tokens its clients sign in with, and learn whose they are",
@@ -213,6 +228,7 @@ mod tests {
                 "store its own data",
                 "run jobs on a schedule",
                 "publish DNS records for certificates (DNS provider)",
+                "answer torrent searches, and have the server download the torrents you pick from the results",
             ]
         );
     }

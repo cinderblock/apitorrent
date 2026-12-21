@@ -18,7 +18,7 @@ use common::authenticator::SoftAuthenticator;
 use common::{AuthFixture, PASSWORD, Req, Resp, app, core, send};
 
 const ORIGIN: &str = "http://localhost:8742";
-const DAY: Duration = Duration::from_secs(86_400);
+const DAY: Duration = Duration::from_hours(24);
 
 async fn post(app: &axum::Router, path: &str, body: Value, cookie: Option<&str>) -> Resp {
     let mut r = Req::post(path).browser().json(&body);
@@ -726,7 +726,7 @@ async fn disabling_and_deleting_users() {
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{method}");
     }
     // Managing users needs a recent sign-in.
-    f.advance(Duration::from_secs(11 * 60));
+    f.advance(Duration::from_mins(11));
     let r = call(
         &app,
         "DELETE",

@@ -133,6 +133,12 @@ pub trait PluginService: Send + Sync + 'static {
         let _ = id;
         false
     }
+    /// Whether its settings can open the server's own network to it (its manifest has
+    /// `localNetworkFromSettings`), so that only server admins may change them.
+    fn reaches_local_network(&self, id: &str) -> bool {
+        let _ = id;
+        false
+    }
     /// Spaces were created or deleted: start and stop space-aware plugins' instances.
     fn spaces_changed(&self) -> BoxFuture<()> {
         Box::pin(async {})

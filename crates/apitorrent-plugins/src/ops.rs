@@ -26,7 +26,7 @@ use apitorrent_plugin_api::{
     PluginHttpResponse, PluginLogLevel, PluginRole, TorrentControl, VerifiedToken,
 };
 use apitorrent_types::tags::TagEdit;
-use apitorrent_types::{AddSource, AddTorrentRequest, QueueMove, SeedLimits};
+use apitorrent_types::{AddSource, AddTorrentRequest, FilePriority, QueueMove, SeedLimits};
 
 use crate::HostConfig;
 use crate::fetch::{FetchArgs, FetchError, Fetcher};
@@ -170,12 +170,17 @@ deno_core::extension!(
         op_at_route,
         op_at_role,
         op_at_alt_speeds,
+        op_at_speed_limits,
+        op_at_ban_peer,
+        op_at_app_stats,
         op_at_app_info,
         op_at_auth_login,
         op_at_auth_session,
         op_at_auth_logout,
         op_at_torrents_list,
         op_at_torrent_get,
+        op_at_torrent_pieces,
+        op_at_torrent_export,
         op_at_torrent_add,
         op_at_torrent_control,
         op_at_torrent_remove,
@@ -469,6 +474,8 @@ fn op_at_reply_role(state: &mut OpState, #[smi] id: u32, #[string] value: &str) 
 
 #[op2(fast)]
 fn op_at_reply_error(state: &mut OpState, #[smi] id: u32, #[string] message: &str) {
+    // Its caller sees this, and a plugin may have put a key in it, such as one in a URL.
+    let message = &ctx(state).logs.scrub(message);
     match state.borrow_mut::<Replies>().pending.remove(&id) {
         Some(Reply::Http(tx)) => {
             let _ = tx.send(Err(PluginError::Internal(message.to_owned())));
@@ -591,7 +598,7 @@ fn op_at_schedule(
         ));
     }
     let min = c.config.min_schedule_interval;
-    let max = Duration::from_secs(30 * 24 * 3600);
+    let max = Duration::from_hours(720);
     let interval = Duration::from_millis(interval_ms);
     if interval < min || interval > max || interval.is_zero() {
         return Err(range_error(format!(
@@ -773,6 +780,40 @@ async fn op_at_alt_speeds(state: Rc<RefCell<OpState>>, on: bool) -> Result<Strin
     on_main(&c.main, c.app.set_alt_speeds(on)).await
 }
 
+/// Set the speed limits in force now.
+#[op2]
+#[string]
+async fn op_at_speed_limits(
+    state: Rc<RefCell<OpState>>,
+    #[string] limits: String,
+) -> Result<String, JsErrorBox> {
+    #[derive(Deserialize)]
+    struct Limits {
+        download: Option<u64>,
+        upload: Option<u64>,
+    }
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::SpeedsLimits)?;
+    let l: Limits = from_json(&limits, "limits")?;
+    on_main(&c.main, c.app.set_speed_limits(l.download, l.upload)).await
+}
+
+#[op2]
+#[string]
+fn op_at_ban_peer(state: &OpState, #[string] ip: &str) -> Result<String, JsErrorBox> {
+    let c = ctx(state);
+    require(&c, PluginApiScope::PeersBan)?;
+    to_json(&AppResult::from(c.app.ban_peer(ip)))
+}
+
+#[op2]
+#[string]
+async fn op_at_app_stats(state: Rc<RefCell<OpState>>) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::TorrentsRead)?;
+    on_main(&c.main, c.app.stats()).await
+}
+
 /// An unguessable session id: 32 random bytes, in hex.
 fn session_id() -> String {
     use rand::Rng as _;
@@ -914,6 +955,42 @@ async fn op_at_torrent_get(
     on_main(&c.main, c.app.torrent(id)).await
 }
 
+#[op2]
+#[string]
+async fn op_at_torrent_pieces(
+    state: Rc<RefCell<OpState>>,
+    #[string] id: String,
+) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::TorrentsRead)?;
+    on_main(&c.main, c.app.pieces(id)).await
+}
+
+/// The `.torrent` file, in base64 with its name.
+#[op2]
+#[string]
+async fn op_at_torrent_export(
+    state: Rc<RefCell<OpState>>,
+    #[string] id: String,
+) -> Result<String, JsErrorBox> {
+    use base64::Engine as _;
+    #[derive(Serialize)]
+    struct Exported {
+        name: String,
+        data: String,
+    }
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::TorrentsRead)?;
+    let export = c.app.export_torrent(id);
+    let encoded = async move {
+        export.await.map(|e| Exported {
+            name: e.name,
+            data: base64::engine::general_purpose::STANDARD.encode(e.data),
+        })
+    };
+    on_main(&c.main, Box::pin(encoded)).await
+}
+
 /// A plugin may name a directory under the download directory, never anywhere else: plugins
 /// get no filesystem access, and a save path is one.
 fn check_save_path(p: &str) -> Result<(), JsErrorBox> {
@@ -940,7 +1017,7 @@ async fn op_at_torrent_add(
     let c = ctx(&state.borrow());
     require(&c, PluginApiScope::TorrentsAdd)?;
     let req: AddTorrentRequest = from_json(&req, "torrent")?;
-    if matches!(req.source, AddSource::Url { .. }) {
+    if matches!(req.source, AddSource::Url { .. } | AddSource::Search { .. }) {
         // It would reach hosts nobody granted the plugin.
         return Err(not_capable(
             "a plugin can't have the server download a URL: fetch it, and add the file".to_owned(),
@@ -990,6 +1067,21 @@ enum ControlArg {
         from: String,
         to: String,
     },
+    SetFilePriorities {
+        files: Vec<FilePriority>,
+    },
+    SetSequential {
+        on: bool,
+    },
+    SetFirstLast {
+        on: bool,
+    },
+    SetSuperSeed {
+        on: bool,
+    },
+    SetTrackers {
+        tiers: Vec<Vec<String>>,
+    },
 }
 
 impl ControlArg {
@@ -997,6 +1089,7 @@ impl ControlArg {
     fn scope(&self) -> PluginApiScope {
         match self {
             ControlArg::Move { .. } | ControlArg::Rename { .. } => PluginApiScope::TorrentsFiles,
+            ControlArg::SetTrackers { .. } => PluginApiScope::TorrentsTrackers,
             _ => PluginApiScope::TorrentsControl,
         }
     }
@@ -1041,6 +1134,11 @@ async fn op_at_torrent_control(
             TorrentControl::Move { save_path }
         }
         ControlArg::Rename { from, to } => TorrentControl::Rename { from, to },
+        ControlArg::SetFilePriorities { files } => TorrentControl::SetFilePriorities(files),
+        ControlArg::SetSequential { on } => TorrentControl::SetSequential(on),
+        ControlArg::SetFirstLast { on } => TorrentControl::SetFirstLast(on),
+        ControlArg::SetSuperSeed { on } => TorrentControl::SetSuperSeed(on),
+        ControlArg::SetTrackers { tiers } => TorrentControl::SetTrackers(tiers),
     };
     on_main(&c.main, c.app.control(id, action)).await
 }

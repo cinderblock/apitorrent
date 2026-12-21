@@ -106,7 +106,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
           />
         </SettingRow>
         <Note tone="warn">
-          <Trans>A backup contains your tracker passkeys and the proxy password. Store it as safely as you would a password.</Trans>
+          <Trans>A backup contains your tracker passkeys, the proxy password, and the passwords for archives. Store it as safely as you would a password.</Trans>
         </Note>
         <BackupList
           now={now}
@@ -277,11 +277,11 @@ function BackupRow({
             </button>
             {isDesktop() ? (
               <button type="button" disabled={busy} onClick={onSave}>
-                <Trans>Download</Trans>
+                <Trans context="save the file here">Download</Trans>
               </button>
             ) : (
               <a className="button-link" href={backupPath(file.name)} download={file.name}>
-                <Trans>Download</Trans>
+                <Trans context="save the file here">Download</Trans>
               </a>
             )}
             <button type="button" disabled={busy} onClick={() => setAsking(true)}>

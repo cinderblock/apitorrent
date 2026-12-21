@@ -53,6 +53,10 @@ pub struct AppState {
     pub watcher: Mutex<Option<tokio::task::AbortHandle>>,
     /// Device pairings in progress (see `pairing`).
     pub pairings: crate::pairing::Pairings,
+    /// Files being read for a window's player.
+    pub media: crate::media::Media,
+    /// Files being saved from the server to this computer.
+    pub saves: crate::saving::Saves,
 }
 
 impl AppState {
@@ -71,6 +75,8 @@ impl AppState {
             pending_links: Mutex::new(Vec::new()),
             watcher: Mutex::new(None),
             pairings: crate::pairing::Pairings::default(),
+            media: crate::media::Media::default(),
+            saves: crate::saving::Saves::default(),
         }
     }
 
@@ -125,6 +131,8 @@ pub async fn disconnect(state: &AppState) {
     if let Some(w) = state.watcher.lock().expect("not poisoned").take() {
         w.abort();
     }
+    // Another server's files may have the same paths.
+    state.media.close_all();
     *state.roots.lock().expect("not poisoned") = None;
     let old = state.active.write().await.take();
     if let Some(Active {

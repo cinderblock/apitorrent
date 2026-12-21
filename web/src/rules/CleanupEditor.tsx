@@ -27,8 +27,7 @@ const DAY = 24 * HOUR;
 
 /** A number that may be left out. `per` is how many of the kept unit one of the shown is. */
 function Amount({
-  before,
-  after,
+  sentence,
   name,
   value,
   per = 1,
@@ -36,8 +35,8 @@ function Amount({
   least = 0,
   onChange,
 }: {
-  before: ReactNode;
-  after?: ReactNode;
+  /** The whole condition, around its input. */
+  sentence: (input: ReactNode) => ReactNode;
   /** For screen readers: the whole condition. */
   name: string;
   value: number | null;
@@ -51,22 +50,22 @@ function Amount({
   const [text, setText] = useState(value === null ? "" : String(Number((value / per).toFixed(2))));
   return (
     <label className="cleanup-amount">
-      <span>{before}</span>
-      <input
-        type="number"
-        aria-label={name}
-        min={0}
-        step="any"
-        inputMode="decimal"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          const typed = e.target.value.trim() === "" ? Number.NaN : Number(e.target.value) * per;
-          const n = whole ? Math.round(typed) : typed;
-          onChange(Number.isFinite(n) && n >= least ? n : null);
-        }}
-      />
-      {after && <span>{after}</span>}
+      {sentence(
+        <input
+          type="number"
+          aria-label={name}
+          min={0}
+          step="any"
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            const typed = e.target.value.trim() === "" ? Number.NaN : Number(e.target.value) * per;
+            const n = whole ? Math.round(typed) : typed;
+            onChange(Number.isFinite(n) && n >= least ? n : null);
+          }}
+        />,
+      )}
     </label>
   );
 }
@@ -218,7 +217,7 @@ export function CleanupEditor({
       </p>
       <div className="cleanup-amounts">
         <Amount
-          before={<Trans>Ratio of at least</Trans>}
+          sentence={(input) => <Trans>Ratio of at least {input}</Trans>}
           name={t`Ratio of at least`}
           value={when.ratio}
           whole={false}
@@ -226,8 +225,7 @@ export function CleanupEditor({
           onChange={(ratio) => change({ ratio })}
         />
         <Amount
-          before={<Trans>Seeded for</Trans>}
-          after={<Trans>hours</Trans>}
+          sentence={(input) => <Trans>Seeded for {input} hours</Trans>}
           name={t`Seeded for this many hours`}
           value={when.seedMinutes}
           per={HOUR}
@@ -235,8 +233,7 @@ export function CleanupEditor({
           onChange={(seedMinutes) => change({ seedMinutes })}
         />
         <Amount
-          before={<Trans>No upload for</Trans>}
-          after={<Trans>hours of seeding</Trans>}
+          sentence={(input) => <Trans>No upload for {input} hours of seeding</Trans>}
           name={t`No upload for this many hours of seeding`}
           value={when.idleMinutes}
           per={HOUR}
@@ -244,8 +241,7 @@ export function CleanupEditor({
           onChange={(idleMinutes) => change({ idleMinutes })}
         />
         <Amount
-          before={<Trans>Added</Trans>}
-          after={<Trans>days ago or longer</Trans>}
+          sentence={(input) => <Trans>Added {input} days ago or longer</Trans>}
           name={t`Added this many days ago or longer`}
           value={when.ageMinutes}
           per={DAY}
@@ -253,8 +249,7 @@ export function CleanupEditor({
           onChange={(ageMinutes) => change({ ageMinutes })}
         />
         <Amount
-          before={<Trans>At least</Trans>}
-          after={<Trans>GiB big</Trans>}
+          sentence={(input) => <Trans>At least {input} GiB big</Trans>}
           name={t`At least this many GiB big`}
           value={when.minSize}
           per={GIB}
@@ -262,8 +257,7 @@ export function CleanupEditor({
           onChange={(minSize) => change({ minSize })}
         />
         <Amount
-          before={<Trans>At most</Trans>}
-          after={<Trans>GiB big</Trans>}
+          sentence={(input) => <Trans>At most {input} GiB big</Trans>}
           name={t`At most this many GiB big`}
           value={when.maxSize}
           per={GIB}
@@ -271,8 +265,7 @@ export function CleanupEditor({
           onChange={(maxSize) => change({ maxSize })}
         />
         <Amount
-          before={<Trans>Its drive has less than</Trans>}
-          after={<Trans>GiB free</Trans>}
+          sentence={(input) => <Trans>Its drive has less than {input} GiB free</Trans>}
           name={t`Its drive has less than this many GiB free`}
           value={when.freeBelow}
           per={GIB}
@@ -280,8 +273,7 @@ export function CleanupEditor({
           onChange={(freeBelow) => change({ freeBelow })}
         />
         <Amount
-          before={<Trans>Its trackers have said it isn't registered for</Trans>}
-          after={<Trans>hours</Trans>}
+          sentence={(input) => <Trans>Its trackers have said it isn't registered for {input} hours</Trans>}
           name={t`Its trackers have said it isn't registered for this many hours`}
           value={when.unregisteredMinutes}
           per={HOUR}

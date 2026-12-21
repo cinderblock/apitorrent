@@ -13,10 +13,13 @@ import type { ProxyType } from "../api/generated/ProxyType";
 import type { SeedLimitAction } from "../api/generated/SeedLimitAction";
 import type { SeedLimits } from "../api/generated/SeedLimits";
 import type { Settings } from "../api/generated/Settings";
+import type { Unpack } from "../api/generated/Unpack";
 import { FILE_ORDERS, describeFileOrder, describeMove, fileOrderOf, topFolders, type FileOrderBy } from "../components/fileSettings";
 import { DedupeStatus, LibraryFolders } from "../components/LibrarySection";
 import { MoveCompletedFields } from "../components/MoveCompletedFields";
 import { describeSeedLimits } from "../components/SeedLimitsFields";
+import { UnpackFolder } from "../components/Unpacking";
+import { describeUnpack } from "../components/unpackModel";
 import { StorageRoots } from "../components/StorageRootsSection";
 import { AmountInput, ChoiceCards, LinesInput, ListInput, Note, RateInput, SettingCard, SettingRow, TiersInput, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
@@ -152,7 +155,7 @@ export function SeedingSection({ draft, update }: DraftProps) {
 
 // Groups
 
-const NEW_GROUP: GroupSettings = { name: "", labels: [], downloadRate: 0, uploadRate: 0, maxConnections: 0, seedLimits: null, fileOrder: null, moveCompleted: null };
+const NEW_GROUP: GroupSettings = { name: "", labels: [], downloadRate: 0, uploadRate: 0, maxConnections: 0, seedLimits: null, fileOrder: null, moveCompleted: null, unpack: null };
 
 function groupSummary(g: GroupSettings): string {
   const parts: string[] = [];
@@ -162,6 +165,7 @@ function groupSummary(g: GroupSettings): string {
   if (g.seedLimits) parts.push(describeSeedLimits(g.seedLimits));
   if (g.fileOrder) parts.push(t`Order: ${{ order: describeFileOrder(g.fileOrder) }}`);
   if (g.moveCompleted) parts.push(t`Move: ${{ move: describeMove(g.moveCompleted) }}`);
+  if (g.unpack) parts.push(t`Unpack: ${{ unpack: describeUnpack(g.unpack) }}`);
   return parts.length > 0 ? parts.join(" · ") : t`No limits of its own yet`;
 }
 
@@ -181,7 +185,7 @@ function GroupCard({
   onChange: (patch: Partial<GroupSettings>) => void;
   onRemove: () => void;
   /** The instance's settings these override. */
-  defaults: Pick<Settings, "seedLimits" | "fileOrder" | "moveCompleted">;
+  defaults: Pick<Settings, "seedLimits" | "fileOrder" | "moveCompleted" | "unpack">;
 }) {
   const p = `s-group-${i}`;
   return (
@@ -250,6 +254,14 @@ function GroupCard({
             onChange={(on) => onChange({ moveCompleted: on ? structuredClone(defaults.moveCompleted) : null })}
           >
             {g.moveCompleted && <MoveRows idPrefix={`${p}-move`} value={g.moveCompleted} onChange={(moveCompleted) => onChange({ moveCompleted })} />}
+          </ToggleRow>
+          <ToggleRow
+            label={t`Its own unpacking of archives`}
+            description={g.unpack ? undefined : t`Off: follows the default (${{ setting: describeUnpack(defaults.unpack) }})`}
+            checked={g.unpack !== null}
+            onChange={(on) => onChange({ unpack: on ? { ...defaults.unpack } : null })}
+          >
+            {g.unpack && <UnpackRows idPrefix={`${p}-unpack`} value={g.unpack} onChange={(unpack) => onChange({ unpack })} />}
           </ToggleRow>
           <div className="s-card-foot">
             <button type="button" className="danger-outline" onClick={onRemove}>
@@ -548,6 +560,49 @@ function MoveRows({ value, onChange, idPrefix }: { value: MoveCompleted; onChang
   );
 }
 
+/** Whether archives are unpacked, and where to: the instance's default, or a group's own. */
+function UnpackRows({ value, onChange, idPrefix }: { value: Unpack; onChange: (v: Unpack) => void; idPrefix: string }) {
+  return (
+    <ToggleRow label={t`Unpack archives when a torrent finishes`} checked={value.enabled} onChange={(enabled) => onChange({ ...value, enabled })}>
+      <div className="s-row s-row-wide">
+        <UnpackFolder id={`${idPrefix}-to`} value={value} onChange={onChange} />
+      </div>
+    </ToggleRow>
+  );
+}
+
+/** The passwords the server has never come back, only how many there are. */
+function ArchivePasswords({ draft, update }: Pick<DraftProps, "draft" | "update">) {
+  const stored = draft.unpackPasswordCount;
+  const typed = draft.unpackPasswords;
+  // An empty box leaves the stored ones alone; removing them is a choice of its own.
+  const removing = typed?.length === 0;
+  return (
+    <SettingRow
+      label={t`Passwords`}
+      description={
+        <>
+          <Trans>Tried on archives that need one. One per line.</Trans>
+          {stored > 0 && !removing && <> {plural({ stored }, { one: "# password is saved. What you type here replaces it.", other: "# passwords are saved. What you type here replaces them." })}</>}
+          {removing && <> <Trans>The saved passwords will be removed when you save.</Trans></>}
+          {stored > 0 && (
+            <>
+              {" "}
+              <button type="button" className="link" onClick={() => update({ unpackPasswords: removing ? undefined : [] })}>
+                {removing ? <Trans>Keep them</Trans> : <Trans>Remove saved passwords</Trans>}
+              </button>
+            </>
+          )}
+        </>
+      }
+      htmlFor="s-unpack-passwords"
+      wide
+    >
+      <LinesInput id="s-unpack-passwords" value={typed ?? []} onChange={(unpackPasswords) => update({ unpackPasswords: unpackPasswords.length > 0 ? unpackPasswords : undefined })} />
+    </SettingRow>
+  );
+}
+
 export function FilesSection(props: DraftProps) {
   const { draft, update, serverAdmin } = props;
   return (
@@ -628,7 +683,7 @@ export function FilesSection(props: DraftProps) {
           <AmountInput
             id="s-min-free"
             value={Math.round((draft.minFreeSpace / GIB) * 100) / 100}
-            unit="GiB"
+            unit={t`GiB`}
             placeholder={t`Off`}
             onChange={(gib) => update({ minFreeSpace: gib * GIB })}
           />
@@ -639,6 +694,13 @@ export function FilesSection(props: DraftProps) {
         description={t`Move files out of the save folder when they finish, into a shared folder say. Moved files keep seeding from their new place. A group, or a torrent in its details, can set its own.`}
       >
         <MoveRows idPrefix="s-move" value={draft.moveCompleted} onChange={(moveCompleted) => update({ moveCompleted })} />
+      </SettingCard>
+      <SettingCard
+        title={t`Archives`}
+        description={t`Unpack the RAR, ZIP, and 7z archives in a torrent once it finishes. The archives stay, so the torrent keeps seeding. Files that are already there are never replaced. A group, or a torrent in its details, can override this.`}
+      >
+        <UnpackRows idPrefix="s-unpack" value={draft.unpack} onChange={(unpack) => update({ unpack })} />
+        <ArchivePasswords draft={draft} update={update} />
       </SettingCard>
       <TrashCard {...props} />
       {serverAdmin && <BackupsCard {...props} />}

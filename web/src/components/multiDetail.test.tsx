@@ -80,6 +80,7 @@ function makeDetail(summary: TorrentSummary, overrides: Partial<TorrentDetail> =
     originalName: null, topFolderClash: null,
     files: [],
     trackers: [],
+    webSeeds: [],
     comment: null,
     createdBy: null,
     creationDate: null,
@@ -89,6 +90,7 @@ function makeDetail(summary: TorrentSummary, overrides: Partial<TorrentDetail> =
     limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: null },
     naming: "portable",
     peers: [],
+    countriesFrom: null,
     trackerStatus: [],
     seedLimits: null,
     effectiveSeedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
@@ -99,6 +101,9 @@ function makeDetail(summary: TorrentSummary, overrides: Partial<TorrentDetail> =
     fileOrder: null,
     effectiveFileOrder: { by: "off" },
     moveCompleted: null,
+    unpack: null,
+    effectiveUnpack: { enabled: false, to: "" },
+    archives: [],
     effectiveMoveCompleted: { enabled: false, to: "", when: "wholeTorrent", rules: [] },
     firstLast: false,
     superSeed: false,
@@ -284,10 +289,10 @@ describe("MultiTrackersTab & MultiPeersTab", () => {
 
   test("renders deduplicated peers across selected torrents", () => {
     const d1 = makeDetail(makeSummary("1", { name: "Alpha" }), {
-      peers: [{ address: "10.0.0.1:51413", client: "Transmission", progress: 1, downloadRate: 1024, uploadRate: 0, downloaded: 0, uploaded: 0, flags: "O" }],
+      peers: [{ address: "10.0.0.1:51413", client: "Transmission", progress: 1, downloadRate: 1024, uploadRate: 0, downloaded: 0, uploaded: 0, flags: "O", country: null }],
     });
     const d2 = makeDetail(makeSummary("2", { name: "Beta" }), {
-      peers: [{ address: "10.0.0.1:51413", client: "Transmission", progress: 1, downloadRate: 1024, uploadRate: 0, downloaded: 0, uploaded: 0, flags: "O" }],
+      peers: [{ address: "10.0.0.1:51413", client: "Transmission", progress: 1, downloadRate: 1024, uploadRate: 0, downloaded: 0, uploaded: 0, flags: "O", country: null }],
     });
 
     const html = renderToStaticMarkup(<MultiPeersTab details={[d1, d2]} readOnly={false} refetch={noop} />);

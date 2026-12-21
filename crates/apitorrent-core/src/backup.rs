@@ -27,11 +27,11 @@ mod plan;
 pub mod restore;
 
 /// How often it looks whether an automatic backup is due.
-const LOOK_EVERY: Duration = Duration::from_secs(10 * 60);
+const LOOK_EVERY: Duration = Duration::from_mins(10);
 /// How long it waits after an automatic one failed.
-const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+const RETRY_AFTER: Duration = Duration::from_hours(1);
 /// How long a backup stays open for restoring after it was read or looked at.
-const READ_FOR: Duration = Duration::from_secs(2 * 60 * 60);
+const READ_FOR: Duration = Duration::from_hours(2);
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// The version of the file's layout. The database in it has its own.

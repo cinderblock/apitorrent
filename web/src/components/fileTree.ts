@@ -6,6 +6,7 @@ import type { TorrentDetail } from "../api/generated/TorrentDetail";
 import type { TorrentFile } from "../api/generated/TorrentFile";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { matchesSearch, parseSearchQuery } from "../state/torrents";
+import { formatLocale } from "../i18n/format";
 
 export type FilesViewMode = "tree" | "flat";
 
@@ -114,7 +115,7 @@ export type FlatTreeRow =
   | { kind: "folder"; node: TreeFolderNode; expanded: boolean }
   | { kind: "file"; node: TreeFileNode };
 
-const naturalCompare = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
+const naturalCompare = new Intl.Collator(formatLocale(), { numeric: true, sensitivity: "base" }).compare;
 
 /** Normalize `/` separators and drop redundant trailing slashes (keeping `/` and `C:/`). */
 export function normalizePath(p: string): string {

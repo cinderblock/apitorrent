@@ -8,9 +8,11 @@ import {
   op_at_candidates_submit,
   op_at_alt_speeds,
   op_at_app_info,
+  op_at_app_stats,
   op_at_auth_login,
   op_at_auth_logout,
   op_at_auth_session,
+  op_at_ban_peer,
   op_at_blocklist_clear,
   op_at_blocklist_set,
   op_at_email_send,
@@ -29,16 +31,20 @@ import {
   op_at_route,
   op_at_schedule,
   op_at_settings,
+  op_at_speed_limits,
   op_at_started,
   op_at_stopped,
   op_at_torrent_add,
   op_at_torrent_control,
+  op_at_torrent_export,
   op_at_torrent_get,
+  op_at_torrent_pieces,
   op_at_torrent_remove,
   op_at_torrents_list,
   op_at_unschedule,
 } from "ext:core/ops";
 import {
+  base64ToBytes,
   bytesToBase64,
   callSafely,
   LEVEL,
@@ -166,6 +172,16 @@ export const api = Object.freeze({
     async setAltSpeeds(on) {
       unwrap(await op_at_alt_speeds(Boolean(on)));
     },
+    async setSpeedLimits({ download, upload } = {}) {
+      unwrap(await op_at_speed_limits(JSON.stringify({
+        download: download === undefined ? null : rate(download, "download"),
+        upload: upload === undefined ? null : rate(upload, "upload"),
+      })));
+    },
+    async banPeer(ip) {
+      unwrap(op_at_ban_peer(String(ip)));
+    },
+    stats: async () => unwrap(await op_at_app_stats()),
   }),
 
   auth: Object.freeze({
@@ -190,6 +206,14 @@ export const api = Object.freeze({
   torrents: Object.freeze({
     list: async () => JSON.parse(op_at_torrents_list()),
     get: async (id) => unwrap(await op_at_torrent_get(String(id))),
+    pieces: async (id) => {
+      const states = unwrap(await op_at_torrent_pieces(String(id)));
+      return states && Uint8Array.from(states);
+    },
+    async exportFile(id) {
+      const { name, data } = unwrap(await op_at_torrent_export(String(id)));
+      return { name, data: base64ToBytes(data) };
+    },
     async add(options) {
       if (!options || typeof options !== "object") {
         throw new TypeError("add({ magnet }) or add({ torrent: bytes })");
@@ -250,6 +274,16 @@ export const api = Object.freeze({
     move: (id, savePath) => control(id, { action: "move", savePath: String(savePath) }),
     rename: (id, from, to) =>
       control(id, { action: "rename", from: String(from), to: String(to) }),
+    setFilePriorities: (id, files) =>
+      control(id, {
+        action: "setFilePriorities",
+        files: Array.from(files, (f) => ({ index: f.index, priority: f.priority })),
+      }),
+    setSequential: (id, on = true) => control(id, { action: "setSequential", on: Boolean(on) }),
+    setFirstLast: (id, on = true) => control(id, { action: "setFirstLast", on: Boolean(on) }),
+    setSuperSeed: (id, on = true) => control(id, { action: "setSuperSeed", on: Boolean(on) }),
+    setTrackers: (id, tiers) =>
+      control(id, { action: "setTrackers", tiers: Array.from(tiers, (t) => Array.from(t, String)) }),
     async remove(id, { deleteFiles = false } = {}) {
       unwrap(await op_at_torrent_remove(String(id), Boolean(deleteFiles)));
     },

@@ -18,4 +18,7 @@ plugin({
   },
 });
 
+// Bun's `navigator` has no languages.
+Object.defineProperty(navigator, "languages", { value: ["en"], configurable: true });
+
 i18n.loadAndActivate({ locale: "en", messages: {} });

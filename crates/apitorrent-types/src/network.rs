@@ -3,13 +3,14 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 use crate::{PortForwardStatus, Reachability};
 
 /// Which network interfaces torrent traffic uses. Peers, the DHT, local discovery, trackers,
 /// web seeds, port forwarding, the blocklist download, and plugins' requests go through them
 /// and no other; while none is up, nothing is sent. The web UI and API don't follow it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct NetworkSettings {
@@ -22,7 +23,7 @@ pub struct NetworkSettings {
 }
 
 /// An interface torrent traffic may use.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct NetworkChoice {
@@ -41,7 +42,7 @@ pub struct NetworkChoice {
 }
 
 /// How a network interface is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum NetworkState {
@@ -55,7 +56,7 @@ pub enum NetworkState {
 }
 
 /// An interface torrent traffic may use, as it is now.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct NetworkStatus {
@@ -81,7 +82,7 @@ pub struct NetworkStatus {
 }
 
 /// The network interfaces of a space's torrents.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SpaceNetworks {
@@ -90,7 +91,7 @@ pub struct SpaceNetworks {
 }
 
 /// A network interface on the server.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct NetworkInterface {
@@ -101,7 +102,7 @@ pub struct NetworkInterface {
 
 /// `GET /network`: the server's network interfaces, and how those that torrents may use are
 /// doing. For server admins.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct NetworkOverview {
@@ -115,7 +116,7 @@ pub struct NetworkOverview {
 }
 
 /// Where the web UI and API listen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct WebNetwork {
@@ -138,7 +139,7 @@ pub struct WebNetwork {
 
 /// A change of the web UI's network interfaces that is undone unless one of the links is
 /// opened in time.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct WebTrial {
@@ -149,7 +150,7 @@ pub struct WebTrial {
 }
 
 /// `PUT /network/web`: the network interfaces the web UI and API listen on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetWebNetwork {
@@ -158,7 +159,7 @@ pub struct SetWebNetwork {
 }
 
 /// `POST /network/web/confirm`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ConfirmWebNetwork {
@@ -166,7 +167,7 @@ pub struct ConfirmWebNetwork {
     pub token: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SpaceNetworkStatus {

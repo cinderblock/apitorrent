@@ -17,8 +17,8 @@
 //! [`PluginHost`] implements [`PluginService`], which the HTTP server uses for the
 //! management endpoints and for plugin routes. Roles connect plugins to the rest of the
 //! daemon: [`dns::PluginDnsProvider`] makes a `dns-provider` plugin ACME's DNS-01
-//! provider, and [`tracker::PluginTrackerAdapters`] gives the core its `tracker-adapter`
-//! plugins.
+//! provider, [`tracker::PluginTrackerAdapters`] gives the core its `tracker-adapter`
+//! plugins, and [`search::PluginSearch`] its `search` plugins.
 
 // The helpers in `tests/common` name this crate as the tests outside it do.
 #[cfg(test)]
@@ -33,6 +33,8 @@ mod fetch;
 mod logs;
 mod ops;
 mod runtime;
+pub mod search;
+mod secrets;
 mod smtp;
 mod store;
 pub mod tracker;
@@ -172,6 +174,7 @@ struct Inner {
     fetcher: Arc<fetch::Fetcher>,
     mailer: Arc<smtp::Mailer>,
     watchdog: Watchdog,
+    handles: secrets::Handles,
     slots: Mutex<HashMap<String, Slot>>,
     /// Serialises installs, approvals, starts and stops.
     lifecycle: tokio::sync::Mutex<()>,
@@ -230,6 +233,7 @@ impl PluginHost {
                 fetcher: Arc::new(fetcher),
                 mailer: Arc::new(mailer),
                 watchdog,
+                handles: secrets::Handles::new(),
                 slots: Mutex::new(HashMap::new()),
                 lifecycle: tokio::sync::Mutex::new(()),
                 generation: AtomicU64::new(0),
@@ -264,6 +268,19 @@ impl PluginHost {
         method: &str,
         args: serde_json::Value,
     ) -> Result<serde_json::Value, PluginError> {
+        self.call_role_within(id, role, method, args, self.inner.config.http_timeout)
+            .await
+    }
+
+    /// [`Self::call_role`], waiting this long for the answer.
+    async fn call_role_within(
+        &self,
+        id: &str,
+        role: PluginRole,
+        method: &str,
+        args: serde_json::Value,
+        timeout: Duration,
+    ) -> Result<serde_json::Value, PluginError> {
         let run = self.running(id)?;
         if !run.manifest.capabilities.roles.contains(&role) {
             return Err(PluginError::InvalidRequest(format!(
@@ -283,7 +300,7 @@ impl PluginHost {
                 reply,
             })
             .map_err(|_| not_running())?;
-        match tokio::time::timeout(self.inner.config.http_timeout, rx).await {
+        match tokio::time::timeout(timeout, rx).await {
             Err(_) => Err(PluginError::Timeout),
             Ok(Err(_)) => Err(not_running()),
             Ok(Ok(r)) => r.map_err(PluginError::Internal),
@@ -406,6 +423,17 @@ impl PluginHost {
             })
             .logs
             .clone()
+    }
+
+    /// Keep the secrets in an instance's settings out of its log and errors.
+    fn hide_secrets(
+        &self,
+        key: &str,
+        schema: Option<&serde_json::Value>,
+        settings: &serde_json::Value,
+    ) {
+        let secrets = schema.map_or_else(Vec::new, |s| schema::secret_values(s, settings));
+        self.slot_logs(key).hide(&secrets);
     }
 
     fn current_run(&self, id: &str) -> Option<Run> {
@@ -583,6 +611,7 @@ impl PluginHost {
             Some(s) => schema::with_defaults(s, &raw),
             None => raw,
         };
+        self.hide_secrets(&key, manifest.settings.as_ref(), &settings);
         let app = match space {
             Some(s) => self
                 .inner
@@ -705,6 +734,7 @@ impl PluginHost {
                 logs.host(PluginLogLevel::Warn, &format!("stopped: {reason}"));
             }
             Err(reason) => {
+                let reason = logs.scrub(&reason);
                 logs.host(PluginLogLevel::Error, &format!("stopped: {reason}"));
                 if let Err(e) = self.inner.store.set_error(id, Some(&reason)) {
                     tracing::error!(plugin = id, error = %e, "could not record a plugin failure");
@@ -988,6 +1018,11 @@ impl PluginHost {
             Some(s) => schema::with_defaults(s, &raw),
             None => raw,
         };
+        if let Some(s) = &schema {
+            self.inner
+                .handles
+                .hide(&self.key_for(id, space), s, &mut values);
+        }
         let mut secrets_set = Vec::new();
         if let (Some(s), Some(obj)) = (&schema, values.as_object_mut()) {
             for k in schema::secrets(s) {
@@ -1038,7 +1073,12 @@ impl PluginHost {
                 Some(_) => {}
             }
         }
-        let merged = serde_json::Value::Object(incoming);
+        let key = self.key_for(id, space);
+        let mut merged = serde_json::Value::Object(incoming);
+        self.inner
+            .handles
+            .restore(&key, &schema, &stored, &mut merged)
+            .map_err(PluginError::InvalidRequest)?;
         if serde_json::to_vec(&merged).map_or(usize::MAX, |v| v.len()) > schema::MAX_SETTINGS_BYTES
         {
             return Err(PluginError::InvalidRequest(format!(
@@ -1053,7 +1093,7 @@ impl PluginHost {
             Some(s) => self.inner.store.set_space_settings(id, s, &merged)?,
             None => self.inner.store.set_settings(id, &merged)?,
         }
-        let key = self.key_for(id, space);
+        self.hide_secrets(&key, Some(&schema), &effective);
         if let Some(run) = self.current_run(&key) {
             *run.reach.write().expect("grants lock poisoned") =
                 reach_of(&run.manifest.capabilities, &effective);
@@ -1113,7 +1153,7 @@ impl PluginHost {
 }
 
 /// What a plugin may connect to: the hosts in its manifest, plus those named in the
-/// settings fields it declared in `networkFromSettings` and `smtpFromSettings`.
+/// settings fields it declared in `networkFromSettings` and the like.
 fn reach_of(caps: &PluginCapabilities, settings: &serde_json::Value) -> Reach {
     let named = |paths: &[String]| -> Vec<String> {
         paths
@@ -1122,7 +1162,8 @@ fn reach_of(caps: &PluginCapabilities, settings: &serde_json::Value) -> Reach {
             .collect()
     };
     Reach {
-        net: NetworkGrants::combine(&caps.network, &named(&caps.network_from_settings)),
+        net: NetworkGrants::combine(&caps.network, &named(&caps.network_from_settings))
+            .with_local(&named(&caps.local_network_from_settings)),
         mail: MailServers::new(&named(&caps.smtp_from_settings)),
     }
 }
@@ -1193,6 +1234,9 @@ impl apitorrent_plugin_api::SourceFetcher for PluginHost {
         let fetcher = self.inner.fetcher.clone();
         let logs = self.slot_logs(&key);
         let url = url.to_owned();
+        // For messages: the rest of a URL may hold a key.
+        let from =
+            url::Url::parse(&url).map_or_else(|_| "the link".to_owned(), |u| fetch::origin(&u));
         Box::pin(async move {
             let run = run.map_err(|e| AppError::new("not_running", e.to_string()))?;
             if !run
@@ -1208,7 +1252,7 @@ impl apitorrent_plugin_api::SourceFetcher for PluginHost {
             }
             let net = run.reach.read().expect("grants lock poisoned").net.clone();
             let args = fetch::FetchArgs {
-                url: url.clone(),
+                url,
                 method: "GET".to_owned(),
                 headers: Vec::new(),
                 redirect: fetch::RedirectMode::Follow,
@@ -1220,18 +1264,21 @@ impl apitorrent_plugin_api::SourceFetcher for PluginHost {
             if !(200..300).contains(&meta.status) {
                 return Err(AppError::new(
                     "fetch_failed",
-                    format!("{url} answered {} {}", meta.status, meta.status_text),
+                    format!("{from} answered {} {}", meta.status, meta.status_text),
                 ));
             }
             if body.len() > max_bytes {
                 return Err(AppError::new(
                     "fetch_failed",
-                    format!("{url} is larger than {max_bytes} bytes"),
+                    format!("the file from {from} is larger than {max_bytes} bytes"),
                 ));
             }
             logs.host(
                 PluginLogLevel::Info,
-                &format!("fetched {url} for a rule ({} bytes)", body.len()),
+                &format!(
+                    "fetched a torrent from {from} for a rule ({} bytes)",
+                    body.len()
+                ),
             );
             Ok(body)
         })
@@ -1340,6 +1387,17 @@ impl PluginService for PluginHost {
 
     fn space_aware(&self, id: &str) -> bool {
         self.space_aware_id(id)
+    }
+
+    fn reaches_local_network(&self, id: &str) -> bool {
+        self.row(id).is_ok_and(|row| {
+            let versions = [&row.active_version, &row.pending_version];
+            versions
+                .into_iter()
+                .flatten()
+                .filter_map(|v| self.manifest(id, v).ok())
+                .any(|m| !m.capabilities.local_network_from_settings.is_empty())
+        })
     }
 
     fn spaces_changed(&self) -> BoxFuture<()> {

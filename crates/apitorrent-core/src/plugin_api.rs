@@ -17,7 +17,8 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 
 use apitorrent_plugin_api::{
-    AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, BoxFuture, TorrentControl,
+    AddOutcome, AppApi, AppError, AppEvent, AppInfo, AppSpeeds, AppStats, BoxFuture,
+    ExportedTorrent, PieceStanding, TorrentControl,
 };
 use apitorrent_types::blocklist::PluginBlocklist;
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
@@ -181,6 +182,13 @@ impl AppApi for CorePluginApi {
                     core.move_storage(&id, &to).await?;
                 }
                 TorrentControl::Rename { from, to } => core.rename_path(&id, &from, &to).await?,
+                TorrentControl::SetFilePriorities(files) => {
+                    core.set_file_priorities(&id, &files).await?;
+                }
+                TorrentControl::SetSequential(on) => core.set_all_sequential(&id, on).await?,
+                TorrentControl::SetFirstLast(on) => core.set_first_last(&id, on).await?,
+                TorrentControl::SetSuperSeed(on) => core.set_super_seed(&id, on).await?,
+                TorrentControl::SetTrackers(tiers) => core.set_trackers(&id, tiers).await?,
             }
             Ok(())
         })
@@ -196,6 +204,82 @@ impl AppApi for CorePluginApi {
         Box::pin(async move {
             core.set_alt_speeds(on).await?;
             Ok(())
+        })
+    }
+
+    fn set_speed_limits(
+        &self,
+        download: Option<u64>,
+        upload: Option<u64>,
+    ) -> BoxFuture<Result<(), AppError>> {
+        let core = self.core.clone();
+        Box::pin(async move {
+            let mut settings = core.settings();
+            let (down, up) = if core.alt_speeds_status().on {
+                let alt = &mut settings.alt_speeds;
+                (&mut alt.download_rate, &mut alt.upload_rate)
+            } else {
+                (&mut settings.download_rate, &mut settings.upload_rate)
+            };
+            *down = download.unwrap_or(*down);
+            *up = upload.unwrap_or(*up);
+            Ok(core.set_settings(settings).await?)
+        })
+    }
+
+    fn ban_peer(&self, ip: &str) -> Result<(), AppError> {
+        Ok(self.core.ban(ip)?)
+    }
+
+    fn stats(&self) -> BoxFuture<Result<AppStats, AppError>> {
+        let (core, space) = (self.core.clone(), self.space);
+        Box::pin(async move {
+            let (session_downloaded, session_uploaded) = core.session_transferred(space);
+            let totals = core.transfer_totals(Some(space));
+            let session = core.session_stats(space);
+            let dir = core.download_dir(space);
+            let free = tokio::task::spawn_blocking(move || crate::storage::available(&dir))
+                .await
+                .expect("reading the free space panicked");
+            Ok(AppStats {
+                session_downloaded,
+                session_uploaded,
+                total_downloaded: totals.downloaded,
+                total_uploaded: totals.uploaded,
+                connections: session
+                    .connection_stats
+                    .and_then(|c| c.space)
+                    .unwrap_or(session.connections),
+                dht_nodes: session.dht_nodes,
+                free_space: free.ok(),
+            })
+        })
+    }
+
+    fn pieces(&self, id: TorrentId) -> BoxFuture<Result<Option<Vec<PieceStanding>>, AppError>> {
+        use apitorrent_engine::PieceMap;
+        let (core, key) = (self.core.clone(), self.key(id));
+        Box::pin(async move {
+            let map = core.pieces(&key).await?;
+            Ok(map.map(|m| {
+                m.pieces
+                    .into_iter()
+                    .map(|p| match p & PieceMap::STATE {
+                        PieceMap::DOWNLOADING => PieceStanding::Downloading,
+                        PieceMap::HERE => PieceStanding::Here,
+                        PieceMap::SKIPPED => PieceStanding::Skipped,
+                        _ => PieceStanding::Missing,
+                    })
+                    .collect()
+            }))
+        })
+    }
+
+    fn export_torrent(&self, id: TorrentId) -> BoxFuture<Result<ExportedTorrent, AppError>> {
+        let (core, key) = (self.core.clone(), self.key(id));
+        Box::pin(async move {
+            let (name, data) = core.export_torrent(&key).await?;
+            Ok(ExportedTorrent { name, data })
         })
     }
 

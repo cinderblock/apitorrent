@@ -6,12 +6,15 @@ import { t } from "@lingui/core/macro";
 import { CLIENTS } from "../components/clients";
 import type { Settings } from "../api/generated/Settings";
 import { moveProblems, skipFilesProblem, trimMove, unfinishedProblem } from "../components/fileSettings";
+import { trimUnpack, unpackProblem } from "../components/unpackModel";
 import { tiersProblem } from "../components/trackerTiers";
 import { altSpeedsProblem } from "./altSpeeds";
 import { backupProblem } from "./backupSettings";
 import { networkProblem, trimNetworks } from "./networks";
 import { blocklistProblem } from "./blocklist";
+import { countriesProblem } from "./peerCountries";
 import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
+import { LANGUAGES } from "../i18n/languages";
 import { listAnd } from "../i18n/list";
 
 export type SectionId =
@@ -24,6 +27,7 @@ export type SectionId =
   | "library"
   | "https"
   | "updates"
+  | "log"
   | "passkeys"
   | "import"
   | "appearance";
@@ -70,7 +74,7 @@ export const SECTIONS: readonly Section[] = [
   },
   {
     id: "seeding",
-    title: t`Seeding`,
+    title: t({ message: "Seeding", context: "settings section" }),
     group: "server",
     summary: t`When a finished torrent has shared enough`,
     keywords: t`ratio seed time hours idle inactive pause remove limits`,
@@ -90,9 +94,9 @@ export const SECTIONS: readonly Section[] = [
     id: "network",
     title: t`Network`,
     group: "server",
-    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, and proxy`,
-    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
-    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
+    summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries`,
+    keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database`,
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy", "peerCountries"],
     visible: always,
   },
   {
@@ -108,9 +112,9 @@ export const SECTIONS: readonly Section[] = [
     id: "files",
     title: t`Files`,
     group: "server",
-    summary: t`Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads`,
-    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
-    fields: ["watchFolders", "skipFiles", "topFolder", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "trash", "backup", "maxOpenFiles"],
+    summary: t`Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, the trash, backups, and where other computers find downloads`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
+    fields: ["watchFolders", "skipFiles", "topFolder", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "unpack", "unpackPasswords", "unpackPasswordCount", "trash", "backup", "maxOpenFiles"],
     visible: always,
   },
   {
@@ -141,6 +145,15 @@ export const SECTIONS: readonly Section[] = [
     visible: (a) => a.serverAdmin,
   },
   {
+    id: "log",
+    title: t`Log`,
+    group: "server",
+    summary: t`What the server has been doing, as it happens`,
+    keywords: t`log logs messages errors warnings events debug journal console diagnose troubleshoot download`,
+    fields: [],
+    visible: (a) => a.serverAdmin,
+  },
+  {
     id: "passkeys",
     title: t`Tracker passkeys`,
     group: "space",
@@ -162,8 +175,8 @@ export const SECTIONS: readonly Section[] = [
     id: "appearance",
     title: t`Appearance`,
     group: "device",
-    summary: t`Light or dark, where details open, and how selection shows, on this device`,
-    keywords: t`theme dark light mode colour color details panel window popup select selection checkbox checkboxes bulk multiple`,
+    summary: t`Light or dark, the language, where details open, and how selection shows, on this device`,
+    keywords: `${t`theme dark light mode colour color language translation details panel window popup select selection checkbox checkboxes bulk multiple`} ${LANGUAGES.map((l) => l.name).join(" ")}`,
     fields: [],
     visible: always,
   },
@@ -215,6 +228,8 @@ export function draftProblems(draft: Settings): Problem[] {
     if (g.moveCompleted) {
       for (const p of moveProblems(g.moveCompleted)) out.push({ section: "groups", message: `${name || t`Group ${{ number: i + 1 }}`}: ${p}` });
     }
+    const unpack = g.unpack && unpackProblem(g.unpack);
+    if (unpack) out.push({ section: "groups", message: `${name || t`Group ${{ number: i + 1 }}`}: ${unpack}` });
     for (const l of g.labels) {
       const other = labels.get(l);
       const group = name || t`group ${{ number: i + 1 }}`;
@@ -228,6 +243,8 @@ export function draftProblems(draft: Settings): Problem[] {
   const unfinished = unfinishedProblem(draft.unfinished);
   if (unfinished) out.push({ section: "files", message: unfinished });
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
+  const unpack = unpackProblem(draft.unpack);
+  if (unpack) out.push({ section: "files", message: unpack });
   const backup = backupProblem(draft.backup);
   if (backup) out.push({ section: "files", message: backup });
   const trackers = tiersProblem(draft.newTorrentTrackers);
@@ -242,6 +259,8 @@ export function draftProblems(draft: Settings): Problem[] {
   if (altSpeeds) out.push({ section: "transfers", message: altSpeeds });
   const blocklist = blocklistProblem(draft.blocklist);
   if (blocklist) out.push({ section: "bans", message: blocklist });
+  const countries = countriesProblem(draft.peerCountries);
+  if (countries) out.push({ section: "network", message: countries });
   return out;
 }
 
@@ -249,14 +268,16 @@ export function draftProblems(draft: Settings): Problem[] {
 export function forSaving(draft: Settings): Settings {
   return {
     ...draft,
-    groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted) })),
+    groups: draft.groups.map((g) => ({ ...g, name: g.name.trim(), moveCompleted: g.moveCompleted && trimMove(g.moveCompleted), unpack: g.unpack && trimUnpack(g.unpack) })),
     moveCompleted: trimMove(draft.moveCompleted),
+    unpack: trimUnpack(draft.unpack),
     unfinished: { ...draft.unfinished, folder: draft.unfinished.folder.trim() },
     watchFolders: draft.watchFolders.map(trimWatchFolder),
     backup: { ...draft.backup, folder: draft.backup.folder.trim() },
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
     networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
+    peerCountries: { ...draft.peerCountries, file: draft.peerCountries.file.trim() },
   };
 }
 

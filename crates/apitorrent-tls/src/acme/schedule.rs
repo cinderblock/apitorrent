@@ -8,13 +8,13 @@ const RENEW_AT_NUM: u32 = 2;
 const RENEW_AT_DEN: u32 = 3;
 
 /// The first retry after a failure, doubling each time.
-pub(crate) const BACKOFF_START: Duration = Duration::from_secs(5 * 60);
+pub(crate) const BACKOFF_START: Duration = Duration::from_mins(5);
 /// The longest wait between attempts while the certificate still has time left.
-pub(crate) const BACKOFF_MAX: Duration = Duration::from_secs(6 * 3600);
+pub(crate) const BACKOFF_MAX: Duration = Duration::from_hours(6);
 /// The longest wait once the certificate is close to expiry, or there is none.
 pub(crate) const BACKOFF_MAX_URGENT: Duration = Duration::from_secs(3600);
 /// "Close to expiry".
-const URGENT: Duration = Duration::from_secs(7 * 24 * 3600);
+const URGENT: Duration = Duration::from_hours(168);
 
 /// What we know about the certificate on hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +76,7 @@ pub(crate) fn backoff(failures: u32, urgent: bool) -> Duration {
 mod tests {
     use super::*;
 
-    const DAY: Duration = Duration::from_secs(86_400);
+    const DAY: Duration = Duration::from_hours(24);
 
     fn t(days: u64) -> SystemTime {
         SystemTime::UNIX_EPOCH

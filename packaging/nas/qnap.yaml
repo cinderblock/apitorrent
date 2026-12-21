@@ -1,0 +1,22 @@
+# apitorrent for QNAP Container Station 3. Steps: README.md in this folder.
+services:
+  apitorrent:
+    image: ghcr.io/cinderblock/apitorrent:latest
+    container_name: apitorrent
+    restart: unless-stopped
+    # The user who owns the files: `id <user>` shows both numbers.
+    user: "1000:100"
+    ports:
+      - "8742:8742" # web interface
+      - "28742:28742/tcp" # peers
+      - "28742:28742/udp" # peers over uTP
+      - "28743:28743/udp" # DHT
+    environment:
+      APITORRENT_TLS_SELF_SIGNED: "true"
+      APITORRENT_PASSWORDS: fallback
+      # The NAS's own address, and its name if you use one: "192.168.1.5,nas.local".
+      APITORRENT_PUBLIC_HOSTS: "192.168.1.5"
+    volumes:
+      # Paths on a QNAP begin with /share.
+      - /share/Container/apitorrent/config:/config
+      - /share/Container/apitorrent/downloads:/downloads

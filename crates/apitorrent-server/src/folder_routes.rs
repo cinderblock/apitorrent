@@ -7,12 +7,13 @@
 
 use std::path::{Path, PathBuf};
 
+use axum::Json;
 use axum::extract::{Extension, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use axum::{Json, Router};
 use serde::Deserialize;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use apitorrent_types::folders::{FileInFolder, FolderEntry, FolderListing};
 use apitorrent_types::spaces::DEFAULT_SPACE;
@@ -26,12 +27,14 @@ use crate::space::server_admin;
 /// cut short.
 const MAX_FOLDERS: usize = 5000;
 
-pub(crate) fn router() -> Router<AppState> {
-    Router::new().route("/folders", get(list))
+pub(crate) fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::default().routes(routes!(list))
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub(crate) struct FoldersQuery {
+    /// The folder to look in; without it, the places to start from.
     #[serde(default)]
     path: Option<String>,
     /// List the files as well.
@@ -39,6 +42,17 @@ pub(crate) struct FoldersQuery {
     files: bool,
 }
 
+/// The folders on the server, for picking one.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/folders",
+    operation_id = "listFolders",
+    tag = "Settings",
+    params(FoldersQuery),
+    responses((status = 200, body = FolderListing))
+)]
 async fn list(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,

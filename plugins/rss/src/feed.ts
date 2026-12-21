@@ -4,7 +4,7 @@
  * from an info-hash element) or a `.torrent` URL (an enclosure, or the link).
  */
 
-import { child, childrenNamed, parseXml, textOf, type XmlElement } from "./xml";
+import { child, childrenNamed, parseXml, textOf, type XmlElement } from "@apitorrent/plugin-sdk/xml";
 
 export interface FeedItem {
   /** Stable identity for dedupe: the guid or id, else the link, else title and date. */

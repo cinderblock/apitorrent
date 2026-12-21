@@ -160,7 +160,7 @@ mod tests {
         );
         assert!(matches!(r, Err(TlsError::Certificate(m)) if m.contains("not valid now")));
         assert_eq!(
-            humantime_utc(SystemTime::UNIX_EPOCH + Duration::from_secs(86_400)),
+            humantime_utc(SystemTime::UNIX_EPOCH + Duration::from_hours(24)),
             "1970-01-02T00:00:00Z"
         );
     }

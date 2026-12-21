@@ -6,9 +6,10 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 /// What the dedupe pass does with identical files that torrents downloaded separately.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum DedupeMode {
@@ -24,7 +25,7 @@ pub enum DedupeMode {
 
 /// What happens to a torrent its tracker dropped for a newer version, once that version is
 /// complete here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum UpdatedVersions {
@@ -38,7 +39,7 @@ pub enum UpdatedVersions {
 }
 
 /// What the last dedupe pass found and did.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DedupeStatus {
@@ -83,7 +84,7 @@ pub struct DedupeStatus {
 }
 
 /// A folder of files outside torrents (a media folder, say) that new torrents may reuse.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LibraryFolder {
@@ -113,7 +114,7 @@ pub struct LibraryFolder {
 }
 
 /// `GET /api/v1/library`: dedupe and library folders.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LibraryStatus {
@@ -122,7 +123,7 @@ pub struct LibraryStatus {
 }
 
 /// `POST /api/v1/library/folders`: add a library folder.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AddLibraryFolderRequest {

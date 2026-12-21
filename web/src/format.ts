@@ -5,6 +5,7 @@ import { t as tr } from "@lingui/core/macro";
 
 import type { TorrentSummary } from "./api/generated/TorrentSummary";
 import { clientName } from "./components/clients";
+import { formatLocale, formatNumber, formatPercentage } from "./i18n/format";
 
 /** A torrent's state, as the list, the cards and the details all show it. */
 export const STATE_LABEL: Record<TorrentSummary["state"], string> = {
@@ -33,7 +34,7 @@ export function stateLabel(t: Pick<TorrentSummary, "state" | "waitingIn" | "forc
   return t.forced && !UNFORCED.has(t.state) ? tr`${state} (forced)` : state;
 }
 
-const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+const UNITS = [tr`B`, tr`KiB`, tr`MiB`, tr`GiB`, tr`TiB`, tr`PiB`];
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "–";
@@ -43,21 +44,24 @@ export function formatBytes(bytes: number): string {
     value /= 1024;
     unit++;
   }
-  if (unit === 0) return `${value} B`;
-  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
-  return `${value.toFixed(digits)} ${UNITS[unit]}`;
+  const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return `${formatNumber(value, digits)} ${UNITS[unit]}`;
 }
 
+/** Empty when nothing moves. */
 export function formatRate(bytesPerSecond: number): string {
   if (bytesPerSecond <= 0) return "";
-  return `${formatBytes(bytesPerSecond)}/s`;
+  return tr`${{ size: formatBytes(bytesPerSecond) }}/s`;
 }
+
+/** What a rate shows when nothing moves, where empty won't do. */
+export const NO_RATE = tr`0 B/s`;
 
 export function formatPercent(fraction: number): string {
   const pct = Math.max(0, Math.min(1, fraction)) * 100;
-  if (pct === 100) return "100%";
+  if (pct === 100) return formatPercentage(100);
   // Never show 100% for something that isn't finished.
-  return `${Math.min(pct, 99.9).toFixed(1)}%`;
+  return formatPercentage(Math.min(pct, 99.9), 1);
 }
 
 /** Seconds remaining, as a short human duration: `45s`, `12m`, `3h 05m`, `2d 4h`. */
@@ -74,21 +78,21 @@ export function formatEta(seconds: number): string {
 }
 
 export function formatRatio(uploaded: number, downloaded: number): string {
-  if (downloaded <= 0) return uploaded > 0 ? "∞" : "0.00";
-  return (uploaded / downloaded).toFixed(2);
+  if (downloaded <= 0) return uploaded > 0 ? "∞" : formatNumber(0, 2);
+  return formatNumber(uploaded / downloaded, 2);
 }
 
-/** A local date and time, in the user's own locale and time zone. */
+/** A local date and time, as the UI's language writes it, in the user's time zone. */
 export function formatDateTime(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, {
+  return new Date(ms).toLocaleString(formatLocale(), {
     dateStyle: "medium",
     timeStyle: "short",
   });
 }
 
-/** A local time of day, in the user's own locale and time zone. */
+/** A local time of day, as the UI's language writes it, in the user's time zone. */
 export function formatTime(ms: number): string {
-  return new Date(ms).toLocaleTimeString(undefined, { timeStyle: "short" });
+  return new Date(ms).toLocaleTimeString(formatLocale(), { timeStyle: "short" });
 }
 
 /** The same instant in UTC, for tooltips. */

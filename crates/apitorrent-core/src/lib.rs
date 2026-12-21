@@ -11,6 +11,8 @@ mod blocklist;
 pub mod catch_up;
 pub mod client_import;
 pub mod clients;
+pub mod content;
+mod countries;
 mod create;
 pub mod db;
 pub mod dedupe;
@@ -33,6 +35,7 @@ mod memory;
 mod moving;
 mod pack;
 pub mod passkeys;
+mod piece_map;
 pub mod plugin_api;
 pub mod ports;
 pub mod programs;
@@ -41,6 +44,7 @@ mod relocate;
 mod rename;
 mod roots;
 mod saved_filters;
+mod search;
 pub mod seeding;
 pub mod settings;
 mod share;
@@ -51,12 +55,15 @@ pub mod storage;
 pub mod store;
 mod tags;
 mod top_folder;
+mod transfer;
 pub mod trash;
 #[doc(hidden)]
 mod unfinished;
+mod unpack;
 pub mod watch_folders;
 
 pub use jobs::Progress;
+pub use memory::process_memory;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::SocketAddr;
@@ -103,7 +110,7 @@ const SAVE_EVERY: Duration = Duration::from_secs(30);
 /// inside the 90 s systemd allows before killing a service.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 /// How often the fingerprinter looks for files to fingerprint.
-const FINGERPRINT_EVERY: Duration = Duration::from_secs(5 * 60);
+const FINGERPRINT_EVERY: Duration = Duration::from_mins(5);
 /// How often superseded torrents are checked for retirement.
 const RETIRE_EVERY: Duration = Duration::from_secs(60);
 /// After a restart, how often and how long a client that doesn't answer yet (it may be
@@ -490,6 +497,8 @@ struct Inner {
     automation: automation::Automation,
     /// Tracker adapters for pack switchover (see `adapters`).
     adapters: adapters::AdapterState,
+    /// Searches for torrents (see `search`).
+    searches: search::Searches,
     /// Retroactive dedupe and library folders (see `library_index`).
     library: library_index::LibraryState,
     /// Where the content library supplied files' bytes from (see `share`).
@@ -498,6 +507,9 @@ struct Inner {
     jobs: Arc<jobs::Jobs>,
     /// Torrents moving here from other machines (see `moving`).
     moving: moving::Moving,
+    /// The piece maps being looked at (see `piece_map`).
+    piece_maps: piece_map::PieceMaps,
+    transfer: transfer::Transfer,
     /// Held while a pack's files are linked, until its job runs (see `pack`).
     pack_starting: tokio::sync::Mutex<()>,
     /// Completed files being moved right now (see `files`), by torrent id and file.
@@ -524,6 +536,7 @@ struct Inner {
     tagging: tokio::sync::Mutex<()>,
     /// The blocklist from the settings (see `blocklist`).
     blocklist: blocklist::BlocklistState,
+    countries: countries::CountriesState,
     /// How the watch folders are doing (see `watch_folders`).
     watch: crate::watch_folders::WatchState,
     /// The alternative speed limits' switch (see `speeds`).
@@ -532,6 +545,8 @@ struct Inner {
     programs: std::sync::OnceLock<programs::Programs>,
     /// See `trash`.
     trash: trash::TrashState,
+    /// See `unpack`.
+    unpacks: unpack::Unpacks,
     /// See `leftovers`.
     leftovers: leftovers::LeftoversSlot,
     /// See `backup`.
@@ -658,10 +673,13 @@ impl Core {
                 roots: RwLock::new(vec![root]),
                 automation,
                 adapters: adapters::AdapterState::default(),
+                searches: search::Searches::default(),
                 library: library_index::LibraryState::default(),
                 reuse: share::ReuseBook::default(),
                 jobs: Arc::default(),
                 moving: moving::Moving::default(),
+                piece_maps: piece_map::PieceMaps::default(),
+                transfer: transfer::Transfer::default(),
                 pack_starting: tokio::sync::Mutex::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
@@ -672,10 +690,12 @@ impl Core {
                 catching_up: tokio::sync::Mutex::new(()),
                 tagging: tokio::sync::Mutex::new(()),
                 blocklist: blocklist::BlocklistState::default(),
+                countries: countries::CountriesState::default(),
                 watch: crate::watch_folders::WatchState::default(),
                 alt_speeds: speeds::AltSpeedsState::default(),
                 programs: std::sync::OnceLock::new(),
                 trash: trash::TrashState::default(),
+                unpacks: unpack::Unpacks::default(),
                 leftovers: leftovers::LeftoversSlot::default(),
                 backup: backup::BackupState::default(),
             }),
@@ -687,7 +707,9 @@ impl Core {
         core.restore_plugin_blocklists().await;
         core.settle_backups().await;
         core.settle_trash().await?;
+        core.restore_transfer().await?;
         core.restore().await?;
+        core.restore_unpacks().await?;
         core.load_fingerprints().await;
         match core.db(|db| db.seed_states()).await {
             Ok(rows) => core
@@ -712,6 +734,7 @@ impl Core {
         tokio::spawn(core.clone().watch_loop());
         tokio::spawn(core.clone().floor_loop());
         tokio::spawn(core.clone().trash_loop());
+        tokio::spawn(core.clone().unpack_loop());
         tokio::spawn(core.clone().backup_loop());
         core.start_library().await;
         core.go_on_with_moves().await;
@@ -741,6 +764,10 @@ impl Core {
             Some(_) => {}
         }
         new.proxy.password_set = false;
+        if new.unpack_passwords.is_none() {
+            new.unpack_passwords = self.settings().unpack_passwords;
+        }
+        new.unpack_password_count = 0;
         if new.networks.is_none() {
             new.networks = self.settings().networks;
         }
@@ -767,6 +794,7 @@ impl Core {
         // First, so nothing the rest starts goes out the old way.
         self.apply_networks().await?;
         self.blocklist_settings_changed(&old.blocklist);
+        self.countries_settings_changed(&old.peer_countries);
         self.alt_speeds_settings_changed(&old.alt_speeds).await?;
         self.apply_session_settings();
         self.regroup().await;
@@ -3016,7 +3044,7 @@ impl Core {
             tokio::select! {
                 fetched = fetch.wait() => {
                     if let Some(fetched) = fetched
-                        && let Err(e) = core.metadata_arrived(&key, fetched).await
+                        && let Err(e) = Box::pin(core.metadata_arrived(&key, fetched)).await
                     {
                         tracing::error!(torrent = %key, error = %e, "could not start the torrent from its metadata");
                     }
@@ -3350,6 +3378,9 @@ impl Core {
                 }
             }
         }
+        if let Some(u) = &req.unpack {
+            self.check_unpack(space, u)?;
+        }
         if let (Some(count), Some(apitorrent_types::files::FileOrder::Manual { files })) =
             (file_count, &req.file_order)
             && let Some(bad) = files.iter().find(|&&f| f as usize >= count)
@@ -3390,22 +3421,30 @@ impl Core {
         visible_spaces: &[SpaceId],
         writable_spaces: &[SpaceId],
     ) -> Result<TorrentPreview, CoreError> {
-        let AddSource::Url { url } = source else {
+        if !matches!(source, AddSource::Url { .. } | AddSource::Search { .. }) {
             return self
                 .inspect_source(source, visible_spaces, writable_spaces)
                 .await;
-        };
+        }
         if writable_spaces.is_empty() {
             return Err(CoreError::InvalidRequest(
                 "only those who can add torrents can have the server download one".into(),
             ));
         }
-        // Which space it is for isn't chosen yet, unless there is only one.
-        let space = match writable_spaces {
-            [only] => Some(*only),
-            _ => None,
+        let led_to = match source {
+            AddSource::Search { search, result } => {
+                self.search_result(search, result, writable_spaces).await?
+            }
+            AddSource::Url { url } => {
+                // Which space it is for isn't chosen yet, unless there is only one.
+                let space = match writable_spaces {
+                    [only] => Some(*only),
+                    _ => None,
+                };
+                self.fetch_source(url, space).await?
+            }
+            AddSource::TorrentFile { .. } | AddSource::Magnet { .. } => unreachable!("done above"),
         };
-        let led_to = self.fetch_source(url, space).await?;
         let mut preview = self
             .inspect_source(&led_to, visible_spaces, writable_spaces)
             .await?;
@@ -3524,7 +3563,9 @@ impl Core {
                     source: None,
                 })
             }
-            AddSource::Url { .. } => Err(CoreError::Fetch("it leads to another URL".into())),
+            AddSource::Url { .. } | AddSource::Search { .. } => {
+                Err(CoreError::Fetch("it leads to another URL".into()))
+            }
         }
     }
 
@@ -3594,6 +3635,7 @@ impl Core {
             order: req.file_order,
             sequential: Vec::new(),
             move_completed: req.move_completed,
+            unpack: req.unpack,
             moved: Vec::new(),
             first_last: req.first_last,
             super_seed: req.super_seed,
@@ -3873,6 +3915,8 @@ impl Core {
         self.space(space)?;
         if let AddSource::Url { url } = &req.source {
             req.source = self.fetch_source(url, Some(space)).await?;
+        } else if let AddSource::Search { search, result } = &req.source {
+            req.source = self.search_result(search, result, &[space]).await?;
         }
         let bytes = match &req.source {
             AddSource::TorrentFile { data } => base64::engine::general_purpose::STANDARD
@@ -3882,7 +3926,7 @@ impl Core {
                 let uri = uri.clone();
                 return self.add_magnet(space, &uri, req).await;
             }
-            AddSource::Url { .. } => {
+            AddSource::Url { .. } | AddSource::Search { .. } => {
                 return Err(CoreError::Fetch("it leads to another URL".into()));
             }
         };
@@ -3943,6 +3987,7 @@ impl Core {
             order: req.file_order,
             sequential: Vec::new(),
             move_completed: req.move_completed,
+            unpack: req.unpack,
             moved: Vec::new(),
             first_last: req.first_last,
             super_seed: req.super_seed,
@@ -5165,6 +5210,12 @@ impl Core {
             tracing::info!(torrent = %key, "magnet link removed");
             return Ok(());
         }
+        {
+            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+            let e = torrents.get(key).ok_or(CoreError::NotFound)?;
+            Self::check_removable(e, files != RemovedFiles::Keep)?;
+        }
+        self.stop_unpacking(key).await;
         if files == RemovedFiles::Trash {
             self.trash_torrent(key).await?;
         }
@@ -5193,6 +5244,11 @@ impl Core {
                 .await;
             self.keep_as_folder_files(&entry.torrent, &mine, &complete)
                 .await;
+        }
+        if delete_files {
+            // Before its own files, so the folders above both are empty after those.
+            let unpacked = self.unpacked_files(key).await;
+            let _ = tokio::task::spawn_blocking(move || unpack::delete(&unpacked)).await;
         }
         // Files another torrent also uses are never deleted: this one in another space that
         // saves to the same folder, or another one of the same content.
@@ -5247,6 +5303,7 @@ impl Core {
         }
         let k = key.clone();
         self.db(move |db| db.remove_torrent(&k)).await?;
+        self.forget_unpacks(key);
         self.show_removed(key);
         self.inner
             .seeding
@@ -5527,6 +5584,7 @@ impl Core {
                 (
                     p.uri.clone(),
                     p.magnet.trackers.clone(),
+                    p.magnet.web_seeds.clone(),
                     p.unwanted,
                     p.naming,
                     p.limits,
@@ -5534,8 +5592,16 @@ impl Core {
                     p.own_name(&key.id).to_owned(),
                 )
             });
-        if let Some((uri, trackers, unwanted_policy, naming, limits, file_options, own_name)) =
-            pending
+        if let Some((
+            uri,
+            trackers,
+            web_seeds,
+            unwanted_policy,
+            naming,
+            limits,
+            file_options,
+            own_name,
+        )) = pending
         {
             let summary = self.inner.store.get(key).ok_or(CoreError::NotFound)?;
             let settings = self.settings();
@@ -5559,12 +5625,18 @@ impl Core {
                 summary.group.as_deref(),
                 file_options.move_completed.as_ref(),
             );
+            let effective_unpack = unpack::effective(
+                &settings,
+                summary.group.as_deref(),
+                file_options.unpack.as_ref(),
+            );
             return Ok(TorrentDetail {
                 original_name: file_options.name.is_some().then_some(own_name),
                 top_folder_clash: None,
                 summary,
                 files: Vec::new(),
                 trackers: trackers.into_iter().map(|t| vec![t]).collect(),
+                web_seeds,
                 comment: None,
                 created_by: None,
                 creation_date: None,
@@ -5574,6 +5646,7 @@ impl Core {
                 limits,
                 naming: policy_of(naming),
                 peers: Vec::new(),
+                countries_from: None,
                 tracker_status: Vec::new(),
                 seed_limits: seed_state.limits,
                 effective_seed_limits,
@@ -5585,6 +5658,9 @@ impl Core {
                 effective_file_order,
                 move_completed: file_options.move_completed,
                 effective_move_completed,
+                unpack: file_options.unpack,
+                effective_unpack,
+                archives: Vec::new(),
                 first_last: file_options.first_last,
                 super_seed: file_options.super_seed,
             });
@@ -5682,7 +5758,17 @@ impl Core {
             group.as_deref(),
             file_options.move_completed.as_ref(),
         );
+        let effective_unpack =
+            unpack::effective(&settings, group.as_deref(), file_options.unpack.as_ref());
         let entry = key.engine();
+        let peers: Vec<_> = handle
+            .peers()
+            .await
+            .into_iter()
+            .filter(|p| p.entry == entry)
+            .collect();
+        // Without peers there is nothing to look up, nor to download for it.
+        let countries = (!peers.is_empty()).then(|| self.countries()).flatten();
         Ok(TorrentDetail {
             top_folder_clash: file_options.top_folder_clash.clone(),
             original_name: file_options
@@ -5693,6 +5779,9 @@ impl Core {
             effective_file_order,
             move_completed: file_options.move_completed.clone(),
             effective_move_completed,
+            unpack: file_options.unpack.clone(),
+            effective_unpack,
+            archives: self.archives(key),
             first_last: file_options.first_last,
             super_seed: file_options.super_seed,
             seed_limits: seed.limits,
@@ -5704,6 +5793,7 @@ impl Core {
             summary,
             files,
             trackers,
+            web_seeds: torrent.web_seeds.clone(),
             comment: torrent.comment.clone(),
             created_by: torrent.created_by.clone(),
             creation_date: torrent.creation_date,
@@ -5712,13 +5802,11 @@ impl Core {
             unwanted_policy,
             limits,
             naming: policy_of(naming),
-            peers: handle
-                .peers()
-                .await
+            peers: peers
                 .into_iter()
-                .filter(|p| p.entry == entry)
-                .map(peer_info)
+                .map(|p| peer_info(p, countries.as_deref()))
                 .collect(),
+            countries_from: countries.as_deref().map(countries::Countries::from),
             tracker_status: handle
                 .trackers_of(Some(entry))
                 .await
@@ -6084,6 +6172,15 @@ impl Core {
         if changed.is_empty() {
             return;
         }
+        // First, so that a stop in between doesn't lose them; queueing them again does nothing.
+        self.unpack_finished(
+            changed
+                .iter()
+                .filter(|(_, next)| next.at().is_some())
+                .map(|(key, _)| key.clone())
+                .collect(),
+        )
+        .await;
         let rows = changed.clone();
         if let Err(e) = self.db(move |db| db.set_completed(&rows)).await {
             tracing::warn!(error = %e, "could not record completed torrents; trying again");
@@ -6270,10 +6367,15 @@ impl Core {
                     self.notice_finished();
                     self.note_completed().await;
                     self.refresh();
+                    self.inner.piece_maps.tidy();
+                    self.count_transfer();
                 }
                 _ = save.tick() => {
                     if let Err(e) = self.save_resume(None).await {
                         tracing::error!(error = %e, "saving resume state failed");
+                    }
+                    if let Err(e) = self.save_transfer().await {
+                        tracing::error!(error = %e, "saving what was transferred failed");
                     }
                 }
                 _ = retire.tick() => self.retire_superseded().await,
@@ -6332,6 +6434,12 @@ impl Core {
             );
             stopping.abort_all();
         }
+        if tokio::time::timeout_at(deadline, self.unpacking_ended())
+            .await
+            .is_err()
+        {
+            tracing::warn!("an archive is still being unpacked; it starts again next time");
+        }
         // Moves stop by themselves; the record of the last one closes after it.
         if tokio::time::timeout_at(deadline, self.inner.recording.write())
             .await
@@ -6340,6 +6448,7 @@ impl Core {
             tracing::warn!("a file move didn't stop in time; the next start finishes it");
         }
         self.save_resume(Some(&finals)).await?;
+        self.save_transfer().await?;
         self.flush_reuse().await;
         self.inner.session.stop_port_mapping().await;
         tracing::info!("core stopped");
@@ -6585,7 +6694,10 @@ fn select_only_priorities(
         .collect()
 }
 
-fn peer_info(p: apitorrent_engine::PeerInfo) -> apitorrent_types::PeerInfo {
+fn peer_info(
+    p: apitorrent_engine::PeerInfo,
+    countries: Option<&countries::Countries>,
+) -> apitorrent_types::PeerInfo {
     let mut flags = String::new();
     for (on, c) in [
         (p.outbound, 'O'),
@@ -6610,6 +6722,7 @@ fn peer_info(p: apitorrent_engine::PeerInfo) -> apitorrent_types::PeerInfo {
         downloaded: p.downloaded,
         uploaded: p.uploaded,
         flags,
+        country: countries.and_then(|c| c.of(p.addr.ip())),
     }
 }
 

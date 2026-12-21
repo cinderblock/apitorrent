@@ -1,6 +1,6 @@
 {
   "client": "qBitControl (iPhone, github.com/Michael-128/qBitControl)",
-  "source": "Written from qBitControl's qBittorrentClient.swift and NetworkClient.swift (2025). It sends everything with parameters as a form post, reads included, and takes any 2xx as success. Fields are those its PartialTorrent and PartialServerState models read.",
+  "source": "Written from qBitControl's source at commit 6bc1903d (2026-08-23), not recorded from a phone: qBittorrentClient.swift and NetworkClient.swift for the calls, and its models for the fields each answer needs. It sends everything with parameters as a form post, reads included, and takes any 2xx as success.",
   "hash": "magnet",
   "multipart": {
     "boundary": "Boundary-5E9B6C1A-7D43-4C55-9F0B-2B1F4F3C8A10",
@@ -104,10 +104,142 @@
       "expect": { "status": 200, "count": 1 }
     },
     {
-      "name": "in order: not supported, and it says so",
+      "name": "skip a file",
+      "method": "POST",
+      "path": "/api/v2/torrents/filePrio",
+      "form": { "hash": "$HASH", "id": "0", "priority": "0" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "want it above the others",
+      "method": "POST",
+      "path": "/api/v2/torrents/filePrio",
+      "form": { "hash": "$HASH", "id": "0", "priority": "7" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "the file's row",
+      "method": "POST",
+      "path": "/api/v2/torrents/files",
+      "form": { "hash": "$HASH" },
+      "expect": { "status": 200, "count": 1, "arrayOf": { "index": "number", "size": "number", "progress": "number", "priority": "number", "availability": "number", "name": "string", "is_seed": "boolean", "piece_range": "object" }, "bodyMatches": "\"priority\":7" }
+    },
+    {
+      "name": "its peers, as a post",
+      "method": "POST",
+      "path": "/api/v2/sync/torrentPeers",
+      "form": { "hash": "$HASH" },
+      "expect": { "status": 200, "object": { "rid": "number" }, "at": { "peers/192.0.2.7:51413": { "dl_speed": "number", "up_speed": "number", "downloaded": "number", "uploaded": "number", "progress": "number", "relevance": "number", "port": "number", "client": "string", "connection": "string", "files": "string", "flags": "string", "flags_desc": "string", "ip": "string", "peer_id_client": "string", "country_code": "string" } } }
+    },
+    {
+      "name": "its trackers, as a post",
+      "method": "POST",
+      "path": "/api/v2/torrents/trackers",
+      "form": { "hash": "$HASH" },
+      "expect": { "status": 200, "count": 4, "arrayOf": { "status": "number", "tier": "number", "num_peers": "number", "num_seeds": "number", "num_leeches": "number", "num_downloaded": "number", "url": "string", "msg": "string" } }
+    },
+    {
+      "name": "add a tracker",
+      "method": "POST",
+      "path": "/api/v2/torrents/addTrackers",
+      "form": { "hash": "$HASH", "urls": "udp://two.example:6969/announce" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "change it",
+      "method": "POST",
+      "path": "/api/v2/torrents/editTracker",
+      "form": { "hash": "$HASH", "origUrl": "udp://two.example:6969/announce", "newUrl": "udp://two.example:1337/announce" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "change one that isn't there",
+      "method": "POST",
+      "path": "/api/v2/torrents/editTracker",
+      "form": { "hash": "$HASH", "origUrl": "udp://nowhere.example:1/announce", "newUrl": "udp://two.example:80/announce" },
+      "expect": { "status": 409 }
+    },
+    {
+      "name": "remove it",
+      "method": "POST",
+      "path": "/api/v2/torrents/removeTrackers",
+      "form": { "hash": "$HASH", "urls": "udp://two.example:1337/announce" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "remove it twice",
+      "method": "POST",
+      "path": "/api/v2/torrents/removeTrackers",
+      "form": { "hash": "$HASH", "urls": "udp://two.example:1337/announce" },
+      "expect": { "status": 409 }
+    },
+    {
+      "name": "in order",
       "method": "POST",
       "path": "/api/v2/torrents/toggleSequentialDownload",
       "form": { "hashes": "$HASH" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "first and last pieces first",
+      "method": "POST",
+      "path": "/api/v2/torrents/toggleFirstLastPiecePrio",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "both show",
+      "method": "POST",
+      "path": "/api/v2/torrents/info",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200, "bodyMatches": "\"f_l_piece_prio\":true.*\"seq_dl\":true" }
+    },
+    {
+      "name": "and off again",
+      "method": "POST",
+      "path": "/api/v2/torrents/toggleSequentialDownload",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "only the other is left",
+      "method": "POST",
+      "path": "/api/v2/torrents/info",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200, "bodyMatches": "\"f_l_piece_prio\":true.*\"seq_dl\":false" }
+    },
+    {
+      "name": "share limits",
+      "method": "POST",
+      "path": "/api/v2/torrents/setShareLimits",
+      "form": { "hashes": "$HASH", "ratioLimit": "1.5", "seedingTimeLimit": "-2", "inactiveSeedingTimeLimit": "-2" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "a speed limit",
+      "method": "POST",
+      "path": "/api/v2/torrents/setDownloadLimit",
+      "form": { "hashes": "$HASH", "limit": "512000" },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "both limits show",
+      "method": "POST",
+      "path": "/api/v2/torrents/info",
+      "form": { "hashes": "$HASH" },
+      "expect": { "status": 200, "bodyMatches": "\"dl_limit\":512000.*\"ratio_limit\":1.5" }
+    },
+    {
+      "name": "the transfer page",
+      "method": "GET",
+      "path": "/api/v2/transfer/info",
+      "expect": { "status": 200, "object": { "dht_nodes": "number", "dl_info_data": "number", "dl_info_speed": "number", "dl_rate_limit": "number", "up_info_data": "number", "up_info_speed": "number", "up_rate_limit": "number", "connection_status": "string" } }
+    },
+    {
+      "name": "preferences: not supported, and it says so",
+      "method": "POST",
+      "path": "/api/v2/app/setPreferences",
+      "form": { "json": "{\"dht\":false}" },
       "expect": { "status": 404 }
     },
     {

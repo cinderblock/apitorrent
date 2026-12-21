@@ -14,9 +14,10 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 use axum::Router;
-use axum::body::Body;
+use axum::body::{Body, BodyDataStream, Bytes};
 use axum::extract::{ConnectInfo, Request};
-use axum::http::{HeaderValue, Method, header};
+use axum::http::{HeaderMap, HeaderValue, Method, header};
+use futures_util::StreamExt as _;
 use tokio::io::DuplexStream;
 use tokio::sync::{mpsc, oneshot};
 use tower::ServiceExt as _;
@@ -43,8 +44,38 @@ pub struct EmbeddedResponse {
     pub body: Vec<u8>,
 }
 
+/// A response from the embedded server, read a piece at a time, however long it is. Dropping
+/// it ends it.
+#[derive(Debug)]
+pub struct EmbeddedStream {
+    status: u16,
+    headers: HeaderMap,
+    body: BodyDataStream,
+}
+
+impl EmbeddedStream {
+    pub fn status(&self) -> u16 {
+        self.status
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name)?.to_str().ok()
+    }
+
+    /// The next piece of the body; `None` at its end.
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, EmbeddedError> {
+        self.body
+            .next()
+            .await
+            .transpose()
+            .map_err(|e| EmbeddedError::Broken(e.to_string()))
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum EmbeddedError {
+    #[error("the answer broke off: {0}")]
+    Broken(String),
     #[error("bad request: {0}")]
     BadRequest(String),
     #[error("the embedded server has stopped")]
@@ -103,6 +134,7 @@ impl Embedded {
             listen: Vec::new(),
             interfaces_in_settings: false,
             public_hosts: Vec::new(),
+            base_paths: crate::BasePaths::default(),
             web_ui: WebUi::None,
             auth,
             trusted_proxies: TrustedProxies::default(),
@@ -181,6 +213,35 @@ impl Embedded {
             status,
             content_type,
             body,
+        })
+    }
+
+    /// Get `path` and read the response as it comes; with `range`, only that part of it (a
+    /// `Range` header).
+    pub async fn open(
+        &self,
+        path: &str,
+        range: Option<&str>,
+    ) -> Result<EmbeddedStream, EmbeddedError> {
+        if !path.starts_with('/') {
+            return Err(EmbeddedError::BadRequest(format!("not a path: {path}")));
+        }
+        let mut req = Request::builder()
+            .uri(path)
+            .header(header::HOST, EMBEDDED_HOST);
+        if let Some(range) = range {
+            req = req.header(header::RANGE, range);
+        }
+        let req = req
+            .body(Body::empty())
+            .map_err(|e| EmbeddedError::BadRequest(e.to_string()))?;
+        let app = self.inner.app.clone();
+        let resp = app.oneshot(req).await.map_err(|_| EmbeddedError::Stopped)?;
+        let (parts, body) = resp.into_parts();
+        Ok(EmbeddedStream {
+            status: parts.status.as_u16(),
+            headers: parts.headers,
+            body: body.into_data_stream(),
         })
     }
 

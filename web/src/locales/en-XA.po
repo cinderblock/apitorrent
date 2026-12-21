@@ -72,6 +72,11 @@ msgstr ""
 msgid "{0, plural, one {…and # more file} other {…and # more files}}"
 msgstr ""
 
+#. placeholder {0}: a.parts
+#: src/components/Unpacking.tsx
+msgid "{0, plural, one {(# part)} other {(# parts)}}"
+msgstr ""
+
 #. placeholder {0}: p.ranges
 #. placeholder {0}: s.fixedRanges
 #: src/settings/blocklist.ts
@@ -89,15 +94,15 @@ msgid "{0, plural, one {# file selected, {size}} other {# files selected, {size}
 msgstr ""
 
 #. placeholder {0}: group.files.length
-#. placeholder {1}: formatBytes(group.bytes)
-#. placeholder {2}: formatBytes(group.bytes)
 #: src/settings/LeftoversCard.tsx
-msgid "{0, plural, one {# file, {1}} other {# files, {2}}}"
+msgid "{0, plural, one {# file, {size}} other {# files, {size}}}"
 msgstr ""
 
+#. placeholder {0}: a.files
 #. placeholder {0}: f.files
 #. placeholder {0}: i.files
 #: src/components/library.ts
+#: src/components/Unpacking.tsx
 #: src/settings/TrashCard.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr ""
@@ -157,6 +162,25 @@ msgstr ""
 msgid "{0, plural, one {# torrent} other {# torrents}}"
 msgstr ""
 
+#. placeholder {0}: t.leechers ?? 0
+#. placeholder {0}: t.maxLeechers ?? 0
+#: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
+msgid "{0, plural, one {<0>#</0> leecher} other {<1>#</1> leechers}}"
+msgstr ""
+
+#. placeholder {0}: t.maxPeers
+#: src/components/MultiDetailPane.tsx
+msgid "{0, plural, one {<0>#</0> peer} other {<1>#</1> peers}}"
+msgstr ""
+
+#. placeholder {0}: t.maxSeeders
+#. placeholder {0}: t.seeders
+#: src/components/DetailPane.tsx
+#: src/components/MultiDetailPane.tsx
+msgid "{0, plural, one {<0>#</0> seed} other {<1>#</1> seeds}}"
+msgstr ""
+
 #. placeholder {0}: preview.toAdd
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Add # torrent} other {Add # torrents}}"
@@ -208,8 +232,16 @@ msgstr ""
 msgid "{address} as {username} (with a password)"
 msgstr ""
 
+#: src/components/announce.ts
+msgid "{announces, plural, one {Next announce {when}.} other {Next announces {when}.}}"
+msgstr ""
+
 #: src/components/StatusTips.tsx
 msgid "{answered} ok"
+msgstr ""
+
+#: src/components/unpackModel.ts
+msgid "{archives, plural, one {Unpacked # archive in \"{name}\": {files}.} other {Unpacked # archives in \"{name}\": {files}.}}"
 msgstr ""
 
 #: src/components/clientImport.ts
@@ -342,8 +374,24 @@ msgstr ""
 msgid "{count, plural, one {# of its torrents is already in another space.} other {# of its torrents are already in another space.}}"
 msgstr ""
 
+#: src/components/multiDetailModel.ts
+msgid "{count, plural, one {# peer} other {# peers}}"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "{count, plural, one {# selected} other {# selected}}"
+msgstr ""
+
+#: src/components/multiDetailModel.ts
+msgid "{count, plural, one {# slot} other {# slots}}"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "{count, plural, one {# time} other {# times}}"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "{count, plural, one {# torrent found} other {# torrents found}}"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -374,10 +422,8 @@ msgstr ""
 msgid "{count, plural, one {# was already stopped there and stays paused here.} other {# were already stopped there and stay paused here.}}"
 msgstr ""
 
-#. placeholder {0}: a.tags.join(", ")
-#. placeholder {1}: a.tags.join(", ")
 #: src/rules/cleanup.ts
-msgid "{count, plural, one {add the tag {0}} other {add the tags {1}}}"
+msgid "{count, plural, one {add the tag {tags}} other {add the tags {tags}}}"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -408,10 +454,8 @@ msgstr ""
 msgid "{count, plural, one {info-hash} other {# info-hashes}}"
 msgstr ""
 
-#. placeholder {0}: describeAction(action)
-#. placeholder {1}: describeAction(action)
 #: src/rules/CleanupPreview.tsx
-msgid "{count, plural, one {It would act on # torrent now ({bytes}): {0}.} other {It would act on # torrents now ({bytes}): {1}.}}"
+msgid "{count, plural, one {It would act on # torrent now ({bytes}): {action}.} other {It would act on # torrents now ({bytes}): {action}.}}"
 msgstr ""
 
 #: src/App.tsx
@@ -420,6 +464,10 @@ msgstr ""
 
 #: src/App.tsx
 msgid "{count, plural, one {save path} other {# save paths}}"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "{count, plural, one {Searches # source} other {Searches # sources at once}}"
 msgstr ""
 
 #: src/App.tsx
@@ -452,10 +500,6 @@ msgstr ""
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "{count} downloading"
-msgstr ""
-
-#: src/components/MultiDetailPane.tsx
-msgid "{count} error"
 msgstr ""
 
 #: src/components/TlsSection.tsx
@@ -498,10 +542,6 @@ msgstr ""
 msgid "{count} on all {total}"
 msgstr ""
 
-#: src/components/multiDetailModel.ts
-msgid "{count} peers"
-msgstr ""
-
 #: src/components/MultiDetailPane.tsx
 msgid "{count} pending"
 msgstr ""
@@ -512,14 +552,6 @@ msgstr ""
 
 #: src/App.tsx
 msgid "{count} selected"
-msgstr ""
-
-#: src/components/multiDetailModel.ts
-msgid "{count} slots"
-msgstr ""
-
-#: src/settings/OtherSections.tsx
-msgid "{count} times"
 msgstr ""
 
 #: src/components/torrentMenuModel.tsx
@@ -546,16 +578,21 @@ msgstr ""
 msgid "{d}d {hours}h"
 msgstr ""
 
+#: src/components/reachability.ts
+msgid "{days, plural, one {# day ago} other {# days ago}}"
+msgstr ""
+
+#: src/components/torrentSearchModel.ts
 #: src/rules/cleanup.ts
 msgid "{days, plural, one {# day} other {# days}}"
 msgstr ""
 
-#: src/components/SeedLimitsFields.tsx
-msgid "{days} days {hours} h"
+#: src/users/format.ts
+msgid "{days, plural, one {in # day} other {in # days}}"
 msgstr ""
 
-#: src/components/reachability.ts
-msgid "{days} days ago"
+#: src/components/SeedLimitsFields.tsx
+msgid "{days} days {hours} h"
 msgstr ""
 
 #: src/components/JobProgress.tsx
@@ -618,6 +655,7 @@ msgstr ""
 
 #: src/components/CreateTorrent.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/unpackModel.ts
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr ""
 
@@ -638,7 +676,7 @@ msgid "{files}, {size}, all fingerprinted."
 msgstr ""
 
 #: src/components/library.ts
-msgid "{files}, {size}; {pct}% fingerprinted ({hashedFiles, plural, one {# file} other {# files}})."
+msgid "{files}, {size}; {percent} fingerprinted ({hashedFiles, plural, one {# file} other {# files}})."
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
@@ -657,10 +695,8 @@ msgstr ""
 msgid "{folders, plural, one {Folder here} other {Folders here}}"
 msgstr ""
 
-#. placeholder {0}: formatBytes(last.foundBytes)
-#. placeholder {1}: formatBytes(last.foundBytes)
 #: src/settings/LeftoversCard.tsx
-msgid "{found, plural, one {# file, {0}} other {# files, {1}}}"
+msgid "{found, plural, one {# file, {size}} other {# files, {size}}}"
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -681,6 +717,10 @@ msgstr ""
 
 #: src/components/torrentMenuModel.tsx
 msgid "{have} of {n}"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "{have} of {n} finished"
 msgstr ""
 
 #: src/components/torrentMenuModel.tsx
@@ -713,6 +753,10 @@ msgstr ""
 
 #: src/users/format.ts
 msgid "{hours, plural, one {in # hour} other {in # hours}}"
+msgstr ""
+
+#: src/components/torrentSearchModel.ts
+msgid "{hours} h"
 msgstr ""
 
 #: src/components/reachability.ts
@@ -751,9 +795,8 @@ msgstr ""
 msgid "{label} username"
 msgstr ""
 
-#: src/components/DetailPane.tsx
-#: src/components/MultiDetailPane.tsx
-msgid "{leechers, plural, one {leecher} other {leechers}}"
+#: src/components/StatusTips.tsx
+msgid "{leechers, plural, one {# leecher} other {# leechers}}"
 msgstr ""
 
 #: src/components/JobProgress.tsx
@@ -800,12 +843,17 @@ msgstr ""
 msgid "{minutes, plural, one {in # minute} other {in # minutes}}"
 msgstr ""
 
+#: src/components/torrentSearchModel.ts
 #: src/rules/cleanup.ts
 msgid "{minutes} min"
 msgstr ""
 
 #: src/components/reachability.ts
 msgid "{minutes} min ago"
+msgstr ""
+
+#: src/components/torrentSearchModel.ts
+msgid "{months, plural, one {# month} other {# months}}"
 msgstr ""
 
 #: src/settings/RestoreBackup.tsx
@@ -816,8 +864,16 @@ msgstr ""
 msgid "{more, plural, one {(and # more problem)} other {(and # more problems)}}"
 msgstr ""
 
+#: src/components/unpackModel.ts
+msgid "{more, plural, one {# more archive couldn't be unpacked.} other {# more archives couldn't be unpacked.}}"
+msgstr ""
+
 #: src/components/CreateTorrent.tsx
 msgid "{more, plural, one {and # more} other {and # more}}"
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "{more, plural, one {Show # older line} other {Show older lines (# more)}}"
 msgstr ""
 
 #: src/components/announce.ts
@@ -970,12 +1026,28 @@ msgstr ""
 msgid "{name}'s server role"
 msgstr ""
 
-#: src/spaces/SpaceSwitcher.tsx
-msgid "{otherErrors, plural, one {# error} other {# errors}} in other spaces"
+#: src/components/PiecesTab.tsx
+msgid "{number} downloading"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{number} here"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{number} missing"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{number} not wanted"
 msgstr ""
 
 #: src/spaces/SpaceSwitcher.tsx
-msgid "{otherErrors} errors in other spaces"
+msgid "{otherErrors, plural, one {# error in other spaces} other {# errors in other spaces}}"
+msgstr ""
+
+#: src/spaces/SpaceSwitcher.tsx
+msgid "{otherErrors, plural, one {# error} other {# errors}} in other spaces"
 msgstr ""
 
 #: src/components/clientImport.ts
@@ -1006,18 +1078,30 @@ msgstr ""
 msgid "{paused} paused"
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "{peers, plural, one {# connected peer has it} other {# connected peers have it}}"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "{peers, plural, one {# peer returned} other {# peers returned}}"
 msgstr ""
 
 #: src/components/DetailPane.tsx
+#: src/components/StatusTips.tsx
 #: src/components/TorrentCards.tsx
 msgid "{peers, plural, one {# peer} other {# peers}}"
 msgstr ""
 
 #: src/components/DetailPane.tsx
-#: src/components/MultiDetailPane.tsx
 msgid "{peers, plural, one {peer} other {peers}}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{peers, plural, one {Rarest missing: # connected peer} other {Rarest missing: # connected peers}}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{peers, plural, one {The rarest missing piece is with # connected peer.} other {The rarest missing piece is with # connected peers.}}"
 msgstr ""
 
 #: src/components/MultiDetailPane.tsx
@@ -1033,16 +1117,28 @@ msgstr ""
 msgid "{peers} connected, {seeds} of them seeds"
 msgstr ""
 
-#: src/components/StatusTips.tsx
-msgid "{peers} peers · {swarms} swarms"
+#: src/components/PlayerDialog.tsx
+msgid "{percent} of this file is downloaded. The part you're playing downloads first."
 msgstr ""
 
 #: src/components/storage.ts
 msgid "{percent} used"
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "{pieces, plural, one {# piece of {size}.} other {# pieces of {size} each.}}"
+msgstr ""
+
 #: src/components/CreateTorrent.tsx
 msgid "{pieces, plural, one {# piece of {size}} other {# pieces of {size}}}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{pieces, plural, one {# piece.} other {# pieces.}}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "{pieces, plural, one {Each square is # piece.} other {Each square is # pieces, filled as they arrive.}}"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -1081,13 +1177,12 @@ msgstr ""
 msgid "{s}s"
 msgstr ""
 
-#: src/components/DetailPane.tsx
-#: src/components/MultiDetailPane.tsx
-msgid "{seeders, plural, one {seed} other {seeds}}"
+#: src/components/PiecesTab.tsx
+msgid "{seeds, plural, one {# connected peer has every piece.} other {# connected peers have every piece.}}"
 msgstr ""
 
 #: src/components/StatusTips.tsx
-msgid "{seeds} seeds · {leechers} leechers"
+msgid "{seeds, plural, one {# seed} other {# seeds}}"
 msgstr ""
 
 #: src/settings/LeftoversCard.tsx
@@ -1118,6 +1213,10 @@ msgstr ""
 msgid "{shared, plural, one {# file shared across selected torrents} other {# files shared across selected torrents}}"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "{shown} of {total} torrents shown"
+msgstr ""
+
 #: src/components/ImportWizardOptions.tsx
 msgid "{size} stay where {client} left them, with what it had of them: nothing is downloaded again."
 msgstr ""
@@ -1132,6 +1231,10 @@ msgstr ""
 
 #: src/settings/BackupsCard.tsx
 msgid "{size}, automatic"
+msgstr ""
+
+#: src/format.ts
+msgid "{size}/s"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -1155,6 +1258,14 @@ msgstr ""
 msgid "{status}, {when}"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "{stored, plural, one {# password is saved. What you type here replaces it.} other {# passwords are saved. What you type here replaces them.}}"
+msgstr ""
+
+#: src/components/StatusTips.tsx
+msgid "{swarms, plural, one {# swarm} other {# swarms}}"
+msgstr ""
+
 #: src/components/MemoryStatus.tsx
 msgid "{text}. Details"
 msgstr ""
@@ -1168,7 +1279,7 @@ msgid "{theme}. Click for: {next}"
 msgstr ""
 
 #: src/components/DetailPane.tsx
-msgid "{tiers} tiers"
+msgid "{tiers, plural, one {# tier} other {# tiers}}"
 msgstr ""
 
 #: src/components/TorrentCards.tsx
@@ -1368,12 +1479,20 @@ msgstr ""
 msgid "{torrents, plural, one {Took over # torrent: running here now, and stopped in the other client.} other {Took over # torrents: running here now, and stopped in the other client.}}"
 msgstr ""
 
+#: src/state/bulkEdit.ts
+msgid "{total, plural, one {# torrent didn't change.} other {None of the # torrents changed.}}"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "{total, plural, one {# tracker} other {# trackers}}"
 msgstr ""
 
 #: src/state/bulkEdit.ts
-msgid "{total, plural, one {torrent} other {torrents}}"
+msgid "{total, plural, one {Updated {updated} of # torrent; {failed} failed.} other {Updated {updated} of # torrents; {failed} failed.}}"
+msgstr ""
+
+#: src/state/bulkEdit.ts
+msgid "{total, plural, one {Updated # torrent.} other {Updated # torrents.}}"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -1382,6 +1501,10 @@ msgstr ""
 
 #: src/components/AddTorrent.tsx
 msgid "{totalItemCount, plural, one {Add torrent} other {Add torrents}}"
+msgstr ""
+
+#: src/components/announce.ts
+msgid "{trackers, plural, one {{who} requires a wait between announces.} other {{who} require a wait between announces.}}"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -1404,12 +1527,12 @@ msgstr ""
 msgid "{when}: {what}"
 msgstr ""
 
-#: src/components/announce.ts
-msgid "{who} {trackers, plural, one {requires} other {require}} a wait between announces. Next {announces, plural, one {announce} other {announces}} {when}."
-msgstr ""
-
 #: src/components/DetailPane.tsx
 msgid "{working} working"
+msgstr ""
+
+#: src/components/torrentSearchModel.ts
+msgid "{years, plural, one {# year} other {# years}}"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -1548,6 +1671,22 @@ msgstr ""
 msgid "⧉ Window"
 msgstr ""
 
+#: src/format.ts
+msgid "0 B/s"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "1 day"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "1 hour"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "1 week"
+msgstr ""
+
 #: src/auth/AccountPage.tsx
 msgid "1 year"
 msgstr ""
@@ -1569,7 +1708,7 @@ msgid "90 days"
 msgstr ""
 
 #: src/settings/BackupsCard.tsx
-msgid "A backup contains your tracker passkeys and the proxy password. Store it as safely as you would a password."
+msgid "A backup contains your tracker passkeys, the proxy password, and the passwords for archives. Store it as safely as you would a password."
 msgstr ""
 
 #: src/settings/BackupsCard.tsx
@@ -1616,6 +1755,10 @@ msgstr ""
 msgid "A full path on the server. Files keep their folders from the torrent under it, and keep seeding from there. Empty: only the rules move files."
 msgstr ""
 
+#: src/components/Unpacking.tsx
+msgid "A full path on the server. Leave blank to unpack next to each archive. Either way, each archive gets a new folder named after it."
+msgstr ""
+
 #: src/components/CreateTorrent.tsx
 #: src/components/ServerFolders.tsx
 msgid "A full path, such as /srv/torrents"
@@ -1623,6 +1766,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "A hard link to the file (a copy if it's on another drive), replaced in one step when a newer release finishes. It stays valid after the old torrent is removed."
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "A link opens this file in players such as VLC and mpv, or in another browser, without signing in. Anyone who has it can download this one file until it expires or you revoke it."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -1896,7 +2043,7 @@ msgid "Add a user…"
 msgstr ""
 
 #: src/rules/cleanup.ts
-msgid "Add at least one condition (excluding tags isn&apos;t enough on its own), so the rule doesn&apos;t match every torrent."
+msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
 msgstr ""
 
 #: src/components/LibrarySection.tsx
@@ -1987,8 +2134,11 @@ msgstr ""
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
-#: src/rules/CleanupEditor.tsx
+msgid "Added"
+msgstr ""
+
 #: src/settings/watchFolders.ts
+msgctxt "torrent from a watch folder"
 msgid "Added"
 msgstr ""
 
@@ -1998,6 +2148,10 @@ msgstr ""
 
 #: src/components/AddTorrent.tsx
 msgid "Added \"{name}\" to {space}"
+msgstr ""
+
+#: src/rules/CleanupEditor.tsx
+msgid "Added {input} days ago or longer"
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -2068,12 +2222,21 @@ msgstr ""
 msgid "Again"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "Age"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "all"
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+msgid "All"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgctxt "time range"
 msgid "All"
 msgstr ""
 
@@ -2154,6 +2317,14 @@ msgstr ""
 msgid "Already in the space"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "Already in this space"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Already unpacked: {files}, {size}"
+msgstr ""
+
 #: src/settings/blocklist.ts
 msgid "Also blocking {ranges} from the {plugin} plugin, updated {time}."
 msgstr ""
@@ -2222,7 +2393,7 @@ msgid "Always, with force proxy."
 msgstr ""
 
 #: src/components/ReachabilityTip.tsx
-msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm, unless you check the port (click its status): the service you pick connects back to this port at the daemon's public address."
+msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
 msgstr ""
 
 #: src/components/FoundClients.tsx
@@ -2267,6 +2438,10 @@ msgstr ""
 msgid "Another saved filter has this name."
 msgstr ""
 
+#: src/plugins/settingsSchema.ts
+msgid "answer torrent searches, and return links for the server to download"
+msgstr ""
+
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
 msgid "Any"
@@ -2275,6 +2450,10 @@ msgstr ""
 #: src/settings/NetworkCard.tsx
 #: src/spaces/SpaceNetworks.tsx
 msgid "Any interface"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Anyone with one of these links can download its file, without signing in. You make them in a torrent's Files tab."
 msgstr ""
 
 #: src/rules/RuleEditor.tsx
@@ -2378,6 +2557,11 @@ msgstr ""
 msgid "Apps that sign in as you, such as the apitorrent desktop app. To pair one, start pairing in the app, then enter the code it shows here (or open the link it offers). Each device can be removed on its own. Devices can't manage passkeys, passwords, tokens or other devices."
 msgstr ""
 
+#: src/components/DetailPane.tsx
+#: src/settings/ServerSections.tsx
+msgid "Archives"
+msgstr ""
+
 #: src/rules/RuleEditor.tsx
 msgid "As"
 msgstr ""
@@ -2411,7 +2595,7 @@ msgid "at {time}"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
-msgid "At least"
+msgid "At least {input} GiB big"
 msgstr ""
 
 #: src/plugins/SchemaForm.tsx
@@ -2436,7 +2620,7 @@ msgid "at limit"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
-msgid "At most"
+msgid "At most {input} GiB big"
 msgstr ""
 
 #: src/plugins/SchemaForm.tsx
@@ -2489,6 +2673,7 @@ msgstr ""
 
 #: src/components/OptionsFields.tsx
 #: src/desktop/ProfileEditor.tsx
+#: src/i18n/choices.ts
 #: src/settings/ServerSections.tsx
 msgid "Automatic"
 msgstr ""
@@ -2507,6 +2692,10 @@ msgstr ""
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Available spaces"
+msgstr ""
+
+#: src/format.ts
+msgid "B"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -2558,6 +2747,10 @@ msgstr ""
 
 #: src/settings/model.ts
 msgid "ban block ip address unban blocklist ipfilter ip filter p2p dat cidr list refresh url"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "ban peer IP addresses for the whole server"
 msgstr ""
 
 #: src/settings/model.ts
@@ -2753,6 +2946,7 @@ msgstr ""
 #: src/components/SaveFilters.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TrackerPasskeysSection.tsx
+#: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
@@ -2794,6 +2988,7 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/Unpacking.tsx
 msgid "Change"
 msgstr ""
 
@@ -2828,6 +3023,14 @@ msgstr ""
 
 #: src/rules/cleanup.ts
 msgid "Change the label"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "change the speed limits for the whole server"
+msgstr ""
+
+#: src/plugins/settingsSchema.ts
+msgid "change which trackers torrents announce to"
 msgstr ""
 
 #: src/components/TrackerPasskeysSection.tsx
@@ -2901,6 +3104,10 @@ msgstr ""
 msgid "Check for a new release once a day"
 msgstr ""
 
+#: src/components/StatusBar.tsx
+msgid "Check from outside with"
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Check mappings"
 msgstr ""
@@ -2926,10 +3133,6 @@ msgstr ""
 msgid "Check these folders"
 msgstr ""
 
-#: src/components/StatusBar.tsx
-msgid "Check with {host}"
-msgstr ""
-
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
@@ -2945,13 +3148,10 @@ msgid "Checking the link…"
 msgstr ""
 
 #: src/components/StatusBar.tsx
-msgid "Checking the peer port with {checking}"
+msgid "Checking with {checking}…"
 msgstr ""
 
 #: src/components/StatusBar.tsx
-msgid "checking with {checking}…"
-msgstr ""
-
 #: src/components/StorageRootsSection.tsx
 msgid "checking…"
 msgstr ""
@@ -3011,7 +3211,11 @@ msgstr ""
 
 #: src/components/MultiDetailPane.tsx
 #: src/components/StatusBar.tsx
+msgid "Clear"
+msgstr ""
+
 #: src/plugins/SchemaForm.tsx
+msgctxt "remove a stored value"
 msgid "Clear"
 msgstr ""
 
@@ -3067,9 +3271,14 @@ msgstr ""
 msgid "Client private trackers see"
 msgstr ""
 
+#: src/library.ts
+msgid "clone"
+msgstr ""
+
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/CreateTorrent.tsx
+#: src/components/PlayerDialog.tsx
 #: src/components/Updates.tsx
 #: src/desktop/DesktopGate.tsx
 msgid "Close"
@@ -3209,6 +3418,10 @@ msgstr ""
 msgid "connect to the hosts you enter in its `{p}` setting"
 msgstr ""
 
+#: src/plugins/settingsSchema.ts
+msgid "connect to the hosts you enter in its `{p}` setting, on your own network too"
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Connect with this profile to check mappings against the server."
 msgstr ""
@@ -3293,12 +3506,14 @@ msgstr ""
 msgid "Copied {what}"
 msgstr ""
 
+#: src/library.ts
 #: src/rules/RulesPage.tsx
 msgid "copy"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
+#: src/components/FileLinks.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/desktop/ProfilesPanel.tsx
@@ -3409,6 +3624,11 @@ msgid "Couldn't copy {what}"
 msgstr ""
 
 #: src/App.tsx
+#: src/components/FilesTreeTab.tsx
+msgid "Couldn't download: {error}"
+msgstr ""
+
+#: src/App.tsx
 #: src/components/TorrentWindow.tsx
 msgid "Couldn't load magnet link: {error}"
 msgstr ""
@@ -3469,12 +3689,44 @@ msgstr ""
 msgid "Couldn't switch the speed limits: {error}"
 msgstr ""
 
+#: src/components/unpackModel.ts
+msgid "Couldn't unpack {archive} in \"{name}\": {why}."
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Couldn't unpack it"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Couldn't unpack it: {problem}"
+msgstr ""
+
 #: src/components/clientImport.ts
 msgid "count against the limits"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Counted while it seeds. Any upload resets the timer."
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Counting has only just begun."
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Counting since {time}."
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Counting since {time}. Show in UTC"
+msgstr ""
+
+#: src/settings/peerCountries.ts
+msgid "Countries can't be shown: {error}"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+msgid "Country"
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -3599,17 +3851,21 @@ msgstr ""
 msgid "Dates added and completed"
 msgstr ""
 
+#: src/components/TransferDialog.tsx
+msgid "Day"
+msgstr ""
+
 #: src/settings/BackupsCard.tsx
 #: src/settings/TrashCard.tsx
 msgid "days"
 msgstr ""
 
-#: src/rules/CleanupEditor.tsx
-msgid "days ago or longer"
-msgstr ""
-
 #: src/settings/AltSpeedsCard.tsx
 msgid "Days it starts on"
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "Debug"
 msgstr ""
 
 #: src/components/LibrarySection.tsx
@@ -3746,6 +4002,7 @@ msgid "Detail"
 msgstr ""
 
 #: src/components/DetailPane.tsx
+#: src/components/TorrentSearch.tsx
 msgid "Details"
 msgstr ""
 
@@ -3890,12 +4147,24 @@ msgstr ""
 msgid "Don't move"
 msgstr ""
 
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/Unpacking.tsx
+msgid "Don't unpack"
+msgstr ""
+
 #: src/auth/AccountPage.tsx
 #: src/components/ColumnChooser.tsx
 #: src/components/CreateTorrent.tsx
+#: src/components/FileLinks.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/ShortcutsDialog.tsx
+#: src/components/TransferDialog.tsx
 #: src/users/Invitations.tsx
+msgid "Done"
+msgstr ""
+
+#: src/components/ImportWizard.tsx
+msgctxt "how much of a torrent is there"
 msgid "Done"
 msgstr ""
 
@@ -3906,7 +4175,11 @@ msgstr ""
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/TorrentTable.tsx
+msgid "Down"
+msgstr ""
+
 #: src/settings/networks.ts
+msgctxt "network interface isn't up"
 msgid "Down"
 msgstr ""
 
@@ -3923,10 +4196,17 @@ msgid "Down limit"
 msgstr ""
 
 #: src/components/AltSpeedsPanel.tsx
-#: src/components/FilesTreeTab.tsx
+#: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
-#: src/settings/BackupsCard.tsx
 #: src/settings/ServerSections.tsx
+msgid "Download"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+#: src/components/PlayerDialog.tsx
+#: src/settings/BackupsCard.tsx
+#: src/settings/LogSection.tsx
+msgctxt "save the file here"
 msgid "Download"
 msgstr ""
 
@@ -3939,11 +4219,16 @@ msgid "Download (KiB/s)"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
+#: src/components/FilesTreeTab.tsx
 msgid "Download {path}"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
 msgid "Download anyway"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Download as a zip"
 msgstr ""
 
 #: src/components/AddAdvancedOptions.tsx
@@ -3988,6 +4273,10 @@ msgstr ""
 msgid "Download speed"
 msgstr ""
 
+#: src/components/FilesTreeTab.tsx
+msgid "Download the finished files in {name} as a zip"
+msgstr ""
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "Download to"
 msgstr ""
@@ -4001,7 +4290,12 @@ msgstr ""
 msgid "Downloaded"
 msgstr ""
 
+#: src/components/TransferDialog.tsx
+msgid "Downloaded in all"
+msgstr ""
+
 #: src/components/ActiveFiltersBar.tsx
+#: src/components/PiecesTab.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
 msgid "Downloading"
@@ -4021,6 +4315,10 @@ msgstr ""
 
 #: src/components/FilesTreeTab.tsx
 msgid "Downloading in order"
+msgstr ""
+
+#: src/settings/peerCountries.ts
+msgid "Downloading the database…"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -4265,6 +4563,7 @@ msgstr ""
 #: src/components/multiDetailModel.ts
 #: src/components/TorrentTable.tsx
 #: src/format.ts
+#: src/settings/LogSection.tsx
 msgid "Error"
 msgstr ""
 
@@ -4275,6 +4574,7 @@ msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/settings/LogSection.tsx
 msgid "Errors"
 msgstr ""
 
@@ -4329,6 +4629,10 @@ msgstr ""
 
 #: src/settings/SettingsPage.tsx
 msgid "Everyone who can sign in to this server"
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "Everything"
 msgstr ""
 
 #: src/components/memory.ts
@@ -4426,6 +4730,7 @@ msgstr ""
 msgid "field (flavor)"
 msgstr ""
 
+#: src/auth/AccountPage.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "File"
 msgstr ""
@@ -4504,6 +4809,7 @@ msgid "Files you remove can go to this computer's own trash."
 msgstr ""
 
 #: src/components/torrentMenuModel.tsx
+#: src/settings/LogSection.tsx
 msgid "Filter"
 msgstr ""
 
@@ -4527,6 +4833,10 @@ msgstr ""
 msgid "Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org)."
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "Filter by name…"
+msgstr ""
+
 #: src/components/FilesTreeTab.tsx
 msgid "Filter by path. Prefix a term with - to exclude (e.g. -sample)."
 msgstr ""
@@ -4538,6 +4848,10 @@ msgstr ""
 
 #: src/components/AddTorrent.tsx
 msgid "Filter files…"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Filter results by name"
 msgstr ""
 
 #: src/spaces/SpaceSwitcher.tsx
@@ -4566,6 +4880,10 @@ msgstr ""
 
 #: src/settings/LeftoversCard.tsx
 msgid "Finds files in the storage folders that no torrent in apitorrent uses, such as those a removed torrent left behind. Nothing moves until you choose what goes to the trash. Watch folders, library folders, and unfinished files are left out. Files of another torrent client are left out only if apitorrent can see that client, so check the list first."
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Finished files only"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -4656,6 +4974,10 @@ msgstr ""
 msgid "Follow group / server default"
 msgstr ""
 
+#: src/settings/LogSection.tsx
+msgid "Follow the newest"
+msgstr ""
+
 #: src/components/BulkEdit.tsx
 msgid "Follow their group's, or the settings'"
 msgstr ""
@@ -4710,6 +5032,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "For one torrent, destinations must be inside one of the space's storage roots."
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "For one torrent, the folder must be inside one of the space's storage roots."
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -4801,7 +5127,12 @@ msgid "Friday"
 msgstr ""
 
 #: src/components/TlsSection.tsx
+msgctxt "certificate authority"
+msgid "From"
+msgstr ""
+
 #: src/settings/AltSpeedsCard.tsx
+msgctxt "start time"
 msgid "From"
 msgstr ""
 
@@ -4853,16 +5184,17 @@ msgstr ""
 msgid "Generate"
 msgstr ""
 
+#: src/components/FilesTreeTab.tsx
+msgid "Get a link…"
+msgstr ""
+
 #: src/components/Jobs.tsx
 msgid "Get the .torrent or magnet link"
 msgstr ""
 
-#: src/rules/CleanupEditor.tsx
-msgid "GiB big"
-msgstr ""
-
-#: src/rules/CleanupEditor.tsx
-msgid "GiB free"
+#: src/format.ts
+#: src/settings/ServerSections.tsx
+msgid "GiB"
 msgstr ""
 
 #: src/components/packModel.ts
@@ -4941,6 +5273,7 @@ msgid "Held"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
+#: src/components/PiecesTab.tsx
 msgid "Here"
 msgstr ""
 
@@ -5002,14 +5335,9 @@ msgstr ""
 msgid "host {level}"
 msgstr ""
 
-#: src/rules/CleanupEditor.tsx
 #: src/settings/BlocklistCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "hours"
-msgstr ""
-
-#: src/rules/CleanupEditor.tsx
-msgid "hours of seeding"
 msgstr ""
 
 #: src/components/SeedLimitsFields.tsx
@@ -5022,6 +5350,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "How excluded titles are matched"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "How far back"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -5139,10 +5471,6 @@ msgstr ""
 msgid "In {client}"
 msgstr ""
 
-#: src/users/format.ts
-msgid "in {days} days"
-msgstr ""
-
 #: src/components/ImportWizard.tsx
 msgid "In {name}"
 msgstr ""
@@ -5175,12 +5503,28 @@ msgstr ""
 msgid "Include unfinished torrents"
 msgstr ""
 
+#: src/components/countries.tsx
+msgid "Includes GeoLite data created by MaxMind"
+msgstr ""
+
 #: src/components/StatusTips.tsx
 msgid "Incoming"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "Incomplete"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Indexer"
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "Info"
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "Info and above"
 msgstr ""
 
 #: src/components/TorrentTable.tsx
@@ -5281,6 +5625,10 @@ msgstr ""
 msgid "IP address"
 msgstr ""
 
+#: src/components/countries.tsx
+msgid "IP Geolocation by DB-IP"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "IPv4 peers only, and no UDP trackers. A username is sent as the user ID; there is no password."
 msgstr ""
@@ -5346,7 +5694,7 @@ msgid "It's in your torrents now, seeding from {folder}."
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
-msgid "Its drive has less than"
+msgid "Its drive has less than {input} GiB free"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
@@ -5386,6 +5734,10 @@ msgstr ""
 msgid "Its own setting"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Its own unpacking of archives"
+msgstr ""
+
 #: src/components/clients.ts
 msgid "its session folder, or the one with .rtorrent.rc"
 msgstr ""
@@ -5395,7 +5747,7 @@ msgid "Its torrents and its alias file stay."
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
-msgid "Its trackers have said it isn't registered for"
+msgid "Its trackers have said it isn't registered for {input} hours"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
@@ -5489,6 +5841,10 @@ msgstr ""
 msgid "Keep the latest <0>(0: all)</0>"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Keep them"
+msgstr ""
+
 #: src/settings/NetworkCard.tsx
 msgid "Keep torrent traffic on the network interfaces you choose, such as a VPN's. While none of them can be used, torrents stop instead of using another. They resume by themselves when one is available again."
 msgstr ""
@@ -5541,6 +5897,15 @@ msgstr ""
 
 #: src/spaces/SpacesPage.tsx
 msgid "Keywords (in torrent name or file paths)"
+msgstr ""
+
+#: src/format.ts
+msgid "KiB"
+msgstr ""
+
+#: src/components/DetailPane.tsx
+#: src/settings/controls.tsx
+msgid "KiB/s"
 msgstr ""
 
 #: src/components/MultiDetailPane.tsx
@@ -5623,6 +5988,14 @@ msgstr ""
 
 #: src/settings/model.ts
 msgid "labels group limits bandwidth connections seeding ratio"
+msgstr ""
+
+#: src/settings/OtherSections.tsx
+msgid "Language"
+msgstr ""
+
+#: src/auth/AuthHeader.tsx
+msgid "Language: {language}"
 msgstr ""
 
 #: src/auth/EnrollPage.tsx
@@ -5717,6 +6090,10 @@ msgstr ""
 
 #: src/plugins/SchemaForm.tsx
 msgid "Leave empty to keep the current value"
+msgstr ""
+
+#: src/settings/PeerCountriesCard.tsx
+msgid "Leave empty to use DB-IP's"
 msgstr ""
 
 #: src/components/MoveCompletedFields.tsx
@@ -5821,7 +6198,7 @@ msgid "Library saved {libraryBytes}"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "Light or dark, where details open, and how selection shows, on this device"
+msgid "Light or dark, the language, where details open, and how selection shows, on this device"
 msgstr ""
 
 #: src/components/ThemePicker.tsx
@@ -5829,6 +6206,7 @@ msgid "Light theme"
 msgstr ""
 
 #: src/components/DetailPane.tsx
+#: src/components/Unpacking.tsx
 msgid "Like its group or the settings"
 msgstr ""
 
@@ -5843,6 +6221,22 @@ msgstr ""
 
 #: src/components/OtherMachine.tsx
 msgid "Line for authorized_keys"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "link"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "Link to {name}"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Links to files"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "Links to this file that work now"
 msgstr ""
 
 #: src/components/trackerTiers.ts
@@ -5870,7 +6264,7 @@ msgid "Load status (first {cap})"
 msgstr ""
 
 #: src/components/EmptyStart.tsx
-msgid "Loading {percent}%"
+msgid "Loading {percent}"
 msgstr ""
 
 #: src/components/EmptyStart.tsx
@@ -5895,12 +6289,16 @@ msgstr ""
 
 #: src/App.tsx
 #: src/auth/AuthGate.tsx
+#: src/components/PiecesTab.tsx
+#: src/components/PlayerDialog.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TlsSection.tsx
 #: src/components/TorrentWindow.tsx
+#: src/components/TransferDialog.tsx
 #: src/components/Updates.tsx
 #: src/desktop/DesktopGate.tsx
 #: src/plugins/PluginsPage.tsx
+#: src/settings/LogSection.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Loading…"
 msgstr ""
@@ -5913,9 +6311,21 @@ msgstr ""
 msgid "Local peer discovery"
 msgstr ""
 
+#: src/settings/LogSection.tsx
+msgid "Local time"
+msgstr ""
+
 #: src/components/BulkEdit.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Location"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "Log"
+msgstr ""
+
+#: src/settings/model.ts
+msgid "log logs messages errors warnings events debug journal console diagnose troubleshoot download"
 msgstr ""
 
 #: src/plugins/PluginsPage.tsx
@@ -6009,6 +6419,10 @@ msgstr ""
 msgid "Main"
 msgstr ""
 
+#: src/components/FileLinks.tsx
+msgid "Make a link"
+msgstr ""
+
 #: src/components/CreateTorrent.tsx
 #: src/components/JobProgress.tsx
 msgid "Make a pack"
@@ -6017,6 +6431,10 @@ msgstr ""
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Make a pack…"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "Make another link"
 msgstr ""
 
 #: src/components/PackForm.tsx
@@ -6087,8 +6505,36 @@ msgstr ""
 msgid "Metadata pattern"
 msgstr ""
 
+#: src/format.ts
+msgid "MiB"
+msgstr ""
+
+#: src/settings/controls.tsx
+msgid "MiB/s"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Min. seeders"
+msgstr ""
+
 #: src/components/PackForm.tsx
 msgid "Missing episodes: {episodes}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, 1 peer has it"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, 2 to 4 peers have it"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, 5 or more peers have it"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Missing, and no connected peer has it"
 msgstr ""
 
 #: src/components/FilesTreeTab.tsx
@@ -6114,6 +6560,10 @@ msgstr ""
 
 #: src/settings/altSpeeds.ts
 msgid "Monday"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Month"
 msgstr ""
 
 #: src/components/ToolbarMore.tsx
@@ -6333,6 +6783,7 @@ msgstr ""
 #: src/components/ImportWizard.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
+#: src/components/TorrentSearch.tsx
 #: src/components/TorrentTable.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/ChannelsSection.tsx
@@ -6554,6 +7005,10 @@ msgstr ""
 msgid "Next refresh: {next}."
 msgstr ""
 
+#: src/components/Unpacking.tsx
+msgid "Next to each archive"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "No"
 msgstr ""
@@ -6578,8 +7033,16 @@ msgstr ""
 msgid "No client that this account can read was found on {machine}. apitorrent looks in the usual folders of the account you signed in with."
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "No connected peer has it"
+msgstr ""
+
 #: src/users/UsersPage.tsx
 msgid "no credentials"
+msgstr ""
+
+#: src/settings/peerCountries.ts
+msgid "No database loaded yet. It loads when someone looks at a torrent with peers."
 msgstr ""
 
 #: src/settings/networks.ts
@@ -6680,6 +7143,10 @@ msgstr ""
 
 #: src/components/SeedLimitsFields.tsx
 msgid "No limits: seeds for ever"
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "No lines match. New ones that do will show here."
 msgstr ""
 
 #: src/settings/blocklist.ts
@@ -6803,7 +7270,7 @@ msgid "No trackers. Peers come from the DHT, peer exchange, and the local networ
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
-msgid "No upload for"
+msgid "No upload for {input} hours of seeding"
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -6844,12 +7311,12 @@ msgstr ""
 msgid "None (set up groups in Settings → Groups)"
 msgstr ""
 
-#: src/components/DetailPane.tsx
-msgid "None of its own"
+#: src/components/fileContent.ts
+msgid "None of its files are finished yet."
 msgstr ""
 
-#: src/state/bulkEdit.ts
-msgid "None of the {total} {noun} changed."
+#: src/components/DetailPane.tsx
+msgid "None of its own"
 msgstr ""
 
 #: src/components/MultiDetailPane.tsx
@@ -6878,6 +7345,10 @@ msgstr ""
 
 #: src/components/BulkEdit.tsx
 msgid "None of them lists a tracker."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "None of these files are finished yet."
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
@@ -7018,6 +7489,14 @@ msgstr ""
 msgid "Not tracker"
 msgstr ""
 
+#: src/components/Unpacking.tsx
+msgid "Not unpacked"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Not wanted"
+msgstr ""
+
 #: src/rules/ChannelsSection.tsx
 msgid "not yet"
 msgstr ""
@@ -7028,6 +7507,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "nothing"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Nothing found for “{query}”."
 msgstr ""
 
 #: src/rules/CleanupPreview.tsx
@@ -7043,6 +7526,7 @@ msgid "Nothing is deleted on {host}, and nothing is downloaded again."
 msgstr ""
 
 #: src/plugins/PluginsPage.tsx
+#: src/settings/LogSection.tsx
 msgid "Nothing logged yet."
 msgstr ""
 
@@ -7088,6 +7572,7 @@ msgid "off"
 msgstr ""
 
 #: src/components/fileSettings.ts
+#: src/components/unpackModel.ts
 #: src/settings/altSpeeds.ts
 #: src/settings/BackupsCard.tsx
 #: src/settings/ServerSections.tsx
@@ -7227,6 +7712,10 @@ msgstr ""
 msgid "Only for this browser or app; applies at once."
 msgstr ""
 
+#: src/settings/OtherSections.tsx
+msgid "Only for this browser or app; changing the language reloads the page. Translations are machine-made, and <0>corrections are welcome</0>."
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Only if no accounts exist"
 msgstr ""
@@ -7249,6 +7738,10 @@ msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Only the file in the watch folder. The torrent stays in apitorrent."
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "Only the newest lines are kept, here from {when} <0>({utc})</0>."
 msgstr ""
 
 #: src/settings/NetworkCard.tsx
@@ -7301,6 +7794,10 @@ msgstr ""
 
 #: src/components/ShortcutsDialog.tsx
 msgid "Open focused torrent in a window"
+msgstr ""
+
+#: src/components/PlayerDialog.tsx
+msgid "Open in another player…"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -7484,8 +7981,17 @@ msgstr ""
 #: src/auth/LoginPage.tsx
 #: src/auth/SetupPage.tsx
 #: src/components/OtherMachine.tsx
+#: src/components/Unpacking.tsx
 #: src/settings/ServerSections.tsx
 msgid "Password"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Password for the archives"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Passwords"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -7586,6 +8092,10 @@ msgstr ""
 msgid "Peer connections"
 msgstr ""
 
+#: src/settings/PeerCountriesCard.tsx
+msgid "Peer countries"
+msgstr ""
+
 #: src/components/clientImport.ts
 msgid "Peer discovery and port forwarding"
 msgstr ""
@@ -7616,11 +8126,8 @@ msgstr ""
 msgid "Peer port {peerPort}."
 msgstr ""
 
-#: src/components/StatusBar.tsx
-msgid "Peer port {text}. Check it with a public service"
-msgstr ""
-
 #: src/components/ReachabilityTip.tsx
+#: src/components/StatusBar.tsx
 msgid "Peer port reachability"
 msgstr ""
 
@@ -7688,6 +8195,10 @@ msgstr ""
 msgid "Permissions"
 msgstr ""
 
+#: src/format.ts
+msgid "PiB"
+msgstr ""
+
 #: src/settings/AltSpeedsCard.tsx
 msgid "Pick a day"
 msgstr ""
@@ -7704,6 +8215,14 @@ msgstr ""
 msgid "Picked at random on the first start and kept, so they don't clash with another client's usual 6881."
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "Piece {first}"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Piece map: {said}"
+msgstr ""
+
 #: src/library.ts
 msgid "piece sharing"
 msgstr ""
@@ -7712,9 +8231,14 @@ msgstr ""
 msgid "Piece size"
 msgstr ""
 
+#: src/components/DetailPane.tsx
 #: src/components/memory.ts
 #: src/components/TorrentTable.tsx
 msgid "Pieces"
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "Pieces {first} to {last}"
 msgstr ""
 
 #: src/components/MemoryStatus.tsx
@@ -7747,6 +8271,14 @@ msgstr ""
 
 #: src/components/ServerFolders.tsx
 msgid "Places"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Play"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Play {path}"
 msgstr ""
 
 #: src/components/Sidebar.tsx
@@ -8016,11 +8548,16 @@ msgstr ""
 msgid "Quick settings for the alternative speed limits"
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "Rarest missing: no connected peer"
+msgstr ""
+
 #: src/components/DetailPane.tsx
 msgid "Rates in KiB/s; empty means no limit of its own."
 msgstr ""
 
 #: src/components/TorrentTable.tsx
+#: src/components/TransferDialog.tsx
 msgid "Ratio"
 msgstr ""
 
@@ -8036,6 +8573,10 @@ msgstr ""
 
 #: src/rules/CleanupEditor.tsx
 msgid "Ratio of at least"
+msgstr ""
+
+#: src/rules/CleanupEditor.tsx
+msgid "Ratio of at least {input}"
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -8286,6 +8827,10 @@ msgstr ""
 msgid "Remove rule {number}"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Remove saved passwords"
+msgstr ""
+
 #: src/App.tsx
 msgid "Remove selected torrents"
 msgstr ""
@@ -8379,6 +8924,14 @@ msgstr ""
 
 #: src/rules/ruleForm.ts
 msgid "Removed: not taken again"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Removing a torrent doesn't reduce the totals. What imported torrents transferred in another client isn't included."
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Removing a torrent or a space doesn't reduce the totals. What imported torrents transferred in another client isn't included."
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -8548,6 +9101,10 @@ msgstr ""
 msgid "Resume it by hand to seed on; its limits then leave it alone."
 msgstr ""
 
+#: src/components/PlayerDialog.tsx
+msgid "Resume the torrent"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Retire torrents a pack has replaced"
 msgstr ""
@@ -8589,8 +9146,17 @@ msgid "Revision"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
+#: src/components/FileLinks.tsx
 #: src/users/Invitations.tsx
 msgid "Revoke"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "Revoke the link that works until {time}"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Revoke the link to {name}"
 msgstr ""
 
 #: src/users/format.ts
@@ -8729,6 +9295,7 @@ msgstr ""
 #: src/components/MultiDetailPane.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/StorageRootsSection.tsx
+#: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
@@ -8760,8 +9327,16 @@ msgstr ""
 msgid "Save and turn on"
 msgstr ""
 
+#: src/components/FileLinks.tsx
+msgid "Save as a playlist"
+msgstr ""
+
 #: src/settings/SettingsPage.tsx
 msgid "Save changes"
+msgstr ""
+
+#: src/components/torrentMenuModel.tsx
+msgid "Save files to this device"
 msgstr ""
 
 #: src/settings/AltSpeedsCard.tsx
@@ -8832,6 +9407,10 @@ msgstr ""
 msgid "saved"
 msgstr ""
 
+#: src/desktop/saves.ts
+msgid "Saved {name}"
+msgstr ""
+
 #: src/components/SaveFilters.tsx
 msgid "Saved as <0>{name}</0>"
 msgstr ""
@@ -8847,6 +9426,10 @@ msgstr ""
 #: src/components/StorageRootsSection.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Saved."
+msgstr ""
+
+#: src/desktop/DesktopNotices.tsx
+msgid "Saving {name}"
 msgstr ""
 
 #: src/components/AltSpeedsPanel.tsx
@@ -8874,7 +9457,17 @@ msgid "Scheduled to turn on: {at} <0>({utc})</0>."
 msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
+#: src/components/AddTorrent.tsx
+#: src/components/TorrentSearch.tsx
 msgid "Search"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Search for torrents"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Search isn't available: {sourcesError}"
 msgstr ""
 
 #: src/App.tsx
@@ -8912,7 +9505,7 @@ msgid "Seedbox"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
-msgid "Seeded for"
+msgid "Seeded for {input} hours"
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -8923,10 +9516,18 @@ msgstr ""
 msgid "Seeded for this many hours"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "Seeders"
+msgstr ""
+
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
+msgid "Seeding"
+msgstr ""
+
 #: src/settings/model.ts
+msgctxt "settings section"
 msgid "Seeding"
 msgstr ""
 
@@ -9107,6 +9708,10 @@ msgstr ""
 msgid "Server key code: <0>{presentedCode}</0>"
 msgstr ""
 
+#: src/settings/LogSection.tsx
+msgid "Server log"
+msgstr ""
+
 #: src/users/Invitations.tsx
 #: src/users/UsersPage.tsx
 msgid "Server role"
@@ -9133,7 +9738,7 @@ msgid "Serving the web UI on {address}."
 msgstr ""
 
 #: src/components/Sidebar.tsx
-msgid "Session bandwidth"
+msgid "Session bandwidth. Open speeds and totals"
 msgstr ""
 
 #: src/plugins/SchemaForm.tsx
@@ -9166,6 +9771,10 @@ msgstr ""
 
 #: src/rules/cleanup.ts
 msgid "set the label {label}"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Set up a search plugin…"
 msgstr ""
 
 #: src/auth/SetupPage.tsx
@@ -9239,6 +9848,14 @@ msgstr ""
 msgid "Short name (in its address)"
 msgstr ""
 
+#: src/settings/LogSection.tsx
+msgid "Show"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Show {count} more"
+msgstr ""
+
 #: src/rules/CleanupPreview.tsx
 msgid "Show all {count}"
 msgstr ""
@@ -9249,6 +9866,14 @@ msgstr ""
 
 #: src/components/Sidebar.tsx
 msgid "Show all statuses"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Show as a chart"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Show as a table"
 msgstr ""
 
 #: src/components/Jobs.tsx
@@ -9277,12 +9902,24 @@ msgstr ""
 msgid "Show only"
 msgstr ""
 
+#: src/settings/LogSection.tsx
+msgid "Show only lines with these words"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Show only results from"
+msgstr ""
+
 #: src/rules/RulesPage.tsx
 msgid "Show only what it keeps"
 msgstr ""
 
 #: src/components/ShortcutsDialog.tsx
 msgid "Show or hide keyboard shortcuts"
+msgstr ""
+
+#: src/settings/PeerCountriesCard.tsx
+msgid "Show peers' countries"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
@@ -9379,6 +10016,7 @@ msgstr ""
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/StorageStatus.tsx
+#: src/components/TorrentSearch.tsx
 #: src/components/TorrentTable.tsx
 msgid "Size"
 msgstr ""
@@ -9452,6 +10090,10 @@ msgstr ""
 msgid "Some networks throttle or block plain BitTorrent traffic."
 msgstr ""
 
+#: src/auth/flow.ts
+msgid "Some of these files aren't finished yet."
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Some routers struggle with many at once"
 msgstr ""
@@ -9512,9 +10154,13 @@ msgstr ""
 #: src/auth/DevicesSection.tsx
 #: src/components/AddTorrent.tsx
 #: src/components/MemoryStatus.tsx
+#: src/settings/WatchFoldersCard.tsx
+msgid "Space"
+msgstr ""
+
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
-#: src/settings/WatchFoldersCard.tsx
+msgctxt "key on the keyboard"
 msgid "Space"
 msgstr ""
 
@@ -9571,6 +10217,19 @@ msgstr ""
 msgid "Speed, connection and upload slot limits"
 msgstr ""
 
+#: src/App.tsx
+#: src/components/TransferDialog.tsx
+msgid "Speeds and totals"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Speeds over time"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Speeds over time. The arrow keys go through it."
+msgstr ""
+
 #: src/components/OtherMachine.tsx
 msgid "SSH port"
 msgstr ""
@@ -9608,7 +10267,7 @@ msgid "Start the running ones here"
 msgstr ""
 
 #: src/plugins/settingsSchema.ts
-msgid "start, pause, and recheck torrents, and change their display names, labels, tags, and limits"
+msgid "start, pause, and recheck torrents, choose their files, and change their display names, labels, tags, and limits"
 msgstr ""
 
 #: src/components/JobProgress.tsx
@@ -9672,6 +10331,11 @@ msgstr ""
 msgid "Still using the list from the earlier source."
 msgstr ""
 
+#: src/components/Jobs.tsx
+#: src/desktop/DesktopNotices.tsx
+msgid "Stop"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Stop at ratio"
 msgstr ""
@@ -9723,6 +10387,10 @@ msgstr ""
 
 #: src/components/JobProgress.tsx
 msgid "Stopped. What was copied is kept."
+msgstr ""
+
+#: src/components/Jobs.tsx
+msgid "Stopping…"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -9967,6 +10635,14 @@ msgstr ""
 msgid "The change is kept. Use this address from now on. You may need to sign in here."
 msgstr ""
 
+#: src/components/PiecesTab.tsx
+msgid "The connected peers don't have every missing piece between them."
+msgstr ""
+
+#: src/components/PlayerDialog.tsx
+msgid "The connection to the server was lost."
+msgstr ""
+
 #: src/components/Updates.tsx
 msgid "The daemon hasn't come back as the new version after 5 minutes. Check its log."
 msgstr ""
@@ -10003,6 +10679,10 @@ msgstr ""
 msgid "The file list arrives with the metadata, which is being fetched from peers."
 msgstr ""
 
+#: src/settings/peerCountries.ts
+msgid "The file with peers' countries must be a full path on the server."
+msgstr ""
+
 #: src/components/PackForm.tsx
 msgid "The files are linked, not copied, so the pack takes no extra disk space. The original torrents keep seeding."
 msgstr ""
@@ -10027,6 +10707,14 @@ msgstr ""
 msgid "The folder must be inside one of the space's storage folders: {roots}"
 msgstr ""
 
+#: src/components/unpackModel.ts
+msgid "The folder to unpack to must be a full path: {to}"
+msgstr ""
+
+#: src/settings/PeerCountriesCard.tsx
+msgid "The full path of an .mmdb file on the server, such as GeoLite2 Country. With one, nothing is downloaded."
+msgstr ""
+
 #: src/components/clientImport.ts
 msgid "the handshake only, when the peer allows"
 msgstr ""
@@ -10040,7 +10728,7 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr ""
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, and proxy"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
 msgstr ""
 
 #: src/auth/EnrollPage.tsx
@@ -10053,6 +10741,10 @@ msgstr ""
 
 #: src/users/Invitations.tsx
 msgid "The link works for"
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "The log starts empty each time the server starts, most recently {when} <0>({utc})</0>."
 msgstr ""
 
 #: src/components/CreateTorrent.tsx
@@ -10079,6 +10771,10 @@ msgstr ""
 msgid "The new space"
 msgstr ""
 
+#: src/settings/LogSection.tsx
+msgid "The newest lines are at the bottom. Passwords, tokens, and tracker passkeys are left out."
+msgstr ""
+
 #: src/settings/BackupsCard.tsx
 msgid "The oldest is deleted when there are more. Backups you make yourself stay until you delete them."
 msgstr ""
@@ -10099,8 +10795,24 @@ msgstr ""
 msgid "The passwords don't match."
 msgstr ""
 
+#: src/settings/PeerCountriesCard.tsx
+msgid "The peer list can show which country each peer is in. This server looks that up by itself, so peers' addresses aren't sent anywhere."
+msgstr ""
+
 #: src/settings/model.ts
 msgid "The peer port and the DHT port must differ."
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "The pieces show here once the files have been checked."
+msgstr ""
+
+#: src/components/PiecesTab.tsx
+msgid "The pieces show here once the magnet link's metadata has arrived."
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "The plugin {plugin} can't search: {error}"
 msgstr ""
 
 #: src/plugins/PluginsPage.tsx
@@ -10153,6 +10865,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "The same, for routers that speak NAT-PMP; tried before UPnP"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "The saved passwords will be removed when you save."
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -10247,12 +10963,24 @@ msgstr ""
 msgid "the title"
 msgstr ""
 
+#: src/components/PlayerDialog.tsx
+msgid "The torrent is paused, so only the downloaded parts play."
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "The torrent stays as is, and its details name the newer version."
 msgstr ""
 
+#: src/auth/flow.ts
+msgid "The torrent's files are still being checked. Try again in a moment."
+msgstr ""
+
 #: src/components/storage.ts
 msgid "The torrents here still need {torrentsLeft}, but only {available} is available."
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "The totals include {downloaded} downloaded and {uploaded} uploaded before then by the torrents that were here at the time."
 msgstr ""
 
 #: src/settings/TrashCard.tsx
@@ -10293,7 +11021,7 @@ msgid "Theme"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "theme dark light mode colour color details panel window popup select selection checkbox checkboxes bulk multiple"
+msgid "theme dark light mode colour color language translation details panel window popup select selection checkbox checkboxes bulk multiple"
 msgstr ""
 
 #: src/components/SeedLimitsFields.tsx
@@ -10353,6 +11081,10 @@ msgstr ""
 msgid "This authenticator already has a passkey for this account."
 msgstr ""
 
+#: src/components/PlayerDialog.tsx
+msgid "This browser can't play this file's format. Try another player."
+msgstr ""
+
 #: src/auth/EnrollPage.tsx
 #: src/auth/LoginPage.tsx
 msgid "This browser doesn't support passkeys."
@@ -10388,6 +11120,14 @@ msgstr ""
 
 #: src/settings/SettingsPage.tsx
 msgid "This device"
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This file is set to Skip, so it isn't downloading. Give it another priority to download it."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This file points outside the torrent's folder, so the server won't send it."
 msgstr ""
 
 #: src/settings/RestoreBackup.tsx
@@ -10426,6 +11166,10 @@ msgstr ""
 msgid "This link registers new sign-in credentials for <0>{displayName}</0> ({username}). Your old passkeys and password stop working, and every device signed in to the account is signed out. It works once, until {expires}."
 msgstr ""
 
+#: src/components/FileLinks.tsx
+msgid "This link won't be shown again. The playlist is a small file that opens it in your player."
+msgstr ""
+
 #: src/settings/blocklist.ts
 msgid "This list isn't loaded yet."
 msgstr ""
@@ -10436,6 +11180,22 @@ msgstr ""
 
 #: src/auth/EnrollPage.tsx
 msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This part is taking too long to download. Try again in a moment."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This part isn't downloaded yet, and no connected peer has it."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This part isn't downloaded yet, and the torrent is paused."
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "This part isn't downloaded yet, because the server's disk is full. Free up some space, and try again."
 msgstr ""
 
 #: src/plugins/PluginsPage.tsx
@@ -10495,6 +11255,10 @@ msgstr ""
 msgid "Thursday"
 msgstr ""
 
+#: src/format.ts
+msgid "TiB"
+msgstr ""
+
 #: src/components/OtherMachine.tsx
 msgid "Tick all shown"
 msgstr ""
@@ -10513,6 +11277,10 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 msgid "Tier {number} trackers"
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "Times"
 msgstr ""
 
 #: src/components/ShortcutsDialog.tsx
@@ -10569,6 +11337,10 @@ msgstr ""
 
 #: src/auth/AccountPage.tsx
 msgid "Token name"
+msgstr ""
+
+#: src/auth/flow.ts
+msgid "Too many files are being sent at once. Close a player, or wait for a download to finish."
 msgstr ""
 
 #: src/components/JobProgress.tsx
@@ -10702,6 +11474,10 @@ msgstr ""
 msgid "Totals and seeding time"
 msgstr ""
 
+#: src/settings/LogSection.tsx
+msgid "Trace"
+msgstr ""
+
 #: src/App.tsx
 msgid "tracker"
 msgstr ""
@@ -10754,7 +11530,7 @@ msgid "Tracker passkeys"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -10825,6 +11601,10 @@ msgstr ""
 msgid "Tree"
 msgstr ""
 
+#: src/settings/ServerSections.tsx
+msgid "Tried on archives that need one. One per line."
+msgstr ""
+
 #: src/rules/ChannelsSection.tsx
 msgid "Trust its certificate"
 msgstr ""
@@ -10849,6 +11629,7 @@ msgstr ""
 #: src/components/FoundClients.tsx
 #: src/components/Jobs.tsx
 #: src/components/OtherMachine.tsx
+#: src/components/PlayerDialog.tsx
 #: src/desktop/DesktopProblem.tsx
 #: src/desktop/ProfileEditor.tsx
 msgid "Try again"
@@ -10964,6 +11745,52 @@ msgstr ""
 msgid "Unnamed group"
 msgstr ""
 
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/JobProgress.tsx
+msgid "Unpack archives"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Unpack archives when a torrent finishes"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpack now"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Unpack the RAR, ZIP, and 7z archives in a torrent once it finishes. The archives stay, so the torrent keeps seeding. Files that are already there are never replaced. A group, or a torrent in its details, can override this."
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpack to"
+msgstr ""
+
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/Unpacking.tsx
+msgid "Unpack when it finishes"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpack with this password"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Unpack: {unpack}"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpacked: {files}, {size}"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpacking archives"
+msgstr ""
+
+#: src/components/Unpacking.tsx
+msgid "Unpacking…"
+msgstr ""
+
 #: src/settings/SettingsPage.tsx
 msgid "unsaved changes"
 msgstr ""
@@ -10986,8 +11813,12 @@ msgstr ""
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
-#: src/components/ServerFolders.tsx
 #: src/components/TorrentTable.tsx
+msgid "Up"
+msgstr ""
+
+#: src/components/ServerFolders.tsx
+msgctxt "to the parent folder"
 msgid "Up"
 msgstr ""
 
@@ -11035,14 +11866,6 @@ msgstr ""
 msgid "Updated {ok} of {total}; {failed} failed"
 msgstr ""
 
-#: src/state/bulkEdit.ts
-msgid "Updated {total} {noun}."
-msgstr ""
-
-#: src/state/bulkEdit.ts
-msgid "Updated {updatedCount} of {total} {noun}; {failedCount} failed."
-msgstr ""
-
 #: src/components/MultiDetailPane.tsx
 msgid "Updated deselected files policy on {count, plural, one {# torrent} other {# torrents}}"
 msgstr ""
@@ -11056,6 +11879,7 @@ msgid "Updates"
 msgstr ""
 
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "Upload"
@@ -11100,6 +11924,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Uploaded divided by size"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Uploaded in all"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -11165,7 +11993,11 @@ msgid "Use this name"
 msgstr ""
 
 #: src/components/StorageStatus.tsx
+msgid "Used"
+msgstr ""
+
 #: src/users/format.ts
+msgctxt "invitation"
 msgid "Used"
 msgstr ""
 
@@ -11201,6 +12033,18 @@ msgstr ""
 #: src/settings/SettingsPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Users"
+msgstr ""
+
+#: src/settings/PeerCountriesCard.tsx
+msgid "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
+msgstr ""
+
+#: src/settings/peerCountries.ts
+msgid "Using {database}, made on {made}."
+msgstr ""
+
+#: src/settings/peerCountries.ts
+msgid "Using {database}."
 msgstr ""
 
 #: src/components/memory.ts
@@ -11257,8 +12101,16 @@ msgstr ""
 msgid "Waiting"
 msgstr ""
 
+#: src/components/TorrentSearch.tsx
+msgid "waiting for {names}"
+msgstr ""
+
 #: src/rules/RulesPage.tsx
 msgid "waiting for a completed release"
+msgstr ""
+
+#: src/components/PlayerDialog.tsx
+msgid "Waiting for a peer to download this part from…"
 msgstr ""
 
 #: src/components/Sidebar.tsx
@@ -11279,6 +12131,10 @@ msgstr ""
 msgid "Waiting for the first certificate from ACME."
 msgstr ""
 
+#: src/components/PlayerDialog.tsx
+msgid "Waiting for this part: {rate} from {peers, plural, one {# peer} other {# peers}}"
+msgstr ""
+
 #: src/components/reachability.ts
 msgid "waiting for tracker or DHT announce"
 msgstr ""
@@ -11292,8 +12148,16 @@ msgstr ""
 msgid "Waiting for your passkey…"
 msgstr ""
 
+#: src/components/Unpacking.tsx
+msgid "Waiting to be unpacked"
+msgstr ""
+
 #: src/components/library.ts
 msgid "Waiting to be walked."
+msgstr ""
+
+#: src/components/PlayerDialog.tsx
+msgid "Waiting until the torrent's files are checked…"
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -11306,6 +12170,18 @@ msgstr ""
 
 #: src/rules/cleanup.ts
 msgid "Waits: reported unregistered for {time} of {of}"
+msgstr ""
+
+#: src/components/TorrentSearch.tsx
+msgid "Want to search for torrents here?"
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "Warning"
+msgstr ""
+
+#: src/settings/LogSection.tsx
+msgid "Warnings and errors"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -11321,7 +12197,7 @@ msgid "Watch folder {number} needs a path."
 msgstr ""
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit unpack extract unzip archive archives rar zip 7z 7zip password run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -11329,7 +12205,7 @@ msgid "Watch folders"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
+msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, unpacking archives, the trash, backups, and where other computers find downloads"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -11356,8 +12232,12 @@ msgstr ""
 msgid "Web seeds: http or https URLs that serve the same files (one per line)"
 msgstr ""
 
-#: src/components/clients.ts
 #: src/settings/WebNetworkCard.tsx
+msgid "Web UI"
+msgstr ""
+
+#: src/components/clients.ts
+msgctxt "qBittorrent's, inside a sentence"
 msgid "Web UI"
 msgstr ""
 
@@ -11367,6 +12247,10 @@ msgstr ""
 
 #: src/settings/altSpeeds.ts
 msgid "Wednesday"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Week"
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -11404,6 +12288,10 @@ msgstr ""
 msgid "What it did"
 msgstr ""
 
+#: src/settings/model.ts
+msgid "What the server has been doing, as it happens"
+msgstr ""
+
 #: src/rules/CleanupEditor.tsx
 msgid "What to do with them"
 msgstr ""
@@ -11417,6 +12305,7 @@ msgid "What was copied is kept. Sign in again to continue."
 msgstr ""
 
 #: src/components/MoveCompletedFields.tsx
+#: src/components/TransferDialog.tsx
 #: src/rules/CleanupPreview.tsx
 msgid "When"
 msgstr ""
@@ -11447,6 +12336,14 @@ msgstr ""
 
 #: src/spaces/SpacesPage.tsx
 msgid "When adding a torrent, matching any of these rules selects <0>{name}</0> by default. Separate entries with commas or new lines."
+msgstr ""
+
+#: src/components/unpackModel.ts
+msgid "When finished, next to each archive"
+msgstr ""
+
+#: src/components/unpackModel.ts
+msgid "When finished, to {to}"
 msgstr ""
 
 #: src/components/AltSpeedsSwitch.tsx
@@ -11557,6 +12454,14 @@ msgstr ""
 msgid "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
 msgstr ""
 
+#: src/components/TransferDialog.tsx
+msgid "Whole server"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Whose transfers"
+msgstr ""
+
 #: src/rules/CleanupPreview.tsx
 msgid "Why"
 msgstr ""
@@ -11618,8 +12523,20 @@ msgstr ""
 msgid "Working"
 msgstr ""
 
+#: src/components/FileLinks.tsx
+msgid "Works for"
+msgstr ""
+
 #: src/auth/AccountPage.tsx
 msgid "Works on"
+msgstr ""
+
+#: src/auth/AccountPage.tsx
+msgid "Works until"
+msgstr ""
+
+#: src/components/FileLinks.tsx
+msgid "Works until {time}"
 msgstr ""
 
 #: src/components/Sidebar.tsx
@@ -11632,6 +12549,10 @@ msgstr ""
 
 #: src/rules/ruleForm.ts
 msgid "Would take"
+msgstr ""
+
+#: src/components/TransferDialog.tsx
+msgid "Year"
 msgstr ""
 
 #: src/components/MultiDetailPane.tsx
@@ -11677,6 +12598,10 @@ msgstr ""
 
 #: src/components/TlsSection.tsx
 msgid "your own certificate (reloaded when the files change)"
+msgstr ""
+
+#: src/settings/PeerCountriesCard.tsx
+msgid "Your own database"
 msgstr ""
 
 #: src/auth/LoginPage.tsx

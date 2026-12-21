@@ -6,6 +6,7 @@ import type { Settings } from "../api/generated/Settings";
 import type { WatchFolder } from "../api/generated/WatchFolder";
 import type { WatchFolderStatus } from "../api/generated/WatchFolderStatus";
 import { blocklistLines } from "./blocklist";
+import { countriesLines } from "./peerCountries";
 import {
   SECTIONS,
   dirtySections,
@@ -57,6 +58,9 @@ const BASE: Settings = {
   topFolder: "asIs",
   minFreeSpace: 0,
   moveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
+  unpack: { enabled: false, to: "" },
+  unpackPasswords: undefined,
+  unpackPasswordCount: 0,
   proxy: {
     type: "none",
     host: "",
@@ -69,6 +73,7 @@ const BASE: Settings = {
     force: false,
   },
   blocklist: { enabled: false, source: "", refreshHours: 24 },
+  peerCountries: { enabled: true, file: "" },
   altSpeeds: { downloadRate: 0, uploadRate: 0, schedule: { enabled: false, periods: [] } },
   networks: { interfaces: [], privateOnAll: false },
   newTorrentTrackers: [],
@@ -79,7 +84,7 @@ const BASE: Settings = {
 
 const SOCKS5: Settings["proxy"] = { ...BASE.proxy, type: "socks5", host: "proxy.example", username: "me", passwordSet: true };
 
-const group = (name: string, labels: string[]) => ({ name, labels, downloadRate: 0, uploadRate: 0, maxConnections: 0, seedLimits: null, fileOrder: null, moveCompleted: null });
+const group = (name: string, labels: string[]) => ({ name, labels, downloadRate: 0, uploadRate: 0, maxConnections: 0, seedLimits: null, fileOrder: null, moveCompleted: null, unpack: null });
 
 describe("settings page model", () => {
   test("every Settings field belongs to exactly one section", () => {
@@ -168,6 +173,24 @@ describe("settings page model", () => {
     expect(forSaving({ ...BASE, blocklist: { ...BASE.blocklist, source: " /srv/a " } }).blocklist.source).toBe("/srv/a");
   });
 
+  test("a file with peers' countries needs a full path, while they're shown", () => {
+    const using = (file: string, enabled = true) => draftProblems({ ...BASE, peerCountries: { enabled, file } });
+    expect(using("")).toEqual([]);
+    expect(using(" /srv/countries.mmdb ")).toEqual([]);
+    expect(using("D:\\geo\\countries.mmdb")).toEqual([]);
+    expect(using("countries.mmdb").map((p) => p.section)).toEqual(["network"]);
+    expect(using("countries.mmdb", false)).toEqual([]);
+    expect(forSaving({ ...BASE, peerCountries: { enabled: true, file: " /a.mmdb " } }).peerCountries.file).toBe("/a.mmdb");
+  });
+
+  test("the countries' status says which database, or what went wrong", () => {
+    const status = { database: null, builtAt: null, downloading: false, error: null };
+    expect(countriesLines({ ...status, database: "DBIP-Country-Lite", builtAt: Date.UTC(2026, 11, 1) }).text).toContain("DBIP-Country-Lite");
+    expect(countriesLines({ ...status, error: "no such file" })).toEqual({ text: null, problem: "Countries can't be shown: no such file" });
+    expect(countriesLines({ ...status, downloading: true, error: "earlier" }).problem).toBeNull();
+    expect(countriesLines(status).problem).toBeNull();
+  });
+
   test("the blocklist's status says what's blocked and what went wrong", () => {
     const status: BlocklistStatus = {
       ranges: 2,
@@ -237,8 +260,8 @@ describe("settings page model", () => {
   test("the nav filter matches titles, summaries and keywords, every word", () => {
     const ids = (q: string) => filterSections(SECTIONS, q).map((s) => s.id);
     expect(ids("")).toHaveLength(SECTIONS.length);
-    // Word starts: "port" finds ports (and portable names), not "import".
-    expect(ids("port")).toEqual(["network", "files"]);
+    // Word starts: "port" finds ports (and portable names, and Português), not "import".
+    expect(ids("port")).toEqual(["network", "files", "appearance"]);
     expect(ids("ports dht")).toEqual(["network"]);
     expect(ids("RATIO")).toEqual(["seeding", "groups"]);
     expect(ids("dark")).toEqual(["appearance"]);

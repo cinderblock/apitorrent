@@ -34,7 +34,8 @@ pub struct SessionConfig {
     pub listen: Vec<SocketAddr>,
     pub max_peers_per_torrent: usize,
     /// The fewest block requests kept outstanding to a peer. Faster peers get more: three
-    /// seconds of their rate, up to 500 or what the peer takes (its `reqq`).
+    /// seconds of their rate, up to 500 or what the peer takes (its `reqq`). While someone
+    /// reads a file that is still downloading, it is one second's worth.
     pub request_queue: usize,
     /// Peers we upload to at once, per torrent (one of them is the optimistic unchoke).
     pub upload_slots: usize,
@@ -62,6 +63,9 @@ pub struct SessionConfig {
     pub connect_rate: u64,
     /// How often to send peer exchange messages. BEP 11 asks for at most once a minute.
     pub pex_interval: std::time::Duration,
+    /// How long a [`FileReader`](crate::FileReader) waits while nothing of what it needs
+    /// arrives.
+    pub reader_patience: std::time::Duration,
     /// Local service discovery (BEP 14). Off unless set: listening on the LSD port makes
     /// some systems ask the user about firewall access.
     pub lsd: Option<crate::lsd::LsdConfig>,
@@ -111,6 +115,7 @@ impl Default for SessionConfig {
             max_open_files: 512,
             connect_rate: 30,
             pex_interval: std::time::Duration::from_secs(60),
+            reader_patience: std::time::Duration::from_secs(30),
             lsd: None,
             dht: None,
             utp: true,
@@ -986,6 +991,17 @@ impl Session {
             })
     }
 
+    /// Bytes of torrents' data a space downloaded and uploaded since the session started, or
+    /// since the space was added if that was later. Protocol overhead isn't counted.
+    pub fn space_transferred(&self, name: &str) -> (u64, u64) {
+        self.shared
+            .spaces
+            .lock()
+            .expect("spaces poisoned")
+            .get(name)
+            .map_or((0, 0), |g| g.transferred())
+    }
+
     /// Whether uTP sockets are active for peer connections.
     pub fn utp_enabled(&self) -> bool {
         !self.utp_addrs().is_empty() && !self.shared.forced()
@@ -1583,7 +1599,7 @@ async fn read_incoming(
 }
 
 /// How often each public torrent is announced on the DHT.
-const DHT_ANNOUNCE_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+const DHT_ANNOUNCE_EVERY: std::time::Duration = std::time::Duration::from_mins(15);
 
 /// Announce every public torrent on the DHT (BEP 5) of each interface it uses, when it appears
 /// there and every 15 minutes, feeding the peers the lookups find to the torrent. Stops with

@@ -26,6 +26,7 @@ import type {
   Api,
   AppEvent,
   AppInfo,
+  AppStats,
   Email,
   EventType,
   HttpMethod,
@@ -44,7 +45,7 @@ import type {
   TorrentDetail,
   TorrentSummary,
 } from "./index";
-import { allows, allowsMail, grantFromSetting, parseGrant, stringsAt } from "./grants";
+import { allows, allowsMail, grantFromSetting, grantFromUrl, parseGrant, stringsAt } from "./grants";
 import { withDefaults } from "./schema";
 
 export interface TestHostOptions<S> {
@@ -57,6 +58,12 @@ export interface TestHostOptions<S> {
   details?: Record<string, TorrentDetail>;
   /** What `api.app.info()` returns, over defaults. */
   app?: Partial<AppInfo>;
+  /** What `api.app.stats()` returns, over zeros. */
+  stats?: Partial<AppStats>;
+  /** What `api.torrents.pieces(id)` returns, by id: `null` for the others. */
+  pieces?: Record<string, number[]>;
+  /** The `.torrent` files `api.torrents.exportFile(id)` returns, by id, besides those added. */
+  torrentFiles?: Record<string, Uint8Array>;
   /** API tokens `api.auth.login` accepts, and whose they are. */
   tokens?: Record<string, PluginCaller>;
   /** Answers the plugin's `fetch` calls that its grants allow. */
@@ -91,6 +98,8 @@ export interface Control {
   on?: boolean;
   name?: string | null;
   savePath?: string;
+  files?: { index: number; priority: number }[];
+  tiers?: string[][];
 }
 
 /** Options for `request()`: a `RequestInit`, and who calls (`null`: nobody signed in). */
@@ -131,6 +140,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const caps: PluginCapabilities = {
     network: declared.network ?? [],
     networkFromSettings: declared.networkFromSettings ?? [],
+    localNetworkFromSettings: declared.localNetworkFromSettings ?? [],
     smtpFromSettings: declared.smtpFromSettings ?? [],
     api: declared.api ?? [],
     routes: declared.routes ?? [],
@@ -158,6 +168,9 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const roles = new Map<string, unknown>();
   const handlers = new Map<string, Set<(e: AppEvent) => unknown>>();
   let altSpeeds = false;
+  /** The speed limits in force, once a plugin set them. */
+  const speedLimits: { download?: number; upload?: number } = {};
+  const bans: string[] = [];
   let plugin: Plugin<S> | null = null;
   let realFetch: typeof globalThis.fetch | null = null;
 
@@ -180,6 +193,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   const grants = () => [
     ...caps.network.map(parseGrant),
     ...caps.networkFromSettings.flatMap((p) => stringsAt(settings, p)).map(grantFromSetting),
+    ...caps.localNetworkFromSettings.flatMap((p) => stringsAt(settings, p)).map(grantFromUrl),
   ].filter((g) => g !== null);
 
   const mockFetch = async (input: string | URL | Request, init?: RequestInit) => {
@@ -214,8 +228,8 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
           },
           peerPort: 6881,
           speeds: {
-            downloadRate: 0,
-            uploadRate: 0,
+            downloadRate: speedLimits.download ?? 0,
+            uploadRate: speedLimits.upload ?? 0,
             alt: {
               on: altSpeeds,
               differs: false,
@@ -237,6 +251,29 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
       async setAltSpeeds(on: boolean) {
         scope("speeds:control");
         altSpeeds = on;
+      },
+      async setSpeedLimits(limits: { download?: number; upload?: number }) {
+        scope("speeds:limits");
+        for (const k of ["download", "upload"] as const) {
+          if (limits[k] !== undefined) speedLimits[k] = limits[k];
+        }
+      },
+      async banPeer(ip: string) {
+        scope("peers:ban");
+        bans.push(ip);
+      },
+      async stats() {
+        scope("torrents:read");
+        return {
+          sessionDownloaded: 0,
+          sessionUploaded: 0,
+          totalDownloaded: 0,
+          totalUploaded: 0,
+          connections: 0,
+          dhtNodes: null,
+          freeSpace: null,
+          ...options.stats,
+        };
       },
     },
     auth: {
@@ -273,6 +310,19 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
         const d = options.details?.[id];
         if (d) return structuredClone(d);
         throw new ApitorrentError("not_found", `no torrent ${id}`);
+      },
+      async pieces(id: string) {
+        scope("torrents:read");
+        const p = options.pieces?.[id];
+        return p ? Uint8Array.from(p) : null;
+      },
+      async exportFile(id: string) {
+        scope("torrents:read");
+        const t = torrents.find((x) => x.id === id);
+        if (!t) throw new ApitorrentError("not_found", `no torrent ${id}`);
+        const data = options.torrentFiles?.[id] ?? added.find((a) => a.id === id)?.torrent;
+        if (!data) throw new ApitorrentError("invalid_request", "it has no .torrent file yet");
+        return { name: t.name, data: new Uint8Array(data as Uint8Array) };
       },
       async add(o: AddOptions): Promise<AddOutcome> {
         scope("torrents:add");
@@ -318,6 +368,13 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
       },
       rename: (id: string, from: string, to: string) =>
         control({ id, action: "rename", from, to }, "torrents:files"),
+      setFilePriorities: (id: string, files: { index: number; priority: number }[]) =>
+        control({ id, action: "setFilePriorities", files }),
+      setSequential: (id: string, on = true) => control({ id, action: "setSequential", on }),
+      setFirstLast: (id: string, on = true) => control({ id, action: "setFirstLast", on }),
+      setSuperSeed: (id: string, on = true) => control({ id, action: "setSuperSeed", on }),
+      setTrackers: (id: string, tiers: string[][]) =>
+        control({ id, action: "setTrackers", tiers }, "torrents:trackers"),
       async remove(id: string, o?: { deleteFiles?: boolean }) {
         scope("torrents:remove");
         removed.push({ id, deleteFiles: Boolean(o?.deleteFiles) });
@@ -464,6 +521,10 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     revokeToken(token: string) {
       tokens.delete(token);
     },
+    /** The addresses the plugin banned. */
+    bans,
+    /** The speed limits the plugin set. */
+    speedLimits,
     /** Every request the plugin's `fetch` made (and was allowed to make). */
     fetches,
     /** Every email the plugin sent, or tried to: `options.email` may have refused it. */

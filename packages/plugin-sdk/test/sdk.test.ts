@@ -82,6 +82,7 @@ const manifest: PluginManifest = {
   capabilities: {
     network: ["feeds.example.com"],
     networkFromSettings: [],
+    localNetworkFromSettings: [],
     smtpFromSettings: [],
     api: ["torrents:add"],
     routes: [{ path: "/status", methods: ["GET"] }],
@@ -199,6 +200,7 @@ test("the harness signs clients in with tokens and keeps ordinary routes signed-
     capabilities: {
       network: [],
       networkFromSettings: [],
+      localNetworkFromSettings: [],
       smtpFromSettings: [],
       api: ["tokens:verify", "torrents:control"],
       routes: [
@@ -249,6 +251,42 @@ test("the harness signs clients in with tokens and keeps ordinary routes signed-
   await host.stop();
 });
 
+test("the harness has permissions of their own for trackers, speed limits, and bans", async () => {
+  const manifest = (api: PluginManifest["capabilities"]["api"]): PluginManifest => ({
+    id: "phone",
+    name: "Phone",
+    version: "1.0.0",
+    description: "",
+    author: null,
+    homepage: null,
+    apiVersion: 1,
+    capabilities: { network: [], networkFromSettings: [], localNetworkFromSettings: [], smtpFromSettings: [], api, routes: [], kv: false, schedule: false, roles: [] },
+    settings: null,
+    spaceAware: false,
+  });
+  const host = createTestHost({
+    manifest: manifest(["torrents:read", "torrents:trackers", "speeds:limits", "peers:ban"]),
+    pieces: { aa: [2, 3] },
+    stats: { connections: 4 },
+  });
+  const { app, torrents } = host.api;
+  await torrents.setTrackers("aa", [["https://a.example/announce"]]);
+  await app.setSpeedLimits({ download: 1000 });
+  await app.banPeer("192.0.2.1");
+  expect(host.controls).toEqual([{ id: "aa", action: "setTrackers", tiers: [["https://a.example/announce"]] }]);
+  expect(host.speedLimits).toEqual({ download: 1000 });
+  expect((await app.info()).speeds.downloadRate).toBe(1000);
+  expect(host.bans).toEqual(["192.0.2.1"]);
+  expect(await torrents.pieces("aa")).toEqual(new Uint8Array([2, 3]));
+  expect(await torrents.pieces("bb")).toBeNull();
+  expect(await app.stats()).toMatchObject({ connections: 4, totalUploaded: 0, freeSpace: null });
+  await expect(torrents.setSequential("aa")).rejects.toThrow("torrents:control");
+  const without = createTestHost({ manifest: manifest(["torrents:control", "speeds:control"]) }).api;
+  await expect(without.torrents.setTrackers("aa", [])).rejects.toThrow("torrents:trackers");
+  await expect(without.app.setSpeedLimits({ upload: 0 })).rejects.toThrow("speeds:limits");
+  await expect(without.app.banPeer("192.0.2.1")).rejects.toThrow("peers:ban");
+});
+
 test("the harness keeps the blocklist a plugin sets, and checks the capability", async () => {
   const manifest = (api: PluginManifest["capabilities"]["api"]): PluginManifest => ({
     id: "lists",
@@ -258,7 +296,7 @@ test("the harness keeps the blocklist a plugin sets, and checks the capability",
     author: null,
     homepage: null,
     apiVersion: 1,
-    capabilities: { network: [], networkFromSettings: [], smtpFromSettings: [], api, routes: [], kv: false, schedule: false, roles: [] },
+    capabilities: { network: [], networkFromSettings: [], localNetworkFromSettings: [], smtpFromSettings: [], api, routes: [], kv: false, schedule: false, roles: [] },
     settings: null,
     spaceAware: false,
   });

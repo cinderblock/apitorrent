@@ -2,7 +2,7 @@
 // the `PATCH /torrents` body for the fields someone changed. Untouched fields are left out,
 // so each torrent keeps its own value for them.
 
-import { plural, t } from "@lingui/core/macro";
+import { plural } from "@lingui/core/macro";
 
 import type { BulkEdit } from "../api/generated/BulkEdit";
 import type { BulkReport } from "../api/generated/BulkReport";
@@ -124,10 +124,11 @@ export function buildEdit(ids: readonly string[], f: BulkForm): BulkEdit | null 
 /** "Updated 37 torrents." or "Updated 35 of 37 torrents; 2 failed." */
 export function describeReport(r: BulkReport): string {
   const total = r.updated.length + r.failed.length;
-  const noun = plural(total, { one: "torrent", other: "torrents" });
-  if (r.failed.length === 0) return t`Updated ${total} ${noun}.`;
-  if (r.updated.length === 0) return t`None of the ${total} ${noun} changed.`;
-  return t`Updated ${{ updatedCount: r.updated.length }} of ${total} ${noun}; ${{ failedCount: r.failed.length }} failed.`;
+  if (r.failed.length === 0) return plural(total, { one: "Updated # torrent.", other: "Updated # torrents." });
+  if (r.updated.length === 0) return plural(total, { one: "# torrent didn't change.", other: "None of the # torrents changed." });
+  const updated = r.updated.length;
+  const failed = r.failed.length;
+  return plural(total, { one: `Updated ${updated} of # torrent; ${failed} failed.`, other: `Updated ${updated} of # torrents; ${failed} failed.` });
 }
 
 /**

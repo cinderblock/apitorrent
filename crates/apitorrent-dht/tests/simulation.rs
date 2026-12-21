@@ -210,7 +210,7 @@ fn unsolicited_queries_show_whether_the_port_is_open() {
     let behind = 7;
     sim.nat.insert(behind);
     let before: Vec<u64> = sim.nodes.iter().map(|n| unsolicited(n, sim.now)).collect();
-    sim.run_for(Duration::from_secs(20 * 60));
+    sim.run_for(Duration::from_mins(20));
     assert_eq!(
         unsolicited(&sim.nodes[behind], sim.now),
         before[behind],

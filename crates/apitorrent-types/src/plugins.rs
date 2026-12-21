@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 use crate::auth::Role;
 
@@ -17,7 +18,7 @@ pub const PLUGIN_API_VERSION: u32 = 1;
 pub const PLUGIN_BUNDLE_FORMAT: u32 = 1;
 
 /// What a plugin declares about itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PluginManifest {
@@ -51,7 +52,7 @@ pub struct PluginManifest {
 }
 
 /// Everything a plugin may do beyond pure computation. Undeclared calls fail.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PluginCapabilities {
@@ -67,6 +68,12 @@ pub struct PluginCapabilities {
     /// is read as a grant pattern, as in `network`.
     #[serde(default)]
     pub network_from_settings: Vec<String>,
+    /// As `networkFromSettings`, for `http(s)` URLs only, and the hosts they name may also be
+    /// on this server's own network: by address, or by a name that leads there. For services
+    /// people run next to apitorrent. Only server admins may change the settings of a plugin
+    /// that has this, in any space.
+    #[serde(default)]
+    pub local_network_from_settings: Vec<String>,
     /// Settings fields that name a mail server `api.email.send` may use, as paths like those
     /// in `networkFromSettings`. `smtp.example.com` allows that server on the ports for
     /// sending mail, 465 and 587; `smtp.example.com:2525` only on that port.
@@ -90,7 +97,9 @@ pub struct PluginCapabilities {
 }
 
 /// A call into apitorrent a plugin may make.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS, ToSchema,
+)]
 #[ts(export)]
 pub enum PluginApiScope {
     /// List torrents and read their details.
@@ -99,13 +108,17 @@ pub enum PluginApiScope {
     /// Add torrents and magnet links.
     #[serde(rename = "torrents:add")]
     TorrentsAdd,
-    /// Start, pause, check, and announce torrents, and change their names, labels, tags, and
-    /// limits. Nothing on disk changes.
+    /// Start, pause, check, and announce torrents, choose which files they download and in what
+    /// order, and change their names, labels, tags, and limits. Files that are here stay as
+    /// they are.
     #[serde(rename = "torrents:control")]
     TorrentsControl,
     /// Move torrents' files within the download directory, and rename them.
     #[serde(rename = "torrents:files")]
     TorrentsFiles,
+    /// Change which trackers torrents announce to.
+    #[serde(rename = "torrents:trackers")]
+    TorrentsTrackers,
     /// Remove torrents, optionally with their data.
     #[serde(rename = "torrents:remove")]
     TorrentsRemove,
@@ -115,6 +128,12 @@ pub enum PluginApiScope {
     /// Turn the alternative speed limits, which are the whole server's, on and off.
     #[serde(rename = "speeds:control")]
     SpeedsControl,
+    /// Set the whole server's speed limits.
+    #[serde(rename = "speeds:limits")]
+    SpeedsLimits,
+    /// Ban peers' IP addresses, for the whole server.
+    #[serde(rename = "peers:ban")]
+    PeersBan,
     /// Check apitorrent API tokens that clients present (as a password, say), and learn
     /// whose they are. For compatibility layers whose clients sign in their own way.
     #[serde(rename = "tokens:verify")]
@@ -125,7 +144,7 @@ pub enum PluginApiScope {
 }
 
 /// An HTTP route a plugin serves.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PluginRoute {
@@ -143,7 +162,19 @@ pub struct PluginRoute {
 
 /// Who authenticates the requests to a plugin route.
 #[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS,
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
+    TS,
+    ToSchema,
 )]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -161,7 +192,9 @@ pub enum PluginRouteAuth {
 }
 
 /// A role a plugin fills: it provides an object of handlers the host calls.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS, ToSchema,
+)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
 pub enum PluginRole {
@@ -173,10 +206,12 @@ pub enum PluginRole {
     DnsProvider,
     /// Tracker-specific behaviour: "unregistered" detection, pack lookups.
     TrackerAdapter,
+    /// Answers searches for torrents.
+    Search,
 }
 
 /// The install file: a manifest plus the bundled code (`*.plugin.json`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PluginBundle {
@@ -187,7 +222,7 @@ pub struct PluginBundle {
     pub code: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum PluginStatus {
@@ -202,7 +237,7 @@ pub enum PluginStatus {
 }
 
 /// An installed plugin.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PluginInfo {
@@ -224,7 +259,7 @@ pub struct PluginInfo {
 }
 
 /// A version waiting for approval.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PendingPlugin {
@@ -233,7 +268,7 @@ pub struct PendingPlugin {
     pub new_capabilities: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct InstallPluginResponse {
@@ -244,14 +279,16 @@ pub struct InstallPluginResponse {
 }
 
 /// Approve exactly the pending version the admin looked at.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ApprovePluginRequest {
     pub version: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS, ToSchema,
+)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum PluginLogLevel {
@@ -262,7 +299,7 @@ pub enum PluginLogLevel {
 }
 
 /// One line of a plugin's log: its `console` output and what the host says about it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PluginLogEntry {
@@ -278,14 +315,15 @@ pub struct PluginLogEntry {
 }
 
 /// A plugin's settings: the schema, and the current values.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PluginSettings {
     #[ts(type = "Record<string, unknown> | null")]
     pub schema: Option<serde_json::Value>,
     /// Current values, with defaults filled in. Secrets (`writeOnly` properties) are left
-    /// out.
+    /// out. One in a list is an object that stands for it, `{"secret": "…"}`: sent back in
+    /// its place, it keeps the secret.
     #[ts(type = "Record<string, unknown>")]
     pub values: serde_json::Value,
     /// The secrets that have a value.
@@ -293,7 +331,7 @@ pub struct PluginSettings {
 }
 
 /// New settings. A secret left out keeps its value; set it to `null` to clear it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PutPluginSettingsRequest {
@@ -302,7 +340,7 @@ pub struct PutPluginSettingsRequest {
 }
 
 /// Who called a plugin's HTTP route, as the plugin sees it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PluginCaller {

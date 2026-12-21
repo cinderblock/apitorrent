@@ -3,11 +3,12 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 /// The order a torrent's files download in. A strong preference, not a rule: within a
 /// priority, the first unfinished file's pieces are asked for first, but peers that don't
 /// have them still supply later files. Explicit priorities come first.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", tag = "by")]
 #[ts(export)]
 pub enum FileOrder {
@@ -28,7 +29,7 @@ pub enum FileOrder {
 }
 
 /// When completed files move.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum MoveWhen {
@@ -40,7 +41,7 @@ pub enum MoveWhen {
 }
 
 /// Files matching `pattern` go to `to` instead of the default destination.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MoveRule {
@@ -54,7 +55,7 @@ pub struct MoveRule {
 
 /// Moving completed files out of the save directory. A moved file keeps its path relative
 /// to the save directory under its destination, and keeps seeding from there.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct MoveCompleted {
@@ -75,7 +76,7 @@ impl MoveCompleted {
 
 /// `PUT /torrents/{id}/file-order`: the torrent's own file order. `null` follows its
 /// group's or the instance's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetFileOrderRequest {
@@ -84,14 +85,14 @@ pub struct SetFileOrderRequest {
 
 /// `PUT /torrents/{id}/sequential`: download these files front to back, to read them while
 /// they download. Files not listed keep their setting.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetSequentialRequest {
     pub files: Vec<SequentialFile>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SequentialFile {
@@ -108,7 +109,7 @@ pub struct SequentialFile {
 /// `PUT /torrents/{id}/first-last`: fetch each wanted file's first and last piece before
 /// the rest of its priority, so files can be previewed (a player reads a container's header
 /// and often its index at the end) before they complete.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetFirstLastRequest {
@@ -120,7 +121,7 @@ pub struct SetFirstLastRequest {
 /// lacks, and another once it has one, so fewer bytes leave this seed before the swarm
 /// holds a full copy. It applies to peers that connect afterwards. Once others seed too,
 /// it only slows things down: turn it off.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetSuperSeedRequest {
@@ -129,7 +130,7 @@ pub struct SetSuperSeedRequest {
 
 /// What happens to files until they are complete. Both parts apply to torrents added from
 /// then on: those already here, and those imported from another client, stay as they are.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct UnfinishedFiles {
@@ -143,7 +144,7 @@ pub struct UnfinishedFiles {
 
 /// Files new torrents leave out, however they arrive: from the dialog, a watch folder, a rule,
 /// or a plugin. Torrents already here, and those imported from another client, keep theirs.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct SkipFiles {
@@ -156,7 +157,7 @@ pub struct SkipFiles {
 /// The folder a new torrent's files share at the top. Where leaving it out, or adding one, would
 /// put a file where something else is, the torrent keeps the layout it has itself (see
 /// [`crate::TorrentDetail::top_folder_clash`]). Imported torrents keep theirs.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum TopFolder {
@@ -172,7 +173,7 @@ pub enum TopFolder {
 /// `PUT /torrents/{id}/name`: show the torrent under another name. `null` (or nothing but
 /// spaces) goes back to its own. Its files keep their names, and peers and trackers see no
 /// difference.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetNameRequest {
@@ -183,7 +184,7 @@ pub struct SetNameRequest {
 /// goes on seeding. Both are whole paths as in [`crate::TorrentFile::path`], so a file can
 /// also go to another folder of the torrent's save path. Refused, with nothing changed,
 /// when a name wouldn't work on every system or is taken.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RenamePathRequest {
@@ -194,7 +195,7 @@ pub struct RenamePathRequest {
 
 /// `PUT /torrents/{id}/move-completed`: the torrent's own setting. `null` follows its
 /// group's or the instance's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetMoveCompletedRequest {

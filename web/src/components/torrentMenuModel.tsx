@@ -83,6 +83,8 @@ export interface TorrentMenuActions {
   canOpenLocal: boolean;
   /** Optional web URL to browse the single torrent's save folder. */
   webBrowseUrl: string | null;
+  /** The server sends files itself, to whoever may see the torrent. */
+  sendsFiles: boolean;
   onResume: (ids: string[]) => void;
   onPause: (ids: string[]) => void;
   /** Run them whatever the queue says, or (`on` false) let it decide again. */
@@ -94,6 +96,8 @@ export interface TorrentMenuActions {
   onOpenLocal: (torrent: TorrentSummary) => void;
   onRevealLocal: (torrent: TorrentSummary) => void;
   onBrowseWeb: (url: string) => void;
+  /** Save what is finished of it to this device. */
+  onSaveFiles: (torrent: TorrentSummary) => void;
   onEdit: (ids: string[]) => void;
   onRename: (id: string) => void;
   /** Make one torrent of these; of one episode, the rest of its season comes along. */
@@ -137,7 +141,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         id: "resume",
         label: pausedIds.length === torrents.length ? tr`Resume` : tr`Resume (${{ count: pausedIds.length }})`,
         icon: <IconPlay size={14} />,
-        shortcut: runningIds.length === 0 ? tr`Space` : undefined,
+        shortcut: runningIds.length === 0 ? tr({ message: "Space", context: "key on the keyboard" }) : undefined,
         hint: waiting.length > 0 ? tr`${{ clients: clientNames(waiting) }} first` : undefined,
         title:
           waiting.length > 0 ? tr`Starting here ${{ waiting: startsAfter(waiting) }}` : undefined,
@@ -150,7 +154,7 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
         id: "pause",
         label: runningIds.length === torrents.length ? tr`Pause` : tr`Pause (${{ count: runningIds.length }})`,
         icon: <IconPause size={14} />,
-        shortcut: tr`Space`,
+        shortcut: tr({ message: "Space", context: "key on the keyboard" }),
         onSelect: () => actions.onPause(runningIds),
       });
     }
@@ -231,8 +235,20 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       ],
     });
 
-    if (actions.canOpenLocal || actions.webBrowseUrl) {
+    // Not when they are on this device already.
+    const savable = actions.sendsFiles && !actions.canOpenLocal && single.size > 0 && single.progress > 0;
+    if (actions.canOpenLocal || actions.webBrowseUrl || savable) {
       entries.push({ kind: "separator" });
+      if (savable) {
+        entries.push({
+          kind: "action",
+          id: "save-files",
+          label: tr`Save files to this device`,
+          icon: <IconDownload size={14} />,
+          hint: single.progress < 1 ? tr`Finished files only` : undefined,
+          onSelect: () => actions.onSaveFiles(single),
+        });
+      }
       if (actions.canOpenLocal) {
         entries.push({
           kind: "action",

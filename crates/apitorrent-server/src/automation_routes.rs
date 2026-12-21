@@ -12,12 +12,13 @@
 //!   torrents to other machines; a subscription stores another server's token and makes
 //!   this daemon connect out to an address the caller chooses.
 
+use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
 use serde::Deserialize;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use apitorrent_types::automation::{
     ChannelInfo, ChannelSpec, CreateChannelRequest, DryRun, DryRunRequest, RuleInfo, RuleSpec,
@@ -29,33 +30,23 @@ use crate::AppState;
 use crate::routes::{Failure, error};
 use crate::space::Here;
 
-pub(crate) fn router() -> Router<AppState> {
-    Router::new()
-        .route("/candidates", get(candidates).delete(forget_candidates))
-        .route("/rules", get(rules).post(create_rule))
-        .route("/rules/dry-run", post(dry_run))
-        .route("/rules/run", post(run_rules))
-        .route(
-            "/rules/{id}",
-            get(rule).put(update_rule).delete(delete_rule),
-        )
-        .route("/channels", get(channels).post(create_channel))
-        .route(
-            "/channels/{id}",
-            get(channel).put(update_channel).delete(delete_channel),
-        )
-        .route("/channels/{id}/feed", get(feed))
-        .route(
-            "/subscriptions",
-            get(subscriptions).post(create_subscription),
-        )
-        .route(
-            "/subscriptions/{id}",
-            get(subscription)
-                .put(update_subscription)
-                .delete(delete_subscription),
-        )
-        .route("/subscriptions/{id}/refresh", post(refresh_subscription))
+pub(crate) fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::default()
+        .routes(routes!(candidates, forget_candidates))
+        .routes(routes!(rules, create_rule))
+        .routes(routes!(dry_run))
+        .routes(routes!(run_rules))
+        .routes(routes!(rule, update_rule, delete_rule))
+        .routes(routes!(channels, create_channel))
+        .routes(routes!(channel, update_channel, delete_channel))
+        .routes(routes!(feed))
+        .routes(routes!(subscriptions, create_subscription))
+        .routes(routes!(
+            subscription,
+            update_subscription,
+            delete_subscription
+        ))
+        .routes(routes!(refresh_subscription))
 }
 
 /// A refusal or a failure, boxed: a `Response` is large, and these travel in `Result`s.
@@ -84,11 +75,22 @@ fn admin(here: &Here) -> Result<()> {
     here.require(SpaceRole::Admin).map_err(Refusal::from)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 struct SourceQuery {
+    /// Only the releases that this source found.
     source: Option<String>,
 }
 
+/// The releases that rules choose from.
+#[utoipa::path(
+    get,
+    path = "/candidates",
+    operation_id = "listCandidates",
+    tag = "Automation",
+    params(SourceQuery),
+    responses((status = 200, body = Vec<StoredCandidate>))
+)]
 async fn candidates(
     State(s): State<AppState>,
     here: Here,
@@ -101,6 +103,15 @@ async fn candidates(
         .map_err(fail)
 }
 
+/// Forget the releases from one source.
+#[utoipa::path(
+    delete,
+    path = "/candidates",
+    operation_id = "forgetCandidates",
+    tag = "Automation",
+    params(SourceQuery),
+    responses((status = 204))
+)]
 async fn forget_candidates(
     State(s): State<AppState>,
     here: Here,
@@ -121,10 +132,26 @@ async fn forget_candidates(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The space's rules.
+#[utoipa::path(
+    get,
+    path = "/rules",
+    operation_id = "listRules",
+    tag = "Automation",
+    responses((status = 200, body = Vec<RuleInfo>))
+)]
 async fn rules(State(s): State<AppState>, here: Here) -> Result<Json<Vec<RuleInfo>>> {
     s.core.rules(here.id()).await.map(Json).map_err(fail)
 }
 
+/// One rule.
+#[utoipa::path(
+    get,
+    path = "/rules/{id}",
+    operation_id = "getRule",
+    tag = "Automation",
+    responses((status = 200, body = RuleInfo))
+)]
 async fn rule(
     State(s): State<AppState>,
     here: Here,
@@ -133,6 +160,14 @@ async fn rule(
     s.core.rule(here.id(), &id).await.map(Json).map_err(fail)
 }
 
+/// Create a rule.
+#[utoipa::path(
+    post,
+    path = "/rules",
+    operation_id = "createRule",
+    tag = "Automation",
+    responses((status = 201, body = RuleInfo))
+)]
 async fn create_rule(
     State(s): State<AppState>,
     here: Here,
@@ -142,6 +177,14 @@ async fn create_rule(
     Ok((StatusCode::CREATED, Json(info)))
 }
 
+/// Change a rule.
+#[utoipa::path(
+    put,
+    path = "/rules/{id}",
+    operation_id = "updateRule",
+    tag = "Automation",
+    responses((status = 200, body = RuleInfo))
+)]
 async fn update_rule(
     State(s): State<AppState>,
     here: Here,
@@ -155,6 +198,14 @@ async fn update_rule(
         .map_err(fail)
 }
 
+/// Delete a rule.
+#[utoipa::path(
+    delete,
+    path = "/rules/{id}",
+    operation_id = "deleteRule",
+    tag = "Automation",
+    responses((status = 204))
+)]
 async fn delete_rule(
     State(s): State<AppState>,
     here: Here,
@@ -164,6 +215,14 @@ async fn delete_rule(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// See what a rule would do, without doing it.
+#[utoipa::path(
+    post,
+    path = "/rules/dry-run",
+    operation_id = "dryRunRule",
+    tag = "Automation",
+    responses((status = 200, body = DryRun))
+)]
 async fn dry_run(
     State(s): State<AppState>,
     here: Here,
@@ -172,15 +231,39 @@ async fn dry_run(
     s.core.dry_run(here.id(), req).await.map(Json).map_err(fail)
 }
 
+/// Run the rules now.
+#[utoipa::path(
+    post,
+    path = "/rules/run",
+    operation_id = "runRules",
+    tag = "Automation",
+    responses((status = 200, body = Vec<RuleInfo>))
+)]
 async fn run_rules(State(s): State<AppState>, here: Here) -> Result<Json<Vec<RuleInfo>>> {
     s.core.run_rules().await;
     s.core.rules(here.id()).await.map(Json).map_err(fail)
 }
 
+/// The channels that share the space's torrents with other servers.
+#[utoipa::path(
+    get,
+    path = "/channels",
+    operation_id = "listChannels",
+    tag = "Automation",
+    responses((status = 200, body = Vec<ChannelInfo>))
+)]
 async fn channels(State(s): State<AppState>, here: Here) -> Result<Json<Vec<ChannelInfo>>> {
     s.core.channels(here.id()).await.map(Json).map_err(fail)
 }
 
+/// One channel.
+#[utoipa::path(
+    get,
+    path = "/channels/{id}",
+    operation_id = "getChannel",
+    tag = "Automation",
+    responses((status = 200, body = ChannelInfo))
+)]
 async fn channel(
     State(s): State<AppState>,
     here: Here,
@@ -189,6 +272,16 @@ async fn channel(
     s.core.channel(here.id(), &id).await.map(Json).map_err(fail)
 }
 
+/// Create a channel.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/channels",
+    operation_id = "createChannel",
+    tag = "Automation",
+    responses((status = 201, body = ChannelInfo))
+)]
 async fn create_channel(
     State(s): State<AppState>,
     here: Here,
@@ -199,6 +292,16 @@ async fn create_channel(
     Ok((StatusCode::CREATED, Json(info)))
 }
 
+/// Change a channel.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    put,
+    path = "/channels/{id}",
+    operation_id = "updateChannel",
+    tag = "Automation",
+    responses((status = 200, body = ChannelInfo))
+)]
 async fn update_channel(
     State(s): State<AppState>,
     here: Here,
@@ -213,6 +316,16 @@ async fn update_channel(
         .map_err(fail)
 }
 
+/// Delete a channel.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    delete,
+    path = "/channels/{id}",
+    operation_id = "deleteChannel",
+    tag = "Automation",
+    responses((status = 204))
+)]
 async fn delete_channel(
     State(s): State<AppState>,
     here: Here,
@@ -223,6 +336,14 @@ async fn delete_channel(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A channel's signed feed, for the servers that subscribe to it.
+#[utoipa::path(
+    get,
+    path = "/channels/{id}/feed",
+    operation_id = "getChannelFeed",
+    tag = "Automation",
+    responses((status = 200, body = SignedChannel))
+)]
 async fn feed(
     State(s): State<AppState>,
     here: Here,
@@ -235,6 +356,16 @@ async fn feed(
         .map_err(fail)
 }
 
+/// The channels of other servers that the space follows.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    get,
+    path = "/subscriptions",
+    operation_id = "listSubscriptions",
+    tag = "Automation",
+    responses((status = 200, body = Vec<SubscriptionInfo>))
+)]
 async fn subscriptions(
     State(s): State<AppState>,
     here: Here,
@@ -247,6 +378,16 @@ async fn subscriptions(
         .map_err(fail)
 }
 
+/// One subscription.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    get,
+    path = "/subscriptions/{id}",
+    operation_id = "getSubscription",
+    tag = "Automation",
+    responses((status = 200, body = SubscriptionInfo))
+)]
 async fn subscription(
     State(s): State<AppState>,
     here: Here,
@@ -260,6 +401,16 @@ async fn subscription(
         .map_err(fail)
 }
 
+/// Follow another server's channel.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/subscriptions",
+    operation_id = "createSubscription",
+    tag = "Automation",
+    responses((status = 201, body = SubscriptionInfo))
+)]
 async fn create_subscription(
     State(s): State<AppState>,
     here: Here,
@@ -274,6 +425,16 @@ async fn create_subscription(
     Ok((StatusCode::CREATED, Json(info)))
 }
 
+/// Change a subscription.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    put,
+    path = "/subscriptions/{id}",
+    operation_id = "updateSubscription",
+    tag = "Automation",
+    responses((status = 200, body = SubscriptionInfo))
+)]
 async fn update_subscription(
     State(s): State<AppState>,
     here: Here,
@@ -288,6 +449,16 @@ async fn update_subscription(
         .map_err(fail)
 }
 
+/// Stop following a channel.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    delete,
+    path = "/subscriptions/{id}",
+    operation_id = "deleteSubscription",
+    tag = "Automation",
+    responses((status = 204))
+)]
 async fn delete_subscription(
     State(s): State<AppState>,
     here: Here,
@@ -301,6 +472,16 @@ async fn delete_subscription(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Fetch a channel now.
+///
+/// Admins of the space only.
+#[utoipa::path(
+    post,
+    path = "/subscriptions/{id}/refresh",
+    operation_id = "refreshSubscription",
+    tag = "Automation",
+    responses((status = 200, body = SubscriptionInfo))
+)]
 async fn refresh_subscription(
     State(s): State<AppState>,
     here: Here,

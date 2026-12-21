@@ -20,7 +20,8 @@ use axum::Json;
 use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use apitorrent_auth::Principal;
 use apitorrent_types::auth::Role;
@@ -60,12 +61,12 @@ pub trait UpdateService: Send + Sync + 'static {
     fn set_settings(&self, settings: UpdateSettings) -> Result<UpdateStatus, UpdateFailure>;
 }
 
-pub(crate) fn router() -> axum::Router<AppState> {
-    axum::Router::new()
-        .route("/system/update", get(status))
-        .route("/system/update/check", post(check))
-        .route("/system/update/install", post(install))
-        .route("/system/update/settings", put(settings))
+pub(crate) fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::default()
+        .routes(routes!(status))
+        .routes(routes!(check))
+        .routes(routes!(install))
+        .routes(routes!(settings))
 }
 
 /// A refusal or failure. Boxed: a `Response` is large, and these travel through `Result`s.
@@ -130,6 +131,16 @@ fn audit(s: &AppState, ctx: &RequestCtx, p: &Principal, kind: &str, detail: &str
     }
 }
 
+/// Whether a newer version is out.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/system/update",
+    operation_id = "getUpdate",
+    tag = "Updates",
+    responses((status = 200, body = UpdateStatus))
+)]
 async fn status(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -138,6 +149,16 @@ async fn status(
     Ok(Json(service(&s)?.status()))
 }
 
+/// Check for a newer version now.
+///
+/// Server admins only.
+#[utoipa::path(
+    post,
+    path = "/system/update/check",
+    operation_id = "checkForUpdate",
+    tag = "Updates",
+    responses((status = 200, body = UpdateStatus))
+)]
 async fn check(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -147,6 +168,17 @@ async fn check(
     svc.check().await.map(Json).map_err(Refusal::from)
 }
 
+/// Install the newest version, and restart.
+///
+/// Server admins only. Its signature is checked first. The server restarts a moment after the
+/// answer.
+#[utoipa::path(
+    post,
+    path = "/system/update/install",
+    operation_id = "installUpdate",
+    tag = "Updates",
+    responses((status = 202, body = UpdateStatus))
+)]
 async fn install(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -182,6 +214,16 @@ async fn install(
     }
 }
 
+/// Choose whether to check for new versions, and install them, on its own.
+///
+/// Server admins only.
+#[utoipa::path(
+    put,
+    path = "/system/update/settings",
+    operation_id = "setUpdateSettings",
+    tag = "Updates",
+    responses((status = 200, body = UpdateStatus))
+)]
 async fn settings(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,

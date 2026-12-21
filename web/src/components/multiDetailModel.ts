@@ -1,7 +1,7 @@
 // Pure aggregation, diffing, and comparison model for the multi-torrent bottom DetailPane.
 // Keeps General (Summary + Compare), Trackers, and Peers computations testable without React.
 
-import { t as tr } from "@lingui/core/macro";
+import { plural, t as tr } from "@lingui/core/macro";
 
 import type { PeerInfo } from "../api/generated/PeerInfo";
 import type { SeedLimits } from "../api/generated/SeedLimits";
@@ -126,8 +126,8 @@ export function formatLimitsBrief(l: TorrentLimits): string {
   const parts: string[] = [];
   if (l.downloadRate > 0) parts.push(`↓ ${formatRate(l.downloadRate)}`);
   if (l.uploadRate > 0) parts.push(`↑ ${formatRate(l.uploadRate)}`);
-  if (l.maxConnections != null) parts.push(tr`${{ count: l.maxConnections }} peers`);
-  if (l.uploadSlots != null) parts.push(tr`${{ count: l.uploadSlots }} slots`);
+  if (l.maxConnections != null) parts.push(plural({ count: l.maxConnections }, { one: "# peer", other: "# peers" }));
+  if (l.uploadSlots != null) parts.push(plural({ count: l.uploadSlots }, { one: "# slot", other: "# slots" }));
   return parts.length > 0 ? parts.join(", ") : tr`None`;
 }
 

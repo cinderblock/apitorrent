@@ -23,7 +23,7 @@ use apitorrent_update::UpdateKey;
 use apitorrent_update::semver;
 
 /// How often the app looks for a new version while it runs.
-const CHECK_EVERY: Duration = Duration::from_secs(24 * 3600);
+const CHECK_EVERY: Duration = Duration::from_hours(24);
 /// The first check waits a little, so it doesn't compete with reconnecting at launch.
 const FIRST_CHECK: Duration = Duration::from_secs(30);
 

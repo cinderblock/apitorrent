@@ -53,12 +53,14 @@ import { StatusBar } from "./components/StatusBar";
 import { ThemeButton } from "./components/ThemePicker";
 import { copyText, showToast, ToastHost } from "./components/Toast";
 import { exportTorrents } from "./components/exportTorrents";
+import { saveTorrentFiles } from "./components/fileContent";
 import { MenuButton, ToolbarMore } from "./components/ToolbarMore";
 import { TorrentCards } from "./components/TorrentCards";
 import { showMakePack } from "./components/createTorrentDialog";
 import { looksLikeEpisode } from "./components/packModel";
 import { TorrentContextMenu } from "./components/TorrentContextMenu";
 import { resolveContextSelection } from "./components/torrentMenuModel";
+import { TransferDialog } from "./components/TransferDialog";
 import { TorrentTable } from "./components/TorrentTable";
 import { UpdateButton } from "./components/Updates";
 import { openWebUrl } from "./components/WebLink";
@@ -66,7 +68,7 @@ import { DesktopMenu } from "./desktop/DesktopGate";
 import { isDesktop } from "./desktop/bridge";
 import { useIncomingLinks } from "./desktop/links";
 import { runPathAction } from "./desktop/PathActions";
-import { formatRate, formatTime } from "./format";
+import { formatRate, formatTime, NO_RATE } from "./format";
 import { navigate } from "./router";
 import { openImport } from "./settings/SettingsPage";
 import { SpaceSwitcher } from "./spaces/SpaceSwitcher";
@@ -188,6 +190,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [speedsOpen, setSpeedsOpen] = useState(false);
   const [tabRequest, setTabRequest] = useState<{ tab: DetailTab; seq: number } | null>(null);
   const tabSeq = useRef(0);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -297,8 +300,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
 
   const rates = (
     <>
-      <span aria-label={tr`Download rate`}>↓ {formatRate(totals.down) || "0 B/s"}</span>
-      <span aria-label={tr`Upload rate`}>↑ {formatRate(totals.up) || "0 B/s"}</span>
+      <span aria-label={tr`Download rate`}>↓ {formatRate(totals.down) || NO_RATE}</span>
+      <span aria-label={tr`Upload rate`}>↑ {formatRate(totals.up) || NO_RATE}</span>
     </>
   );
 
@@ -543,6 +546,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onOpenLocal: (t: TorrentSummary) => (t.unfinishedDir ? runPathAction("open", t.unfinishedDir) : runPathAction("open", t.savePath, rootOf(t))),
       onRevealLocal: (t: TorrentSummary) => (t.unfinishedDir ? runPathAction("reveal", t.unfinishedDir) : runPathAction("reveal", t.savePath, rootOf(t))),
       onBrowseWeb: openWebUrl,
+      onSaveFiles: (t: TorrentSummary) => {
+        saveTorrentFiles(t).catch((e: unknown) => showToast(tr`Couldn't download: ${{ error: describeError(e) ?? "" }}`, "err"));
+      },
       onEdit: (ids: string[]) => setEditing(ids),
       onRename: (id: string) => setRenaming(id),
       onMakePack: showMakePack,
@@ -1085,6 +1091,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
         totalDown={totals.down}
         totalUp={totals.up}
         connections={connections}
+        onOpenSpeeds={() => setSpeedsOpen(true)}
       />
       <main className="main">
         <div className="table-area">
@@ -1217,7 +1224,11 @@ export function App({ status: auth }: { status: AuthStatus }) {
         </div>
       )}
       <StatusBar
-        rates={rates}
+        rates={
+          <button type="button" className="statusbar-rates-open" aria-label={tr`Speeds and totals`} onClick={() => setSpeedsOpen(true)}>
+            {rates}
+          </button>
+        }
         selectedCount={narrow ? 0 : selection.length}
         selectedSize={narrow ? 0 : selectedSize}
         onClearSelection={clearSelection}
@@ -1316,6 +1327,13 @@ export function App({ status: auth }: { status: AuthStatus }) {
         <QuickTagsDialog count={tagging.length} suggestions={tagNames} onAdd={(add) => applyTags(tagging, { add })} onClose={() => setTagging(null)} />
       )}
       {shortcutsOpen && <ShortcutsDialog mayWrite={mayWrite} onClose={() => setShortcutsOpen(false)} />}
+      {speedsOpen && (
+        <TransferDialog
+          space={space && space.spaces.length > 1 ? space.current.name : null}
+          serverAdmin={serverAdmin}
+          onClose={() => setSpeedsOpen(false)}
+        />
+      )}
       {editing && (
         <BulkEdit
           ids={editing}

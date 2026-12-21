@@ -27,7 +27,13 @@ other agents.
 `docs/features.md` (generated from `docs/features.json`) tracks which of the features people
 expect from a client apitorrent has. When a change adds or finishes one, update its entry in
 `docs/features.json` in the same commit and run `bun run features`. Omit another client's key
-when the feature isn't confirmed there; never mark it as missing.
+when the feature isn't confirmed there; never mark it as missing. A "partly" or "plugin" entry
+needs one sentence on what the client does cover, and a link to its own docs, source, or plugin.
+
+## The interface's text
+
+Text in `web/` goes through the translation layer, and every language is complete: translate what
+you add or change in the same commit (`docs/translating.md`, "For developers").
 
 ## Pushing
 

@@ -12,10 +12,10 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::broadcast;
 
 use apitorrent_plugin_api::{
-    AddOutcome, AppApi, AppError, AppEvent, AppInfo, BoxFuture, PLUGIN_API_VERSION,
-    PLUGIN_BUNDLE_FORMAT, PluginBundle, PluginCaller, PluginCapabilities, PluginHttpRequest,
-    PluginHttpResponse, PluginManifest, PluginRouteAuth, PluginService, PluginStatus,
-    TorrentControl,
+    AddOutcome, AppApi, AppError, AppEvent, AppInfo, BoxFuture, ExportedTorrent,
+    PLUGIN_API_VERSION, PLUGIN_BUNDLE_FORMAT, PieceStanding, PluginBundle, PluginCaller,
+    PluginCapabilities, PluginHttpRequest, PluginHttpResponse, PluginManifest, PluginRouteAuth,
+    PluginService, PluginStatus, TorrentControl,
 };
 use apitorrent_plugins::{HostConfig, PluginHost};
 use apitorrent_types::auth::Role;
@@ -29,6 +29,9 @@ pub struct FakeApp {
     pub controls: Mutex<Vec<(TorrentId, TorrentControl)>>,
     /// What plugins switched the alternative speed limits to.
     pub alt_speeds: Mutex<Vec<bool>>,
+    /// The speed limits plugins set (download, upload).
+    pub speed_limits: Mutex<Vec<(Option<u64>, Option<u64>)>>,
+    pub bans: Mutex<Vec<String>>,
     pub events: broadcast::Sender<AppEvent>,
     /// Release candidates submitted, with their source.
     pub candidates: Mutex<Vec<(String, apitorrent_types::automation::ReleaseCandidate)>>,
@@ -44,6 +47,8 @@ impl FakeApp {
             added: Mutex::new(Vec::new()),
             controls: Mutex::new(Vec::new()),
             alt_speeds: Mutex::new(Vec::new()),
+            speed_limits: Mutex::default(),
+            bans: Mutex::default(),
             events: broadcast::channel(64).0,
             candidates: Mutex::new(Vec::new()),
             blocklists: Mutex::default(),
@@ -58,7 +63,9 @@ impl FakeApp {
             .iter()
             .filter_map(|r| match &r.source {
                 AddSource::Magnet { uri } => Some(uri.clone()),
-                AddSource::TorrentFile { .. } | AddSource::Url { .. } => None,
+                AddSource::TorrentFile { .. }
+                | AddSource::Url { .. }
+                | AddSource::Search { .. } => None,
             })
             .collect()
     }
@@ -152,6 +159,34 @@ impl AppApi for FakeApp {
     fn set_alt_speeds(&self, on: bool) -> BoxFuture<Result<(), AppError>> {
         self.alt_speeds.lock().unwrap().push(on);
         Box::pin(async { Ok(()) })
+    }
+
+    fn set_speed_limits(
+        &self,
+        download: Option<u64>,
+        upload: Option<u64>,
+    ) -> BoxFuture<Result<(), AppError>> {
+        self.speed_limits.lock().unwrap().push((download, upload));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn ban_peer(&self, ip: &str) -> Result<(), AppError> {
+        self.bans.lock().unwrap().push(ip.to_owned());
+        Ok(())
+    }
+
+    fn pieces(&self, _id: TorrentId) -> BoxFuture<Result<Option<Vec<PieceStanding>>, AppError>> {
+        use PieceStanding::{Downloading, Here, Missing, Skipped};
+        Box::pin(async { Ok(Some(vec![Missing, Downloading, Here, Skipped])) })
+    }
+
+    fn export_torrent(&self, _id: TorrentId) -> BoxFuture<Result<ExportedTorrent, AppError>> {
+        Box::pin(async {
+            Ok(ExportedTorrent {
+                name: "Show".to_owned(),
+                data: vec![0, 255, 7],
+            })
+        })
     }
 
     fn remove(&self, _id: TorrentId, _delete: bool) -> BoxFuture<Result<(), AppError>> {

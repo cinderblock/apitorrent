@@ -3,10 +3,12 @@
 import { t as tr } from "@lingui/core/macro";
 
 import type { AddOptions } from "../api/generated/AddOptions";
+import type { AddSource } from "../api/generated/AddSource";
 import type { AddTorrentRequest } from "../api/generated/AddTorrentRequest";
 import type { FileOrder } from "../api/generated/FileOrder";
 import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { PreviewFile } from "../api/generated/PreviewFile";
+import type { SearchResult } from "../api/generated/SearchResult";
 import type { SeedLimits } from "../api/generated/SeedLimits";
 import type { SpaceMatchReason } from "../api/generated/SpaceMatchReason";
 import type { SpaceMatchRules } from "../api/generated/SpaceMatchRules";
@@ -15,9 +17,11 @@ import type { SpaceView } from "../api/generated/SpaceView";
 import type { TorrentLimits } from "../api/generated/TorrentLimits";
 import type { TopFolder } from "../api/generated/TopFolder";
 import type { TorrentPreview } from "../api/generated/TorrentPreview";
+import type { Unpack } from "../api/generated/Unpack";
 import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { NO_MOVE, fileOrderOf, trimMove, type FileOrderBy } from "./fileSettings";
 import { NO_SEED_LIMITS } from "./SeedLimitsFields";
+import { NO_UNPACK, trimUnpack } from "./unpackModel";
 
 export interface AddAdvancedState {
   /** Leave out the files the server's patterns skip. */
@@ -41,6 +45,8 @@ export interface AddAdvancedState {
   seedLimits: SeedLimits;
   moveMode: "follow" | "off" | "custom";
   moveCompleted: MoveCompleted;
+  unpackMode: "follow" | "off" | "custom";
+  unpack: Unpack;
 }
 
 /** The options `AddAdvancedState` holds, as they are sent. */
@@ -63,6 +69,8 @@ export const DEFAULT_ADVANCED: AddAdvancedState = {
   seedLimits: NO_SEED_LIMITS,
   moveMode: "follow",
   moveCompleted: { ...NO_MOVE, enabled: true },
+  unpackMode: "follow",
+  unpack: { ...NO_UNPACK, enabled: true },
 };
 
 export interface FolderPreset {
@@ -110,6 +118,29 @@ export function urlName(url: string): string {
   } catch {
     return file;
   }
+}
+
+/** Something to add that the server looks at first: a link, or a search result. */
+export interface Wanted {
+  /** The link itself, or the search's id and the result's. */
+  key: string;
+  kind: "magnet" | "url" | "result";
+  source: AddSource;
+  /** What is known before the server has looked at it. */
+  name: string;
+  trackers: string[];
+  totalSize: number | null;
+}
+
+export function wantedLink(link: string): Wanted {
+  return isWebUrl(link)
+    ? { key: link, kind: "url", source: { kind: "url", url: link }, name: urlName(link), trackers: [], totalSize: null }
+    : { key: link, kind: "magnet", source: { kind: "magnet", uri: link }, ...parseMagnetQuick(link) };
+}
+
+/** A result of the search with id `search`. */
+export function wantedResult(search: string, { id, title, size }: SearchResult): Wanted {
+  return { key: `${search}/${id}`, kind: "result", source: { kind: "search", search, result: id }, name: title, trackers: [], totalSize: size };
 }
 
 /** Extract a lowercase hostname from a tracker URL or bare domain. */
@@ -383,6 +414,7 @@ export function advancedOptions(adv: AddAdvancedState): AdvancedOptions {
     ...(adv.firstLast ? { firstLast: true } : {}),
     ...(adv.superSeed ? { superSeed: true } : {}),
     ...(moveCompleted ? { moveCompleted } : {}),
+    ...(adv.unpackMode === "follow" ? {} : { unpack: adv.unpackMode === "off" ? NO_UNPACK : { ...adv.unpack, enabled: true } }),
     ...(adv.queueTop ? { queueTop: true } : {}),
   };
 }
@@ -407,6 +439,7 @@ export function advancedFrom(o: AdvancedOptions): AddAdvancedState {
     uploadSlots: o.limits?.uploadSlots ? String(o.limits.uploadSlots) : "",
     ...(o.seedLimits ? { seedMode: "custom", seedLimits: o.seedLimits } : {}),
     ...(move ? (move.enabled ? { moveMode: "custom", moveCompleted: move } : { moveMode: "off" }) : {}),
+    ...(o.unpack ? (o.unpack.enabled ? { unpackMode: "custom", unpack: o.unpack } : { unpackMode: "off" }) : {}),
   };
 }
 
@@ -416,7 +449,7 @@ export function buildAddOptions(
   adv: AddAdvancedState,
   files: FileChoice | null,
 ): Omit<AddTorrentRequest, "source"> {
-  const { moveCompleted, ...options } = advancedOptions(adv);
+  const { moveCompleted, unpack, ...options } = advancedOptions(adv);
   return {
     savePath: base.savePath.trim() || null,
     paused: base.paused,
@@ -427,6 +460,7 @@ export function buildAddOptions(
     ...(files?.skipFiles === undefined ? {} : { skipFiles: files.skipFiles }),
     unwantedPolicy: adv.unwantedPolicy,
     ...(moveCompleted ? { moveCompleted: trimMove(moveCompleted) } : {}),
+    ...(unpack ? { unpack: trimUnpack(unpack) } : {}),
   };
 }
 

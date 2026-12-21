@@ -3,4 +3,12 @@
 /**
  * Where a new torrent comes from.
  */
-export type AddSource = { "kind": "torrentFile", data: string, } | { "kind": "magnet", uri: string, } | { "kind": "url", url: string, };
+export type AddSource = { "kind": "torrentFile", data: string, } | { "kind": "magnet", uri: string, } | { "kind": "url", url: string, } | { "kind": "search", 
+/**
+ * The search's id.
+ */
+search: string, 
+/**
+ * The result's id.
+ */
+result: string, };

@@ -15,7 +15,16 @@ use crate::authn::RequestCtx;
 use crate::routes::Failure;
 use crate::space::server_admin;
 
-/// `GET /trash`
+/// What is in the trash.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/trash",
+    operation_id = "getTrash",
+    tag = "Trash and backups",
+    responses((status = 200, body = apitorrent_types::trash::TrashStatus))
+)]
 pub(crate) async fn status(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -29,7 +38,16 @@ pub(crate) async fn status(
     }
 }
 
-/// `POST /trash/empty`: delete the items it names for good.
+/// Delete items in the trash for good.
+///
+/// Server admins only. Only the items it names.
+#[utoipa::path(
+    post,
+    path = "/trash/empty",
+    operation_id = "emptyTrash",
+    tag = "Trash and backups",
+    responses((status = 200, body = apitorrent_types::trash::TrashReport))
+)]
 pub(crate) async fn empty(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -44,7 +62,16 @@ pub(crate) async fn empty(
     }
 }
 
-/// `POST /trash/{id}/put-back`: move an item's files back to where they were.
+/// Move an item's files back to where they were.
+///
+/// Server admins only.
+#[utoipa::path(
+    post,
+    path = "/trash/{id}/put-back",
+    operation_id = "putBack",
+    tag = "Trash and backups",
+    responses((status = 200, body = apitorrent_types::trash::TrashReport))
+)]
 pub(crate) async fn put_back(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -59,7 +86,16 @@ pub(crate) async fn put_back(
     }
 }
 
-/// `GET /leftovers`: the files the last look found, or how far the one under way is.
+/// Files that no torrent uses, from the last search.
+///
+/// Server admins only.
+#[utoipa::path(
+    get,
+    path = "/leftovers",
+    operation_id = "getLeftovers",
+    tag = "Trash and backups",
+    responses((status = 200, body = apitorrent_types::leftovers::Leftovers))
+)]
 pub(crate) async fn leftovers(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -70,7 +106,16 @@ pub(crate) async fn leftovers(
     Json(s.core.leftovers()).into_response()
 }
 
-/// `POST /leftovers`: look for files no torrent uses, in the background (202).
+/// Search for files that no torrent uses, in the background.
+///
+/// Server admins only.
+#[utoipa::path(
+    post,
+    path = "/leftovers",
+    operation_id = "findLeftovers",
+    tag = "Trash and backups",
+    responses((status = 202, body = apitorrent_types::leftovers::Leftovers))
+)]
 pub(crate) async fn find_leftovers(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,
@@ -82,7 +127,16 @@ pub(crate) async fn find_leftovers(
     (StatusCode::ACCEPTED, Json(s.core.leftovers())).into_response()
 }
 
-/// `POST /leftovers/trash`: move some of the files it found to the trash.
+/// Move files that no torrent uses to the trash.
+///
+/// Server admins only. Only files the last search found.
+#[utoipa::path(
+    post,
+    path = "/leftovers/trash",
+    operation_id = "trashLeftovers",
+    tag = "Trash and backups",
+    responses((status = 200, body = apitorrent_types::trash::TrashReport))
+)]
 pub(crate) async fn trash_leftovers(
     State(s): State<AppState>,
     Extension(ctx): Extension<RequestCtx>,

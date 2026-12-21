@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "../../test/render";
 
 import type { ConnectionStats } from "../api/generated/ConnectionStats";
 import type { DhtDetail } from "../api/generated/DhtDetail";
-import { PortStatusButton } from "./StatusBar";
+import { PortCheck } from "./StatusBar";
 import {
   BannedTip,
   ConnectionsTip,
@@ -57,24 +57,24 @@ function dhtDetail(extra: Partial<DhtDetail> = {}): DhtDetail {
   };
 }
 
-describe("PortStatusButton", () => {
-  test("the status is the button that opens the check menu", () => {
-    const html = renderToStaticMarkup(<PortStatusButton text="open" tone="ok" checking={null} onCheck={() => {}} />);
-    expect(html).toContain("reach-ok");
-    expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain('aria-label="Peer port open. Check it with a public service"');
-    expect(html).toContain(">open</button>");
-    expect(html).not.toContain("disabled");
+describe("PortCheck", () => {
+  test("has a button for each public service", () => {
+    const html = renderToStaticMarkup(<PortCheck checking={null} note={null} onCheck={() => {}} />);
+    expect(html).toContain(">portcheck.transmissionbt.com</button>");
+    expect(html).toContain(">ifconfig.co</button>");
+    expect(html).not.toContain("aria-disabled");
   });
 
   test("says which service it's asking, and can't be pressed again meanwhile", () => {
-    const html = renderToStaticMarkup(
-      <PortStatusButton text="closed" tone="warn" checking="ifconfig" onCheck={() => {}} />,
-    );
-    expect(html).toContain("checking with ifconfig.co…");
-    expect(html).toContain("disabled");
-    expect(html).toContain("reach-muted");
-    expect(html).not.toContain("reach-warn");
+    const html = renderToStaticMarkup(<PortCheck checking="ifconfig" note="an old answer" onCheck={() => {}} />);
+    expect(html).toContain("Checking with ifconfig.co…");
+    expect(html).not.toContain("an old answer");
+    expect(html.match(/aria-disabled="true"/g)).toHaveLength(2);
+  });
+
+  test("shows the answer", () => {
+    const html = renderToStaticMarkup(<PortCheck checking={null} note="ifconfig.co: IPv4 open" onCheck={() => {}} />);
+    expect(html).toContain("ifconfig.co: IPv4 open");
   });
 });
 

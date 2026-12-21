@@ -218,6 +218,7 @@ async fn queue_settings_and_groups() {
         seed_limits: None,
         file_order: None,
         move_completed: None,
+        unpack: None,
     });
     core.set_settings(settings.clone()).await.unwrap();
 

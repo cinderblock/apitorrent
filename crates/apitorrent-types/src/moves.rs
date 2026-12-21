@@ -2,12 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 use crate::spaces::SpaceId;
 use crate::{ClientInstall, ClientKind, ClientLogin, ImportFilter, ImportOptions};
 
 /// A machine that is reached over SSH, and the account there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RemoteMachine {
@@ -33,7 +34,7 @@ impl std::fmt::Display for RemoteMachine {
 }
 
 /// `POST /api/v1/import/machines`: sign in to another machine, and look for clients there.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ConnectMachineRequest {
@@ -58,7 +59,7 @@ impl std::fmt::Debug for ConnectMachineRequest {
 }
 
 /// How signing in to another machine went.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 #[ts(export)]
 pub enum ConnectMachineAnswer {
@@ -85,7 +86,7 @@ pub enum ConnectMachineAnswer {
 }
 
 /// Another machine apitorrent is signed in to. A restart forgets it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MachineConnection {
@@ -99,7 +100,7 @@ pub struct MachineConnection {
 /// `POST /api/v1/import/machines/key` (with a [`RemoteMachine`]): a key of apitorrent's own to
 /// sign in there with, so a move goes on by itself after a restart. Deleted once nothing is
 /// left to move from there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MachineKey {
@@ -109,7 +110,7 @@ pub struct MachineKey {
 
 /// `POST /api/v1/import/{client}/move`: move torrents here from a client on another machine,
 /// one at a time.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MoveRequest {
@@ -131,7 +132,7 @@ pub struct MoveRequest {
 }
 
 /// `POST /api/v1/import/moves/{id}/resume`: go on with a move that stopped.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct ResumeMoveRequest {
@@ -143,7 +144,7 @@ pub struct ResumeMoveRequest {
 }
 
 /// Where a torrent that is being moved is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum MoveState {
@@ -157,7 +158,7 @@ pub enum MoveState {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MoveTorrent {
@@ -176,7 +177,7 @@ pub struct MoveTorrent {
 }
 
 /// A move of torrents from a client on another machine. It outlives a restart.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Move {

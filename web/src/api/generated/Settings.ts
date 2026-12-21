@@ -10,6 +10,7 @@ import type { LibrarySettings } from "./LibrarySettings";
 import type { MoveCompleted } from "./MoveCompleted";
 import type { NamingPolicy } from "./NamingPolicy";
 import type { NetworkSettings } from "./NetworkSettings";
+import type { PeerCountriesSettings } from "./PeerCountriesSettings";
 import type { ProxySettings } from "./ProxySettings";
 import type { QueueSettings } from "./QueueSettings";
 import type { SeedLimits } from "./SeedLimits";
@@ -17,6 +18,7 @@ import type { SkipFiles } from "./SkipFiles";
 import type { TopFolder } from "./TopFolder";
 import type { TrashSettings } from "./TrashSettings";
 import type { UnfinishedFiles } from "./UnfinishedFiles";
+import type { Unpack } from "./Unpack";
 import type { WatchFolder } from "./WatchFolder";
 
 /**
@@ -86,6 +88,21 @@ fileOrder: FileOrder,
  */
 moveCompleted: MoveCompleted, 
 /**
+ * Unpacking the archives of finished torrents, unless their group or the torrent itself
+ * says otherwise.
+ */
+unpack: Unpack, 
+/**
+ * Passwords to try on archives that need one. Write-only: the API never sends them back
+ * (see `unpack_password_count`). A settings update without them keeps the stored ones;
+ * an empty list removes them.
+ */
+unpackPasswords?: Array<string>, 
+/**
+ * Read-only: how many passwords are stored. Ignored in updates.
+ */
+unpackPasswordCount: number, 
+/**
  * Where new torrents' files are, and what they are called, until they are complete.
  */
 unfinished: UnfinishedFiles, 
@@ -115,6 +132,10 @@ proxy: ProxySettings,
  * A blocklist kept up to date from a file or a URL.
  */
 blocklist: BlocklistSettings, 
+/**
+ * Whether peers' countries are looked up, and in what.
+ */
+peerCountries: PeerCountriesSettings, 
 /**
  * A second pair of server-wide rates, for parts of the week or at the flip of a switch.
  */

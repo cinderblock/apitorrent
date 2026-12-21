@@ -1,0 +1,92 @@
+# The daemon's .deb and .rpm, built by packaging/linux/package.sh with nfpm. The desktop
+# app's packages are made by Tauri and are called `apitorrent`.
+name: apitorrentd
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+release: "1"
+section: net
+priority: optional
+maintainer: apitorrent <https://github.com/cinderblock/apitorrent/issues>
+vendor: apitorrent
+homepage: https://github.com/cinderblock/apitorrent
+license: MIT
+description: |-
+  BitTorrent daemon with a web interface
+  apitorrentd downloads and seeds torrents on a server. Control it from its web
+  interface, the desktop app, or the apitorrent command.
+
+contents:
+  - src: ${BINARY}
+    dst: /usr/bin/apitorrentd
+    expand: true
+    file_info: { mode: 0755 }
+  # The same program under this name is the command that controls a server.
+  - src: apitorrentd
+    dst: /usr/bin/apitorrent
+    type: symlink
+  - src: packaging/linux/package/apitorrentd.service
+    dst: /usr/lib/systemd/system/apitorrentd.service
+    file_info: { mode: 0644 }
+  # Copied to /etc on the first install, so it's never in the way of an upgrade.
+  - src: packaging/linux/package/apitorrentd.env
+    dst: /usr/share/apitorrentd/apitorrentd.env
+    file_info: { mode: 0644 }
+  - src: LICENSE
+    dst: /usr/share/doc/apitorrentd/copyright
+    file_info: { mode: 0644 }
+    packager: deb
+  - src: LICENSE
+    dst: /usr/share/licenses/apitorrentd/LICENSE
+    file_info: { mode: 0644 }
+    packager: rpm
+  # The repository this package's upgrades come from, and the key that signs it.
+  - src: ${KEY}
+    dst: /usr/share/keyrings/apitorrent.asc
+    expand: true
+    file_info: { mode: 0644 }
+    packager: deb
+  - src: packaging/linux/package/deb/apitorrent.sources
+    dst: /etc/apt/sources.list.d/apitorrent.sources
+    type: config
+    file_info: { mode: 0644 }
+    packager: deb
+  - src: packaging/linux/package/rpm/apitorrent.repo
+    dst: /etc/yum.repos.d/apitorrent.repo
+    type: config|noreplace
+    file_info: { mode: 0644 }
+    packager: rpm
+
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.28)
+      - ca-certificates
+      - passwd
+    scripts:
+      preinstall: packaging/linux/package/preinstall.sh
+      postinstall: packaging/linux/package/deb/postinst
+      preremove: packaging/linux/package/deb/prerm
+      postremove: packaging/linux/package/deb/postrm
+  rpm:
+    depends:
+      - glibc >= 2.28
+      - ca-certificates
+      - /usr/sbin/useradd
+      - systemd
+    scripts:
+      preinstall: packaging/linux/package/preinstall.sh
+      postinstall: packaging/linux/package/rpm/post
+      preremove: packaging/linux/package/rpm/preun
+      postremove: packaging/linux/package/rpm/postun
+
+deb:
+  compression: xz
+
+rpm:
+  summary: BitTorrent daemon with a web interface
+  compression: zstd
+  # The passphrase comes from NFPM_RPM_PASSPHRASE.
+  signature:
+    key_file: ${SIGNING_KEY_FILE}

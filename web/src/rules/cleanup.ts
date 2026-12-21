@@ -13,6 +13,7 @@ import type { RuleSpec } from "../api/generated/RuleSpec";
 import { formatBytes } from "../format";
 import { capitalized, listAnd, listOr } from "../i18n/list";
 import { newRule } from "./ruleForm";
+import { formatNumber } from "../i18n/format";
 
 export const NO_CONDITIONS: CleanupWhen = {
   ratio: null,
@@ -47,7 +48,7 @@ export function formatMinutes(minutes: number): string {
 }
 
 function formatRatio(ratio: number): string {
-  return ratio.toFixed(2);
+  return formatNumber(ratio, 2);
 }
 
 function labelName(label: string): string {
@@ -95,7 +96,7 @@ export function describeAction(a: CleanupAction): string {
     case "label":
       return a.label ? t`set the label ${{ label: a.label }}` : t`take the label off`;
     case "tag":
-      return plural({ count: a.tags.length }, { one: `add the tag ${a.tags.join(", ")}`, other: `add the tags ${a.tags.join(", ")}` });
+      return plural({ count: a.tags.length }, { one: `add the tag ${{ tags: a.tags.join(", ") }}`, other: `add the tags ${{ tags: a.tags.join(", ") }}` });
     case "remove":
       return t`remove and keep the files`;
     case "removeWithFiles":
@@ -197,7 +198,7 @@ export function cleanupProblems(r: RuleSpec & { cleanup: CleanupSpec }): string[
   const { when, action } = r.cleanup;
   const out: string[] = [];
   if (!r.name.trim()) out.push(t`Give the rule a name.`);
-  if (!hasCondition(when)) out.push(t`Add at least one condition (excluding tags isn&apos;t enough on its own), so the rule doesn&apos;t match every torrent.`);
+  if (!hasCondition(when)) out.push(t`Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent.`);
   if (when.minSize !== null && when.maxSize !== null && when.minSize > when.maxSize) {
     out.push(t`The smallest size is above the largest.`);
   }

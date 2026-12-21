@@ -29,10 +29,20 @@ export const ICONS_DIR = join(DOCS_DIR, "icons", "clients");
 
 export type OurStatus = "yes" | "partly" | "no";
 
+/** "partly" and "plugin" say what the client covers, and where that is written down. */
+export interface ClientDetail {
+  status: Exclude<ClientStatus, "yes">;
+  detail: string;
+  source: string;
+  sourceLabel: string;
+}
+
+export type ClientEntry = "yes" | ClientDetail;
+
 export interface FeatureRow {
   name: string;
   apitorrent: OurStatus;
-  clients: Partial<Record<ClientId, ClientStatus>>;
+  clients: Partial<Record<ClientId, ClientEntry>>;
   notes?: string;
 }
 
@@ -54,7 +64,7 @@ const OUR_EMOJI: Record<OurStatus, string> = {
 
 const VALID_OUR = new Set<string>(Object.keys(OUR_EMOJI));
 const VALID_CLIENT = new Set<string>(CLIENTS.map((c) => c.id));
-const VALID_THEIRS = new Set<string>(["yes", "partly", "plugin"]);
+const VALID_DETAILED = new Set<string>(["partly", "plugin"]);
 
 function imgTag(file: string, alt: string, title?: string, align?: string): string {
   const attrs = [
@@ -68,18 +78,61 @@ function imgTag(file: string, alt: string, title?: string, align?: string): stri
   return `<img ${attrs.join(" ")}>`;
 }
 
-function clientCell(clients: Partial<Record<ClientId, ClientStatus>>): string {
+/** Fully in apitorrent, and not confirmed, even partly, in any other client. */
+function isOnlyHere(row: FeatureRow): boolean {
+  return row.apitorrent === "yes" && CLIENTS.every(({ id }) => row.clients[id] === undefined);
+}
+
+function escapeAttr(text: string): string {
+  return text
+    .replaceAll("`", "")
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+/** The anchor GitHub gives a heading: lower case, punctuation dropped, spaces to hyphens. */
+export function headingAnchor(heading: string): string {
+  return heading
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M}_\- ]/gu, "")
+    .replaceAll(" ", "-");
+}
+
+const STATUS_LABEL = { partly: "partly", plugin: "with plugin or app" } as const;
+
+function clientCell(row: FeatureRow): string {
   return CLIENTS.map(({ id, name }) => {
-    const status = clients[id];
-    if (!status) return imgTag("blank.svg", "");
-    const label =
-      status === "yes"
-        ? name
-        : status === "partly"
-          ? `${name} (partly)`
-          : `${name} (with plugin or app)`;
-    return imgTag(iconFileName(id, status), label, label);
+    const entry = row.clients[id];
+    if (!entry) return imgTag("blank.svg", "");
+    if (entry === "yes") return imgTag(iconFileName(id, "yes"), name, name);
+    const label = `${name} (${STATUS_LABEL[entry.status]})`;
+    const icon = imgTag(iconFileName(id, entry.status), label, escapeAttr(`${label}: ${entry.detail}`));
+    return `<a href="#${headingAnchor(row.name)}">${icon}</a>`;
   }).join("");
+}
+
+/** What the partly and plugin icons link to: a heading per feature, and a line per client. */
+function detailLines(row: FeatureRow): string[] {
+  const lines = CLIENTS.flatMap(({ id, name }) => {
+    const entry = row.clients[id];
+    if (!entry || entry === "yes") return [];
+    const icon = imgTag(iconFileName(id, entry.status), STATUS_LABEL[entry.status], undefined, "absmiddle");
+    return [`- ${icon} **${name}:** ${entry.detail} [${entry.sourceLabel}](${entry.source})`];
+  });
+  return lines.length === 0 ? [] : [`#### ${row.name}`, "", ...lines, ""];
+}
+
+function checkEntry(where: string, entry: ClientEntry): void {
+  if (entry === "yes") return;
+  if (typeof entry !== "object" || !VALID_DETAILED.has(entry.status)) {
+    const status = typeof entry === "object" ? entry.status : entry;
+    throw new Error(`${where} status "${status}" is unknown, or needs a detail and a source`);
+  }
+  if (!entry.detail?.trim()) throw new Error(`${where}: no detail`);
+  if (!entry.sourceLabel?.trim()) throw new Error(`${where}: no source label`);
+  if (!entry.source?.startsWith("https://")) throw new Error(`${where}: no https source`);
 }
 
 /** Every client's greyed icon, repeated in each group's heading to name the columns. */
@@ -110,13 +163,11 @@ export function renderFeatures(data: FeatureData): string {
         throw new Error(`${row.name}: unknown apitorrent status "${row.apitorrent}"`);
       }
       if (row.apitorrent === "yes") ours++;
-      for (const [id, status] of Object.entries(row.clients)) {
+      for (const [id, entry] of Object.entries(row.clients)) {
         if (!VALID_CLIENT.has(id)) throw new Error(`${row.name}: unknown client "${id}"`);
-        if (status === undefined) continue;
-        if (!VALID_THEIRS.has(status)) {
-          throw new Error(`${row.name}: unknown ${id} status "${status}"`);
-        }
-        if (status !== "yes" && status !== "plugin") continue;
+        if (entry === undefined) continue;
+        checkEntry(`${row.name}: ${id}`, entry);
+        if (entry !== "yes" && entry.status !== "plugin") continue;
         const cid = id as ClientId;
         has.set(cid, has.get(cid)! + 1);
         if (row.apitorrent === "yes") shared.set(cid, shared.get(cid)! + 1);
@@ -131,12 +182,13 @@ export function renderFeatures(data: FeatureData): string {
     "to match what people love in the clients they use today, and to add a few new things.",
     "",
     "- **apitorrent:** ✅ yes · 🟡 partly · ⬜ not yet",
-    "- **Clients:** full icon = yes · faded with amber dot = partly · with purple `+` = with a separate plugin or app · blank = not confirmed",
+    "- **Clients:** full icon = yes · faded with amber dot = partly · with purple `+` = with a separate plugin or app · blank = not confirmed. Select a partly or plugin icon for details.",
+    "- **✨ before a feature:** in apitorrent, not yet confirmed in the other clients",
     "- **Group headings:** count = features apitorrent fully has · grey icons = client labels only",
     "",
     `A blank means we haven't confirmed it; corrections are welcome. "Covered" is how many of a`,
-    `client's full and plugin features apitorrent fully has. Notes are about apitorrent unless`,
-    `they name another client. Last checked ${data.lastChecked}.`,
+    `client's full and plugin features apitorrent fully has. Notes are about apitorrent.`,
+    `Last checked ${data.lastChecked}.`,
     "",
     "| Client | Checked | Covered |",
     "|---|---|:-:|",
@@ -155,11 +207,18 @@ export function renderFeatures(data: FeatureData): string {
     lines.push(`| **${group.title}** | **${done}/${group.features.length}** | ${CLIENTS_KEY} |  |`);
     for (const row of group.features) {
       const note = row.notes ?? "";
-      lines.push(`| ${row.name} | ${OUR_EMOJI[row.apitorrent]} | ${clientCell(row.clients)} | ${note} |`);
+      lines.push(`| ${isOnlyHere(row) ? "✨ " : ""}${row.name} | ${OUR_EMOJI[row.apitorrent]} | ${clientCell(row)} | ${note} |`);
     }
   }
 
   lines.push(
+    "",
+    "## Partly, or with a plugin or app",
+    "",
+    "What each client covers, for the partly and plugin icons above.",
+    "",
+    ...data.groups.flatMap((group) => group.features.flatMap(detailLines)),
+    "---",
     "",
     "When a feature lands, update [`docs/features.json`](features.json) in the same commit and run",
     "`bun run features` to regenerate this page.",

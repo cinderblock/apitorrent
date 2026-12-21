@@ -74,6 +74,7 @@ function arch(name: string): string | null {
 
 /** The updater platform keys a desktop installer serves, or none. */
 export function desktopPlatforms(name: string): string[] {
+  if (name.startsWith("apitorrentd")) return []; // The daemon's own packages.
   const a = arch(name);
   if (!a) return [];
   if (name.endsWith(".app.tar.gz")) return [`darwin-${a}`, `darwin-${a}-app`];

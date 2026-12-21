@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "types": ["bun", "vite/client"]
   },
-  "include": ["src", "test", "lingui.config.ts", "vite.config.ts"]
+  "include": ["src", "test", "i18n", "lingui.config.ts", "vite.config.ts"]
 }

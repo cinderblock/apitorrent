@@ -60,6 +60,8 @@ jobs:
           systemctl is-active apitorrentd
           v=$(/opt/apitorrent/apitorrentd --version); echo "$v"
           grep -qF "${TAG#v}" <<< "$v"
+          # The same program under its other name: the command.
+          apitorrent --version | tee /dev/stderr | grep -qx "apitorrent ${TAG#v}"
           ok=
           for _ in $(seq 60); do
             curl -fsS http://127.0.0.1:8742/health && { ok=1; break; }

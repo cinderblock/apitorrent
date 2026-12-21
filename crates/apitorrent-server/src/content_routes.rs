@@ -1,0 +1,623 @@
+//! What is in a torrent's files, over HTTP: one file, whole or in parts, also while it
+//! downloads; and several finished ones as one zip.
+//!
+//! The files come from strangers, and this is the web UI's own origin. So an answer never says
+//! more about a file than its name does, never runs as a page (it is an attachment, in a
+//! sandbox, and browsers may not guess at its type), and stays out of shared caches.
+//!
+//! What goes out here isn't BitTorrent traffic: it counts in no torrent's totals or ratio, and
+//! no speed limit holds it back. What a reader makes the torrent download counts as always.
+
+use std::collections::HashMap;
+use std::io;
+use std::ops::Range;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use axum::Extension;
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use serde::Deserialize;
+use tokio::sync::watch;
+
+use apitorrent_auth::{Auth, Principal};
+use apitorrent_core::Key;
+use apitorrent_core::content::{CantRead, ContentError, OpenFile};
+use apitorrent_types::spaces::SpaceId;
+
+use crate::authn::RequestCtx;
+use crate::download::attachment;
+use crate::openapi::Binary;
+use crate::routes::error;
+use crate::space::Here;
+use crate::{AppState, AuthMode, zip_stream};
+
+/// How much is read at a time.
+const CHUNK: u64 = 256 * 1024;
+/// The first read is smaller: a player that jumps gets going sooner.
+const FIRST_CHUNK: u64 = 64 * 1024;
+/// How long an answer waits for its first bytes, so that it can still say why they don't come.
+/// After that it starts without them. Reverse proxies give up after a minute (nginx) or later.
+const FIRST_WAIT: Duration = Duration::from_secs(45);
+
+/// How many files may be on their way out at once.
+const MOST: usize = 64;
+/// Of those, how many for one person or one link: a player holds a few connections open.
+const MOST_EACH: usize = 16;
+
+/// The files on their way out, by who gets them.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Slots(Arc<Mutex<HashMap<String, usize>>>);
+
+/// Held as long as an answer goes out.
+#[derive(Debug)]
+pub(crate) struct Slot {
+    all: Slots,
+    who: String,
+}
+
+impl Slots {
+    pub(crate) fn take(&self, who: &str) -> Option<Slot> {
+        let mut now = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mine = now.get(who).copied().unwrap_or(0);
+        if mine >= MOST_EACH || now.values().sum::<usize>() >= MOST {
+            return None;
+        }
+        now.insert(who.to_owned(), mine + 1);
+        Some(Slot {
+            all: self.clone(),
+            who: who.to_owned(),
+        })
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut now = self.all.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(n) = now.get_mut(&self.who) {
+            *n -= 1;
+            if *n == 0 {
+                now.remove(&self.who);
+            }
+        }
+    }
+}
+
+/// Whether whoever asked for a file may still have it, while it goes out: signing out, a
+/// revoked token, or leaving the space ends it.
+#[derive(Debug)]
+pub(crate) struct Access(Option<Watched>);
+
+#[derive(Debug)]
+struct Watched {
+    auth: Auth,
+    changes: watch::Receiver<u64>,
+    holder: Holder,
+}
+
+#[derive(Debug)]
+enum Holder {
+    Caller(Principal, SpaceId),
+    /// A link, by its id.
+    Link(String),
+}
+
+impl Access {
+    pub(crate) fn of(s: &AppState, principal: Option<&Principal>, space: SpaceId) -> Self {
+        Self(match (&s.auth, principal) {
+            (AuthMode::Enabled(auth), Some(p)) => Some(Watched {
+                auth: auth.clone(),
+                changes: auth.revocations(),
+                holder: Holder::Caller(p.clone(), space),
+            }),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn link(auth: &Auth, id: String) -> Self {
+        Self(Some(Watched {
+            auth: auth.clone(),
+            changes: auth.revocations(),
+            holder: Holder::Link(id),
+        }))
+    }
+
+    pub(crate) fn holds(&mut self) -> bool {
+        let Some(w) = &mut self.0 else {
+            return true;
+        };
+        if !w.changes.has_changed().unwrap_or(true) {
+            return true;
+        }
+        w.changes.mark_unchanged();
+        match &w.holder {
+            Holder::Caller(p, space) => {
+                w.auth.still_valid(p).unwrap_or(false)
+                    && (p.server_admin() || matches!(w.auth.space_role(p, *space), Ok(Some(_))))
+            }
+            Holder::Link(id) => w.auth.link_works(id).unwrap_or(false),
+        }
+    }
+}
+
+/// A file of a torrent, or a part of it.
+///
+/// With a `Range` header it answers with that part, so downloads resume and players jump. A
+/// part that isn't downloaded yet is fetched before everything else, and sent as soon as it is
+/// verified. When it can't come, because the torrent is stopped or no peer is connected, the
+/// answer is an error that says so.
+#[utoipa::path(
+    get,
+    path = "/torrents/{id}/files/{index}/content",
+    operation_id = "getFileContent",
+    tag = "Torrents",
+    responses(
+        (status = 200, description = "The whole file.", content(
+            (Binary = "application/octet-stream"),
+            (Binary = "video/*"),
+            (Binary = "audio/*"),
+        )),
+        (status = 206, description = "The part asked for.", content(
+            (Binary = "application/octet-stream"),
+            (Binary = "video/*"),
+            (Binary = "audio/*"),
+        )),
+        (status = 304, description = "The file is the one named in `If-None-Match`."),
+    )
+)]
+pub(crate) async fn file(
+    State(s): State<AppState>,
+    here: Here,
+    Extension(ctx): Extension<RequestCtx>,
+    Path((id, index)): Path<(String, usize)>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    let key = here.key(id);
+    let access = Access::of(&s, ctx.principal.as_ref(), key.space);
+    send_file(&s, &key, index, &method, &headers, &who(&ctx), access).await
+}
+
+fn who(ctx: &RequestCtx) -> String {
+    let id = ctx.principal.as_ref().map_or("", |p| &p.user.id);
+    format!("user {id}")
+}
+
+/// Answer a request for file `index` of `key` by someone who may have it.
+pub(crate) async fn send_file(
+    s: &AppState,
+    key: &Key,
+    index: usize,
+    method: &Method,
+    headers: &HeaderMap,
+    who: &str,
+    access: Access,
+) -> Response {
+    let mut file = match s.core.open_file(key, index).await {
+        Ok(f) => f,
+        Err(e) => return refusal(&e),
+    };
+    // What a torrent's file holds never changes: its hash is in the torrent's id.
+    let tag = format!("\"{}-{index}\"", key.id);
+    let given = |name| {
+        headers
+            .get(name)
+            .and_then(|v: &HeaderValue| v.to_str().ok())
+    };
+    if given(header::IF_NONE_MATCH).is_some_and(|v| names_tag(v, &tag)) {
+        return (StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response();
+    }
+    let range = given(header::RANGE)
+        .filter(|_| given(header::IF_RANGE).is_none_or(|v| v.trim() == tag))
+        .map_or(Asked::Whole, |v| asked(v, file.length));
+    let (status, part) = match range {
+        Asked::Whole => (StatusCode::OK, 0..file.length),
+        Asked::Part(part) => (StatusCode::PARTIAL_CONTENT, part),
+        Asked::Beyond => {
+            let mut r = error(
+                StatusCode::RANGE_NOT_SATISFIABLE,
+                "bad_range",
+                "the file is shorter than that",
+            )
+            .into_response();
+            let length = format!("bytes */{}", file.length);
+            r.headers_mut().insert(header::CONTENT_RANGE, text(length));
+            return r;
+        }
+    };
+    let mut answer = Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, content_type(&file.name))
+        .header(header::CONTENT_LENGTH, part.end - part.start)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::ETAG, tag);
+    if status == StatusCode::PARTIAL_CONTENT {
+        let what = format!("bytes {}-{}/{}", part.start, part.end - 1, file.length);
+        answer = answer.header(header::CONTENT_RANGE, what);
+    }
+    let name = file.name.clone();
+    let body = if method == Method::HEAD || part.is_empty() {
+        Body::empty()
+    } else {
+        let Some(slot) = s.slots.take(who) else {
+            return busy();
+        };
+        let first = (part.end - part.start).min(FIRST_CHUNK);
+        let first = usize::try_from(first).expect("small");
+        let first = match tokio::time::timeout(FIRST_WAIT, file.read(part.start, first)).await {
+            Ok(Ok(bytes)) => Some(bytes),
+            Ok(Err(e)) => return refusal(&e),
+            // It comes, but slowly.
+            Err(_) => None,
+        };
+        Sending {
+            file,
+            part,
+            first,
+            access,
+            _slot: slot,
+        }
+        .into_body()
+    };
+    let answer = answer.body(body).expect("the headers are valid");
+    guarded(answer, &name)
+}
+
+/// The headers that keep a stranger's file from being more than a file (see the module docs).
+pub(crate) fn guarded(mut answer: Response, name: &str) -> Response {
+    let h = answer.headers_mut();
+    h.insert(header::CONTENT_DISPOSITION, text(attachment(name)));
+    let fixed = [
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "sandbox; default-src 'none'",
+        ),
+        (
+            header::CACHE_CONTROL,
+            // A proxy that compresses would break the ranges.
+            "private, no-cache, no-transform",
+        ),
+    ];
+    for (name, value) in fixed {
+        h.insert(name, HeaderValue::from_static(value));
+    }
+    for (name, value) in [
+        ("cross-origin-resource-policy", "same-origin"),
+        // nginx: pass it on as it comes, or a player's jumps wait for its buffer.
+        ("x-accel-buffering", "no"),
+    ] {
+        h.insert(name, HeaderValue::from_static(value));
+    }
+    answer
+}
+
+fn text(value: String) -> HeaderValue {
+    HeaderValue::try_from(value).expect("plain ASCII")
+}
+
+pub(crate) fn busy() -> Response {
+    let r = error(
+        StatusCode::TOO_MANY_REQUESTS,
+        "too_many_downloads",
+        "too many files are being downloaded or played at once",
+    );
+    ([(header::RETRY_AFTER, "10")], r).into_response()
+}
+
+/// An open file on its way out.
+struct Sending {
+    file: OpenFile,
+    /// What is left to send.
+    part: Range<u64>,
+    first: Option<Bytes>,
+    access: Access,
+    _slot: Slot,
+}
+
+impl Sending {
+    fn into_body(self) -> Body {
+        Body::from_stream(futures_util::stream::try_unfold(self, |mut s| async move {
+            let bytes = s.next().await?;
+            Ok::<_, io::Error>(bytes.map(|b| (b, s)))
+        }))
+    }
+
+    /// An error ends the connection short of its length, so nobody takes it for the whole.
+    async fn next(&mut self) -> io::Result<Option<Bytes>> {
+        if self.part.is_empty() {
+            return Ok(None);
+        }
+        if !self.access.holds() {
+            return Err(io::Error::other("access was taken away"));
+        }
+        let bytes = if let Some(first) = self.first.take() {
+            first
+        } else {
+            let len = (self.part.end - self.part.start).min(CHUNK);
+            let len = usize::try_from(len).expect("small");
+            self.file
+                .read(self.part.start, len)
+                .await
+                .inspect_err(|e| tracing::debug!(error = %e, "a file ended early"))
+                .map_err(io::Error::other)?
+        };
+        self.part.start += bytes.len() as u64;
+        Ok(Some(bytes))
+    }
+}
+
+/// Why a file can't be had, as an answer.
+pub(crate) fn refusal(e: &ContentError) -> Response {
+    const LATER: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
+    const NO: StatusCode = StatusCode::CONFLICT;
+    let (status, code) = match e {
+        ContentError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
+        ContentError::NoMetadata => (NO, "no_metadata"),
+        ContentError::LeadsOutside => (NO, "file_leads_outside"),
+        ContentError::Cant(e) => match e {
+            CantRead::Checking => (LATER, "file_checking"),
+            CantRead::Stopped => (NO, "file_stopped"),
+            CantRead::NoSpace => (NO, "file_no_space"),
+            CantRead::Skipped => (NO, "file_skipped"),
+            CantRead::NoPeers => (LATER, "file_no_peers"),
+            CantRead::Stalled | CantRead::Gone => (LATER, "file_stalled"),
+            CantRead::OutOfRange => (StatusCode::RANGE_NOT_SATISFIABLE, "bad_range"),
+            CantRead::Failed(why) => {
+                // The reason can name a path, which isn't for whoever has a link.
+                tracing::warn!(error = %why, "a file could not be sent");
+                return error(NO, "file_failed", "the torrent has an error").into_response();
+            }
+        },
+    };
+    let mut r = error(status, code, &e.to_string()).into_response();
+    if status == LATER {
+        r.headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("10"));
+    }
+    r
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Asked {
+    Whole,
+    Part(Range<u64>),
+    Beyond,
+}
+
+/// What a `Range` header asks for. One that makes no sense, or names several parts, gets the
+/// whole file, as the standard allows (RFC 9110, 14.2).
+fn asked(range: &str, length: u64) -> Asked {
+    let Some((unit, spec)) = range.split_once('=') else {
+        return Asked::Whole;
+    };
+    let Some((from, to)) = spec.trim().split_once('-') else {
+        return Asked::Whole;
+    };
+    if !unit.trim().eq_ignore_ascii_case("bytes") || spec.contains(',') {
+        return Asked::Whole;
+    }
+    let number = |s: &str| {
+        let digits = !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        // More than fits is past the end of any file.
+        digits.then(|| s.parse::<u64>().unwrap_or(u64::MAX))
+    };
+    let (from, to) = (from.trim(), to.trim());
+    let part = match (number(from), number(to)) {
+        (Some(a), Some(b)) if a <= b => a..b.saturating_add(1).min(length),
+        (Some(a), None) if to.is_empty() => a..length,
+        (None, Some(n)) if from.is_empty() => {
+            if n == 0 {
+                return Asked::Beyond;
+            }
+            length.saturating_sub(n)..length
+        }
+        _ => return Asked::Whole,
+    };
+    if part.start < length {
+        Asked::Part(part)
+    } else {
+        Asked::Beyond
+    }
+}
+
+/// Whether an `If-None-Match` names `tag`.
+fn names_tag(given: &str, tag: &str) -> bool {
+    given.split(',').any(|t| {
+        let t = t.trim();
+        t == "*" || t.strip_prefix("W/").unwrap_or(t) == tag
+    })
+}
+
+/// A file's type by its ending, and only if it is something to play. Anything else is just
+/// bytes, whatever it may claim to be.
+fn content_type(name: &str) -> &'static str {
+    let ending = name.rsplit_once('.').map_or("", |(_, e)| e);
+    match ending.to_ascii_lowercase().as_str() {
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mkv" => "video/x-matroska",
+        "mov" => "video/quicktime",
+        "avi" => "video/x-msvideo",
+        "ts" | "m2ts" | "mts" => "video/mp2t",
+        "mpg" | "mpeg" | "vob" => "video/mpeg",
+        "wmv" => "video/x-ms-wmv",
+        "flv" => "video/x-flv",
+        "ogv" => "video/ogg",
+        "mp3" => "audio/mpeg",
+        "m4a" | "m4b" => "audio/mp4",
+        "aac" => "audio/aac",
+        "flac" => "audio/flac",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "wav" => "audio/wav",
+        "weba" => "audio/webm",
+        "mka" => "audio/x-matroska",
+        _ => "application/octet-stream",
+    }
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct ArchiveQuery {
+    /// The files, by number: `0-99,105`. All finished ones when it is left out.
+    files: Option<String>,
+}
+
+/// Finished files of a torrent, in one zip.
+///
+/// It is made while it is sent, without compression, and its size is known from the start.
+/// Files that aren't finished can't be in it.
+#[utoipa::path(
+    get,
+    path = "/torrents/{id}/archive",
+    operation_id = "getArchive",
+    tag = "Torrents",
+    params(ArchiveQuery),
+    responses((status = 200, body = Binary, content_type = "application/zip"))
+)]
+pub(crate) async fn archive(
+    State(s): State<AppState>,
+    here: Here,
+    Extension(ctx): Extension<RequestCtx>,
+    Path(id): Path<String>,
+    Query(q): Query<ArchiveQuery>,
+    method: Method,
+) -> Response {
+    let key = here.key(id);
+    let contents = match s.core.contents(&key).await {
+        Ok(c) => c,
+        Err(e) => return refusal(&e),
+    };
+    let bad = |code, message: &str| error(StatusCode::BAD_REQUEST, code, message).into_response();
+    let mut files = contents.files;
+    if let Some(list) = &q.files {
+        let Some(ranges) = numbers(list) else {
+            return bad("invalid_request", "expected file numbers, such as 0-9,12");
+        };
+        files.retain(|f| ranges.iter().any(|r| r.contains(&f.index)));
+        if files.iter().any(|f| !f.finished) {
+            return error(
+                StatusCode::CONFLICT,
+                "file_unfinished",
+                "some of these files aren't finished",
+            )
+            .into_response();
+        }
+    } else {
+        files.retain(|f| f.finished);
+    }
+    if files.is_empty() {
+        return error(
+            StatusCode::CONFLICT,
+            "nothing_finished",
+            "none of the files are finished",
+        )
+        .into_response();
+    }
+    let (name, items) = zip_stream::items(&contents.name, files);
+    let zip = zip_stream::Zip::new(items, std::time::SystemTime::now());
+    let answer = Response::builder()
+        .header(header::CONTENT_TYPE, "application/zip")
+        .header(header::CONTENT_LENGTH, zip.length())
+        .header(header::ACCEPT_RANGES, "none");
+    let body = if method == Method::HEAD {
+        Body::empty()
+    } else {
+        let Some(slot) = s.slots.take(&who(&ctx)) else {
+            return busy();
+        };
+        let access = Access::of(&s, ctx.principal.as_ref(), key.space);
+        zip.into_body(s.core.clone(), key, access, slot)
+    };
+    let answer = answer.body(body).expect("the headers are valid");
+    guarded(answer, &format!("{name}.zip"))
+}
+
+/// `0-99,105` as ranges.
+fn numbers(list: &str) -> Option<Vec<std::ops::RangeInclusive<usize>>> {
+    list.split(',')
+        .map(|part| {
+            let (from, to) = part.split_once('-').unwrap_or((part, part));
+            Some(from.trim().parse().ok()?..=to.trim().parse().ok()?)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranges() {
+        use Asked::{Beyond, Part, Whole};
+        for (range, expected) in [
+            ("bytes=0-", Part(0..1000)),
+            ("bytes=0-0", Part(0..1)),
+            ("bytes=10-19", Part(10..20)),
+            ("Bytes = 10 - 19", Part(10..20)),
+            ("bytes=990-2000", Part(990..1000)),
+            ("bytes=999-", Part(999..1000)),
+            ("bytes=-10", Part(990..1000)),
+            ("bytes=-5000", Part(0..1000)),
+            ("bytes=0-99999999999999999999999", Part(0..1000)),
+            ("bytes=1000-", Beyond),
+            ("bytes=99999999999999999999999-", Beyond),
+            ("bytes=-0", Beyond),
+            ("bytes=20-10", Whole),
+            ("bytes=0-1,5-6", Whole),
+            ("bytes=-", Whole),
+            ("bytes=+1-5", Whole),
+            ("bytes=a-b", Whole),
+            ("items=0-1", Whole),
+            ("nonsense", Whole),
+            ("", Whole),
+        ] {
+            assert_eq!(asked(range, 1000), expected, "{range}");
+        }
+        assert_eq!(asked("bytes=0-", 0), Beyond);
+        assert_eq!(asked("bytes=-1", 0), Beyond);
+    }
+
+    #[test]
+    fn only_things_to_play_have_a_type() {
+        for name in [
+            "a.html", "a.svg", "a.xhtml", "a.js", "a.pdf", "mp4", "a.", "",
+        ] {
+            assert_eq!(content_type(name), "application/octet-stream", "{name}");
+        }
+        assert_eq!(content_type("Film.MP4"), "video/mp4");
+        assert_eq!(content_type("a.html.mkv"), "video/x-matroska");
+    }
+
+    #[test]
+    fn tags() {
+        assert!(names_tag("\"a\", W/\"b\"", "\"b\""));
+        assert!(names_tag("*", "\"b\""));
+        assert!(!names_tag("\"a\"", "\"b\""));
+    }
+
+    #[test]
+    fn slots_run_out_and_come_back() {
+        let slots = Slots::default();
+        let mut one: Vec<_> = (0..MOST_EACH).map(|_| slots.take("a").unwrap()).collect();
+        assert!(slots.take("a").is_none());
+        let others: Vec<_> = (0..MOST - MOST_EACH)
+            .map(|i| slots.take(&format!("b{}", i / MOST_EACH)).unwrap())
+            .collect();
+        assert!(slots.take("c").is_none());
+        one.pop();
+        assert!(slots.take("c").is_some());
+        drop((one, others));
+        assert!(slots.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn file_numbers() {
+        assert_eq!(numbers("3,5"), Some(vec![3..=3, 5..=5]));
+        assert_eq!(numbers("0-9,12"), Some(vec![0..=9, 12..=12]));
+        for bad in ["", "a", "1,", "1-2-3", "-1"] {
+            assert_eq!(numbers(bad), None, "{bad}");
+        }
+    }
+}

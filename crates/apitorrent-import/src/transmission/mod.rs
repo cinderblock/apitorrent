@@ -40,7 +40,7 @@ const UNFINISHED: &str = ".part";
 const BLOCK: u64 = 16 * 1024;
 /// A torrent's state is saved as soon as it stops, and within six minutes of starting (see
 /// `SaveInterval` in its `session.cc`). So one saved as stopped longer ago than this is.
-const SAVED_WITHIN: Duration = Duration::from_secs(7 * 60);
+const SAVED_WITHIN: Duration = Duration::from_mins(7);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

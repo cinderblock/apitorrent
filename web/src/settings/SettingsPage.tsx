@@ -18,12 +18,14 @@ import { TlsSection } from "../components/TlsSection";
 import { TrackerPasskeysSection } from "../components/TrackerPasskeysSection";
 import { UpdatesSection } from "../components/Updates";
 import { isDesktop } from "../desktop/bridge";
+import { LogSection } from "./LogSection";
 import { navigate, onAppLink, usePath } from "../router";
 import { useWindowTitle } from "../windowTitle";
 import { useSpaceContext } from "../spaces/context";
 import { withPrefix } from "../spaces/prefix";
 import { useNarrow } from "../useNarrow";
 import { BlocklistCard } from "./BlocklistCard";
+import { PeerCountriesCard } from "./PeerCountriesCard";
 import { dirtySections, draftProblems, filterSections, forSaving, listTitles, sectionById, settingsPath, visibleSections, type Section, type SectionGroup, type SectionId } from "./model";
 import { AppearanceSection, BansSection, ImportSection } from "./OtherSections";
 import { FilesSection, GroupsSection, LibrarySection, NetworkSection, SeedingSection, TransfersSection, type DraftProps } from "./ServerSections";
@@ -422,6 +424,8 @@ function SectionBody({
       return <TlsSection />;
     case "updates":
       return <UpdatesSection />;
+    case "log":
+      return <LogSection />;
     case "passkeys":
       return <TrackerPasskeysSection />;
     case "import":
@@ -440,7 +444,12 @@ function SectionBody({
       {section.id === "transfers" && <TransfersSection {...props} />}
       {section.id === "seeding" && <SeedingSection {...props} />}
       {section.id === "groups" && <GroupsSection {...props} />}
-      {section.id === "network" && <NetworkSection {...props} />}
+      {section.id === "network" && (
+        <>
+          <NetworkSection {...props} />
+          <PeerCountriesCard {...props} />
+        </>
+      )}
       {section.id === "files" && <FilesSection {...props} />}
       {section.id === "library" && <LibrarySection {...props} />}
       {section.id === "bans" && (

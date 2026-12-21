@@ -1,4 +1,5 @@
-//! `apitorrentd`: the headless apitorrent daemon.
+//! `apitorrentd`: the headless apitorrent daemon. Under the name `apitorrent` it is the command
+//! that controls one (`apitorrent-cli`).
 
 mod bundled;
 mod health;
@@ -209,7 +210,8 @@ struct Args {
 
     /// The https:// URL browsers use to reach the UI, such as
     /// `https://torrents.example.com`. Its host becomes a passkey relying party and an
-    /// accepted host name. Repeatable.
+    /// accepted host name. On a host shared with other things, give the path too, such as
+    /// `https://example.com/torrents`. Repeatable.
     #[arg(
         long = "public-url",
         env = "APITORRENT_PUBLIC_URLS",
@@ -382,8 +384,18 @@ async fn move_here(
     done
 }
 
+/// Whether this was started under the name `apitorrent`: through the link that the installer
+/// and the container image make, so a server has the command that fits it.
+fn is_the_command() -> bool {
+    let name = std::env::args_os().next().map(PathBuf::from);
+    name.is_some_and(|n| n.file_stem().is_some_and(|n| n == "apitorrent"))
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
+    if is_the_command() {
+        return apitorrent_cli::main().await;
+    }
     let args = Args::parse();
     // An import prints a report meant for copying: logs go to stderr, and only warnings.
     let importing = args.command.is_some();
@@ -395,7 +407,7 @@ async fn main() -> ExitCode {
             .with_writer(std::io::stderr)
             .init();
     } else {
-        tracing_subscriber::fmt().with_env_filter(filter).init();
+        apitorrent_log::init(filter);
     }
     let defaults = default_dirs();
     let (Some(data_dir), Some(download_dir)) = (
@@ -433,7 +445,7 @@ async fn main() -> ExitCode {
         return health::run(&args.api, &args.tls, &data_dir).await;
     }
     if let Some(Command::Update(u)) = &args.command {
-        return update::run_cli(u, data_dir, args.no_update_check).await;
+        return update::run_cli(u, data_dir, args.no_update_check || update::packaged()).await;
     }
     tracing::info!(data_dir = %data_dir.display(), download_dir = %download_dir.display(), "starting");
     let session = match session(&args, &data_dir) {
@@ -445,6 +457,9 @@ async fn main() -> ExitCode {
     };
     let updater = if args.no_update_check {
         tracing::info!("update checks are off (--no-update-check)");
+        None
+    } else if update::packaged() {
+        tracing::info!("updates come from the package manager");
         None
     } else {
         update::updater(data_dir.clone())
@@ -472,6 +487,13 @@ async fn main() -> ExitCode {
         Ok(p) => p,
         Err(e) => {
             eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let base_paths = match apitorrent_server::BasePaths::new(&args.public_urls) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("--public-url: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -574,6 +596,8 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     core.run_programs(programs);
+    core.look_up_countries();
+    apitorrent_memory::keep_trimmed();
 
     let web_ui = match args.web_root {
         Some(dir) => WebUi::Dir(dir),
@@ -604,6 +628,7 @@ async fn main() -> ExitCode {
         listen: args.api,
         interfaces_in_settings: true,
         public_hosts,
+        base_paths,
         web_ui,
         auth,
         trusted_proxies,

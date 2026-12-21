@@ -2,12 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 use crate::spaces::{DEFAULT_SPACE, SpaceId};
 use crate::{AddSource, AddTorrentRequest, SeedLimits, TorrentLimits, UnwantedPolicy, files};
 
 /// A folder on the server that is looked through every few seconds. The folders in it aren't.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct WatchFolder {
@@ -36,7 +37,7 @@ fn default_space() -> SpaceId {
 
 /// What becomes of a file in a watch folder once its torrent is here. One that isn't a
 /// torrent is renamed to end in `.failed`, whatever this says.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum AfterAdding {
@@ -50,7 +51,7 @@ pub enum AfterAdding {
 
 /// An [`AddTorrentRequest`] for torrents that aren't known yet: without its source, and
 /// without priorities for its files.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 #[allow(clippy::struct_excessive_bools, reason = "independent add-time flags")]
@@ -99,6 +100,9 @@ pub struct AddOptions {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub move_completed: Option<files::MoveCompleted>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unpack: Option<crate::unpack::Unpack>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[ts(type = "boolean", optional)]
     pub queue_top: bool,
@@ -124,6 +128,7 @@ impl AddOptions {
             first_last,
             super_seed,
             move_completed,
+            unpack,
             queue_top,
         } = self;
         AddTorrentRequest {
@@ -143,13 +148,14 @@ impl AddOptions {
             first_last,
             super_seed,
             move_completed,
+            unpack,
             queue_top,
         }
     }
 }
 
 /// `GET /watch-folders`: how a watch folder that is on is doing.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct WatchFolderStatus {
@@ -166,7 +172,7 @@ pub struct WatchFolderStatus {
 }
 
 /// A file in a watch folder.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct WatchedFile {
@@ -179,7 +185,7 @@ pub struct WatchedFile {
     pub at: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum WatchedState {
@@ -213,6 +219,7 @@ mod tests {
             "firstLast": true,
             "superSeed": true,
             "moveCompleted": { "enabled": true, "to": "/done", "when": "eachFile", "rules": [] },
+            "unpack": { "enabled": true, "to": "/unpacked" },
             "queueTop": true,
         });
         let options: AddOptions = serde_json::from_value(all.clone()).unwrap();

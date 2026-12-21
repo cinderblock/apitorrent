@@ -10,7 +10,12 @@
           "clients": {
             "qbt": "yes",
             "qui": "yes",
-            "tr": "partly",
+            "tr": {
+              "status": "partly",
+              "detail": "Reads hybrid torrents and downloads them over v1.",
+              "source": "https://github.com/transmission/transmission/blob/4.1.5/libtransmission/torrent-metainfo.cc#L487-L494",
+              "sourceLabel": "Transmission 4.1.5 source"
+            },
             "deluge": "yes",
             "biglybt": "yes"
           }
@@ -132,12 +137,43 @@
           "clients": {
             "qbt": "yes",
             "qui": "yes",
-            "tr": "partly",
+            "tr": {
+              "status": "partly",
+              "detail": "Binds to one IPv4 and one IPv6 address, such as the address of a VPN interface.",
+              "source": "https://github.com/transmission/transmission/blob/4.1.5/docs/Editing-Configuration-Files.md#L115-L116",
+              "sourceLabel": "Transmission 4.1.5 configuration docs"
+            },
             "deluge": "yes",
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "One or more, in use at the same time, with backups for when none of them is up. Everything torrents send and receive, DNS too. While none can be used, torrents stop instead of using another one, the UI says why, and they resume without a restart. A space can have its own, and the web UI has a separate choice."
+          "notes": "Everything torrents send and receive, DNS too. While no chosen interface can be used, torrents stop instead of using another, the UI says why, and they resume without a restart. An instance can have its own, and the web UI has a separate choice."
+        },
+        {
+          "name": "Several network interfaces at once",
+          "apitorrent": "yes",
+          "clients": {
+            "tr": {
+              "status": "partly",
+              "detail": "Binds IPv4 and IPv6 to their own addresses, which can belong to two different interfaces.",
+              "source": "https://github.com/transmission/transmission/blob/4.1.5/docs/Editing-Configuration-Files.md?plain=1#L115-L116",
+              "sourceLabel": "Transmission 4.1.5 configuration docs"
+            },
+            "deluge": {
+              "status": "plugin",
+              "detail": "The ltConfig plugin sets libtorrent's interface lists, so torrents can use several interfaces at once.",
+              "source": "https://github.com/zakkarry/deluge-ltconfig",
+              "sourceLabel": "ltConfig plugin"
+            },
+            "rt": {
+              "status": "partly",
+              "detail": "Uses one chosen interface for IPv4, and another for IPv6, at the same time.",
+              "source": "https://github.com/rakshasa/rtorrent/blob/v0.16.30/src/command_network.cc#L375-L379",
+              "sourceLabel": "rTorrent 0.16.30 source: network commands"
+            },
+            "biglybt": "yes"
+          },
+          "notes": "With backups for when none of the main ones is up."
         },
         {
           "name": "IP blocklist",
@@ -169,18 +205,37 @@
             "qbt": "yes",
             "qui": "yes",
             "deluge": "yes",
-            "biglybt": "plugin"
+            "biglybt": {
+              "status": "plugin",
+              "detail": "The I2P Helper plugin connects downloads over I2P, and BiglyBT installs it when needed.",
+              "source": "https://github.com/BiglySoftware/BiglyBT-plugin-azneti2phelper",
+              "sourceLabel": "I2P Helper plugin"
+            }
           }
         },
         {
           "name": "WebTorrent peers",
           "apitorrent": "no",
           "clients": {
-            "qbt": "partly",
-            "qui": "partly",
-            "biglybt": "plugin"
-          },
-          "notes": "In qBittorrent, depends on the build."
+            "qbt": {
+              "status": "partly",
+              "detail": "Connects to WebTorrent peers in builds with libtorrent 2.1, the default 5.3.1 download.",
+              "source": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/src/base/bittorrent/sessionimpl.cpp#L248-L251",
+              "sourceLabel": "qBittorrent 5.3.1 source"
+            },
+            "qui": {
+              "status": "partly",
+              "detail": "qBittorrent connects to WebTorrent peers in builds with libtorrent 2.1, the default 5.3.1 download.",
+              "source": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/src/base/bittorrent/sessionimpl.cpp#L248-L251",
+              "sourceLabel": "qBittorrent 5.3.1 source"
+            },
+            "biglybt": {
+              "status": "plugin",
+              "detail": "The WebTorrent Support plugin exchanges data with browser peers, and can run a WebTorrent tracker.",
+              "source": "https://github.com/BiglySoftware/BiglyBT-plugin-azwebtorrent",
+              "sourceLabel": "WebTorrent Support plugin"
+            }
+          }
         },
         {
           "name": "SSL torrents",
@@ -260,7 +315,12 @@
           "clients": {
             "qbt": "yes",
             "qui": "yes",
-            "tr": "partly",
+            "tr": {
+              "status": "partly",
+              "detail": "Downloads to an incomplete folder, then moves finished torrents to their download folder.",
+              "source": "https://github.com/transmission/transmission/blob/4.1.5/docs/Editing-Configuration-Files.md#L73-L74",
+              "sourceLabel": "Transmission 4.1.5 configuration docs"
+            },
             "deluge": "yes",
             "rt": "yes",
             "biglybt": "yes"
@@ -268,13 +328,78 @@
           "notes": "Per torrent or per file, with patterns."
         },
         {
+          "name": "Move each file as it finishes",
+          "apitorrent": "yes",
+          "clients": {
+            "biglybt": {
+              "status": "partly",
+              "detail": "Moves single files of a torrent to another folder by hand, and keeps using them there.",
+              "source": "https://github.com/BiglySoftware/BiglyBT/blob/v4.2.0.0/uis/src/com/biglybt/ui/swt/views/FilesViewMenuUtil.java#L257-L263",
+              "sourceLabel": "BiglyBT 4.2 source: Files menu"
+            }
+          },
+          "notes": "The rest of the torrent goes on downloading."
+        },
+        {
           "name": "Reuse files other torrents already have",
           "apitorrent": "yes",
           "clients": {
             "qui": "yes",
-            "biglybt": "partly"
+            "biglybt": "yes"
           },
           "notes": "By linking them, or piece by piece between running torrents."
+        },
+        {
+          "name": "Reuse files from folders outside your torrents",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": {
+              "status": "plugin",
+              "detail": "cross-seed finds torrents that match the files in folders you name, links those files, and adds the torrents.",
+              "source": "https://www.cross-seed.org/docs/tutorials/data-based-matching",
+              "sourceLabel": "cross-seed docs"
+            },
+            "qui": {
+              "status": "partly",
+              "detail": "Directory Scanner finds torrents that match files in folders you name, and seeds from the files already there.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/cross-seed/dir-scan.md?plain=1#L10-L12",
+              "sourceLabel": "qui 1.39.0 directory scanner docs"
+            },
+            "tr": {
+              "status": "plugin",
+              "detail": "cross-seed finds torrents that match the files in folders you name, links those files, and adds the torrents.",
+              "source": "https://www.cross-seed.org/docs/tutorials/data-based-matching",
+              "sourceLabel": "cross-seed docs"
+            },
+            "deluge": {
+              "status": "plugin",
+              "detail": "cross-seed finds torrents that match the files in folders you name, links those files, and adds the torrents.",
+              "source": "https://www.cross-seed.org/docs/tutorials/data-based-matching",
+              "sourceLabel": "cross-seed docs"
+            },
+            "rt": {
+              "status": "plugin",
+              "detail": "cross-seed finds torrents that match the files in folders you name, links those files, and adds the torrents.",
+              "source": "https://www.cross-seed.org/docs/tutorials/data-based-matching",
+              "sourceLabel": "cross-seed docs"
+            },
+            "biglybt": "yes"
+          },
+          "notes": "Such as a media folder, which is never changed."
+        },
+        {
+          "name": "See where reused data came from",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": {
+              "status": "partly",
+              "detail": "A torrent's Cross-Seed tab lists the torrents that share files on disk with it, and how they share them.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/web/src/i18n/locales/en/torrents.json#L1432-L1453",
+              "sourceLabel": "qui 1.39.0 source"
+            },
+            "biglybt": "yes"
+          },
+          "notes": "For each file: which torrent or folder, and how much of it."
         },
         {
           "name": "Merge identical files on disk",
@@ -288,8 +413,18 @@
             "qbt": "yes",
             "qui": "yes",
             "tr": "yes",
-            "deluge": "partly",
-            "rt": "partly",
+            "deluge": {
+              "status": "partly",
+              "detail": "Downloads in one folder, then moves finished torrents to another, globally or per torrent.",
+              "source": "https://github.com/deluge-torrent/deluge/blob/deluge-2.2.0/deluge/core/torrentmanager.py#L1286-L1293",
+              "sourceLabel": "Deluge 2.2.0 source"
+            },
+            "rt": {
+              "status": "partly",
+              "detail": "Moves finished downloads to another folder with the bundled Auto Tools plugin (Auto Move).",
+              "source": "https://github.com/Novik/ruTorrent/wiki/PluginAutotools#auto-move",
+              "sourceLabel": "ruTorrent wiki: Auto Tools"
+            },
             "biglybt": "yes"
           },
           "notes": "Either or both, on any drive."
@@ -322,7 +457,12 @@
           "name": "Stop before the disk is full",
           "apitorrent": "yes",
           "clients": {
-            "qui": "partly",
+            "qui": {
+              "status": "partly",
+              "detail": "Rules can act on free space, such as deleting old torrents when it runs low.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/automations.md?plain=1#L1289-L1309",
+              "sourceLabel": "qui 1.39.0 automation docs"
+            },
             "rt": "yes",
             "biglybt": "yes"
           },
@@ -410,14 +550,23 @@
           "name": "Limits for a group of torrents",
           "apitorrent": "yes",
           "clients": {
-            "qbt": "partly",
-            "qui": "partly",
+            "qbt": {
+              "status": "partly",
+              "detail": "Share limits for a category: ratio, seeding time, and inactive seeding time.",
+              "source": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/src/base/bittorrent/categoryoptions.cpp#L58-L62",
+              "sourceLabel": "qBittorrent 5.3.1 source"
+            },
+            "qui": {
+              "status": "partly",
+              "detail": "Rules set speed and share limits on each torrent by category, tag, or tracker.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/automations.md?plain=1#L501-L524",
+              "sourceLabel": "qui 1.39.0 automation docs"
+            },
             "tr": "yes",
             "deluge": "yes",
             "rt": "yes",
             "biglybt": "yes"
-          },
-          "notes": "In qBittorrent, share limits for a category."
+          }
         },
         {
           "name": "Queue that skips slow torrents",
@@ -427,7 +576,12 @@
             "qui": "yes",
             "tr": "yes",
             "deluge": "yes",
-            "rt": "partly",
+            "rt": {
+              "status": "partly",
+              "detail": "Limits how many torrents are active, and starts the next one when a slot opens.",
+              "source": "https://github.com/rakshasa/rtorrent/blob/v0.16.30/src/command_scheduler.cc#L49-L66",
+              "sourceLabel": "rTorrent 0.16.30 source: scheduler"
+            },
             "biglybt": "yes"
           }
         },
@@ -437,8 +591,18 @@
           "clients": {
             "qbt": "yes",
             "qui": "yes",
-            "tr": "partly",
-            "deluge": "partly",
+            "tr": {
+              "status": "partly",
+              "detail": "Stops seeding at a ratio, or after a set number of idle minutes, globally or per torrent.",
+              "source": "https://github.com/transmission/transmission/blob/4.1.5/docs/Editing-Configuration-Files.md#L173-L176",
+              "sourceLabel": "Transmission 4.1.5 configuration docs"
+            },
+            "deluge": {
+              "status": "partly",
+              "detail": "Pauses or removes torrents at a share ratio, set globally or per torrent.",
+              "source": "https://github.com/deluge-torrent/deluge/blob/deluge-2.2.0/deluge/core/torrentmanager.py#L278-L294",
+              "sourceLabel": "Deluge 2.2.0 source"
+            },
             "rt": "yes",
             "biglybt": "yes"
           }
@@ -558,7 +722,12 @@
           "clients": {
             "qbt": "yes",
             "qui": "yes",
-            "deluge": "plugin",
+            "deluge": {
+              "status": "plugin",
+              "detail": "The YaRSS2 plugin checks RSS feeds and adds torrents that match your subscriptions.",
+              "source": "https://dev.deluge-torrent.org/wiki/Plugins/YaRSS2",
+              "sourceLabel": "YaRSS2 plugin"
+            },
             "rt": "yes",
             "biglybt": "yes"
           }
@@ -567,15 +736,58 @@
           "name": "Keep the latest release, retire the old",
           "apitorrent": "yes",
           "clients": {
-            "qui": "partly",
-            "biglybt": "partly"
+            "qui": {
+              "status": "partly",
+              "detail": "Rules can remove a torrent once Sonarr or Radarr has replaced it with an upgrade.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/automations.md?plain=1#L998-L1056",
+              "sourceLabel": "qui 1.39.0 automation docs"
+            },
+            "biglybt": {
+              "status": "partly",
+              "detail": "Caps how many downloads a tag holds, and archives, removes, or deletes the oldest.",
+              "source": "https://github.com/BiglySoftware/BiglyBT/wiki/Tags",
+              "sourceLabel": "BiglyBT wiki: tags"
+            }
           },
-          "notes": "With rules, and signed feeds that other servers can follow."
+          "notes": "With rules."
+        },
+        {
+          "name": "A fixed path to the latest release",
+          "apitorrent": "yes",
+          "clients": {},
+          "notes": "Such as `latest.iso`, kept up to date by a rule."
+        },
+        {
+          "name": "Share releases with your other servers",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": {
+              "status": "partly",
+              "detail": "Rules can automatically add matching torrents, by tag, category, or tracker, to another qBittorrent server.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/automations.md?plain=1#L832-L862",
+              "sourceLabel": "qui 1.39.0 automation docs"
+            },
+            "rt": {
+              "status": "partly",
+              "detail": "Publishes RSS feeds of its torrents by state, such as completed, with the bundled Feeds plugin.",
+              "source": "https://github.com/Novik/ruTorrent/wiki/PluginFeeds",
+              "sourceLabel": "ruTorrent wiki: Feeds"
+            },
+            "biglybt": "yes"
+          },
+          "notes": "As a signed feed they follow, with releases chosen by a rule, label, or tag."
         },
         {
           "name": "Plugins limited to approved permissions",
           "apitorrent": "yes",
-          "clients": {},
+          "clients": {
+            "rt": {
+              "status": "partly",
+              "detail": "Lets the admin set which parts of the interface each ruTorrent plugin may change.",
+              "source": "https://github.com/Novik/ruTorrent/blob/v5.3.29/conf/plugins.ini",
+              "sourceLabel": "ruTorrent 5.3.29 source: plugins.ini"
+            }
+          },
           "notes": "TypeScript, each in its own sandbox."
         },
         {
@@ -629,6 +841,22 @@
           "notes": "For many torrents at once, too."
         },
         {
+          "name": "Replace a tracker passkey everywhere",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": {
+              "status": "plugin",
+              "detail": "qbit-ops, a command-line tool, replaces a tracker passkey across the whole library, with a preview first.",
+              "source": "https://github.com/LECOQQ/qbit-ops/blob/v0.8.0/README.md?plain=1#L190-L214",
+              "sourceLabel": "qbit-ops"
+            },
+            "qui": "yes",
+            "tr": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
+        },
+        {
           "name": "Run a program when added or finished",
           "apitorrent": "yes",
           "clients": {
@@ -637,7 +865,12 @@
             "tr": "yes",
             "deluge": "yes",
             "rt": "yes",
-            "biglybt": "plugin"
+            "biglybt": {
+              "status": "plugin",
+              "detail": "The Command Runner plugin runs a command when a download finishes, or when a tag is assigned.",
+              "source": "https://github.com/BiglySoftware/BiglyBT-plugin-azexec",
+              "sourceLabel": "Command Runner plugin"
+            }
           }
         },
         {
@@ -646,7 +879,12 @@
           "clients": {
             "qbt": "yes",
             "qui": "yes",
-            "tr": "partly",
+            "tr": {
+              "status": "partly",
+              "detail": "Runs a script when a torrent is added, downloaded, or done seeding, with an email script included.",
+              "source": "https://github.com/transmission/transmission/blob/4.1.5/extras/send-email-when-torrent-done.sh",
+              "sourceLabel": "Transmission 4.1.5 email script"
+            },
             "deluge": "yes",
             "rt": "yes"
           },
@@ -654,13 +892,14 @@
         },
         {
           "name": "Built-in torrent search",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
             "rt": "yes",
             "biglybt": "yes"
-          }
+          },
+          "notes": "Your own Torznab endpoints, such as Prowlarr's and Jackett's, all searched at once from the dialog for adding torrents."
         },
         {
           "name": "Create torrents",
@@ -678,7 +917,14 @@
         {
           "name": "Make a pack of several torrents",
           "apitorrent": "yes",
-          "clients": {},
+          "clients": {
+            "qui": {
+              "status": "partly",
+              "detail": "Links episodes you already seed into an existing season pack torrent, and downloads what is missing.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/cross-seed/season-packs.md?plain=1",
+              "sourceLabel": "qui 1.39.0 season pack docs"
+            }
+          },
           "notes": "Such as a season of single episodes, hard-linked rather than copied."
         },
         {
@@ -687,8 +933,18 @@
           "clients": {
             "qbt": "yes",
             "qui": "yes",
-            "tr": "partly",
-            "deluge": "partly",
+            "tr": {
+              "status": "partly",
+              "detail": "Copies magnet links in the desktop apps, and saves the `.torrent` file from the macOS app.",
+              "source": "https://github.com/transmission/transmission/blob/4.1.5/macosx/Controller.mm#L2186-L2219",
+              "sourceLabel": "Transmission 4.1.5 source"
+            },
+            "deluge": {
+              "status": "partly",
+              "detail": "Copies magnet links, and can save a copy of each added `.torrent` to a folder you choose.",
+              "source": "https://github.com/deluge-torrent/deluge/blob/deluge-2.2.0/deluge/core/torrent.py#L1364-L1369",
+              "sourceLabel": "Deluge 2.2.0 source"
+            },
             "rt": "yes",
             "biglybt": "yes"
           },
@@ -709,10 +965,25 @@
           "name": "Clean up by rules",
           "apitorrent": "yes",
           "clients": {
-            "qbt": "partly",
+            "qbt": {
+              "status": "partly",
+              "detail": "Stops or removes torrents, with or without files, at a ratio or seeding time you set.",
+              "source": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/src/gui/optionsdialog.ui#L3165-L3304",
+              "sourceLabel": "qBittorrent 5.3.1 source"
+            },
             "qui": "yes",
-            "tr": "partly",
-            "deluge": "partly",
+            "tr": {
+              "status": "partly",
+              "detail": "The macOS app can remove a torrent from the list when it finishes seeding.",
+              "source": "https://github.com/transmission/transmission/blob/4.1.5/macosx/Controller.mm#L2761-L2765",
+              "sourceLabel": "Transmission 4.1.5 source"
+            },
+            "deluge": {
+              "status": "partly",
+              "detail": "Removes torrents at a share ratio, set globally, per torrent, or per label with the Label plugin.",
+              "source": "https://github.com/deluge-torrent/deluge/blob/deluge-2.2.0/deluge/plugins/Label/deluge_label/core.py#L212-L216",
+              "sourceLabel": "Deluge 2.2.0 source"
+            },
             "rt": "yes",
             "biglybt": "yes"
           },
@@ -720,17 +991,42 @@
         },
         {
           "name": "Unpack archives",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "deluge": "yes",
             "rt": "yes"
-          }
+          },
+          "notes": "RAR, ZIP, and 7z, when a torrent finishes: for every torrent, for a label group, or for one torrent. The archives stay, so the torrent keeps seeding."
         },
         {
           "name": "Cross-seed search",
           "apitorrent": "partly",
           "clients": {
-            "qui": "yes"
+            "qbt": {
+              "status": "plugin",
+              "detail": "cross-seed finds matching torrents on your other trackers, and adds them.",
+              "source": "https://www.cross-seed.org/docs/basics/getting-started",
+              "sourceLabel": "cross-seed docs"
+            },
+            "qui": "yes",
+            "tr": {
+              "status": "plugin",
+              "detail": "cross-seed finds matching torrents on your other trackers, and adds them.",
+              "source": "https://www.cross-seed.org/docs/basics/getting-started",
+              "sourceLabel": "cross-seed docs"
+            },
+            "deluge": {
+              "status": "plugin",
+              "detail": "cross-seed finds matching torrents on your other trackers, and adds them.",
+              "source": "https://www.cross-seed.org/docs/basics/getting-started",
+              "sourceLabel": "cross-seed docs"
+            },
+            "rt": {
+              "status": "plugin",
+              "detail": "cross-seed finds matching torrents on your other trackers, and adds them.",
+              "source": "https://www.cross-seed.org/docs/basics/getting-started",
+              "sourceLabel": "cross-seed docs"
+            }
           },
           "notes": "Through cross-seed, using the qBittorrent-compatible API."
         },
@@ -740,7 +1036,26 @@
           "clients": {
             "qui": "yes"
           },
-          "notes": "Deluge, qBittorrent, Transmission, rTorrent, BiglyBT, Vuze, µTorrent, and BitTorrent. One click for a client found on the server, and a move from another machine over SSH."
+          "notes": "Deluge, qBittorrent, Transmission, rTorrent, BiglyBT, Vuze, µTorrent, and BitTorrent. One click for a client found on the server."
+        },
+        {
+          "name": "Move torrents and files from another server",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": {
+              "status": "partly",
+              "detail": "Moves complete torrents with their files, categories, and tags between qBittorrent servers.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/transfers.md?plain=1#L10-L12",
+              "sourceLabel": "qui 1.39.0 transfer docs"
+            },
+            "biglybt": {
+              "status": "partly",
+              "detail": "Exports downloads with their data, and restores a settings backup at a new location.",
+              "source": "https://github.com/BiglySoftware/BiglyBT/wiki/Terminology#backup-and-restore",
+              "sourceLabel": "BiglyBT wiki: backup and restore"
+            }
+          },
+          "notes": "Over SSH, and every piece is checked."
         }
       ]
     },
@@ -756,7 +1071,12 @@
             "tr": "yes",
             "deluge": "yes",
             "rt": "yes",
-            "biglybt": "partly"
+            "biglybt": {
+              "status": "partly",
+              "detail": "Runs without its desktop window through the built-in console interface.",
+              "source": "https://github.com/BiglySoftware/BiglyBT/wiki/Command-Line-Options#console-ui",
+              "sourceLabel": "BiglyBT wiki: console UI"
+            }
           }
         },
         {
@@ -768,7 +1088,12 @@
             "tr": "yes",
             "deluge": "yes",
             "rt": "yes",
-            "biglybt": "plugin"
+            "biglybt": {
+              "status": "plugin",
+              "detail": "The BiglyBT Web Remote plugin adds a web interface.",
+              "source": "https://github.com/BiglySoftware/BiglyBT-plugin-xmwebui",
+              "sourceLabel": "BiglyBT Web Remote plugin"
+            }
           }
         },
         {
@@ -780,26 +1105,71 @@
           }
         },
         {
+          "name": "Open a server's files in your file manager",
+          "apitorrent": "yes",
+          "clients": {
+            "tr": {
+              "status": "plugin",
+              "detail": "Transmission Remote GUI maps server paths to local or network ones, and opens files and folders there.",
+              "source": "https://github.com/transmission-remote-gui/transgui/blob/v5.18.0/connoptions.lfm#L308-L323",
+              "sourceLabel": "Transmission Remote GUI"
+            }
+          },
+          "notes": "In the desktop app, through a network share or a mounted folder."
+        },
+        {
           "name": "Several users with roles",
           "apitorrent": "yes",
           "clients": {
-            "deluge": "partly",
-            "rt": "partly"
+            "deluge": {
+              "status": "partly",
+              "detail": "The daemon has multiple accounts with access levels, and users see their own and shared torrents.",
+              "source": "https://github.com/deluge-torrent/deluge/blob/deluge-2.2.0/deluge/core/authmanager.py#L28-L34",
+              "sourceLabel": "Deluge 2.2.0 source"
+            },
+            "rt": {
+              "status": "partly",
+              "detail": "Gives each web login its own ruTorrent settings, plugins, and permissions file.",
+              "source": "https://github.com/Novik/ruTorrent/wiki/Config#multiuser-and-singleuser-configuration",
+              "sourceLabel": "ruTorrent wiki: multiuser configuration"
+            }
           }
+        },
+        {
+          "name": "Invite users with a link",
+          "apitorrent": "yes",
+          "clients": {},
+          "notes": "A one-time link. They make their own account, with a passkey."
         },
         {
           "name": "Several separate instances in one daemon",
           "apitorrent": "yes",
           "clients": {
-            "qui": "partly",
-            "rt": "partly"
+            "qui": {
+              "status": "partly",
+              "detail": "One qui manages many qBittorrent instances, each running as its own process.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/intro.md?plain=1",
+              "sourceLabel": "qui 1.39.0 introduction"
+            },
+            "rt": {
+              "status": "partly",
+              "detail": "One ruTorrent serves several users, each with their own rTorrent instance.",
+              "source": "https://github.com/Novik/ruTorrent/wiki/Config#authentication",
+              "sourceLabel": "ruTorrent wiki: authentication"
+            }
           }
+        },
+        {
+          "name": "One torrent in several instances, one swarm",
+          "apitorrent": "yes",
+          "clients": {},
+          "notes": "Downloaded once. Each instance has its own files, trackers, and statistics."
         },
         {
           "name": "Passkey or single sign-on",
           "apitorrent": "yes",
           "clients": {
-            "qui": "partly"
+            "qui": "yes"
           },
           "notes": "Passkeys."
         },
@@ -808,10 +1178,15 @@
           "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
-            "qui": "partly",
+            "qui": {
+              "status": "partly",
+              "detail": "qBittorrent's own web UI serves HTTPS, and qui runs behind an HTTPS proxy.",
+              "source": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/src/webui/webui.cpp#L108",
+              "sourceLabel": "qBittorrent 5.3.1 source"
+            },
             "deluge": "yes"
           },
-          "notes": "With automatic certificates (ACME). qui is made to run behind an HTTPS proxy."
+          "notes": "With automatic certificates (ACME)."
         },
         {
           "name": "API tokens",
@@ -819,10 +1194,24 @@
           "clients": {
             "qbt": "yes",
             "qui": "yes",
-            "tr": "partly",
-            "deluge": "partly",
-            "rt": "partly",
-            "biglybt": "plugin"
+            "deluge": {
+              "status": "partly",
+              "detail": "Each script can have its own daemon account, with its own password and access level.",
+              "source": "https://github.com/deluge-torrent/deluge/blob/deluge-2.2.0/deluge/core/authmanager.py#L131-L144",
+              "sourceLabel": "Deluge 2.2.0 source"
+            },
+            "rt": {
+              "status": "partly",
+              "detail": "Gives outside apps their own RPC address, which the web server can protect with a separate login.",
+              "source": "https://github.com/Novik/ruTorrent/blob/v5.3.29/rpc2.php#L14-L32",
+              "sourceLabel": "ruTorrent 5.3.29 source: rpc2.php"
+            },
+            "biglybt": {
+              "status": "partly",
+              "detail": "The built-in Simple API has its own API key, which you can regenerate.",
+              "source": "https://github.com/BiglySoftware/BiglyBT/wiki/Plugins#simple-api",
+              "sourceLabel": "BiglyBT wiki: Simple API"
+            }
           }
         },
         {
@@ -832,7 +1221,12 @@
             "qui": "yes",
             "tr": "yes",
             "rt": "yes",
-            "biglybt": "plugin"
+            "biglybt": {
+              "status": "plugin",
+              "detail": "The BiglyBT Web Remote plugin has layouts for small screens.",
+              "source": "https://github.com/BiglySoftware/BiglyBT-plugin-xmwebui/blob/master/transmission/web/index.html",
+              "sourceLabel": "BiglyBT Web Remote source"
+            }
           }
         },
         {
@@ -849,52 +1243,88 @@
         },
         {
           "name": "Phone apps",
-          "apitorrent": "no",
+          "apitorrent": "partly",
           "clients": {
-            "qbt": "plugin",
-            "qui": "plugin",
-            "tr": "plugin",
-            "deluge": "plugin",
-            "rt": "plugin",
+            "qbt": {
+              "status": "plugin",
+              "detail": "qBitController for Android and iOS manages qBittorrent.",
+              "source": "https://github.com/Bartuzen/qBitController",
+              "sourceLabel": "qBitController"
+            },
+            "qui": {
+              "status": "plugin",
+              "detail": "qBitController for Android and iOS, connected to qBittorrent.",
+              "source": "https://github.com/Bartuzen/qBitController",
+              "sourceLabel": "qBitController"
+            },
+            "tr": {
+              "status": "plugin",
+              "detail": "Tremotesf for Android manages torrents, files, trackers, and server settings.",
+              "source": "https://github.com/equeim/tremotesf-android",
+              "sourceLabel": "Tremotesf for Android"
+            },
+            "deluge": {
+              "status": "plugin",
+              "detail": "Trireme for Android connects to a Deluge daemon and manages it.",
+              "source": "https://github.com/teal77/trireme",
+              "sourceLabel": "Trireme for Android"
+            },
+            "rt": {
+              "status": "plugin",
+              "detail": "Transdroid, an Android app, manages rTorrent.",
+              "source": "https://github.com/erickok/transdroid",
+              "sourceLabel": "Transdroid"
+            },
             "biglybt": "yes"
           },
-          "notes": "Through the qBittorrent-compatible API. Not yet tested with phone apps."
+          "notes": "Apps for qBittorrent connect through the compatible API: [qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS) and [qBitControl](https://github.com/Michael-128/qBitControl) (iPhone). Compatibility was checked against their source code and with qBitController's desktop version, not on a phone."
         },
         {
           "name": "Command line or terminal control",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
-            "qui": "partly",
+            "qui": {
+              "status": "partly",
+              "detail": "Commands manage the qui login, update qui, and import torrents from other clients.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/configuration/cli-commands.md?plain=1",
+              "sourceLabel": "qui 1.39.0 CLI docs"
+            },
             "tr": "yes",
             "deluge": "yes",
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "The command line imports, updates, and pairs desktop apps. To do: control torrents."
+          "notes": "The `apitorrent` command, for servers here or elsewhere, with JSON output and shell completions."
         },
         {
           "name": "Works under a URL sub-path",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
             "tr": "yes",
             "deluge": "yes",
             "rt": "yes"
-          }
+          },
+          "notes": "Such as `https://example.com/torrents/`, with one setting. The README has examples for nginx and Caddy."
         },
         {
           "name": "API reference",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
             "tr": "yes",
             "deluge": "yes",
             "rt": "yes",
-            "biglybt": "partly"
+            "biglybt": {
+              "status": "partly",
+              "detail": "Documents the built-in Simple API, with its methods and parameters, in the wiki.",
+              "source": "https://github.com/BiglySoftware/BiglyBT/wiki/Plugins#simple-api",
+              "sourceLabel": "BiglyBT wiki: Simple API"
+            }
           },
-          "notes": "Described in [`architecture.md`](architecture.md). To do: an OpenAPI document."
+          "notes": "An OpenAPI document, [`openapi.json`](openapi.json), made from the code. Every server has its own at `/api/v1/openapi.json`, once you sign in."
         },
         {
           "name": "Back up and restore torrents",
@@ -914,8 +1344,18 @@
           "name": "Port test",
           "apitorrent": "yes",
           "clients": {
-            "qbt": "partly",
-            "qui": "partly",
+            "qbt": {
+              "status": "partly",
+              "detail": "A status icon shows whether peers are making incoming connections.",
+              "source": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/src/gui/statusbar.cpp#L182-L194",
+              "sourceLabel": "qBittorrent 5.3.1 source"
+            },
+            "qui": {
+              "status": "partly",
+              "detail": "The dashboard flags an instance as firewalled until peers connect to it.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/dashboard.md?plain=1#L92-L103",
+              "sourceLabel": "qui 1.39.0 dashboard docs"
+            },
             "tr": "yes",
             "deluge": "yes",
             "rt": "yes",
@@ -925,7 +1365,7 @@
         },
         {
           "name": "Piece map",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -937,18 +1377,7 @@
         },
         {
           "name": "Peer countries",
-          "apitorrent": "no",
-          "clients": {
-            "qbt": "yes",
-            "qui": "yes",
-            "deluge": "yes",
-            "rt": "yes",
-            "biglybt": "yes"
-          }
-        },
-        {
-          "name": "Speed history",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -956,11 +1385,23 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Since the page was opened."
+          "notes": "Looked up on the server, in DB-IP's free database or a file you supply. Can be switched off."
+        },
+        {
+          "name": "Speed history",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": "yes",
+            "qui": "yes",
+            "deluge": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          },
+          "notes": "For each space and the whole server, over a day, week, month, year, and longer. The server keeps it. For each torrent, since the page was opened."
         },
         {
           "name": "All-time totals for the client",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -969,30 +1410,62 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "For each torrent. To do: for the whole client."
+          "notes": "For the whole server, each space, and each torrent, with when counting began."
         },
         {
           "name": "Log viewer",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
-            "tr": "partly",
+            "tr": {
+              "status": "partly",
+              "detail": "Message Log window in the desktop apps, and a log file or syslog for the daemon.",
+              "source": "https://github.com/transmission/transmission/blob/4.1.5/gtk/MessageLogWindow.cc",
+              "sourceLabel": "Transmission 4.1.5 source"
+            },
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "For plugins. To do: for everything else."
+          "notes": "Live in the settings, for server admins, with passwords, tokens, and passkeys taken out. Each plugin has a log of its own."
         },
         {
           "name": "Prometheus metrics",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
-            "qbt": "plugin",
+            "qbt": {
+              "status": "plugin",
+              "detail": "qbittorrent-exporter serves qBittorrent's statistics to Prometheus.",
+              "source": "https://github.com/martabal/qbittorrent-exporter",
+              "sourceLabel": "qbittorrent-exporter"
+            },
             "qui": "yes",
-            "tr": "plugin",
-            "deluge": "plugin",
-            "rt": "plugin"
-          }
+            "tr": {
+              "status": "plugin",
+              "detail": "simple-transmission-exporter reports speeds, active and paused torrents, and transfer totals.",
+              "source": "https://github.com/sandrotosi/simple-transmission-exporter",
+              "sourceLabel": "simple-transmission-exporter"
+            },
+            "deluge": {
+              "status": "plugin",
+              "detail": "deluge-exporter reads Deluge through its Web API and serves the metrics to Prometheus.",
+              "source": "https://github.com/ngosang/deluge-exporter",
+              "sourceLabel": "deluge-exporter"
+            },
+            "rt": {
+              "status": "plugin",
+              "detail": "rtorrent_exporter publishes rTorrent's metrics for Prometheus.",
+              "source": "https://github.com/thde/rtorrent_exporter",
+              "sourceLabel": "rtorrent_exporter"
+            },
+            "biglybt": {
+              "status": "plugin",
+              "detail": "The official Prometheus Statistics plugin serves BiglyBT's statistics to Prometheus.",
+              "source": "https://github.com/BiglySoftware/BiglyBT-plugin-prometheus",
+              "sourceLabel": "Prometheus Statistics plugin"
+            }
+          },
+          "notes": "At `/metrics`, with an API token. Each torrent's figures when asked for."
         },
         {
           "name": "MCP server",
@@ -1008,31 +1481,50 @@
       "features": [
         {
           "name": "Download finished files in the web UI",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
             "rt": "yes",
-            "biglybt": "plugin"
+            "biglybt": {
+              "status": "plugin",
+              "detail": "The Media Server plugin adds save links for files to BiglyBT's local feed pages.",
+              "source": "https://github.com/BiglySoftware/BiglyBT-plugin-azupnpav",
+              "sourceLabel": "Media Server plugin"
+            }
           },
-          "notes": "Links to a web server you already run. To do: direct downloads."
+          "notes": "One file, or a folder as a zip. From a web server you already run, if you like."
         },
         {
           "name": "Stream while downloading",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
-            "qbt": "partly",
-            "qui": "partly",
-            "deluge": "plugin",
+            "qbt": {
+              "status": "partly",
+              "detail": "Downloads pieces in order and opens unfinished files in your media player.",
+              "source": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/src/gui/transferlistwidget.cpp#L1010-L1052",
+              "sourceLabel": "qBittorrent 5.3.1 source"
+            },
+            "qui": {
+              "status": "partly",
+              "detail": "Downloads pieces in order, starting with the first and last, so a file can play early.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/web/src/i18n/locales/en/torrents.json#L1518-L1521",
+              "sourceLabel": "qui 1.39.0 source"
+            },
             "biglybt": "yes"
           },
-          "notes": "Files can download in order. To do: serve them to a player."
+          "notes": "In the browser, or through a link in a player such as VLC or mpv."
         },
         {
           "name": "Media server for TVs (DLNA)",
           "apitorrent": "no",
           "clients": {
-            "biglybt": "plugin"
+            "biglybt": {
+              "status": "plugin",
+              "detail": "The Media Server plugin streams downloads to TVs and other UPnP players.",
+              "source": "https://github.com/BiglySoftware/BiglyBT-plugin-azupnpav",
+              "sourceLabel": "Media Server plugin"
+            }
           }
         }
       ]
@@ -1047,7 +1539,12 @@
             "qbt": "yes",
             "qui": "yes",
             "tr": "yes",
-            "rt": "partly",
+            "rt": {
+              "status": "partly",
+              "detail": "Packaged for Linux, macOS (Homebrew), and the BSDs.",
+              "source": "https://github.com/rakshasa/rtorrent/wiki#packages",
+              "sourceLabel": "rTorrent wiki: packages"
+            },
             "biglybt": "yes"
           }
         },
@@ -1063,13 +1560,18 @@
           "name": "Signed self-update",
           "apitorrent": "yes",
           "clients": {
-            "qui": "partly",
+            "qui": {
+              "status": "partly",
+              "detail": "qui checks each release's signature, and updates itself from the web UI or the command line.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/internal/update/validator.go#L63-L75",
+              "sourceLabel": "qui 1.39.0 source"
+            },
             "biglybt": "yes"
           }
         },
         {
           "name": "Interface in other languages",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -1077,19 +1579,21 @@
             "deluge": "yes",
             "rt": "yes",
             "biglybt": "yes"
-          }
+          },
+          "notes": "English, German, Spanish, French, Brazilian Portuguese, and Simplified Chinese. The [translations are machine-made](https://github.com/cinderblock/apitorrent/blob/master/docs/translating.md)."
         },
         {
           "name": "Linux distro, Homebrew, or NAS packages",
-          "apitorrent": "no",
+          "apitorrent": "partly",
           "clients": {
             "qbt": "yes",
-            "qui": "partly",
+            "qui": "yes",
             "tr": "yes",
             "deluge": "yes",
             "rt": "yes",
             "biglybt": "yes"
-          }
+          },
+          "notes": "[Homebrew](https://github.com/cinderblock/apitorrent#installing) and [Docker files for Synology, Unraid, TrueNAS, and QNAP](https://github.com/cinderblock/apitorrent/blob/master/packaging/nas/README.md). To do: publish the apt and dnf repositories."
         }
       ]
     }

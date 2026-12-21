@@ -9,7 +9,8 @@ const CLOSE_AFTER_MS = 250;
 /**
  * A button with a small panel of controls beside it. The panel opens on hover (after a
  * moment), on keyboard focus (Tab then goes into it), on a right-click or the menu key, and on
- * a tap, since touch has no hover. A click with a mouse or the keyboard runs `onPress`.
+ * a tap, since touch has no hover. A click with a mouse or the keyboard runs `onPress`;
+ * without one it opens the panel to stay, and the next click closes it.
  *
  * Opened by hovering, it closes when the pointer leaves, except while a text box in it has the
  * focus or with `hold`, so moving the mouse away doesn't lose an edit. Opened any other way, it
@@ -34,7 +35,7 @@ export function HoverPanel({
   /** The button's content. */
   trigger: ReactNode;
   buttonProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "type">;
-  onPress: () => void;
+  onPress?: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Something in it isn't saved: stay open when the pointer leaves. */
@@ -194,9 +195,14 @@ export function HoverPanel({
         onClick={() => {
           const touch = pointer.current === "touch" || pointer.current === "pen";
           pointer.current = "";
-          if (!touch) onPress();
-          else if (open) onOpenChange(false);
-          else openAndEnter();
+          if (onPress && !touch) onPress();
+          else if (open && (touch || pinned.current)) onOpenChange(false);
+          else if (touch) openAndEnter();
+          else {
+            cancel();
+            pinned.current = true;
+            onOpenChange(true);
+          }
         }}
       >
         {trigger}

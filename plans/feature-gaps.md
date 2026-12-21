@@ -53,16 +53,18 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 11. [x] **Adding and cleaning up** (branch `gaps/adding-cleanup`)
     - Skip files by pattern, and add or strip the top folder, on every add; stop after idle
       seeding; clean up by rules; saved filters. See [`adding-cleanup.md`](adding-cleanup.md).
-12. [ ] **Seeing what's going on** (branch `gaps/visibility`)
+12. [x] **Seeing what's going on** (branch `gaps/visibility`)
     - Piece map, peer countries, speed history that survives a reload, all-time totals, and a
-      log viewer.
-13. [ ] **Control from outside** (branch `gaps/outside-control`)
+      log viewer. See [`visibility.md`](visibility.md).
+13. [x] **Control from outside** (branch `gaps/outside-control`)
     - Control torrents from the command line; an OpenAPI document; Prometheus metrics; the web
-      UI under a URL sub-path.
-14. [ ] **Files in the browser** (branch `gaps/browser-files`)
-    - Download finished files directly; stream a file while it downloads.
-15. [ ] **Plugins** (branch `gaps/plugins`)
-    - Torrent search through Torznab; unpack archives.
+      UI under a URL sub-path. See [`outside-control.md`](outside-control.md).
+14. [x] **Files in the browser** (branch `gaps/browser-files`)
+    - Download finished files directly; stream a file while it downloads; links for players. See
+      [`browser-files.md`](browser-files.md).
+15. [x] **Plugins** (branch `gaps/plugins`)
+    - Torrent search through Torznab; unpack archives. See
+      [`search-and-unpack.md`](search-and-unpack.md).
 16. [ ] **Reach** (branch `gaps/reach`)
     - The interface in other languages; phone apps through the qBittorrent-compatible API;
       packages for Linux distros, Homebrew, and NAS systems. Submitting a package to someone

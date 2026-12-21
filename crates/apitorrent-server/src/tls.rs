@@ -112,7 +112,7 @@ impl TlsServe {
 }
 
 /// The request's host, from `Host` (HTTP/1.1) or the URI authority (HTTP/2).
-fn request_host(req: &Request) -> Option<&str> {
+pub(crate) fn request_host(req: &Request) -> Option<&str> {
     req.headers()
         .get(header::HOST)
         .and_then(|v| v.to_str().ok())
@@ -146,7 +146,14 @@ fn unix_ms(t: SystemTime) -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// `GET /api/v1/tls`: the served certificate's pairing code and validity, and ACME progress.
+/// The certificate the server uses for HTTPS.
+#[utoipa::path(
+    get,
+    path = "/tls",
+    operation_id = "getTls",
+    tag = "Server",
+    responses((status = 200, body = TlsStatus))
+)]
 pub(crate) async fn status(State(s): State<AppState>) -> Json<TlsStatus> {
     let Some(tls) = &s.tls else {
         return Json(TlsStatus {

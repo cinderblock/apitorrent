@@ -12,5 +12,8 @@
     "typecheck:plugins": "bun run --filter './packages/*' --filter './plugins/*' typecheck",
     "typecheck:bench": "bun run --filter apitorrent-bench typecheck",
     "test:bench": "bun test ./bench/test"
+  },
+  "devDependencies": {
+    "openpgp": "^6.3.3"
   }
 }

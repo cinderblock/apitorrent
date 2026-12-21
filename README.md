@@ -36,9 +36,14 @@ Most of this is built.
   host names resolved by the proxy. UDP trackers go through SOCKS5 too. Force proxy turns
   off everything that can't go through it: incoming connections, DHT, local discovery,
   uTP, and UPnP and NAT-PMP port forwarding. The password is write-only: the API never sends it back.
-- **One API for everything.** The web UI, desktop app, CLI and plugins all use it. The
-  desktop app embeds the engine, or acts as a thin client to a headless daemon. Path
-  mappings open remote download folders in your file manager.
+- **One API for everything.** The web UI, desktop app, CLI and plugins all use it, and it
+  has an OpenAPI reference: [`docs/openapi.json`](docs/openapi.json), or
+  `/api/v1/openapi.json` on your own server. The desktop app embeds the engine, or acts as a
+  thin client to a headless daemon. Path mappings open remote download folders in your file
+  manager.
+- **From the command line too.** `apitorrent` lists, adds, and controls torrents on a server
+  here or elsewhere, with tables for people and JSON for scripts. See
+  [From the command line](#from-the-command-line).
 - **Secure by default.**
   - Passkey login.
   - Strict TLS: a certificate is trusted through a CA or a key pinned at pairing, never
@@ -105,6 +110,10 @@ Most of this is built.
   server stops halfway through a move, it picks up where it left off, and it never replaces
   a file that is already there. Set how much space to keep free on each disk: downloads
   wait when space runs low, while seeding continues.
+- **Archives, unpacked.** RAR (including multi-part), ZIP, and 7z archives can unpack automatically
+  when a torrent finishes: for every torrent, for a label group, or for one torrent. Each archive
+  unpacks into a new folder, next to it or inside a folder you choose. The archives stay, so the
+  torrent keeps seeding. Nothing that is already there is replaced. No other program is needed.
 - **A trash for removed files.** Remove a torrent and keep its files, delete them for good, or
   move them to a trash folder on the same drive. Settings shows what is in the trash and how
   much space it takes. Put files back, empty the trash, or have old files deleted after a set
@@ -116,8 +125,21 @@ Most of this is built.
   many to keep. Before a restore, apitorrent shows what it would add and change. If your files
   are in other folders now, say where, and torrents go on seeding from there. Restoring never
   removes a torrent, and never touches your downloaded files. The file also has your tracker
-  passkeys and proxy password in it, so store it as safely as a password. Users, API tokens,
+  passkeys, proxy password, and archive passwords in it, so store it as safely as a password. Users, API tokens,
   automation rules, and plugins aren't in it.
+- **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
+  missing, and how many connected peers have the missing ones. It updates live, and stays fast
+  at 100,000 pieces.
+- **See which country peers are in.** The server looks it up in a local database, so peers'
+  addresses aren't sent anywhere. It uses DB-IP's free database, updated while you use it, or a
+  file you supply, and you can switch it off.
+  [IP Geolocation by DB-IP](https://db-ip.com).
+- **Speeds and totals that last.** The server records transfer speeds over the last day, week,
+  month, year, and longer, and all-time totals for each space and the whole server. Removing a
+  torrent doesn't reduce the totals. Click the speeds to see them.
+- **See what the server is doing.** Server admins can read the server's log live in Settings,
+  filter it by level or words, and download it. Passwords, tokens, and tracker passkeys are left
+  out.
 - **Knows whether peers can reach it.** The peer port takes IPv4 and IPv6 peers, over TCP
   and uTP, on one port number. The status bar says whether that port is open,
   judged from connections that come in on their own (over TCP and uTP, and DHT queries
@@ -155,11 +177,15 @@ Most of this is built.
   filters. Moving to a new server? It copies the files over SSH too, and checks every piece.
   Move a few torrents at a time if you like: each one stops in the other client before it
   starts here. Two installations can become two spaces.
+- **In your language.** English, German, Spanish, French, Brazilian Portuguese, and Simplified
+  Chinese. The translations are machine-made, and
+  [corrections are welcome](docs/translating.md).
 - **Tells you when something happens.** A plugin sends a message through ntfy, email,
   Discord, or a webhook when a torrent is added, finishes, or has an error. The server can
   also run a program of yours when one is added or finishes.
-- **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr
-  and cross-seed work unchanged, signing in with apitorrent API tokens.
+- **qBittorrent Web API compatibility** (a plugin), so Sonarr, Radarr, Prowlarr, autobrr,
+  cross-seed, and phone apps for qBittorrent work unchanged, signing in with apitorrent API
+  tokens.
 
 ## Installing
 
@@ -173,7 +199,7 @@ release](https://github.com/cinderblock/apitorrent/releases/latest) (`.exe`/`.ms
 curl -fsSL https://github.com/cinderblock/apitorrent/releases/latest/download/install.sh | sudo sh
 ```
 
-It installs `apitorrentd` in `/opt/apitorrent`, keeps its data in `/var/lib/apitorrent`,
+It installs `apitorrentd` in `/opt/apitorrent` and the command `apitorrent`, keeps its data in `/var/lib/apitorrent`,
 runs it as a new system user `apitorrent`, starts it, and prints the link for creating
 the first admin. Settings go in `/etc/apitorrent/apitorrentd.env` (any `APITORRENT_*`
 variable from `apitorrentd --help`). The API stays on `127.0.0.1:8742`: open it through
@@ -191,6 +217,19 @@ without a tunnel, see "Reaching it from other machines" below.
   without a tunnel.
 - It updates itself (Settings → Updates). Running the script again also upgrades, and
   keeps the choices made the first time.
+
+**With Homebrew**, on Linux or a Mac with Apple silicon:
+
+```sh
+brew tap cinderblock/apitorrent https://github.com/cinderblock/apitorrent
+brew install cinderblock/apitorrent/apitorrentd         # the daemon
+brew install --cask cinderblock/apitorrent/apitorrent   # the desktop app, on a Mac
+```
+
+`brew services start apitorrentd` starts the daemon now and at login. `brew info apitorrentd` says where the setup token
+is: enter it at `http://localhost:8742/setup`, or in the desktop app, to create the first admin.
+
+**On a NAS** (Synology, Unraid, TrueNAS, or QNAP): [step by step](packaging/nas/README.md), with a file for each.
 
 Elsewhere, run the `apitorrentd` executable from the release directly.
 
@@ -316,7 +355,8 @@ on `PATH` first.
 The UI's text is marked for translation with [Lingui](https://lingui.dev)
 (`plans/ui-translation.md` has the conventions). After changing text, run
 `bun run i18n:extract` in `web/` and commit the catalogs in `web/src/locales`; CI checks
-that they match, and `bun run lint` finds unmarked text. To see what isn't marked, set
+that they match, and `bun run lint` finds unmarked text. New text needs its translations in the same
+change: [docs/translating.md](docs/translating.md) has the commands. To see what isn't marked, set
 `localStorage["apitorrent.locale"] = "en-XA"` under `bun run dev` and reload: marked text
 shows accented and lengthened.
 
@@ -355,6 +395,7 @@ current version keeps running.
 - `plugins/cloudflare-dns`: ACME DNS-01 records through Cloudflare's API (see "HTTPS").
 - `plugins/remote-add`: add a torrent by opening a link with a key in it (see below).
 - `plugins/notifications`: messages through ntfy, email, Discord, or a webhook (see below).
+- `plugins/torznab`: torrent search through Torznab endpoints (see below).
 
 Release builds ship these first-party plugins: on start the daemon installs any it hasn't
 offered before, and each waits on the Plugins page for an admin to approve what it asks
@@ -367,7 +408,18 @@ cd plugins/rss && bun test && bun run build   # then install dist/rss-1.1.0.plug
 Plugins live in `<data dir>/plugins`; `--no-plugins` turns them off. See "Plugins" in
 [`docs/architecture.md`](docs/architecture.md) for the design and the full API.
 
-### qBittorrent clients (Sonarr, Radarr, Prowlarr, autobrr, cross-seed)
+### Torrent search
+
+The dialog for adding torrents can search your own indexers through Torznab, which Prowlarr and
+Jackett offer. Approve and enable `torznab` on the Plugins page, and add an endpoint for each
+indexer there, with its URL and API key. Endpoints can be on your own network. Each space has its
+own endpoints, and only a server admin can change them.
+
+A search asks them all at once and shows results as they arrive. Sort and filter them, pick one
+or several, and add them with the usual options. The server downloads the .torrent files, so API keys
+never reach the browser.
+
+### qBittorrent clients (Sonarr, Radarr, Prowlarr, autobrr, cross-seed, phone apps)
 
 Approve and enable `qbittorrent-api` on the Plugins page, then add apitorrent to the client
 as a qBittorrent download client:
@@ -389,12 +441,21 @@ as a qBittorrent download client:
   always work.
 
 It reports itself as qBittorrent 4.6.7 (Web API 2.9.3). Clients can add, start, force start,
-pause, queue, recheck, reannounce, move, and remove torrents, rename a torrent or its files
-and folders, and change labels, tags, and limits. A server admin's token can also turn the
-alternative speed limits on and off. Anything else returns an error.
+pause, queue, recheck, reannounce, move, export, and remove torrents. They can also rename a
+torrent or its files and folders, choose its files and their order, and change labels, tags,
+trackers, and limits. A server admin's token can also change the server's speed limits, turn the
+alternative speed limits on and off, and ban peers. Anything else returns an error.
 
 What differs from qBittorrent: completion times are approximate, and `sync/maindata` always
 sends a full update.
+
+**Phone apps** for qBittorrent connect the same way. The API was checked against the source code of
+[qBitController](https://github.com/Bartuzen/qBitController) (Android and iOS) and
+[qBitControl](https://github.com/Michael-128/qBitControl) (iPhone), covering every call they make for
+torrents, files, peers, trackers, categories, tags, and speeds. qBitController's desktop version was
+also tried with apitorrent; neither app has been tested on a phone yet. Their pages for RSS, search,
+the log, and qBittorrent's preferences stay empty or show an error, because those are handled on
+apitorrent's own pages, not in this API.
 
 ### Adding from a link (`remote-add`)
 
@@ -828,6 +889,66 @@ a restart. That list replaces `--api` and keeps its first port. If the change cl
 address you are using, open one of the links shown within 60 seconds, or the change is undone.
 `127.0.0.1` always stays open, so you can always get back in through an SSH tunnel to it.
 
+### Under a path of a site you already have
+
+apitorrent can share a host name with other apps, such as at `https://example.com/torrents/`.
+Include the path in `--public-url` (or `APITORRENT_PUBLIC_URLS`). The path has no setting of its
+own:
+
+```sh
+apitorrentd --public-url https://example.com/torrents/ --trusted-proxy 127.0.0.1
+```
+
+With nginx:
+
+```nginx
+# In the http block, outside the server blocks, once. It passes WebSocket connections on.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# In the server block for example.com.
+location /torrents/ {
+    proxy_pass http://127.0.0.1:8742;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    client_max_body_size 64m;  # large .torrent files
+}
+```
+
+With Caddy:
+
+```caddyfile
+example.com {
+    redir /torrents /torrents/
+    handle /torrents/* {
+        reverse_proxy 127.0.0.1:8742
+    }
+    # The rest of your site.
+}
+```
+
+A proxy that removes the path before passing a request on works too.
+
+- **Everything is under the path**: the web UI, the API (`https://example.com/torrents/api/v1`),
+  `/torrents/metrics`, and invitation links. In the desktop app and the command line, the
+  server's address is `https://example.com/torrents`. For Sonarr and the like, put the path in
+  front of the [URL base](#qbittorrent-clients-sonarr-radarr-prowlarr-autobrr-cross-seed-phone-apps):
+  `/torrents/api/v1/plugins/qbittorrent-api`. A space is at `/torrents/s/<slug>/`.
+- **At its other addresses**, such as `http://localhost:8742`, nothing changes: there is no path
+  there.
+- **Share a host name only with apps you trust.** To a browser, everything at one host name is
+  one origin, so a page from another app there can act as you in apitorrent while you are signed
+  in. If you don't trust them all, give apitorrent a host name of its own, such as
+  `torrents.example.com`.
+- The path can't begin with `/api`, `/assets`, `/health`, `/metrics`, or `/s`, which apitorrent
+  uses itself.
+
 ### Built-in HTTPS
 
 The daemon can also serve HTTPS itself. With built-in TLS a non-loopback `--api` needs no
@@ -896,19 +1017,47 @@ warn about a self-signed certificate (and won't offer passkeys behind the warnin
 for browser use prefer your own certificate or ACME. The code is also shown by
 `GET /api/v1/tls`, which reports the current certificate and ACME progress.
 
-### Downloading files over the web
+### Downloading and playing files
+
+In a torrent's Files tab, **Download** saves a finished file to the device you are on, and a
+folder as one zip. A file's download can be paused and resumed. A zip is made as it is sent, so
+it takes no space on the server; it holds the files that are finished, and can't be resumed.
+
+**Play** opens video and sound in your browser, even while they are still downloading: the part
+you are playing downloads first, and you can jump ahead. What plays depends on your browser, since
+apitorrent sends files as they are and never converts them.
+
+For everything else there is **Open in another player…** (or **Get a link…** in a file's
+right-click menu): a link that VLC, mpv, or another browser opens without signing in. It is to
+that one file, works for a day unless you choose an hour or a week, and can be revoked there or
+on your Account page. Anyone who has the link can download the file, so share it like the file
+itself. On the command line:
+
+```bash
+mpv "$(apitorrent link 3fa9 --file episode.02)"
+```
+
+The desktop app does the same with the server it is connected to. With the server built into the
+app, the files are on your computer already, and **Open** opens them.
+
+Files sent this way don't count towards a torrent's upload or ratio, and the speed limits don't
+slow them. What the torrent downloads from its peers while you play counts as usual. If a
+reverse proxy in front of apitorrent keeps an access log, these links show up in it. Whoever
+reads that log can use them until they expire.
+
+#### From a web server you already run
 
 If a web server already lists the download folder, such as nginx with `autoindex`, the web UI
-can link to it. A server admin adds the folder's address in Settings → Files → Storage roots,
+can use it instead. A server admin adds the folder's address in Settings → Files → Storage roots,
 next to any `\\nas\…` or `smb://` entries:
 
 ```text
 https://my-files.server.tld/path/to/downloads/
 ```
 
-Each finished file then gets a **Download** link in the Files tab, and the save path a
-**Browse** link to its folder's listing. The first web address of a folder is the one used.
-apitorrent doesn't serve the files itself; the web server does, with its own access rules:
+A finished file's **Download** link then goes there, and the save path gets a **Browse** link to
+its folder's listing. The first web address of a folder is the one used. The web server sends
+the files, with its own access rules:
 
 ```nginx
 location /path/to/downloads/ {
@@ -925,6 +1074,83 @@ advice: links show either way, since the daemon may not reach an address your br
 be let past a sign-in. nginx's listing hides dotfiles but serves them; a rule that denies
 `/\.` paths makes the check fail with HTTP 403.
 
+## From the command line
+
+`apitorrent` controls a server, on the same computer or another. The Linux installer and the
+container image include it. For any other computer, download it from the
+[latest release](https://github.com/cinderblock/apitorrent/releases/latest) (the files that
+start with `apitorrent-cli`) and name it `apitorrent` (`apitorrent.exe` on Windows). On Linux and
+macOS, make it executable.
+
+```sh
+apitorrent login https://torrents.example.com   # approve this computer in your browser
+apitorrent list --state downloading
+apitorrent add some.torrent --to /srv/films --label films --tag new
+apitorrent show 3fa9                            # the first 4 characters of its id, or more
+apitorrent link 3fa9 --file episode.02          # a link to one file, for a player
+apitorrent limits 3fa9 --down 2M --up none
+apitorrent remove 3fa9 --trash
+```
+
+`apitorrent --help` lists the commands: `list`, `show`, `add`, `start`, `stop`, `recheck`,
+`announce`, `remove`, `move`, `label`, `tag`, `limits`, and `stats`. `apitorrent <command>
+--help` has each one's options.
+
+- **Signing in.** `login` shows a page to open in a browser where you are signed in. Without a
+  browser, `login --token` asks for an API token, or for a one-use token from `apitorrentd
+  register-device`. No token is ever an option of a command, so none ends up in your shell's
+  history. Sign-ins are kept in a file that only you can read. `apitorrent logout` removes this
+  computer from the server too. An API token stays valid until you revoke it (Account → API
+  tokens).
+- **Several servers.** Sign in to each, then choose with `--server NAME` or
+  `apitorrent servers --default NAME`. `--space` works in another space.
+- **A link with a passkey** in it is best piped in, so that it stays out of the history:
+  `apitorrent add -` reads links or a `.torrent` file from standard input.
+- **Scripts.** `--json` answers with the same JSON as the API. `list --ids` prints ids for another
+  command to read:
+
+  ```sh
+  apitorrent list --label iso --ids | apitorrent stop -
+  ```
+
+  A script that never signed in takes an API token from a file: `--token-file FILE` (or
+  `APITORRENT_TOKEN_FILE`), with the address in `--server` (or `APITORRENT_SERVER`).
+- **Exit codes**: 0 done, 1 something failed, 2 wrong usage, 3 no such torrent or several that
+  match, 4 not signed in or not allowed, 5 the server can't be reached or its certificate isn't
+  trusted.
+- **Completion** for bash, zsh, fish, elvish, and PowerShell: `apitorrent completions --help`
+  says where each shell's goes.
+- **In the container**: `docker exec -it apitorrent apitorrent login --token`, then for example
+  `docker exec apitorrent apitorrent list`.
+
+## Prometheus
+
+`/metrics` has the server's figures in Prometheus' text format: torrents by state, speeds, bytes
+transferred, peers, connections, whether the peer port is open, and memory.
+
+It needs an API token (Account → API tokens), like the rest of the API; a read-only one is
+enough. A token shows the space it was made in. A server admin's token also shows the figures of
+the whole server.
+
+```yaml
+scrape_configs:
+  - job_name: apitorrent
+    scheme: https
+    authorization:
+      credentials_file: /etc/prometheus/apitorrent-token
+    static_configs:
+      - targets: ["torrents.example.com"]
+```
+
+- **Several spaces**: a job for each, with a token from each. Every series of a space has its
+  short name in the label `space`.
+- **Under a path**: add `metrics_path: /torrents/metrics`.
+- **Each torrent**: add `params: { torrents: ["true"] }` for every torrent's progress, speeds,
+  peers, and bytes transferred. Each series has the labels `space` and `id`, and
+  `apitorrent_torrent_info` adds the torrent's name, label, and state. That is nine series a
+  torrent, so many torrents make a lot of them.
+- No label holds a tracker's address or a passkey.
+
 ## Updates
 
 The daemon looks for a new published release once a day and tells admins in the web UI
@@ -938,8 +1164,8 @@ apitorrentd update           # install it; restart the daemon afterwards
 
 An update installs only if it is signed with apitorrent's update key, is newer than the
 running version, and matches the SHA-256 in the signed manifest. The daemon replaces its
-own executable, so it needs write access to the executable's directory; if it was
-installed by a package manager, update it that way instead. After an install from the
+own executable, so it needs write access to the executable's directory. A daemon that a package
+manager installed (in `/usr/bin`, or by Homebrew) is updated that way instead, and doesn't check. After an install from the
 web UI it restarts by itself: under systemd it exits and lets the unit restart it (use
 `Restart=on-failure`), otherwise it starts itself again. Settings → Updates can turn the
 daily check off, or install new releases automatically.

@@ -9,7 +9,7 @@ default-members = ["crates/*"]
 [workspace.package]
 version = "0.3.1"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.93"
 license = "MIT"
 authors = ["Cameron Tacklind <cameron@tacklind.com>"]
 repository = "https://github.com/cinderblock/apitorrent"
@@ -33,6 +33,7 @@ apitorrent-utp = { path = "crates/apitorrent-utp" }
 apitorrent-auth = { path = "crates/apitorrent-auth" }
 apitorrent-webui = { path = "crates/apitorrent-webui" }
 apitorrent-tls = { path = "crates/apitorrent-tls" }
+apitorrent-cli = { path = "crates/apitorrent-cli" }
 apitorrent-client = { path = "crates/apitorrent-client" }
 apitorrent-plugin-api = { path = "crates/apitorrent-plugin-api" }
 apitorrent-plugins = { path = "crates/apitorrent-plugins" }
@@ -40,6 +41,8 @@ apitorrent-update = { path = "crates/apitorrent-update" }
 apitorrent-netif = { path = "crates/apitorrent-netif" }
 apitorrent-proxy = { path = "crates/apitorrent-proxy" }
 apitorrent-memory = { path = "crates/apitorrent-memory" }
+apitorrent-log = { path = "crates/apitorrent-log" }
+apitorrent-unpack = { path = "crates/apitorrent-unpack" }
 
 # Core, server and daemon.
 axum = { version = "0.8", features = ["ws"] }
@@ -53,6 +56,11 @@ serde_json = "1"
 tokio-tungstenite = "0.30"
 tower-http = { version = "0.7", features = ["trace", "fs", "set-header"] }
 ts-rs = "12"
+# The OpenAPI document: schemas from the API types, operations from the handlers.
+utoipa = "6"
+utoipa-axum = "0.3"
+# The tests check requests and answers against that document.
+jsonschema = { version = "0.67", default-features = false }
 
 bytes = "1"
 hex = "0.4"
@@ -63,6 +71,8 @@ socket2 = "0.6"
 thiserror = "2"
 reflink-copy = "0.1"
 rustix = { version = "1", features = ["fs", "process"] }
+# malloc_trim, which rustix (no allocator) has no call for.
+libc = "0.2"
 # Free space and size of the filesystem holding a path (statvfs, GetDiskFreeSpaceExW).
 fs4 = "1"
 # The process's resident memory, on systems apitorrent-memory has no backend of its own for.

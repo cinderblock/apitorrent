@@ -11,8 +11,8 @@ use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::speeds::AltSpeedsStatus;
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
-    AddTorrentRequest, QueueMove, QueueSettings, SeedLimits, TorrentDetail, TorrentId,
-    TorrentState, TorrentSummary,
+    AddTorrentRequest, FilePriority, QueueMove, QueueSettings, SeedLimits, TorrentDetail,
+    TorrentId, TorrentState, TorrentSummary,
 };
 
 use crate::BoxFuture;
@@ -80,6 +80,82 @@ pub enum TorrentControl {
         from: String,
         to: String,
     },
+    /// Change the priority of some files (0 skips one); the others keep theirs.
+    SetFilePriorities(Vec<FilePriority>),
+    /// Download every file front to back, or stop doing so.
+    SetSequential(bool),
+    /// Fetch each file's first and last piece first, or stop doing so.
+    SetFirstLast(bool),
+    /// Super-seed it (BEP 16), or stop doing so.
+    SetSuperSeed(bool),
+    /// Replace its trackers: announce URLs, by tier. Needs `torrents:trackers`.
+    SetTrackers(Vec<Vec<String>>),
+}
+
+/// How the server is doing, for software that shows it beside the torrents. Needs
+/// `torrents:read`. What was transferred, the connections, and the free space are the
+/// plugin's space's.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AppStats {
+    /// Bytes downloaded and uploaded since the server started.
+    #[ts(type = "number")]
+    pub session_downloaded: u64,
+    #[ts(type = "number")]
+    pub session_uploaded: u64,
+    /// Bytes downloaded and uploaded in all, removed torrents included.
+    #[ts(type = "number")]
+    pub total_downloaded: u64,
+    #[ts(type = "number")]
+    pub total_uploaded: u64,
+    /// Connected peers.
+    pub connections: u32,
+    /// Nodes in the DHT's routing tables; `null` while the DHT is off.
+    pub dht_nodes: Option<u32>,
+    /// Bytes that may still be written where torrents are saved; `null` when the disk can't
+    /// be read.
+    #[ts(type = "number | null")]
+    pub free_space: Option<u64>,
+}
+
+/// Where each piece of a torrent stands, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "u8", try_from = "u8")]
+#[repr(u8)]
+pub enum PieceStanding {
+    Missing = 0,
+    Downloading = 1,
+    Here = 2,
+    /// Missing, and only files that are skipped need it.
+    Skipped = 3,
+}
+
+impl From<PieceStanding> for u8 {
+    fn from(p: PieceStanding) -> u8 {
+        p as u8
+    }
+}
+
+impl TryFrom<u8> for PieceStanding {
+    type Error = String;
+
+    fn try_from(v: u8) -> Result<Self, String> {
+        Ok(match v {
+            0 => Self::Missing,
+            1 => Self::Downloading,
+            2 => Self::Here,
+            3 => Self::Skipped,
+            _ => return Err(format!("no piece state {v}")),
+        })
+    }
+}
+
+/// A torrent's `.torrent` file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportedTorrent {
+    /// The torrent's name.
+    pub name: String,
+    pub data: Vec<u8>,
 }
 
 /// The server's speed limits, in bytes per second; 0 means unlimited.
@@ -163,6 +239,46 @@ pub trait AppApi: Send + Sync + 'static {
                 "this server has no alternative speed limits",
             ))
         })
+    }
+
+    /// Set the speed limits that are in force now (the usual or the alternative ones), for
+    /// the whole server, in bytes per second. 0 is unlimited; `None` leaves one as it is.
+    fn set_speed_limits(
+        &self,
+        download: Option<u64>,
+        upload: Option<u64>,
+    ) -> BoxFuture<Result<(), AppError>> {
+        let _ = (download, upload);
+        Box::pin(async {
+            Err(AppError::new(
+                "unsupported",
+                "this server's speed limits can't be changed",
+            ))
+        })
+    }
+
+    /// Ban a peer's IP address, in every space.
+    fn ban_peer(&self, ip: &str) -> Result<(), AppError> {
+        let _ = ip;
+        Err(AppError::new(
+            "unsupported",
+            "this server doesn't ban peers",
+        ))
+    }
+
+    fn stats(&self) -> BoxFuture<Result<AppStats, AppError>> {
+        Box::pin(async { Ok(AppStats::default()) })
+    }
+
+    /// Where each piece stands. `None` while that isn't known: its files are being checked,
+    /// or it waits for its metadata.
+    fn pieces(&self, id: TorrentId) -> BoxFuture<Result<Option<Vec<PieceStanding>>, AppError>> {
+        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
+    }
+
+    /// The torrent's `.torrent` file, with the trackers it has now.
+    fn export_torrent(&self, id: TorrentId) -> BoxFuture<Result<ExportedTorrent, AppError>> {
+        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
     }
 
     /// A stream of events from now on. A receiver that falls behind skips ahead (`Lagged`).

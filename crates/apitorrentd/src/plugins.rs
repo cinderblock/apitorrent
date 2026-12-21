@@ -1,5 +1,5 @@
 //! Starting the plugin host for the daemon, and connecting it to the rest: the token check
-//! for plugins that sign clients in (`tokens:verify`), the core's tracker adapters, the
+//! for plugins that sign clients in (`tokens:verify`), the core's tracker adapters and searches, the
 //! ACME DNS-01 provider, plugin listeners (`--plugin-listen`), and the first-party plugins
 //! that ship with the daemon.
 
@@ -12,6 +12,7 @@ use apitorrent_core::Core;
 use apitorrent_core::plugin_api::CorePluginApi;
 use apitorrent_plugin_api::PluginService;
 use apitorrent_plugins::dns::PluginDnsProvider;
+use apitorrent_plugins::search::PluginSearch;
 use apitorrent_plugins::tracker::PluginTrackerAdapters;
 use apitorrent_plugins::{HostConfig, PluginHost};
 use apitorrent_server::{
@@ -89,6 +90,7 @@ pub async fn start(
     tracing::info!(dir = %data_dir.join("plugins").display(), "plugin host started");
     core.set_source_fetcher(Arc::new(host.clone()));
     core.set_tracker_adapters(Some(Arc::new(PluginTrackerAdapters::new(host.clone()))));
+    core.set_torrent_search(Arc::new(PluginSearch::new(host.clone())));
     if let Some(dns) = dns {
         dns.attach(host.clone());
     }

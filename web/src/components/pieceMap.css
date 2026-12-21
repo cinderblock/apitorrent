@@ -1,0 +1,116 @@
+/* Details → Pieces. The colours are registered, so that a script reads them resolved for the
+   theme in use: the squares are drawn on a canvas. */
+
+@property --piece-here {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --piece-line {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --piece-mark {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --piece-pick {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --piece-none {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --piece-one {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --piece-few {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --piece-many {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+.pieces {
+  --piece-here: var(--accent);
+  --piece-line: color-mix(in srgb, var(--muted) 55%, var(--bg));
+  --piece-mark: var(--text);
+  --piece-pick: var(--text);
+  /* How easy a missing piece is to get: one grey, stronger with more peers. */
+  --piece-none: var(--bg);
+  --piece-one: var(--bg);
+  --piece-few: color-mix(in srgb, var(--muted) 22%, var(--bg));
+  --piece-many: color-mix(in srgb, var(--muted) 45%, var(--bg));
+  display: grid;
+  gap: 10px;
+}
+
+.pieces p {
+  margin: 0;
+}
+
+.pieces-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pieces-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pieces-legend canvas {
+  flex: none;
+}
+
+.pieces-box {
+  min-width: 0;
+}
+
+.pieces-grid {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  touch-action: pan-y;
+}
+
+.pieces-grid canvas {
+  display: block;
+}
+
+.pieces-tip {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  width: max-content;
+  max-width: min(20rem, 80vw);
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px var(--shadow);
+  pointer-events: none;
+}

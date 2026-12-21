@@ -13,4 +13,8 @@ address: string, client: string, progress: number, downloadRate: number, uploadR
  * interested, `c` it chokes us, `i` it's interested, `P` on parole, `U` over uTP,
  * `E` encrypted.
  */
-flags: string, };
+flags: string, 
+/**
+ * The two-letter code of the country its address is in; null when that isn't known.
+ */
+country: string | null, };

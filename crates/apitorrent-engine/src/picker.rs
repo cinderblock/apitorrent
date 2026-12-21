@@ -5,6 +5,8 @@
 //!
 //! Order of preference:
 //!
+//! 0. Pieces someone is reading right now (a [`Reader`]), in the order they need them,
+//!    whatever their priority: a player waits for them.
 //! 1. Blocks of pieces already in progress, to finish pieces quickly. A finished piece can
 //!    be verified, written and shared, and frees its buffer. The piece a stream's reader
 //!    is waiting for goes first, then the most complete.
@@ -33,6 +35,7 @@
 //! file's missing pieces is still asked for the next file's, and so on.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use rand::SeedableRng;
 use rand::rngs::StdRng;
@@ -73,6 +76,20 @@ const STREAM_HEAD: u64 = 1024 * 1024;
 const STREAM_TAIL_DIVISOR: u64 = 200;
 const STREAM_TAIL_MIN: u64 = 2 * 1024 * 1024;
 const STREAM_TAIL_MAX: u64 = 16 * 1024 * 1024;
+
+/// Identifies a reader to the picker.
+pub type ReaderKey = u64;
+
+/// Someone reading a file right now. The pieces from its place on are fetched before
+/// anything else, up to the end of the window. Not to be confused with a [`Stream`], which is
+/// how a file's owner wants it downloaded, reader or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Reader {
+    key: ReaderKey,
+    window: Range<u32>,
+    /// It has waited long for its first missing piece, which is asked of a second peer too.
+    overdue: bool,
+}
 
 /// A file read while it downloads: its pieces are fetched in read order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,6 +134,28 @@ pub enum Received {
     Unwanted,
 }
 
+/// Where every piece of a torrent stands, a byte each: its state in the high two bits, and
+/// for a piece still to come, how many connected peers have it (besides `seeds`) in the low
+/// six, where 63 stands for 63 or more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PieceMap {
+    pub pieces: Vec<u8>,
+    /// Connected peers that have every piece. Counted apart, so that one coming or going
+    /// doesn't change every byte.
+    pub seeds: u32,
+}
+
+impl PieceMap {
+    /// The bits that say the state.
+    pub const STATE: u8 = 0b1100_0000;
+    pub const MISSING: u8 = 0;
+    /// Started, and not verified yet.
+    pub const DOWNLOADING: u8 = 1 << 6;
+    pub const HERE: u8 = 2 << 6;
+    /// Missing, and only files that are skipped need it.
+    pub const SKIPPED: u8 = 3 << 6;
+}
+
 #[derive(Debug)]
 pub struct Picker {
     layout: Layout,
@@ -140,6 +179,7 @@ pub struct Picker {
     /// Files that became complete since [`Picker::take_completed_files`] last ran.
     completed: Vec<usize>,
     streams: Vec<Stream>,
+    readers: Vec<Reader>,
     /// Fetch each wanted file's first and last piece before the rest of its priority.
     first_last: bool,
     rng: StdRng,
@@ -184,6 +224,7 @@ impl Picker {
             + heap::vec(&self.file_missing)
             + heap::vec(&self.completed)
             + heap::vec(&self.streams)
+            + heap::vec(&self.readers)
     }
 
     /// A picker for a torrent where we already have the pieces in `have`.
@@ -205,6 +246,7 @@ impl Picker {
             file_missing: Vec::new(),
             completed: Vec::new(),
             streams: Vec::new(),
+            readers: Vec::new(),
             first_last: false,
             rng: StdRng::seed_from_u64(seed),
             held: Bitfield::new(n),
@@ -270,6 +312,70 @@ impl Picker {
     /// The files being streamed, and the byte each needs next.
     pub fn streams(&self) -> Vec<(usize, u64)> {
         self.streams.iter().map(|s| (s.file, s.from)).collect()
+    }
+
+    /// Reader `key` needs the pieces of `window` next, in order: they come before all others.
+    /// `None` when it is done. Returns whether anything changed.
+    pub fn set_reader(&mut self, key: ReaderKey, window: Option<Range<u32>>) -> bool {
+        let n = self.layout.piece_count();
+        let window = window.map(|w| w.start.min(n)..w.end.min(n));
+        let at = self.readers.iter().position(|r| r.key == key);
+        match (at, window) {
+            (Some(i), Some(w)) => {
+                let r = &mut self.readers[i];
+                if r.window == w {
+                    return false;
+                }
+                r.overdue &= r.window.start == w.start;
+                r.window = w;
+                true
+            }
+            (Some(i), None) => {
+                self.readers.remove(i);
+                true
+            }
+            (None, Some(window)) => {
+                self.readers.push(Reader {
+                    key,
+                    window,
+                    overdue: false,
+                });
+                true
+            }
+            (None, None) => false,
+        }
+    }
+
+    /// Reader `key` has waited long for its first missing piece: ask a second peer for the
+    /// blocks of it that are on their way, too.
+    pub fn set_overdue(&mut self, key: ReaderKey) {
+        if let Some(r) = self.readers.iter_mut().find(|r| r.key == key) {
+            r.overdue = true;
+        }
+    }
+
+    /// Whether a reader is here, and more of its file to fetch.
+    pub fn has_readers(&self) -> bool {
+        !self.readers.is_empty()
+    }
+
+    /// The pieces readers miss: each reader's first one, then each one's second, and so on.
+    fn read_next(&self) -> Vec<u32> {
+        let mut missing: Vec<_> = self
+            .readers
+            .iter()
+            .map(|r| r.window.clone().filter(|&p| !self.have.get(p)))
+            .collect();
+        let mut out = Vec::new();
+        loop {
+            let before = out.len();
+            for m in &mut missing {
+                out.extend(m.next());
+            }
+            if out.len() == before {
+                return out;
+            }
+        }
     }
 
     /// Whether we have every piece holding a byte of file `file`.
@@ -506,6 +612,44 @@ impl Picker {
             None => !exclusive,
         };
 
+        // 0. What readers wait for.
+        let mut started = 0;
+        if !self.readers.is_empty() {
+            let next = self.read_next();
+            // With the memory budget used up, one of these may start all the same.
+            let max_new = if next.iter().any(|p| self.partial.contains_key(p)) {
+                max_new
+            } else {
+                max_new.max(1)
+            };
+            for piece in next {
+                if !has.get(piece) {
+                    continue;
+                }
+                match self.partial.get(&piece) {
+                    Some(part) if part.missing() && allowed(part) => {}
+                    None if started < max_new && self.pos[piece as usize] != NOT_IN_ORDER => {
+                        self.start_piece(piece);
+                        if exclusive {
+                            self.partial.get_mut(&piece).expect("just started").owner = Some(peer);
+                        }
+                        started += 1;
+                    }
+                    _ => continue,
+                }
+                self.take_missing(piece, peer, max, &mut out);
+                if out.len() >= max {
+                    return out;
+                }
+            }
+            if !exclusive {
+                self.take_overdue(peer, has, max, &mut out);
+                if out.len() >= max {
+                    return out;
+                }
+            }
+        }
+
         // 1. Pieces in progress: those a stream's reader is waiting for, then the most
         //    complete.
         let waited_for = self.stream_needs();
@@ -524,7 +668,6 @@ impl Picker {
         }
 
         // 2. New pieces.
-        let mut started = 0;
         while out.len() < max && started < max_new {
             let Some(piece) = self.next_fresh(has) else {
                 break;
@@ -548,23 +691,42 @@ impl Picker {
             .map(|(p, part)| (*p, part.received))
             .collect();
         candidates.sort_unstable_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        let layout = &self.layout;
         for (piece, _) in candidates {
-            let part = self.partial.get_mut(&piece).expect("partial exists");
-            for (i, block) in part.blocks.iter_mut().enumerate() {
-                if out.len() >= max {
-                    return out;
-                }
-                if let Block::Requested(peers) = block
-                    && peers.len() < ENDGAME_DUPLICATES
-                    && !peers.contains(&peer)
-                {
-                    peers.push(peer);
-                    out.push(block_ref(layout, piece, u32::try_from(i).expect("fits")));
-                }
-            }
+            self.take_requested(piece, peer, max, &mut out);
         }
         out
+    }
+
+    /// The blocks still to come of the pieces readers have waited long for.
+    fn take_overdue(&mut self, peer: PeerKey, has: &Bitfield, max: usize, out: &mut Vec<BlockRef>) {
+        let late: Vec<u32> = self
+            .readers
+            .iter()
+            .filter(|r| r.overdue)
+            .filter_map(|r| r.window.clone().find(|&p| !self.have.get(p)))
+            .filter(|p| has.get(*p) && self.partial.get(p).is_some_and(|q| q.owner.is_none()))
+            .collect();
+        for piece in late {
+            self.take_requested(piece, peer, max, out);
+        }
+    }
+
+    /// Ask `peer` too for the blocks of `piece` that are on their way from others.
+    fn take_requested(&mut self, piece: u32, peer: PeerKey, max: usize, out: &mut Vec<BlockRef>) {
+        let layout = &self.layout;
+        let part = self.partial.get_mut(&piece).expect("partial exists");
+        for (i, block) in part.blocks.iter_mut().enumerate() {
+            if out.len() >= max {
+                return;
+            }
+            if let Block::Requested(peers) = block
+                && peers.len() < ENDGAME_DUPLICATES
+                && !peers.contains(&peer)
+            {
+                peers.push(peer);
+                out.push(block_ref(layout, piece, u32::try_from(i).expect("fits")));
+            }
+        }
     }
 
     fn take_missing(&mut self, piece: u32, peer: PeerKey, max: usize, out: &mut Vec<BlockRef>) {
@@ -783,6 +945,32 @@ impl Picker {
     /// Whether `piece` has been started and isn't verified yet.
     pub fn in_progress(&self, piece: u32) -> bool {
         self.partial.contains_key(&piece)
+    }
+
+    /// Where every piece stands, for display.
+    pub fn piece_map(&self) -> PieceMap {
+        let mut pieces: Vec<u8> = (0..)
+            .zip(self.availability.iter().zip(&self.priority))
+            .map(|(p, (&peers, &priority))| {
+                if self.have.get(p) {
+                    PieceMap::HERE
+                } else if priority == 0 {
+                    PieceMap::SKIPPED
+                } else {
+                    PieceMap::MISSING | u8::try_from(peers.min(63)).expect("at most 63")
+                }
+            })
+            .collect();
+        for &p in self.partial.keys() {
+            let piece = &mut pieces[p as usize];
+            if *piece & PieceMap::STATE == PieceMap::MISSING {
+                *piece |= PieceMap::DOWNLOADING;
+            }
+        }
+        PieceMap {
+            pieces,
+            seeds: self.seeds,
+        }
     }
 
     /// The pieces in progress that have blocks in, each with those blocks' indices.
@@ -1004,6 +1192,35 @@ mod tests {
 
     fn picker(pieces: u32) -> Picker {
         Picker::new(layout(pieces, 32 * 1024), Bitfield::new(pieces), 7)
+    }
+
+    #[test]
+    fn piece_map_says_where_each_piece_stands() {
+        let mut p = picker(5);
+        p.mark_have(0);
+        p.set_priority(4, 0);
+        p.peer_bitfield(&has(5, &[1, 2, 4]));
+        p.peer_has(1);
+        p.peer_seed_added();
+        // One block of piece 2 is on its way.
+        let peer = has(5, &[2]);
+        assert_eq!(p.pick(1, &peer, 1, usize::MAX).len(), 1);
+        let map = p.piece_map();
+        assert_eq!(map.seeds, 1);
+        assert_eq!(
+            map.pieces,
+            [
+                PieceMap::HERE,
+                PieceMap::MISSING | 2,
+                PieceMap::DOWNLOADING | 1,
+                PieceMap::MISSING,
+                PieceMap::SKIPPED,
+            ]
+        );
+        for _ in 0..100 {
+            p.peer_has(3);
+        }
+        assert_eq!(p.piece_map().pieces[3], 63);
     }
 
     fn has(n: u32, pieces: &[u32]) -> Bitfield {
@@ -1453,6 +1670,70 @@ mod tests {
         p.check_invariants();
     }
 
+    /// What someone reads comes before everything, and beyond the window nothing changes.
+    #[test]
+    fn a_readers_window_comes_first() {
+        let mut p = multi_file(2, 8);
+        let all = Bitfield::full(16);
+        for piece in 0..8 {
+            p.set_priority(piece, MAX_PRIORITY);
+        }
+        let begun = p.pick(1, &all, 1, 1)[0].piece;
+        assert!(p.set_reader(1, Some(10..13)));
+        assert!(!p.set_reader(1, Some(10..13)), "nothing new");
+        for piece in 10..13 {
+            let blocks = p.pick(1, &all, 2, 1);
+            assert!(blocks.iter().all(|b| b.piece == piece), "{blocks:?}");
+        }
+        let next = p.pick(1, &all, 1, 1)[0].piece;
+        assert_eq!(next, begun, "then what is in progress");
+        p.check_invariants();
+    }
+
+    #[test]
+    fn readers_take_turns() {
+        let mut p = picker(32);
+        let all = Bitfield::full(32);
+        p.set_reader(1, Some(4..7));
+        p.set_reader(2, Some(20..23));
+        assert_eq!(starts(&mut p, &all, 4), [4, 20, 5, 21]);
+        // One closes, the other seeks.
+        p.set_reader(1, None);
+        p.set_reader(2, Some(30..32));
+        assert_eq!(starts(&mut p, &all, 2), [30, 31]);
+        assert!(p.set_reader(2, None));
+        assert!(!p.set_reader(2, None));
+    }
+
+    /// A skipped piece stays skipped, and a full memory budget lets one piece start.
+    #[test]
+    fn a_reader_keeps_to_what_is_wanted_and_to_the_budget() {
+        let mut p = picker(8);
+        let all = Bitfield::full(8);
+        p.set_priority(2, 0);
+        p.set_reader(1, Some(2..6));
+        let blocks = p.pick(1, &all, 1000, 0);
+        assert!(!blocks.is_empty() && blocks.iter().all(|b| b.piece == 3));
+        assert!(p.pick(2, &all, 1000, 0).iter().all(|b| b.piece == 3));
+    }
+
+    /// Only an overdue piece is asked of a second peer, and of no third.
+    #[test]
+    fn an_overdue_piece_is_asked_of_a_second_peer() {
+        let mut p = picker(8);
+        let mut one = Bitfield::new(8);
+        one.set(3);
+        p.set_reader(1, Some(3..5));
+        let first = p.pick(1, &one, 1000, 8);
+        assert!(p.pick(2, &one, 1000, 8).is_empty());
+        p.set_overdue(1);
+        assert_eq!(p.pick(2, &one, 1000, 8), first);
+        assert!(p.pick(3, &one, 1000, 8).is_empty());
+        // Its place moves on: no longer overdue.
+        p.set_reader(1, Some(4..6));
+        assert!(!p.readers[0].overdue);
+    }
+
     #[test]
     fn file_order_survives_random_churn() {
         use rand::RngExt;
@@ -1461,7 +1742,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(7);
         for _ in 0..3_000 {
             let piece = rng.random_range(0..n);
-            match rng.random_range(0..8) {
+            match rng.random_range(0..9) {
                 0 => p.peer_has(piece),
                 1 => p.peer_lost(piece),
                 2 => p.set_priority(piece, rng.random_range(0..=MAX_PRIORITY)),
@@ -1471,6 +1752,10 @@ mod tests {
                     let mut order: Vec<usize> = (0..9).collect();
                     order.shuffle(&mut rng);
                     p.set_file_order(rng.random_bool(0.8).then_some(order));
+                }
+                8 => {
+                    let window = rng.random_bool(0.7).then_some(piece..piece + 3);
+                    p.set_reader(rng.random_range(0..2), window);
                 }
                 6 => p.set_stream(
                     rng.random_range(0..9),

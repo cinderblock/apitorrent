@@ -166,6 +166,8 @@ impl LocalNode {
         #[cfg(any(windows, target_os = "macos"))]
         core.use_system_trash(Arc::new(crate::system_trash::System));
 
+        core.look_up_countries();
+
         let embedded = Embedded::new(core.clone(), AuthMode::Enabled(auth.clone()));
         let node = Arc::new(Self {
             core,
@@ -183,14 +185,25 @@ impl LocalNode {
     }
 
     fn start_lan(&self, settings: LanSettings, web_ui: WebUi) {
-        let mut public_hosts: Vec<String> = settings
+        let public_urls: Vec<url::Url> = settings
             .public_urls
             .iter()
             .filter_map(|u| url::Url::parse(u).ok())
+            .collect();
+        let mut public_hosts: Vec<String> = public_urls
+            .iter()
             .filter_map(|u| u.host_str().map(str::to_owned))
             .collect();
         public_hosts.push(settings.listen.ip().to_string());
         let error: Arc<Mutex<Option<String>>> = Arc::default();
+        let base_paths = match apitorrent_server::BasePaths::new(&public_urls) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::error!(error = %e, "a public URL can't be used");
+                *error.lock().expect("not poisoned") = Some(e);
+                return self.set_lan(settings, None, error, None, tokio::spawn(async {}));
+            }
+        };
         // HTTPS with a self-signed certificate that names this listener (and the public
         // hosts), kept in the profile's data directory so the pairing code stays put.
         let tls = if settings.https {
@@ -214,6 +227,7 @@ impl LocalNode {
             // The desktop app has settings of its own for it.
             interfaces_in_settings: false,
             public_hosts,
+            base_paths,
             web_ui,
             auth: AuthMode::Enabled(self.auth.clone()),
             trusted_proxies: TrustedProxies::parse(&settings.trusted_proxies).unwrap_or_default(),
