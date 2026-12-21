@@ -59,8 +59,9 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 13. [x] **Control from outside** (branch `gaps/outside-control`)
     - Control torrents from the command line; an OpenAPI document; Prometheus metrics; the web
       UI under a URL sub-path. See [`outside-control.md`](outside-control.md).
-14. [ ] **Files in the browser** (branch `gaps/browser-files`)
-    - Download finished files directly; stream a file while it downloads.
+14. [x] **Files in the browser** (branch `gaps/browser-files`)
+    - Download finished files directly; stream a file while it downloads; links for players. See
+      [`browser-files.md`](browser-files.md).
 15. [ ] **Plugins** (branch `gaps/plugins`)
     - Torrent search through Torznab; unpack archives.
 16. [ ] **Reach** (branch `gaps/reach`)

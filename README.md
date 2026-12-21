@@ -974,19 +974,47 @@ warn about a self-signed certificate (and won't offer passkeys behind the warnin
 for browser use prefer your own certificate or ACME. The code is also shown by
 `GET /api/v1/tls`, which reports the current certificate and ACME progress.
 
-### Downloading files over the web
+### Downloading and playing files
+
+In a torrent's Files tab, **Download** saves a finished file to the device you are on, and a
+folder as one zip. A file's download can be paused and resumed. A zip is made as it is sent, so
+it takes no space on the server; it holds the files that are finished, and can't be resumed.
+
+**Play** opens video and sound in your browser, even while they are still downloading: the part
+you are playing downloads first, and you can jump ahead. What plays depends on your browser, since
+apitorrent sends files as they are and never converts them.
+
+For everything else there is **Open in another player…** (or **Get a link…** in a file's
+right-click menu): a link that VLC, mpv, or another browser opens without signing in. It is to
+that one file, works for a day unless you choose an hour or a week, and can be revoked there or
+on your Account page. Anyone who has the link can download the file, so share it like the file
+itself. On the command line:
+
+```bash
+mpv "$(apitorrent link 3fa9 --file episode.02)"
+```
+
+The desktop app does the same with the server it is connected to. With the server built into the
+app, the files are on your computer already, and **Open** opens them.
+
+Files sent this way don't count towards a torrent's upload or ratio, and the speed limits don't
+slow them. What the torrent downloads from its peers while you play counts as usual. If a
+reverse proxy in front of apitorrent keeps an access log, these links show up in it. Whoever
+reads that log can use them until they expire.
+
+#### From a web server you already run
 
 If a web server already lists the download folder, such as nginx with `autoindex`, the web UI
-can link to it. A server admin adds the folder's address in Settings → Files → Storage roots,
+can use it instead. A server admin adds the folder's address in Settings → Files → Storage roots,
 next to any `\\nas\…` or `smb://` entries:
 
 ```text
 https://my-files.server.tld/path/to/downloads/
 ```
 
-Each finished file then gets a **Download** link in the Files tab, and the save path a
-**Browse** link to its folder's listing. The first web address of a folder is the one used.
-apitorrent doesn't serve the files itself; the web server does, with its own access rules:
+A finished file's **Download** link then goes there, and the save path gets a **Browse** link to
+its folder's listing. The first web address of a folder is the one used. The web server sends
+the files, with its own access rules:
 
 ```nginx
 location /path/to/downloads/ {
@@ -1016,6 +1044,7 @@ apitorrent login https://torrents.example.com   # approve this computer in your 
 apitorrent list --state downloading
 apitorrent add some.torrent --to /srv/films --label films --tag new
 apitorrent show 3fa9                            # the first 4 characters of its id, or more
+apitorrent link 3fa9 --file episode.02          # a link to one file, for a player
 apitorrent limits 3fa9 --down 2M --up none
 apitorrent remove 3fa9 --trash
 ```
