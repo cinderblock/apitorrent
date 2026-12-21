@@ -81,6 +81,12 @@ function clientCell(clients: Partial<Record<ClientId, ClientStatus>>): string {
   }).join("");
 }
 
+/**
+ * GitHub lets images shrink to nothing and wrap when a long note squeezes the column, and its
+ * Markdown can't set a width. Non-breaking spaces around the heading hold the column open.
+ */
+const CLIENTS_HEADER = `${"&nbsp;".repeat(12)}Clients${"&nbsp;".repeat(12)}`;
+
 function share(n: number, of: number): string {
   return of === 0 ? "" : `**${Math.floor((100 * n) / of)}%** (${n}/${of})`;
 }
@@ -137,8 +143,10 @@ export function renderFeatures(data: FeatureData): string {
     lines.push(`| ${icon} ${c.name} | ${c.version} | ${share(shared.get(c.id)!, has.get(c.id)!)} |`);
   }
 
+  // One table, so that each client's icons line up from the first row to the last.
+  lines.push("", `| Feature | apitorrent | ${CLIENTS_HEADER} | Notes |`, "|---|:-:|:-:|---|");
   for (const group of data.groups) {
-    lines.push("", `## ${group.title}`, "", "| Feature | apitorrent | Clients | Notes |", "|---|:-:|:-:|---|");
+    lines.push(`| **${group.title}** |  |  |  |`);
     for (const row of group.features) {
       const note = row.notes ?? "";
       lines.push(`| ${row.name} | ${OUR_EMOJI[row.apitorrent]} | ${clientCell(row.clients)} | ${note} |`);
