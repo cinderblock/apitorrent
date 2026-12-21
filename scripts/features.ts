@@ -19,6 +19,7 @@ import {
   ICON_HEIGHT,
   ICON_WIDTH,
   iconFileName,
+  keyIconFileName,
 } from "./client-icons";
 
 export const DOCS_DIR = join(import.meta.dir, "..", "docs");
@@ -81,6 +82,9 @@ function clientCell(clients: Partial<Record<ClientId, ClientStatus>>): string {
   }).join("");
 }
 
+/** Every client's greyed icon, repeated in each group's heading to name the columns. */
+const CLIENTS_KEY = CLIENTS.map(({ id, name }) => imgTag(keyIconFileName(id), "", name)).join("");
+
 /**
  * GitHub lets images shrink to nothing and wrap when a long note squeezes the column, and its
  * Markdown can't set a width. Non-breaking spaces around the heading hold the column open.
@@ -128,6 +132,7 @@ export function renderFeatures(data: FeatureData): string {
     "",
     "- **apitorrent:** ✅ yes · 🟡 partly · ⬜ not yet",
     "- **Clients:** full icon = yes · faded with amber dot = partly · with purple `+` = with a separate plugin or app · blank = not confirmed",
+    "- **Group headings:** count = features apitorrent fully has · grey icons = client labels only",
     "",
     `A blank means we haven't confirmed it; corrections are welcome. "Covered" is how many of a`,
     `client's full and plugin features apitorrent fully has. Notes are about apitorrent unless`,
@@ -146,7 +151,8 @@ export function renderFeatures(data: FeatureData): string {
   // One table, so that each client's icons line up from the first row to the last.
   lines.push("", `| Feature | apitorrent | ${CLIENTS_HEADER} | Notes |`, "|---|:-:|:-:|---|");
   for (const group of data.groups) {
-    lines.push(`| **${group.title}** |  |  |  |`);
+    const done = group.features.filter((row) => row.apitorrent === "yes").length;
+    lines.push(`| **${group.title}** | **${done}/${group.features.length}** | ${CLIENTS_KEY} |  |`);
     for (const row of group.features) {
       const note = row.notes ?? "";
       lines.push(`| ${row.name} | ${OUR_EMOJI[row.apitorrent]} | ${clientCell(row.clients)} | ${note} |`);
