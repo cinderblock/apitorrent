@@ -78,6 +78,11 @@ function imgTag(file: string, alt: string, title?: string, align?: string): stri
   return `<img ${attrs.join(" ")}>`;
 }
 
+/** Fully in apitorrent, and not confirmed, even partly, in any other client. */
+function isOnlyHere(row: FeatureRow): boolean {
+  return row.apitorrent === "yes" && CLIENTS.every(({ id }) => row.clients[id] === undefined);
+}
+
 function escapeAttr(text: string): string {
   return text
     .replaceAll("`", "")
@@ -178,6 +183,7 @@ export function renderFeatures(data: FeatureData): string {
     "",
     "- **apitorrent:** ✅ yes · 🟡 partly · ⬜ not yet",
     "- **Clients:** full icon = yes · faded with amber dot = partly · with purple `+` = with a separate plugin or app · blank = not confirmed. Select a partly or plugin icon for details.",
+    "- **✨ before a feature:** in apitorrent, not yet confirmed in the other clients",
     "- **Group headings:** count = features apitorrent fully has · grey icons = client labels only",
     "",
     `A blank means we haven't confirmed it; corrections are welcome. "Covered" is how many of a`,
@@ -201,7 +207,7 @@ export function renderFeatures(data: FeatureData): string {
     lines.push(`| **${group.title}** | **${done}/${group.features.length}** | ${CLIENTS_KEY} |  |`);
     for (const row of group.features) {
       const note = row.notes ?? "";
-      lines.push(`| ${row.name} | ${OUR_EMOJI[row.apitorrent]} | ${clientCell(row)} | ${note} |`);
+      lines.push(`| ${isOnlyHere(row) ? "✨ " : ""}${row.name} | ${OUR_EMOJI[row.apitorrent]} | ${clientCell(row)} | ${note} |`);
     }
   }
 

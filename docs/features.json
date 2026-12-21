@@ -777,7 +777,14 @@
         {
           "name": "Make a pack of several torrents",
           "apitorrent": "yes",
-          "clients": {},
+          "clients": {
+            "qui": {
+              "status": "partly",
+              "detail": "Links episodes you already seed into an existing season pack torrent, and downloads what is missing.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/cross-seed/season-packs.md?plain=1",
+              "sourceLabel": "qui 1.39.0 season pack docs"
+            }
+          },
           "notes": "Such as a season of single episodes, hard-linked rather than copied."
         },
         {
