@@ -31,7 +31,7 @@ through the package manager they use. Three parts, each pushed to `master` when 
 - [x] Plugin 1.3.0, with replay tests of what the apps send
 - [x] Docs, feature row, `ISSUES.md`
 - [x] Wording review; qBitController's desktop build tried with a daemon
-- [ ] Checks, push, CI
+- [x] Checks, push, CI (green on `f78065cd`, all three parts)
 
 **2. Languages**
 - [x] Glossary for each language
@@ -50,7 +50,11 @@ through the package manager they use. Three parts, each pushed to `master` when 
 - [x] Install, upgrade, and removal tested in containers (x86-64): Debian 12 and 13, Ubuntu 22.04 and 26.04, Rocky
   Linux 8 and 10, Fedora. The ARM64 program builds, and needs the same glibc 2.28; its packages weren't installed anywhere
 
-**4. End**: tick step 16, check the deploy, check that all 16 are ticked, list the open rows.
+**4. End** ← current
+- [ ] Tick step 16 in `feature-gaps.md`: when the apt and dnf repository is live (questions 1 to 3). Steps 1 to 15 are
+  ticked.
+- Not tried yet: `release.yml` with the new build steps on GitHub's runners. A manual run makes a draft release, so it
+  waits for question 3 too.
 
 ## Findings
 
