@@ -289,6 +289,7 @@ pub(super) fn at_ratio(ratio: f64) -> SeedLimits {
     SeedLimits {
         ratio,
         seed_minutes: 0,
+        idle_minutes: 0,
         action: SeedLimitAction::Pause,
     }
 }

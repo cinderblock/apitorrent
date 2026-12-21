@@ -444,8 +444,9 @@ async function afterAdd(api: Api_, id: string, params: Params, tags: string[]) {
   }
   const ratioLimit = num(params.get("ratioLimit"), -2);
   const seedingTimeLimit = num(params.get("seedingTimeLimit"), -2);
-  if (ratioLimit !== -2 || seedingTimeLimit !== -2) {
-    await setShareLimitsFor(api, id, ratioLimit, seedingTimeLimit);
+  const idleLimit = num(params.get("inactiveSeedingTimeLimit"), -2);
+  if (ratioLimit !== -2 || seedingTimeLimit !== -2 || idleLimit !== -2) {
+    await setShareLimitsFor(api, id, ratioLimit, seedingTimeLimit, idleLimit);
   }
   const up = num(params.get("upLimit"), 0);
   const dl = num(params.get("dlLimit"), 0);
@@ -456,18 +457,20 @@ async function afterAdd(api: Api_, id: string, params: Params, tags: string[]) {
 
 /**
  * qBittorrent's share limits: `-2` follows the global limits, `-1` means none, otherwise
- * a ratio, or minutes of seeding.
+ * a ratio, minutes of seeding, or minutes of seeding without an upload.
  */
-async function setShareLimitsFor(api: Api_, id: string, ratioLimit: number, seedingTimeLimit: number) {
-  if (ratioLimit === -2 && seedingTimeLimit === -2) {
+async function setShareLimitsFor(api: Api_, id: string, ratioLimit: number, seedingTimeLimit: number, idleLimit: number) {
+  if (ratioLimit === -2 && seedingTimeLimit === -2 && idleLimit === -2) {
     await api.torrents.setSeedLimits(id, null);
     return;
   }
-  // A half that follows the global limits takes the instance's value.
+  // A part that follows the global limits takes the instance's value.
   const global = (await api.app.info()).seedLimits;
   const ratio = ratioLimit === -2 ? global.ratio : Math.max(0, ratioLimit);
-  const seedMinutes = seedingTimeLimit === -2 ? global.seedMinutes : Math.max(0, Math.round(seedingTimeLimit));
-  await api.torrents.setSeedLimits(id, { ratio, seedMinutes, action: global.action });
+  const minutes = (limit: number, all: number) => (limit === -2 ? all : Math.max(0, Math.round(limit)));
+  const seedMinutes = minutes(seedingTimeLimit, global.seedMinutes);
+  const idleMinutes = minutes(idleLimit, global.idleMinutes);
+  await api.torrents.setSeedLimits(id, { ratio, seedMinutes, idleMinutes, action: global.action });
 }
 
 // --- Changing torrents ----------------------------------------------------------------
@@ -667,7 +670,8 @@ async function setTags({ api, params }: Call): Promise<Response> {
 async function setShareLimits({ api, params }: Call): Promise<Response> {
   const ratioLimit = num(params.get("ratioLimit"), -2);
   const seedingTimeLimit = num(params.get("seedingTimeLimit"), -2);
-  return await each(api, params, (t) => setShareLimitsFor(api, t.id, ratioLimit, seedingTimeLimit));
+  const idleLimit = num(params.get("inactiveSeedingTimeLimit"), -2);
+  return await each(api, params, (t) => setShareLimitsFor(api, t.id, ratioLimit, seedingTimeLimit, idleLimit));
 }
 
 async function queue(c: Call, to: "top" | "bottom" | "up" | "down"): Promise<Response> {

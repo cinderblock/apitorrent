@@ -4469,6 +4469,16 @@ impl Core {
     }
 
     pub async fn resume(&self, key: &Key) -> Result<(), CoreError> {
+        // Somebody wants it to seed: it gets its whole idle time again.
+        if let Some(s) = self
+            .inner
+            .seeding
+            .lock()
+            .expect("seeding lock poisoned")
+            .get_mut(key)
+        {
+            s.idle_ms = 0;
+        }
         self.set_paused(key, false).await
     }
 
@@ -5567,6 +5577,7 @@ impl Core {
                 seed_limits: seed_state.limits,
                 effective_seed_limits,
                 seeding_secs: 0,
+                idle_secs: 0,
                 seed_limit_reached: false,
                 library_bytes: 0,
                 file_order: file_options.order,
@@ -5686,6 +5697,7 @@ impl Core {
             seed_limits: seed.limits,
             effective_seed_limits,
             seeding_secs: seed.seed_ms / 1000,
+            idle_secs: seed.idle_ms / 1000,
             seed_limit_reached: seed.reached,
             library_bytes,
             summary,
@@ -5772,7 +5784,7 @@ impl Core {
             let now = std::time::Instant::now();
             let e = now.duration_since(*clock);
             *clock = now;
-            e
+            u64::try_from(e.as_millis()).unwrap_or(u64::MAX)
         };
         let settings = self.settings();
         let mut due: Vec<(Key, apitorrent_types::SeedLimitAction)> = Vec::new();
@@ -5786,7 +5798,11 @@ impl Core {
                 .expect("resummarize lock poisoned");
             // Every second over every torrent: no copies until a torrent has limits to check.
             for (key, e) in torrents.iter() {
-                if e.paused || e.queued || e.handle.state() != EngineState::Seeding {
+                if e.paused || e.queued {
+                    continue;
+                }
+                let (state, uploaded) = e.handle.state_and_uploaded(key.engine());
+                if state != EngineState::Seeding {
                     continue;
                 }
                 let s = if let Some(s) = seeding.get_mut(key) {
@@ -5795,7 +5811,7 @@ impl Core {
                     seeding.entry(key.clone()).or_default()
                 };
                 let minute = s.seed_ms / 60_000;
-                s.seed_ms += u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+                s.count(elapsed, e.uploaded_base + uploaded);
                 // Summaries show whole minutes (see `summarize`).
                 if s.seed_ms / 60_000 != minute {
                     resummarize.insert(key.clone());
@@ -5822,7 +5838,7 @@ impl Core {
                     e.downloaded_base + mine.downloaded,
                     size,
                 );
-                if seeding::reached(&limits, ratio, s.seed_ms / 1000) {
+                if seeding::reached(&limits, ratio, s) {
                     s.reached = true;
                     due.push((key.clone(), limits.action));
                 }

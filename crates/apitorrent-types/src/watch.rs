@@ -207,7 +207,7 @@ mod tests {
             "topFolder": "never",
             "unwantedPolicy": "delete",
             "limits": { "downloadRate": 1024, "uploadRate": 0, "maxConnections": 5, "uploadSlots": 2 },
-            "seedLimits": { "ratio": 2.0, "seedMinutes": 60, "action": "pause" },
+            "seedLimits": { "ratio": 2.0, "seedMinutes": 60, "idleMinutes": 0, "action": "pause" },
             "fileOrder": { "by": "name" },
             "sequential": true,
             "firstLast": true,

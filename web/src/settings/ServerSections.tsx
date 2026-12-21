@@ -100,9 +100,9 @@ function hours(minutes: number): number {
   return Math.round((minutes / 60) * 100) / 100;
 }
 
-/** Ratio, seeding time and what happens then: the instance's, or a group's own. */
+/** Ratio, seeding time, idle time, and what happens then: the instance's, or a group's own. */
 function SeedLimitRows({ value, onChange, idPrefix }: { value: SeedLimits; onChange: (v: SeedLimits) => void; idPrefix: string }) {
-  const none = value.ratio === 0 && value.seedMinutes === 0;
+  const none = value.ratio === 0 && value.seedMinutes === 0 && value.idleMinutes === 0;
   return (
     <>
       <SettingRow label={t`Stop at ratio`} description={t`Uploaded divided by size`} htmlFor={`${idPrefix}-ratio`}>
@@ -116,6 +116,16 @@ function SeedLimitRows({ value, onChange, idPrefix }: { value: SeedLimits; onCha
           value={hours(value.seedMinutes)}
           placeholder={t`No limit`}
           onChange={(h) => onChange({ ...value, seedMinutes: Math.round(h * 60) })}
+        />
+      </SettingRow>
+      <SettingRow label={t`Or after no uploads for`} description={t`Counted while it seeds. Any upload starts it over.`} htmlFor={`${idPrefix}-idle`}>
+        <AmountInput
+          id={`${idPrefix}-idle`}
+          integer={false}
+          unit={t`hours`}
+          value={hours(value.idleMinutes)}
+          placeholder={t`No limit`}
+          onChange={(h) => onChange({ ...value, idleMinutes: Math.round(h * 60) })}
         />
       </SettingRow>
       <SettingRow label={t`Then`} description={none ? t`Applies once a ratio or a time is set` : undefined} wide>

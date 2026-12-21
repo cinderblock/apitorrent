@@ -238,6 +238,7 @@ async fn add_torrent_applies_advanced_options_and_validates_move_dest() {
         seed_limits: Some(SeedLimits {
             ratio: 2.5,
             seed_minutes: 120,
+            idle_minutes: 30,
             action: SeedLimitAction::Pause,
         }),
         file_order: Some(FileOrder::Name),
@@ -295,6 +296,7 @@ async fn add_torrent_applies_advanced_options_and_validates_move_dest() {
         Some(SeedLimits {
             ratio: 2.5,
             seed_minutes: 120,
+            idle_minutes: 30,
             action: SeedLimitAction::Pause,
         })
     );

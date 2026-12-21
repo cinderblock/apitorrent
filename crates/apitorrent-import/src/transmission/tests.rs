@@ -239,6 +239,7 @@ fn its_seed_limit_is_its_own_the_settings_or_none() {
         Some(SeedLimits {
             ratio,
             seed_minutes,
+            idle_minutes: 0,
             action: SeedLimitAction::Pause,
         })
     };

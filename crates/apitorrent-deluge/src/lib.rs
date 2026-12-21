@@ -425,6 +425,7 @@ fn stop_at_ratio(ratio: f64, remove: bool) -> SeedLimits {
     SeedLimits {
         ratio,
         seed_minutes: 0,
+        idle_minutes: 0,
         action: if remove {
             SeedLimitAction::Remove
         } else {

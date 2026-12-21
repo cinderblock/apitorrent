@@ -138,7 +138,7 @@ export const DEFAULT_OPTIONS: ImportOptions = {
 };
 
 const sameLimits = (a: SeedLimits | null, b: SeedLimits | null) =>
-  a === null || b === null ? a === b : a.ratio === b.ratio && a.seedMinutes === b.seedMinutes && a.action === b.action;
+  a === null || b === null ? a === b : a.ratio === b.ratio && a.seedMinutes === b.seedMinutes && a.idleMinutes === b.idleMinutes && a.action === b.action;
 
 /** What the ticked torrents carry, option by option. */
 export interface Carried {

@@ -5,7 +5,7 @@ import type { SeedLimitAction } from "../api/generated/SeedLimitAction";
 import type { SeedLimits } from "../api/generated/SeedLimits";
 import { capitalized, listOr } from "../i18n/list";
 
-export const NO_SEED_LIMITS: SeedLimits = { ratio: 0, seedMinutes: 0, action: "pause" };
+export const NO_SEED_LIMITS: SeedLimits = { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" };
 
 /** The whole sentence for each action, after when it happens ("Ratio 2"). */
 const THEN: Record<SeedLimitAction, (at: string) => string> = {
@@ -24,6 +24,7 @@ export function describeSeedLimits(l: SeedLimits): string {
   const parts: string[] = [];
   if (l.ratio > 0) parts.push(t`ratio ${{ ratio: l.ratio }}`);
   if (l.seedMinutes > 0) parts.push(t`${{ hours: hours(l.seedMinutes) }} hours of seeding`);
+  if (l.idleMinutes > 0) parts.push(t`${{ hours: hours(l.idleMinutes) }} hours without an upload`);
   if (parts.length === 0) return t`No limits: seeds for ever`;
   return THEN[l.action](capitalized(listOr(parts)));
 }
@@ -36,7 +37,7 @@ export function formatSeedingTime(secs: number): string {
   return h < 48 ? t`${h} h ${{ minutes: m % 60 }} min` : t`${{ days: Math.floor(h / 24) }} days ${{ hours: h % 24 }} h`;
 }
 
-/** Ratio, seeding time and action, for the settings, a group or one torrent. */
+/** Ratio, seeding time, idle time, and action, for the settings, a group or one torrent. */
 export function SeedLimitsFields({ value, onChange, idPrefix }: { value: SeedLimits; onChange: (v: SeedLimits) => void; idPrefix: string }) {
   return (
     <div className="seed-limits">
@@ -68,6 +69,21 @@ export function SeedLimitsFields({ value, onChange, idPrefix }: { value: SeedLim
           value={value.seedMinutes === 0 ? "" : hours(value.seedMinutes)}
           placeholder="0"
           onChange={(e) => onChange({ ...value, seedMinutes: Math.max(0, Math.round((Number(e.target.value) || 0) * 60)) })}
+        />
+      </label>
+      <label className="field">
+        <span>
+          <Trans>Hours without an upload <span className="muted">(0 is none)</span></Trans>
+        </span>
+        <input
+          id={`${idPrefix}-idle`}
+          type="number"
+          min={0}
+          step={0.5}
+          inputMode="decimal"
+          value={value.idleMinutes === 0 ? "" : hours(value.idleMinutes)}
+          placeholder="0"
+          onChange={(e) => onChange({ ...value, idleMinutes: Math.max(0, Math.round((Number(e.target.value) || 0) * 60)) })}
         />
       </label>
       <label className="field">

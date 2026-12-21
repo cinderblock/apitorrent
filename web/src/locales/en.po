@@ -683,6 +683,10 @@ msgstr "{hours} h ago"
 msgid "{hours} hours of seeding"
 msgstr "{hours} hours of seeding"
 
+#: src/components/SeedLimitsFields.tsx
+msgid "{hours} hours without an upload"
+msgstr "{hours} hours without an upload"
+
 #: src/components/StatusTips.tsx
 msgid "{incoming} in · {outgoing} out"
 msgstr "{incoming} in · {outgoing} out"
@@ -3324,6 +3328,10 @@ msgstr "Couldn't switch the speed limits: {error}"
 msgid "count against the limits"
 msgstr "count against the limits"
 
+#: src/settings/ServerSections.tsx
+msgid "Counted while it seeds. Any upload starts it over."
+msgstr "Counted while it seeds. Any upload starts it over."
+
 #: src/rules/ChannelsSection.tsx
 #: src/rules/RuleEditor.tsx
 #: src/spaces/SpacesPage.tsx
@@ -4813,6 +4821,10 @@ msgstr "host {level}"
 msgid "hours"
 msgstr "hours"
 
+#: src/components/SeedLimitsFields.tsx
+msgid "Hours without an upload <0>(0 is none)</0>"
+msgstr "Hours without an upload <0>(0 is none)</0>"
+
 #: src/settings/NetworkCard.tsx
 msgid "How {name} is used"
 msgstr "How {name} is used"
@@ -5286,10 +5298,9 @@ msgstr "Keeps the latest {keepLatest}"
 msgid "Kept"
 msgstr "Kept"
 
-#. placeholder {0}: detail.topFolderClash
 #: src/components/DetailPane.tsx
-msgid "Kept as the torrent has it: something else was already at <0>{0}</0>"
-msgstr "Kept as the torrent has it: something else was already at <0>{0}</0>"
+msgid "Kept as the torrent has it: something else was already at <0>{path}</0>"
+msgstr "Kept as the torrent has it: something else was already at <0>{path}</0>"
 
 #: src/components/memory.ts
 msgid "Kept for reuse"
@@ -7005,6 +7016,10 @@ msgid "Options…"
 msgstr "Options…"
 
 #: src/settings/ServerSections.tsx
+msgid "Or after no uploads for"
+msgstr "Or after no uploads for"
+
+#: src/settings/ServerSections.tsx
 msgid "Or after seeding for"
 msgstr "Or after seeding for"
 
@@ -7684,8 +7699,8 @@ msgid "Ratio <0>(0 is none)</0>"
 msgstr "Ratio <0>(0 is none)</0>"
 
 #: src/settings/model.ts
-msgid "ratio seed time hours pause remove limits"
-msgstr "ratio seed time hours pause remove limits"
+msgid "ratio seed time hours idle inactive pause remove limits"
+msgstr "ratio seed time hours idle inactive pause remove limits"
 
 #: src/settings/WebNetworkCard.tsx
 msgid "Reachable at {addresses}"
@@ -11087,6 +11102,10 @@ msgstr "With or without a username and password. Carries UDP trackers too."
 #: src/auth/EnrollPage.tsx
 msgid "With your account"
 msgstr "With your account"
+
+#: src/components/DetailPane.tsx
+msgid "Without an upload for"
+msgstr "Without an upload for"
 
 #: src/components/DetailPane.tsx
 msgid "Working"

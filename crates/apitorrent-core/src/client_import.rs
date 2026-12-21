@@ -1109,7 +1109,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
             seed: SeedState {
                 seed_ms: seeding_secs.saturating_mul(1000),
                 limits: own,
-                reached: false,
+                ..SeedState::default()
             },
             label,
             not_carried,
@@ -1465,6 +1465,9 @@ fn limits_in_words(l: Option<SeedLimits>) -> String {
     }
     if l.seed_minutes > 0 {
         parts.push(format!("{} minutes seeded", l.seed_minutes));
+    }
+    if l.idle_minutes > 0 {
+        parts.push(format!("{} minutes without uploading", l.idle_minutes));
     }
     let then = match l.action {
         SeedLimitAction::Pause => "pause",

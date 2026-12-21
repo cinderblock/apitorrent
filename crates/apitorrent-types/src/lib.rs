@@ -342,6 +342,10 @@ pub struct TorrentDetail {
     /// Time spent seeding, across restarts.
     #[ts(type = "number")]
     pub seeding_secs: u64,
+    /// How much of that has gone by since it last uploaded anything.
+    #[ts(type = "number")]
+    #[serde(default)]
+    pub idle_secs: u64,
     /// The limits were reached and acted on. A torrent resumed by hand afterwards seeds on
     /// until its own limits change.
     pub seed_limit_reached: bool,
@@ -593,8 +597,8 @@ pub struct TorrentLimits {
     pub upload_slots: Option<u32>,
 }
 
-/// When a finished torrent stops seeding. 0 means no limit of that kind; with neither
-/// limit set it seeds for ever.
+/// When a finished torrent stops seeding: at the first of these it reaches. 0 means no limit
+/// of that kind; with none set it seeds for ever.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
@@ -604,13 +608,17 @@ pub struct SeedLimits {
     pub ratio: f64,
     /// Stop after seeding this many minutes in total, across restarts.
     pub seed_minutes: u32,
+    /// Stop after seeding this many minutes on end without uploading anything. Time spent
+    /// stopped doesn't count, a restart of the server doesn't start it over, and resuming the
+    /// torrent by hand does.
+    pub idle_minutes: u32,
     pub action: SeedLimitAction,
 }
 
 impl SeedLimits {
-    /// Whether either limit is set.
+    /// Whether any limit is set.
     pub fn active(&self) -> bool {
-        self.ratio > 0.0 || self.seed_minutes > 0
+        self.ratio > 0.0 || self.seed_minutes > 0 || self.idle_minutes > 0
     }
 }
 

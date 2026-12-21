@@ -297,6 +297,7 @@ impl Config {
         (percent > 0).then(|| SeedLimits {
             ratio: f64::from(percent) / 100.0,
             seed_minutes: 0,
+            idle_minutes: 0,
             action: SeedLimitAction::Pause,
         })
     }

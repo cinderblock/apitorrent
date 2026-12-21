@@ -122,7 +122,7 @@ impl Database {
         let seed = self
             .conn
             .prepare_cached(
-                "SELECT seed_secs, limits, reached FROM seeding
+                "SELECT seed_secs, limits, reached, idle_secs FROM seeding
                  WHERE space_id = ?1 AND torrent = ?2",
             )?
             .query_row(of, |r| {
@@ -133,6 +133,10 @@ impl Database {
                         .saturating_mul(1000),
                     limits: limits.and_then(|l| serde_json::from_str(&l).ok()),
                     reached: r.get::<_, i64>(2)? != 0,
+                    idle_ms: u64::try_from(r.get::<_, i64>(3)?)
+                        .unwrap_or(0)
+                        .saturating_mul(1000),
+                    uploaded: None,
                 })
             })
             .optional()?

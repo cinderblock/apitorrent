@@ -100,7 +100,7 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
         peers: [],
         trackerStatus: [{ url: "https://tracker.example/announce", tier: 0, peers: 7, seeders: 5, leechers: 2, error: null, warning: null }],
         seedLimits: null,
-        effectiveSeedLimits: { ratio: 0, seedMinutes: 0, action: "pause" },
+        effectiveSeedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
         seedingSecs: 0,
         seedLimitReached: false,
       };
@@ -129,9 +129,9 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
       if (c.action === "pause") t.state = "paused";
       if (c.action === "resume") t.state = "downloading";
       if (c.action === "setSeedLimits") {
-        const l = c.limits ? { ratio: c.limits.ratio ?? 0, seedMinutes: c.limits.seedMinutes ?? 0, action: c.limits.action ?? "pause" } : null;
+        const l = c.limits ? { ratio: c.limits.ratio ?? 0, seedMinutes: c.limits.seedMinutes ?? 0, idleMinutes: c.limits.idleMinutes ?? 0, action: c.limits.action ?? "pause" } : null;
         details[t.id]!.seedLimits = l;
-        details[t.id]!.effectiveSeedLimits = l ?? { ratio: 0, seedMinutes: 0, action: "pause" };
+        details[t.id]!.effectiveSeedLimits = l ?? { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" };
       }
       if (c.action === "setRateLimits") {
         details[t.id]!.limits = { ...details[t.id]!.limits, downloadRate: c.download ?? 0, uploadRate: c.upload ?? 0 };
@@ -282,11 +282,11 @@ describe("what the conversations leave behind", () => {
     // The category's folder, relative to the download directory; the label is the category.
     expect(host.added[0]).toMatchObject({ magnet: MAGNET, label: "tv", savePath: "tv", tags: ["a", "b"], paused: false });
     expect(host.added[0]?.topFolder).toBeUndefined();
-    await call("/api/v2/torrents/setShareLimits", { hashes: MAGNET_HASH, ratioLimit: "1.5", seedingTimeLimit: "-1" });
+    await call("/api/v2/torrents/setShareLimits", { hashes: MAGNET_HASH, ratioLimit: "1.5", seedingTimeLimit: "-1", inactiveSeedingTimeLimit: "30" });
     await call("/api/v2/torrents/setShareLimits", { hashes: "all", ratioLimit: "-2", seedingTimeLimit: "-2" });
     await call("/api/v2/torrents/pause", { hashes: MAGNET_HASH.toUpperCase() });
     expect(host.controls.map((c) => [c.action, c.limits])).toEqual([
-      ["setSeedLimits", { ratio: 1.5, seedMinutes: 0, action: "pause" }],
+      ["setSeedLimits", { ratio: 1.5, seedMinutes: 0, idleMinutes: 30, action: "pause" }],
       ["setSeedLimits", null],
       ["pause", undefined],
     ]);
@@ -546,7 +546,7 @@ describe("changes reach apitorrent", () => {
     const info = {
       version: "1",
       downloadDir: DOWNLOADS,
-      seedLimits: { ratio: 0, seedMinutes: 0, action: "pause" },
+      seedLimits: { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" },
       queue: { maxActiveDownloads: 0, maxActiveSeeds: 0, maxActive: 0 },
       peerPort: 1,
       speeds: { downloadRate: 100, uploadRate: 0, alt },

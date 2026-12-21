@@ -275,6 +275,7 @@ fn share_limits_fall_back_to_the_category_then_to_the_global_ones() {
         Some(SeedLimits {
             ratio,
             seed_minutes,
+            idle_minutes: 0,
             action,
         })
     };

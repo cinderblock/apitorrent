@@ -73,7 +73,7 @@ export const SECTIONS: readonly Section[] = [
     title: t`Seeding`,
     group: "server",
     summary: t`When a finished torrent has shared enough`,
-    keywords: t`ratio seed time hours pause remove limits`,
+    keywords: t`ratio seed time hours idle inactive pause remove limits`,
     fields: ["seedLimits"],
     visible: always,
   },

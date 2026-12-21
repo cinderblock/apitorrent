@@ -86,9 +86,9 @@ describe("import wizard", () => {
       [
         t({ label: "tv", private: true, trackers: ["a.org", "b.org"], uploaded: 5, skippedFiles: 2, notCarried: ["kept out of Deluge's queue"], moveCompleted: "/done", sequential: true, superSeed: true }),
         t({ label: null, private: true, trackers: ["a.org"], limits: { downloadRate: 0, uploadRate: 9, maxConnections: null, uploadSlots: null }, paused: true }),
-        t({ label: "tv", seedLimits: { ratio: 2, seedMinutes: 0, action: "pause" }, editedTrackers: true, notCarried: ["kept out of Deluge's queue"], leftover: true, firstLast: true, limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: 2 } }),
+        t({ label: "tv", seedLimits: { ratio: 2, seedMinutes: 0, idleMinutes: 0, action: "pause" }, editedTrackers: true, notCarried: ["kept out of Deluge's queue"], leftover: true, firstLast: true, limits: { downloadRate: 0, uploadRate: 0, maxConnections: null, uploadSlots: 2 } }),
       ],
-      { ratio: 2, seedMinutes: 0, action: "pause" },
+      { ratio: 2, seedMinutes: 0, idleMinutes: 0, action: "pause" },
     );
     expect(c.labels).toEqual([
       ["", 1],
@@ -146,8 +146,8 @@ describe("import wizard", () => {
 
   test("seed limits in words", () => {
     expect(describeSeedLimits(null)).toBe("off");
-    expect(describeSeedLimits({ ratio: 2, seedMinutes: 0, action: "pause" })).toBe("ratio 2, then pause");
-    expect(describeSeedLimits({ ratio: 1.5, seedMinutes: 60, action: "remove" })).toBe("ratio 1.5 or 60 minutes of seeding, then remove");
+    expect(describeSeedLimits({ ratio: 2, seedMinutes: 0, idleMinutes: 0, action: "pause" })).toBe("ratio 2, then pause");
+    expect(describeSeedLimits({ ratio: 1.5, seedMinutes: 60, idleMinutes: 0, action: "remove" })).toBe("ratio 1.5 or 60 minutes of seeding, then remove");
   });
 
   test("a proxy in words, never with its password", () => {

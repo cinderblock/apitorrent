@@ -1009,6 +1009,7 @@ async fn seed_limits_pause_then_remove() {
     let ratio_1 = |action| SeedLimits {
         ratio: 1.0,
         seed_minutes: 0,
+        idle_minutes: 0,
         action,
     };
     core.set_seed_limits(&k(&id), Some(ratio_1(SeedLimitAction::Pause)))
@@ -1064,6 +1065,66 @@ async fn seed_limits_pause_then_remove() {
     }
     assert_eq!(
         std::fs::read(cfg.download_dir.join("share.bin")).unwrap(),
+        data
+    );
+    core.shutdown().await.unwrap();
+}
+
+/// Idle seeding: a torrent nobody downloads from stops after its time without an upload. That
+/// time is kept over a restart, only the time spent seeding counts, and resuming it by hand
+/// starts it over.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn idle_seeding_stops() {
+    use apitorrent_types::{SeedLimitAction, SeedLimits};
+
+    let root = tempfile::tempdir().unwrap();
+    let cfg = config(root.path());
+    let core = Core::start(cfg.clone()).await.unwrap();
+    let data = vec![7u8; 50_000];
+    let bytes = TorrentBuilder::new("quiet.bin", Version::V1)
+        .piece_length(16 * 1024)
+        .file(FileSource::from_bytes(&[], data.clone()))
+        .build()
+        .unwrap();
+    std::fs::write(cfg.download_dir.join("quiet.bin"), &data).unwrap();
+    let id = core.add(DEFAULT_SPACE, add_bytes(&bytes)).await.unwrap();
+    wait_for(&core, &id, TorrentState::Seeding).await;
+    core.set_seed_limits(
+        &k(&id),
+        Some(SeedLimits {
+            idle_minutes: 1,
+            action: SeedLimitAction::Pause,
+            ..SeedLimits::default()
+        }),
+    )
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let d = core.detail(&k(&id)).await.unwrap();
+    assert!((1..30).contains(&d.idle_secs), "{}", d.idle_secs);
+    assert_eq!(d.summary.state, TorrentState::Seeding);
+    core.shutdown().await.unwrap();
+
+    // Almost a minute went by.
+    let changed = rusqlite::Connection::open(cfg.data_dir.join("apitorrent.db"))
+        .unwrap()
+        .execute("UPDATE seeding SET idle_secs = 57", [])
+        .unwrap();
+    assert_eq!(changed, 1);
+    let core = Core::start(cfg.clone()).await.unwrap();
+    wait_for(&core, &id, TorrentState::Paused).await;
+    let d = core.detail(&k(&id)).await.unwrap();
+    assert!(d.seed_limit_reached);
+    assert!(d.idle_secs >= 60, "{}", d.idle_secs);
+
+    // Time doesn't count while it's stopped, and a person who starts it gives it new time.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(core.detail(&k(&id)).await.unwrap().idle_secs, d.idle_secs);
+    core.resume(&k(&id)).await.unwrap();
+    wait_for(&core, &id, TorrentState::Seeding).await;
+    assert!(core.detail(&k(&id)).await.unwrap().idle_secs < 30);
+    assert_eq!(
+        std::fs::read(cfg.download_dir.join("quiet.bin")).unwrap(),
         data
     );
     core.shutdown().await.unwrap();

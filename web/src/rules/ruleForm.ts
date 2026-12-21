@@ -86,7 +86,7 @@ export function describeSuperseded(a: SupersededAction): string {
     case "stop":
       return tr`pause`;
     case "seedLimits":
-      return a.limits.ratio > 0 || a.limits.seedMinutes > 0 ? describeSeedLimits(a.limits) : tr`keep seeding`;
+      return a.limits.ratio > 0 || a.limits.seedMinutes > 0 || a.limits.idleMinutes > 0 ? describeSeedLimits(a.limits) : tr`keep seeding`;
   }
 }
 

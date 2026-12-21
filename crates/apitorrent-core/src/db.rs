@@ -362,6 +362,10 @@ const MIGRATIONS: &[&str] = &[
     ) WITHOUT ROWID;
     ALTER TABLE imported ADD COLUMN machine TEXT;
     ",
+    // 31: how long a torrent has seeded since it last uploaded anything.
+    "
+    ALTER TABLE seeding ADD COLUMN idle_secs INTEGER NOT NULL DEFAULT 0;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -1175,16 +1179,18 @@ impl Database {
                     .limits
                     .map(|l| serde_json::to_string(&l).expect("limits serialize"));
                 self.conn.execute(
-                    "INSERT INTO seeding (torrent, seed_secs, limits, reached, space_id)
-                     VALUES (?1, ?2, ?3, ?4, ?5)
+                    "INSERT INTO seeding (torrent, seed_secs, limits, reached, space_id, idle_secs)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                      ON CONFLICT(space_id, torrent) DO UPDATE SET seed_secs = excluded.seed_secs,
-                         limits = excluded.limits, reached = excluded.reached",
+                         limits = excluded.limits, reached = excluded.reached,
+                         idle_secs = excluded.idle_secs",
                     params![
                         row.id,
                         to_i64(seed.seed_ms / 1000),
                         limits,
                         i64::from(seed.reached),
-                        row.space
+                        row.space,
+                        to_i64(seed.idle_ms / 1000)
                     ],
                 )?;
                 if *files != crate::files::FileOptions::default() {
@@ -1642,9 +1648,9 @@ impl Database {
 
     /// Every torrent's seeding state. Rows whose limits don't parse keep no limits.
     pub fn seed_states(&self) -> rusqlite::Result<Vec<(Key, crate::seeding::SeedState)>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT torrent, seed_secs, limits, reached, space_id FROM seeding")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT torrent, seed_secs, limits, reached, space_id, idle_secs FROM seeding",
+        )?;
         stmt.query_map([], |r| {
             let limits: Option<String> = r.get(2)?;
             Ok((
@@ -1653,6 +1659,8 @@ impl Database {
                     seed_ms: u64::try_from(r.get::<_, i64>(1)?).unwrap_or(0) * 1000,
                     limits: limits.and_then(|l| serde_json::from_str(&l).ok()),
                     reached: r.get::<_, i64>(3)? != 0,
+                    idle_ms: u64::try_from(r.get::<_, i64>(5)?).unwrap_or(0) * 1000,
+                    uploaded: None,
                 },
             ))
         })?
@@ -1667,11 +1675,12 @@ impl Database {
         let tx = self.conn.transaction()?;
         {
             let mut stmt = tx.prepare(
-                "INSERT INTO seeding (torrent, seed_secs, limits, reached, space_id)
-                 SELECT ?1, ?2, ?3, ?4, ?5
+                "INSERT INTO seeding (torrent, seed_secs, limits, reached, space_id, idle_secs)
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6
                  WHERE EXISTS (SELECT 1 FROM torrents WHERE id = ?1 AND space_id = ?5)
                  ON CONFLICT(space_id, torrent) DO UPDATE SET seed_secs = excluded.seed_secs,
-                     limits = excluded.limits, reached = excluded.reached",
+                     limits = excluded.limits, reached = excluded.reached,
+                     idle_secs = excluded.idle_secs",
             )?;
             for (key, s) in rows {
                 let limits = s
@@ -1682,7 +1691,8 @@ impl Database {
                     to_i64(s.seed_ms / 1000),
                     limits,
                     i64::from(s.reached),
-                    key.space
+                    key.space,
+                    to_i64(s.idle_ms / 1000)
                 ])?;
             }
         }

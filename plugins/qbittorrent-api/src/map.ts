@@ -50,6 +50,7 @@ function limits(l: SeedLimits) {
   return {
     ratio: l.ratio > 0 ? l.ratio : -1,
     minutes: l.seedMinutes > 0 ? l.seedMinutes : -1,
+    idle: l.idleMinutes > 0 ? l.idleMinutes : -1,
   };
 }
 
@@ -99,7 +100,7 @@ export function torrentInfo(
   d: TorrentDetail | undefined,
   now: number,
 ) {
-  const eff = d?.effectiveSeedLimits ?? { ratio: 0, seedMinutes: 0, action: "pause" as const };
+  const eff = d?.effectiveSeedLimits ?? { ratio: 0, seedMinutes: 0, idleMinutes: 0, action: "pause" as const };
   const lim = limits(eff);
   const left = amountLeft(t, d);
   const size = wantedSize(t, d);
@@ -125,12 +126,12 @@ export function torrentInfo(
     f_l_piece_prio: false,
     force_start: t.forced,
     hash: qbHash(t),
-    inactive_seeding_time_limit: -1,
+    inactive_seeding_time_limit: lim.idle,
     infohash_v1: t.infoHashV1 ?? "",
     infohash_v2: t.infoHashV2 ?? "",
     last_activity: moving ? secs(now) : addedOn,
     magnet_uri: d?.magnet ?? "",
-    max_inactive_seeding_time: -1,
+    max_inactive_seeding_time: lim.idle,
     max_ratio: lim.ratio,
     max_seeding_time: lim.minutes,
     name: t.name,
@@ -310,8 +311,8 @@ export function preferences(app: AppInfo) {
     max_active_downloads: limit(q.maxActiveDownloads),
     max_active_torrents: limit(q.maxActive),
     max_active_uploads: limit(q.maxActiveSeeds),
-    max_inactive_seeding_time: -1,
-    max_inactive_seeding_time_enabled: false,
+    max_inactive_seeding_time: l.idleMinutes > 0 ? l.idleMinutes : -1,
+    max_inactive_seeding_time_enabled: l.idleMinutes > 0,
     max_ratio: l.ratio > 0 ? l.ratio : -1,
     max_ratio_act: action,
     max_ratio_enabled: l.ratio > 0,

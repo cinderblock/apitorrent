@@ -184,6 +184,7 @@ impl ShareLimits {
         let limits = SeedLimits {
             ratio: self.ratio.max(0.0),
             seed_minutes: minutes,
+            idle_minutes: 0,
             action,
         };
         (limits.active().then_some(limits), notes)

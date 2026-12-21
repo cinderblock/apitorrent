@@ -19,7 +19,7 @@ test("rules are described in words", () => {
   r.tags = ["distro", "iso"];
   r.keepTagged = ["keep", "archive"];
   r.match.sources = ["plugin:ubuntu-releases"];
-  r.superseded = { action: "seedLimits", limits: { ratio: 2, seedMinutes: 0, action: "remove" } };
+  r.superseded = { action: "seedLimits", limits: { ratio: 2, seedMinutes: 0, idleMinutes: 0, action: "remove" } };
   r.alias = { path: "library/ubuntu/latest.iso", file: "*.iso" };
   expect(describeRule(r)).toBe(
     "Keeps the latest 2 · from plugin:ubuntu-releases · label ubuntu · tags distro, iso · " +
