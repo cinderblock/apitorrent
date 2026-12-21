@@ -93,6 +93,9 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "announce",
         // `GET /blocklist`, `POST /blocklist/refresh` and `Settings.blocklist`.
         "blocklist",
+        // `Settings.peer_countries`, `GET /peer-countries` (server admins), and
+        // `PeerInfo.country`.
+        "peer-countries",
         // `PUT /alt-speeds`, `Settings.altSpeeds` and `SessionStats.altSpeeds`.
         "altSpeeds",
         // `PUT /torrents/{id}/force-start` and `TorrentSummary.forced`.
@@ -1002,6 +1005,18 @@ pub(crate) async fn blocklist(
     State(s): State<AppState>,
 ) -> Json<apitorrent_types::blocklist::BlocklistStatus> {
     Json(s.core.blocklist_status())
+}
+
+/// `GET /peer-countries`: the database peers' countries are looked up in. Server admins only:
+/// an error can name a file on the server.
+pub(crate) async fn peer_countries(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    Json(s.core.peer_countries_status()).into_response()
 }
 
 /// `GET /watch-folders`: how the watch folders that are on are doing. Server admins only:

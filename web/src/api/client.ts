@@ -21,6 +21,7 @@ import type { LibraryStatus } from "./generated/LibraryStatus";
 import type { LocatorCheck } from "./generated/LocatorCheck";
 import type { SeedLimits } from "./generated/SeedLimits";
 import type { TlsStatus } from "./generated/TlsStatus";
+import type { PeerCountriesStatus } from "./generated/PeerCountriesStatus";
 import type { SessionStats } from "./generated/SessionStats";
 import type { TransferHistory } from "./generated/TransferHistory";
 import type { HistoryRange } from "./generated/HistoryRange";
@@ -275,6 +276,8 @@ export const api = {
   watchFolders: () => request<WatchFolderStatus[]>("GET", "/watch-folders"),
   /** The blocklist in force, and how its last refresh went. */
   blocklist: () => request<BlocklistStatus>("GET", "/blocklist"),
+  /** The database peers' countries are looked up in (server admins). */
+  peerCountries: () => request<PeerCountriesStatus>("GET", "/peer-countries"),
   /** Load the blocklist again now (server admins). Answers at once; `blocklist` says how it went. */
   refreshBlocklist: () => request<BlocklistStatus>("POST", "/blocklist/refresh"),
   /** Import into the page's space, or the space `slug`, waiting until it's done. */

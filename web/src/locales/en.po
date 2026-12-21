@@ -3538,6 +3538,14 @@ msgstr "Counting since {time}."
 msgid "Counting since {time}. Show in UTC"
 msgstr "Counting since {time}. Show in UTC"
 
+#: src/settings/peerCountries.ts
+msgid "Countries can't be shown: {error}"
+msgstr "Countries can't be shown: {error}"
+
+#: src/components/DetailPane.tsx
+msgid "Country"
+msgstr "Country"
+
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
@@ -4099,6 +4107,10 @@ msgstr "Downloading at once"
 #: src/components/FilesTreeTab.tsx
 msgid "Downloading in order"
 msgstr "Downloading in order"
+
+#: src/settings/peerCountries.ts
+msgid "Downloading the database…"
+msgstr "Downloading the database…"
 
 #: src/settings/ServerSections.tsx
 msgid "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
@@ -5268,6 +5280,10 @@ msgstr "Include the .torrent files (otherwise magnet links only)"
 msgid "Include unfinished torrents"
 msgstr "Include unfinished torrents"
 
+#: src/components/countries.tsx
+msgid "Includes GeoLite data created by MaxMind"
+msgstr "Includes GeoLite data created by MaxMind"
+
 #: src/components/StatusTips.tsx
 msgid "Incoming"
 msgstr "Incoming"
@@ -5381,6 +5397,10 @@ msgstr "Inviting someone needs a fresh sign-in."
 #: src/settings/OtherSections.tsx
 msgid "IP address"
 msgstr "IP address"
+
+#: src/components/countries.tsx
+msgid "IP Geolocation by DB-IP"
+msgstr "IP Geolocation by DB-IP"
 
 #: src/settings/ServerSections.tsx
 msgid "IPv4 peers only, and no UDP trackers. A username is sent as the user ID; there is no password."
@@ -5819,6 +5839,10 @@ msgstr "Leave empty to keep saved token"
 #: src/plugins/SchemaForm.tsx
 msgid "Leave empty to keep the current value"
 msgstr "Leave empty to keep the current value"
+
+#: src/settings/PeerCountriesCard.tsx
+msgid "Leave empty to use DB-IP's"
+msgstr "Leave empty to use DB-IP's"
 
 #: src/components/MoveCompletedFields.tsx
 msgid "Leave in place"
@@ -6721,6 +6745,10 @@ msgstr "No connected peer has it"
 #: src/users/UsersPage.tsx
 msgid "no credentials"
 msgstr "no credentials"
+
+#: src/settings/peerCountries.ts
+msgid "No database loaded yet. It loads when someone looks at a torrent with peers."
+msgstr "No database loaded yet. It loads when someone looks at a torrent with peers."
 
 #: src/settings/networks.ts
 msgid "No DNS server can be used through {name}, so trackers can't be found by name. Enter a DNS server's IP address in this interface's settings."
@@ -7738,6 +7766,10 @@ msgstr "peer address"
 #: src/settings/ServerSections.tsx
 msgid "Peer connections"
 msgstr "Peer connections"
+
+#: src/settings/PeerCountriesCard.tsx
+msgid "Peer countries"
+msgstr "Peer countries"
 
 #: src/components/clientImport.ts
 msgid "Peer discovery and port forwarding"
@@ -9484,6 +9516,10 @@ msgstr "Show only what it keeps"
 msgid "Show or hide keyboard shortcuts"
 msgstr "Show or hide keyboard shortcuts"
 
+#: src/settings/PeerCountriesCard.tsx
+msgid "Show peers' countries"
+msgstr "Show peers' countries"
+
 #: src/rules/CleanupEditor.tsx
 msgid "Show what matches now"
 msgstr "Show what matches now"
@@ -10219,6 +10255,10 @@ msgstr "The file list arrives with the metadata, which is being fetched from pee
 msgid "The file list arrives with the metadata, which is being fetched from peers."
 msgstr "The file list arrives with the metadata, which is being fetched from peers."
 
+#: src/settings/peerCountries.ts
+msgid "The file with peers' countries must be a full path on the server."
+msgstr "The file with peers' countries must be a full path on the server."
+
 #: src/components/PackForm.tsx
 msgid "The files are linked, not copied, so the pack takes no extra disk space. The original torrents keep seeding."
 msgstr "The files are linked, not copied, so the pack takes no extra disk space. The original torrents keep seeding."
@@ -10243,6 +10283,10 @@ msgstr "The folder for unfinished files must be a full path: {folder}"
 msgid "The folder must be inside one of the space's storage folders: {roots}"
 msgstr "The folder must be inside one of the space's storage folders: {roots}"
 
+#: src/settings/PeerCountriesCard.tsx
+msgid "The full path of an .mmdb file on the server, such as GeoLite2 Country. With one, nothing is downloaded."
+msgstr "The full path of an .mmdb file on the server, such as GeoLite2 Country. With one, nothing is downloaded."
+
 #: src/components/clientImport.ts
 msgid "the handshake only, when the peer allows"
 msgstr "the handshake only, when the peer allows"
@@ -10256,8 +10300,8 @@ msgid "The import finds {clients} on this server, and keeps each torrent's files
 msgstr "The import finds {clients} on this server, and keeps each torrent's files, progress, and labels."
 
 #: src/settings/model.ts
-msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, and proxy"
-msgstr "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, and proxy"
+msgid "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
+msgstr "The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, proxy, and peer countries"
 
 #: src/auth/EnrollPage.tsx
 msgid "The invitation works once, until {expires}."
@@ -10322,6 +10366,10 @@ msgstr "The password is kept in memory only. If apitorrent restarts, sign in aga
 #: src/auth/AccountPage.tsx
 msgid "The passwords don't match."
 msgstr "The passwords don't match."
+
+#: src/settings/PeerCountriesCard.tsx
+msgid "The peer list can show which country each peer is in. This server looks that up by itself, so peers' addresses aren't sent anywhere."
+msgstr "The peer list can show which country each peer is in. This server looks that up by itself, so peers' addresses aren't sent anywhere."
 
 #: src/settings/model.ts
 msgid "The peer port and the DHT port must differ."
@@ -10998,8 +11046,8 @@ msgid "Tracker passkeys"
 msgstr "Tracker passkeys"
 
 #: src/settings/model.ts
-msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force"
-msgstr "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force"
+msgid "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
+msgstr "tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force country countries geoip geolocation flag database"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -11451,6 +11499,18 @@ msgstr "Username"
 #: src/users/UsersPage.tsx
 msgid "Users"
 msgstr "Users"
+
+#: src/settings/PeerCountriesCard.tsx
+msgid "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
+msgstr "Uses DB-IP's free database, about 4 MB. The server downloads it from download.db-ip.com, and again each month, but only while someone looks at a torrent with peers."
+
+#: src/settings/peerCountries.ts
+msgid "Using {database}, made on {made}."
+msgstr "Using {database}, made on {made}."
+
+#: src/settings/peerCountries.ts
+msgid "Using {database}."
+msgstr "Using {database}."
 
 #: src/components/memory.ts
 msgid "uTP connections"
@@ -11956,6 +12016,10 @@ msgstr "Your browser should have opened the server's page. Create a passkey ther
 #: src/components/TlsSection.tsx
 msgid "your own certificate (reloaded when the files change)"
 msgstr "your own certificate (reloaded when the files change)"
+
+#: src/settings/PeerCountriesCard.tsx
+msgid "Your own database"
+msgstr "Your own database"
 
 #: src/auth/LoginPage.tsx
 msgid "Your passkey worked. This server also asks for your password."

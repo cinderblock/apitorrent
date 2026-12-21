@@ -10,6 +10,7 @@ import type { LibrarySettings } from "./LibrarySettings";
 import type { MoveCompleted } from "./MoveCompleted";
 import type { NamingPolicy } from "./NamingPolicy";
 import type { NetworkSettings } from "./NetworkSettings";
+import type { PeerCountriesSettings } from "./PeerCountriesSettings";
 import type { ProxySettings } from "./ProxySettings";
 import type { QueueSettings } from "./QueueSettings";
 import type { SeedLimits } from "./SeedLimits";
@@ -115,6 +116,10 @@ proxy: ProxySettings,
  * A blocklist kept up to date from a file or a URL.
  */
 blocklist: BlocklistSettings, 
+/**
+ * Whether peers' countries are looked up, and in what.
+ */
+peerCountries: PeerCountriesSettings, 
 /**
  * A second pair of server-wide rates, for parts of the week or at the flip of a switch.
  */

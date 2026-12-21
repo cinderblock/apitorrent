@@ -574,6 +574,7 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     core.run_programs(programs);
+    core.look_up_countries();
 
     let web_ui = match args.web_root {
         Some(dir) => WebUi::Dir(dir),

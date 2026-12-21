@@ -25,6 +25,7 @@ import {
 import { announceMessage, WAITS_MS } from "./announce";
 import { clientInfo, clientName } from "./clients";
 import { ContextMenu } from "./ContextMenu";
+import { CountriesCredit, countryName } from "./countries";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
 import { FilesTreeTab } from "./FilesTreeTab";
 import { IconBan, IconCopy, IconEdit, IconTracker } from "./Icons";
@@ -593,59 +594,78 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
         {totalUp > 0 && <span>↑ {formatRate(totalUp)}</span>}
         <span className="muted"><Trans>Right-click a peer for actions</Trans></span>
       </div>
-      <table className="files">
-        <thead>
-          <tr>
-            <th><Trans>Address</Trans></th>
-            <th><Trans>Client</Trans></th>
-            <th><Trans>Progress</Trans></th>
-            <th className="end"><Trans>Down</Trans></th>
-            <th className="end"><Trans>Up</Trans></th>
-            <th><Trans>Flags</Trans></th>
-          </tr>
-        </thead>
-        <tbody>
-          {detail.peers.map((p) => (
-            <tr
-              key={p.address}
-              onContextMenu={(e) => {
-                if (e.shiftKey) return;
-                e.preventDefault();
-                e.stopPropagation();
-                setPeerMenu({ anchor: { x: e.clientX, y: e.clientY }, peer: p });
-              }}
-            >
-              <td className="cell-path">
-                <code>{p.address}</code>
-                {!readOnly && (
-                  <button
-                    type="button"
-                    className="peer-ban-btn"
-                    disabled={banning === p.address}
-                    title={tr`Ban ${{ address: peerIpFromAddress(p.address) }}`}
-                    onClick={() => void banPeer(p)}
-                  >
-                    <Trans>Ban</Trans>
-                  </button>
-                )}
-              </td>
-              <td>{p.client || <span className="muted"><Trans>unknown</Trans></span>}</td>
-              <td>{formatPercent(p.progress)}</td>
-              <td className="end">{formatRate(p.downloadRate)}</td>
-              <td className="end">{formatRate(p.uploadRate)}</td>
-              <td>
-                <code>{p.flags}</code>
-              </td>
+      <div className="peers-table-wrap">
+        <table className="files peers-table">
+          <thead>
+            <tr>
+              <th><Trans>Address</Trans></th>
+              <th className="peer-client"><Trans>Client</Trans></th>
+              {detail.countriesFrom && <th className="peer-country"><Trans>Country</Trans></th>}
+              <th className="peer-progress"><Trans>Progress</Trans></th>
+              <th className="peer-rate end"><Trans>Down</Trans></th>
+              <th className="peer-rate end"><Trans>Up</Trans></th>
+              <th className="peer-flags"><Trans>Flags</Trans></th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {detail.peers.map((p) => (
+              <tr
+                key={p.address}
+                onContextMenu={(e) => {
+                  if (e.shiftKey) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setPeerMenu({ anchor: { x: e.clientX, y: e.clientY }, peer: p });
+                }}
+              >
+                <td className="cell-path">
+                  <code>{p.address}</code>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="peer-ban-btn"
+                      disabled={banning === p.address}
+                      title={tr`Ban ${{ address: peerIpFromAddress(p.address) }}`}
+                      onClick={() => void banPeer(p)}
+                    >
+                      <Trans>Ban</Trans>
+                    </button>
+                  )}
+                </td>
+                <td>{p.client || <span className="muted"><Trans>unknown</Trans></span>}</td>
+                {detail.countriesFrom && (
+                  <td>
+                    {p.country ? (
+                      <>
+                        <code>{p.country}</code> {countryName(p.country)}
+                      </>
+                    ) : (
+                      <span className="muted"><Trans>unknown</Trans></span>
+                    )}
+                  </td>
+                )}
+                <td>{formatPercent(p.progress)}</td>
+                <td className="end">{formatRate(p.downloadRate)}</td>
+                <td className="end">{formatRate(p.uploadRate)}</td>
+                <td>
+                  <code>{p.flags}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className="hint muted">
         <Trans>
           Flags: O we connected to it, C we choke it, I we want its pieces, c it chokes us, i it wants ours, P on parole (suspected of bad data, given whole
           pieces only), U over uTP, E encrypted.
         </Trans>
       </p>
+      {detail.countriesFrom && (
+        <p className="hint muted">
+          <CountriesCredit from={detail.countriesFrom} />
+        </p>
+      )}
       {peerMenu && (
         <ContextMenu
           anchor={peerMenu.anchor}

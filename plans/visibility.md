@@ -58,7 +58,7 @@ Five things a person expects to be able to see, each landing as its own commit:
 - [x] Log viewer
 - [x] Piece map
 - [x] Totals and speed history
-- [ ] Peer countries
+- [x] Peer countries
 - [ ] Memory measured
 - [ ] Gemini review of the text
 - [ ] Step 12 ticked, CI green, deployed

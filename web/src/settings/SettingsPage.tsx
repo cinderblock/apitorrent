@@ -25,6 +25,7 @@ import { useSpaceContext } from "../spaces/context";
 import { withPrefix } from "../spaces/prefix";
 import { useNarrow } from "../useNarrow";
 import { BlocklistCard } from "./BlocklistCard";
+import { PeerCountriesCard } from "./PeerCountriesCard";
 import { dirtySections, draftProblems, filterSections, forSaving, listTitles, sectionById, settingsPath, visibleSections, type Section, type SectionGroup, type SectionId } from "./model";
 import { AppearanceSection, BansSection, ImportSection } from "./OtherSections";
 import { FilesSection, GroupsSection, LibrarySection, NetworkSection, SeedingSection, TransfersSection, type DraftProps } from "./ServerSections";
@@ -443,7 +444,12 @@ function SectionBody({
       {section.id === "transfers" && <TransfersSection {...props} />}
       {section.id === "seeding" && <SeedingSection {...props} />}
       {section.id === "groups" && <GroupsSection {...props} />}
-      {section.id === "network" && <NetworkSection {...props} />}
+      {section.id === "network" && (
+        <>
+          <NetworkSection {...props} />
+          <PeerCountriesCard {...props} />
+        </>
+      )}
       {section.id === "files" && <FilesSection {...props} />}
       {section.id === "library" && <LibrarySection {...props} />}
       {section.id === "bans" && (

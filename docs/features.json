@@ -937,14 +937,15 @@
         },
         {
           "name": "Peer countries",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
             "deluge": "yes",
             "rt": "yes",
             "biglybt": "yes"
-          }
+          },
+          "notes": "Looked up on the server, in DB-IP's free database or a file you supply. Can be switched off."
         },
         {
           "name": "Speed history",

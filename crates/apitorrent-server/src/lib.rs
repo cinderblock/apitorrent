@@ -335,6 +335,7 @@ pub(crate) fn build_router(
         .route("/bans/{ip}", delete(routes::unban))
         .route("/alt-speeds", put(routes::set_alt_speeds))
         .route("/blocklist", get(routes::blocklist))
+        .route("/peer-countries", get(routes::peer_countries))
         .route("/watch-folders", get(routes::watch_folders))
         .route("/programs", get(routes::programs))
         .route("/blocklist/refresh", post(routes::refresh_blocklist))

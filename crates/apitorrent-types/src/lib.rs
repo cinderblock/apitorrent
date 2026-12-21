@@ -17,6 +17,7 @@ pub mod backup;
 pub mod blocklist;
 pub mod bulk;
 pub mod cleanup;
+pub mod countries;
 pub mod create;
 pub mod files;
 pub mod filters;
@@ -339,6 +340,9 @@ pub struct TorrentDetail {
     /// The naming the torrent's files were laid out with.
     pub naming: NamingPolicy,
     pub peers: Vec<PeerInfo>,
+    /// Whose data the peers' countries are from; null while they aren't looked up.
+    #[serde(default)]
+    pub countries_from: Option<countries::CountriesFrom>,
     pub tracker_status: Vec<TrackerInfo>,
     /// The torrent's own seed limits (`null`: its group's or the instance's).
     pub seed_limits: Option<SeedLimits>,
@@ -401,6 +405,9 @@ pub struct PeerInfo {
     /// interested, `c` it chokes us, `i` it's interested, `P` on parole, `U` over uTP,
     /// `E` encrypted.
     pub flags: String,
+    /// The two-letter code of the country its address is in; null when that isn't known.
+    #[serde(default)]
+    pub country: Option<String>,
 }
 
 /// A tracker and how its last announce went.
@@ -736,6 +743,9 @@ pub struct Settings {
     /// A blocklist kept up to date from a file or a URL.
     #[serde(default)]
     pub blocklist: blocklist::BlocklistSettings,
+    /// Whether peers' countries are looked up, and in what.
+    #[serde(default)]
+    pub peer_countries: countries::PeerCountriesSettings,
     /// A second pair of server-wide rates, for parts of the week or at the flip of a switch.
     #[serde(default)]
     pub alt_speeds: speeds::AltSpeeds,
