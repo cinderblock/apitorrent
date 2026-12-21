@@ -848,8 +848,9 @@ address you are using, open one of the links shown within 60 seconds, or the cha
 
 ### Under a path of a site you already have
 
-apitorrent can share a host name with other things, such as at `https://example.com/torrents/`.
-Give the path in `--public-url` (or `APITORRENT_PUBLIC_URLS`); there is nothing else to set:
+apitorrent can share a host name with other apps, such as at `https://example.com/torrents/`.
+Include the path in `--public-url` (or `APITORRENT_PUBLIC_URLS`). The path has no setting of its
+own:
 
 ```sh
 apitorrentd --public-url https://example.com/torrents/ --trusted-proxy 127.0.0.1
@@ -858,7 +859,7 @@ apitorrentd --public-url https://example.com/torrents/ --trusted-proxy 127.0.0.1
 With nginx:
 
 ```nginx
-# Beside your server blocks, once. It passes the live connection on.
+# In the http block, outside the server blocks, once. It passes WebSocket connections on.
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
@@ -895,12 +896,13 @@ A proxy that removes the path before passing a request on works too.
   `/torrents/metrics`, and invitation links. In the desktop app and the command line, the
   server's address is `https://example.com/torrents`. For Sonarr and the like, put the path in
   front of the [URL base](#qbittorrent-clients-sonarr-radarr-prowlarr-autobrr-cross-seed):
-  `/torrents/api/v1/plugins/qbittorrent-api`.
+  `/torrents/api/v1/plugins/qbittorrent-api`. A space is at `/torrents/s/<slug>/`.
 - **At its other addresses**, such as `http://localhost:8742`, nothing changes: there is no path
   there.
-- **Share a host only with things you trust.** To a browser, everything on one host name is the
-  same site, so a page from another app there can act as you in apitorrent while you are signed
-  in. A host name of its own, such as `torrents.example.com`, keeps them apart.
+- **Share a host name only with apps you trust.** To a browser, everything at one host name is
+  one origin, so a page from another app there can act as you in apitorrent while you are signed
+  in. If you don't trust them all, give apitorrent a host name of its own, such as
+  `torrents.example.com`.
 - The path can't begin with `/api`, `/assets`, `/health`, `/metrics`, or `/s`, which apitorrent
   uses itself.
 
@@ -1006,13 +1008,14 @@ be let past a sign-in. nginx's listing hides dotfiles but serves them; a rule th
 `apitorrent` controls a server, on the same computer or another. The Linux installer and the
 container image include it. For any other computer, download it from the
 [latest release](https://github.com/cinderblock/apitorrent/releases/latest) (the files that
-start with `apitorrent-cli`), name it `apitorrent`, and make it executable.
+start with `apitorrent-cli`) and name it `apitorrent` (`apitorrent.exe` on Windows). On Linux and
+macOS, make it executable.
 
 ```sh
 apitorrent login https://torrents.example.com   # approve this computer in your browser
 apitorrent list --state downloading
 apitorrent add some.torrent --to /srv/films --label films --tag new
-apitorrent show 3fa9                            # the first characters of its id are enough
+apitorrent show 3fa9                            # the first 4 characters of its id, or more
 apitorrent limits 3fa9 --down 2M --up none
 apitorrent remove 3fa9 --trash
 ```
@@ -1025,7 +1028,8 @@ apitorrent remove 3fa9 --trash
   browser, `login --token` asks for an API token, or for a one-use token from `apitorrentd
   register-device`. No token is ever an option of a command, so none ends up in your shell's
   history. Sign-ins are kept in a file that only you can read. `apitorrent logout` removes this
-  computer from the server too.
+  computer from the server too. An API token stays valid until you revoke it (Account → API
+  tokens).
 - **Several servers.** Sign in to each, then choose with `--server NAME` or
   `apitorrent servers --default NAME`. `--space` works in another space.
 - **A link with a passkey** in it is best piped in, so that it stays out of the history:
@@ -1039,8 +1043,9 @@ apitorrent remove 3fa9 --trash
 
   A script that never signed in takes an API token from a file: `--token-file FILE` (or
   `APITORRENT_TOKEN_FILE`), with the address in `--server` (or `APITORRENT_SERVER`).
-- **Exit codes**: 0 done, 1 something failed, 2 wrong usage, 3 no such torrent, 4 not signed in
-  or not allowed, 5 the server can't be reached.
+- **Exit codes**: 0 done, 1 something failed, 2 wrong usage, 3 no such torrent or several that
+  match, 4 not signed in or not allowed, 5 the server can't be reached or its certificate isn't
+  trusted.
 - **Completion** for bash, zsh, fish, elvish, and PowerShell: `apitorrent completions --help`
   says where each shell's goes.
 - **In the container**: `docker exec -it apitorrent apitorrent login --token`, then for example
@@ -1051,9 +1056,9 @@ apitorrent remove 3fa9 --trash
 `/metrics` has the server's figures in Prometheus' text format: torrents by state, speeds, bytes
 transferred, peers, connections, whether the peer port is open, and memory.
 
-It needs an API token, like the rest of the API; a read-only one is enough. A token shows the
-space it was made in. The figures of the whole server are there too when the token is a server
-admin's.
+It needs an API token (Account → API tokens), like the rest of the API; a read-only one is
+enough. A token shows the space it was made in. A server admin's token also shows the figures of
+the whole server.
 
 ```yaml
 scrape_configs:
@@ -1067,10 +1072,11 @@ scrape_configs:
 
 - **Several spaces**: a job for each, with a token from each. Every series of a space has its
   short name in the label `space`.
-- **Each torrent**: add `params: { torrents: ["true"] }` for series of every torrent's progress,
-  speeds, peers, and bytes transferred. They have the torrent's id as a label, and
-  `apitorrent_torrent_info` has its name, label, and state. It is about ten series a torrent, so
-  many torrents make a lot of them.
+- **Under a path**: add `metrics_path: /torrents/metrics`.
+- **Each torrent**: add `params: { torrents: ["true"] }` for every torrent's progress, speeds,
+  peers, and bytes transferred. Each series has the labels `space` and `id`, and
+  `apitorrent_torrent_info` adds the torrent's name, label, and state. That is nine series a
+  torrent, so many torrents make a lot of them.
 - No label holds a tracker's address or a passkey.
 
 ## Updates

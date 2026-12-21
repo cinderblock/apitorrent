@@ -1077,7 +1077,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "The apitorrent command, for servers here or elsewhere, with JSON output and shell completions."
+          "notes": "The `apitorrent` command, for servers here or elsewhere, with JSON output and shell completions."
         },
         {
           "name": "Works under a URL sub-path",
@@ -1107,7 +1107,7 @@
               "sourceLabel": "BiglyBT wiki: Simple API"
             }
           },
-          "notes": "An OpenAPI document, [`openapi.json`](openapi.json), made from the code. Every server serves its own at `/api/v1/openapi.json`."
+          "notes": "An OpenAPI document, [`openapi.json`](openapi.json), made from the code. Every server has its own at `/api/v1/openapi.json`, once you sign in."
         },
         {
           "name": "Back up and restore torrents",

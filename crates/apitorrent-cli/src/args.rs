@@ -8,13 +8,13 @@ use clap_complete::Shell;
 use crate::output::parse_speed;
 
 const AFTER_HELP: &str = "\
-Name a torrent by its id (the first few characters are enough), its info-hash, or its whole \
-name. `-` reads ids from standard input, one per line:
+Name a torrent by its id (the first 4 characters or more), its info-hash, or its whole name. \
+`-` reads ids from standard input, one per line:
 
   apitorrent list --label iso --ids | apitorrent stop -
 
-Exit codes: 0 done, 1 something failed, 2 wrong usage, 3 no such torrent, 4 not signed in or \
-not allowed, 5 the server can't be reached.";
+Exit codes: 0 done, 1 something failed, 2 wrong usage, 3 no such torrent or several that match, \
+4 not signed in or not allowed, 5 the server can't be reached or its certificate isn't trusted.";
 
 /// Control an apitorrent server, on this computer or another.
 #[derive(Debug, Parser)]
@@ -33,12 +33,14 @@ pub(crate) struct Global {
     #[arg(long, env = "APITORRENT_SERVER", global = true, value_name = "NAME")]
     pub(crate) server: Option<String>,
 
-    /// The space to work in, by its short name. Default: the token's, or the one you used last.
+    /// The space to work in, by its short name. Default: the API token's, or the one you last
+    /// used in the web UI.
     #[arg(long, env = "APITORRENT_SPACE", global = true)]
     pub(crate) space: Option<String>,
 
     /// Sign in with the API token in this file, for scripts and containers that never ran
-    /// `apitorrent login`. `--server` is then the server's address.
+    /// `apitorrent login`. `--server` is then the server's address, and its certificate must be
+    /// one this computer trusts already.
     #[arg(
         long,
         env = "APITORRENT_TOKEN_FILE",
@@ -61,7 +63,7 @@ pub(crate) enum Command {
     /// List torrents.
     #[command(visible_alias = "ls")]
     List(List),
-    /// Show one torrent: its files, trackers, and peers.
+    /// Show one torrent: its files, trackers, and, with `--peers`, its peers.
     Show(Show),
     /// Add torrents from `.torrent` files, magnet links, or URLs.
     Add(Add),
@@ -98,7 +100,8 @@ pub(crate) enum Command {
     ///
     /// For bash: `apitorrent completions bash > ~/.local/share/bash-completion/completions/apitorrent`.
     /// For zsh, save it as `_apitorrent` in a folder of your `fpath`. For fish:
-    /// `apitorrent completions fish > ~/.config/fish/completions/apitorrent.fish`. For
+    /// `apitorrent completions fish > ~/.config/fish/completions/apitorrent.fish`. For elvish,
+    /// add `eval (apitorrent completions elvish | slurp)` to `~/.config/elvish/rc.elv`. For
     /// PowerShell, add `apitorrent completions powershell | Out-String | Invoke-Expression`
     /// to your profile.
     Completions { shell: Shell },
@@ -121,7 +124,7 @@ pub(crate) struct List {
     #[arg(long, value_enum, value_delimiter = ',')]
     pub(crate) state: Vec<State>,
 
-    /// Only torrents with this label. An empty one finds those without a label.
+    /// Only torrents with this label. `--label ""` finds those without a label.
     #[arg(long)]
     pub(crate) label: Option<String>,
 
@@ -165,6 +168,7 @@ pub(crate) enum State {
 pub(crate) enum Sort {
     /// Newest first.
     Added,
+    /// From A to Z.
     Name,
     /// Largest first.
     Size,
@@ -203,10 +207,11 @@ pub(crate) struct Add {
     #[arg(long, alias = "stopped")]
     pub(crate) paused: bool,
 
+    /// Give them this label.
     #[arg(long)]
     pub(crate) label: Option<String>,
 
-    /// Repeat it for several.
+    /// Give them this tag. Repeat it for several.
     #[arg(long)]
     pub(crate) tag: Vec<String>,
 
