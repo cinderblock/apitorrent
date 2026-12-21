@@ -214,6 +214,9 @@ struct FileSlot {
     /// Serialises writes to a linked file, so two pieces can't both unshare it and lose
     /// one write to the other's copy.
     unshare: Mutex<()>,
+    /// The open handle can only read: the file is read-only, as µTorrent leaves finished
+    /// ones.
+    read_only: AtomicBool,
     /// While the file is copied to another volume: what was written to it since.
     written: Mutex<Option<Vec<Range<u64>>>>,
 }
@@ -266,6 +269,7 @@ impl FileStorage {
                 dirty: AtomicBool::new(false),
                 linked: AtomicBool::new(false),
                 unshare: Mutex::new(()),
+                read_only: AtomicBool::new(false),
                 written: Mutex::new(None),
             })
             .collect();
@@ -355,7 +359,7 @@ impl FileStorage {
             if reflink_copy::reflink(path, &tmp).is_err() {
                 std::fs::copy(path, &tmp)?;
             }
-            OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
+            flush_copy(&tmp)?;
             std::fs::rename(&tmp, path)?;
             slot.linked.store(false, Ordering::Release);
         }
@@ -506,23 +510,38 @@ impl FileStorage {
     /// `create` is false.
     fn handle(&self, file: usize, path: &Path, create: bool) -> io::Result<Option<Arc<File>>> {
         let key = (self.id, file);
-        if let Some(f) = self.pool.get(key) {
+        let slot = &self.files[file];
+        let open = || {
+            self.pool
+                .get(key)
+                .filter(|_| !(create && slot.read_only.load(Ordering::Acquire)))
+        };
+        if let Some(f) = open() {
             return Ok(Some(f));
         }
-        let _opening = self.files[file]
-            .opening
-            .lock()
-            .expect("opening lock poisoned");
-        if let Some(f) = self.pool.get(key) {
+        let _opening = slot.opening.lock().expect("opening lock poisoned");
+        if let Some(f) = open() {
             return Ok(Some(f));
         }
-        let opened = if create {
+        let denied = |r: &io::Result<File>| matches!(r, Err(e) if e.kind() == io::ErrorKind::PermissionDenied);
+        let mut read_only = false;
+        let mut opened = if create {
             open_or_create(path)
         } else {
             OpenOptions::new().read(true).write(true).open(path)
         };
+        if denied(&opened) {
+            if !create {
+                // Reading is all that seeding and checking need.
+                opened = File::open(path);
+                read_only = true;
+            } else if make_writable(path)? {
+                opened = open_or_create(path);
+            }
+        }
         match opened {
             Ok(f) => {
+                slot.read_only.store(read_only, Ordering::Release);
                 let f = Arc::new(f);
                 self.pool.insert(key, f.clone());
                 Ok(Some(f))
@@ -1089,6 +1108,30 @@ fn sync_together(handles: &[Arc<File>]) -> io::Result<()> {
     })
 }
 
+/// Take Windows' read-only mark off a file, which µTorrent puts on finished ones. Returns
+/// whether it had one. Elsewhere being read-only is a matter of permissions, which are left
+/// as they are.
+fn make_writable(path: &Path) -> io::Result<bool> {
+    let mut permissions = std::fs::metadata(path)?.permissions();
+    if !cfg!(windows) || !permissions.readonly() {
+        return Ok(false);
+    }
+    #[expect(
+        clippy::permissions_set_readonly_false,
+        reason = "only on Windows, where it clears the attribute and nothing else"
+    )]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(path, permissions)?;
+    Ok(true)
+}
+
+/// Flush a copy just made of a file. Copying keeps the read-only mark, and a file has to be
+/// open for writing to be flushed.
+pub fn flush_copy(path: &Path) -> io::Result<()> {
+    make_writable(path)?;
+    OpenOptions::new().write(true).open(path)?.sync_all()
+}
+
 /// Open a file for reading and writing, creating it (and its directory) if needed. A new
 /// file is made sparse on Windows; see [`set_sparse`].
 pub(crate) fn open_or_create(path: &Path) -> io::Result<File> {
@@ -1649,6 +1692,35 @@ mod tests {
         s.rename(1, &d.join("c.bin"), &held.join("c.bin")).unwrap();
         assert_eq!(s.path(1), long_path(&d.join("c.bin")));
         assert!(!d.join("c.bin").exists());
+    }
+
+    /// Finished files can be read-only (µTorrent marks them so): they read as any other, and
+    /// are only written to when a piece has to be.
+    #[test]
+    fn read_only_files_can_be_read_and_repaired() {
+        let dir = tempfile::tempdir().unwrap();
+        let (s, all) = storage_of(&[("a.bin", 40_000), ("b.bin", 40_000)], dir.path());
+        s.write(0, &all).unwrap();
+        s.sync().unwrap();
+        s.close_all();
+        let path = dir.path().join("t").join("a.bin");
+        let read_only = || std::fs::metadata(&path).unwrap().permissions().readonly();
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&path, permissions).unwrap();
+        let mut back = vec![0; all.len()];
+        s.read(0, &mut back).unwrap();
+        assert!(back == all);
+        assert!(read_only(), "reading changes nothing");
+        if cfg!(windows) {
+            s.write(0, &[9; 100]).unwrap();
+            s.sync().unwrap();
+            s.read(0, &mut back).unwrap();
+            assert_eq!(back[..100], [9; 100]);
+            assert!(back[100..] == all[100..]);
+        }
+        s.delete(true).unwrap();
+        assert!(!path.exists());
     }
 
     /// Adopting replaces whatever the file held. A hard-linked adoption is copy-on-write
