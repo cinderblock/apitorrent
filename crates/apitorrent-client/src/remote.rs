@@ -5,12 +5,15 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioIo;
 use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
-use tokio_tungstenite::tungstenite::http::HeaderValue;
+use tokio_tungstenite::tungstenite::http::{HeaderValue, Uri};
+use tower_service::Service;
 use url::Url;
 
 use crate::trust::{self, PinMismatch, Recorder, SpkiHash, Trust, TrustError};
@@ -393,23 +396,17 @@ impl Remote {
             .base
             .host_str()
             .ok_or_else(|| ClientError::Url("no host".into()))?;
-        let port = self
-            .base
-            .port_or_known_default()
-            .ok_or_else(|| ClientError::Url("no port".into()))?;
         // `host_str` keeps an IPv6 address's brackets; the resolver doesn't want them.
         let bare = host
             .trim_start_matches('[')
             .trim_end_matches(']')
             .to_owned();
-        let tcp = tokio::time::timeout(
-            CONNECT_TIMEOUT,
-            tokio::net::TcpStream::connect((bare.as_str(), port)),
-        )
-        .await
-        .map_err(|_| ClientError::Connect("timed out connecting".into()))?
-        .map_err(|e| ClientError::Connect(describe(&e)))?;
-        let _ = tcp.set_nodelay(true);
+        let uri = self
+            .base
+            .as_str()
+            .parse::<Uri>()
+            .map_err(|e| ClientError::Url(e.to_string()))?;
+        let tcp = connect_tcp(HttpConnector::new(), uri).await?;
         if self.base.scheme() != "https" {
             return Ok(Box::new(tcp));
         }
@@ -421,6 +418,35 @@ impl Remote {
             .map_err(|e| ClientError::transport(&e))?;
         Ok(Box::new(tls))
     }
+}
+
+/// A TCP connection to `uri`'s host, made the way reqwest makes its own: when the first
+/// address family doesn't answer within 300 ms, the other one is tried alongside it. One
+/// address after another would never get past a dead IPv6 route: the system can take longer
+/// than [`CONNECT_TIMEOUT`] to give up on it.
+async fn connect_tcp<R>(
+    mut connector: HttpConnector<R>,
+    uri: Uri,
+) -> Result<tokio::net::TcpStream, ClientError>
+where
+    HttpConnector<R>: Service<Uri, Response = TokioIo<tokio::net::TcpStream>>,
+    <HttpConnector<R> as Service<Uri>>::Error: std::error::Error + 'static,
+{
+    // The connector only makes the TCP connection; TLS comes after, so `https` is fine.
+    connector.enforce_http(false);
+    connector.set_nodelay(true);
+    // Shared out over the addresses of a family, so each one gets a turn.
+    connector.set_connect_timeout(Some(CONNECT_TIMEOUT));
+    let connecting = async {
+        std::future::poll_fn(|cx| connector.poll_ready(cx)).await?;
+        connector.call(uri).await
+    };
+    // The connector's own timeout doesn't cover looking the name up.
+    tokio::time::timeout(CONNECT_TIMEOUT, connecting)
+        .await
+        .map_err(|_| ClientError::Connect("timed out connecting".into()))?
+        .map(TokioIo::into_inner)
+        .map_err(|e| ClientError::Connect(describe(&e)))
 }
 
 /// Run the WebSocket handshake for `url` over an existing connection. Exposed so an
@@ -494,6 +520,12 @@ pub async fn probe(base_url: &str, trust: &Trust) -> Result<Probe, ClientError> 
 
 #[cfg(test)]
 mod tests {
+    use std::net::SocketAddr;
+    use std::task::{Context, Poll};
+    use std::time::Instant;
+
+    use hyper_util::client::legacy::connect::dns::Name;
+
     use super::*;
 
     #[test]
@@ -517,6 +549,44 @@ mod tests {
         ] {
             assert!(parse_base_url(bad).is_err(), "{bad}");
         }
+    }
+
+    /// Resolves every name to the same addresses.
+    #[derive(Clone)]
+    struct Fixed(Vec<SocketAddr>);
+
+    impl Service<Name> for Fixed {
+        type Response = std::vec::IntoIter<SocketAddr>;
+        type Error = std::io::Error;
+        type Future = std::future::Ready<Result<Self::Response, Self::Error>>;
+
+        fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn call(&mut self, _: Name) -> Self::Future {
+            std::future::ready(Ok(self.0.clone().into_iter()))
+        }
+    }
+
+    /// A server with an IPv6 address this machine can't reach: IPv4 must connect promptly,
+    /// not after the IPv6 attempt runs out.
+    #[tokio::test]
+    async fn a_dead_ipv6_address_does_not_hold_up_ipv4() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let v4 = listener.local_addr().unwrap();
+        // 100::/64 is the discard prefix (RFC 6666): nothing there ever answers.
+        let dead = SocketAddr::from(([0x100, 0, 0, 0, 0, 0, 0, 1], v4.port()));
+        let uri = format!("https://seedbox.example:{}/", v4.port());
+        let started = Instant::now();
+        let tcp = connect_tcp(
+            HttpConnector::new_with_resolver(Fixed(vec![dead, v4])),
+            uri.parse().unwrap(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(tcp.peer_addr().unwrap(), v4);
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
