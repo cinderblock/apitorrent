@@ -63,6 +63,46 @@ Step 15 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/plugins`.
 5. [x] Unpack: settings, API, web
 6. [x] Gemini review of new text; step 15 ticked
 
+## Next: archives read in place, with no copy (not started)
+
+What is built now writes an unpacked copy beside the archives, so a torrent can take about twice
+its size. It is off by default. The user doesn't want that (2026-12-21): "I definitely don't want
+to [duplicate] the stored file size." Their own thread for this feature ("new feature idea...
+unpack archives automatically") does the work; nobody else should start it.
+
+Decided by the user, 2026-12-21:
+
+- The files in an archive are read straight from the archive, with no second copy on disk.
+- For both kinds of reader: apitorrent itself (the Files tab, downloads, playing, links), and
+  other programs such as media servers, through a read-only folder.
+
+From the user's description of the feature:
+
+- The Files tab expands an archive by itself, as soon as its list of files has arrived, before the
+  whole archive is here.
+- Optionally, once the archive is complete: direct download links and an HTTP index of the folder.
+  apitorrent does the extracting, also when the archive has a password.
+- Where the format allows it, download only the parts of an archive that one file needs.
+
+What to know when building it (from the formats; not tried here yet):
+
+- Not compressed ("stored", common for video in RAR volumes): any range of a file maps to ranges
+  of the volumes, so seeking works. Compressed: reading starts at the file's beginning, or at the
+  start of its solid block, so a jump ahead means unpacking what comes before it.
+- Where the list of files is: ZIP at the end; 7z at the end, with a pointer at the start; RAR and
+  tar in a header before each file, so finding them all means hopping from header to header.
+- One file from a partial download: works for plain tar, ZIP, stored 7z, and RAR that isn't solid.
+  Not for `.tar.gz` and the like, or for one file in a solid block without what precedes it.
+- `crates/apitorrent-unpack` already finds the archives and their volumes, lists them, checks
+  names, and handles passwords. It has no tar, and reads only complete files.
+- `plans/browser-files.md` has how files are served with ranges and links; archive contents should
+  go through the same path.
+- A folder for other programs needs a virtual filesystem (FUSE on Linux). Installing one on a
+  server needs the user's yes.
+
+Open: does unpacking to a copy stay, off by default, for compressed archives? Recommendation:
+remove it once reading in place covers them.
+
 ## Findings
 
 - Request errors already leave URLs out (`RequestError`), but `fetch` still put the whole URL in the
