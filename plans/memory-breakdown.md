@@ -140,6 +140,17 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
 
   In the `scale` run (2000 tiny torrents) mimalloc kept 85 and glibc 20. So mimalloc out of
   the box is no better, and the earlier advice to switch was wrong.
+- Against other clients, 2026-12-21:
+  - The benchmark suite's idle test (S5, 1,000 seeding torrents of 64 KiB, no peers,
+    anonymous memory, median of 5): apitorrent 106 -> 73.9 MiB with the picker, v2 table
+    and piece hash fixes (4f6352d -> eeec0354). Others: Transmission 16.5, rTorrent 30.0,
+    rqbit 54.0, qBittorrent 58.3, Deluge 111. With 10,000 only the old build is measured
+    (906 MiB, the most of all); the rerun is in progress.
+  - The seedbox, 9:27 AM PST, 2 h after a restart: 588 MiB. Default 93.2, delugex 56.6, plugins
+    3.4, server 58.2, program 32.8, freed but kept 344 (102 minutes after the previous
+    restart). Anonymous: 555 MiB for 899 torrents, 48 connections. The two Deluge daemons
+    there: 249 MiB together (with swap) for 950 torrents, about 340 connections. So the
+    allocator is what puts apitorrent above them: without that part it is about 211 MiB.
 
 ## Open questions
 
