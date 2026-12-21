@@ -305,6 +305,10 @@ this version", never "can't".
   all 18 attempts Deluge took 14.5-191 s and qBittorrent 15.6-137 s, apitorrent 15.1-20.2.
   The slow ones sit in steps of about a minute (~15, ~70, ~130, ~190 s), which looks like a
   reconnect timer; not confirmed. Tainted in every round besides. Not ranked.
+- **The measured build is behind master on idle memory (found 2026-12-21).** After 4f6352d,
+  master got fa387ce4 (the picker's 56 KiB table only while fetching; every loaded torrent
+  kept one), 2ecf6d32 (v2 piece table only for v2 torrents) and 12cd56ee (piece hashes held
+  once). 56 KiB x 10,000 is about 547 MiB of the 906 MiB in S5-10k. Not yet benchmarked.
 - **The timed rqbit list call isn't like for like (found by Neon, 2026-12-20).**
   `bench/src/clients/rqbit.ts` `listForLatency` requests `/torrents` without
   `with_stats=true`, so it leaves out live status that the other clients' calls return.
@@ -1060,7 +1064,8 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
 9. Answered 2026-12-20 (yes to both, done): compress the captures and `fstrim` the disk
    image on the build host (see Footprint on the build host).
 10. Publish the reports as written? They compare apitorrent with other clients by name.
-    Recommendation: yes, after the user has read them.
+    Recommendation (changed 2026-12-21): rerun apitorrent on current master first, since the
+    published idle memory would be out of date (Findings), then publish.
 11. Rerun rqbit's S5 (1,000 and 10,000 torrents) with live status in the timed list call?
     Needs one pinned night on the build host. Recommendation: yes, but it needn't hold up the
     reports, which disclose the difference.
