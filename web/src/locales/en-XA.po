@@ -5939,7 +5939,7 @@ msgid "Only if no accounts exist"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
-msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it and never ran it. It comes over paused, dated when that file was written, and marked as a leftover."
+msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 msgstr ""
 
 #: src/components/ImportWizard.tsx

@@ -5939,8 +5939,8 @@ msgid "Only if no accounts exist"
 msgstr "Only if no accounts exist"
 
 #: src/components/ImportWizard.tsx
-msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it and never ran it. It comes over paused, dated when that file was written, and marked as a leftover."
-msgstr "Only its .torrent file is in {name}'s folder: {name} doesn't list it and never ran it. It comes over paused, dated when that file was written, and marked as a leftover."
+msgid "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
+msgstr "Only its .torrent file is in {name}'s folder: {name} doesn't list it, so it doesn't run there. It comes over paused, dated when that file was written, and marked as a leftover."
 
 #: src/components/ImportWizard.tsx
 msgid "Only needed when apitorrent finds the files at a different path than {name} saved them to: it ran on another machine or in a container, or the disk is mounted somewhere else now. Enter the start of the path as {name} knew it, such as <0>/srv/torrents</0>. When apitorrent runs on the same machine as {name}, leave both boxes empty."
