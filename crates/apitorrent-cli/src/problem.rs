@@ -42,7 +42,9 @@ impl Problem {
             ));
         };
         match (status, code.as_str()) {
-            (401, _) => Self::SignIn(format!("{message}. Sign in again with: apitorrent login")),
+            (401, _) => Self::SignIn(format!(
+                "{message}. Sign in again with `apitorrent login ADDRESS`, or check the API token"
+            )),
             (403, _) => Self::SignIn(message),
             (404, "not_found") => Self::NotFound(message),
             _ => Self::Failed(message),

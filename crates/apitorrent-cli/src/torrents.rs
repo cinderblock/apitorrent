@@ -79,7 +79,7 @@ fn one<'a>(all: &'a [TorrentSummary], wanted: &str) -> Result<&'a TorrentSummary
                 .map(|t| format!("  {}  {}", t.id, clean(&t.name)))
                 .collect();
             Err(Problem::NotFound(format!(
-                "`{}` could be any of {}. Use more of the id:\n{}",
+                "`{}` could be any of {}. Use the id, or more of it:\n{}",
                 clean(wanted),
                 torrents(matches.len()),
                 which.join("\n")
@@ -191,7 +191,7 @@ pub(crate) async fn announce(api: &Api, args: &Torrents, out: Output) -> Result<
             for w in &t.waiting {
                 let _ = writeln!(
                     text,
-                    "{name}: {} asked to wait; it hears from the torrent in {}",
+                    "{name}: {} asked to wait. Next announce: {}",
                     clean(&w.tracker),
                     output::until(w.at)
                 );
@@ -230,8 +230,8 @@ pub(crate) async fn remove(api: &Api, args: &Remove, out: Output) -> Result<()> 
     })
     .await?;
     let done = match (args.trash, args.delete_files) {
-        (true, _) => "Removed, with its files in the trash:",
-        (_, true) => "Removed, with its files:",
+        (true, _) => "Removed, and its files moved to the trash:",
+        (_, true) => "Removed, and its files deleted:",
         _ => "Removed",
     };
     report(out, &found, done, &r)

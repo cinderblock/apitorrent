@@ -124,13 +124,14 @@ async fn accepted(url: &str, trust: Trust) -> Result<Trust> {
 fn compare(key: &SpkiHash, why: &str) -> Result<()> {
     if !io::stdin().is_terminal() {
         return Err(Problem::Unreachable(format!(
-            "this computer doesn't trust the server's certificate ({why}). If the server uses its \
-             own, add its key's code, which the server prints when it starts: --key CODE"
+            "this computer doesn't trust the server's certificate ({why}). Trust its key \
+             with --key CODE, the code it prints when it starts, or its certificate authority \
+             with --ca FILE"
         )));
     }
     eprintln!(
         "This computer doesn't trust the server's certificate ({why}).\n\
-         With its own certificate, a server prints its key's code when it starts. Here it is\n\n   \
+         With its own certificate, a server prints its key's code when it starts. Here it is:\n\n   \
          {key}\n"
     );
     if confirm("Does the server show the same code?")? {
