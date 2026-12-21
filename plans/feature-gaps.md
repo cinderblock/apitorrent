@@ -45,9 +45,9 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 
 9. [x] **Blocklists from plugins** (branch `plugin-blocklists`)
    - `blocklist:write` and `api.blocklist`. See [`plugin-blocklists.md`](plugin-blocklists.md).
-10. [ ] **Keeping data safe** (branch `gaps/safety`)
+10. [x] **Keeping data safe** (branch `gaps/safety`)
     - Delete files to the trash; find files that belong to no torrent; back up and restore
-      torrents; export the `.torrent` of any torrent.
+      torrents; export the `.torrent` of any torrent. See [`data-safety.md`](data-safety.md).
 11. [ ] **Adding and cleaning up** (branch `gaps/adding-cleanup`)
     - Skip files by pattern, and add or strip the top folder, on every add; stop after idle
       seeding; clean up by rules; saved filters.
