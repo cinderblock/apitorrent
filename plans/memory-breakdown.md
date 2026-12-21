@@ -62,8 +62,11 @@ Split the resident memory the OS reports into parts that are each measured, not 
    server parts grouped with swatches.
 8. [x] Checks on the build host; measured with the `scale` example (700 torrents) on glibc.
 9. [x] Fixed the picker's fixed 56 KiB per torrent.
-10. [ ] **Current:** push; CI deploys the seedbox and the desktop app; read the seedbox's hover.
-11. [ ] Decide the allocator and plugin runtime questions with the user, from the seedbox's
+10. [x] Pushed 9607df5. The seedbox runs 9607df5 since
+    2026-12-20 2:13 PM PST; the desktop app since 2:17 PM PST.
+11. [x] Read the seedbox's new hover (the user's yes, 2026-12-20; numbers under Findings).
+12. [ ] **Current:** v2 piece table only for torrents with v2 hashes; push; CI deploys.
+13. [ ] Decide the allocator and plugin runtime questions with the user, from the seedbox's
     numbers (Open questions 1–2).
 
 ## Findings
@@ -104,17 +107,27 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
 - Fixed: the picker's bucket table is allocated only while a torrent has pieces to fetch.
   Same run after: 52.2 MiB resident (torrents' state 3.0, kept by the allocator 9.7).
 
+- The seedbox, read in the web UI 2026-12-20, some time after the 2:13 PM PST restart on
+  9607df5: 613 MiB (was 1.05 GiB on the old build, after a longer run).
+  - Default 178 MiB: metadata 81.9, state 86.4, peers 0.4, plugins 9.25.
+  - delugex 106 MiB: metadata 47.9, state 50.2, peers 0.1, plugins 7.75.
+  - Server-wide plugins 3.13 (RPDL). All plugins together: 20 MiB.
+  - Server 56.8: DHT 0.9, uTP 1.1, database 2.6, everything else 52.2.
+  - Freed, kept for reuse, and thread stacks 241 (39%). Program and mapped files 27.6.
+- State is per-piece tables: about 42 B a piece (metadata: 40). 24 of them are
+  `PieceHashes.v2_pieces`, allocated for v1-only torrents too. Estimate for the seedbox, from
+  130 MiB of metadata: 3.4 M pieces, so about 78 MiB. Fixed (step 12).
+- Still held per piece: v1 hashes twice (raw info dict and parsed), about 65 MiB on the seedbox;
+  `PartFile.table` 4 B, picker `pos` 4 B and `availability` 4 B.
+
 ## Open questions
 
-1. Combine plugin runtimes? Recommendation: wait for the seedbox's per-plugin numbers in the
-   hover. If an instance costs tens of MiB, run a space-aware plugin's instances in one
-   isolate per plugin (a V8 context per space): keeps one plugin's crash or memory limit
-   from reaching another plugin, saves an isolate per extra space. Combining different
-   plugins into one isolate would lose that isolation; not recommended.
-2. Switch the global allocator? glibc kept 37% of the `scale` run's memory for reuse.
-   Recommendation: read the seedbox's "Freed, kept for reuse" row first; if it is large, switch
-   to mimalloc on every platform (one allocator for Linux and Windows; `Counting` wraps it
-   instead of `System`).
+1. Combine plugin runtimes? Recommendation now: no. All of the seedbox's plugins take 20 MiB,
+   so sharing isolates between spaces would save a few MiB and cost isolation.
+2. Switch the global allocator? Recommendation now: yes, mimalloc on every platform, with
+   `Counting` wrapping it instead of `System`. glibc keeps 241 MiB (39%) on the seedbox.
+3. Hold v1 piece hashes once (read them from the raw info dict)? Recommendation: yes,
+   about 65 MiB on the seedbox.
 
 ## Not to do
 
