@@ -70,7 +70,9 @@ Split the resident memory the OS reports into parts that are each measured, not 
     2026-12-20 7:25 PM PST, in the desktop app since 7:30 PM PST. Measured there: state
     137 → 66 MiB, the process 613 → 494.
 13. [x] v1 piece hashes held once (the user's yes, 2026-12-20): `V1Pieces` reads them in
-    the raw info dictionary.
+    the raw info dictionary (12cd56ee). On pokol: metadata 130 → 71 MiB. The process
+    was at 323 MiB (102 of it kept by the allocator), but only minutes after a restart
+    and with 3 connections, so expect more once it has run for a while.
 14. [ ] **Current:** the allocator (Open question 1).
 
 ## Findings
