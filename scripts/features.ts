@@ -1,68 +1,169 @@
 #!/usr/bin/env bun
 /**
- * Count the "Covered" row of the table in `docs/features.md` from the feature rows below it:
+ * Generate `docs/features.md` and `docs/icons/clients/*.svg` from `docs/features.json`:
  *
  *   bun run features
  *
- * For each client: how many of the features it has (itself or with an add-on) apitorrent
- * fully has. `features.test.ts` fails when the row is out of date.
+ * For each client: how many of the features it has (itself or with a plugin/app) apitorrent
+ * fully has. `features.test.ts` fails when the generated files are out of date.
  */
 
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-export const PAGE = join(import.meta.dir, "..", "docs", "features.md");
+import {
+  allClientIcons,
+  CLIENTS,
+  type ClientId,
+  type ClientStatus,
+  ICON_HEIGHT,
+  ICON_WIDTH,
+  iconFileName,
+} from "./client-icons";
 
-const COVERED = "**Covered**";
-const OURS = ["✅", "🟡", "⬜"];
-/** A blank means not confirmed. */
-const THEIRS = ["✅", "🟡", "🧩", ""];
+export const DOCS_DIR = join(import.meta.dir, "..", "docs");
+export const DATA_FILE = join(DOCS_DIR, "features.json");
+export const PAGE = join(DOCS_DIR, "features.md");
+export const ICONS_DIR = join(DOCS_DIR, "icons", "clients");
 
-const cellsOf = (line: string) => line.slice(1, -1).split("|").map((c) => c.trim());
+export type OurStatus = "yes" | "partly" | "no";
 
-/** The page with its "Covered" row counted again. A row it can't read is an error. */
-export function withCoverage(page: string): string {
-  const lines = page.split(/\r?\n/);
-  const start = lines.findIndex((l) => l.startsWith("| Feature | apitorrent |"));
-  if (start < 0) throw new Error("no feature table found");
-  const header = cellsOf(lines[start]!);
-  // Feature, apitorrent, the clients, Notes.
-  const clients = header.slice(2, -1);
+export interface FeatureRow {
+  name: string;
+  apitorrent: OurStatus;
+  clients: Partial<Record<ClientId, ClientStatus>>;
+  notes?: string;
+}
 
-  let covered = -1;
+export interface FeatureGroup {
+  title: string;
+  features: FeatureRow[];
+}
+
+export interface FeatureData {
+  lastChecked: string;
+  groups: FeatureGroup[];
+}
+
+const OUR_EMOJI: Record<OurStatus, string> = {
+  yes: "✅",
+  partly: "🟡",
+  no: "⬜",
+};
+
+const VALID_OUR = new Set<string>(Object.keys(OUR_EMOJI));
+const VALID_CLIENT = new Set<string>(CLIENTS.map((c) => c.id));
+const VALID_THEIRS = new Set<string>(["yes", "partly", "plugin"]);
+
+function imgTag(file: string, alt: string, title?: string, align?: string): string {
+  const attrs = [
+    `src="icons/clients/${file}"`,
+    `width="${ICON_WIDTH}"`,
+    `height="${ICON_HEIGHT}"`,
+    `alt="${alt}"`,
+  ];
+  if (title) attrs.push(`title="${title}"`);
+  if (align) attrs.push(`align="${align}"`);
+  return `<img ${attrs.join(" ")}>`;
+}
+
+function clientCell(clients: Partial<Record<ClientId, ClientStatus>>): string {
+  return CLIENTS.map(({ id, name }) => {
+    const status = clients[id];
+    if (!status) return imgTag("blank.svg", "");
+    const label =
+      status === "yes"
+        ? name
+        : status === "partly"
+          ? `${name} (partly)`
+          : `${name} (with plugin or app)`;
+    return imgTag(iconFileName(id, status), label, label);
+  }).join("");
+}
+
+function share(n: number, of: number): string {
+  return of === 0 ? "" : `**${Math.floor((100 * n) / of)}%** (${n}/${of})`;
+}
+
+/** Render `docs/features.md` from `docs/features.json`. Invalid entries throw. */
+export function renderFeatures(data: FeatureData): string {
   const names = new Set<string>();
   let ours = 0;
-  const has = clients.map(() => 0);
-  const shared = clients.map(() => 0);
-  for (let i = start + 2; lines[i]?.startsWith("|"); i++) {
-    const cells = cellsOf(lines[i]!);
-    const name = cells[0]!;
-    if (cells.length !== header.length) throw new Error(`${name}: ${cells.length} cells, not ${header.length}`);
-    if (name === COVERED) {
-      covered = i;
-      continue;
-    }
-    if (name.startsWith("**")) continue; // a group's heading
-    if (names.has(name)) throw new Error(`${name}: listed twice`);
-    names.add(name);
-    const status = cells[1]!;
-    if (!OURS.includes(status)) throw new Error(`${name}: unknown apitorrent status "${status}"`);
-    if (status === "✅") ours++;
-    clients.forEach((client, c) => {
-      const theirs = cells[c + 2]!;
-      if (!THEIRS.includes(theirs)) throw new Error(`${name}: unknown ${client} status "${theirs}"`);
-      if (theirs !== "✅" && theirs !== "🧩") return;
-      has[c]!++;
-      if (status === "✅") shared[c]!++;
-    });
-  }
-  if (covered < 0) throw new Error(`no ${COVERED} row`);
+  const has = new Map<ClientId, number>(CLIENTS.map((c) => [c.id, 0]));
+  const shared = new Map<ClientId, number>(CLIENTS.map((c) => [c.id, 0]));
 
-  const share = (n: number, of: number) => (of === 0 ? "" : `**${Math.floor((100 * n) / of)}%**<br>${n}/${of}`);
-  const counts = [share(ours, names.size), ...clients.map((_, c) => share(shared[c]!, has[c]!))];
-  lines[covered] = `| ${[COVERED, ...counts, cellsOf(lines[covered]!).at(-1)].join(" | ")} |`;
-  return lines.join(page.includes("\r\n") ? "\r\n" : "\n");
+  for (const group of data.groups) {
+    for (const row of group.features) {
+      if (names.has(row.name)) throw new Error(`${row.name}: listed twice`);
+      names.add(row.name);
+      if (!VALID_OUR.has(row.apitorrent)) {
+        throw new Error(`${row.name}: unknown apitorrent status "${row.apitorrent}"`);
+      }
+      if (row.apitorrent === "yes") ours++;
+      for (const [id, status] of Object.entries(row.clients)) {
+        if (!VALID_CLIENT.has(id)) throw new Error(`${row.name}: unknown client "${id}"`);
+        if (status === undefined) continue;
+        if (!VALID_THEIRS.has(status)) {
+          throw new Error(`${row.name}: unknown ${id} status "${status}"`);
+        }
+        if (status !== "yes" && status !== "plugin") continue;
+        const cid = id as ClientId;
+        has.set(cid, has.get(cid)! + 1);
+        if (row.apitorrent === "yes") shared.set(cid, shared.get(cid)! + 1);
+      }
+    }
+  }
+
+  const lines: string[] = [
+    "# Feature coverage",
+    "",
+    "What people expect from a BitTorrent client, and how much of it apitorrent has. The goal is",
+    "to match what people love in the clients they use today, and to add a few new things.",
+    "",
+    "- **apitorrent:** ✅ yes · 🟡 partly · ⬜ not yet",
+    "- **Clients:** full icon = yes · faded with amber dot = partly · with purple `+` = with a separate plugin or app · blank = not confirmed",
+    "",
+    `A blank means we haven't confirmed it; corrections are welcome. "Covered" is how many of a`,
+    `client's full and plugin features apitorrent fully has. Notes are about apitorrent unless`,
+    `they name another client. Last checked ${data.lastChecked}.`,
+    "",
+    "| Client | Checked | Covered |",
+    "|---|---|:-:|",
+    `| **apitorrent** | — | ${share(ours, names.size)} |`,
+  ];
+
+  for (const c of CLIENTS) {
+    const icon = imgTag(iconFileName(c.id, "yes"), "", c.name, "absmiddle");
+    lines.push(`| ${icon} ${c.name} | ${c.version} | ${share(shared.get(c.id)!, has.get(c.id)!)} |`);
+  }
+
+  for (const group of data.groups) {
+    lines.push("", `## ${group.title}`, "", "| Feature | apitorrent | Clients | Notes |", "|---|:-:|:-:|---|");
+    for (const row of group.features) {
+      const note = row.notes ?? "";
+      lines.push(`| ${row.name} | ${OUR_EMOJI[row.apitorrent]} | ${clientCell(row.clients)} | ${note} |`);
+    }
+  }
+
+  lines.push(
+    "",
+    "When a feature lands, update [`docs/features.json`](features.json) in the same commit and run",
+    "`bun run features` to regenerate this page.",
+    "",
+  );
+
+  return lines.join("\n");
+}
+
+export async function generateAll(): Promise<void> {
+  const data = (await Bun.file(DATA_FILE).json()) as FeatureData;
+  await mkdir(ICONS_DIR, { recursive: true });
+  for (const [name, svg] of allClientIcons()) {
+    await Bun.write(join(ICONS_DIR, name), svg);
+  }
+  await Bun.write(PAGE, renderFeatures(data));
 }
 
 if (import.meta.main) {
-  await Bun.write(PAGE, withCoverage(await Bun.file(PAGE).text()));
+  await generateAll();
 }

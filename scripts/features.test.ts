@@ -1,36 +1,66 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 
-import { PAGE, withCoverage } from "./features";
+import { allClientIcons } from "./client-icons";
+import { DATA_FILE, type FeatureData, ICONS_DIR, PAGE, renderFeatures } from "./features";
 
-const table = (...rows: string[]) =>
-  ["| Feature | apitorrent | One | Two | Notes |", "|---|:-:|:-:|:-:|---|", "| **Covered** |  |  |  |  |", ...rows].join(
-    "\n",
-  );
+const sample = (features: FeatureData["groups"][number]["features"]): FeatureData => ({
+  lastChecked: "2026-12-19",
+  groups: [{ title: "Group", features }],
+});
 
 describe("feature coverage", () => {
-  test("counts how much of each client apitorrent covers", () => {
-    const page = withCoverage(
-      table(
-        "| **Group** |  |  |  |  |",
-        "| A | ✅ | ✅ | 🧩 |  |",
-        "| B | 🟡 | ✅ | 🟡 | Half. |",
-        "| C | ⬜ | ✅ |  |  |",
-        "| D | ✅ |  |  |  |",
-      ),
+  test("counts coverage and packs aligned client icons", () => {
+    const page = renderFeatures(
+      sample([
+        { name: "A", apitorrent: "yes", clients: { qbt: "yes", qui: "plugin" } },
+        { name: "B", apitorrent: "partly", clients: { qbt: "yes", qui: "partly" }, notes: "Half." },
+        { name: "C", apitorrent: "no", clients: { qbt: "yes" } },
+        { name: "D", apitorrent: "yes", clients: {} },
+      ]),
     );
-    expect(page).toContain("| **Covered** | **50%**<br>2/4 | **33%**<br>1/3 | **100%**<br>1/1 |  |");
+
+    expect(page).toContain("| **apitorrent** | — | **50%** (2/4) |");
+    expect(page).toContain("qBittorrent | 5.3.1 | **33%** (1/3) |");
+    expect(page).toContain("qBittorrent + qui | qui 1.39.0 | **100%** (1/1) |");
+    expect(page).toContain("## Group");
+    expect(page).toContain(
+      '<img src="icons/clients/qbt.svg" width="22" height="18" alt="qBittorrent" title="qBittorrent">' +
+        '<img src="icons/clients/qui-plugin.svg" width="22" height="18" alt="qBittorrent + qui (with plugin or app)" title="qBittorrent + qui (with plugin or app)">' +
+        '<img src="icons/clients/blank.svg" width="22" height="18" alt="">',
+    );
   });
 
-  test("refuses rows it can't read", () => {
-    expect(() => withCoverage(table("| A | yes | ✅ |  |  |"))).toThrow("unknown apitorrent status");
-    expect(() => withCoverage(table("| A | ✅ | no |  |  |"))).toThrow("unknown One status");
-    expect(() => withCoverage(table("| A | ✅ |  |  |  |", "| A | ✅ |  |  |  |"))).toThrow("listed twice");
-    expect(() => withCoverage(table("| A | ✅ |  |  |"))).toThrow("4 cells, not 5");
-    expect(() => withCoverage("no table")).toThrow("no feature table");
+  test("refuses entries it can't read", () => {
+    expect(() =>
+      renderFeatures(sample([{ name: "A", apitorrent: "yep" as never, clients: {} }])),
+    ).toThrow("unknown apitorrent status");
+    expect(() =>
+      renderFeatures(sample([{ name: "A", apitorrent: "yes", clients: { nope: "yes" } as never }])),
+    ).toThrow('unknown client "nope"');
+    expect(() =>
+      renderFeatures(sample([{ name: "A", apitorrent: "yes", clients: { qbt: "maybe" as never } }])),
+    ).toThrow("unknown qbt status");
+    expect(() =>
+      renderFeatures(
+        sample([
+          { name: "A", apitorrent: "yes", clients: {} },
+          { name: "A", apitorrent: "yes", clients: {} },
+        ]),
+      ),
+    ).toThrow("listed twice");
   });
 
   test("docs/features.md is up to date (bun run features)", async () => {
-    const page = await Bun.file(PAGE).text();
-    expect(withCoverage(page)).toBe(page);
+    const data = (await Bun.file(DATA_FILE).json()) as FeatureData;
+    const page = (await Bun.file(PAGE).text()).replaceAll("\r\n", "\n");
+    expect(renderFeatures(data)).toBe(page);
+  });
+
+  test("docs/icons/clients/*.svg are up to date (bun run features)", async () => {
+    for (const [name, svg] of allClientIcons()) {
+      const actual = (await Bun.file(join(ICONS_DIR, name)).text()).replaceAll("\r\n", "\n");
+      expect(actual).toBe(svg);
+    }
   });
 });

@@ -24,10 +24,10 @@ other agents.
 
 ## Feature coverage
 
-`docs/features.md` tracks which of the features people expect from a client apitorrent
-has. When a change adds or finishes one, update its row in the same commit and run
-`bun run features`. Leave another client's cell blank when the feature isn't confirmed there;
-never mark it as missing.
+`docs/features.md` (generated from `docs/features.json`) tracks which of the features people
+expect from a client apitorrent has. When a change adds or finishes one, update its entry in
+`docs/features.json` in the same commit and run `bun run features`. Omit another client's key
+when the feature isn't confirmed there; never mark it as missing.
 
 ## Pushing
 
