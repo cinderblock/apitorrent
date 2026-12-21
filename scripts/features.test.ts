@@ -23,7 +23,8 @@ describe("feature coverage", () => {
     expect(page).toContain("| **apitorrent** | — | **50%** (2/4) |");
     expect(page).toContain("qBittorrent | 5.3.1 | **33%** (1/3) |");
     expect(page).toContain("qBittorrent + qui | qui 1.39.0 | **100%** (1/1) |");
-    expect(page).toContain("## Group");
+    expect(page).toContain("| **Group** |  |  |  |");
+    expect(page.match(/^\| Feature \|/gm)).toHaveLength(1);
     expect(page).toContain(
       '<img src="icons/clients/qbt.svg" width="22" height="18" alt="qBittorrent" title="qBittorrent">' +
         '<img src="icons/clients/qui-plugin.svg" width="22" height="18" alt="qBittorrent + qui (with plugin or app)" title="qBittorrent + qui (with plugin or app)">' +
