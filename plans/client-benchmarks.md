@@ -164,7 +164,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    more services); the qBittorrent reference peer saturating on uTP (report note).
 7. [x] Reports: Neon drafted, I rewrote, fresh Neon review applied (2026-12-20).
    `bench/RESULTS.md`, `bench/METHODOLOGY.md`.
-8. [ ] ← current Third apitorrent rerun, before publishing (approved by the user 2026-12-21:
+8. [x] Third apitorrent rerun, before publishing (approved by the user 2026-12-21:
    "yes, rerun them at 4am"; pinning for this night included). All apitorrent cells at master
    eeec0354 (clone df6c1875), then rqbit's S5 cells with live status in the timed list call.
    `~/apitorrent-bench-final3.sh` on the build host waits for 4:00 AM PST and load under 10, and
@@ -178,6 +178,14 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    and S5-1k: 0 failed. rqbit's S5-10k failed (2 of 8 rounds ran, 1 of them a warmup). All six
    result dirs copied back (293 files, SHA-256 checked) and committed. **The host was too busy to publish the timings** (Findings), so
    `SOURCES` and the reports stay on 2026-12-16 until question 12 is answered.
+   Not used: the host was busy.
+8b. [ ] ← current Fourth rerun, 2026-12-22 4:00 AM PST (approved 2026-12-21, "yes", with that
+   night's pinning and the heavy jobs held). Same cells as step 8, at master 98822be6 (clone
+   26b0e17f), with the new `--quiet-cores 3 --until 2026-12-22T12:00-08:00`. Script
+   `~/apitorrent-bench-final4.sh`, logs `~/apitorrent-bench-final4-wait.log` and
+   `~/apitorrent-bench-final4.log`; results `bench/results/2026-12-22-*`. Pre-flight:
+   `~/apitorrent-bench-pre4.sh`, `.log`. The blower-sim, SharedCopper, and takkel threads were
+   asked to keep the build host quiet from 4 AM to about noon. After: as step 8.
 9. [ ] The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
    squash: RESULTS.md links commit 59478eb8, which is only on this branch.
@@ -303,8 +311,20 @@ this version", never "can't".
 - **The build host's disk filled up (0 bytes free, 2026-12-21 12:52 PM PST).** Not from the bench: its
   image is preallocated. `fstrim` of the bench disk gave back about 13 GB. Largest folders:
   `~/build/apitorrent-shared` 209 GB, `~/ephemeral/takkel` 128 GB, other build folders
-  101 GB; Docker's build cache has 65 GB reclaimable. Other threads own these; nothing deleted.
+  101 GB; Docker's build cache has 65 GB reclaimable. Other threads own these; this one deleted
+  nothing. Another thread cleared `apitorrent-shared/target` (223 GB free at 12:57 PM). takkel got
+  its own cleanup thread (the user's request).
   A rerun needs up to about 15 GB for the bench disk to grow back.
+- **Some published runs were on a busy host too (found 2026-12-21).** By the 5-minute load average
+  recorded before each run, 55 of the 163 published cells have a run that began above 8. Mostly
+  1-2 of 5-7 runs, which a median absorbs. Mostly or all busy: apitorrent S5-10k (2026-12-16, 7 of
+  7, up to 37), Transmission S4 with default settings (5 of 5, up to 70), qBittorrent (libtorrent
+  1.2) S6 (4 of 7), and rqbit S7 TCP from qBittorrent (4 of 7, up to 19). The other clients'
+  S5-10k: 2-3 of 7, up to 71. Neither report says so. It also means the 2.25% -> 5.40% idle CPU
+  of apitorrent's S5-10k was busy against busy, so a real regression is likelier than I said.
+- **The quiet-host pause (2026-12-21).** `run --quiet-cores N` waits before each run while the rest
+  of the host (every top-level cgroup but the bench's) uses more than N cores; a run is tainted
+  when that averaged over 4 while measured; `--until` stops the suite cleanly (exit 4).
 - **The 2026-12-21 rerun ran on a busy host.** `sar` load average: 3-5 at the start, mostly
   10-25 from 5 to 10 AM PST, 30-77 after 10 AM (S5-10k and rqbit's S5 fall there). On
   2026-12-16 it was under 3 for most of the run. Pinning keeps other work off the bench
@@ -1113,9 +1133,14 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
 11. Rerun rqbit's S5 (1,000 and 10,000 torrents) with live status in the timed list call?
     Answered 2026-12-21: yes, with step 8's rerun.
 
-12. Rerun again on a quiet night, at then-current master (it has 1a9c55e9), with rqbit's S5? Recommendation:
+12. Answered 2026-12-21 (yes): step 8b. Was: rerun again on a quiet night, at then-current master (it has 1a9c55e9), with rqbit's S5? Recommendation:
     yes, with the heavy jobs on the build host paused for that night, and the runner changed to wait
     between runs while the host is busy. Needs the user's yes for that night's pinning.
+
+13. Rerun the other clients' cells whose published rounds were mostly on a busy host (Findings)?
+    Recommendation: yes, one more pinned night, for Transmission's S4 with default settings, every
+    other client's S5-10k, and qBittorrent (libtorrent 1.2)'s S6. Otherwise apitorrent is measured
+    under a stricter rule than they were.
 
 ## Things not to do
 
