@@ -87,7 +87,7 @@ All of these are the agent's, inside the scope the user approved on 2026-12-20.
 3. [x] Idle seeding
 4. [x] Clean-up rules
 5. [x] Saved filters
-6. [ ] Gemini review, local build, tick step 11
+6. [x] Gemini review, a run in a real browser, tick step 11
 
 ## Findings
 
