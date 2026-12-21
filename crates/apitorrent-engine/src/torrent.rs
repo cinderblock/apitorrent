@@ -2104,18 +2104,21 @@ impl TorrentActor {
             if to == Placement::Parts {
                 for piece in self.layout.file_pieces(file) {
                     let have = self.picker.as_ref().is_some_and(|p| p.have().get(piece));
-                    if !have || self.storage.in_parts(piece) {
+                    if !have {
                         continue;
                     }
-                    let shared_with_wanted = self
-                        .layout
-                        .segments(
-                            self.layout.piece_offset(piece),
-                            self.layout.piece_size(piece) as usize,
-                        )
-                        .iter()
-                        .any(|s| s.file != file && !s.pad && wanted_file(s.file));
-                    if shared_with_wanted {
+                    // Another skipped file may have a part of the piece in the store
+                    // already. This file's bytes still have to join it.
+                    let shared = self.storage.in_parts(piece)
+                        || self
+                            .layout
+                            .segments(
+                                self.layout.piece_offset(piece),
+                                self.layout.piece_size(piece) as usize,
+                            )
+                            .iter()
+                            .any(|s| s.file != file && !s.pad && wanted_file(s.file));
+                    if shared {
                         keep.push(piece);
                     } else if let Some(picker) = self.picker.as_mut() {
                         picker.mark_missing(piece);
