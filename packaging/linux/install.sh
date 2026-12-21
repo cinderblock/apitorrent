@@ -20,6 +20,8 @@ CONF_DIR=/etc/apitorrent
 ENV_FILE=$CONF_DIR/apitorrentd.env
 STATE=$CONF_DIR/install.conf
 LINK=/usr/local/bin/apitorrentd
+# The same program under this name is the command that controls a server.
+COMMAND=/usr/local/bin/apitorrent
 
 usage() {
 	cat <<'EOF'
@@ -85,6 +87,7 @@ if [ -n "$UNINSTALL" ]; then
 		systemctl daemon-reload
 	fi
 	[ -L "$LINK" ] && rm -f "$LINK"
+	[ -L "$COMMAND" ] && rm -f "$COMMAND"
 	rm -rf "$PREFIX"
 	rm -f "$STATE"
 	say "apitorrentd is removed."
@@ -191,6 +194,11 @@ if ! "$PREFIX/apitorrentd.new" --version >/dev/null 2>&1; then
 fi
 mv -f "$PREFIX/apitorrentd.new" "$PREFIX/apitorrentd"
 ln -sf "$PREFIX/apitorrentd" "$LINK"
+if [ -L "$COMMAND" ] || [ ! -e "$COMMAND" ]; then
+	ln -sf "$PREFIX/apitorrentd" "$COMMAND"
+else
+	say "Warning: $COMMAND isn't a link of ours, so it stays as it is."
+fi
 
 if [ ! -d "$DATA_DIR" ]; then
 	install -d -m 750 -o "$SVC_USER" -g "$SVC_GROUP" "$DATA_DIR"

@@ -96,7 +96,10 @@ jobs:
           rustup default stable
       - name: Build
         shell: bash
-        run: cargo build --release --locked -p apitorrentd --features embedded-ui,first-party-plugins --target ${{ matrix.target }}
+        run: |
+          cargo build --release --locked -p apitorrentd --features embedded-ui,first-party-plugins --target ${{ matrix.target }}
+          # The command on its own, for computers without a daemon.
+          cargo build --release --locked -p apitorrent-cli --target ${{ matrix.target }}
       - name: Package
         id: package
         shell: bash
@@ -106,12 +109,18 @@ jobs:
           # executable below has the folder's name exactly, and would land inside it.
           mkdir -p "stage/$name" dist
           exe=apitorrentd; [ "${{ runner.os }}" = Windows ] && exe=apitorrentd.exe
-          cp "target/${{ matrix.target }}/release/$exe" LICENSE README.md "stage/$name/"
+          cli=apitorrent; [ "${{ runner.os }}" = Windows ] && cli=apitorrent.exe
+          release="target/${{ matrix.target }}/release"
+          cp "$release/$exe" "$release/$cli" LICENSE README.md "stage/$name/"
           # The bare executable too: what `apitorrentd update` downloads (see the manifest).
           bare="$name"; [ "${{ runner.os }}" = Windows ] && bare="$name.exe"
-          cp "target/${{ matrix.target }}/release/$exe" "dist/$bare"
+          cp "$release/$exe" "dist/$bare"
           test -f "dist/$bare"
           echo "bare=dist/$bare" >> "$GITHUB_OUTPUT"
+          command="apitorrent-cli-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          [ "${{ runner.os }}" = Windows ] && command="$command.exe"
+          cp "$release/$cli" "dist/$command"
+          echo "command=dist/$command" >> "$GITHUB_OUTPUT"
           cd stage
           if [ "${{ matrix.archive }}" = zip ]; then
             7z a "../dist/$name.zip" "$name" > /dev/null
@@ -125,12 +134,14 @@ jobs:
           subject-path: |
             ${{ steps.package.outputs.file }}
             ${{ steps.package.outputs.bare }}
+            ${{ steps.package.outputs.command }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: daemon-${{ matrix.target }}
           path: |
             ${{ steps.package.outputs.file }}
             ${{ steps.package.outputs.bare }}
+            ${{ steps.package.outputs.command }}
 
   # The container image, ghcr.io/<owner>/apitorrent (Dockerfile at the root): each
   # architecture built natively on its own runner and pushed by digest, then one manifest

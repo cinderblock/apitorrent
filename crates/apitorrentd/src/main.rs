@@ -1,4 +1,5 @@
-//! `apitorrentd`: the headless apitorrent daemon.
+//! `apitorrentd`: the headless apitorrent daemon. Under the name `apitorrent` it is the command
+//! that controls one (`apitorrent-cli`).
 
 mod bundled;
 mod health;
@@ -382,8 +383,18 @@ async fn move_here(
     done
 }
 
+/// Whether this was started under the name `apitorrent`: through the link that the installer
+/// and the container image make, so a server has the command that fits it.
+fn is_the_command() -> bool {
+    let name = std::env::args_os().next().map(PathBuf::from);
+    name.is_some_and(|n| n.file_stem().is_some_and(|n| n == "apitorrent"))
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
+    if is_the_command() {
+        return apitorrent_cli::main().await;
+    }
     let args = Args::parse();
     // An import prints a report meant for copying: logs go to stderr, and only warnings.
     let importing = args.command.is_some();

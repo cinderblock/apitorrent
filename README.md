@@ -41,6 +41,9 @@ Most of this is built.
   `/api/v1/openapi.json` on your own server. The desktop app embeds the engine, or acts as a
   thin client to a headless daemon. Path mappings open remote download folders in your file
   manager.
+- **From the command line too.** `apitorrent` lists, adds, and controls torrents on a server
+  here or elsewhere, with tables for people and JSON for scripts. See
+  [From the command line](#from-the-command-line).
 - **Secure by default.**
   - Passkey login.
   - Strict TLS: a certificate is trusted through a CA or a key pinned at pairing, never
@@ -188,7 +191,7 @@ release](https://github.com/cinderblock/apitorrent/releases/latest) (`.exe`/`.ms
 curl -fsSL https://github.com/cinderblock/apitorrent/releases/latest/download/install.sh | sudo sh
 ```
 
-It installs `apitorrentd` in `/opt/apitorrent`, keeps its data in `/var/lib/apitorrent`,
+It installs `apitorrentd` in `/opt/apitorrent` and the command `apitorrent`, keeps its data in `/var/lib/apitorrent`,
 runs it as a new system user `apitorrent`, starts it, and prints the link for creating
 the first admin. Settings go in `/etc/apitorrent/apitorrentd.env` (any `APITORRENT_*`
 variable from `apitorrentd --help`). The API stays on `127.0.0.1:8742`: open it through
@@ -939,6 +942,51 @@ Saving the address (or **Check web address**) has the daemon fetch the folder's
 advice: links show either way, since the daemon may not reach an address your browser can, or
 be let past a sign-in. nginx's listing hides dotfiles but serves them; a rule that denies
 `/\.` paths makes the check fail with HTTP 403.
+
+## From the command line
+
+`apitorrent` controls a server, on the same computer or another. The Linux installer and the
+container image include it. For any other computer, download it from the
+[latest release](https://github.com/cinderblock/apitorrent/releases/latest) (the files that
+start with `apitorrent-cli`), name it `apitorrent`, and make it executable.
+
+```sh
+apitorrent login https://torrents.example.com   # approve this computer in your browser
+apitorrent list --state downloading
+apitorrent add some.torrent --to /srv/films --label films --tag new
+apitorrent show 3fa9                            # the first characters of its id are enough
+apitorrent limits 3fa9 --down 2M --up none
+apitorrent remove 3fa9 --trash
+```
+
+`apitorrent --help` lists the commands: `list`, `show`, `add`, `start`, `stop`, `recheck`,
+`announce`, `remove`, `move`, `label`, `tag`, `limits`, and `stats`. `apitorrent <command>
+--help` has each one's options.
+
+- **Signing in.** `login` shows a page to open in a browser where you are signed in. Without a
+  browser, `login --token` asks for an API token, or for a one-use token from `apitorrentd
+  register-device`. No token is ever an option of a command, so none ends up in your shell's
+  history. Sign-ins are kept in a file that only you can read. `apitorrent logout` removes this
+  computer from the server too.
+- **Several servers.** Sign in to each, then choose with `--server NAME` or
+  `apitorrent servers --default NAME`. `--space` works in another space.
+- **A link with a passkey** in it is best piped in, so that it stays out of the history:
+  `apitorrent add -` reads links or a `.torrent` file from standard input.
+- **Scripts.** `--json` answers with the same JSON as the API. `list --ids` prints ids for another
+  command to read:
+
+  ```sh
+  apitorrent list --label iso --ids | apitorrent stop -
+  ```
+
+  A script that never signed in takes an API token from a file: `--token-file FILE` (or
+  `APITORRENT_TOKEN_FILE`), with the address in `--server` (or `APITORRENT_SERVER`).
+- **Exit codes**: 0 done, 1 something failed, 2 wrong usage, 3 no such torrent, 4 not signed in
+  or not allowed, 5 the server can't be reached.
+- **Completion** for bash, zsh, fish, elvish, and PowerShell: `apitorrent completions --help`
+  says where each shell's goes.
+- **In the container**: `docker exec -it apitorrent apitorrent login --token`, then for example
+  `docker exec apitorrent apitorrent list`.
 
 ## Updates
 
