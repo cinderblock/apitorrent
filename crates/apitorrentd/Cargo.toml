@@ -10,6 +10,8 @@ repository.workspace = true
 
 [dependencies]
 apitorrent-auth.workspace = true
+# The `apitorrent` command, when started under that name.
+apitorrent-cli.workspace = true
 # `apitorrentd healthcheck`: its strict TLS trust (a pinned key).
 apitorrent-client.workspace = true
 apitorrent-core.workspace = true

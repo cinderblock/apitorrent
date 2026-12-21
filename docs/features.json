@@ -1064,7 +1064,7 @@
         },
         {
           "name": "Command line or terminal control",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qui": {
               "status": "partly",
@@ -1077,7 +1077,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "The command line imports, updates, and pairs desktop apps. To do: control torrents."
+          "notes": "The apitorrent command, for servers here or elsewhere, with JSON output and shell completions."
         },
         {
           "name": "Works under a URL sub-path",

@@ -37,12 +37,17 @@ Four things, each landing as its own commit:
 - `utoipa` infers bodies and simple path parameters from a handler's arguments, but not
   `Query<T>` or a path of a type of ours: name those in `params(…)`. The tests refuse a query
   parameter that isn't described, and a path whose parameters don't match.
+- `apitorrent show --json` is the API's `TorrentDetail`: the list's fields are in `summary`.
+- `APITORRENT_SPACE`, which the daemon gives the programs it runs, is also the command's
+  `--space`, so the command works in the right space in such a script.
+- A `--token-file` isn't refused for being readable by others, because a container's secrets
+  usually are. The command's own file of sign-ins is always the owner's alone.
 - Schemas used only in parameters aren't collected; `openapi::document` adds them.
 
 ## Progress
 
 - [x] OpenAPI document
-- [ ] Command line
+- [x] Command line
 - [ ] Prometheus metrics
 - [ ] URL sub-path
 - [ ] Gemini review of help text and docs
