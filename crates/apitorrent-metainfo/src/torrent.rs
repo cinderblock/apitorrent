@@ -120,7 +120,6 @@ impl Torrent {
             .sum();
         size_of::<Self>()
             + self.info.raw().len()
-            + size_of_val(&*self.info.v1_pieces)
             + files
             + self.info.name.capacity()
             + text(&self.info.source)
