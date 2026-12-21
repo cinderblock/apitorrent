@@ -147,7 +147,33 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "One or more, in use at the same time, with backups for when none of them is up. Everything torrents send and receive, DNS too. While none can be used, torrents stop instead of using another one, the UI says why, and they resume without a restart. A space can have its own, and the web UI has a separate choice."
+          "notes": "Everything torrents send and receive, DNS too. While no chosen interface can be used, torrents stop instead of using another, the UI says why, and they resume without a restart. An instance can have its own, and the web UI has a separate choice."
+        },
+        {
+          "name": "Several network interfaces at once",
+          "apitorrent": "yes",
+          "clients": {
+            "tr": {
+              "status": "partly",
+              "detail": "Binds IPv4 and IPv6 to their own addresses, which can belong to two different interfaces.",
+              "source": "https://github.com/transmission/transmission/blob/4.1.5/docs/Editing-Configuration-Files.md?plain=1#L115-L116",
+              "sourceLabel": "Transmission 4.1.5 configuration docs"
+            },
+            "deluge": {
+              "status": "plugin",
+              "detail": "The ltConfig plugin sets libtorrent's interface lists, so torrents can use several interfaces at once.",
+              "source": "https://github.com/zakkarry/deluge-ltconfig",
+              "sourceLabel": "ltConfig plugin"
+            },
+            "rt": {
+              "status": "partly",
+              "detail": "Uses one chosen interface for IPv4, and another for IPv6, at the same time.",
+              "source": "https://github.com/rakshasa/rtorrent/blob/v0.16.30/src/command_network.cc#L375-L379",
+              "sourceLabel": "rTorrent 0.16.30 source: network commands"
+            },
+            "biglybt": "yes"
+          },
+          "notes": "With backups for when none of the main ones is up."
         },
         {
           "name": "IP blocklist",
@@ -302,6 +328,19 @@
           "notes": "Per torrent or per file, with patterns."
         },
         {
+          "name": "Move each file as it finishes",
+          "apitorrent": "yes",
+          "clients": {
+            "biglybt": {
+              "status": "partly",
+              "detail": "Moves single files of a torrent to another folder by hand, and keeps using them there.",
+              "source": "https://github.com/BiglySoftware/BiglyBT/blob/v4.2.0.0/uis/src/com/biglybt/ui/swt/views/FilesViewMenuUtil.java#L257-L263",
+              "sourceLabel": "BiglyBT 4.2 source: Files menu"
+            }
+          },
+          "notes": "The rest of the torrent goes on downloading."
+        },
+        {
           "name": "Reuse files other torrents already have",
           "apitorrent": "yes",
           "clients": {
@@ -309,6 +348,58 @@
             "biglybt": "yes"
           },
           "notes": "By linking them, or piece by piece between running torrents."
+        },
+        {
+          "name": "Reuse files from folders outside your torrents",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": {
+              "status": "plugin",
+              "detail": "cross-seed finds torrents that match the files in folders you name, links those files, and adds the torrents.",
+              "source": "https://www.cross-seed.org/docs/tutorials/data-based-matching",
+              "sourceLabel": "cross-seed docs"
+            },
+            "qui": {
+              "status": "partly",
+              "detail": "Directory Scanner finds torrents that match files in folders you name, and seeds from the files already there.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/cross-seed/dir-scan.md?plain=1#L10-L12",
+              "sourceLabel": "qui 1.39.0 directory scanner docs"
+            },
+            "tr": {
+              "status": "plugin",
+              "detail": "cross-seed finds torrents that match the files in folders you name, links those files, and adds the torrents.",
+              "source": "https://www.cross-seed.org/docs/tutorials/data-based-matching",
+              "sourceLabel": "cross-seed docs"
+            },
+            "deluge": {
+              "status": "plugin",
+              "detail": "cross-seed finds torrents that match the files in folders you name, links those files, and adds the torrents.",
+              "source": "https://www.cross-seed.org/docs/tutorials/data-based-matching",
+              "sourceLabel": "cross-seed docs"
+            },
+            "rt": {
+              "status": "plugin",
+              "detail": "cross-seed finds torrents that match the files in folders you name, links those files, and adds the torrents.",
+              "source": "https://www.cross-seed.org/docs/tutorials/data-based-matching",
+              "sourceLabel": "cross-seed docs"
+            },
+            "biglybt": "yes"
+          },
+          "notes": "Such as a media folder, which is never changed."
+        },
+        {
+          "name": "See where reused data came from",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": {
+              "status": "partly",
+              "detail": "A torrent's Cross-Seed tab lists the torrents that share files on disk with it, and how they share them.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/web/src/i18n/locales/en/torrents.json#L1432-L1453",
+              "sourceLabel": "qui 1.39.0 source"
+            },
+            "biglybt": "yes"
+          },
+          "notes": "For each file: which torrent or folder, and how much of it."
         },
         {
           "name": "Merge identical files on disk",
@@ -658,12 +749,45 @@
               "sourceLabel": "BiglyBT wiki: tags"
             }
           },
-          "notes": "With rules, and signed feeds that other servers can follow."
+          "notes": "With rules."
+        },
+        {
+          "name": "A fixed path to the latest release",
+          "apitorrent": "yes",
+          "clients": {},
+          "notes": "Such as `latest.iso`, kept up to date by a rule."
+        },
+        {
+          "name": "Share releases with your other servers",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": {
+              "status": "partly",
+              "detail": "Rules can automatically add matching torrents, by tag, category, or tracker, to another qBittorrent server.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/automations.md?plain=1#L832-L862",
+              "sourceLabel": "qui 1.39.0 automation docs"
+            },
+            "rt": {
+              "status": "partly",
+              "detail": "Publishes RSS feeds of its torrents by state, such as completed, with the bundled Feeds plugin.",
+              "source": "https://github.com/Novik/ruTorrent/wiki/PluginFeeds",
+              "sourceLabel": "ruTorrent wiki: Feeds"
+            },
+            "biglybt": "yes"
+          },
+          "notes": "As a signed feed they follow, with releases chosen by a rule, label, or tag."
         },
         {
           "name": "Plugins limited to approved permissions",
           "apitorrent": "yes",
-          "clients": {},
+          "clients": {
+            "rt": {
+              "status": "partly",
+              "detail": "Lets the admin set which parts of the interface each ruTorrent plugin may change.",
+              "source": "https://github.com/Novik/ruTorrent/blob/v5.3.29/conf/plugins.ini",
+              "sourceLabel": "ruTorrent 5.3.29 source: plugins.ini"
+            }
+          },
           "notes": "TypeScript, each in its own sandbox."
         },
         {
@@ -715,6 +839,22 @@
             "biglybt": "yes"
           },
           "notes": "For many torrents at once, too."
+        },
+        {
+          "name": "Replace a tracker passkey everywhere",
+          "apitorrent": "yes",
+          "clients": {
+            "qbt": {
+              "status": "plugin",
+              "detail": "qbit-ops, a command-line tool, replaces a tracker passkey across the whole library, with a preview first.",
+              "source": "https://github.com/LECOQQ/qbit-ops/blob/v0.8.0/README.md?plain=1#L190-L214",
+              "sourceLabel": "qbit-ops"
+            },
+            "qui": "yes",
+            "tr": "yes",
+            "rt": "yes",
+            "biglybt": "yes"
+          }
         },
         {
           "name": "Run a program when added or finished",
@@ -862,7 +1002,31 @@
           "name": "Cross-seed search",
           "apitorrent": "partly",
           "clients": {
-            "qui": "yes"
+            "qbt": {
+              "status": "plugin",
+              "detail": "cross-seed finds matching torrents on your other trackers, and adds them.",
+              "source": "https://www.cross-seed.org/docs/basics/getting-started",
+              "sourceLabel": "cross-seed docs"
+            },
+            "qui": "yes",
+            "tr": {
+              "status": "plugin",
+              "detail": "cross-seed finds matching torrents on your other trackers, and adds them.",
+              "source": "https://www.cross-seed.org/docs/basics/getting-started",
+              "sourceLabel": "cross-seed docs"
+            },
+            "deluge": {
+              "status": "plugin",
+              "detail": "cross-seed finds matching torrents on your other trackers, and adds them.",
+              "source": "https://www.cross-seed.org/docs/basics/getting-started",
+              "sourceLabel": "cross-seed docs"
+            },
+            "rt": {
+              "status": "plugin",
+              "detail": "cross-seed finds matching torrents on your other trackers, and adds them.",
+              "source": "https://www.cross-seed.org/docs/basics/getting-started",
+              "sourceLabel": "cross-seed docs"
+            }
           },
           "notes": "Through cross-seed, using the qBittorrent-compatible API."
         },
@@ -872,7 +1036,26 @@
           "clients": {
             "qui": "yes"
           },
-          "notes": "Deluge, qBittorrent, Transmission, rTorrent, BiglyBT, Vuze, µTorrent, and BitTorrent. One click for a client found on the server, and a move from another machine over SSH."
+          "notes": "Deluge, qBittorrent, Transmission, rTorrent, BiglyBT, Vuze, µTorrent, and BitTorrent. One click for a client found on the server."
+        },
+        {
+          "name": "Move torrents and files from another server",
+          "apitorrent": "yes",
+          "clients": {
+            "qui": {
+              "status": "partly",
+              "detail": "Moves complete torrents with their files, categories, and tags between qBittorrent servers.",
+              "source": "https://github.com/autobrr/qui/blob/v1.39.0/documentation/docs/features/transfers.md?plain=1#L10-L12",
+              "sourceLabel": "qui 1.39.0 transfer docs"
+            },
+            "biglybt": {
+              "status": "partly",
+              "detail": "Exports downloads with their data, and restores a settings backup at a new location.",
+              "source": "https://github.com/BiglySoftware/BiglyBT/wiki/Terminology#backup-and-restore",
+              "sourceLabel": "BiglyBT wiki: backup and restore"
+            }
+          },
+          "notes": "Over SSH, and every piece is checked."
         }
       ]
     },
@@ -922,6 +1105,19 @@
           }
         },
         {
+          "name": "Open a server's files in your file manager",
+          "apitorrent": "yes",
+          "clients": {
+            "tr": {
+              "status": "plugin",
+              "detail": "Transmission Remote GUI maps server paths to local or network ones, and opens files and folders there.",
+              "source": "https://github.com/transmission-remote-gui/transgui/blob/v5.18.0/connoptions.lfm#L308-L323",
+              "sourceLabel": "Transmission Remote GUI"
+            }
+          },
+          "notes": "In the desktop app, through a network share or a mounted folder."
+        },
+        {
           "name": "Several users with roles",
           "apitorrent": "yes",
           "clients": {
@@ -940,6 +1136,12 @@
           }
         },
         {
+          "name": "Invite users with a link",
+          "apitorrent": "yes",
+          "clients": {},
+          "notes": "A one-time link. They make their own account, with a passkey."
+        },
+        {
           "name": "Several separate instances in one daemon",
           "apitorrent": "yes",
           "clients": {
@@ -956,6 +1158,12 @@
               "sourceLabel": "ruTorrent wiki: authentication"
             }
           }
+        },
+        {
+          "name": "One torrent in several instances, one swarm",
+          "apitorrent": "yes",
+          "clients": {},
+          "notes": "Downloaded once. Each instance has its own files, trackers, and statistics."
         },
         {
           "name": "Passkey or single sign-on",
