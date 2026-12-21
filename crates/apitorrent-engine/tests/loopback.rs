@@ -629,6 +629,61 @@ async fn deselecting_a_file_holds_or_deletes_it() {
     .await;
 }
 
+/// Files that share a piece and are skipped one after the other, their data deleted, all
+/// keep their part of it: the piece is still whole.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn skipping_files_in_turn_keeps_the_piece_they_share() {
+    let files = vec![
+        (vec!["a.txt".to_owned()], data(10_000, 1)),
+        (vec!["b.txt".to_owned()], data(10_000, 2)),
+        (vec!["c.bin".to_owned()], data(200_000, 3)),
+    ];
+    let mut b = TorrentBuilder::new("pack", Version::V1).piece_length(64 * 1024);
+    for (path, bytes) in &files {
+        b = b.file(FileSource::from_bytes(&[&path[0]], bytes.clone()));
+    }
+    let torrent = Arc::new(Torrent::from_bytes(&b.build().unwrap()).unwrap());
+    let fx = Fixture { torrent, files };
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    write_files(dir.path(), &fx);
+    let session = Session::start(local_config()).await.unwrap();
+    let torrent = session
+        .add_torrent(AddTorrent {
+            parts_path: Some(state.path().join("t.parts")),
+            held_path: Some(state.path().join("held")),
+            ..AddTorrent::new(fx.torrent.clone(), dir.path().to_path_buf())
+        })
+        .unwrap();
+    let have = |what: String, n: u32| {
+        let torrent = &torrent;
+        async move {
+            wait_for(&what, || {
+                let s = torrent.stats();
+                s.state != TorrentState::Checking && s.pieces_have == n
+            })
+            .await;
+        }
+    };
+    have("the start".into(), 4).await;
+    torrent
+        .set_unwanted_policy(apitorrent_engine::UnwantedPolicy::Delete)
+        .await;
+    // Skipping c.bin too leaves the first piece, which the part store has all of.
+    let mut skip = Vec::new();
+    for (name, left) in [("a.txt", 4), ("b.txt", 4), ("c.bin", 1)] {
+        skip.push(name);
+        torrent.set_file_priorities(skipping(&fx, &skip)).await;
+        let path = dir.path().join("pack").join(name);
+        wait_for("the file to go", || !path.exists()).await;
+        have(format!("the pieces without {name}"), left).await;
+        torrent.recheck().await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        have(format!("the check without {name}"), left).await;
+    }
+    torrent.shutdown().await;
+}
+
 /// Deleting a torrent's data removes its files, held copies and part store.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn delete_data_removes_everything() {
