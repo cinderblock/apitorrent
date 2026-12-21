@@ -241,7 +241,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
       <>{loading}</>
     ) : status === "reconnecting" ? (
       <><Trans>Can&apos;t reach the daemon. Trying again…</Trans></>
-    ) : status === "connecting" || state.revision === null ? (
+    ) : status === "connecting" ? (
+      <><Trans>Connecting…</Trans></>
+    ) : state.revision === null ? (
       <><Trans>Loading…</Trans></>
     ) : (
       <EmptyStart mayWrite={mayWrite} mayImport={spaceAdmin} narrow={narrow} onAdd={() => setAdding([])} onImport={openImport} />
