@@ -1234,6 +1234,9 @@ impl Entry {
         let t = &mut self.over[at].1;
         t.downloaded += downloaded;
         t.uploaded += uploaded;
+        if let Some(space) = self.throttle.space() {
+            space.count(downloaded, uploaded);
+        }
     }
 }
 

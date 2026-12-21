@@ -22,6 +22,8 @@ import type { LocatorCheck } from "./generated/LocatorCheck";
 import type { SeedLimits } from "./generated/SeedLimits";
 import type { TlsStatus } from "./generated/TlsStatus";
 import type { SessionStats } from "./generated/SessionStats";
+import type { TransferHistory } from "./generated/TransferHistory";
+import type { HistoryRange } from "./generated/HistoryRange";
 import type { MemoryUsage } from "./generated/MemoryUsage";
 import type { NetworkOverview } from "./generated/NetworkOverview";
 import type { WebNetwork } from "./generated/WebNetwork";
@@ -220,6 +222,11 @@ export const api = {
     request<void>("PUT", `/torrents/${enc(id)}/files/priorities`, { priorities }),
   settings: () => request<Settings>("GET", "/settings"),
   stats: () => request<SessionStats>("GET", "/stats"),
+  /** What this space, or the whole server (server admins), transferred, by the viewer's own days. */
+  transfer: (range: HistoryRange, server: boolean) => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return request<TransferHistory>("GET", `/transfer?${new URLSearchParams({ range, server: String(server), ...(zone && { zone }) })}`);
+  },
   /** Have the daemon ask `service` to connect back to the peer port. */
   checkPort: (service: PortCheckService) => request<PortCheckResponse>("POST", "/port-check", { service }),
   /** The server's network interfaces, and how those that torrents may use are doing (server admins). */

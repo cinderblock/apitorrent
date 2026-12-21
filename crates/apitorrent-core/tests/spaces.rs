@@ -14,6 +14,7 @@ use apitorrent_core::{Core, CoreConfig, Key};
 use apitorrent_engine::{AddTorrent, Session, SessionConfig};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 use apitorrent_types::spaces::{CreateSpaceRequest, DEFAULT_SPACE, SpaceId, SpaceSettings};
+use apitorrent_types::transfer::HistoryRange;
 use apitorrent_types::{AddSource, AddTorrentRequest, TorrentState};
 
 /// One announce as a tracker saw it.
@@ -126,6 +127,28 @@ async fn eventually(what: &str, ok: impl Fn() -> bool) {
     panic!("timed out waiting for {what}");
 }
 
+/// What a space, or the whole server, ever downloaded. Its history says the same.
+async fn downloaded(core: &Core, space: Option<SpaceId>) -> u64 {
+    let mut said = Vec::new();
+    for range in [
+        HistoryRange::Day,
+        HistoryRange::Month,
+        HistoryRange::Year,
+        HistoryRange::All,
+    ] {
+        // Where days begin at 0:00, 1:00, 11:00, and 13:00 UTC.
+        for zone in ["UTC", "Etc/GMT+1", "Etc/GMT+11", "Etc/GMT-11"] {
+            let h = core.transfer_history(space, range, Some(zone)).await;
+            let h = h.unwrap();
+            let sum = h.downloaded.iter().sum::<u64>();
+            assert_eq!(sum, h.totals.downloaded, "{range:?} in {zone}");
+            said.push(h.totals.downloaded);
+        }
+    }
+    assert!(said.iter().all(|d| *d == said[0]), "{said:?}");
+    said[0]
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn one_torrent_in_two_spaces() {
     let root = tempfile::tempdir().unwrap();
@@ -213,6 +236,11 @@ async fn one_torrent_in_two_spaces() {
     assert_eq!(sb.downloaded, 0, "the tv entry downloaded nothing itself");
     assert_eq!(sb.save_path, tv_root.to_string_lossy());
 
+    let total = downloaded(&core, Some(DEFAULT_SPACE)).await;
+    assert!(total >= data.len() as u64, "{total}");
+    assert_eq!(downloaded(&core, Some(tv)).await, 0);
+    assert_eq!(downloaded(&core, None).await, total);
+
     // Its tracker hears only its own (empty) share: nothing downloaded, nothing left.
     eventually("the tv entry's first announce", || {
         !seen_b.lock().unwrap().is_empty()
@@ -292,6 +320,13 @@ async fn one_torrent_in_two_spaces() {
         s.state == TorrentState::Seeding && s.progress >= 1.0
     })
     .await;
+
+    // What was downloaded stays counted: without the torrent, after a restart, and for the
+    // server also without the space.
+    assert_eq!(downloaded(&core, Some(DEFAULT_SPACE)).await, total);
+    core.remove(&b, true).await.unwrap();
+    core.delete_space(tv).await.unwrap();
+    assert_eq!(downloaded(&core, None).await, total);
     core.shutdown().await.unwrap();
     seed.shutdown().await;
 }

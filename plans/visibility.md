@@ -32,8 +32,8 @@ Five things a person expects to be able to see, each landing as its own commit:
 ### Totals and speed history
 - Bytes are counted in the engine, per space, where they are counted for a torrent. Removing,
   moving, importing, or adding a torrent again therefore can't change a total.
-- Written every 30 s and at shutdown to SQLite, into tiers: a minute (2 days), ten minutes
-  (10 days), an hour (400 days), a day (for ever). Only spaces that moved data get a row.
+- Written every 30 s and at shutdown to SQLite, into tiers: five minutes (3 days),
+  an hour (400 days), a day (for ever). Only spaces that moved data get a row.
 - The server has rows of its own (space 0), so deleting a space doesn't lower its total.
 - A server that already has torrents starts with what those torrents transferred here
   (not what an import brought along). The UI says since when, and what it started with.
@@ -57,7 +57,7 @@ Five things a person expects to be able to see, each landing as its own commit:
 
 - [x] Log viewer
 - [x] Piece map
-- [ ] Totals and speed history
+- [x] Totals and speed history
 - [ ] Peer countries
 - [ ] Memory measured
 - [ ] Gemini review of the text

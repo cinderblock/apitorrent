@@ -170,6 +170,9 @@ pub struct Group {
     pub connections: Arc<Counter>,
     /// Connections whose handshake has finished. Counted only, never limited.
     pub established: Arc<Counter>,
+    /// Bytes of torrents' data since the group was made. Counted only.
+    downloaded: AtomicU64,
+    uploaded: AtomicU64,
 }
 
 /// A space's peer connections right now.
@@ -198,7 +201,22 @@ impl Group {
             upload: Bucket::new(limits.upload_rate),
             connections: Counter::new(limits.max_connections),
             established: Counter::new(0),
+            downloaded: AtomicU64::new(0),
+            uploaded: AtomicU64::new(0),
         })
+    }
+
+    pub(crate) fn count(&self, downloaded: u64, uploaded: u64) {
+        self.downloaded.fetch_add(downloaded, Ordering::Relaxed);
+        self.uploaded.fetch_add(uploaded, Ordering::Relaxed);
+    }
+
+    /// Bytes of torrents' data downloaded and uploaded since the group was made.
+    pub fn transferred(&self) -> (u64, u64) {
+        (
+            self.downloaded.load(Ordering::Relaxed),
+            self.uploaded.load(Ordering::Relaxed),
+        )
     }
 
     pub fn set(&self, limits: GroupLimits) {

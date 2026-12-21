@@ -13,6 +13,7 @@ use apitorrent_types::moves;
 use apitorrent_types::network::{ConfirmWebNetwork, SetWebNetwork};
 use apitorrent_types::pieces::{PieceMapQuery, PieceMapUpdate};
 use apitorrent_types::tags::TagEdit;
+use apitorrent_types::transfer::TransferQuery;
 use apitorrent_types::{
     API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest, ClientKind,
     ExportTorrentsRequest, ImportReport, ImportRequest, InspectTorrentRequest, QueueMoveRequest,
@@ -119,6 +120,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "backup",
         // `GET /torrents/{id}/pieces`.
         "piece-map",
+        // `GET /transfer`.
+        "transfer-history",
         // `GET /log` and `GET /log/file` (server admins).
         "log",
     ]
@@ -375,6 +378,30 @@ pub(crate) async fn release_held(
 
 pub(crate) async fn stats(State(s): State<AppState>, here: Here) -> Json<SessionStats> {
     Json(s.core.session_stats(here.id()))
+}
+
+/// `GET /transfer?range=…`: what this space transferred, in all and over time. With
+/// `server=true` the whole server, for server admins: it counts spaces they may not be in.
+pub(crate) async fn transfer(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    here: Here,
+    Query(q): Query<TransferQuery>,
+) -> Response {
+    if q.server
+        && let Err(e) = server_admin(&ctx)
+    {
+        return e.into_response();
+    }
+    let space = (!q.server).then(|| here.id());
+    match s
+        .core
+        .transfer_history(space, q.range, q.zone.as_deref())
+        .await
+    {
+        Ok(h) => Json(h).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
 }
 
 /// The filesystems holding this space's storage folders and torrents, with their free

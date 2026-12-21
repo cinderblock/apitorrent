@@ -121,6 +121,9 @@ Most of this is built.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
   at 100,000 pieces.
+- **Speeds and totals that last.** The server records transfer speeds over the last day, week,
+  month, year, and longer, and all-time totals for each space and the whole server. Removing a
+  torrent doesn't reduce the totals. Click the speeds to see them.
 - **See what the server is doing.** Server admins can read the server's log live in Settings,
   filter it by level or words, and download it. Passwords, tokens, and tracker passkeys are left
   out.

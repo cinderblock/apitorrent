@@ -442,6 +442,8 @@ impl Core {
                 "the space still has rules, channels or subscriptions".into(),
             ));
         }
+        // What it did until now is the server's too.
+        self.count_transfer();
         if !self.db(move |db| db.delete_space(id)).await? {
             return Err(CoreError::InvalidRequest(
                 "the space still has torrents; remove them first".into(),
@@ -453,6 +455,7 @@ impl Core {
             .expect("spaces lock poisoned")
             .remove(&id);
         self.inner.session.remove_space(&crate::engine_space(id));
+        self.forget_transfer(id);
         self.apply_networks().await
     }
 

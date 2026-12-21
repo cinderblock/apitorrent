@@ -948,7 +948,7 @@
         },
         {
           "name": "Speed history",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -956,11 +956,11 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Since the page was opened."
+          "notes": "For each space and the whole server, over a day, week, month, year, and longer. The server keeps it. For each torrent, since the page was opened."
         },
         {
           "name": "All-time totals for the client",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -969,7 +969,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "For each torrent. To do: for the whole client."
+          "notes": "For the whole server, each space, and each torrent, with when counting began."
         },
         {
           "name": "Log viewer",

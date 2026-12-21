@@ -163,6 +163,8 @@ interface Props {
   sessionDown: readonly number[];
   sessionUp: readonly number[];
   connectionsHistory: readonly number[];
+  /** A click on the transfer chart. */
+  onOpenSpeeds?: () => void;
   totalDown: number;
   totalUp: number;
   connections: number | null;
@@ -206,6 +208,7 @@ export function Sidebar({
   sessionDown,
   sessionUp,
   connectionsHistory,
+  onOpenSpeeds,
   totalDown,
   totalUp,
   connections,
@@ -398,11 +401,13 @@ export function Sidebar({
 
         <div className="sidebar-footer">
           <div className="sidebar-activity" aria-label={tr`Transfer and connection activity`}>
-            <div className="sidebar-activity-row">
-              <span className="spark-down-text">↓ {formatRate(totalDown) || "0 B/s"}</span>
-              <span className="spark-up-text">↑ {formatRate(totalUp) || "0 B/s"}</span>
-            </div>
-            <BandwidthSparkline down={sessionDown} up={sessionUp} width={160} height={28} className="sparkline-wide" label={tr`Session bandwidth`} />
+            <button type="button" className="sidebar-activity-open" aria-haspopup="dialog" onClick={onOpenSpeeds}>
+              <span className="sidebar-activity-row">
+                <span className="spark-down-text">↓ {formatRate(totalDown) || "0 B/s"}</span>
+                <span className="spark-up-text">↑ {formatRate(totalUp) || "0 B/s"}</span>
+              </span>
+              <BandwidthSparkline down={sessionDown} up={sessionUp} width={160} height={28} className="sparkline-wide" label={tr`Session bandwidth. Open speeds and totals`} />
+            </button>
             {connections !== null && (
               <>
                 <div className="sidebar-activity-row sidebar-activity-conn">

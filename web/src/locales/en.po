@@ -2122,6 +2122,7 @@ msgstr "all"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/components/TransferDialog.tsx
 msgid "All"
 msgstr "All"
 
@@ -3525,6 +3526,18 @@ msgstr "count against the limits"
 msgid "Counted while it seeds. Any upload resets the timer."
 msgstr "Counted while it seeds. Any upload resets the timer."
 
+#: src/components/TransferDialog.tsx
+msgid "Counting has only just begun."
+msgstr "Counting has only just begun."
+
+#: src/components/TransferDialog.tsx
+msgid "Counting since {time}."
+msgstr "Counting since {time}."
+
+#: src/components/TransferDialog.tsx
+msgid "Counting since {time}. Show in UTC"
+msgstr "Counting since {time}. Show in UTC"
+
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
@@ -3646,6 +3659,10 @@ msgstr "Dates (2026-11-08)"
 #: src/components/ImportWizardOptions.tsx
 msgid "Dates added and completed"
 msgstr "Dates added and completed"
+
+#: src/components/TransferDialog.tsx
+msgid "Day"
+msgstr "Day"
 
 #: src/settings/BackupsCard.tsx
 #: src/settings/TrashCard.tsx
@@ -3947,6 +3964,7 @@ msgstr "Don't move"
 #: src/components/CreateTorrent.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/ShortcutsDialog.tsx
+#: src/components/TransferDialog.tsx
 #: src/users/Invitations.tsx
 msgid "Done"
 msgstr "Done"
@@ -3976,6 +3994,7 @@ msgstr "Down limit"
 
 #: src/components/AltSpeedsPanel.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/BackupsCard.tsx
 #: src/settings/LogSection.tsx
@@ -4053,6 +4072,10 @@ msgstr "Download, KiB/s (0 is none)"
 #: src/components/TorrentTable.tsx
 msgid "Downloaded"
 msgstr "Downloaded"
+
+#: src/components/TransferDialog.tsx
+msgid "Downloaded in all"
+msgstr "Downloaded in all"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/PiecesTab.tsx
@@ -5090,6 +5113,10 @@ msgstr "How {name} is used"
 msgid "How excluded titles are matched"
 msgstr "How excluded titles are matched"
 
+#: src/components/TransferDialog.tsx
+msgid "How far back"
+msgstr "How far back"
+
 #: src/settings/ServerSections.tsx
 msgid "How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database."
 msgstr "How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database."
@@ -5973,6 +6000,7 @@ msgstr "Loading the list for the first time."
 #: src/components/ServerFolders.tsx
 #: src/components/TlsSection.tsx
 #: src/components/TorrentWindow.tsx
+#: src/components/TransferDialog.tsx
 #: src/components/Updates.tsx
 #: src/desktop/DesktopGate.tsx
 #: src/plugins/PluginsPage.tsx
@@ -6219,6 +6247,10 @@ msgstr "Mon"
 #: src/settings/altSpeeds.ts
 msgid "Monday"
 msgstr "Monday"
+
+#: src/components/TransferDialog.tsx
+msgid "Month"
+msgstr "Month"
 
 #: src/components/ToolbarMore.tsx
 msgid "More"
@@ -8159,6 +8191,7 @@ msgid "Rates in KiB/s; empty means no limit of its own."
 msgstr "Rates in KiB/s; empty means no limit of its own."
 
 #: src/components/TorrentTable.tsx
+#: src/components/TransferDialog.tsx
 msgid "Ratio"
 msgstr "Ratio"
 
@@ -8518,6 +8551,14 @@ msgstr "Removed, files kept"
 #: src/rules/ruleForm.ts
 msgid "Removed: not taken again"
 msgstr "Removed: not taken again"
+
+#: src/components/TransferDialog.tsx
+msgid "Removing a torrent doesn't reduce the totals. What imported torrents transferred in another client isn't included."
+msgstr "Removing a torrent doesn't reduce the totals. What imported torrents transferred in another client isn't included."
+
+#: src/components/TransferDialog.tsx
+msgid "Removing a torrent or a space doesn't reduce the totals. What imported torrents transferred in another client isn't included."
+msgstr "Removing a torrent or a space doesn't reduce the totals. What imported torrents transferred in another client isn't included."
 
 #: src/rules/cleanup.ts
 msgid "Removing torrents and keeping their files frees no space. Move the files to the trash, or clear the free-space condition."
@@ -9275,8 +9316,8 @@ msgid "Serving the web UI on {address}."
 msgstr "Serving the web UI on {address}."
 
 #: src/components/Sidebar.tsx
-msgid "Session bandwidth"
-msgstr "Session bandwidth"
+msgid "Session bandwidth. Open speeds and totals"
+msgstr "Session bandwidth. Open speeds and totals"
 
 #: src/plugins/SchemaForm.tsx
 msgid "set"
@@ -9396,6 +9437,14 @@ msgstr "Show all {count}, superseded and removed too"
 #: src/components/Sidebar.tsx
 msgid "Show all statuses"
 msgstr "Show all statuses"
+
+#: src/components/TransferDialog.tsx
+msgid "Show as a chart"
+msgstr "Show as a chart"
+
+#: src/components/TransferDialog.tsx
+msgid "Show as a table"
+msgstr "Show as a table"
 
 #: src/components/Jobs.tsx
 msgid "Show details"
@@ -9720,6 +9769,19 @@ msgstr "Speed limits, their schedule, and how many torrents run at once"
 #: src/components/ImportWizardOptions.tsx
 msgid "Speed, connection and upload slot limits"
 msgstr "Speed, connection and upload slot limits"
+
+#: src/App.tsx
+#: src/components/TransferDialog.tsx
+msgid "Speeds and totals"
+msgstr "Speeds and totals"
+
+#: src/components/TransferDialog.tsx
+msgid "Speeds over time"
+msgstr "Speeds over time"
+
+#: src/components/TransferDialog.tsx
+msgid "Speeds over time. The arrow keys go through it."
+msgstr "Speeds over time. The arrow keys go through it."
 
 #: src/components/OtherMachine.tsx
 msgid "SSH port"
@@ -10424,6 +10486,10 @@ msgstr "The torrent stays as is, and its details name the newer version."
 #: src/components/storage.ts
 msgid "The torrents here still need {torrentsLeft}, but only {available} is available."
 msgstr "The torrents here still need {torrentsLeft}, but only {available} is available."
+
+#: src/components/TransferDialog.tsx
+msgid "The totals include {downloaded} downloaded and {uploaded} uploaded before then by the torrents that were here at the time."
+msgstr "The totals include {downloaded} downloaded and {uploaded} uploaded before then by the torrents that were here at the time."
 
 #: src/settings/TrashCard.tsx
 msgid "The trash is empty."
@@ -11234,6 +11300,7 @@ msgid "Updates"
 msgstr "Updates"
 
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
 msgid "Upload"
@@ -11279,6 +11346,10 @@ msgstr "Uploaded"
 #: src/settings/ServerSections.tsx
 msgid "Uploaded divided by size"
 msgstr "Uploaded divided by size"
+
+#: src/components/TransferDialog.tsx
+msgid "Uploaded in all"
+msgstr "Uploaded in all"
 
 #: src/components/AddTorrent.tsx
 msgid "URL"
@@ -11555,6 +11626,10 @@ msgstr "Wed"
 msgid "Wednesday"
 msgstr "Wednesday"
 
+#: src/components/TransferDialog.tsx
+msgid "Week"
+msgstr "Week"
+
 #: src/rules/ChannelsSection.tsx
 msgid "what a rule keeps"
 msgstr "what a rule keeps"
@@ -11607,6 +11682,7 @@ msgid "What was copied is kept. Sign in again to continue."
 msgstr "What was copied is kept. Sign in again to continue."
 
 #: src/components/MoveCompletedFields.tsx
+#: src/components/TransferDialog.tsx
 #: src/rules/CleanupPreview.tsx
 msgid "When"
 msgstr "When"
@@ -11747,6 +11823,14 @@ msgstr "Which torrents go first"
 msgid "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
 msgstr "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
 
+#: src/components/TransferDialog.tsx
+msgid "Whole server"
+msgstr "Whole server"
+
+#: src/components/TransferDialog.tsx
+msgid "Whose transfers"
+msgstr "Whose transfers"
+
 #: src/rules/CleanupPreview.tsx
 msgid "Why"
 msgstr "Why"
@@ -11823,6 +11907,10 @@ msgstr "Would supersede"
 #: src/rules/ruleForm.ts
 msgid "Would take"
 msgstr "Would take"
+
+#: src/components/TransferDialog.tsx
+msgid "Year"
+msgstr "Year"
 
 #: src/components/MultiDetailPane.tsx
 msgid "Yes"
