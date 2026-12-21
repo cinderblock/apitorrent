@@ -4,7 +4,7 @@
 
 mod common;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use axum::http::StatusCode;
@@ -40,12 +40,24 @@ fn references(v: &Value, found: &mut BTreeSet<String>) {
     }
 }
 
+/// Whether `serde_json` keeps keys in order depends on what else is built with this crate.
+fn sorted(v: Value) -> Value {
+    match v {
+        Value::Object(o) => {
+            let fields: BTreeMap<String, Value> = o.into_iter().collect();
+            Value::Object(fields.into_iter().map(|(k, v)| (k, sorted(v))).collect())
+        }
+        Value::Array(a) => a.into_iter().map(sorted).collect(),
+        v => v,
+    }
+}
+
 /// `docs/openapi.json` is for reading without a server. After a change to the API, write it
 /// again: `UPDATE_OPENAPI=1 cargo test -p apitorrent-server --test openapi`.
 #[test]
 fn the_copy_in_the_repository_is_up_to_date() {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/openapi.json");
-    let mut now = serde_json::to_string_pretty(&apitorrent_server::openapi()).unwrap();
+    let mut now = serde_json::to_string_pretty(&sorted(apitorrent_server::openapi())).unwrap();
     now.push('\n');
     if std::env::var_os("UPDATE_OPENAPI").is_some() {
         std::fs::write(&file, &now).unwrap();
