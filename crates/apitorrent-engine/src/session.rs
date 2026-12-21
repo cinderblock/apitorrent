@@ -34,7 +34,8 @@ pub struct SessionConfig {
     pub listen: Vec<SocketAddr>,
     pub max_peers_per_torrent: usize,
     /// The fewest block requests kept outstanding to a peer. Faster peers get more: three
-    /// seconds of their rate, up to 500 or what the peer takes (its `reqq`).
+    /// seconds of their rate, up to 500 or what the peer takes (its `reqq`). While someone
+    /// reads a file that is still downloading, it is one second's worth.
     pub request_queue: usize,
     /// Peers we upload to at once, per torrent (one of them is the optimistic unchoke).
     pub upload_slots: usize,

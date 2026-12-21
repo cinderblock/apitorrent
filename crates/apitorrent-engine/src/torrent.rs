@@ -124,6 +124,11 @@ const READ_RUN_MAX: u32 = 256 * 1024;
 /// to this many seconds of its download rate (libtorrent's `request_queue_time`), within
 /// what the peer takes.
 const REQUEST_QUEUE_SECS: u64 = 3;
+/// The same while someone reads a file that is still downloading. What a peer was asked for
+/// before arrives first, so this is about how long a player waits after a jump.
+const READING_QUEUE_SECS: u64 = 1;
+/// The fewest requests to a peer meanwhile, whatever the session's `request_queue`.
+const READING_QUEUE: usize = 16;
 /// The most requests outstanding to one peer, and what we assume a peer takes when its
 /// handshake doesn't say (libtorrent's defaults, `max_out_request_queue` and 250).
 const MAX_REQUEST_QUEUE: usize = 500;
@@ -3979,9 +3984,16 @@ impl TorrentActor {
         let (Some(picker), Some(peer)) = (self.picker.as_mut(), self.peers.get_mut(&key)) else {
             return;
         };
+        let floor = self.shared.config.request_queue;
+        let (secs, floor) = if picker.has_readers() {
+            (READING_QUEUE_SECS, floor.min(READING_QUEUE))
+        } else {
+            (REQUEST_QUEUE_SECS, floor)
+        };
         let depth = request_depth(
             peer.rate_down,
-            self.shared.config.request_queue,
+            secs,
+            floor,
             peer.extensions.as_ref().and_then(|e| e.request_queue),
         );
         if peer.peer_choking || !peer.am_interested || peer.requests.len() >= depth {
@@ -5238,14 +5250,13 @@ fn send_budget(rate: u64) -> u64 {
 }
 
 /// How many requests to keep outstanding to a peer sending `rate` bytes a second: enough
-/// for [`REQUEST_QUEUE_SECS`] of it, at least `floor`, and no more than the peer takes
+/// for `secs` seconds of it, at least `floor`, and no more than the peer takes
 /// (`reqq`, or [`DEFAULT_PEER_REQQ`] when it doesn't say) or [`MAX_REQUEST_QUEUE`].
-fn request_depth(rate: u64, floor: usize, peer_reqq: Option<u32>) -> usize {
+fn request_depth(rate: u64, secs: u64, floor: usize, peer_reqq: Option<u32>) -> usize {
     let cap = peer_reqq
         .map_or(DEFAULT_PEER_REQQ, |q| q as usize)
         .clamp(1, MAX_REQUEST_QUEUE);
-    let for_rate =
-        usize::try_from(rate * REQUEST_QUEUE_SECS / u64::from(BLOCK_LEN)).unwrap_or(usize::MAX);
+    let for_rate = usize::try_from(rate * secs / u64::from(BLOCK_LEN)).unwrap_or(usize::MAX);
     // Not `clamp`: the floor may be above the peer's cap, and the cap wins.
     for_rate.max(floor).min(cap)
 }
@@ -5551,15 +5562,16 @@ mod tests {
     fn request_depth_follows_the_rate_within_the_peers_queue() {
         let block = u64::from(BLOCK_LEN);
         // Slow or new peers get the floor.
-        assert_eq!(request_depth(0, 64, Some(2000)), 64);
+        assert_eq!(request_depth(0, 3, 64, Some(2000)), 64);
         // Three seconds of a 10 MiB/s peer: 1920 blocks, capped at 500.
-        assert_eq!(request_depth(640 * block, 64, Some(2000)), 500);
-        assert_eq!(request_depth(100 * block, 64, Some(2000)), 300);
+        assert_eq!(request_depth(640 * block, 3, 64, Some(2000)), 500);
+        assert_eq!(request_depth(100 * block, 3, 64, Some(2000)), 300);
+        assert_eq!(request_depth(100 * block, 1, 16, Some(2000)), 100);
         // Never more than the peer takes, even below the floor.
-        assert_eq!(request_depth(100 * block, 64, Some(250)), 250);
-        assert_eq!(request_depth(0, 64, Some(16)), 16);
-        assert_eq!(request_depth(100 * block, 64, None), DEFAULT_PEER_REQQ);
-        assert_eq!(request_depth(0, 64, Some(0)), 1);
+        assert_eq!(request_depth(100 * block, 3, 64, Some(250)), 250);
+        assert_eq!(request_depth(0, 3, 64, Some(16)), 16);
+        assert_eq!(request_depth(100 * block, 3, 64, None), DEFAULT_PEER_REQQ);
+        assert_eq!(request_depth(0, 3, 64, Some(0)), 1);
     }
 
     #[test]

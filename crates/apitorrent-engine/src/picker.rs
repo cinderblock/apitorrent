@@ -354,6 +354,11 @@ impl Picker {
         }
     }
 
+    /// Whether a reader is here, and more of its file to fetch.
+    pub fn has_readers(&self) -> bool {
+        !self.readers.is_empty()
+    }
+
     /// The pieces readers miss: each reader's first one, then each one's second, and so on.
     fn read_next(&self) -> Vec<u32> {
         let mut missing: Vec<_> = self
