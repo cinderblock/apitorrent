@@ -174,6 +174,9 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    mounted again (`/dev/loop18`). After: copy back, commit, new `SOURCES` in `report.ts`,
    refill and re-check the prose (reports say the rqbit list has no live status), `fstrim`,
    unmount.
+   **Status 2026-12-21 11:20 AM PST:** started 4:05 AM; all apitorrent cells done, 0 failed;
+   rqbit's S5 still running. **The host was too busy to publish the timings** (Findings), so
+   `SOURCES` and the reports stay on 2026-12-16 until question 12 is answered.
 9. [ ] The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
    squash: RESULTS.md links commit 59478eb8, which is only on this branch.
@@ -296,6 +299,20 @@ this version", never "can't".
 
 ## Findings
 
+- **The 2026-12-21 rerun ran on a busy host.** `sar` load average: 3-5 at the start, mostly
+  10-25 from 5 to 10 AM PST, 30-77 after 10 AM (S5-10k and rqbit's S5 fall there). On
+  2026-12-16 it was under 3 for most of the run. Pinning keeps other work off the bench
+  cores, but not off shared cache, memory bandwidth, or the disk, and the load gate only
+  looks before the start. No round was tainted for host load.
+  - Control: rqbit's build is unchanged, yet its S5-1k idle CPU went from 2.30% to 4.0-4.5%
+    and S5-0 from 0.012% to 0.020-0.027%.
+  - apitorrent, 2026-12-16 -> 2026-12-21: CPU per GiB up 0-14% in nearly every transfer cell;
+    S5-10k idle CPU 2.25 -> 5.40%, wakeups 506 -> 617/s, list 16.6 -> 31.7 ms; S5-1k wakeups
+    128 -> 147/s. Noise explains much of it; whether eeec0354 also costs more is not settled.
+  - Memory depends less on load: S5-10k 906 -> 449 MiB (433-542), S5-1k 106 -> 73.9, S3 121 ->
+    86.6; but S2 equalized 178 -> 216, S4 from disk 41.7 -> 54.3, S7 up about 3 MiB, S5-0 5.3 -> 6.6.
+  - Master has moved again: 1a9c55e9 (2026-12-21) returns freed memory to the system, which
+    can change idle memory once more.
 - **What limits a single peer (2026-12-20, step 6; read in the exact sources we build,
   tarball SHA-256s as in `versions.json`, and checked in the raw samples).** S1, S7, S8 and
   S10 have one seeder, so per-peer limits decide them; real swarms have many peers.
@@ -1079,6 +1096,10 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
     2026-12-21 (step 8); publishing still needs the user's yes.
 11. Rerun rqbit's S5 (1,000 and 10,000 torrents) with live status in the timed list call?
     Answered 2026-12-21: yes, with step 8's rerun.
+
+12. Rerun again on a quiet night, at then-current master (it has 1a9c55e9)? Recommendation:
+    yes, with the heavy jobs on the build host paused for that night, and the runner changed to wait
+    between runs while the host is busy. Needs the user's yes for that night's pinning.
 
 ## Things not to do
 
