@@ -270,6 +270,7 @@ dependencies = [
  "apitorrent-tracker",
  "apitorrent-types",
  "base64 0.23.1",
+ "bytes",
  "flate2",
  "fs4",
  "futures-util",
@@ -592,6 +593,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "bytes",
+ "crc32fast",
  "data-encoding",
  "flate2",
  "futures-util",
@@ -620,6 +622,7 @@ dependencies = [
  "url",
  "utoipa",
  "utoipa-axum",
+ "zip",
 ]
 
 [[package]]

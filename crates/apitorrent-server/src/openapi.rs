@@ -70,6 +70,11 @@ const TAGS: &[(&str, &str)] = &[
 /// What a path's parameters are, by what the path starts with.
 const PARAMETERS: &[(&str, &str, &str)] = &[
     ("/torrents/", "id", "The torrent's id: its info-hash."),
+    (
+        "/torrents/",
+        "index",
+        "The file's number in the torrent, from 0.",
+    ),
     ("/spaces/", "slug", "The space's short name in URLs."),
     ("/spaces/", "user", "The user's id."),
     ("/users/", "id", "The user's id."),

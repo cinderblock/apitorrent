@@ -19,6 +19,7 @@ apitorrent-types.workspace = true
 apitorrent-webui.workspace = true
 # http2: ALPN h2 on the built-in TLS listener.
 axum = { workspace = true, features = ["http2"] }
+crc32fast = "1"
 futures-util.workspace = true
 getrandom = "0.4"
 ipnet = "2"
@@ -56,6 +57,7 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 rcgen.workspace = true
 tracing-subscriber.workspace = true
 rustls.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # The ACME test runs Pebble.
 tokio = { workspace = true, features = ["process"] }
 

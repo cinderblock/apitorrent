@@ -24,6 +24,7 @@ mod authn;
 mod automation_routes;
 mod backup_routes;
 mod base_path;
+mod content_routes;
 mod create_routes;
 mod download;
 mod embed;
@@ -47,6 +48,7 @@ mod trash_routes;
 mod update_routes;
 mod user_routes;
 mod webui;
+mod zip_stream;
 
 pub use listen::{Listen, TRIAL};
 pub use openapi::document as openapi;
@@ -235,6 +237,8 @@ pub(crate) struct AppState {
     pub(crate) listeners: Option<listen::Listeners>,
     /// When it was made: seconds since 1970.
     pub(crate) started_at: u64,
+    /// The torrents' files on their way out.
+    pub(crate) slots: content_routes::Slots,
 }
 
 /// Build the router. Exposed separately from [`Server`] for tests and embedding.
@@ -262,6 +266,7 @@ pub(crate) fn build_router(
         started_at: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs()),
+        slots: content_routes::Slots::default(),
     };
     let signed_in = || axum::middleware::from_fn_with_state(state.clone(), authn::layer);
     let api = Router::from(api())
@@ -336,6 +341,8 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::detail, routes::remove))
         .routes(routes!(routes::export))
         .routes(routes!(routes::pieces))
+        .routes(routes!(content_routes::file))
+        .routes(routes!(content_routes::archive))
         .routes(routes!(routes::pause))
         .routes(routes!(routes::resume))
         .routes(routes!(routes::recheck))

@@ -11,6 +11,7 @@ mod blocklist;
 pub mod catch_up;
 pub mod client_import;
 pub mod clients;
+pub mod content;
 mod countries;
 mod create;
 pub mod db;

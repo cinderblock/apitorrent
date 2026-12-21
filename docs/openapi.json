@@ -18906,6 +18906,58 @@
         ]
       }
     },
+    "/torrents/{id}/archive": {
+      "get": {
+        "description": "It is made while it is sent, without compression, and its size is known from the start.\nFiles that aren't finished can't be in it.",
+        "operationId": "getArchive",
+        "parameters": [
+          {
+            "description": "The files, by number: `0-99,105`. All finished ones when it is left out.",
+            "in": "query",
+            "name": "files",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Finished files of a torrent, in one zip.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
     "/torrents/{id}/file-order": {
       "put": {
         "operationId": "setFileOrder",
@@ -18991,6 +19043,92 @@
           }
         },
         "summary": "Choose which files to download, and how urgently.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
+    "/torrents/{id}/files/{index}/content": {
+      "get": {
+        "description": "With a `Range` header it answers with that part, so downloads resume and players jump. A\npart that isn't downloaded yet is fetched before everything else, and sent as soon as it is\nverified. When it can't come, because the torrent is stopped or no peer is connected, the\nanswer is an error that says so.",
+        "operationId": "getFileContent",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's number in the torrent, from 0.",
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The whole file."
+          },
+          "206": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The part asked for."
+          },
+          "304": {
+            "description": "The file is the one named in `If-None-Match`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "A file of a torrent, or a part of it.",
         "tags": [
           "Torrents"
         ]
