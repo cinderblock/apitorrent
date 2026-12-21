@@ -131,6 +131,16 @@ fn into_buckets(starts: &[i64], rows: &[(i64, Moved)]) -> Vec<Moved> {
     out
 }
 
+fn summed(t: &TotalsRow) -> TransferTotals {
+    TransferTotals {
+        downloaded: t.moved.downloaded,
+        uploaded: t.moved.uploaded,
+        since: t.since,
+        started_with_downloaded: t.start.downloaded,
+        started_with_uploaded: t.start.uploaded,
+    }
+}
+
 impl Core {
     /// Pick up the totals where the last run left them.
     pub(crate) async fn restore_transfer(&self) -> Result<(), CoreError> {
@@ -200,6 +210,14 @@ impl Core {
         t.seen.remove(&space);
         t.totals.remove(&space);
         t.unsaved.retain(|(s, _), _| *s != space);
+    }
+
+    /// What a space, or the whole server (`None`), has transferred in all.
+    pub fn transfer_totals(&self, space: Option<SpaceId>) -> TransferTotals {
+        self.count_transfer();
+        let id = space.unwrap_or(SERVER);
+        let totals = self.transfer().totals.get(&id).copied();
+        summed(&totals.unwrap_or_default())
     }
 
     /// What a space, or the whole server (`None`), has transferred: in all, and over `range`.
@@ -274,13 +292,7 @@ impl Core {
         rows.extend(unsaved);
         let moved = into_buckets(&starts, &rows);
         Ok(TransferHistory {
-            totals: TransferTotals {
-                downloaded: totals.moved.downloaded,
-                uploaded: totals.moved.uploaded,
-                since: totals.since,
-                started_with_downloaded: totals.start.downloaded,
-                started_with_uploaded: totals.start.uploaded,
-            },
+            totals: summed(&totals),
             from: from * 1000,
             until: now * 1000,
             starts: starts.iter().map(|s| s * 1000).collect(),

@@ -154,6 +154,11 @@ impl Measured {
     }
 }
 
+/// Physical memory the process uses, in bytes, where the system says.
+pub fn process_memory() -> Option<u64> {
+    apitorrent_memory::process().map(|p| p.resident)
+}
+
 impl Core {
     /// The process's memory: what the torrents and plugin `instances` of `spaces` hold of
     /// it, with `here` first, and the server's own parts. Only those spaces are named: pass

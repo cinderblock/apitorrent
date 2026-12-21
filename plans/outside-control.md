@@ -32,6 +32,13 @@ Four things, each landing as its own commit:
 - Signs in as a paired device (approved in the browser), or with a token that is typed without
   being shown, piped in, or in a file (`APITORRENT_TOKEN_FILE`). No option takes a secret.
 
+### Prometheus metrics
+- `/metrics`, behind the same sign-in as the API. A token shows its own space, as for
+  `/api/v1/memory`; the server's own figures are for server admins and name no space. Several
+  spaces are several scrape jobs.
+- Each torrent's series only with `?torrents=true`: the scrape job decides, not a setting.
+- No tracker, error, or path in a label.
+
 ## Findings
 
 - `utoipa` infers bodies and simple path parameters from a handler's arguments, but not
@@ -48,7 +55,7 @@ Four things, each landing as its own commit:
 
 - [x] OpenAPI document
 - [x] Command line
-- [ ] Prometheus metrics
+- [x] Prometheus metrics
 - [ ] URL sub-path
 - [ ] Gemini review of help text and docs
 - [ ] Step 13 ticked, CI green, own build output removed
