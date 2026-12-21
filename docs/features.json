@@ -706,7 +706,7 @@
         },
         {
           "name": "Clean up by rules",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "partly",
             "qui": "yes",
@@ -715,7 +715,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Seeding limits, and rules that retire old releases."
+          "notes": "On the Rules page. You see what a rule matches before you turn it on, and files go to the trash."
         },
         {
           "name": "Unpack archives",

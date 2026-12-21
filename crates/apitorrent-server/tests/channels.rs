@@ -118,6 +118,7 @@ fn take_everything() -> RuleSpec {
     RuleSpec {
         name: "mirror".into(),
         enabled: true,
+        cleanup: None,
         filter: CandidateFilter::default(),
         order: apitorrent_types::automation::VersionOrder {
             scheme: apitorrent_types::automation::VersionScheme::Natural,

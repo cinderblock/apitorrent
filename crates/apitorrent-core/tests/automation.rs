@@ -100,6 +100,7 @@ fn rule() -> RuleSpec {
     RuleSpec {
         name: "Ubuntu desktop".into(),
         enabled: true,
+        cleanup: None,
         filter: CandidateFilter {
             sources: vec!["plugin:ubuntu-releases".into()],
             metadata: vec![MetadataMatch {

@@ -5,7 +5,11 @@ import { MAX_TAG_LENGTH, splitTags } from "../state/tags";
 import { IconX } from "./Icons";
 import "./tags.css";
 
+/** What the chips are, when they aren't tags. */
+type What = "label" | "tracker";
+
 interface Props {
+  what?: What;
   tags: readonly string[];
   /** Tags already in use, offered while typing. */
   suggestions?: readonly string[];
@@ -14,10 +18,22 @@ interface Props {
   inputRef?: Ref<HTMLInputElement>;
 }
 
+function words(what: What | undefined) {
+  switch (what) {
+    case "label":
+      return { remove: (x: string) => t`Remove label: ${x}`, add: t`Add labels, separated by commas or Enter`, hint: t`Add a label` };
+    case "tracker":
+      return { remove: (x: string) => t`Remove tracker: ${x}`, add: t`Add tracker hosts, separated by commas or Enter`, hint: t`Add a tracker` };
+    default:
+      return { remove: (tag: string) => t`Remove tag: ${tag}`, add: t`Add tags, separated by commas or Enter`, hint: t`Add a tag` };
+  }
+}
+
 /** Tags as chips, each with a button that takes it off, and a box to type more into. */
-export function TagField({ tags, suggestions = [], onAdd, onRemove, inputRef }: Props) {
+export function TagField({ what, tags, suggestions = [], onAdd, onRemove, inputRef }: Props) {
   const [text, setText] = useState("");
   const list = useId();
+  const say = words(what);
   const add = (typed: string) => {
     const fresh = splitTags(typed).filter((tag) => !tags.includes(tag));
     setText("");
@@ -28,18 +44,18 @@ export function TagField({ tags, suggestions = [], onAdd, onRemove, inputRef }: 
       {tags.map((tag) => (
         <span key={tag} className="tag-chip">
           <span className="tag-chip-name">{tag}</span>
-          <button type="button" aria-label={t`Remove tag: ${tag}`} onClick={() => onRemove(tag)}>
+          <button type="button" aria-label={say.remove(tag)} onClick={() => onRemove(tag)}>
             <IconX size={11} />
           </button>
         </span>
       ))}
       <input
         ref={inputRef}
-        aria-label={t`Add tags, separated by commas or Enter`}
+        aria-label={say.add}
         list={list}
         value={text}
         maxLength={text.includes(",") ? undefined : MAX_TAG_LENGTH}
-        placeholder={t`Add a tag`}
+        placeholder={say.hint}
         onChange={(e) => {
           // A comma ends a tag, typed or pasted.
           if (e.target.value.includes(",")) add(e.target.value);

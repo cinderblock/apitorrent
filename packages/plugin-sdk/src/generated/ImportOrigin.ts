@@ -6,6 +6,10 @@ import type { ClientKind } from "./ClientKind";
  */
 export type ImportOrigin = { client: ClientKind, 
 /**
- * That client's config directory, on the machine running apitorrent.
+ * That client's config directory.
  */
-configDir: string, };
+configDir: string, 
+/**
+ * The machine it is on (`user@host`), where that isn't the one running apitorrent.
+ */
+machine?: string, };

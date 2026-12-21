@@ -1563,6 +1563,29 @@ web seed link is added to a magnet link as `ws=`; a `.torrent` file carries its 
 the file name, release date, flavour, architecture, codename, LTS) and adds directly only
 with `addDirectly` on.
 
+### Clean-up rules (core)
+
+A rule with a `cleanup` looks at the space's torrents instead of candidates
+(`automation/cleanup.rs`, types in `apitorrent-types/src/cleanup.rs`). It shares the routes, the
+page, the pass and the dry run with the others.
+
+- All conditions must hold. What can't be told holds a torrent back, with a reason the dry run
+  shows (`CleanupHold`): files being checked or moved, an error, another client that still has
+  it, an unknown age, a tracker that hasn't answered, or free space that can't be read.
+- A rule needs a condition that picks torrents; "without these tags" alone is refused.
+- New and changed rules are stored switched off, whatever the request says.
+- *Unregistered* means every tracker of a running torrent says so (tracker adapters decide for
+  the trackers they cover), without a pause, for as long as the rule asks. That time is kept in
+  memory, so a restart starts it again.
+- *Free space* counts the trash on that drive as free, since removing more doesn't empty it. It
+  goes in the rule's order, stops once there is enough, and leaves torrents whose files are hard
+  linked elsewhere. With the system's own trash, whose size isn't known, it does nothing.
+- Each torrent, and the rule itself, is looked at again right before the rule acts. Files only
+  ever go to the trash (`RemovedFiles::Trash`); if they can't, the torrent stays and the rule
+  tries again after ten minutes.
+- It acts once per torrent, until the torrent stops matching or the rule changes. `automation.db`
+  keeps the last 500 actions of each rule, with the reasons.
+
 ### Rules (core)
 
 A rule (`/api/v1/rules`, the Rules page at `/rules`) holds:

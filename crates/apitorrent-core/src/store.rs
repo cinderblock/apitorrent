@@ -226,11 +226,11 @@ impl Store {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use apitorrent_types::TorrentState;
 
-    fn summary(id: &str, peers: u32) -> TorrentSummary {
+    pub(crate) fn summary(id: &str, peers: u32) -> TorrentSummary {
         TorrentSummary {
             id: id.into(),
             space: 1,
