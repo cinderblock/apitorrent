@@ -1606,7 +1606,8 @@ verifies is suggested; otherwise the first one is, unverified, with a note to mo
 Only the instance's download directory is a storage root so far (see `ISSUES.md`).
 
 **Web locators** (`http://`, `https://`) name a web server listing the root's files (an
-nginx `autoindex`, say); apitorrent never serves the files itself. They are normalised with a
+nginx `autoindex`, say), which then sends finished files in place of apitorrent (see "Files over
+HTTP"). They are normalised with a
 trailing `/`, may name the top of a host, and give the desktop app no local candidates. The
 web UI (`web/src/components/webLinks.ts`) links a finished file, and the save folder, through
 the first web locator of the innermost root holding the save path: the path below the root
@@ -1617,6 +1618,47 @@ verified in the browser, which couldn't read another origin without CORS headers
 `<locator>.apitorrent-root` with the strict HTTP client and compare the id; Settings runs it
 on save and on request. It is advice only, so a failure never hides the links: the daemon may
 not reach its own public address, or get past the web server's sign-in.
+
+## Files over HTTP
+
+A torrent's files, to whoever may see the torrent in its space: viewers and read-only tokens too,
+since it is a read. A file is named by its torrent and its number in it, never by a path.
+
+- **Reading** (`apitorrent-engine/src/torrent/readers.rs`). A `FileReader` asks the torrent's
+  actor for a range, and gets the bytes once every piece of it has been checked and written, or a
+  reason why they can't come: checking, paused, no free space, skipped, no peers, or nothing new
+  for 30 seconds. Meanwhile the pieces from its place on (32 MiB, at least 4) come before all
+  others, in turn for several readers, and a piece that is waited for longer than 3 seconds is
+  asked of a second peer. Peers are then asked for one second of data ahead rather than three, so
+  that a jump isn't stuck behind what was asked for before it. Dropping the reader ends all that.
+- **Finding the file** (`apitorrent-core/src/content.rs`). The engine's storage knows where a file
+  is, so renames, moves, and the unfinished folder need nothing here. A symbolic link is followed
+  only to the torrent's own save folder or a storage folder. When several spaces share a torrent,
+  each has only the files that it wants.
+- **One file** (`GET /torrents/{id}/files/{n}/content`) has ranges, an `ETag`, and `HEAD`. The
+  first answer waits up to 45 seconds for a part that isn't here, and is an error with a code
+  after that, not a file that never comes.
+- **Several** (`GET /torrents/{id}/archive`, `zip_stream.rs`) are a zip made as it is sent. Its
+  length is known before, so a browser can tell one that was cut short. The files in it are in
+  Deflate's "stored" blocks rather than the zip's own "stored" method: their sizes and checksums
+  then follow the data, which readers accept only for compressed entries. ZIP64 when needed.
+- **Links** (`/links`, `apitorrent-auth/src/links.rs`) are for programs that can't sign in. The
+  database has the SHA-256 of a 256-bit secret, with its maker, space, torrent, and file. A link
+  opens that file and nothing else, until it expires (a day, or up to 30), is revoked, or its
+  maker is disabled or leaves the space; an open download ends then too. The secret is in the
+  path, as a player can send nothing else, and is taken out of the server's own log. The
+  playlist for a link is made in the page.
+- **Strangers wrote these files.** Every answer is an attachment, with `nosniff`, a
+  `Content-Security-Policy` of `sandbox; default-src 'none'`, and a type from a fixed list of
+  audio and video, by the file's ending; anything else is `application/octet-stream`. So a page
+  or an SVG in a torrent never runs beside the web UI, while `<video>` still plays.
+- **Limits.** 64 answers at once, and 16 for one user or link. Each holds 256 KiB at a time and
+  reads outside the threads that serve peers. It isn't torrent traffic: totals, ratios, and speed
+  limits leave it out.
+- **The desktop app** can't let the page reach the server. It saves a file itself
+  (`saving.rs`, to a file beside the chosen one until it is whole), and answers the page's player
+  on a protocol of its own (`media.rs`) in parts of at most 1 MiB. Between the parts it keeps the
+  server's answer open, so what comes next stays ahead of the rest.
 
 ## Automation
 

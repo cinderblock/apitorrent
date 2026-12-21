@@ -44,7 +44,8 @@ Each part lands as its own commit:
   It works while it hasn't expired (24 hours unless chosen, at most 30 days) or been revoked,
   and while who made it may still see the space. It opens that one file and nothing else.
 - `/api/v1/links/<secret>/<name>`: the name is only for players, which show it and go by its
-  ending. `/api/v1/links/<secret>/playlist.m3u` is the same in a playlist.
+  ending. The playlist ("Save as a playlist") is made in the page, from the link it was just
+  given: the server never has the secret again.
 - The secret is in the address, as players can't send anything else. The server's own log never
   has it. A reverse proxy's log may: the limits above are for that.
 
@@ -59,26 +60,74 @@ Each part lands as its own commit:
   browser shows progress and notices when it is cut short. It can't be resumed.
 - Only finished files.
 
+### Desktop app
+- The window's page never reaches the network, so a player there reads
+  `apitorrent-media://…`, which the app answers in parts of at most 1 MiB, from one request to
+  the server that stays open while the player reads on. Closing the player closes it.
+- "Download" asks where to save, writes there as it arrives, and can be stopped.
+
 ### Web links
 - When the storage folder has a web server's address (`web-file-links.md`), "Download" for one
   file still goes there.
 
 ## Progress
 
-- [ ] Engine: `FileReader`, reader priority in the picker
-- [ ] Core and server: one file, with ranges
-- [ ] Zip
-- [ ] Links
-- [ ] Web UI: Download, Play, links
-- [ ] Desktop app
-- [ ] Command line
-- [ ] Measured: memory and seeding with a few streams
-- [ ] Docs, `features.json`, Gemini review
-- [ ] Step 14 ticked in `feature-gaps.md`
+- [x] Engine: `FileReader`, reader priority in the picker
+- [x] Core and server: one file, with ranges
+- [x] Zip
+- [x] Links
+- [x] Web UI: Download, Play, links
+- [x] Desktop app
+- [x] Command line
+- [x] Measured: memory and seeding with a few streams
+- [x] Docs, `features.json`, Gemini review
+- [x] Step 14 ticked in `feature-gaps.md`
 
 ## Findings
 
-(none yet)
+- **Zip:** the entries are Deflate made of *stored* blocks, not the "stored" method: a stored
+  entry with its size after the data can't be read by programs that read a zip from start to
+  end. The CRC and size follow each file, and the whole size is still known before.
+- **Seeking was slow at first (8 s):** the requests already sent to peers had to arrive before
+  the new place could. While a file is read, 1 second of requests is kept with each peer (at
+  least 16) instead of 3 (at least 64).
+- **What the player says:** a `<video>` only says "network error". The page then asks the server
+  for the place the player had reached, and shows why that can't come (paused, no peers, no free
+  space). The place must be noted on `seeking` too, or it asks about a part that is here.
+- **On a phone** the Files table's fixed columns covered the buttons after a name. Up to 720 px
+  wide each file now has its name and buttons on a line of their own.
+- A test that looks at the log sets the process's log subscriber, so it has a test binary of its
+  own: next to other tests it saw their lines, or none.
+- What is refused has an error code: `file_stopped`, `file_checking`, `file_no_space`,
+  `file_no_peers`, `file_stalled`, `file_skipped`, `file_unfinished`, `file_leads_outside`.
+  Each has its words in `web/src/auth/flow.ts`.
+- **Where playing stopped isn't one byte:** a player reads ahead of the place it shows, and one
+  that hasn't started may lack the file's end, where many films keep their index. The page asks
+  about 16 places 1 MiB apart, or about the start and the end.
+- A server without sign-in (`--insecure-no-auth-loopback`) has no links: each is somebody's. It
+  no longer lists `file-links` in `GET /info`, so the page doesn't offer them.
+- **Tested end to end** (2026-12-21, generated media, headless Chromium, a seeder limited to 2
+  MB/s): plays 2 s after the click with 5–13% here, goes on 4 s after a jump ahead, finished file
+  and zip identical to the source, a link in a playlist opens in ffprobe, over IPv6, under a URL
+  path, and at phone width. The same in the desktop app's real window (WebView2), hidden: 5 s to
+  the first picture, as each part of 1 MiB is sent once it is whole.
+- WebView2 can't open in a window on another Windows desktop ("Invalid window handle"): a test
+  of the app needs a window that is never shown.
+- **Measured** (2026-12-21, release build, loopback, a 2 GiB torrent, films read at 10 Mbit/s):
+
+  | Streams | Torrent | Seeder's memory |
+  | --- | --- | --- |
+  | none | 206 MiB/s | 41 MiB |
+  | 4 films | 187 MiB/s | 48 MiB |
+  | 16 films | 205 MiB/s | 78 MiB |
+  | 4 downloads at full speed | 187 MiB/s | 83 MiB |
+  | none again | 172 MiB/s | 85 MiB |
+
+  About 2 MiB for each stream, reused by later ones. The differences in speed are within the
+  noise of the runs without streams. The torrent list still answered in under 1 ms (half of the
+  requests) and 12 ms (95%, with 4 downloads at full speed). Four films read from the
+  downloader while it downloads: first byte after 0.26 s at most, 206 MiB/s, 108 MiB instead of
+  98–101.
 
 ## Things not to do
 

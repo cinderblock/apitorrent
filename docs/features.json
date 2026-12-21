@@ -1264,7 +1264,7 @@
       "features": [
         {
           "name": "Download finished files in the web UI",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -1276,11 +1276,11 @@
               "sourceLabel": "Media Server plugin"
             }
           },
-          "notes": "Links to a web server you already run. To do: direct downloads."
+          "notes": "One file, or a folder as a zip. From a web server you already run, if you like."
         },
         {
           "name": "Stream while downloading",
-          "apitorrent": "partly",
+          "apitorrent": "yes",
           "clients": {
             "qbt": {
               "status": "partly",
@@ -1296,7 +1296,7 @@
             },
             "biglybt": "yes"
           },
-          "notes": "Files can download in order. To do: serve them to a player."
+          "notes": "In the browser, or through a link in a player such as VLC or mpv."
         },
         {
           "name": "Media server for TVs (DLNA)",
