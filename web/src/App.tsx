@@ -6,6 +6,7 @@ import { api } from "./api/client";
 import type { AuthStatus } from "./api/generated/AuthStatus";
 import type { BulkReport } from "./api/generated/BulkReport";
 import type { QueuePlaceRequest } from "./api/generated/QueuePlaceRequest";
+import type { SavedFilter } from "./api/generated/SavedFilter";
 import type { SessionStats } from "./api/generated/SessionStats";
 import type { TagEdit } from "./api/generated/TagEdit";
 import type { TorrentSummary } from "./api/generated/TorrentSummary";
@@ -45,6 +46,7 @@ import { QuickLabelDialog } from "./components/QuickLabelDialog";
 import { rootOf } from "./components/renameModel";
 import { RenameTorrentDialog } from "./components/RenameTorrentDialog";
 import { QuickTagsDialog } from "./components/QuickTagsDialog";
+import { SaveFilters, type SavedFilterForm } from "./components/SaveFilters";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
@@ -72,10 +74,12 @@ import { atLeast, useSpaceContext } from "./spaces/context";
 import { eachOf } from "./state/bulkEdit";
 import { openTorrentWindow, useDetailsMode } from "./state/details";
 import { createHistory, recordConnections, recordRates } from "./state/history";
+import { applyFilters, savedFor, useSavedFilters } from "./state/savedFilters";
 import { useSelectionStyle } from "./state/selectionStyle";
 import {
   clearAllViewFilters,
   countByFilter,
+  countVisible,
   groups as groupCounts,
   categoryFilter,
   hasCategory,
@@ -125,6 +129,22 @@ const DESCENDING_FIRST: ReadonlySet<SortKey> = new Set([
   "importedAt",
 ]);
 
+/** The list before anything is picked. */
+const EVERYTHING: View = {
+  filter: "all",
+  excludeFilters: [],
+  label: null,
+  excludeLabels: [],
+  tags: [],
+  excludeTags: [],
+  tracker: null,
+  excludeTrackers: [],
+  group: null,
+  excludeGroups: [],
+  search: "",
+  sort: { key: "addedAt", descending: true },
+};
+
 const CATEGORY_NAME: Record<CategoryFilterKind, string> = { label: tr`Label`, tag: tr`Tag`, group: tr`Group`, tracker: tr`Tracker` };
 
 /** The title over the torrents an action failed on. */
@@ -157,20 +177,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   // Adding can target any space the caller may write to, even from a read-only space.
   const mayAdd = mayWrite || Boolean(space?.spaces.some((s) => atLeast(s.role, "user")));
 
-  const [view, setView] = useState<View>({
-    filter: "all",
-    excludeFilters: [],
-    label: null,
-    excludeLabels: [],
-    tags: [],
-    excludeTags: [],
-    tracker: null,
-    excludeTrackers: [],
-    group: null,
-    excludeGroups: [],
-    search: "",
-    sort: { key: "addedAt", descending: true },
-  });
+  const [view, setView] = useState<View>(EVERYTHING);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [focus, setFocus] = useState<string | null>(null);
   const [adding, setAdding] = useState<File[] | null>(null);
@@ -189,6 +196,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
     | { kind: "empty"; anchor: Point; openColumns: () => void }
     | { kind: "category"; anchor: Point; category: CategoryFilterKind; value: string }
     | { kind: "status"; anchor: Point; status: ExcludeStateFilter; label: string }
+    | { kind: "saved"; anchor: Point; id: number }
     | null
   >(null);
   // A bulk action that failed on some torrents: which, and why.
@@ -229,6 +237,21 @@ export function App({ status: auth }: { status: AuthStatus }) {
   });
 
   const rows = useMemo(() => visibleTorrents(state.torrents, view), [state.torrents, view]);
+
+  const saved = useSavedFilters(status === "live");
+  // The saved filter picked last, and what is being done to one beside the chips.
+  const [pickedSaved, setPickedSaved] = useState<number | null>(null);
+  const [savedForm, setSavedForm] = useState<SavedFilterForm>(null);
+  const savedShown = savedFor(view, saved.list ?? [], pickedSaved);
+  // The form goes with what it was opened for.
+  const staleForm = savedForm === "save" ? savedShown !== null || !hasActiveFilters(view) : savedForm !== null && savedShown === null;
+  useEffect(() => {
+    if (staleForm) setSavedForm(null);
+  }, [staleForm]);
+  const savedCounts = useMemo(
+    () => (saved.list ?? []).map((s) => ({ id: s.id, name: s.name, count: countVisible(state.torrents, applyFilters(EVERYTHING, s.filters)) })),
+    [saved.list, state.torrents],
+  );
 
   // What the list shows with no rows: why, and how to add some. "No torrents" only once a
   // complete, current snapshot says so; until then it's loading. A filtered list is settled
@@ -404,6 +427,8 @@ export function App({ status: auth }: { status: AuthStatus }) {
     },
     [selected],
   );
+
+  const menuSaved = menu?.kind === "saved" ? saved.list?.find((s) => s.id === menu.id) : undefined;
 
   const clearAllFilters = useCallback(() => {
     setView((v) => clearAllViewFilters(v));
@@ -709,6 +734,42 @@ export function App({ status: auth }: { status: AuthStatus }) {
     return entries;
   }
 
+  /** Filter the list by a saved filter, and perhaps start on changing it. */
+  function showSaved(s: SavedFilter, form: SavedFilterForm = null) {
+    setView((v) => applyFilters(v, s.filters));
+    setPickedSaved(s.id);
+    setSavedForm(form);
+    setFiltersOpen(false);
+  }
+
+  function buildSavedMenuEntries(s: SavedFilter): ContextMenuEntry[] {
+    return [
+      {
+        kind: "action",
+        id: "saved-filter",
+        label: tr`Filter by "${{ value: s.name }}"`,
+        icon: <IconFilter size={14} />,
+        checked: savedShown?.id === s.id,
+        onSelect: () => showSaved(s),
+      },
+      { kind: "separator" },
+      {
+        kind: "action",
+        id: "saved-rename",
+        label: tr`Rename…`,
+        icon: <IconEdit size={14} />,
+        onSelect: () => showSaved(s, "rename"),
+      },
+      {
+        kind: "action",
+        id: "saved-delete",
+        label: tr`Delete…`,
+        icon: <IconTrash size={14} />,
+        onSelect: () => showSaved(s, "delete"),
+      },
+    ];
+  }
+
   function buildStatusMenuEntries(status: ExcludeStateFilter, label: string): ContextMenuEntry[] {
     const matching = [...state.torrents.values()].filter((t) => matchesFilter(t, status));
     const matchingIds = matching.map((t) => t.id);
@@ -960,6 +1021,18 @@ export function App({ status: auth }: { status: AuthStatus }) {
         </div>
       </header>
       <Sidebar
+        saved={savedCounts.map((s) => ({ ...s, active: s.id === savedShown?.id }))}
+        onSaved={(id) => {
+          const picked = saved.list?.find((s) => s.id === id);
+          if (picked) {
+            showSaved(picked);
+            return;
+          }
+          clearAllFilters();
+          setPickedSaved(null);
+          setFiltersOpen(false);
+        }}
+        onSavedContextMenu={(anchor, id) => setMenu({ kind: "saved", anchor, id })}
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}
         filter={view.filter}
@@ -1036,7 +1109,16 @@ export function App({ status: auth }: { status: AuthStatus }) {
             onInvertGroup={(g, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "group", g) : toggleExcludeCategory(v, "group", g)))}
             onInvertTracker={(t, excluded) => setView((v) => (excluded ? setCategoryFilter(v, "tracker", t) : toggleExcludeCategory(v, "tracker", t)))}
             onClearAll={clearAllFilters}
-          />
+          >
+            <SaveFilters
+              view={view}
+              saved={saved}
+              picked={pickedSaved}
+              onPicked={setPickedSaved}
+              form={savedForm}
+              onForm={setSavedForm}
+            />
+          </ActiveFiltersBar>
           {narrow ? (
             <TorrentCards
               rows={rows}
@@ -1168,6 +1250,15 @@ export function App({ status: auth }: { status: AuthStatus }) {
             subtitle: CATEGORY_NAME[menu.category],
           }}
           entries={buildCategoryMenuEntries(menu.category, menu.value)}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {menuSaved && menu && (
+        <ContextMenu
+          anchor={menu.anchor}
+          ariaLabel={tr`Actions for the saved filter ${{ name: menuSaved.name }}`}
+          header={{ title: menuSaved.name, subtitle: tr`Saved filter` }}
+          entries={buildSavedMenuEntries(menuSaved)}
           onClose={() => setMenu(null)}
         />
       )}

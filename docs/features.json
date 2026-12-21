@@ -540,11 +540,12 @@
         },
         {
           "name": "Saved filters or a query language",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qui": "yes",
             "biglybt": "yes"
-          }
+          },
+          "notes": "Any filters and search in the list, saved under a name in the sidebar. Per user, on the server."
         }
       ]
     },

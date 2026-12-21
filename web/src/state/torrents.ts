@@ -461,8 +461,8 @@ export function clearAllViewFilters(view: View): View {
   };
 }
 
-/** The rows to show, in order. Ties fall back to name, then id, so the order is stable. */
-export function visibleTorrents(torrents: TorrentMap, view: View): TorrentSummary[] {
+/** Whether a torrent passes the view's filters. */
+function viewFilter(view: View): (t: TorrentSummary) => boolean {
   const query = parseSearchQuery(view.search);
   const tracker = view.tracker ?? null;
   const group = view.group ?? null;
@@ -472,20 +472,31 @@ export function visibleTorrents(torrents: TorrentMap, view: View): TorrentSummar
   const excludeTags = view.excludeTags ?? [];
   const excludeGroups = view.excludeGroups ?? [];
   const excludeTrackers = view.excludeTrackers ?? [];
-  const rows = [...torrents.values()].filter(
-    (t) =>
-      matchesFilter(t, view.filter) &&
-      (excludeFilters.length === 0 || !excludeFilters.some((f) => matchesFilter(t, f))) &&
-      (view.label === null || t.label === view.label) &&
-      (excludeLabels.length === 0 || t.label === null || !excludeLabels.includes(t.label)) &&
-      wantedTags.every((tag) => hasCategory(t, "tag", tag)) &&
-      !excludeTags.some((tag) => hasCategory(t, "tag", tag)) &&
-      (tracker === null || (t.trackers?.includes(tracker) ?? false)) &&
-      (excludeTrackers.length === 0 || !excludeTrackers.some((ex) => t.trackers?.includes(ex) ?? false)) &&
-      (group === null || t.group === group) &&
-      (excludeGroups.length === 0 || t.group === null || !excludeGroups.includes(t.group)) &&
-      matchesSearch([t.name, t.label, ...(t.tags ?? []), t.group, ...(t.trackers ?? [])], query),
-  );
+  return (t) =>
+    matchesFilter(t, view.filter) &&
+    (excludeFilters.length === 0 || !excludeFilters.some((f) => matchesFilter(t, f))) &&
+    (view.label === null || t.label === view.label) &&
+    (excludeLabels.length === 0 || t.label === null || !excludeLabels.includes(t.label)) &&
+    wantedTags.every((tag) => hasCategory(t, "tag", tag)) &&
+    !excludeTags.some((tag) => hasCategory(t, "tag", tag)) &&
+    (tracker === null || (t.trackers?.includes(tracker) ?? false)) &&
+    (excludeTrackers.length === 0 || !excludeTrackers.some((ex) => t.trackers?.includes(ex) ?? false)) &&
+    (group === null || t.group === group) &&
+    (excludeGroups.length === 0 || t.group === null || !excludeGroups.includes(t.group)) &&
+    matchesSearch([t.name, t.label, ...(t.tags ?? []), t.group, ...(t.trackers ?? [])], query);
+}
+
+/** How many torrents the view's filters leave. */
+export function countVisible(torrents: TorrentMap, view: View): number {
+  const shown = viewFilter(view);
+  let n = 0;
+  for (const t of torrents.values()) if (shown(t)) n++;
+  return n;
+}
+
+/** The rows to show, in order. Ties fall back to name, then id, so the order is stable. */
+export function visibleTorrents(torrents: TorrentMap, view: View): TorrentSummary[] {
+  const rows = [...torrents.values()].filter(viewFilter(view));
   const dir = view.sort.descending ? -1 : 1;
   rows.sort(
     (a, b) =>

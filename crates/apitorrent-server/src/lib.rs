@@ -26,6 +26,7 @@ mod backup_routes;
 mod create_routes;
 mod download;
 mod embed;
+mod filter_routes;
 mod folder_routes;
 mod guard;
 mod library_routes;
@@ -423,6 +424,7 @@ pub(crate) fn build_router(
         .route("/auth/devices/deny", post(auth_routes::device_deny))
         .merge(plugin_routes::router())
         .merge(automation_routes::router())
+        .merge(filter_routes::router())
         .merge(update_routes::router())
         .merge(space_routes::router())
         .merge(folder_routes::router())

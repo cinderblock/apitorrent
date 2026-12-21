@@ -1634,8 +1634,9 @@ carries the plan out:
 not, against the current candidates: each match with its rank and verdict (*take*, *keep*,
 *supersede*, *older*, *gone*, or *unusable* with the reason). Nothing changes.
 
-**Seed limits** (built, in core): a ratio and/or a total seeding time, then pause, remove,
-or remove with the files. The torrent's own limits win over its group's, which win over the
+**Seed limits** (built, in core): a ratio, a total seeding time, and/or a time seeding without
+uploading anything (whichever is reached first), then pause, remove, or remove with the files.
+The torrent's own limits win over its group's, which win over the
 instance's. Seeding time counts only while actually seeding, and survives restarts. Limits
 act once: a torrent the user resumes afterwards seeds on until its own limits change.
 Imported from Deluge's "stop seed at ratio" settings and libtorrent's `seeding_time`.
@@ -1949,6 +1950,11 @@ works as before, and the UI hides the switcher.
   torrent has them, and are kept sorted as a JSON list in `torrents.tags`. `PATCH /torrents`
   adds and removes some; `PUT /torrents/{id}/tags` replaces them all. Edits run one at a
   time (`Core::edit_tags`), so two clients adding a tag at once both get theirs in.
+- **Saved filters** (`saved_filters`, `GET`/`POST /filters`, `PUT`/`DELETE /filters/{id}`)
+  belong to one user in one space. They hold what the web UI's list can be filtered by
+  (`TorrentFilters`), not the sort order. They change nothing for anyone else, so a viewer
+  keeps some too; a `read` token can't. Without sign-in the user is `local`. They go with
+  their user or their space.
 - **Deleting a space** is refused while it has torrents, rules, channels or subscriptions;
   `default` stays.
 - **Its disks**: `GET /api/v1/storage` lists the filesystems holding the space's storage

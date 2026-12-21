@@ -40,11 +40,13 @@ All of these are the agent's, inside the scope the user approved on 2026-12-20.
   and the content library use it as they use a renamed torrent's.
 - **A clash** is a path another torrent uses, or a file on disk that isn't this torrent's data.
   With a clash the torrent keeps the layout it has itself, and says so.
+- That is the same however it arrived (dialog, URL, watch folder, qBittorrent API, rule, magnet).
 
 ### Idle seeding
 
 - `SeedLimits.idleMinutes`, counted while it seeds and uploads nothing, kept across restarts, and
   reset by any upload. The first limit reached acts.
+- Time stopped, queued, or checking doesn't count. Resuming a torrent by hand starts it over.
 
 ### Clean-up rules
 
@@ -52,8 +54,14 @@ All of these are the agent's, inside the scope the user approved on 2026-12-20.
   dry run, and routes.
 - All conditions of a rule must hold; another rule is an "or". A rule without a condition is
   refused.
-- New clean-up rules start switched off, whatever the request says. Removing files always means the
-  trash.
+- New clean-up rules start switched off, whatever the request says, and a rule whose clean-up part
+  is changed goes off again. Removing files always means the trash; where files can't go to it,
+  nothing is removed.
+- "Unregistered" needs every tracker to say so, for a set time. One that works means registered; one
+  that is silent holds back.
+- A free-space rule stops as soon as there is enough, passes over torrents whose files free nothing
+  (hard links, files other torrents use), and can't be combined with "remove, keep the files".
+- The qBittorrent-compatible API has no place for these rules, so nothing is mapped there.
 - **Missing facts hold back**: a tracker that doesn't answer, free space that can't be read, a ratio
   or idle time that isn't known. Torrents that are moving, being checked, waiting in another client,
   or without metadata are never touched. Unfinished downloads only when the rule says so.
@@ -65,20 +73,29 @@ All of these are the agent's, inside the scope the user approved on 2026-12-20.
 
 ### Saved filters
 
-- In `auth.db`, per user. No query syntax: the filters that exist, saved under a name.
+- Per user and space, in `apitorrent.db`: labels, tags, and trackers are a space's, and without
+  sign-in there is no `auth.db`. A viewer may keep their own.
+- No query syntax. Status, label, tags, group, tracker, all with exclusions, and search with
+  `-word` cover what people pick torrents by; numbers (ratio, age, size) are what clean-up rules
+  are for.
+- The sort order isn't saved with them.
 
 ## Steps
 
-1. [ ] Skip files by pattern  ← current
-2. [ ] Top folder
-3. [ ] Idle seeding
-4. [ ] Clean-up rules
-5. [ ] Saved filters
+1. [x] Skip files by pattern
+2. [x] Top folder
+3. [x] Idle seeding
+4. [x] Clean-up rules
+5. [x] Saved filters
 6. [ ] Gemini review, local build, tick step 11
 
 ## Findings
 
 - A torrent with every file skipped has `progress` 1 and would finish at once: hence "added stopped".
+- A doc comment in `apitorrent-types` must never contain `**/` or `*/`: it ends the comment in the
+  generated TypeScript.
+- Tests must not count on the free space of a real drive; `stop_at_enough_room` takes it as an
+  argument.
 
 ## Things not to do
 

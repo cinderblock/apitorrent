@@ -19,6 +19,7 @@ pub mod bulk;
 pub mod cleanup;
 pub mod create;
 pub mod files;
+pub mod filters;
 pub mod folders;
 pub mod leftovers;
 pub mod library;

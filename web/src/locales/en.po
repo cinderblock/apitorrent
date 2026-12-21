@@ -1800,6 +1800,10 @@ msgstr "Actions for peer {address}"
 msgid "Actions for status {label}"
 msgstr "Actions for status {label}"
 
+#: src/App.tsx
+msgid "Actions for the saved filter {name}"
+msgstr "Actions for the saved filter {name}"
+
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
 msgid "Active"
@@ -2250,6 +2254,10 @@ msgstr "Announcing to {trackers}."
 #: src/components/PackForm.tsx
 msgid "another release is picked"
 msgstr "another release is picked"
+
+#: src/components/SaveFilters.tsx
+msgid "Another saved filter has this name."
+msgstr "Another saved filter has this name."
 
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
@@ -2734,6 +2742,7 @@ msgstr "Can't use"
 #: src/components/QuickTagsDialog.tsx
 #: src/components/RenameEditor.tsx
 #: src/components/RenameTorrentDialog.tsx
+#: src/components/SaveFilters.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TrackerPasskeysSection.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -3632,6 +3641,7 @@ msgstr "Del"
 #: src/components/BulkEdit.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/SaveFilters.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/users/UsersPage.tsx
 msgid "Delete"
@@ -3640,6 +3650,10 @@ msgstr "Delete"
 #: src/users/UsersPage.tsx
 msgid "Delete {name}, with their passkeys, tokens and memberships?"
 msgstr "Delete {name}, with their passkeys, tokens and memberships?"
+
+#: src/components/SaveFilters.tsx
+msgid "Delete <0>{name}</0>? The torrents stay."
+msgstr "Delete <0>{name}</0>? The torrents stay."
 
 #: src/components/ConfirmRemove.tsx
 #: src/settings/TrashCard.tsx
@@ -3670,6 +3684,8 @@ msgstr "Delete the space"
 msgid "Delete this backup"
 msgstr "Delete this backup"
 
+#: src/App.tsx
+#: src/components/SaveFilters.tsx
 #: src/rules/RulesPage.tsx
 #: src/settings/BackupsCard.tsx
 #: src/settings/TrashCard.tsx
@@ -5436,6 +5452,7 @@ msgid "Keep free on each disk"
 msgstr "Keep free on each disk"
 
 #: src/components/OtherMachine.tsx
+#: src/components/SaveFilters.tsx
 #: src/settings/ServerSections.tsx
 msgid "Keep it"
 msgstr "Keep it"
@@ -6294,6 +6311,7 @@ msgstr "Must stay inside {name}'s storage roots: <0>{storageRoots}</0>."
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
+#: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentTable.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -6320,6 +6338,10 @@ msgstr "Name (what uses it)"
 #: src/components/ImportWizard.tsx
 msgid "Name contains"
 msgstr "Name contains"
+
+#: src/components/SaveFilters.tsx
+msgid "Name for these filters"
+msgstr "Name for these filters"
 
 #: src/components/PackForm.tsx
 msgid "Name of the pack and its folder"
@@ -8347,6 +8369,7 @@ msgstr "Removing torrents and keeping their files frees no space. Send the files
 #: src/components/FilesTreeTab.tsx
 #: src/components/RenameEditor.tsx
 #: src/components/RenameTorrentDialog.tsx
+#: src/components/SaveFilters.tsx
 msgid "Rename"
 msgstr "Rename"
 
@@ -8378,7 +8401,9 @@ msgstr "Rename the selected torrent"
 msgid "Rename torrent"
 msgstr "Rename torrent"
 
+#: src/App.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Rename…"
 msgstr "Rename…"
@@ -8388,6 +8413,7 @@ msgid "Renaming…"
 msgstr "Renaming…"
 
 #: src/components/BulkEdit.tsx
+#: src/components/SaveFilters.tsx
 msgid "Replace"
 msgstr "Replace"
 
@@ -8681,6 +8707,7 @@ msgstr "Saturday"
 #: src/components/AltSpeedsPanel.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/SaveFilters.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
@@ -8761,6 +8788,10 @@ msgstr "Save rules"
 msgid "Save settings"
 msgstr "Save settings"
 
+#: src/components/SaveFilters.tsx
+msgid "Save these filters…"
+msgstr "Save these filters…"
+
 #: src/components/AddTorrent.tsx
 msgid "Save to"
 msgstr "Save to"
@@ -8780,6 +8811,18 @@ msgstr "Save your changes?"
 #: src/settings/ServerSections.tsx
 msgid "saved"
 msgstr "saved"
+
+#: src/components/SaveFilters.tsx
+msgid "Saved as <0>{name}</0>"
+msgstr "Saved as <0>{name}</0>"
+
+#: src/App.tsx
+msgid "Saved filter"
+msgstr "Saved filter"
+
+#: src/components/Sidebar.tsx
+msgid "Saved filters"
+msgstr "Saved filters"
 
 #: src/components/StorageRootsSection.tsx
 #: src/settings/SettingsPage.tsx

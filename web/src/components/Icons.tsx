@@ -278,6 +278,14 @@ export function IconTag(props: IconProps) {
   );
 }
 
+export function IconBookmark(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.25 2.75h7.5v10.5L8 10.5l-3.75 2.75z" />
+    </Icon>
+  );
+}
+
 export function IconFilter(props: IconProps) {
   return (
     <Icon {...props}>

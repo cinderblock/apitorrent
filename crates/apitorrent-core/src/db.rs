@@ -5,6 +5,7 @@ use std::path::Path;
 use rusqlite::types::{FromSql, FromSqlResult, Null, ToSql, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use apitorrent_types::filters::{SavedFilter, TorrentFilters};
 use apitorrent_types::spaces::{Space, SpaceId, SpaceSettings};
 use apitorrent_types::{ClientKind, ImportOrigin};
 
@@ -365,6 +366,18 @@ const MIGRATIONS: &[&str] = &[
     // 31: how long a torrent has seeded since it last uploaded anything.
     "
     ALTER TABLE seeding ADD COLUMN idle_secs INTEGER NOT NULL DEFAULT 0;
+    ",
+    // 32: saved filters (`filters::TorrentFilters`, as JSON), each one user's in one space.
+    // Users live in the auth database; "local" is whoever uses a server without sign-in.
+    "
+    CREATE TABLE saved_filters (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+        user_id  TEXT NOT NULL,
+        name     TEXT NOT NULL,
+        filters  TEXT NOT NULL,
+        UNIQUE (space_id, user_id, name)
+    );
     ",
 ];
 
@@ -1435,6 +1448,82 @@ impl Database {
             ))
         })?
         .collect()
+    }
+
+    // ----- saved filters --------------------------------------------------------------
+
+    /// One user's saved filters in a space, by name.
+    pub fn saved_filters(&self, space: SpaceId, user: &str) -> rusqlite::Result<Vec<SavedFilter>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, name, filters FROM saved_filters
+             WHERE space_id = ?1 AND user_id = ?2 ORDER BY name COLLATE NOCASE, id",
+        )?;
+        stmt.query_map(params![space, user], |r| {
+            Ok(SavedFilter {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                filters: serde_json::from_str(&r.get::<_, String>(2)?).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        2,
+                        rusqlite::types::Type::Text,
+                        e.into(),
+                    )
+                })?,
+            })
+        })?
+        .collect()
+    }
+
+    /// Save one; returns its id.
+    pub fn insert_saved_filter(
+        &self,
+        space: SpaceId,
+        user: &str,
+        name: &str,
+        filters: &TorrentFilters,
+    ) -> rusqlite::Result<i64> {
+        let json = serde_json::to_string(filters).expect("filters serialize");
+        self.conn.execute(
+            "INSERT INTO saved_filters (space_id, user_id, name, filters)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![space, user, name, json],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Change one of this user's in this space; `false` when there is no such one.
+    pub fn update_saved_filter(
+        &self,
+        space: SpaceId,
+        user: &str,
+        saved: &SavedFilter,
+    ) -> rusqlite::Result<bool> {
+        let json = serde_json::to_string(&saved.filters).expect("filters serialize");
+        Ok(self.conn.execute(
+            "UPDATE saved_filters SET name = ?4, filters = ?5
+             WHERE id = ?1 AND space_id = ?2 AND user_id = ?3",
+            params![saved.id, space, user, saved.name, json],
+        )? == 1)
+    }
+
+    /// Delete one of this user's in this space; `false` when there is no such one.
+    pub fn delete_saved_filter(
+        &self,
+        space: SpaceId,
+        user: &str,
+        id: i64,
+    ) -> rusqlite::Result<bool> {
+        Ok(self.conn.execute(
+            "DELETE FROM saved_filters WHERE id = ?1 AND space_id = ?2 AND user_id = ?3",
+            params![id, space, user],
+        )? == 1)
+    }
+
+    /// Forget a deleted user's, in every space.
+    pub fn delete_users_filters(&self, user: &str) -> rusqlite::Result<()> {
+        self.conn
+            .execute("DELETE FROM saved_filters WHERE user_id = ?1", [user])?;
+        Ok(())
     }
 
     // ----- spaces ---------------------------------------------------------------------

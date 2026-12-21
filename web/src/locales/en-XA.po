@@ -1800,6 +1800,10 @@ msgstr ""
 msgid "Actions for status {label}"
 msgstr ""
 
+#: src/App.tsx
+msgid "Actions for the saved filter {name}"
+msgstr ""
+
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
 msgid "Active"
@@ -2249,6 +2253,10 @@ msgstr ""
 
 #: src/components/PackForm.tsx
 msgid "another release is picked"
+msgstr ""
+
+#: src/components/SaveFilters.tsx
+msgid "Another saved filter has this name."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -2734,6 +2742,7 @@ msgstr ""
 #: src/components/QuickTagsDialog.tsx
 #: src/components/RenameEditor.tsx
 #: src/components/RenameTorrentDialog.tsx
+#: src/components/SaveFilters.tsx
 #: src/components/ServerFolders.tsx
 #: src/components/TrackerPasskeysSection.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -3632,6 +3641,7 @@ msgstr ""
 #: src/components/BulkEdit.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/SaveFilters.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/users/UsersPage.tsx
 msgid "Delete"
@@ -3639,6 +3649,10 @@ msgstr ""
 
 #: src/users/UsersPage.tsx
 msgid "Delete {name}, with their passkeys, tokens and memberships?"
+msgstr ""
+
+#: src/components/SaveFilters.tsx
+msgid "Delete <0>{name}</0>? The torrents stay."
 msgstr ""
 
 #: src/components/ConfirmRemove.tsx
@@ -3670,6 +3684,8 @@ msgstr ""
 msgid "Delete this backup"
 msgstr ""
 
+#: src/App.tsx
+#: src/components/SaveFilters.tsx
 #: src/rules/RulesPage.tsx
 #: src/settings/BackupsCard.tsx
 #: src/settings/TrashCard.tsx
@@ -5436,6 +5452,7 @@ msgid "Keep free on each disk"
 msgstr ""
 
 #: src/components/OtherMachine.tsx
+#: src/components/SaveFilters.tsx
 #: src/settings/ServerSections.tsx
 msgid "Keep it"
 msgstr ""
@@ -6294,6 +6311,7 @@ msgstr ""
 #: src/auth/AccountPage.tsx
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
+#: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentTable.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -6319,6 +6337,10 @@ msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "Name contains"
+msgstr ""
+
+#: src/components/SaveFilters.tsx
+msgid "Name for these filters"
 msgstr ""
 
 #: src/components/PackForm.tsx
@@ -8347,6 +8369,7 @@ msgstr ""
 #: src/components/FilesTreeTab.tsx
 #: src/components/RenameEditor.tsx
 #: src/components/RenameTorrentDialog.tsx
+#: src/components/SaveFilters.tsx
 msgid "Rename"
 msgstr ""
 
@@ -8378,7 +8401,9 @@ msgstr ""
 msgid "Rename torrent"
 msgstr ""
 
+#: src/App.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Rename…"
 msgstr ""
@@ -8388,6 +8413,7 @@ msgid "Renaming…"
 msgstr ""
 
 #: src/components/BulkEdit.tsx
+#: src/components/SaveFilters.tsx
 msgid "Replace"
 msgstr ""
 
@@ -8681,6 +8707,7 @@ msgstr ""
 #: src/components/AltSpeedsPanel.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/SaveFilters.tsx
 #: src/components/StorageRootsSection.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
@@ -8761,6 +8788,10 @@ msgstr ""
 msgid "Save settings"
 msgstr ""
 
+#: src/components/SaveFilters.tsx
+msgid "Save these filters…"
+msgstr ""
+
 #: src/components/AddTorrent.tsx
 msgid "Save to"
 msgstr ""
@@ -8779,6 +8810,18 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "saved"
+msgstr ""
+
+#: src/components/SaveFilters.tsx
+msgid "Saved as <0>{name}</0>"
+msgstr ""
+
+#: src/App.tsx
+msgid "Saved filter"
+msgstr ""
+
+#: src/components/Sidebar.tsx
+msgid "Saved filters"
 msgstr ""
 
 #: src/components/StorageRootsSection.tsx

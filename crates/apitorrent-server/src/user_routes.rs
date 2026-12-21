@@ -363,6 +363,10 @@ async fn delete_user(
     Path(id): Path<String>,
 ) -> R<StatusCode> {
     enabled(&s)?.delete_user(principal(&ctx)?, &id, &ctx.meta)?;
+    // The user is gone either way, and ids aren't used again.
+    if let Err(e) = s.core.forget_user(&id).await {
+        tracing::error!(error = %e, "couldn't delete a removed user's saved filters");
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

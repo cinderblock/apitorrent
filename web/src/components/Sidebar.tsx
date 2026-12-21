@@ -108,7 +108,21 @@ function CategorySection({ title, kind, values, included, excluded, onPick, onAl
   );
 }
 
+/** One saved filter in the sidebar, with how many torrents it shows. */
+export interface SidebarSaved {
+  id: number;
+  name: string;
+  count: number;
+  /** The list shows it now. */
+  active: boolean;
+}
+
 interface Props {
+  /** The person's saved filters, by name. */
+  saved?: readonly SidebarSaved[];
+  /** Show only what a saved filter does; `null` clears the filters. */
+  onSaved?: (id: number | null) => void;
+  onSavedContextMenu?: (anchor: Point, id: number) => void;
   /** On a phone the sidebar is a drawer: whether it is showing. */
   open: boolean;
   onClose: () => void;
@@ -155,6 +169,9 @@ interface Props {
 }
 
 export function Sidebar({
+  saved = [],
+  onSaved,
+  onSavedContextMenu,
   open,
   onClose,
   filter,
@@ -282,6 +299,32 @@ export function Sidebar({
               );
             })}
           </ul>
+          {saved.length > 0 && (
+            <>
+              <h2><Trans>Saved filters</Trans></h2>
+              <ul>
+                {saved.map((s) => (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      className={`filter ${s.active ? "active" : ""}`}
+                      aria-pressed={s.active}
+                      onClick={() => onSaved?.(s.active ? null : s.id)}
+                      onContextMenu={(e) => {
+                        if (e.shiftKey || !onSavedContextMenu) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onSavedContextMenu({ x: e.clientX, y: e.clientY }, s.id);
+                      }}
+                    >
+                      <span className="filter-name">{s.name}</span>
+                      <span className="count">{s.count}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <CategorySection
             title={tr`Labels`}
             kind="label"
