@@ -699,6 +699,14 @@ msgstr ""
 msgid "{host} says “{message}”, for {time} so far"
 msgstr ""
 
+#: src/components/SeedLimitsFields.tsx
+msgid "{hours, plural, one {# hour of seeding} other {# hours of seeding}}"
+msgstr ""
+
+#: src/components/SeedLimitsFields.tsx
+msgid "{hours, plural, one {# hour without an upload} other {# hours without an upload}}"
+msgstr ""
+
 #: src/rules/cleanup.ts
 msgid "{hours, plural, one {# hour} other {# hours}}"
 msgstr ""
@@ -709,14 +717,6 @@ msgstr ""
 
 #: src/components/reachability.ts
 msgid "{hours} h ago"
-msgstr ""
-
-#: src/components/SeedLimitsFields.tsx
-msgid "{hours} hours of seeding"
-msgstr ""
-
-#: src/components/SeedLimitsFields.tsx
-msgid "{hours} hours without an upload"
 msgstr ""
 
 #: src/components/StatusTips.tsx
@@ -1601,7 +1601,7 @@ msgid "A folder for a label"
 msgstr ""
 
 #: src/components/fileSettings.ts
-msgid "A folder for several files, none for a single one."
+msgid "A folder for multiple files, none for a single file."
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -1703,6 +1703,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "A torrent is in a group when it has one of the group's labels; a label belongs to one group at most. The group's limits apply to its torrents together, on top of the server-wide ones."
+msgstr ""
+
+#: src/rules/CleanupEditor.tsx
+msgid "A torrent matches when everything you fill in here is true. Leave the rest empty."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -1889,6 +1893,10 @@ msgstr ""
 
 #: src/spaces/SpacesPage.tsx
 msgid "Add a user…"
+msgstr ""
+
+#: src/rules/cleanup.ts
+msgid "Add at least one condition (excluding tags isn&apos;t enough on its own), so the rule doesn&apos;t match every torrent."
 msgstr ""
 
 #: src/components/LibrarySection.tsx
@@ -2840,6 +2848,10 @@ msgstr ""
 msgid "Changes are in {sections}."
 msgstr ""
 
+#: src/rules/RulesPage.tsx
+msgid "Changes it already made stay as they are."
+msgstr ""
+
 #: src/auth/ReauthDialog.tsx
 msgid "Changing how you sign in needs a fresh sign-in."
 msgstr ""
@@ -3462,7 +3474,7 @@ msgid "count against the limits"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
-msgid "Counted while it seeds. Any upload starts it over."
+msgid "Counted while it seeds. Any upload resets the timer."
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
@@ -4456,7 +4468,7 @@ msgid "Files and progress"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
-msgid "Files can be put back from the trash, and only take up no more space once it is emptied. Files another torrent uses stay where they are."
+msgid "Files can be put back from the trash, and their space isn't freed until the trash is emptied. Files another torrent uses stay where they are."
 msgstr ""
 
 #: src/components/fileSettings.ts
@@ -5159,6 +5171,10 @@ msgstr ""
 msgid "Include the .torrent files (otherwise magnet links only)"
 msgstr ""
 
+#: src/rules/CleanupEditor.tsx
+msgid "Include unfinished torrents"
+msgstr ""
+
 #: src/components/StatusTips.tsx
 msgid "Incoming"
 msgstr ""
@@ -5310,7 +5326,7 @@ msgid "It isn't bound to a server key (it trusts the server through a certificat
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
-msgid "It stops once there is enough space, counting what the trash holds. Which torrents should go first?"
+msgid "It stops once free space plus what's in the trash reaches your target. Which torrents should go first?"
 msgstr ""
 
 #: src/auth/DevicesSection.tsx
@@ -5728,7 +5744,7 @@ msgid "Left alone: {client} still has it"
 msgstr ""
 
 #: src/rules/cleanup.ts
-msgid "Left alone: files go to this computer's own trash, and how much space that holds isn't known"
+msgid "Left alone: files go to this computer's own trash, so apitorrent can't measure how much space is in it"
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -5749,6 +5765,10 @@ msgstr ""
 
 #: src/rules/cleanup.ts
 msgid "Left alone: nobody knows when it was added"
+msgstr ""
+
+#: src/rules/cleanup.ts
+msgid "Left alone: the torrents above already free enough space"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
@@ -6451,7 +6471,7 @@ msgid "New invitation"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
-msgid "New label <0>(empty: none)</0>"
+msgid "New label <0>(leave empty to clear the label)</0>"
 msgstr ""
 
 #: src/components/torrentMenuModel.tsx
@@ -7152,7 +7172,7 @@ msgid "On, but no destination is set"
 msgstr ""
 
 #: src/rules/RulesPage.tsx
-msgid "Once it's on, it looks every minute, also at torrents that match later."
+msgid "Once it's on, it checks every minute, including torrents that match later."
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -8216,6 +8236,14 @@ msgstr ""
 msgid "Remove and delete files"
 msgstr ""
 
+#: src/rules/cleanup.ts
+msgid "remove and keep the files"
+msgstr ""
+
+#: src/rules/cleanup.ts
+msgid "remove and move the files to the trash"
+msgstr ""
+
 #: src/components/ActiveFiltersBar.tsx
 msgid "Remove filter {filter}: {value}"
 msgstr ""
@@ -8314,24 +8342,16 @@ msgstr ""
 msgid "Remove with files"
 msgstr ""
 
-#: src/rules/cleanup.ts
-msgid "remove, files to the trash"
-msgstr ""
-
-#: src/rules/cleanup.ts
-msgid "Remove, files to the trash"
-msgstr ""
-
 #: src/settings/ServerSections.tsx
 msgid "Remove, keep files"
 msgstr ""
 
 #: src/rules/cleanup.ts
-msgid "remove, keep the files"
+msgid "Remove, keep the files"
 msgstr ""
 
 #: src/rules/cleanup.ts
-msgid "Remove, keep the files"
+msgid "Remove, move files to the trash"
 msgstr ""
 
 #: src/App.tsx
@@ -8362,7 +8382,7 @@ msgid "Removed: not taken again"
 msgstr ""
 
 #: src/rules/cleanup.ts
-msgid "Removing torrents and keeping their files frees no space. Send the files to the trash, or leave out the free space."
+msgid "Removing torrents and keeping their files frees no space. Move the files to the trash, or clear the free-space condition."
 msgstr ""
 
 #: src/auth/AccountPage.tsx
@@ -8838,10 +8858,6 @@ msgstr ""
 
 #: src/rules/cleanup.ts
 msgid "Say which tags to add."
-msgstr ""
-
-#: src/rules/cleanup.ts
-msgid "Say which torrents: without a condition the rule would match every one."
 msgstr ""
 
 #: src/settings/altSpeeds.ts
@@ -9640,10 +9656,6 @@ msgstr ""
 msgid "Status not loaded"
 msgstr ""
 
-#: src/rules/cleanup.ts
-msgid "Stays: those above free enough"
-msgstr ""
-
 #: src/components/TakeOverSection.tsx
 msgid "Still in another client"
 msgstr ""
@@ -10132,7 +10144,7 @@ msgid "The restore stopped"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
-msgid "The rule stays off until you turn it on, also after a change to which torrents it looks for or what it does."
+msgid "The rule stays off until you turn it on. Changing which torrents it matches or what it does turns it off again."
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -10467,10 +10479,6 @@ msgstr ""
 msgid "This torrent isn't here any more: it was removed, or moved to another space."
 msgstr ""
 
-#: src/rules/CleanupEditor.tsx
-msgid "Those for which everything filled in here is true. Leave the rest empty."
-msgstr ""
-
 #: src/rules/ChannelsSection.tsx
 msgid "through a private CA"
 msgstr ""
@@ -10651,10 +10659,6 @@ msgstr ""
 
 #: src/components/OtherMachine.tsx
 msgid "Torrents move one at a time."
-msgstr ""
-
-#: src/rules/CleanupEditor.tsx
-msgid "Torrents that aren't finished, too"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -11301,7 +11305,7 @@ msgid "Waits: its files are being checked or moved, or its file list isn't here 
 msgstr ""
 
 #: src/rules/cleanup.ts
-msgid "Waits: its trackers have said so for {time} of {of}"
+msgid "Waits: reported unregistered for {time} of {of}"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -11398,10 +11402,6 @@ msgstr ""
 
 #: src/rules/CleanupPreview.tsx
 msgid "What it did"
-msgstr ""
-
-#: src/rules/RulesPage.tsx
-msgid "What it did stays as it is."
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx

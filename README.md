@@ -66,10 +66,10 @@ Most of this is built.
   Deluge-style queue limits how many torrents download and seed at once, and can let slow
   torrents stop holding a slot. "Force start" runs a torrent even when the queue's limits
   would make it wait.
-  Seeding stops at a ratio, a seeding time, or a time without uploading (for everything, a group or one torrent), then
-  pauses or removes the torrent. A torrent can have its own number of upload slots, and the
-  first seed of a new torrent can super-seed (BEP 16): peers see a piece or two at a time,
-  so the first full copy gets out with less upload.
+  Seeding stops at a ratio, a seeding time, or a time without uploading (for everything, a
+  group, or one torrent), then pauses or removes the torrent. A torrent can have its own
+  number of upload slots, and the first seed of a new torrent can super-seed (BEP 16): peers
+  see a piece or two at a time, so the first full copy gets out with less upload.
 - **Add from anywhere.** Drop `.torrent` files, or paste magnet links and `.torrent` URLs
   for the server to download. Watch folders on the server, network drives included, add the
   `.torrent` and `.magnet` files put in them, each with its own label, tags, download
@@ -88,14 +88,17 @@ Most of this is built.
   new torrents. Tags only describe a torrent, so it can have many. Filter the list by label
   and tags: click a tag in the sidebar, Ctrl+click another to require both, or Alt+click to
   exclude one.
-- **Saved filters.** Save what the list is filtered by, the search included, under a name, and
-  bring it back from the sidebar. They are yours alone, and the server keeps them, so they are
-  there on your phone too.
+- **Saved filters.** Save your current filters and search under a name, and bring them back from
+  the sidebar. Saved filters are yours alone and stored on the server, so they are there on your
+  phone too.
 - **Edit many torrents at once.** Select torrents (a checkbox per row, or Ctrl- and
   Shift-click) and Edit sets their label, tags (add and remove), rate and connection limits, seed limits,
   trackers (add, remove, replace a URL), deselected-file policy and location for all of
   them, showing where they differ. Moving files runs in the background, one torrent at a
   time, and keeps what was downloaded. Recheck verifies the files on disk again.
+- **Leave out the files you never want.** Patterns such as `*.nfo` or `**/Sample/**` skip files in
+  every new torrent, however it is added. The Add dialog shows what is skipped and why, and one
+  click brings a file back. You can also choose whether each torrent gets a folder of its own.
 - **Files where you want them.** Rename a torrent, its files, and its folders while it
   seeds. Unfinished files can have a folder of their own, a `.part` ending, or both, until
   the torrent is done. Completed files can move elsewhere, even to another drive. If the
@@ -513,15 +516,16 @@ metadata such as the flavour). **Rules**, on the Rules page (`/rules`) or under
 
 **Clean-up rules**, on the same page, look at the torrents you already have:
 
-- **Which**: ratio, seeding time, time without an upload, age, tracker, label, tags (with some,
-  or without some), size, less than so much free on their drive, or a tracker that says they
-  aren't registered any more. Everything you fill in has to be true.
-- **What**: pause, change the label, add tags, remove, or remove and move the files to the trash.
-- **You see it first**: a new or changed rule is off. Turning it on shows every torrent it matches
-  now, why, and what would happen to it. The rule keeps a log of what it did.
+- **Which**: ratio, seeding time, time without an upload, age, tracker, label, tags (having or
+  lacking specific ones), size, low free space on their drive, or trackers that say they aren't
+  registered any more. Everything you fill in has to be true.
+- **What**: pause, change the label, add tags, remove (keeping the files), or remove and
+  move the files to the trash.
+- **You see it first**: a new or changed rule is off. Before it turns on, it shows every torrent it
+  matches now, why, and what would happen to it. The rule keeps a log of what it did.
 - **When something isn't certain, nothing happens**: a tracker that is down hasn't said anything,
-  torrents being checked or moved wait, and removing for space stops as soon as there is enough,
-  counting what the trash holds.
+  torrents being checked or moved wait, and removing for space stops as soon as free
+  space plus what is in the trash reaches your target.
 
 **Channels** publish what a rule keeps, or every torrent with a label or a tag, as a signed,
 revisioned list with the `.torrent` files. Another apitorrent subscribes with an API token

@@ -214,7 +214,7 @@ export function CleanupEditor({
 
       <h3><Trans>Which torrents</Trans></h3>
       <p className="muted rule-hint">
-        <Trans>Those for which everything filled in here is true. Leave the rest empty.</Trans>
+        <Trans>A torrent matches when everything you fill in here is true. Leave the rest empty.</Trans>
       </p>
       <div className="cleanup-amounts">
         <Amount
@@ -322,7 +322,7 @@ export function CleanupEditor({
       </div>
       <label className="check">
         <input type="checkbox" checked={when.unfinished} onChange={(e) => change({ unfinished: e.target.checked })} />
-        <Trans>Torrents that aren't finished, too</Trans>
+        <Trans>Include unfinished torrents</Trans>
       </label>
 
       <h3><Trans>What to do with them</Trans></h3>
@@ -335,7 +335,7 @@ export function CleanupEditor({
       {action.kind === "label" && (
         <label className="field">
           <span>
-            <Trans>New label <span className="muted">(empty: none)</span></Trans>
+            <Trans>New label <span className="muted">(leave empty to clear the label)</span></Trans>
           </span>
           <input
             value={action.label ?? ""}
@@ -364,7 +364,7 @@ export function CleanupEditor({
       {action.kind === "removeWithFiles" && (
         <p className="muted rule-hint">
           <Trans>
-            Files can be put back from the trash, and only take up no more space once it is emptied. Files another
+            Files can be put back from the trash, and their space isn&apos;t freed until the trash is emptied. Files another
             torrent uses stay where they are.
           </Trans>
         </p>
@@ -373,7 +373,7 @@ export function CleanupEditor({
         <>
           <p className="muted rule-hint">
             <Trans>
-              It stops once there is enough space, counting what the trash holds. Which torrents should go first?
+              It stops once free space plus what's in the trash reaches your target. Which torrents should go first?
             </Trans>
           </p>
           <Choice
@@ -392,7 +392,7 @@ export function CleanupEditor({
       )}
       <p className="muted rule-hint">
         <Trans>
-          The rule stays off until you turn it on, also after a change to which torrents it looks for or what it does.
+          The rule stays off until you turn it on. Changing which torrents it matches or what it does turns it off again.
         </Trans>
       </p>
       <div className="actions start">
