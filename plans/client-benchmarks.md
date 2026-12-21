@@ -889,7 +889,8 @@ Read-only check first (2026-12-07): 10.77/16 and 10.78.0/24 unused there (Docker
    ~/apitorrent-bench-perf2.sh ~/apitorrent-bench-perf3.sh ~/apitorrent-bench-s4mem.sh
    ~/apitorrent-bench-s4budget.sh ~/apitorrent-bench-trthreads.sh ~/apitorrent-bench.bundle
    ~/apitorrent-bench-wait-start.sh ~/apitorrent-bench-night4b-wait.log
-   ~/apitorrent-bench-night4b-stuck.log ~/apitorrent-bench-night4b-guard.log ~/apitorrent-bench-debug/db/`.
+   ~/apitorrent-bench-night4b-stuck.log ~/apitorrent-bench-night4b-guard.log ~/apitorrent-bench-debug/db/
+   ~/apitorrent-bench-compress-pcaps.sh ~/apitorrent-bench-compress-pcaps.log`.
 
 ### Footprint on the build host
 
@@ -904,16 +905,18 @@ free of 1.8 TB at 7:10 PM PST, against a 150 GB floor).
   days: nothing that must be kept goes there.
 - Removing captures, results or the disk image needs the user's yes.
 
-Measured 2026-12-20 (nothing written or removed on the build host):
+**Shrunk 2026-12-20 by 42.8 GB** (approved by the user that day; no data lost):
 
-| What | On disk | Could be | How |
+| What | Before | After | How |
 | --- | --- | --- | --- |
-| 31 captures in `~/apitorrent-bench-debug` | 45.6 GB | 17.4 GB | `zstd -6`, lossless (each file measured in full) |
-| `~/apitorrent-bench.img` | 32.0 GB | about 17 GB | `fstrim`: 15.7 GB inside is free space, still allocated on the host |
-| `apitorrent-bench/*` images | about 3.5 GB | | needed for the next run |
-| `~/apitorrent-bench` | 227 MB | | the clone; its results are committed |
+| 31 captures in `~/apitorrent-bench-debug` | 45.6 GB | 17.4 GB | `zstd -6`; each checked against the original's SHA-256 before the original was removed |
+| `~/apitorrent-bench.img` | 32.0 GB | 17.5 GB | `fstrim`; unmounted and detached after, `e2fsck -fn` clean |
+| `apitorrent-bench/*` images | about 3.5 GB | same | needed for the next run |
+| `~/apitorrent-bench` | 227 MB | same | the clone; its results are committed |
 
-Both shrinks are proposed, waiting for the user's yes (open question 9).
+The captures are now `router.pcap.zst` (read one with `zstd -dc FILE | tcpdump -r -`); the
+originals' hashes are in `~/apitorrent-bench-debug/pcap-originals.sha256`. The image grows
+again when a run writes to it, so run `fstrim` before unmounting it after a run.
 
 ## Open questions
 
@@ -1020,13 +1023,8 @@ Both shrinks are proposed, waiting for the user's yes (open question 9).
    (`~/apitorrent-bench-s4mem.sh`, results `~/apitorrent-bench-debug/s4-nopool/` and
    `s4-pool/`).
 
-9. Shrink the benchmark footprint on the build host by about 44 GB without losing data?
-   Recommendation: yes to both.
-   (a) Compress the 31 captures: smallest first, one at a time, checking that each
-   decompresses to the original's SHA-256 before removing the uncompressed file.
-   (b) `fstrim` the disk image: `losetup` and mount it as in the setup steps (its journal
-   needs recovery, so mounting also replays that), `sudo fstrim /mnt/apitorrent-bench`,
-   then unmount and detach. A later run grows it again as it writes.
+9. Answered 2026-12-20 (yes to both, done): compress the captures and `fstrim` the disk
+   image on the build host (see Footprint on the build host).
 
 ## Things not to do
 
