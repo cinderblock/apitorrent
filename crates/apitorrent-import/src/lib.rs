@@ -7,6 +7,7 @@
 pub mod biglybt;
 pub mod ini;
 pub mod libtorrent;
+pub mod machine;
 mod paths;
 pub mod pin;
 pub mod qbittorrent;

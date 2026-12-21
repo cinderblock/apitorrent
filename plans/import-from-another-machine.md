@@ -9,7 +9,7 @@ stop each torrent there, and start it here.
 
 The bar: nothing lost, nothing downloaded again, nothing started that was stopped.
 
-**Status: approved 2026-12-20, being built. Current step: 1.**
+**Status: approved 2026-12-20, being built. Current step: 2.**
 
 ## Environment
 
@@ -178,7 +178,7 @@ None.
 
 ## Steps
 
-1. [ ] `Machine` and the SSH backend: sign-in, host key, reading, dialing. Tests against an
+1. [x] `Machine` and the SSH backend: sign-in, host key, reading, dialing. Tests against an
    in-process server, then OpenSSH in a container. Measure speed over a slow, distant link
    (`netem`) before going on.
 2. [ ] Copy a client's state, and read it through the copy: all clients, discovery included.
@@ -200,6 +200,15 @@ None.
   the HTTP remotes probably need `hyper` on the dialed stream. Settle in step 3.
 - `russh` with only its `ring` feature has a short list of algorithms. RSA and ECDSA host keys and
   AES need their own features. Settle in step 1.
+- Tried 2026-12-20 against OpenSSH (Debian trixie) in a container, from the build host: password, move
+  key, `/proc` over SFTP, a forwarded port and socket, and a server that forbids forwarding. The
+  move key works with `restrict,port-forwarding,command="internal-sftp"`, so it can't run anything.
+- **Speed**: 230 to 360 MB/s with no delay. With 150 ms there and back at 1 Gbit/s: 400 MB in 28 to
+  30 s, where one plain TCP connection takes 27 s and OpenSSH's `sftp` 36 s. So one connection is
+  the limit, not SFTP: the copier can use a few connections for one torrent (step 4).
+- A server that forbids forwarding says so for a port, but for a socket OpenSSH answers as if
+  nothing listened.
+- `russh-sftp` keeps file names as bytes only with its `raw-string` feature.
 - `ImportOrigin` is a client and a folder; it needs the machine too, and so does the `imported`
   table (a migration).
 
