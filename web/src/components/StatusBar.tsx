@@ -70,20 +70,16 @@ export function StatusBar({
   const alive = useRef(true);
   const onStatsRef = useRef(onStats);
   onStatsRef.current = onStats;
-  const load = useCallback(() => {
-    api.stats().then(
-      (s) => {
-        if (!alive.current) return;
-        setStats(s);
-        onStatsRef.current?.(s);
-      },
-      () => alive.current && setStats(null),
-    );
+  const load = useCallback(async () => {
+    const s = await api.stats().catch(() => null);
+    if (!alive.current) return;
+    setStats(s);
+    if (s) onStatsRef.current?.(s);
   }, []);
   useEffect(() => {
     alive.current = true;
-    load();
-    const timer = setInterval(load, 3000);
+    void load();
+    const timer = setInterval(() => void load(), 3000);
     return () => {
       alive.current = false;
       clearInterval(timer);
@@ -106,16 +102,20 @@ export function StatusBar({
     ).finally(() => {
       if (!alive.current) return;
       setChecking(null);
-      load();
+      void load();
     });
   };
   const [switching, setSwitching] = useState(false);
-  const switchAltSpeeds = (on: boolean) => {
+  const switchAltSpeeds = async (on: boolean) => {
     setSwitching(true);
-    api
-      .setAltSpeeds(on)
-      .then(load, (e: unknown) => showToast(t`Couldn't switch the speed limits: ${{ error: e instanceof Error ? e.message : String(e) }}`, "err"))
-      .finally(() => alive.current && setSwitching(false));
+    try {
+      await api.setAltSpeeds(on);
+      await load();
+    } catch (e) {
+      showToast(t`Couldn't switch the speed limits: ${{ error: e instanceof Error ? e.message : String(e) }}`, "err");
+    } finally {
+      if (alive.current) setSwitching(false);
+    }
   };
   const ratesHere = rates && <span className="statusbar-rates">{rates}</span>;
   const selectionHere = selectedCount > 0 && (
@@ -160,7 +160,7 @@ export function StatusBar({
     <footer className="statusbar">
       {ratesHere}
       {selectionHere}
-      <AltSpeedsSwitch status={stats.altSpeeds} busy={switching} onChange={serverAdmin ? switchAltSpeeds : undefined} />
+      <AltSpeedsSwitch status={stats.altSpeeds} busy={switching} onChange={serverAdmin ? switchAltSpeeds : undefined} onSaved={load} />
       {stopped && (
         <span className="reach-warn" role="status">
           {stopped}

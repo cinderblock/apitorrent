@@ -1,0 +1,109 @@
+/* The alternative speeds in the status bar (AltSpeedsSwitch) and their quick settings. */
+
+.statusbar-alt .hover-panel-root {
+  display: inline;
+}
+
+.statusbar-alt .hover-panel-root > button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+}
+
+.statusbar-alt .statusbar-alt-state {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.statusbar-alt .hover-panel-root > button:hover:not([aria-disabled="true"]),
+.statusbar-alt .hover-panel-root > button[aria-expanded="true"] {
+  background: none;
+}
+
+.statusbar-alt .hover-panel-root > button:hover:not([aria-disabled="true"]) .statusbar-alt-state,
+.statusbar-alt .hover-panel-root > button[aria-expanded="true"] .statusbar-alt-state {
+  text-decoration-style: solid;
+}
+
+.statusbar-alt .hover-panel-root > button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.statusbar-alt .statusbar-alt-on {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* A panel that takes the focus as a whole (a right-click, a tap) needs no ring of its own. */
+.hover-panel:focus-visible {
+  outline: none;
+}
+
+/* As wide as its content, unlike a tip's text. */
+.tip-bubble.hover-panel {
+  max-width: calc(100vw - 16px);
+}
+
+.alt-panel {
+  display: grid;
+  gap: 8px;
+  width: min(300px, calc(100vw - 40px));
+  padding: 2px;
+}
+
+.alt-panel p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.alt-panel small {
+  white-space: nowrap;
+}
+
+/* A switch and the line about it. */
+.alt-panel-part {
+  display: grid;
+  gap: 3px;
+}
+
+.alt-panel-section {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.alt-panel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.alt-panel-title {
+  font-weight: 600;
+}
+
+.alt-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  /* Room for a finger, without a taller bar. */
+  .statusbar-alt .hover-panel-root > button {
+    margin: -6px 0;
+    padding: 6px 0;
+  }
+
+  .alt-panel {
+    width: min(400px, calc(100vw - 40px));
+  }
+
+  .alt-panel-more {
+    padding: 10px 0 6px;
+  }
+}

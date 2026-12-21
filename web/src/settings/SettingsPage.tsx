@@ -8,7 +8,7 @@
 
 import { ph, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiRequestError, api } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
@@ -18,13 +18,13 @@ import { TlsSection } from "../components/TlsSection";
 import { TrackerPasskeysSection } from "../components/TrackerPasskeysSection";
 import { UpdatesSection } from "../components/Updates";
 import { isDesktop } from "../desktop/bridge";
-import { navigate, usePath } from "../router";
+import { navigate, onAppLink, usePath } from "../router";
 import { useWindowTitle } from "../windowTitle";
 import { useSpaceContext } from "../spaces/context";
 import { withPrefix } from "../spaces/prefix";
 import { useNarrow } from "../useNarrow";
 import { BlocklistCard } from "./BlocklistCard";
-import { dirtySections, draftProblems, filterSections, forSaving, listTitles, sectionById, visibleSections, type Section, type SectionGroup, type SectionId } from "./model";
+import { dirtySections, draftProblems, filterSections, forSaving, listTitles, sectionById, settingsPath, visibleSections, type Section, type SectionGroup, type SectionId } from "./model";
 import { AppearanceSection, BansSection, ImportSection } from "./OtherSections";
 import { FilesSection, GroupsSection, LibrarySection, NetworkSection, SeedingSection, TransfersSection, type DraftProps } from "./ServerSections";
 import "./settings.css";
@@ -38,17 +38,6 @@ function message(e: unknown): string {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-function settingsPath(id?: SectionId): string {
-  return id ? `/settings/${id}` : "/settings";
-}
-
-/** A link inside the app: a real href (so it can open in a new tab), routed in place on a plain click. */
-function onAppLink(e: MouseEvent, go: () => void) {
-  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  go();
-}
 
 /**
  * Open the import wizard. With a job (from the jobs tray): on that job, over the page
