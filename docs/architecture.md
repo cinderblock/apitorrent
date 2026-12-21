@@ -2343,8 +2343,9 @@ update key signed, so no paid code-signing certificate is involved. Plan and dec
   GitHub's latest *published* release (`/releases/latest` never returns drafts or
   prereleases), so nothing ships until a person publishes it.
 - **The daemon** checks once a day (`UpdateSettings.checkDaily`, on by default, kept in
-  `<data dir>/update.json`) and tells admins in the web UI. `--no-update-check`
-  (`APITORRENT_NO_UPDATE_CHECK`), for installs a package manager keeps current, starts no
+  `<data dir>/update.json`) and tells admins in the web UI. An executable in `/usr/bin` or a
+  Homebrew `Cellar` belongs to a package manager, and `--no-update-check`
+  (`APITORRENT_NO_UPDATE_CHECK`) says so for any other. Then the daemon starts no
   updater at all: no check, the update endpoints answer `updates_unavailable` (so the UI
   shows nothing), and `apitorrentd update` reports but won't install. An admin installs with
   `POST /api/v1/system/update/install` (audited), the UI's button, or `apitorrentd
@@ -2374,5 +2375,10 @@ update key signed, so no paid code-signing certificate is involved. Plan and dec
   systemd unit, with the executable in `/opt/apitorrent` owned by the service user so
   self-update can replace it. Any systemd unit needs `Restart=on-failure` (or `always`)
   for self-updates: the daemon exits with code 75 to be restarted into the new binary.
-  There is no Windows service or launchd plist yet.
+  Homebrew's service covers macOS (`Formula/apitorrentd.rb`). There is no Windows service yet.
+- **Packages** ([`packaging/linux`](../packaging/linux/README.md)): the release workflow builds the Linux programs against
+  glibc 2.28 (cargo-zigbuild) and makes the daemon's `.deb` and `.rpm` (nfpm). Publishing a release runs
+  `.github/workflows/packages.yml`, which rebuilds the apt and dnf repositories on GitHub Pages from the last three
+  releases and points the Homebrew formula and cask, both in this repository, at the new one. The packages are signed
+  with an OpenPGP key of their own, not the update key.
 - **Desktop**: Tauri 2, with WebView2 on Windows, WKWebView on macOS and WebKitGTK on Linux.

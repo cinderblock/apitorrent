@@ -218,6 +218,19 @@ without a tunnel, see "Reaching it from other machines" below.
 - It updates itself (Settings → Updates). Running the script again also upgrades, and
   keeps the choices made the first time.
 
+**With Homebrew**, on Linux or a Mac with Apple silicon:
+
+```sh
+brew tap cinderblock/apitorrent https://github.com/cinderblock/apitorrent
+brew install cinderblock/apitorrent/apitorrentd         # the daemon
+brew install --cask cinderblock/apitorrent/apitorrent   # the desktop app, on a Mac
+```
+
+`brew services start apitorrentd` starts the daemon now and at login. `brew info apitorrentd` says where the setup token
+is: enter it at `http://localhost:8742/setup`, or in the desktop app, to create the first admin.
+
+**On a NAS** (Synology, Unraid, TrueNAS, or QNAP): [step by step](packaging/nas/README.md), with a file for each.
+
 Elsewhere, run the `apitorrentd` executable from the release directly.
 
 ### Docker
@@ -1151,8 +1164,8 @@ apitorrentd update           # install it; restart the daemon afterwards
 
 An update installs only if it is signed with apitorrent's update key, is newer than the
 running version, and matches the SHA-256 in the signed manifest. The daemon replaces its
-own executable, so it needs write access to the executable's directory; if it was
-installed by a package manager, update it that way instead. After an install from the
+own executable, so it needs write access to the executable's directory. A daemon that a package
+manager installed (in `/usr/bin`, or by Homebrew) is updated that way instead, and doesn't check. After an install from the
 web UI it restarts by itself: under systemd it exits and lets the unit restart it (use
 `Restart=on-failure`), otherwise it starts itself again. Settings → Updates can turn the
 daily check off, or install new releases automatically.

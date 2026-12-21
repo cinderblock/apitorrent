@@ -10,5 +10,8 @@
     "features": "bun scripts/features.ts",
     "test:scripts": "bun test ./scripts",
     "typecheck:plugins": "bun run --filter './packages/*' --filter './plugins/*' typecheck"
+  },
+  "devDependencies": {
+    "openpgp": "^6.3.3"
   }
 }

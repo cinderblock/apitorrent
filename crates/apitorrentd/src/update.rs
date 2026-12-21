@@ -3,7 +3,7 @@
 //! `apitorrent-update`.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,6 +19,17 @@ pub(crate) struct UpdateArgs {
     /// Only say whether a newer release exists; don't install it.
     #[arg(long)]
     check: bool,
+}
+
+/// Whether a package manager put this program here, and so replaces it: `/usr/bin` belongs to apt
+/// and dnf, and `Cellar` to Homebrew. (`install.sh` uses `/opt`.)
+pub(crate) fn packaged() -> bool {
+    std::env::current_exe().is_ok_and(|exe| packaged_at(&exe.canonicalize().unwrap_or(exe)))
+}
+
+fn packaged_at(exe: &Path) -> bool {
+    cfg!(unix)
+        && (exe.starts_with("/usr/bin") || exe.components().any(|c| c.as_os_str() == "Cellar"))
 }
 
 /// The updater for this binary, or `None` (logged) if it can't run here.
@@ -128,7 +139,7 @@ pub(crate) fn restart_if_installed(u: Option<&Updater>) -> Option<ExitCode> {
 }
 
 /// `apitorrentd update [--check]`.
-/// `managed`: `--no-update-check`, so a package manager installs updates, not this.
+/// `managed`: a package manager installs updates, not this (`--no-update-check`, or [`packaged`]).
 pub(crate) async fn run_cli(args: &UpdateArgs, data_dir: PathBuf, managed: bool) -> ExitCode {
     let u = match UpdaterConfig::for_this_binary(data_dir).and_then(Updater::new) {
         Ok(u) => u,
@@ -167,7 +178,8 @@ pub(crate) async fn run_cli(args: &UpdateArgs, data_dir: PathBuf, managed: bool)
     }
     if managed {
         eprintln!(
-            "Can't install it: updates are off here (--no-update-check); update apitorrent              the way it was installed."
+            "Can't install it here: update apitorrent the way it was installed, such as with apt, dnf, or \
+             Homebrew."
         );
         return ExitCode::FAILURE;
     }
@@ -187,6 +199,27 @@ pub(crate) async fn run_cli(args: &UpdateArgs, data_dir: PathBuf, managed: bool)
         Err(e) => {
             eprintln!("The update failed: {e}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_package_managers_program_is_its_to_update() {
+        for (exe, packaged) in [
+            ("/usr/bin/apitorrentd", true),
+            (
+                "/opt/homebrew/Cellar/apitorrentd/0.4.0/bin/apitorrentd",
+                true,
+            ),
+            ("/opt/apitorrent/apitorrentd", false),
+            ("/usr/local/bin/apitorrentd", false),
+            ("/home/me/bin/apitorrentd", false),
+        ] {
+            assert_eq!(packaged_at(Path::new(exe)), packaged, "{exe}");
         }
     }
 }

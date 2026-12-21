@@ -1,2 +1,4 @@
 * text=auto
 *.sh text eol=lf
+# Go into the Linux packages as they are.
+packaging/linux/package/** text eol=lf

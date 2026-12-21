@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+	systemctl --system daemon-reload >/dev/null || true
+fi
+if [ "$1" = purge ]; then
+	rm -f /etc/apitorrent/apitorrentd.env
+	rmdir --ignore-fail-on-non-empty /etc/apitorrent 2>/dev/null || true
+	if [ -x /usr/bin/deb-systemd-helper ]; then
+		deb-systemd-helper purge apitorrentd.service >/dev/null || true
+	fi
+	# Never deleted here: it can hold the downloads themselves.
+	if [ -d /var/lib/apitorrent ]; then
+		echo "Kept: /var/lib/apitorrent, with the torrents, the data, and any downloads in it."
+	fi
+fi

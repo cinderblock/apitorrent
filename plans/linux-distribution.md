@@ -12,7 +12,7 @@ the user wanting to try apitorrent on their seedbox next to Deluge
 
 - Releases: `.github/workflows/release.yml`, on a `v*` tag. It builds a **draft**
   release; a person publishes it. Programs only see published releases.
-- Today the daemon ships as a bare binary and a `.tar.gz` per target
+- The daemon ships as a bare binary and a `.tar.gz` per target
   (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, Windows, macOS), each with a
   minisign `.sig`, plus the signed `apitorrentd-manifest.json` that self-update reads.
 - The `.deb`/`.rpm`/`.AppImage` on releases are the **desktop app** (package name
@@ -54,16 +54,16 @@ the user wanting to try apitorrent on their seedbox next to Deluge
    `--uninstall`; writes `/etc/apitorrent/apitorrentd.env` (kept on re-run) and the unit;
    enables and starts it; prints where the setup token is and the SSH tunnel command.
    Tested in a systemd container on sentinel. Also a release asset, and in the README.
-2. [ ] ← current **Portable Linux binaries:** build the `*-linux-gnu` targets against an older glibc
-   (cargo-zigbuild, `x86_64-unknown-linux-gnu.2.28`) so the same target names keep
-   self-update working for existing installs. Strip debug info to shrink them.
-3. [ ] **`.deb`/`.rpm` for the daemon** with nfpm in `release.yml`: binary, unit, env
+2. [x] **Portable Linux binaries:** `release.yml` builds the `*-linux-gnu` targets against glibc 2.28
+   (cargo-zigbuild, `x86_64-unknown-linux-gnu.2.28`), under the same names, so self-update keeps
+   working for existing installs. cargo-zigbuild strips them.
+3. [x] **`.deb`/`.rpm` for the daemon** with nfpm in `release.yml`: binary, unit, env
    file (config, not replaced), system user, repo source + key. Signed like other assets.
-4. [ ] **apt/dnf repository on GitHub Pages:** workflow on `release: published` (and by
+4. [ ] ← current, **waits for the user's yes to make the key.** **apt/dnf repository on GitHub Pages:** written and
+   tested with a throwaway key; `scripts/package-signing-key.ts` hasn't been run, and Pages isn't enabled. Workflow on `release: published` (and by
    hand) rebuilds it from the last 3 releases' packages, signs with a repo GPG key kept in
    Actions secrets; a script makes the key (like `scripts/update-signing-key.ts`).
-5. [ ] **Docker image** `ghcr.io/cinderblock/apitorrent` (branch `t3/docker-image-ghcr-daemon`,
-   awaiting review): multi-stage `Dockerfile` (Bun → Rust → distroless `cc-debian13`,
+5. [x] **Docker image** `ghcr.io/cinderblock/apitorrent`, published: multi-stage `Dockerfile` (Bun → Rust → distroless `cc-debian13`,
    UID 65532), `/config` and `/downloads` volumes, fixed peer (28742 TCP/UDP) and DHT
    (28743 UDP) ports, API on `0.0.0.0:8742` with `--allow-insecure-lan` published to the
    host's loopback; `GET /health` and `apitorrentd healthcheck`. `release.yml` pushes the
@@ -71,13 +71,22 @@ the user wanting to try apitorrent on their seedbox next to Deluge
    attested); `image-tags.yml` moves `0.2`/`latest` when the release is published. CI
    builds and runs it on both architectures. Host networking is documented as an option
    (with `APITORRENT_API=127.0.0.1:8742`), not the default.
-6. [ ] **Docs:** README install section per channel (the script's is written); the
-   `docs/architecture.md` "Services" bullet is fixed.
+6. [x] **Homebrew:** a formula for the daemon and a cask for the app, tapped from this repository.
+   `packages.yml` points them at each published release (`scripts/homebrew.ts`).
+7. [x] **NAS files** (`packaging/nas/`) for Synology, Unraid, TrueNAS, and QNAP, around the Docker image.
+8. [ ] **Docs:** all written. When the repositories are live, move the apt and dnf steps from
+   `packaging/linux/README.md` into the main README, and mark the row in `docs/features.json`.
 
 ## Findings / gotchas
 
-- `docs/architecture.md` ("Cross-platform notes" → Services) claims service files exist;
-  none are in the repo (checked 2026-11-13).
+- The daemon's Linux programs need only libc, libm, libdl, libpthread, and ld.so. Zig 0.17.1 and
+  cargo-zigbuild 0.25.1 build them, V8 included.
+- With only `APITORRENT_TLS_SELF_SIGNED`, the daemon answers `unknown_host` (421) at the NAS's own address: the NAS
+  files need `APITORRENT_PUBLIC_HOSTS`. `APITORRENT_PUBLIC_URLS` takes no IP address, since one can't be a passkey's
+  relying party.
+- Homebrew 6 trusts taps one by one, and a fully qualified name trusts just that item: hence
+  `brew install cinderblock/apitorrent/apitorrentd`. `apitorrent` as a command needs the release after 0.3.1.
+- sentinel's disk filled up during a check on 2026-12-21: a "No space left" there isn't a failure of the code.
 - `/tmp` is often mounted `noexec` (Docker's `--tmpfs` is too): the installer can't test a
   downloaded binary there. It tries it as `/opt/apitorrent/apitorrentd.new` instead.
 - Switching `--user` left `/var/lib/apitorrent` owned by the old user, and the daemon
