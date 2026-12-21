@@ -33,36 +33,43 @@ pub struct ForeignParts {
 }
 
 impl ForeignParts {
-    /// Where the clients would keep a torrent's: libtorrent in the save directory, named
-    /// after the info-hash (the v2 one, cut to 20 bytes, if there is one), and µTorrent in
-    /// the torrent's own folder, `folder`, named after its size.
+    /// Where the clients would keep a torrent's: see [`Self::names`].
     pub fn of(
         save: &Path,
         folder: Option<&str>,
         hashes: &InfoHashes,
         layout: &Layout,
     ) -> Vec<Self> {
+        let of = |name: Vec<String>| {
+            let format = if name.len() == 1 {
+                Format::Libtorrent
+            } else {
+                Format::Utorrent
+            };
+            let path = name.iter().fold(save.to_path_buf(), |p, n| p.join(n));
+            Self {
+                path: long_path(&path),
+                format,
+            }
+        };
+        let names = Self::names(folder, hashes, layout);
+        names.into_iter().map(of).collect()
+    }
+
+    /// Their paths in the save directory: libtorrent has one named after the info-hash (the
+    /// v2 one, cut to 20 bytes, if there is one), and µTorrent one in the torrent's own
+    /// folder, `folder`, named after its size.
+    pub fn names(folder: Option<&str>, hashes: &InfoHashes, layout: &Layout) -> Vec<Vec<String>> {
         let v2 = hashes.get_v2().map(|h| h.to_hex()[..40].to_owned());
         let v1 = hashes.get_v1().map(|h| h.to_hex());
         let ids = v2.into_iter().chain(v1);
-        let mut out: Vec<Self> = ids
-            .map(|id| Self {
-                path: long_path(&save.join(format!(".{id}.parts"))),
-                format: Format::Libtorrent,
-            })
-            .collect();
+        let mut out: Vec<Vec<String>> = ids.map(|id| vec![format!(".{id}.parts")]).collect();
         if let Some(folder) = folder {
             let size = layout.total_length();
-            out.extend(["uTorrent", "BitTorrent"].map(|name| {
-                Self {
-                    path: long_path(
-                        &save
-                            .join(folder)
-                            .join(format!("~{name}PartFile_{size:X}.dat")),
-                    ),
-                    format: Format::Utorrent,
-                }
-            }));
+            out.extend(
+                ["uTorrent", "BitTorrent"]
+                    .map(|name| vec![folder.to_owned(), format!("~{name}PartFile_{size:X}.dat")]),
+            );
         }
         out
     }

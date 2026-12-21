@@ -220,7 +220,8 @@ async fn a_magnet_link_goes_on_until_it_is_closed() {
         config_dir: m.dir.to_string_lossy().into_owned(),
     };
     let magnet = "62".repeat(20);
-    let held = crate::clients::until_closed(&origin, &[A.to_owned(), magnet.clone()]).await;
+    let held =
+        crate::clients::until_closed(&Host::here(), &origin, &[A.to_owned(), magnet.clone()]).await;
     assert_eq!(held.into_iter().collect::<Vec<_>>(), [magnet]);
 }
 
@@ -229,4 +230,14 @@ async fn a_magnet_link_goes_on_until_it_is_closed() {
 async fn vuze_is_told_apart() {
     let m = machine::<Vuze>("", &[A], true);
     assert_eq!(m.pause(&[A], None).await, Ok(TakeOver::NotRunning));
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn one_on_another_machine_is_stopped_there() {
+    let fake = shared(Fake::new(&[(A, 60), (B, 50)]));
+    let m = listening(serve(fake.clone()).await, &[A, B]);
+    assert_eq!(m.pause_there(&[A], None).await, Ok(TakeOver::Paused));
+    let f = fake.lock().unwrap();
+    assert_eq!((f.torrents[A], f.torrents[B]), (70, 50));
 }

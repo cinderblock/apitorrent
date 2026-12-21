@@ -26,6 +26,12 @@
 //! that config directory. A client that runs but can't be reached is an error, never a
 //! take-over.
 //!
+//! # On another machine
+//!
+//! A client on another machine ([`Host::other`]) is read and asked in the same way, from
+//! there. Its files aren't the ones here, so once a torrent has stopped there, the client
+//! isn't asked again. That it isn't running counts only when that is certain.
+//!
 //! # Running there, running here
 //!
 //! What a take-over starts here is what the client was running: [`look`] says which, before
@@ -35,6 +41,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
+use apitorrent_import::system::{Places, There};
 use apitorrent_import::{
     ClientSettings, ClientState, Found, Which, biglybt, qbittorrent as qbt, rtorrent, transmission,
     utorrent,
@@ -43,7 +50,10 @@ use apitorrent_types::{ClientKind, ClientLogin, ClientReach, ImportOrigin};
 
 mod closed;
 mod deluge;
+mod host;
 mod remote;
+
+pub use host::Host;
 
 /// How long a client gets to stop the torrents it was asked to pause.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -63,6 +73,29 @@ pub enum TakeOver {
     NotRunning,
 }
 
+/// Where `client`'s installations can be: on this machine, or another.
+fn places(client: ClientKind, there: Option<&There>) -> Places {
+    use apitorrent_deluge::discover as deluge;
+    match (client, there) {
+        (ClientKind::Deluge, None) => deluge::places(),
+        (ClientKind::Deluge, Some(t)) => deluge::places_there(t),
+        (ClientKind::Qbittorrent, None) => qbt::discover::places(),
+        (ClientKind::Qbittorrent, Some(t)) => qbt::discover::places_there(t),
+        (ClientKind::Transmission, None) => transmission::discover::places(),
+        (ClientKind::Transmission, Some(t)) => transmission::discover::places_there(t),
+        (ClientKind::Rtorrent, None) => rtorrent::discover::places(),
+        (ClientKind::Rtorrent, Some(t)) => rtorrent::discover::places_there(t),
+        (ClientKind::Utorrent | ClientKind::Bittorrent, None) => utorrent::discover::places(client),
+        (ClientKind::Utorrent | ClientKind::Bittorrent, Some(t)) => {
+            utorrent::discover::places_there(client, t)
+        }
+        (ClientKind::Biglybt | ClientKind::Vuze, None) => biglybt::discover::places(client),
+        (ClientKind::Biglybt | ClientKind::Vuze, Some(t)) => {
+            biglybt::discover::places_there(client, t)
+        }
+    }
+}
+
 /// Read everything the client has. Writes nothing.
 ///
 /// # Errors
@@ -78,17 +111,43 @@ pub fn load(origin: &ImportOrigin) -> Result<ClientState, String> {
 ///
 /// As [`load`].
 pub fn load_some(origin: &ImportOrigin, which: Which<'_>) -> Result<ClientState, String> {
+    load_on(&places(origin.client, None), origin, which)
+}
+
+/// [`load`], on any machine. With `only`, just the torrents with these ids.
+pub(crate) async fn load_from(
+    host: &Host,
+    origin: &ImportOrigin,
+    only: Option<HashSet<String>>,
+) -> Result<ClientState, String> {
+    let origin = origin.clone();
+    host.read(move |places| {
+        let which = only.as_ref().map_or(Which::All, Which::These);
+        load_on(&places(origin.client), &origin, which)
+    })
+    .await?
+}
+
+fn load_on(
+    places: &Places,
+    origin: &ImportOrigin,
+    which: Which<'_>,
+) -> Result<ClientState, String> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
-        ClientKind::Deluge => apitorrent_deluge::load_some(dir, which).map_err(|e| e.to_string()),
-        ClientKind::Qbittorrent => qbt::load_some(dir, which).map_err(|e| e.to_string()),
-        ClientKind::Transmission => transmission::load_some(dir, which).map_err(|e| e.to_string()),
-        ClientKind::Rtorrent => rtorrent::load_some(dir, which).map_err(|e| e.to_string()),
+        ClientKind::Deluge => {
+            apitorrent_deluge::load_on(&places.files, dir, which).map_err(|e| e.to_string())
+        }
+        ClientKind::Qbittorrent => qbt::load_on(places, dir, which).map_err(|e| e.to_string()),
+        ClientKind::Transmission => {
+            transmission::load_on(places, dir, which).map_err(|e| e.to_string())
+        }
+        ClientKind::Rtorrent => rtorrent::load_on(places, dir, which).map_err(|e| e.to_string()),
         kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
-            utorrent::load_some(kind, dir, which).map_err(|e| e.to_string())
+            utorrent::load_on(kind, places, dir, which).map_err(|e| e.to_string())
         }
         kind @ (ClientKind::Biglybt | ClientKind::Vuze) => {
-            biglybt::load_some(kind, dir, which).map_err(|e| e.to_string())
+            biglybt::load_on(kind, places, dir, which).map_err(|e| e.to_string())
         }
     }
 }
@@ -106,52 +165,52 @@ pub fn default_settings(client: ClientKind) -> ClientSettings {
     }
 }
 
-/// Every client's installations on this machine, running ones first.
-#[must_use]
-pub fn discover() -> Vec<Found> {
-    let mut found: Vec<Found> = ClientKind::ALL
-        .iter()
-        .flat_map(|client| match client {
-            ClientKind::Deluge => {
-                use apitorrent_deluge::discover::{discover, places};
-                discover(&places())
-            }
-            ClientKind::Qbittorrent => qbt::discover::discover(&qbt::discover::places()),
-            ClientKind::Transmission => {
-                use transmission::discover::{discover, places};
-                discover(&places())
-            }
-            ClientKind::Rtorrent => {
-                use rtorrent::discover::{discover, places};
-                discover(&places())
-            }
-            &kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
-                use utorrent::discover::{discover, places};
-                discover(kind, &places(kind))
-            }
-            &kind @ (ClientKind::Biglybt | ClientKind::Vuze) => {
-                use biglybt::discover::{discover, places};
-                discover(kind, &places(kind))
-            }
-        })
-        .collect();
-    // Stable: each client's own order stands, in `ClientKind::ALL`'s order.
-    found.sort_by_key(|f| !f.running);
-    found
+/// Every client's installations on that machine, running ones first.
+///
+/// # Errors
+///
+/// A message for the user: the connection was lost.
+pub async fn discover(host: &Host) -> Result<Vec<Found>, String> {
+    host.read(|places| {
+        let mut found: Vec<Found> = ClientKind::ALL
+            .iter()
+            .flat_map(|&client| {
+                let places = places(client);
+                match client {
+                    ClientKind::Deluge => apitorrent_deluge::discover::discover(&places),
+                    ClientKind::Qbittorrent => qbt::discover::discover(&places),
+                    ClientKind::Transmission => transmission::discover::discover(&places),
+                    ClientKind::Rtorrent => rtorrent::discover::discover(&places),
+                    ClientKind::Utorrent | ClientKind::Bittorrent => {
+                        utorrent::discover::discover(client, &places)
+                    }
+                    ClientKind::Biglybt | ClientKind::Vuze => {
+                        biglybt::discover::discover(client, &places)
+                    }
+                }
+            })
+            .collect();
+        // Stable: each client's own order stands, in `ClientKind::ALL`'s order.
+        found.sort_by_key(|f| !f.running);
+        found
+    })
+    .await
 }
 
 /// Whether the client that owns `origin` could be asked to [`pause`] torrents now, without a
 /// login. Changes nothing there.
-pub async fn probe(origin: &ImportOrigin) -> ClientReach {
+pub async fn probe(host: &Host, origin: &ImportOrigin) -> ClientReach {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
-        ClientKind::Deluge => deluge::probe(dir).await,
-        ClientKind::Qbittorrent => remote::probe::<qbt::Install>(dir).await,
-        ClientKind::Transmission => remote::probe::<transmission::Install>(dir).await,
-        ClientKind::Rtorrent => remote::probe::<rtorrent::Install>(dir).await,
-        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => closed::probe(kind, dir),
-        ClientKind::Biglybt => remote::probe::<biglybt::Biglybt>(dir).await,
-        ClientKind::Vuze => remote::probe::<biglybt::Vuze>(dir).await,
+        ClientKind::Deluge => deluge::probe(host, dir).await,
+        ClientKind::Qbittorrent => remote::probe::<qbt::Install>(host, dir).await,
+        ClientKind::Transmission => remote::probe::<transmission::Install>(host, dir).await,
+        ClientKind::Rtorrent => remote::probe::<rtorrent::Install>(host, dir).await,
+        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
+            closed::probe(host, kind, dir).await
+        }
+        ClientKind::Biglybt => remote::probe::<biglybt::Biglybt>(host, dir).await,
+        ClientKind::Vuze => remote::probe::<biglybt::Vuze>(host, dir).await,
     }
 }
 
@@ -163,22 +222,26 @@ pub async fn probe(origin: &ImportOrigin) -> ClientReach {
 ///
 /// As [`pause`], which can't stop them then either.
 pub async fn look(
+    host: &Host,
     origin: &ImportOrigin,
     ids: &[String],
     login: Option<&ClientLogin>,
 ) -> Result<HashMap<String, bool>, String> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
-        ClientKind::Deluge => deluge::look(dir, ids).await,
-        ClientKind::Qbittorrent => remote::look::<qbt::Install>(dir, ids, login).await,
-        ClientKind::Transmission => remote::look::<transmission::Install>(dir, ids, login).await,
-        ClientKind::Rtorrent => remote::look::<rtorrent::Install>(dir, ids, login).await,
+        ClientKind::Deluge => deluge::look(host, dir, ids).await,
+        ClientKind::Qbittorrent => remote::look::<qbt::Install>(host, dir, ids, login).await,
+        ClientKind::Transmission => {
+            remote::look::<transmission::Install>(host, dir, ids, login).await
+        }
+        ClientKind::Rtorrent => remote::look::<rtorrent::Install>(host, dir, ids, login).await,
         // Closed, or it has none of them.
         kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
-            closed::pause(kind, dir, ids).await.map(|_| HashMap::new())
+            let gone = closed::pause(host, kind, dir, ids).await;
+            gone.map(|_| HashMap::new())
         }
-        ClientKind::Biglybt => remote::look::<biglybt::Biglybt>(dir, ids, login).await,
-        ClientKind::Vuze => remote::look::<biglybt::Vuze>(dir, ids, login).await,
+        ClientKind::Biglybt => remote::look::<biglybt::Biglybt>(host, dir, ids, login).await,
+        ClientKind::Vuze => remote::look::<biglybt::Vuze>(host, dir, ids, login).await,
     }
 }
 
@@ -187,12 +250,11 @@ pub async fn look(
 ///
 /// `BiglyBT`'s plugin doesn't pass a stop on to a magnet link that is still without its
 /// metadata.
-pub async fn until_closed(origin: &ImportOrigin, ids: &[String]) -> HashSet<String> {
+pub async fn until_closed(host: &Host, origin: &ImportOrigin, ids: &[String]) -> HashSet<String> {
     if !matches!(origin.client, ClientKind::Biglybt | ClientKind::Vuze) || ids.is_empty() {
         return HashSet::new();
     }
-    let (origin, ids) = (origin.clone(), ids.iter().cloned().collect());
-    tokio::task::spawn_blocking(move || match load_some(&origin, Which::These(&ids)) {
+    match load_from(host, origin, Some(ids.iter().cloned().collect())).await {
         Ok(state) => state
             .torrents
             .into_iter()
@@ -203,9 +265,7 @@ pub async fn until_closed(origin: &ImportOrigin, ids: &[String]) -> HashSet<Stri
             tracing::warn!(client = %origin.client, dir = %origin.config_dir, error = %e, "couldn't read which are magnet links");
             HashSet::new()
         }
-    })
-    .await
-    .expect("reading a client's files panicked")
+    }
 }
 
 /// Why one of those [`until_closed`] doesn't start here yet.
@@ -226,21 +286,24 @@ pub fn still_fetching(client: ClientKind) -> String {
 /// certificate, login refused, a timeout) or didn't stop them in time. The caller must then
 /// leave its copies stopped.
 pub async fn pause(
+    host: &Host,
     origin: &ImportOrigin,
     ids: &[String],
     login: Option<&ClientLogin>,
 ) -> Result<TakeOver, String> {
     let dir = Path::new(&origin.config_dir);
     match origin.client {
-        ClientKind::Deluge => deluge::pause(dir, ids).await,
-        ClientKind::Qbittorrent => remote::pause::<qbt::Install>(dir, ids, login).await,
-        ClientKind::Transmission => remote::pause::<transmission::Install>(dir, ids, login).await,
-        ClientKind::Rtorrent => remote::pause::<rtorrent::Install>(dir, ids, login).await,
-        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
-            closed::pause(kind, dir, ids).await
+        ClientKind::Deluge => deluge::pause(host, dir, ids).await,
+        ClientKind::Qbittorrent => remote::pause::<qbt::Install>(host, dir, ids, login).await,
+        ClientKind::Transmission => {
+            remote::pause::<transmission::Install>(host, dir, ids, login).await
         }
-        ClientKind::Biglybt => remote::pause::<biglybt::Biglybt>(dir, ids, login).await,
-        ClientKind::Vuze => remote::pause::<biglybt::Vuze>(dir, ids, login).await,
+        ClientKind::Rtorrent => remote::pause::<rtorrent::Install>(host, dir, ids, login).await,
+        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
+            closed::pause(host, kind, dir, ids).await
+        }
+        ClientKind::Biglybt => remote::pause::<biglybt::Biglybt>(host, dir, ids, login).await,
+        ClientKind::Vuze => remote::pause::<biglybt::Vuze>(host, dir, ids, login).await,
     }
 }
 
@@ -267,22 +330,26 @@ impl Rechecked {
 
 /// Before a torrent taken over earlier starts here again: make sure the client that owns
 /// `origin` isn't running any of `ids` (its own ids), pausing those it is, as [`pause`]
-/// does. Torrents it already has stopped cost one question.
+/// does. Torrents it already has stopped cost one question. Only for a client on this
+/// machine, whose files are the ones here.
 ///
 /// # Errors
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
 pub async fn recheck(origin: &ImportOrigin, ids: &[String]) -> Result<Rechecked, String> {
+    let host = &Host::here();
     let dir = Path::new(&origin.config_dir);
     match origin.client {
-        ClientKind::Deluge => deluge::recheck(dir, ids).await,
-        ClientKind::Qbittorrent => remote::recheck::<qbt::Install>(dir, ids).await,
-        ClientKind::Transmission => remote::recheck::<transmission::Install>(dir, ids).await,
-        ClientKind::Rtorrent => remote::recheck::<rtorrent::Install>(dir, ids).await,
-        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => closed::recheck(kind, dir, ids)
-            .await
-            .map(Rechecked::released),
-        ClientKind::Biglybt => remote::recheck::<biglybt::Biglybt>(dir, ids).await,
-        ClientKind::Vuze => remote::recheck::<biglybt::Vuze>(dir, ids).await,
+        ClientKind::Deluge => deluge::recheck(host, dir, ids).await,
+        ClientKind::Qbittorrent => remote::recheck::<qbt::Install>(host, dir, ids).await,
+        ClientKind::Transmission => remote::recheck::<transmission::Install>(host, dir, ids).await,
+        ClientKind::Rtorrent => remote::recheck::<rtorrent::Install>(host, dir, ids).await,
+        kind @ (ClientKind::Utorrent | ClientKind::Bittorrent) => {
+            closed::recheck(host, kind, dir, ids)
+                .await
+                .map(Rechecked::released)
+        }
+        ClientKind::Biglybt => remote::recheck::<biglybt::Biglybt>(host, dir, ids).await,
+        ClientKind::Vuze => remote::recheck::<biglybt::Vuze>(host, dir, ids).await,
     }
 }

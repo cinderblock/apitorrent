@@ -5,9 +5,12 @@
 use std::fmt::Debug;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::task::{Context, Poll};
 
+use tokio::io::{AsyncRead, AsyncReadExt as _, ReadBuf};
 use tokio::net::TcpStream;
 
 use crate::ClientState;
@@ -18,17 +21,45 @@ use crate::machine::{
 use crate::system::Places;
 
 /// A machine whose files are those in a folder here.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Folder {
     pub root: PathBuf,
     /// Everything it was asked for.
     pub asked: AtomicUsize,
     /// The connection broke.
     pub lost: AtomicBool,
+    /// The connection breaks once this many more bytes were read.
+    pub breaks_after: AtomicUsize,
     /// It never connects to anything for us.
     pub no_dialing: bool,
     /// Written to while it is copied, this many times.
     pub busy: Mutex<Option<(String, u32)>>,
+}
+
+impl Default for Folder {
+    fn default() -> Self {
+        Self {
+            root: PathBuf::new(),
+            asked: AtomicUsize::new(0),
+            lost: AtomicBool::new(false),
+            breaks_after: AtomicUsize::new(usize::MAX),
+            no_dialing: false,
+            busy: Mutex::default(),
+        }
+    }
+}
+
+/// Fails with this the first time it is read.
+struct Broken(Option<MachineError>);
+
+impl AsyncRead for Broken {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        _: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Poll::Ready(self.0.take().map_or(Ok(()), |e| Err(e.into())))
+    }
 }
 
 impl Folder {
@@ -125,7 +156,7 @@ impl Machine for Folder {
         })
     }
 
-    fn read<'a>(&'a self, path: &'a str, from: u64) -> Answer<'a, Contents> {
+    fn read<'a>(&'a self, path: &'a str, from: u64, len: Option<u64>) -> Answer<'a, Contents> {
         Box::pin(async move {
             let at = self.at(path)?;
             let bytes = std::fs::read(&at).map_err(|e| failed(path, &e))?;
@@ -137,7 +168,20 @@ impl Machine for Folder {
                 std::fs::write(&at, [&bytes[..], b"+"].concat()).unwrap();
             }
             let from = usize::try_from(from).unwrap().min(bytes.len());
-            Ok(Box::new(io::Cursor::new(bytes[from..].to_vec())) as Contents)
+            let mut bytes = bytes[from..].to_vec();
+            bytes.truncate(len.map_or(usize::MAX, |l| usize::try_from(l).unwrap()));
+            let left = self.breaks_after.load(Ordering::Relaxed);
+            if bytes.len() > left {
+                self.lost.store(true, Ordering::Relaxed);
+                bytes.truncate(left);
+                let e = MachineError::Lost("pulled the plug".to_owned());
+                return Ok(Box::new(io::Cursor::new(bytes).chain(Broken(Some(e)))) as Contents);
+            }
+            if left != usize::MAX {
+                self.breaks_after
+                    .store(left - bytes.len(), Ordering::Relaxed);
+            }
+            Ok(Box::new(io::Cursor::new(bytes)) as Contents)
         })
     }
 

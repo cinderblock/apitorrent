@@ -17,11 +17,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use apitorrent_import::remote::{AskError, Installation, Listed, Remote};
-use apitorrent_import::system::{Places, Running};
+use apitorrent_import::system::Running;
 use apitorrent_types::{ClientLogin, ClientReach};
 use tokio::time::Instant;
 
-use super::{ANNOUNCE_WAIT, Rechecked, STOP_TIMEOUT, TakeOver};
+use super::{ANNOUNCE_WAIT, Host, Rechecked, STOP_TIMEOUT, TakeOver};
 
 /// How long the announces of torrents just stopped get to start.
 const ANNOUNCE_SETTLE: Duration = Duration::from_secs(2);
@@ -34,15 +34,7 @@ const POLL: Duration = Duration::from_millis(500);
 ///
 /// As [`pause`], which can't stop them then either.
 pub async fn look<I: Installation>(
-    dir: &Path,
-    ids: &[String],
-    login: Option<&ClientLogin>,
-) -> Result<HashMap<String, bool>, String> {
-    look_on::<I>(&I::places(), dir, ids, login).await
-}
-
-async fn look_on<I: Installation>(
-    places: &Places,
+    host: &Host,
     dir: &Path,
     ids: &[String],
     login: Option<&ClientLogin>,
@@ -50,14 +42,14 @@ async fn look_on<I: Installation>(
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    match reach::<I>(places, dir, login).await {
+    match reach::<I>(host, dir, login).await? {
         Reached::NotRunning => Ok(HashMap::new()),
-        Reached::Shut(install, why) => {
-            let saved = stopped_by_its_files(install, dir, ids, &why).await?;
+        Reached::Shut(why) => {
+            let saved = stopped_by_its_files::<I>(host, dir, ids, &why).await?;
             Ok(saved.into_keys().map(|id| (id, false)).collect())
         }
-        Reached::In(install, remote) => {
-            let seen = listed(&remote, install, ids).await;
+        Reached::In(remote) => {
+            let seen = listed::<I>(host, &remote, dir, ids).await;
             remote.close().await;
             Ok(seen?.into_iter().map(|t| (t.id, !t.stopped)).collect())
         }
@@ -71,15 +63,7 @@ async fn look_on<I: Installation>(
 /// A message for the user: the client runs, and neither it nor its files say that they
 /// have stopped. The caller must then leave its copies stopped.
 pub async fn pause<I: Installation>(
-    dir: &Path,
-    ids: &[String],
-    login: Option<&ClientLogin>,
-) -> Result<TakeOver, String> {
-    pause_on::<I>(&I::places(), dir, ids, login).await
-}
-
-async fn pause_on<I: Installation>(
-    places: &Places,
+    host: &Host,
     dir: &Path,
     ids: &[String],
     login: Option<&ClientLogin>,
@@ -87,7 +71,7 @@ async fn pause_on<I: Installation>(
     if ids.is_empty() {
         return Ok(TakeOver::Paused);
     }
-    match reach::<I>(places, dir, login).await {
+    match reach::<I>(host, dir, login).await? {
         Reached::NotRunning => {
             tracing::info!(
                 client = %I::KIND,
@@ -96,13 +80,13 @@ async fn pause_on<I: Installation>(
             );
             Ok(TakeOver::NotRunning)
         }
-        Reached::Shut(install, why) => {
-            stopped_by_its_files(install, dir, ids, &why).await?;
+        Reached::Shut(why) => {
+            stopped_by_its_files::<I>(host, dir, ids, &why).await?;
             Ok(TakeOver::Paused)
         }
-        Reached::In(install, remote) => {
+        Reached::In(remote) => {
             let done = async {
-                let listed = listed(&remote, install, ids).await?;
+                let listed = listed::<I>(host, &remote, dir, ids).await?;
                 stop_and_wait::<I>(&remote, dir, &listed).await
             }
             .await;
@@ -113,19 +97,16 @@ async fn pause_on<I: Installation>(
 }
 
 /// Whether the client that owns `dir` can be asked to stop torrents, without a login.
-pub async fn probe<I: Installation>(dir: &Path) -> ClientReach {
-    probe_on::<I>(&I::places(), dir).await
-}
-
-async fn probe_on<I: Installation>(places: &Places, dir: &Path) -> ClientReach {
-    match reach::<I>(places, dir, None).await {
-        Reached::NotRunning => ClientReach::NotRunning,
-        Reached::In(_, remote) => {
+pub async fn probe<I: Installation>(host: &Host, dir: &Path) -> ClientReach {
+    match reach::<I>(host, dir, None).await {
+        Err(message) => ClientReach::Unreachable { message },
+        Ok(Reached::NotRunning) => ClientReach::NotRunning,
+        Ok(Reached::In(remote)) => {
             remote.close().await;
             ClientReach::Ready
         }
-        Reached::Shut(_, AskError::NeedsLogin) => ClientReach::NeedsLogin,
-        Reached::Shut(_, why) => ClientReach::Unreachable {
+        Ok(Reached::Shut(AskError::NeedsLogin)) => ClientReach::NeedsLogin,
+        Ok(Reached::Shut(why)) => ClientReach::Unreachable {
             message: cannot_ask::<I>(dir, &why),
         },
     }
@@ -137,12 +118,8 @@ async fn probe_on<I: Installation>(places: &Places, dir: &Path) -> ClientReach {
 /// # Errors
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
-pub async fn recheck<I: Installation>(dir: &Path, ids: &[String]) -> Result<Rechecked, String> {
-    recheck_on::<I>(&I::places(), dir, ids).await
-}
-
-async fn recheck_on<I: Installation>(
-    places: &Places,
+pub async fn recheck<I: Installation>(
+    host: &Host,
     dir: &Path,
     ids: &[String],
 ) -> Result<Rechecked, String> {
@@ -152,25 +129,26 @@ async fn recheck_on<I: Installation>(
     let without = |have: &dyn Fn(&String) -> bool| -> Vec<String> {
         ids.iter().filter(|id| !have(id)).cloned().collect()
     };
-    match reach::<I>(places, dir, None).await {
+    match reach::<I>(host, dir, None).await? {
         Reached::NotRunning => {
-            let gone = matches!(
-                std::fs::metadata(dir),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound
-            );
+            let gone = host.is_here()
+                && matches!(
+                    std::fs::metadata(dir),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound
+                );
             Ok(Rechecked::released(if gone {
                 ids.to_vec()
             } else {
                 Vec::new()
             }))
         }
-        Reached::Shut(install, why) => {
-            let saved = stopped_by_its_files(install, dir, ids, &why).await?;
+        Reached::Shut(why) => {
+            let saved = stopped_by_its_files::<I>(host, dir, ids, &why).await?;
             Ok(Rechecked::released(without(&|id| saved.contains_key(id))))
         }
-        Reached::In(install, remote) => {
+        Reached::In(remote) => {
             let done = async {
-                let listed = listed(&remote, install, ids).await?;
+                let listed = listed::<I>(host, &remote, dir, ids).await?;
                 let running: Vec<Listed> = listed.iter().filter(|t| !t.stopped).cloned().collect();
                 if !running.is_empty() {
                     tracing::info!(
@@ -195,31 +173,47 @@ async fn recheck_on<I: Installation>(
 
 enum Reached<I: Installation> {
     NotRunning,
-    In(Option<I>, I::Remote),
+    In(I::Remote),
     /// It runs, or may, and can't be asked.
-    Shut(Option<I>, AskError),
+    Shut(AskError),
 }
 
+/// Get in to the client that owns `dir`, if it runs.
+///
+/// # Errors
+///
+/// Its files can't be reached.
 async fn reach<I: Installation>(
-    places: &Places,
+    host: &Host,
     dir: &Path,
     login: Option<&ClientLogin>,
-) -> Reached<I> {
-    let install = I::locate(places, dir);
-    let running = I::running(places, install.as_ref(), dir);
-    // At an address the user gave there is one, whatever this machine's processes say.
+) -> Result<Reached<I>, String> {
+    // At an address the user gave there is one, whatever that machine's processes say.
     let given = login
         .and_then(|l| l.url.as_deref())
         .is_some_and(|u| !u.trim().is_empty());
-    let run = match running {
-        Running::No if !given => return Reached::NotRunning,
-        Running::Yes(p) => Some(p.run),
-        Running::No | Running::Maybe => None,
+    let (at, login) = (dir.to_path_buf(), login.cloned());
+    let way = host
+        .read(move |places| {
+            let places = places(I::KIND);
+            let install = I::locate(&places, &at);
+            let run = match I::running(&places, install.as_ref(), &at) {
+                Running::No if !given => return None,
+                Running::Yes(p) => Some(p.run),
+                Running::No | Running::Maybe => None,
+            };
+            Some(I::way(install.as_ref(), run.as_ref(), login.as_ref()))
+        })
+        .await?;
+    let way = match way {
+        None => return Ok(Reached::NotRunning),
+        Some(Err(e)) => return Ok(Reached::Shut(e)),
+        Some(Ok(way)) => way,
     };
-    match I::connect(install.as_ref(), run.as_ref(), login).await {
-        Ok(remote) => Reached::In(install, remote),
-        Err(e) => Reached::Shut(install, e),
-    }
+    Ok(match I::connect(&host.line(), way).await {
+        Ok(remote) => Reached::In(remote),
+        Err(e) => Reached::Shut(e),
+    })
 }
 
 /// `ids` as the client lists them, without those it doesn't have.
@@ -228,8 +222,9 @@ async fn reach<I: Installation>(
 ///
 /// It doesn't list one that this installation's files do have: it is another client.
 async fn listed<I: Installation>(
+    host: &Host,
     remote: &I::Remote,
-    install: Option<I>,
+    dir: &Path,
     ids: &[String],
 ) -> Result<Vec<Listed>, String> {
     let client = I::KIND;
@@ -243,17 +238,15 @@ async fn listed<I: Installation>(
         .cloned()
         .collect();
     if !missing.is_empty()
-        && let Some(install) = install
+        && let Some(saved) = states::<I>(host, dir, missing).await?
+        && !saved.is_empty()
     {
-        let saved = states(install, missing).await?;
-        if !saved.is_empty() {
-            return Err(format!(
-                "the {client} at {} doesn't have {} of these torrents, and this one's files \
+        return Err(format!(
+            "the {client} at {} doesn't have {} of these torrents, and this one's files \
                  do: it is another {client}",
-                remote.address(),
-                saved.len()
-            ));
-        }
+            remote.address(),
+            saved.len()
+        ));
     }
     Ok(listed)
 }
@@ -359,22 +352,20 @@ async fn wait_until_announced<R: Remote>(
 /// Without asking it: whether all of `ids` are stopped by what it saved. Returns what it
 /// saved; one it doesn't have isn't in there.
 async fn stopped_by_its_files<I: Installation>(
-    install: Option<I>,
+    host: &Host,
     dir: &Path,
     ids: &[String],
     why: &AskError,
 ) -> Result<HashMap<String, bool>, String> {
-    // Without its torrents' folder, not finding one says nothing.
-    if let Some(install) = install.filter(Installation::has_torrents) {
-        let saved = states(install, ids.to_vec()).await?;
-        if saved.values().all(|&stopped| stopped) {
-            tracing::info!(
-                client = %I::KIND,
-                dir = %dir.display(),
-                "it can't be asked ({why}); its files have them stopped"
-            );
-            return Ok(saved);
-        }
+    if let Some(saved) = states::<I>(host, dir, ids.to_vec()).await?
+        && saved.values().all(|&stopped| stopped)
+    {
+        tracing::info!(
+            client = %I::KIND,
+            dir = %dir.display(),
+            "it can't be asked ({why}); its files have them stopped"
+        );
+        return Ok(saved);
     }
     Err(cannot_ask::<I>(dir, why))
 }
@@ -407,15 +398,22 @@ fn cannot_ask<I: Installation>(dir: &Path, why: &AskError) -> String {
     }
 }
 
-/// [`Installation::saved_states`], off the async runtime.
+/// What the installation at `dir` saved about these now ([`Installation::saved_states`]).
+/// `None` without one, or without its torrents' folder: then not finding one says nothing.
 async fn states<I: Installation>(
-    install: I,
+    host: &Host,
+    dir: &Path,
     ids: Vec<String>,
-) -> Result<HashMap<String, bool>, String> {
-    tokio::task::spawn_blocking(move || install.saved_states(&ids))
-        .await
-        .expect("reading a client's files panicked")
-        .map_err(|e| format!("couldn't read what {} saved about them: {e}", I::KIND))
+) -> Result<Option<HashMap<String, bool>>, String> {
+    let dir = dir.to_path_buf();
+    host.read(move |places| {
+        I::locate(&places(I::KIND), &dir)
+            .filter(Installation::has_torrents)
+            .map(|install| install.saved_states(&ids))
+            .transpose()
+    })
+    .await?
+    .map_err(|e| format!("couldn't read what {} saved about them: {e}", I::KIND))
 }
 
 #[cfg(test)]

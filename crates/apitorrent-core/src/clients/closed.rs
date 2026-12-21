@@ -11,19 +11,15 @@ use apitorrent_import::system::{Places, Running};
 use apitorrent_import::utorrent::{self, Install, discover};
 use apitorrent_types::{ClientKind, ClientReach};
 
-use super::TakeOver;
+use super::{Host, TakeOver};
 
 /// Whether `ids` can be started here.
 ///
 /// # Errors
 ///
 /// A message for the user: the client runs, and has some of them.
-pub async fn pause(kind: ClientKind, dir: &Path, ids: &[String]) -> Result<TakeOver, String> {
-    pause_on(&discover::places(kind), kind, dir, ids).await
-}
-
-async fn pause_on(
-    places: &Places,
+pub async fn pause(
+    host: &Host,
     kind: ClientKind,
     dir: &Path,
     ids: &[String],
@@ -31,25 +27,28 @@ async fn pause_on(
     if ids.is_empty() {
         return Ok(TakeOver::Paused);
     }
-    match held(places, kind, dir, ids).await? {
+    match held(host, kind, dir, ids).await? {
         Held::NotRunning => Ok(TakeOver::NotRunning),
         Held::None => Ok(TakeOver::Paused),
     }
 }
 
 /// Whether the client is out of the way.
-pub fn probe(kind: ClientKind, dir: &Path) -> ClientReach {
-    probe_on(&discover::places(kind), kind, dir)
-}
-
-fn probe_on(places: &Places, kind: ClientKind, dir: &Path) -> ClientReach {
-    if is_running(places, kind, dir) {
-        ClientReach::Unreachable {
-            message: close_it(places, kind, dir),
+pub async fn probe(host: &Host, kind: ClientKind, dir: &Path) -> ClientReach {
+    let dir = dir.to_path_buf();
+    let reach = host.read(move |places| {
+        let places = places(kind);
+        if is_running(&places, kind, &dir) {
+            ClientReach::Unreachable {
+                message: close_it(&places, kind, &dir),
+            }
+        } else {
+            ClientReach::NotRunning
         }
-    } else {
-        ClientReach::NotRunning
-    }
+    });
+    reach
+        .await
+        .unwrap_or_else(|message| ClientReach::Unreachable { message })
 }
 
 /// Before torrents taken over earlier start here again: make sure the client doesn't run any
@@ -61,12 +60,8 @@ fn probe_on(places: &Places, kind: ClientKind, dir: &Path) -> ClientReach {
 /// # Errors
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
-pub async fn recheck(kind: ClientKind, dir: &Path, ids: &[String]) -> Result<Vec<String>, String> {
-    recheck_on(&discover::places(kind), kind, dir, ids).await
-}
-
-async fn recheck_on(
-    places: &Places,
+pub async fn recheck(
+    host: &Host,
     kind: ClientKind,
     dir: &Path,
     ids: &[String],
@@ -74,13 +69,14 @@ async fn recheck_on(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    match held(places, kind, dir, ids).await? {
+    match held(host, kind, dir, ids).await? {
         Held::None => Ok(ids.to_vec()),
         Held::NotRunning => {
-            let gone = matches!(
-                std::fs::metadata(dir),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound
-            );
+            let gone = host.is_here()
+                && matches!(
+                    std::fs::metadata(dir),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound
+                );
             Ok(if gone { ids.to_vec() } else { Vec::new() })
         }
     }
@@ -92,12 +88,13 @@ enum Held {
     None,
 }
 
-async fn held(
-    places: &Places,
-    kind: ClientKind,
-    dir: &Path,
-    ids: &[String],
-) -> Result<Held, String> {
+async fn held(host: &Host, kind: ClientKind, dir: &Path, ids: &[String]) -> Result<Held, String> {
+    let (dir, ids) = (dir.to_path_buf(), ids.to_vec());
+    host.read(move |places| held_on(&places(kind), kind, &dir, &ids))
+        .await?
+}
+
+fn held_on(places: &Places, kind: ClientKind, dir: &Path, ids: &[String]) -> Result<Held, String> {
     if !is_running(places, kind, dir) {
         tracing::info!(
             client = %kind,
@@ -107,22 +104,16 @@ async fn held(
         return Ok(Held::NotRunning);
     }
     // Without its list, not finding one says nothing.
-    let listed = match Install::locate(&places.files, dir)
+    let has_some = Install::locate(&places.files, dir)
         .filter(|i| i.files.is_file(&i.dir.join("resume.dat")))
-    {
-        Some(install) => {
-            let ids = ids.to_vec();
-            tokio::task::spawn_blocking(move || utorrent::listed(&install, &ids))
-                .await
-                .expect("reading a client's files panicked")
-                .map_err(|e| format!("couldn't read what {kind} has: {e}"))?
-        }
-        None => ids.to_vec(),
-    };
-    if listed.is_empty() {
-        Ok(Held::None)
-    } else {
+        .map_or(Ok(true), |install| {
+            utorrent::listed(&install, ids).map(|listed| !listed.is_empty())
+        })
+        .map_err(|e| format!("couldn't read what {kind} has: {e}"))?;
+    if has_some {
         Err(close_it(places, kind, dir))
+    } else {
+        Ok(Held::None)
     }
 }
 
@@ -176,6 +167,10 @@ mod tests {
             Self { root, places }
         }
 
+        fn host(&self) -> Host {
+            Host::here().looking_in(self.places.clone())
+        }
+
         fn dir(&self) -> PathBuf {
             self.root.path().join("settings")
         }
@@ -191,11 +186,11 @@ mod tests {
         }
 
         async fn pause(&self, id: &str) -> Result<TakeOver, String> {
-            pause_on(&self.places, KIND, &self.dir(), &[id.to_owned()]).await
+            pause(&self.host(), KIND, &self.dir(), &[id.to_owned()]).await
         }
 
         async fn recheck(&self, id: &str) -> Result<Vec<String>, String> {
-            recheck_on(&self.places, KIND, &self.dir(), &[id.to_owned()]).await
+            recheck(&self.host(), KIND, &self.dir(), &[id.to_owned()]).await
         }
     }
 
@@ -203,7 +198,10 @@ mod tests {
     async fn a_closed_client_gives_its_torrents() {
         let m = Machine::new();
         assert_eq!(m.pause(A).await, Ok(TakeOver::NotRunning));
-        assert_eq!(probe_on(&m.places, KIND, &m.dir()), ClientReach::NotRunning);
+        assert_eq!(
+            probe(&m.host(), KIND, &m.dir()).await,
+            ClientReach::NotRunning
+        );
         // It may start again, so it keeps its claim until its folder is gone.
         assert_eq!(m.recheck(A).await, Ok(Vec::new()));
         std::fs::remove_file(m.dir().join("resume.dat")).unwrap();
@@ -221,7 +219,7 @@ mod tests {
         assert!(e.contains(". Close it, "), "{e}");
         assert_eq!(m.recheck(A).await, Err(e.clone()));
         assert_eq!(
-            probe_on(&m.places, KIND, &m.dir()),
+            probe(&m.host(), KIND, &m.dir()).await,
             ClientReach::Unreachable { message: e }
         );
         // The other client has nothing to do with it.

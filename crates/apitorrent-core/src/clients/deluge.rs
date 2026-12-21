@@ -16,11 +16,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
-use super::{ANNOUNCE_WAIT, Rechecked, STOP_TIMEOUT, TakeOver};
-use apitorrent_deluge::discover::{self, Places};
-use apitorrent_deluge::rpc::{AuthFileError, CertError, ConnectOptions, DelugeClient, RpcError};
-use apitorrent_import::files::Files;
-use apitorrent_types::ClientReach;
+use super::{ANNOUNCE_WAIT, Host, Rechecked, STOP_TIMEOUT, TakeOver};
+use apitorrent_deluge::discover;
+use apitorrent_deluge::rpc::{Access, AuthFileError, CertError, DelugeClient, RpcError};
+use apitorrent_types::{ClientKind, ClientReach};
 
 /// How long a torrent that never showed an announce in flight is watched for one.
 const ANNOUNCE_SETTLE: Duration = Duration::from_secs(2);
@@ -31,11 +30,15 @@ const ANNOUNCE_SETTLE: Duration = Duration::from_secs(2);
 /// # Errors
 ///
 /// As [`pause`], which can't stop them then either.
-pub async fn look(config_dir: &Path, ids: &[String]) -> Result<HashMap<String, bool>, String> {
+pub async fn look(
+    host: &Host,
+    config_dir: &Path,
+    ids: &[String],
+) -> Result<HashMap<String, bool>, String> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let Some(mut client) = reach(&discover::places(), config_dir).await? else {
+    let Some(mut client) = reach(host, config_dir).await? else {
         return Ok(HashMap::new());
     };
     let have = client
@@ -56,15 +59,11 @@ pub async fn look(config_dir: &Path, ids: &[String]) -> Result<HashMap<String, b
 /// A message for the user: Deluge is running but couldn't be reached properly (wrong
 /// certificate, password refused, a timeout) or didn't stop them in time. The caller must
 /// then leave its copies stopped.
-pub async fn pause(config_dir: &Path, ids: &[String]) -> Result<TakeOver, String> {
-    pause_on(&discover::places(), config_dir, ids).await
-}
-
-async fn pause_on(places: &Places, config_dir: &Path, ids: &[String]) -> Result<TakeOver, String> {
+pub async fn pause(host: &Host, config_dir: &Path, ids: &[String]) -> Result<TakeOver, String> {
     if ids.is_empty() {
         return Ok(TakeOver::Paused);
     }
-    let Some(mut client) = reach(places, config_dir).await? else {
+    let Some(mut client) = reach(host, config_dir).await? else {
         tracing::info!(
             dir = %config_dir.display(),
             "no Deluge daemon answers or runs for this config directory; taking over"
@@ -76,8 +75,8 @@ async fn pause_on(places: &Places, config_dir: &Path, ids: &[String]) -> Result<
 }
 
 /// Whether the Deluge daemon that owns `config_dir` can be asked to pause torrents.
-pub async fn probe(config_dir: &Path) -> ClientReach {
-    match reach(&discover::places(), config_dir).await {
+pub async fn probe(host: &Host, config_dir: &Path) -> ClientReach {
+    match reach(host, config_dir).await {
         Ok(Some(_)) => ClientReach::Ready,
         Ok(None) => ClientReach::NotRunning,
         Err(message) => ClientReach::Unreachable { message },
@@ -91,23 +90,16 @@ pub async fn probe(config_dir: &Path) -> ClientReach {
 /// # Errors
 ///
 /// As [`pause`]: the caller must then leave its copies stopped.
-pub async fn recheck(config_dir: &Path, ids: &[String]) -> Result<Rechecked, String> {
-    recheck_on(&discover::places(), config_dir, ids).await
-}
-
-async fn recheck_on(
-    places: &Places,
-    config_dir: &Path,
-    ids: &[String],
-) -> Result<Rechecked, String> {
+pub async fn recheck(host: &Host, config_dir: &Path, ids: &[String]) -> Result<Rechecked, String> {
     if ids.is_empty() {
         return Ok(Rechecked::default());
     }
-    let gone = matches!(
-        std::fs::metadata(config_dir),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound
-    );
-    let Some(mut client) = reach(places, config_dir).await? else {
+    let gone = host.is_here()
+        && matches!(
+            std::fs::metadata(config_dir),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound
+        );
+    let Some(mut client) = reach(host, config_dir).await? else {
         return Ok(Rechecked::released(if gone {
             ids.to_vec()
         } else {
@@ -143,13 +135,32 @@ async fn recheck_on(
 
 /// A logged-in client for the daemon that owns `config_dir`, or `None` when no daemon
 /// answers or runs for it.
-async fn reach(places: &Places, config_dir: &Path) -> Result<Option<DelugeClient>, String> {
-    let running = discover::running_daemon(places, config_dir);
-    match connect(config_dir, running.as_ref()).await {
+async fn reach(host: &Host, config_dir: &Path) -> Result<Option<DelugeClient>, String> {
+    let dir = config_dir.to_path_buf();
+    let (running, may_run, access) = host
+        .read(move |places| {
+            let places = places(ClientKind::Deluge);
+            let running = discover::running_daemon(&places, &dir);
+            let access = Access::read(&places.files, &dir)
+                .map(|access| where_it_listens(access, running.as_ref()));
+            (running, discover::may_run(&places, &dir), access)
+        })
+        .await?;
+    let connected = match access {
+        Ok(access) => DelugeClient::connect_with(&host.line(), &access).await,
+        Err(e) => Err(e),
+    };
+    match connected {
         Ok(c) => Ok(Some(c)),
-        Err(e) if not_running(&e) && running.is_none() => Ok(None),
+        // On another machine it has to be certain.
+        Err(e) if not_running(&e) && running.is_none() && (host.is_here() || !may_run) => Ok(None),
         Err(e) if not_running(&e) => Err(format!(
-            "a Deluge daemon is running with {} but couldn't be reached to pause it there: {e}",
+            "a Deluge daemon {} with {} but couldn't be reached to pause it there: {e}",
+            if running.is_some() {
+                "is running"
+            } else {
+                "may be running"
+            },
             config_dir.display()
         )),
         Err(e) => Err(format!("couldn't reach Deluge to pause it there: {e}")),
@@ -205,22 +216,17 @@ async fn pause_and_wait(
     Ok(())
 }
 
-/// Connect to the daemon for `config_dir`: where `core.conf` says, unless the running
-/// process's command line moved it.
-async fn connect(
-    config_dir: &Path,
-    running: Option<&discover::Running>,
-) -> Result<DelugeClient, RpcError> {
-    let mut opts = ConnectOptions::from_config_dir(&Files::here(), config_dir);
+/// Where `core.conf` says, unless the running process's command line moved it.
+fn where_it_listens(mut access: Access, running: Option<&discover::Running>) -> Access {
     if let Some(r) = running {
         if let Some(port) = r.port {
-            opts.port = port;
+            access.options.port = port;
         }
         if let Some(i) = &r.interface {
-            opts.host = connect_host(i);
+            access.options.host = connect_host(i);
         }
     }
-    DelugeClient::connect_config_dir_with(config_dir, &opts).await
+    access
 }
 
 /// The address to reach a daemon listening on `interface` from this machine: loopback for
@@ -249,6 +255,8 @@ fn not_running(e: &RpcError) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use apitorrent_import::system::Places;
+
     use super::*;
 
     #[tokio::test]
@@ -256,10 +264,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let gone = dir.path().join("deluge");
         assert_eq!(
-            pause(&gone, &["aa".repeat(20)]).await,
+            pause(&Host::here(), &gone, &["aa".repeat(20)]).await,
             Ok(TakeOver::NotRunning)
         );
-        assert_eq!(pause(&gone, &[]).await, Ok(TakeOver::Paused));
+        assert_eq!(pause(&Host::here(), &gone, &[]).await, Ok(TakeOver::Paused));
     }
 
     /// A config dir whose daemon port nothing listens on.
@@ -289,7 +297,7 @@ mod tests {
     }
 
     /// A machine with no `/proc`, or one whose `/proc` lists these `deluged` command lines.
-    fn places(root: &Path, daemons: &[Vec<String>]) -> Places {
+    fn host(root: &Path, daemons: &[Vec<String>]) -> Host {
         for (pid, args) in daemons.iter().enumerate() {
             let p = root.join(format!("proc/{}", pid + 1));
             std::fs::create_dir_all(&p).unwrap();
@@ -297,10 +305,10 @@ mod tests {
             raw.push(0);
             std::fs::write(p.join("cmdline"), raw).unwrap();
         }
-        Places {
+        Host::here().looking_in(Places {
             proc: Some(root.join("proc")),
             ..Places::default()
-        }
+        })
     }
 
     #[tokio::test]
@@ -308,7 +316,7 @@ mod tests {
         let dir = closed_port_dir();
         let machine = tempfile::tempdir().unwrap();
         assert_eq!(
-            pause_on(&places(machine.path(), &[]), dir.path(), &["aa".repeat(20)]).await,
+            pause(&host(machine.path(), &[]), dir.path(), &["aa".repeat(20)]).await,
             Ok(TakeOver::NotRunning)
         );
     }
@@ -332,8 +340,8 @@ mod tests {
             "--port".to_owned(),
             other.to_string(),
         ];
-        let got = pause_on(
-            &places(machine.path(), &[daemon]),
+        let got = pause(
+            &host(machine.path(), &[daemon]),
             dir.path(),
             &["aa".repeat(20)],
         )
@@ -343,24 +351,41 @@ mod tests {
         assert!(e.contains(&other.to_string()), "{e}");
     }
 
+    /// On another machine a closed port isn't enough: its processes can be hidden from us.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn one_that_may_run_on_another_machine_is_an_error() {
+        let dir = closed_port_dir();
+        let machine = tempfile::tempdir().unwrap();
+        let folder = apitorrent_import::testing::Folder::new(Path::new("/"));
+        let there = Host::other(std::sync::Arc::new(folder), machine.path()).await;
+        let there = there.unwrap().looking_in(Places {
+            proc: Some(machine.path().join("proc")),
+            ..Places::default()
+        });
+        let got = pause(&there, dir.path(), &["aa".repeat(20)]).await;
+        let e = got.expect_err("taken for one that isn't running");
+        assert!(e.contains("may be running"), "{e}");
+    }
+
     #[tokio::test]
     async fn a_recheck_releases_only_when_the_config_dir_is_gone() {
         let machine = tempfile::tempdir().unwrap();
-        let none = places(machine.path(), &[]);
+        let none = host(machine.path(), &[]);
         let ids = ["aa".repeat(20)];
         let gone = machine.path().join("deluge");
         assert_eq!(
-            recheck_on(&none, &gone, &ids).await,
+            recheck(&none, &gone, &ids).await,
             Ok(Rechecked::released(ids.to_vec()))
         );
         // Not running, but it may start again: keep asking.
         let dir = closed_port_dir();
         assert_eq!(
-            recheck_on(&none, dir.path(), &ids).await,
+            recheck(&none, dir.path(), &ids).await,
             Ok(Rechecked::default())
         );
         assert_eq!(
-            recheck_on(&none, dir.path(), &[]).await,
+            recheck(&none, dir.path(), &[]).await,
             Ok(Rechecked::default())
         );
     }
@@ -374,8 +399,8 @@ mod tests {
             "-c".to_owned(),
             dir.path().display().to_string(),
         ];
-        let got = recheck_on(
-            &places(machine.path(), &[daemon]),
+        let got = recheck(
+            &host(machine.path(), &[daemon]),
             dir.path(),
             &["aa".repeat(20)],
         )

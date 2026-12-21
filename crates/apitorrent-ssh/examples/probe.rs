@@ -56,7 +56,7 @@ async fn main() -> Result<(), Failure> {
         }
         let path = format!("/proc/{}/cmdline", entry.name);
         let mut line = Vec::new();
-        if let Ok(mut file) = there.read(&path, 0).await
+        if let Ok(mut file) = there.read(&path, 0, None).await
             && file.read_to_end(&mut line).await.is_ok()
             && !line.is_empty()
         {
@@ -100,7 +100,7 @@ async fn main() -> Result<(), Failure> {
 }
 
 async fn read(there: &dyn Machine, path: &str, from: u64) -> Result<u64, Failure> {
-    let mut file = there.read(path, from).await?;
+    let mut file = there.read(path, from, None).await?;
     let mut buf = vec![0; 1 << 20];
     let mut total = 0;
     loop {

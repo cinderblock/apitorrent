@@ -223,6 +223,7 @@ dependencies = [
  "base64 0.23.1",
  "flate2",
  "fs4",
+ "futures-util",
  "jiff 0.2.39",
  "rand 0.10.3",
  "reflink-copy",
@@ -369,9 +370,11 @@ dependencies = [
  "data-encoding",
  "futures-util",
  "hex",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "percent-encoding",
  "quick-xml",
- "reqwest",
  "rusqlite",
  "rustix 1.1.6",
  "rustls",
@@ -383,6 +386,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "url",
  "x509-parser",
@@ -554,11 +558,13 @@ name = "apitorrent-ssh"
 version = "0.3.1"
 dependencies = [
  "apitorrent-import",
+ "futures-util",
  "russh",
  "russh-sftp",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 

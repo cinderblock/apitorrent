@@ -695,18 +695,18 @@ fn said_or_here<T>(r: Result<T, LookError>) -> Result<Said<T>, LookError> {
 
 async fn copy_to(machine: &dyn Machine, from: &str, to: &Path) -> Result<(), LookError> {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-    let mut contents = machine.read(from, 0).await?;
+    let mut contents = machine.read(from, 0, None).await?;
     let mut file = tokio::fs::File::create(to).await?;
     let mut buffer = vec![0; 64 << 10];
     loop {
         let n = match contents.read(&mut buffer).await {
             Ok(0) => break,
             Ok(n) => n,
-            Err(e) if !machine.connected() => return Err(MachineError::Lost(e.to_string()).into()),
-            Err(e) if e.kind() == ErrorKind::PermissionDenied => {
-                return Err(MachineError::NoAccess(from.to_owned()).into());
+            Err(e) => {
+                let other = || MachineError::Other(format!("{from}: {e}"));
+                let said = MachineError::behind(&e).cloned();
+                return Err(said.unwrap_or_else(other).into());
             }
-            Err(e) => return Err(MachineError::Other(format!("{from}: {e}")).into()),
         };
         file.write_all(&buffer[..n]).await?;
     }

@@ -6,9 +6,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use apitorrent_import::files::Files;
+use apitorrent_import::line::{Line, LineError};
+use apitorrent_import::machine::{Listener, Stream};
 use rustls::pki_types::ServerName;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
 
 use super::auth::{self, Credentials};
@@ -63,6 +64,26 @@ impl ConnectOptions {
             o.port = port;
         }
         o
+    }
+}
+
+/// Where the daemon of a config directory is, and what lets us in.
+#[derive(Debug, Clone)]
+pub struct Access {
+    pub options: ConnectOptions,
+    pub pin: PinnedCert,
+    pub credentials: Credentials,
+}
+
+impl Access {
+    /// The port from `core.conf`, the certificate from `ssl/daemon.cert`, and
+    /// `localclient`'s password from `auth`.
+    pub fn read(files: &Files, config_dir: &Path) -> Result<Self, RpcError> {
+        Ok(Self {
+            options: ConnectOptions::from_config_dir(files, config_dir),
+            pin: tls::daemon_certificate(files, config_dir)?,
+            credentials: Credentials::from_config_dir(files, config_dir, auth::LOCALCLIENT)?,
+        })
     }
 }
 
@@ -236,7 +257,7 @@ const STATUS_KEYS: &[&str] = &[
 /// error, leaves the connection unusable: later calls return [`RpcError::Broken`], and the
 /// caller connects again. The daemon's own exceptions ([`RpcError::Remote`]) don't break it.
 pub struct DelugeClient {
-    stream: TlsStream<TcpStream>,
+    stream: TlsStream<Box<dyn Stream>>,
     next_id: i64,
     call_timeout: Duration,
     limits: FrameLimits,
@@ -255,30 +276,26 @@ impl fmt::Debug for DelugeClient {
 }
 
 impl DelugeClient {
-    /// Connect to the daemon that owns `config_dir` and log in as `localclient`: the port
-    /// from `core.conf`, the certificate pinned from `ssl/daemon.cert`, the password from
-    /// `auth`. Each is read now and not kept.
+    /// Connect to the daemon that owns `config_dir` and log in as `localclient`.
     pub async fn connect_config_dir(config_dir: &Path) -> Result<Self, RpcError> {
-        let opts = ConnectOptions::from_config_dir(&Files::here(), config_dir);
-        Self::connect_config_dir_with(config_dir, &opts).await
+        let access = Access::read(&Files::here(), config_dir)?;
+        Self::connect_with(&Line::here(), &access).await
     }
 
-    /// [`DelugeClient::connect_config_dir`], at `opts`'s address instead of `core.conf`'s:
-    /// for a daemon whose command line moved it (`--port`, `--ui-interface`).
-    pub async fn connect_config_dir_with(
-        config_dir: &Path,
-        opts: &ConnectOptions,
-    ) -> Result<Self, RpcError> {
-        let pin = tls::daemon_certificate(&Files::here(), config_dir)?;
-        let creds = Credentials::from_config_dir(&Files::here(), config_dir, auth::LOCALCLIENT)?;
-        let mut c = Self::connect(opts, &pin).await?;
-        c.login(&creds).await?;
+    /// Connect from where `line` starts, and log in.
+    pub async fn connect_with(line: &Line, access: &Access) -> Result<Self, RpcError> {
+        let mut c = Self::connect(line, &access.options, &access.pin).await?;
+        c.login(&access.credentials).await?;
         Ok(c)
     }
 
     /// Open a TLS connection, trusting only `pin`. Log in before anything else: the daemon
     /// answers only `daemon.info` and `daemon.login` until then.
-    pub async fn connect(opts: &ConnectOptions, pin: &PinnedCert) -> Result<Self, RpcError> {
+    pub async fn connect(
+        line: &Line,
+        opts: &ConnectOptions,
+        pin: &PinnedCert,
+    ) -> Result<Self, RpcError> {
         let addr = format!("{}:{}", opts.host, opts.port);
         let server_name = match opts.host.parse::<std::net::IpAddr>() {
             Ok(ip) => ServerName::IpAddress(ip.into()),
@@ -289,13 +306,17 @@ impl DelugeClient {
         };
         let connector = tokio_rustls::TlsConnector::from(Arc::new(tls::client_config(pin)));
         let connecting = async {
-            let tcp = TcpStream::connect((opts.host.as_str(), opts.port))
-                .await
-                .map_err(|source| RpcError::Connect {
-                    addr: addr.clone(),
-                    source,
-                })?;
-            let _ = tcp.set_nodelay(true);
+            let to = Listener::Tcp {
+                host: opts.host.clone(),
+                port: opts.port,
+            };
+            let tcp = line.dial(&to, false).await.map_err(|e| RpcError::Connect {
+                addr: addr.clone(),
+                source: match e {
+                    LineError::NoAnswer => std::io::ErrorKind::ConnectionRefused.into(),
+                    LineError::Other(why) => std::io::Error::other(why),
+                },
+            })?;
             connector
                 .connect(server_name, tcp)
                 .await

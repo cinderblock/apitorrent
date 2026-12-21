@@ -1248,9 +1248,10 @@ pub async fn take_over_running(
     }
     let mut asked = HashSet::new();
     let done = async {
-        let mut seen = crate::clients::look(origin, &running, login).await?;
+        let mut seen =
+            crate::clients::look(&crate::clients::Host::here(), origin, &running, login).await?;
         let busy: Vec<String> = runs(&seen);
-        let held = crate::clients::until_closed(origin, &busy).await;
+        let held = crate::clients::until_closed(&crate::clients::Host::here(), origin, &busy).await;
         seen.retain(|id, _| !held.contains(id));
         for t in planned(plan) {
             if *t.paused {
@@ -1272,7 +1273,13 @@ pub async fn take_over_running(
             ));
         }
         asked.extend(seen.into_iter().filter_map(|(id, runs)| runs.then_some(id)));
-        crate::clients::pause(origin, &running_ids(plan), login).await
+        crate::clients::pause(
+            &crate::clients::Host::here(),
+            origin,
+            &running_ids(plan),
+            login,
+        )
+        .await
     }
     .await;
     match done {

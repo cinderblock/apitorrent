@@ -24,9 +24,10 @@ use super::settings::Settings;
 use super::{DOWNLOADS, Error};
 use crate::Found;
 use crate::files::Files;
+use crate::line::Line;
 use crate::remote::{self, AskError, Installation};
 use crate::system::{self, Client, Invocation, Places, Running, There, Uses};
-use crate::transmission::rpc::{Listens, Rpc};
+use crate::transmission::rpc::{Listens, Rpc, Way};
 
 /// The plugin's folder, and its name in the settings.
 const PLUGIN: &str = "xmwebui";
@@ -137,6 +138,7 @@ pub type Vuze = Of<true>;
 
 impl<const VUZE: bool> Installation for Of<VUZE> {
     type Remote = Rpc;
+    type Way = Way;
 
     const KIND: ClientKind = if VUZE {
         ClientKind::Vuze
@@ -146,10 +148,6 @@ impl<const VUZE: bool> Installation for Of<VUZE> {
     const REMOTE: &'static str = "Web Remote plugin";
     /// It saves its list every few minutes, and a torrent started since looks stopped in it.
     const SAVES_STOPS: bool = false;
-
-    fn places() -> Places {
-        places(Self::KIND)
-    }
 
     fn locate(places: &Places, dir: &Path) -> Option<Self> {
         Install::locate(Self::KIND, &places.files, dir).map(Self)
@@ -176,19 +174,22 @@ impl<const VUZE: bool> Installation for Of<VUZE> {
             .collect())
     }
 
-    async fn connect(
+    fn way(
         install: Option<&Self>,
         _run: Option<&Invocation>,
         login: Option<&ClientLogin>,
-    ) -> Result<Rpc, AskError> {
-        Rpc::reach(Self::KIND, login, || {
+    ) -> Result<Way, AskError> {
+        Way::to(Self::KIND, login, || {
             let install = &install
                 .ok_or_else(|| AskError::Other("its settings weren't found".to_owned()))?
                 .0;
             let settings = Settings::read(install).map_err(|e| AskError::Other(e.to_string()))?;
             install.listens(&settings)
         })
-        .await
+    }
+
+    async fn connect(line: &Line, way: Way) -> Result<Rpc, AskError> {
+        Rpc::connect(line, way).await
     }
 }
 

@@ -54,8 +54,8 @@ pub mod tls;
 
 pub use auth::{AuthFileError, Credentials, LOCALCLIENT};
 pub use client::{
-    ConnectOptions, DEFAULT_PORT, DelugeClient, RemoteError, RpcError, TorrentState, TorrentStatus,
-    Tracker, Versions,
+    Access, ConnectOptions, DEFAULT_PORT, DelugeClient, RemoteError, RpcError, TorrentState,
+    TorrentStatus, Tracker, Versions,
 };
 pub use frame::FrameLimits;
 pub use rencode::Value;

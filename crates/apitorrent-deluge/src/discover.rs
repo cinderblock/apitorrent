@@ -156,6 +156,15 @@ pub fn running_daemon(places: &Places, config_dir: &Path) -> Option<Running> {
     }
 }
 
+/// Whether a daemon may run with `config_dir`: false only when that is certain.
+#[must_use]
+pub fn may_run(places: &Places, config_dir: &Path) -> bool {
+    !matches!(
+        system::running(places, &Deluge, config_dir),
+        system::Running::No
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -14,7 +14,7 @@ use apitorrent_types::{ClientKind, ClientLogin};
 use tokio::time::Instant;
 use url::Url;
 
-use crate::pin::PinnedCert;
+use crate::line::Line;
 use crate::system::{Invocation, Places, Running};
 
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -24,6 +24,8 @@ pub(crate) const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
 /// One installation of a client that can be asked to stop torrents while it runs.
 pub trait Installation: Clone + Send + Sync + 'static {
     type Remote: Remote;
+    /// Where it can be asked, and what lets us in.
+    type Way: Send + 'static;
 
     const KIND: ClientKind;
 
@@ -33,9 +35,6 @@ pub trait Installation: Clone + Send + Sync + 'static {
     /// Whether its files say soon enough that the user stopped a torrent there, so they can
     /// be told to.
     const SAVES_STOPS: bool = true;
-
-    /// Where to look for it on this machine.
-    fn places() -> Places;
 
     /// The installation on that machine that `dir` belongs to, if there is one.
     fn locate(places: &Places, dir: &Path) -> Option<Self>;
@@ -56,12 +55,22 @@ pub trait Installation: Clone + Send + Sync + 'static {
     /// Its files can't be read.
     fn saved_states(&self, ids: &[String]) -> Result<HashMap<String, bool>, String>;
 
-    /// Reach the client of `install`, or the one at the login's address, and get in. `run`
-    /// is its process, when one was found.
-    fn connect(
+    /// How to reach the client of `install`, or the one at the login's address: all that its
+    /// files say about it. `run` is its process, when one was found.
+    ///
+    /// # Errors
+    ///
+    /// It can't be asked.
+    fn way(
         install: Option<&Self>,
         run: Option<&Invocation>,
         login: Option<&ClientLogin>,
+    ) -> Result<Self::Way, AskError>;
+
+    /// Reach it from where `line` starts, and get in.
+    fn connect(
+        line: &Line,
+        way: Self::Way,
     ) -> impl Future<Output = Result<Self::Remote, AskError>> + Send;
 }
 
@@ -179,70 +188,8 @@ pub(crate) fn parse_url(address: &str) -> Result<Url, AskError> {
     Ok(url)
 }
 
-/// How to talk to the client at `base`: straight to it, without following it elsewhere.
-/// Over HTTPS only `pin` is accepted, or without one, what this machine trusts.
-pub(crate) fn http_client(
-    base: &Url,
-    pin: Option<&PinnedCert>,
-) -> Result<reqwest::ClientBuilder, AskError> {
-    use rustls_platform_verifier::BuilderVerifierExt as _;
-    let tls = if let Some(pin) = pin {
-        crate::pin::client_config(pin)
-    } else {
-        let tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .map_err(|e| setup(&e))?;
-        if base.scheme() == "https" {
-            tls.with_platform_verifier().map_err(|e| setup(&e))?
-        } else {
-            // A machine with no certificates of its own (a small container) can't make the
-            // other, and nothing here needs one: this trusts nobody.
-            tls.with_root_certificates(rustls::RootCertStore::empty())
-        }
-        .with_no_client_auth()
-    };
-    Ok(reqwest::Client::builder()
-        .tls_backend_preconfigured(tls)
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(ANSWER_TIMEOUT))
-}
-
 pub(crate) fn setup(e: &dyn fmt::Display) -> AskError {
     AskError::Other(format!("setting up the connection: {e}"))
-}
-
-/// Why a request to `address` got no answer.
-pub(crate) fn request_failed(address: &str, e: reqwest::Error) -> AskError {
-    if e.is_connect() && refused(&e) {
-        AskError::NoAnswer(address.to_owned())
-    } else {
-        // The URL it names can carry ids, which are no use to the reader.
-        AskError::Other(format!("at {address}: {}", chain(&e.without_url())))
-    }
-}
-
-/// Whether nothing listens there, as opposed to something that doesn't answer.
-fn refused(e: &(dyn std::error::Error + 'static)) -> bool {
-    std::iter::successors(Some(e), |e| e.source()).any(|e| {
-        e.downcast_ref::<std::io::Error>()
-            .is_some_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused)
-    })
-}
-
-/// An error with what caused it.
-fn chain(e: &dyn std::error::Error) -> String {
-    use std::fmt::Write as _;
-    let mut out = e.to_string();
-    let mut source = e.source();
-    while let Some(s) = source {
-        let _ = write!(out, ": {s}");
-        source = s.source();
-    }
-    out
 }
 
 #[cfg(test)]
