@@ -21,6 +21,7 @@ use apitorrent_wire::{Decoder, HANDSHAKE_LEN, Handshake, Message, PeerId, Reserv
 
 use crate::limits::{Direction, Throttle};
 use crate::picker::PeerKey;
+use crate::route::Lease;
 
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -95,8 +96,6 @@ pub(crate) struct Link {
     /// The payload is RC4-encrypted (MSE). An MSE connection that settled on plaintext
     /// only obfuscated its handshake, so it doesn't count.
     pub(crate) encrypted: bool,
-    /// The network generation it was made on: it ends with that.
-    pub(crate) generation: u64,
 }
 
 /// How outgoing connections are made: which transports, in which order, and whether to
@@ -110,12 +109,15 @@ pub(crate) struct Dialer {
     pub(crate) net: Net,
     /// Try uTP before TCP. Either way the other is the fallback.
     pub(crate) prefer_utp: bool,
-    /// Changeable while running; connections already open keep what they settled on.
-    pub(crate) encryption: std::sync::Mutex<Policy>,
+    /// Changeable while running; connections already open keep what they settled on. Shared by
+    /// the session's dialers, as are the proxy and our peer ids.
+    pub(crate) encryption: Arc<std::sync::Mutex<Policy>>,
     /// Told of every uTP dial, whose answers can't prove the port open.
     pub(crate) reach: std::sync::Arc<crate::reachability::Reachability>,
     /// Connect through this proxy, over TCP only. Changeable while running.
-    pub(crate) proxy: std::sync::Mutex<Option<Arc<Proxy>>>,
+    pub(crate) proxy: Arc<std::sync::Mutex<Option<Arc<Proxy>>>>,
+    /// Every peer id that is ours, on any uplink.
+    pub(crate) ours: Arc<std::sync::RwLock<std::collections::HashSet<PeerId>>>,
 }
 
 impl Dialer {
@@ -145,11 +147,19 @@ impl Dialer {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub(crate) fn set_encryption(&self, policy: Policy) {
-        *self
-            .encryption
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = policy;
+    /// The uTP sockets in use.
+    pub(crate) fn sockets(&self) -> Vec<UtpSocket> {
+        self.utp
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    fn is_ours(&self, id: &PeerId) -> bool {
+        self.ours
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(id)
     }
 
     pub(crate) fn proxy(&self) -> Option<Arc<Proxy>> {
@@ -157,13 +167,6 @@ impl Dialer {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
-    }
-
-    pub(crate) fn set_proxy(&self, proxy: Option<Arc<Proxy>>) {
-        *self
-            .proxy
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = proxy;
     }
 
     /// The transports to try for `addr`, in order: `true` is uTP. A peer that PEX says
@@ -215,10 +218,9 @@ impl Dialer {
         }
     }
 
-    /// Connect over one transport and exchange handshakes (the link's generation is the
-    /// caller's to fill in): through MSE when the policy
-    /// says so, and again in plain BitTorrent when that fails and the policy allows it
-    /// (some peers close a connection they can't read).
+    /// Connect over one transport and exchange handshakes: through MSE when the policy says so,
+    /// and again in plain BitTorrent when that fails and the policy allows it (some peers close
+    /// a connection they can't read).
     async fn handshake_over(
         &self,
         addr: SocketAddr,
@@ -235,7 +237,6 @@ impl Dialer {
                     let link = Link {
                         utp,
                         encrypted: stream.encryption().is_rc4(),
-                        generation: 0,
                     };
                     return Ok((Box::new(stream), theirs, link));
                 }
@@ -261,7 +262,6 @@ impl Dialer {
             Link {
                 utp,
                 encrypted: false,
-                generation: 0,
             },
         ))
     }
@@ -347,17 +347,19 @@ pub(crate) async fn run_outbound(
     max_message: u32,
     events: EventTx,
     throttle: Arc<Throttle>,
-    dialer: Arc<Dialer>,
+    lease: Lease,
 ) {
-    let net = &dialer.net;
-    let generation = net.generation();
+    let dialer = &lease.uplink.dialer;
     let dial = async {
         let (stream, theirs, link) = dialer.dial(addr, &ours, hint).await?;
         check_answer(&ours, &theirs, upgrade)?;
-        Ok((stream, theirs, Link { generation, ..link }))
+        if dialer.is_ours(&theirs.peer_id) {
+            return Err("connected to ourselves".to_owned());
+        }
+        Ok((stream, theirs, link))
     };
-    match net
-        .hold_from(generation, dial)
+    match lease
+        .hold(dial)
         .await
         .unwrap_or_else(|changed| Err(changed.to_string()))
     {
@@ -371,7 +373,7 @@ pub(crate) async fn run_outbound(
                 max_message,
                 events,
                 throttle,
-                net,
+                &lease,
             )
             .await;
         }
@@ -392,9 +394,9 @@ pub(crate) async fn run_inbound(
     max_message: u32,
     events: EventTx,
     throttle: Arc<Throttle>,
-    net: Net,
+    lease: Lease,
 ) {
-    if theirs.peer_id == ours.peer_id {
+    if lease.uplink.dialer.is_ours(&theirs.peer_id) {
         let reason = "connected to ourselves".to_owned();
         let _ = events.send((key, PeerEvent::Closed { reason })).await;
         return;
@@ -417,7 +419,7 @@ pub(crate) async fn run_inbound(
         max_message,
         events,
         throttle,
-        &net,
+        &lease,
     )
     .await;
 }
@@ -444,7 +446,7 @@ async fn run_connected(
     max_message: u32,
     events: EventTx,
     throttle: Arc<Throttle>,
-    net: &Net,
+    lease: &Lease,
 ) {
     let (read, write) = tokio::io::split(stream);
     let (tx, rx) = mpsc::unbounded_channel();
@@ -475,7 +477,7 @@ async fn run_connected(
     ));
     let reader = read_loop(read, key, max_message, &events, &throttle, &buffers);
     let reason = tokio::select! {
-        r = net.hold_from(link.generation, reader) => {
+        r = lease.hold(reader) => {
             r.unwrap_or_else(|changed| changed.to_string())
         }
         w = &mut writer => match w {
@@ -658,11 +660,12 @@ mod tests {
             net: Net::unbound(),
             utp: std::sync::RwLock::new(vec![socket]),
             prefer_utp: true,
-            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled),
+            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled).into(),
             reach: std::sync::Arc::new(crate::reachability::Reachability::new(
                 std::time::Instant::now(),
             )),
-            proxy: std::sync::Mutex::new(None),
+            proxy: std::sync::Arc::default(),
+            ours: std::sync::Arc::default(),
         };
         let peer = "127.0.0.1:7000".parse().unwrap();
         assert_eq!(d.order(peer, UtpHint::Unknown), [true, false]);
@@ -680,13 +683,13 @@ mod tests {
             [false]
         );
         // Through a proxy, TCP only.
-        d.set_proxy(Some(std::sync::Arc::new(apitorrent_proxy::Proxy {
+        *d.proxy.lock().unwrap() = Some(std::sync::Arc::new(apitorrent_proxy::Proxy {
             kind: apitorrent_proxy::ProxyKind::Socks5,
             host: "127.0.0.1".into(),
             port: 1080,
             credentials: None,
             remote_dns: true,
-        })));
+        }));
         d.prefer_utp = true;
         assert_eq!(d.order(peer, UtpHint::Yes), [false]);
     }
@@ -705,11 +708,12 @@ mod tests {
             net: Net::unbound(),
             utp: std::sync::RwLock::new(vec![v4, v6]),
             prefer_utp: true,
-            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled),
+            encryption: std::sync::Mutex::new(apitorrent_mse::Policy::Disabled).into(),
             reach: std::sync::Arc::new(crate::reachability::Reachability::new(
                 std::time::Instant::now(),
             )),
-            proxy: std::sync::Mutex::new(None),
+            proxy: std::sync::Arc::default(),
+            ours: std::sync::Arc::default(),
         };
         let peer4 = "127.0.0.1:7000".parse().unwrap();
         let peer6 = "[::1]:7000".parse().unwrap();

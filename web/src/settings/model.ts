@@ -8,7 +8,7 @@ import type { Settings } from "../api/generated/Settings";
 import { moveProblems, trimMove, unfinishedProblem } from "../components/fileSettings";
 import { tiersProblem } from "../components/trackerTiers";
 import { altSpeedsProblem } from "./altSpeeds";
-import { bindProblem } from "./bind";
+import { networkProblem, trimNetworks } from "./networks";
 import { blocklistProblem } from "./blocklist";
 import { trimWatchFolder, watchFolderProblems } from "./watchFolders";
 import { listAnd } from "../i18n/list";
@@ -91,7 +91,7 @@ export const SECTIONS: readonly Section[] = [
     group: "server",
     summary: t`The interface torrents use, ports, peer discovery, trackers to add, connections, encryption, and proxy`,
     keywords: t`tracker trackers announce list add default new torrents tier interface bind binding adapter wireguard openvpn tun kill switch dns peer port dht udp tcp utp lsd local peer discovery upnp nat-pmp natpmp port forwarding router connections half open connecting encryption mse obfuscation proxy socks socks4 socks5 http vpn anonymous force`,
-    fields: ["bind", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
+    fields: ["networks", "peerPort", "dhtPort", "discovery", "newTorrentTrackers", "maxConnections", "maxHalfOpen", "connectRate", "encryption", "proxy"],
     visible: always,
   },
   {
@@ -227,8 +227,8 @@ export function draftProblems(draft: Settings): Problem[] {
   for (const p of moveProblems(draft.moveCompleted)) out.push({ section: "files", message: p });
   const trackers = tiersProblem(draft.newTorrentTrackers);
   if (trackers) out.push({ section: "network", message: `${t`Trackers for new torrents`}: ${trackers}` });
-  const bind = bindProblem(draft.bind);
-  if (bind) out.push({ section: "network", message: bind });
+  const networks = networkProblem(draft.networks);
+  if (networks) out.push({ section: "network", message: networks });
   if (draft.proxy.type !== "none") {
     if (draft.proxy.host.trim() === "") out.push({ section: "network", message: t`The proxy needs a host.` });
     if (draft.proxy.port === 0) out.push({ section: "network", message: t`The proxy needs a port.` });
@@ -240,7 +240,7 @@ export function draftProblems(draft: Settings): Problem[] {
   return out;
 }
 
-/** The draft as it is sent: names, hosts, paths, the interface and the blocklist's source trimmed. */
+/** The draft as it is sent: names, hosts, paths, the interfaces and the blocklist's source trimmed. */
 export function forSaving(draft: Settings): Settings {
   return {
     ...draft,
@@ -249,7 +249,7 @@ export function forSaving(draft: Settings): Settings {
     unfinished: { ...draft.unfinished, folder: draft.unfinished.folder.trim() },
     watchFolders: draft.watchFolders.map(trimWatchFolder),
     proxy: { ...draft.proxy, host: draft.proxy.host.trim() },
-    bind: { ...draft.bind, interface: draft.bind.interface.trim() },
+    networks: trimNetworks(draft.networks),
     blocklist: { ...draft.blocklist, source: draft.blocklist.source.trim() },
   };
 }

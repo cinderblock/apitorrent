@@ -1,21 +1,22 @@
-//! What the session has open on the network: the peer port, the DHT, LSD, and the router's
-//! forwards. It opens when the session starts, and when the network changes (a user binds
-//! to an interface, or the interface comes, goes, or gets another address) it all closes
-//! and opens again on the new one. While a bound interface is down, nothing is open.
+//! What the session has open on an uplink: the peer port, the DHT, LSD, and the router's
+//! forwards. It opens when the uplink is first used, and when its network changes (the
+//! interface comes, goes, or gets another address, or nothing uses it any more) it all closes
+//! and opens again on the new one. While the interface is down or on standby, nothing is open.
 //!
 //! Connections and requests under way aren't here: each is dropped by
 //! [`Net::hold_from`](apitorrent_netif::Net::hold_from) when its network is gone.
 
 use std::io;
 use std::net::SocketAddr;
-use std::sync::{Arc, PoisonError, Weak};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use apitorrent_portmap::{PortMapper, Protocol, Request};
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
 
-use crate::session::{self, PeerSockets, Shared};
+use crate::session::{self, CameIn, PeerSockets, Shared};
+use crate::uplink::Uplink;
 
 /// The first wait before trying again to open the ports on a new network, then doubled.
 const RETRY_FIRST: Duration = Duration::from_millis(250);
@@ -40,11 +41,16 @@ pub(crate) struct Online {
 /// Start serving on the peer port's `sockets`, and open the rest.
 pub(crate) async fn open(
     shared: &Arc<Shared>,
+    uplink: &Arc<Uplink>,
     generation: u64,
     (tcp, utp): PeerSockets,
 ) -> io::Result<()> {
     let config = &shared.config;
-    let net = &shared.net;
+    let net = &uplink.net;
+    let way = CameIn {
+        uplink: uplink.clone(),
+        generation,
+    };
     let mut online = Online {
         listen: tcp
             .iter()
@@ -57,9 +63,14 @@ pub(crate) async fn open(
         ..Online::default()
     };
     if let Some(first) = online.listen.first() {
-        shared.set_listen_port(first.port());
+        uplink.set_port(first.port());
     }
-    tracing::info!(tcp = ?online.listen, utp = ?online.utp, "listening for peers");
+    tracing::info!(
+        interface = uplink.interface.as_deref().unwrap_or("any"),
+        tcp = ?online.listen,
+        utp = ?online.utp,
+        "listening for peers"
+    );
     if let Some(mut dht) = config.dht.clone() {
         for bind in [&mut dht.bind_v4, &mut dht.bind_v6] {
             *bind = match *bind {
@@ -67,31 +78,32 @@ pub(crate) async fn open(
                 None => None,
             };
         }
-        // What the last one learned, rather than what was saved before this session.
-        if let Some(saved) = shared.saved_dht() {
+        // What the last one learned, rather than what was saved before this session. The saved
+        // state is one node's, so only the first uplink's carries it on.
+        if let Some(saved) = uplink.saved_dht() {
             dht.state = apitorrent_dht::PersistedState::from_bytes(&saved).ok();
+        } else if uplink.id != 0 {
+            dht.state = None;
         }
         if dht.bind_v4.is_some() || dht.bind_v6.is_some() {
-            online.dht = Some(
-                apitorrent_dht::Dht::start(net, dht)
-                    .await
-                    .map_err(io::Error::other)?,
-            );
+            online.dht = Some(start_dht(shared, uplink, dht).await?);
         }
     }
     for listener in tcp {
         online
             .tasks
-            .spawn(session::accept_loop(listener, generation, shared.clone()));
+            .spawn(session::accept_loop(listener, way.clone(), shared.clone()));
     }
     for socket in utp.iter().cloned() {
-        online
-            .tasks
-            .spawn(session::utp_accept_loop(socket, generation, shared.clone()));
+        online.tasks.spawn(session::utp_accept_loop(
+            socket,
+            way.clone(),
+            shared.clone(),
+        ));
     }
-    shared.dialer.set_utp(utp);
+    uplink.dialer.set_utp(utp);
     if let Some(cfg) = config.lsd.clone() {
-        match crate::lsd::start(shared, cfg) {
+        match crate::lsd::start(shared, uplink, cfg) {
             Ok(Some((addr, service))) => {
                 online.lsd = Some(addr);
                 online.tasks.spawn(service);
@@ -118,20 +130,75 @@ pub(crate) async fn open(
         .collect();
         online.port_mapper = Some(PortMapper::start(net.clone(), cfg, requests));
     }
-    *shared.online() = online;
+    *uplink.online() = online;
     Ok(())
 }
 
+/// Start the DHT node. Its port may be taken by our own on another uplink ("any interface" and
+/// a single one can't share a port on every system): then it gets a free one.
+async fn start_dht(
+    shared: &Shared,
+    uplink: &Uplink,
+    mut config: apitorrent_dht::DhtConfig,
+) -> io::Result<apitorrent_dht::Dht> {
+    use apitorrent_dht::{Dht, DhtError};
+    let error = match Dht::start(&uplink.net, config.clone()).await {
+        Ok(dht) => return Ok(dht),
+        Err(e) => e,
+    };
+    let taken = |e: &DhtError| matches!(e, DhtError::Bind { source, .. } if source.kind() == io::ErrorKind::AddrInUse);
+    let other = |o: &Arc<Uplink>| o.id != uplink.id && o.dht().is_some();
+    if !taken(&error) || !shared.uplinks().iter().any(other) {
+        return Err(io::Error::other(error));
+    }
+    for bind in [&mut config.bind_v4, &mut config.bind_v6]
+        .into_iter()
+        .flatten()
+    {
+        bind.set_port(0);
+    }
+    Dht::start(&uplink.net, config)
+        .await
+        .map_err(io::Error::other)
+}
+
+/// Open a new session's uplink. Returns the generation it opened on, for [`follow`]. An error
+/// only when no interface is set: with one, the user needs the web UI to pick another, so the
+/// session starts without it.
+pub(crate) async fn open_first(
+    shared: &Arc<Shared>,
+    uplink: &Arc<Uplink>,
+) -> io::Result<Option<u64>> {
+    let network = uplink.net.state();
+    if network.link().is_err() {
+        tracing::warn!(why = %network.path, "torrent traffic waits for the network interface");
+        return Ok(Some(network.generation));
+    }
+    let opening = async {
+        let sockets = session::bind_peer_port(shared, uplink)?;
+        open(shared, uplink, network.generation, sockets).await
+    };
+    match opening.await {
+        Ok(()) => Ok(Some(network.generation)),
+        Err(error) if uplink.interface.is_some() => {
+            failed(uplink, &error).await;
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
 /// Close everything, and wait until the ports are free.
-async fn close(shared: &Arc<Shared>) {
-    let mut old = std::mem::take(&mut *shared.online());
-    for socket in shared.dialer.set_utp(Vec::new()) {
+async fn close(uplink: &Uplink) {
+    let mut old = std::mem::take(&mut *uplink.online());
+    for socket in uplink.dialer.set_utp(Vec::new()) {
         socket.close().await;
     }
     old.tasks.shutdown().await;
+    uplink.set_holds_port(false);
     if let Some(dht) = old.dht {
         if let Ok(state) = dht.export_state().await {
-            shared.save_dht(state);
+            uplink.save_dht(state);
         }
         dht.shutdown().await;
     }
@@ -141,20 +208,18 @@ async fn close(shared: &Arc<Shared>) {
 }
 
 /// Close what opened of a failed attempt, and keep why it failed for the user to see.
-pub(crate) async fn failed(shared: &Arc<Shared>, error: &io::Error) {
-    close(shared).await;
+async fn failed(uplink: &Uplink, error: &io::Error) {
+    close(uplink).await;
     // The old sockets may take a moment to go, or another program has the port.
     tracing::warn!(%error, "could not open the ports on this network; trying again");
-    shared.online().problem = Some(error.to_string());
+    uplink.online().problem = Some(error.to_string());
 }
 
-/// Follow the network for as long as the session lives. `opened` is the generation the
-/// session opened on, or `None` when it still has to open.
-pub(crate) async fn follow(weak: Weak<Shared>, mut opened: Option<u64>) {
-    let Some((net, mut session)) = weak
-        .upgrade()
-        .map(|s| (s.net.clone(), s.forced.subscribe()))
-    else {
+/// Follow an uplink's network for as long as the session lives. `opened` is the generation it
+/// opened on, or `None` when it still has to open.
+pub(crate) async fn follow(weak: Weak<Shared>, uplink: Arc<Uplink>, mut opened: Option<u64>) {
+    let net = uplink.net.clone();
+    let Some(mut session) = weak.upgrade().map(|s| s.forced.subscribe()) else {
         return;
     };
     // The sender goes with the session.
@@ -166,10 +231,9 @@ pub(crate) async fn follow(weak: Weak<Shared>, mut opened: Option<u64>) {
                 () = net.left(generation) => {}
                 () = &mut ended => return,
             }
-            let Some(shared) = weak.upgrade() else { return };
-            close(&shared).await;
+            close(&uplink).await;
             // What was learned about the way in holds for the old network.
-            shared.reach.moved(Instant::now());
+            uplink.reach.moved(Instant::now());
         }
         let mut wait = RETRY_FIRST;
         loop {
@@ -177,7 +241,9 @@ pub(crate) async fn follow(weak: Weak<Shared>, mut opened: Option<u64>) {
             let generation = state.generation;
             opened = Some(generation);
             if state.link().is_err() {
-                tracing::warn!(why = %state.path, "torrent traffic is stopped");
+                if state.path != apitorrent_netif::Path::Standby {
+                    tracing::warn!(why = %state.path, "no torrent traffic goes this way");
+                }
                 break;
             }
             let Some(shared) = weak.upgrade() else { return };
@@ -186,17 +252,17 @@ pub(crate) async fn follow(weak: Weak<Shared>, mut opened: Option<u64>) {
                 break;
             }
             let opening = async {
-                let sockets = session::bind_peer_port(&shared)?;
-                open(&shared, generation, sockets).await
+                let sockets = session::bind_peer_port(&shared, &uplink)?;
+                open(&shared, &uplink, generation, sockets).await
             };
             let Err(error) = opening.await else {
                 // Force proxy closed what was open a moment before.
                 if shared.forced() {
-                    close(&shared).await;
+                    close(&uplink).await;
                 }
                 break;
             };
-            failed(&shared, &error).await;
+            failed(&uplink, &error).await;
             drop(shared);
             tokio::select! {
                 () = tokio::time::sleep(wait) => wait = (wait * 2).min(RETRY_MOST),
@@ -204,12 +270,5 @@ pub(crate) async fn follow(weak: Weak<Shared>, mut opened: Option<u64>) {
                 () = &mut ended => return,
             }
         }
-    }
-}
-
-impl Shared {
-    /// What is open now.
-    pub(crate) fn online(&self) -> std::sync::MutexGuard<'_, Online> {
-        self.online.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

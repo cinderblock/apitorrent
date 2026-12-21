@@ -6,7 +6,7 @@ import { api } from "../api/client";
 import type { PortCheckService } from "../api/generated/PortCheckService";
 import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
-import { stoppedShort } from "../settings/bind";
+import { networkShort } from "../settings/networks";
 import { AltSpeedsSwitch } from "./AltSpeedsSwitch";
 import { IconBan, IconKeyboard, IconPeers } from "./Icons";
 import { MemoryStatus } from "./MemoryStatus";
@@ -174,7 +174,9 @@ export function StatusBar({
     );
   }
   const reach = reachSummary(stats.reachability);
-  const stopped = stats.network && stoppedShort(stats.network);
+  const network = networkShort(stats.networks);
+  // With several in use, each has a port and a router of its own.
+  const inUse = stats.networks.filter((n) => n.inUse && n.state === "up");
   const hasReachDetail = reachSections(stats.reachability, Date.now()).length > 0 || stats.portForward !== null;
   const connDetail = stats.connectionStats ?? null;
   const dhtDetail = stats.dht ?? null;
@@ -193,9 +195,9 @@ export function StatusBar({
       {ratesHere}
       {selectionHere}
       <AltSpeedsSwitch status={stats.altSpeeds} busy={switching} onChange={serverAdmin ? switchAltSpeeds : undefined} onSaved={load} />
-      {stopped && (
+      {network && (
         <span className="reach-warn" role="status">
-          {stopped}
+          {network}
         </span>
       )}
       <Tip
@@ -264,7 +266,13 @@ export function StatusBar({
             buttonClassName="status-seg"
             trigger={portTrigger}
           >
-            <ReachabilityTip reachability={stats.reachability} portForward={stats.portForward} />
+            {inUse.length > 1 ? (
+              inUse.map((n, i) => (
+                <ReachabilityTip key={n.interface} name={n.interface} reachability={n.reachability} portForward={n.portForward} footnote={i === inUse.length - 1} />
+              ))
+            ) : (
+              <ReachabilityTip reachability={stats.reachability} portForward={stats.portForward} />
+            )}
           </Tip>
         ) : (
           <span className="status-seg">{portTrigger}</span>

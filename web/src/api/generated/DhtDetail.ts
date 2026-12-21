@@ -4,4 +4,8 @@ import type { DhtTableStats } from "./DhtTableStats";
 /**
  * Detailed DHT status and session counters, for the status bar hover.
  */
-export type DhtDetail = { readOnly: boolean, ipv4: DhtTableStats | null, ipv6: DhtTableStats | null, activeLookups: number, pendingQueries: number, storedInfoHashes: number, storedPeers: number, queriesSent: number, responsesReceived: number, timeouts: number, queriesReceived: number, errorsReceived: number, rateLimited: number, };
+export type DhtDetail = { readOnly: boolean, 
+/**
+ * The routing tables, one for each network interface the space's torrents use.
+ */
+ipv4: Array<DhtTableStats>, ipv6: Array<DhtTableStats>, activeLookups: number, pendingQueries: number, storedInfoHashes: number, storedPeers: number, queriesSent: number, responsesReceived: number, timeouts: number, queriesReceived: number, errorsReceived: number, rateLimited: number, };

@@ -15,11 +15,12 @@ use tokio::sync::{mpsc, oneshot};
 use apitorrent_tracker::guarded::describe;
 use apitorrent_tracker::reqwest::header::{HeaderValue, RANGE};
 use apitorrent_tracker::reqwest::{Method, Request};
-use apitorrent_tracker::{Client, Http, RequestError, reqwest};
+use apitorrent_tracker::{Client, RequestError, reqwest};
 
 use crate::layout::Layout;
 use crate::limits::{Direction, Throttle};
 use crate::picker::PeerKey;
+use crate::route::Lease;
 
 /// The longest a single range response may be, as a sanity limit.
 const MAX_RANGE: u64 = 64 * 1024 * 1024;
@@ -32,10 +33,10 @@ const IDLE_WAIT: Duration = Duration::from_secs(5);
 /// From a worker to its torrent.
 #[derive(Debug)]
 pub(crate) enum WebSeedEvent {
-    /// Ready for work; the reply names a piece to fetch, or `None` for nothing now.
+    /// Ready for work; the reply names a piece to fetch and where, or `None` for nothing now.
     Want {
         key: PeerKey,
-        reply: oneshot::Sender<Option<u32>>,
+        reply: oneshot::Sender<Option<(u32, Lease)>>,
     },
     /// The whole of `piece`.
     Piece {
@@ -92,18 +93,12 @@ pub(crate) fn spawn(
     url: String,
     key: PeerKey,
     torrent: Arc<WebSeedTorrent>,
-    http: Http,
     throttle: Arc<Throttle>,
     events: mpsc::Sender<WebSeedEvent>,
 ) {
     tokio::spawn(async move {
         let mut backoff = BACKOFF_START;
         loop {
-            // A network interface that is down is no fault of the web seed's.
-            tokio::select! {
-                () = http.net().up() => {}
-                () = events.closed() => return,
-            }
             let (reply, answer) = oneshot::channel();
             if events
                 .send(WebSeedEvent::Want { key, reply })
@@ -113,14 +108,25 @@ pub(crate) fn spawn(
                 return; // the torrent is gone
             }
             let Ok(next) = answer.await else { return };
-            let Some(piece) = next else {
+            let Some((piece, lease)) = next else {
                 tokio::time::sleep(IDLE_WAIT).await;
                 continue;
             };
-            let fetched = http
-                .run(|client| fetch_piece(&url, &torrent, piece, client, &throttle))
-                .await
-                .unwrap_or_else(|e| Err(e.to_string()));
+            let http = lease.uplink.http();
+            let fetch = http.run(|client| fetch_piece(&url, &torrent, piece, client, &throttle));
+            let fetched = match lease.hold(fetch).await {
+                Ok(done) => done.unwrap_or_else(|e| Err(e.to_string())),
+                // A network interface that is gone is no fault of the web seed's.
+                Err(changed) => {
+                    let error = changed.to_string();
+                    let failed = WebSeedEvent::Failed { key, piece, error };
+                    if events.send(failed).await.is_err() {
+                        return;
+                    }
+                    tokio::time::sleep(IDLE_WAIT).await;
+                    continue;
+                }
+            };
             match fetched {
                 Ok(data) => {
                     backoff = BACKOFF_START;

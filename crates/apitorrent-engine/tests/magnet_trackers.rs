@@ -231,7 +231,7 @@ async fn swarm() -> Swarm {
 /// tracker sessions.
 async fn fetch_then_add(s: &Swarm, leecher: &Session, paused: bool) -> TorrentHandle {
     let hash = s.torrent.info.info_hashes().get_v1().unwrap().to_hex();
-    let mut fetch = leecher.fetch_metadata(&magnet(&hash, &s.url));
+    let mut fetch = leecher.fetch_metadata(&magnet(&hash, &s.url), None);
     let fetched = tokio::time::timeout(Duration::from_secs(30), fetch.wait())
         .await
         .unwrap_or_else(|_| panic!("metadata fetch timed out: {:?}", fetch.status()))
@@ -306,7 +306,7 @@ async fn an_abandoned_fetch_tells_its_trackers_stopped() {
     let leecher = Session::start(config()).await.unwrap();
     let port = leecher.listen_addr().port();
     // Nobody has this torrent: the fetch waits for peers that never come.
-    let fetch = leecher.fetch_metadata(&magnet(&"ab".repeat(20), &url));
+    let fetch = leecher.fetch_metadata(&magnet(&"ab".repeat(20), &url), None);
     eventually("`started`", || !tracker.from(port).is_empty()).await;
     // Fetches don't hammer the tracker while alone: the next announce waits for its
     // interval.

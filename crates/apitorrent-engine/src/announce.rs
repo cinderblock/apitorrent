@@ -247,7 +247,7 @@ fn lane_tiers(
 
 /// Whether a tracker keeps per-account upload and download counts: every tracker of a
 /// private torrent, and any whose URL carries a passkey.
-fn credits_accounts(url: &str, private: bool) -> bool {
+pub(crate) fn credits_accounts(url: &str, private: bool) -> bool {
     private || passkey::find(url).is_some()
 }
 
@@ -320,6 +320,14 @@ impl Announcer {
             })
             .collect();
         Self { lanes, private }
+    }
+
+    /// Every tracker URL.
+    pub(crate) fn urls(&self) -> impl Iterator<Item = &str> {
+        self.lanes
+            .iter()
+            .flat_map(|l| &l.tiers)
+            .flat_map(|t| t.urls.iter().map(String::as_str))
     }
 
     /// When the next announce falls due, if one is waiting (none in flight counts: its
@@ -457,6 +465,15 @@ impl Announcer {
             .min(MAX_BACKOFF);
         tier.failures += 1;
         tier.next = now + backoff;
+    }
+
+    /// The network it was sent over went away before the tracker answered: that is no fault
+    /// of the tracker's, so it is due again at once.
+    pub(crate) fn on_cut_off(&mut self, job: &Job, now: Instant) {
+        if let Some(tier) = self.tier(job) {
+            tier.in_flight = false;
+            tier.next = now;
+        }
     }
 
     /// Announce as soon as each tracker allows: make the tiers whose current tracker

@@ -6,9 +6,9 @@
 //! own address, and names are looked up by asking DNS servers through the interface.
 //!
 //! **It fails closed.** While the interface is missing, down, or without an address, every
-//! call here fails, and there is no other path. The interface is looked at every
-//! [`WATCH_EVERY`], which is only how soon the rest of the engine notices: a pinned socket
-//! can't send once its interface is gone, whatever this crate believes.
+//! call here fails, and there is no other path. The engine looks at the interfaces every
+//! [`WATCH_EVERY`], which is only how soon it notices: a pinned socket can't send once its
+//! interface is gone, whatever this crate believes.
 //!
 //! A change of interface or address starts a new *generation*. Work from an earlier one is
 //! abandoned ([`Net::hold`]), so a connection made before the change doesn't outlive it,
@@ -38,7 +38,7 @@ pub use address::is_public;
 pub use connection::{Connection, Datagrams};
 pub use interface::{Interface, V6, interfaces};
 
-/// How often the interface is looked at.
+/// How often to look at the interfaces (see [`Net::refresh_from`]).
 pub const WATCH_EVERY: Duration = Duration::from_secs(2);
 
 /// How long one family's addresses have before the other's are tried too (RFC 8305).
@@ -113,6 +113,23 @@ pub enum Path {
         interface: String,
         why: Why,
     },
+    /// Nothing may use it now, whatever the interface does (see [`Net::set_in_use`]).
+    Standby,
+}
+
+impl Path {
+    /// Whether traffic can go this way.
+    pub fn is_up(&self) -> bool {
+        matches!(self, Path::Any | Path::Up(_))
+    }
+
+    /// Whether this is the same way out as `other`.
+    fn same_way(&self, other: &Path) -> bool {
+        match (self, other) {
+            (Path::Up(a), Path::Up(b)) => a.same_way(b),
+            (a, b) => a == b,
+        }
+    }
 }
 
 impl fmt::Display for Path {
@@ -120,6 +137,7 @@ impl fmt::Display for Path {
         match self {
             Path::Any => f.write_str("any interface"),
             Path::Up(l) => write!(f, "{} is up", l.interface),
+            Path::Standby => f.write_str("this network interface isn't used now"),
             Path::Down { interface, why } => match why {
                 Why::Missing => write!(f, "there is no network interface {interface}"),
                 Why::Off => write!(f, "the network interface {interface} is down"),
@@ -142,7 +160,7 @@ impl State {
         match &self.path {
             Path::Any => Ok(None),
             Path::Up(l) => Ok(Some(l)),
-            down @ Path::Down { .. } => {
+            down @ (Path::Down { .. } | Path::Standby) => {
                 Err(io::Error::new(io::ErrorKind::NetworkDown, down.to_string()))
             }
         }
@@ -167,8 +185,16 @@ impl From<Changed> for io::Error {
     }
 }
 
+/// What the user and the session want of a [`Net`].
+struct Wanted {
+    binding: Option<Binding>,
+    in_use: bool,
+}
+
 struct Inner {
-    binding: Mutex<Option<Binding>>,
+    wanted: Mutex<Wanted>,
+    /// The interface as it is, also while on standby.
+    seen: watch::Sender<Path>,
     state: watch::Sender<State>,
     /// The resolver, and the generation and servers it was made for.
     resolver: Mutex<Option<(u64, Vec<IpAddr>, dns::LinkResolver)>>,
@@ -208,7 +234,11 @@ impl Net {
     fn with_path(binding: Option<Binding>, path: Path) -> Self {
         Self {
             inner: Arc::new(Inner {
-                binding: Mutex::new(binding),
+                wanted: Mutex::new(Wanted {
+                    binding,
+                    in_use: true,
+                }),
+                seen: watch::Sender::new(path.clone()),
                 state: watch::Sender::new(State {
                     generation: 0,
                     path,
@@ -218,9 +248,9 @@ impl Net {
         }
     }
 
-    fn binding(&self) -> MutexGuard<'_, Option<Binding>> {
+    fn wanted(&self) -> MutexGuard<'_, Wanted> {
         self.inner
-            .binding
+            .wanted
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
@@ -228,35 +258,59 @@ impl Net {
     /// Bind to another interface, or to none. In force when it returns. Reads the system's
     /// tables.
     pub fn set(&self, binding: Option<Binding>) {
-        let mut current = self.binding();
-        if *current == binding {
-            return;
+        if self.wanted().binding != binding {
+            self.set_from(binding, &interfaces());
         }
-        *current = binding;
-        self.look(current.as_ref());
+    }
+
+    /// [`set`](Self::set), given the machine's interfaces.
+    pub fn set_from(&self, binding: Option<Binding>, all: &[Interface]) {
+        let mut wanted = self.wanted();
+        wanted.binding = binding;
+        self.look(&wanted, all);
     }
 
     /// Look at the interface again. Reads the system's tables.
     pub fn refresh(&self) {
-        let current = self.binding();
-        self.look(current.as_ref());
+        self.refresh_from(&interfaces());
     }
 
-    /// Update the path from the system. The caller holds the binding's lock, so an older
-    /// look can't replace a newer one.
-    fn look(&self, binding: Option<&Binding>) {
-        let path = match binding {
+    /// [`refresh`](Self::refresh), given the machine's interfaces.
+    pub fn refresh_from(&self, all: &[Interface]) {
+        let wanted = self.wanted();
+        self.look(&wanted, all);
+    }
+
+    /// Put it on standby, or in use again. On standby every call here fails, as while the
+    /// interface is down, but [`seen`](Self::seen) still says how the interface is. In force
+    /// when it returns.
+    pub fn set_in_use(&self, in_use: bool) {
+        let mut wanted = self.wanted();
+        wanted.in_use = in_use;
+        let seen = self.seen();
+        self.apply(if in_use { seen } else { Path::Standby });
+    }
+
+    /// Update the path from the system. The caller holds the lock, so an older look can't
+    /// replace a newer one.
+    fn look(&self, wanted: &Wanted, all: &[Interface]) {
+        let path = match &wanted.binding {
             None => Path::Any,
             Some(b) => {
-                let now = self.path();
+                let now = self.seen();
                 let before = match &now {
                     Path::Up(l) if l.interface == b.interface => Some(l),
                     _ => None,
                 };
-                find(b, &interfaces(), before)
+                find(b, all, before)
             }
         };
-        self.apply(path);
+        self.inner.seen.send_if_modified(|seen| {
+            let changed = *seen != path;
+            seen.clone_from(&path);
+            changed
+        });
+        self.apply(if wanted.in_use { path } else { Path::Standby });
     }
 
     fn apply(&self, path: Path) {
@@ -264,11 +318,7 @@ impl Net {
             if s.path == path {
                 return false;
             }
-            let same = match (&s.path, &path) {
-                (Path::Up(a), Path::Up(b)) => a.same_way(b),
-                _ => false,
-            };
-            if !same {
+            if !s.path.same_way(&path) {
                 s.generation += 1;
                 tracing::info!(from = %s.path, to = %path, "the network path changed");
             }
@@ -277,21 +327,14 @@ impl Net {
         });
     }
 
-    /// Watch the interface in the background, for as long as anything else uses this.
-    pub fn watch(&self) {
-        let weak = Arc::downgrade(&self.inner);
-        tokio::spawn(async move {
-            let mut every = tokio::time::interval(WATCH_EVERY);
-            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                every.tick().await;
-                let Some(inner) = weak.upgrade() else { return };
-                let net = Net { inner };
-                if net.is_bound() {
-                    let _ = tokio::task::spawn_blocking(move || net.refresh()).await;
-                }
-            }
-        });
+    /// Start a new generation on the same path: everything made before is dropped.
+    pub fn renew(&self) {
+        self.inner.state.send_modify(|s| s.generation += 1);
+    }
+
+    /// The interface as it is, also while this is on standby.
+    pub fn seen(&self) -> Path {
+        self.inner.seen.borrow().clone()
     }
 
     pub fn state(&self) -> State {
@@ -313,7 +356,7 @@ impl Net {
 
     /// Whether an interface is set, up or not.
     pub fn is_bound(&self) -> bool {
-        self.binding().is_some()
+        self.wanted().binding.is_some()
     }
 
     /// Run `work`, unless the network changes first: then it is dropped, with whatever

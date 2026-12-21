@@ -449,6 +449,8 @@ struct Inner {
     /// Torrents whose summaries changed outside the engine (a new minute of seeding time),
     /// rebuilt by the next `Core::refresh`.
     resummarize: Mutex<rustc_hash::FxHashSet<Key>>,
+    /// Held while the engine is told which network interfaces to use.
+    networks: Mutex<()>,
     /// Held from reading torrents until the store has what was read. Otherwise the slower of
     /// two refreshes could put an older state over a newer one, where it would stay until
     /// the torrent changes again, or bring back one that was removed. Locked before any
@@ -592,11 +594,9 @@ impl Core {
             .map_err(CoreError::InvalidRequest)?;
         let mut session_config = config.session.clone();
         // Before the session opens anything: none of it may go out another way.
-        if let Some(binding) = settings::binding(&settings) {
-            session_config.net = tokio::task::spawn_blocking(move || Net::bound(binding))
-                .await
-                .expect("reading the network interfaces panicked");
-        }
+        let spaces: BTreeMap<SpaceId, Space> =
+            db.spaces()?.into_iter().map(|s| (s.id, s)).collect();
+        session_config.networks = settings::networks(&settings, spaces.values());
         // Force proxy: what can't go through the proxy doesn't start at all, whatever the
         // discovery settings say (`ports::apply_discovery` only ever turns these off).
         if settings::forces_proxy(&settings) {
@@ -614,8 +614,6 @@ impl Core {
         {
             dht.state = apitorrent_dht::PersistedState::from_bytes(&bytes).ok();
         }
-        let spaces: BTreeMap<SpaceId, Space> =
-            db.spaces()?.into_iter().map(|s| (s.id, s)).collect();
         let automation = automation::Automation::open(&config.data_dir)?;
         let session = Session::start(session_config).await?;
         tracing::info!(peer_port = session.listen_port(), "engine started");
@@ -628,6 +626,7 @@ impl Core {
                 refreshed_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
                 saved_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
                 resummarize: Mutex::default(),
+                networks: Mutex::default(),
                 showing: Mutex::default(),
                 queue_was_limited: std::sync::atomic::AtomicBool::new(false),
                 pending: RwLock::new(HashMap::new()),
@@ -721,8 +720,8 @@ impl Core {
             Some(_) => {}
         }
         new.proxy.password_set = false;
-        if new.bind.is_none() {
-            new.bind = self.settings().bind;
+        if new.networks.is_none() {
+            new.networks = self.settings().networks;
         }
         new.new_torrent_trackers = clean_tiers(std::mem::take(&mut new.new_torrent_trackers))?;
         settings::validate(&new).map_err(CoreError::InvalidRequest)?;
@@ -740,16 +739,12 @@ impl Core {
         }
         let json = serde_json::to_string(&new).expect("settings serialize");
         self.db(move |db| db.set_meta(SETTINGS_KEY, &json)).await?;
-        let binding = settings::binding(&new);
         let old = std::mem::replace(
             &mut *self.inner.settings.write().expect("settings lock poisoned"),
             new,
         );
         // First, so nothing the rest starts goes out the old way.
-        let net = self.net().clone();
-        tokio::task::spawn_blocking(move || net.set(binding))
-            .await
-            .expect("reading the network interfaces panicked");
+        self.apply_networks().await?;
         self.blocklist_settings_changed(&old.blocklist);
         self.alt_speeds_settings_changed(&old.alt_speeds).await?;
         self.apply_session_settings();
@@ -761,6 +756,24 @@ impl Core {
             self.inner.floor.wake.notify_one();
         }
         self.refresh();
+        Ok(())
+    }
+
+    /// Have the engine use the network interfaces the settings and the spaces name. In force
+    /// when it returns.
+    pub(crate) async fn apply_networks(&self) -> Result<(), CoreError> {
+        let core = self.clone();
+        tokio::task::spawn_blocking(move || {
+            // One at a time, each with what is set by then, so that the last one wins.
+            let _one = core.inner.networks.lock().expect("networks lock poisoned");
+            let networks = {
+                let spaces = core.inner.spaces.read().expect("spaces lock poisoned");
+                settings::networks(&core.settings(), spaces.values())
+            };
+            core.inner.session.set_networks(networks)
+        })
+        .await
+        .expect("reading the network interfaces panicked")?;
         Ok(())
     }
 
@@ -2511,13 +2524,32 @@ impl Core {
         self.inner.session.listen_port()
     }
 
-    /// Where torrent traffic goes: any interface, or the one in the settings.
-    pub fn net(&self) -> &Net {
+    /// Where the server's own requests go: any interface, or the ones in the settings. It
+    /// follows them.
+    pub fn net(&self) -> Net {
         self.inner.session.net()
     }
 
-    /// The machine's network interfaces, for the setting.
-    pub async fn network_interfaces(&self) -> Vec<apitorrent_types::network::NetworkInterface> {
+    /// The server's network interfaces, and how those that torrents may use are doing.
+    pub async fn network_overview(&self) -> apitorrent_types::network::NetworkOverview {
+        let session = &self.inner.session;
+        let of = |space: Option<&str>| settings::network_statuses(session.uplinks(space));
+        let spaces = self.spaces().into_iter().filter_map(|s| {
+            s.settings.networks.as_ref()?.own.as_ref()?;
+            Some(apitorrent_types::network::SpaceNetworkStatus {
+                networks: of(Some(&engine_space(s.id))),
+                space: s.slug,
+            })
+        });
+        let (server, spaces) = (of(None), spaces.collect());
+        apitorrent_types::network::NetworkOverview {
+            interfaces: Self::network_interfaces().await,
+            server,
+            spaces,
+        }
+    }
+
+    async fn network_interfaces() -> Vec<apitorrent_types::network::NetworkInterface> {
         tokio::task::spawn_blocking(settings::network_interfaces)
             .await
             .expect("reading the network interfaces panicked")
@@ -2854,7 +2886,10 @@ impl Core {
         let Some(p) = pending.get_mut(key) else {
             return;
         };
-        let mut fetch = self.inner.session.fetch_metadata(&p.magnet);
+        let mut fetch = self
+            .inner
+            .session
+            .fetch_metadata(&p.magnet, Some(&engine_space(key.space)));
         let (cancel_tx, cancel_rx) = oneshot::channel();
         p.fetch = Some((fetch.watch(), cancel_tx));
         p.announce = Some(fetch.announce_handle());
@@ -3205,7 +3240,12 @@ impl Core {
                 "only those who can add torrents can have the server download one".into(),
             ));
         }
-        let led_to = self.fetch_source(url).await?;
+        // Which space it is for isn't chosen yet, unless there is only one.
+        let space = match writable_spaces {
+            [only] => Some(*only),
+            _ => None,
+        };
+        let led_to = self.fetch_source(url, space).await?;
         let mut preview = self
             .inspect_source(&led_to, visible_spaces, writable_spaces)
             .await?;
@@ -3664,7 +3704,7 @@ impl Core {
     ) -> Result<TorrentId, CoreError> {
         self.space(space)?;
         if let AddSource::Url { url } = &req.source {
-            req.source = self.fetch_source(url).await?;
+            req.source = self.fetch_source(url, Some(space)).await?;
         }
         let bytes = match &req.source {
             AddSource::TorrentFile { data } => base64::engine::general_purpose::STANDARD
@@ -5618,52 +5658,17 @@ impl Core {
         }
     }
 
-    /// Session-wide numbers for a status bar.
-    pub fn session_stats(&self) -> apitorrent_types::SessionStats {
-        self.session_stats_for(None)
-    }
-
-    /// Session-wide numbers for a status bar, plus connection counts for `space`.
-    pub fn session_stats_in(&self, space: SpaceId) -> apitorrent_types::SessionStats {
-        self.session_stats_for(Some(space))
-    }
-
-    fn session_stats_for(&self, space: Option<SpaceId>) -> apitorrent_types::SessionStats {
+    /// Session-wide numbers for a status bar. The peer port, the port forward, the DHT, and the
+    /// reachability are of the network interfaces `space` uses.
+    pub fn session_stats(&self, space: SpaceId) -> apitorrent_types::SessionStats {
         let s = &self.inner.session;
         let settings = self.settings();
-        let dht_raw = s.dht_stats();
-        let (dht_v4_addr, dht_v6_addr) = s.dht_addrs();
-        let dht = dht_raw.as_ref().map(|d| apitorrent_types::DhtDetail {
-            read_only: d.read_only,
-            ipv4: d.ipv4.map(|t| apitorrent_types::DhtTableStats {
-                nodes: u32::try_from(t.nodes).unwrap_or(u32::MAX),
-                good: u32::try_from(t.good).unwrap_or(u32::MAX),
-                buckets: u32::try_from(t.buckets).unwrap_or(u32::MAX),
-                port: dht_v4_addr.map(|a| a.port()),
-                external_ip: d.external_ipv4.map(|ip| ip.to_string()),
-            }),
-            ipv6: d.ipv6.map(|t| apitorrent_types::DhtTableStats {
-                nodes: u32::try_from(t.nodes).unwrap_or(u32::MAX),
-                good: u32::try_from(t.good).unwrap_or(u32::MAX),
-                buckets: u32::try_from(t.buckets).unwrap_or(u32::MAX),
-                port: dht_v6_addr.map(|a| a.port()),
-                external_ip: d.external_ipv6.map(|ip| ip.to_string()),
-            }),
-            active_lookups: u32::try_from(d.active_lookups).unwrap_or(u32::MAX),
-            pending_queries: u32::try_from(d.pending_queries).unwrap_or(u32::MAX),
-            stored_info_hashes: u32::try_from(d.stored_info_hashes).unwrap_or(u32::MAX),
-            stored_peers: u32::try_from(d.stored_peers).unwrap_or(u32::MAX),
-            queries_sent: d.queries_sent,
-            responses_received: d.responses_received,
-            timeouts: d.timeouts,
-            queries_received: d.queries_received,
-            errors_received: d.errors_received,
-            rate_limited: d.rate_limited,
-        });
-        let dht_nodes = dht_raw.as_ref().map(|d| {
-            let n = d.ipv4.map_or(0, |t| t.nodes) + d.ipv6.map_or(0, |t| t.nodes);
-            u32::try_from(n).unwrap_or(u32::MAX)
-        });
+        let uplinks = s.uplinks(Some(&engine_space(space)));
+        let main = uplinks.iter().find(|u| u.single).or(uplinks.first());
+        let dht = dht_detail(&uplinks);
+        let dht_nodes = dht
+            .as_ref()
+            .map(|d| d.ipv4.iter().chain(&d.ipv6).map(|t| t.nodes).sum());
         let dht_off_reason = dht.is_none().then(|| {
             if s.forced() || settings::forces_proxy(&settings) {
                 apitorrent_types::DhtOffReason::ForceProxy
@@ -5698,7 +5703,7 @@ impl Core {
             }
         }
         let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-        let space_conns = space.map(|id| s.space_connections(&engine_space(id)));
+        let space_conns = s.space_connections(&engine_space(space));
         let proxy_peers = s.proxy().is_some_and(|p| p.peers || p.force);
         let connection_stats = Some(apitorrent_types::ConnectionStats {
             max: count(s.max_connections()),
@@ -5706,9 +5711,9 @@ impl Core {
             half_open: count(s.half_open()),
             max_half_open: count(s.max_half_open()),
             connect_rate: u32::try_from(s.connect_rate()).unwrap_or(u32::MAX),
-            space: space_conns.map(|c| count(c.established)),
-            space_slots: space_conns.map(|c| count(c.slots)),
-            space_max: space_conns.map_or(0, |c| count(c.limit)),
+            space: Some(count(space_conns.established)),
+            space_slots: Some(count(space_conns.slots)),
+            space_max: count(space_conns.limit),
             seeds,
             leechers,
             incoming,
@@ -5727,25 +5732,15 @@ impl Core {
             memory_used: s.memory_used(),
             memory_limit: s.memory_limit(),
             banned: u32::try_from(s.bans().len()).unwrap_or(u32::MAX),
-            peer_port: s.listen_port(),
+            peer_port: main.map_or_else(|| s.listen_port(), |u| u.peer_port),
             dht_nodes,
-            port_forward: s
-                .port_mapping()
-                .map(|p| apitorrent_types::PortForwardStatus {
-                    method: p.method.map(|m| {
-                        match m {
-                            apitorrent_portmap::Method::NatPmp => "natPmp",
-                            apitorrent_portmap::Method::Upnp => "upnp",
-                        }
-                        .to_owned()
-                    }),
-                    external_ip: p.external_ip.map(|ip| ip.to_string()),
-                    error: p.error,
-                }),
-            reachability: reachability(&s.reachability()),
+            port_forward: main.and_then(|u| u.port_mapping.clone()).map(port_forward),
+            reachability: main
+                .map(|u| reachability(&u.reachability))
+                .unwrap_or_default(),
             library_bytes: self.inner.reuse.total(),
             alt_speeds: self.alt_speeds_status(),
-            network: settings::network_status(s.net(), s.network_problem()),
+            networks: settings::network_statuses(uplinks),
             connection_stats,
             dht,
             dht_off_reason,
@@ -5753,20 +5748,22 @@ impl Core {
     }
 
     /// Ask a public service to connect back to the TCP peer port, from the daemon, once
-    /// per family it listens on. The answers also show in [`Core::session_stats`].
+    /// per network interface of `space`'s and family it listens on. The answers also show in
+    /// [`Core::session_stats`].
     pub async fn check_port(
         &self,
         service: apitorrent_types::PortCheckService,
+        space: SpaceId,
     ) -> Result<apitorrent_types::PortCheckResponse, CoreError> {
         use apitorrent_engine::port_check::PortCheckError;
         let checker = match service {
             apitorrent_types::PortCheckService::Transmission => PortChecker::Transmission,
             apitorrent_types::PortCheckService::Ifconfig => PortChecker::Ifconfig,
         };
-        let [ipv4, ipv6] = self
+        let answers = self
             .inner
             .session
-            .check_port(checker)
+            .check_port(checker, Some(&engine_space(space)))
             .await
             .map_err(|e| match e {
                 PortCheckError::TooSoon { .. } => CoreError::Busy(e.to_string()),
@@ -5786,9 +5783,16 @@ impl Core {
                 },
             })
         };
+        let interfaces = answers.into_iter().map(|a| {
+            let [ipv4, ipv6] = a.families;
+            apitorrent_types::InterfacePortCheck {
+                interface: a.interface,
+                ipv4: answer(ipv4),
+                ipv6: answer(ipv6),
+            }
+        });
         Ok(apitorrent_types::PortCheckResponse {
-            ipv4: answer(ipv4),
-            ipv6: answer(ipv6),
+            interfaces: interfaces.collect(),
         })
     }
 
@@ -6135,6 +6139,45 @@ impl Core {
     }
 }
 
+/// The DHT on the interfaces that are in use: each one's tables, and what they did together.
+/// `None` when it runs on none.
+fn dht_detail(uplinks: &[apitorrent_engine::UplinkReport]) -> Option<apitorrent_types::DhtDetail> {
+    use apitorrent_types::{DhtDetail, DhtTableStats};
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let mut out: Option<DhtDetail> = None;
+    for u in uplinks.iter().filter(|u| u.in_use) {
+        let Some(dht) = &u.dht else { continue };
+        let d = &dht.stats;
+        let table =
+            |t: apitorrent_dht::TableStats, port, ip: Option<std::net::IpAddr>| DhtTableStats {
+                interface: u.interface.clone(),
+                nodes: count(t.nodes),
+                good: count(t.good),
+                buckets: count(t.buckets),
+                port,
+                external_ip: ip.map(|ip| ip.to_string()),
+            };
+        let all = out.get_or_insert_default();
+        all.read_only |= d.read_only;
+        let [v4, v6] = dht.ports;
+        all.ipv4
+            .extend(d.ipv4.map(|t| table(t, v4, d.external_ipv4)));
+        all.ipv6
+            .extend(d.ipv6.map(|t| table(t, v6, d.external_ipv6)));
+        all.active_lookups += count(d.active_lookups);
+        all.pending_queries += count(d.pending_queries);
+        all.stored_info_hashes += count(d.stored_info_hashes);
+        all.stored_peers += count(d.stored_peers);
+        all.queries_sent += d.queries_sent;
+        all.responses_received += d.responses_received;
+        all.timeouts += d.timeouts;
+        all.queries_received += d.queries_received;
+        all.errors_received += d.errors_received;
+        all.rate_limited += d.rate_limited;
+    }
+    out
+}
+
 /// An entry's own share of its swarm's statistics.
 fn entry_stats(stats: &apitorrent_engine::TorrentStats, key: &Key) -> EntryStats {
     let k = key.engine();
@@ -6373,6 +6416,21 @@ fn engine_limits(l: TorrentLimits) -> apitorrent_engine::limits::TorrentLimits {
 #[allow(clippy::cast_precision_loss)]
 fn ratio(a: usize, b: usize) -> f64 {
     a as f64 / b as f64
+}
+
+/// The router's port forwards, for the API.
+fn port_forward(p: apitorrent_portmap::Status) -> apitorrent_types::PortForwardStatus {
+    apitorrent_types::PortForwardStatus {
+        method: p.method.map(|m| {
+            match m {
+                apitorrent_portmap::Method::NatPmp => "natPmp",
+                apitorrent_portmap::Method::Upnp => "upnp",
+            }
+            .to_owned()
+        }),
+        external_ip: p.external_ip.map(|ip| ip.to_string()),
+        error: p.error,
+    }
 }
 
 /// The engine's reachability report, for the API.

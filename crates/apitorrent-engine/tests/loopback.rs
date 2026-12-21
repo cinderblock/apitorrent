@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use apitorrent_engine::bitfield::Bitfield;
 use apitorrent_engine::netif::{Binding, Net};
-use apitorrent_engine::{AddTorrent, Session, SessionConfig, TorrentState};
+use apitorrent_engine::{
+    AddTorrent, NetworkMember, NetworkSet, Networks, Session, SessionConfig, TorrentState,
+};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 
 fn data(len: usize, seed: u64) -> Vec<u8> {
@@ -1148,19 +1150,37 @@ async fn upload_rate_limit_holds() {
     );
 }
 
+/// The interface every machine has.
+fn loopback_name() -> String {
+    apitorrent_engine::netif::interfaces()
+        .into_iter()
+        .find(|i| i.loopback && i.up)
+        .expect("a loopback interface")
+        .name
+}
+
+fn to(interface: &str) -> Binding {
+    Binding {
+        interface: interface.into(),
+        dns: Vec::new(),
+    }
+}
+
+/// The server's set, and no space with its own.
+fn server(set: NetworkSet) -> Networks {
+    Networks {
+        server: set,
+        ..Networks::default()
+    }
+}
+
+const MISSING: &str = "apitorrent-no-such-interface";
+
 /// A session bound to an interface listens only there and downloads through it. When the
 /// interface goes, the session closes its ports and drops its peers; when it comes back, the
 /// same port opens and the download goes on by itself.
 async fn stops_and_resumes_with_its_interface(utp: bool) {
-    let to = |interface: &str| Binding {
-        interface: interface.into(),
-        dns: Vec::new(),
-    };
-    let loopback = apitorrent_engine::netif::interfaces()
-        .into_iter()
-        .find(|i| i.loopback && i.up)
-        .expect("a loopback interface")
-        .name;
+    let loopback = loopback_name();
     let fx = fixture(Version::V1);
     let seed_dir = tempfile::tempdir().unwrap();
     let leech_dir = tempfile::tempdir().unwrap();
@@ -1168,7 +1188,7 @@ async fn stops_and_resumes_with_its_interface(utp: bool) {
     let leecher = Session::start(SessionConfig {
         // Every address, as by default: bound, that is the interface's own.
         listen: vec!["0.0.0.0:0".parse().unwrap()],
-        net: Net::bound(to(&loopback)),
+        networks: server(NetworkSet::only(to(&loopback))),
         utp,
         ..local_config()
     })
@@ -1193,7 +1213,9 @@ async fn stops_and_resumes_with_its_interface(utp: bool) {
         .unwrap();
     wait_for("some of the download", || leech.stats().pieces_have > 2).await;
 
-    leecher.net().set(Some(to("apitorrent-no-such-interface")));
+    leecher
+        .set_networks(server(NetworkSet::only(to(MISSING))))
+        .unwrap();
     wait_for("the peers to go", || leech.stats().peers == 0).await;
     wait_for("the port to close", || leecher.listen_addrs().is_empty()).await;
     if !utp {
@@ -1208,7 +1230,9 @@ async fn stops_and_resumes_with_its_interface(utp: bool) {
     assert_eq!(leech.stats().pieces_have, stopped.pieces_have);
     assert!(utp || seeder.connections() == 0);
 
-    leecher.net().set(Some(to(&loopback)));
+    leecher
+        .set_networks(server(NetworkSet::only(to(&loopback))))
+        .unwrap();
     wait_for("the port to open again", || leecher.listen_addrs() == [own]).await;
     tokio::time::timeout(Duration::from_secs(60), leech.wait_finished())
         .await
@@ -1218,14 +1242,164 @@ async fn stops_and_resumes_with_its_interface(utp: bool) {
     // From one network straight to another, the port is taken by nothing of our own.
     let any: std::net::SocketAddr = ([0, 0, 0, 0], port).into();
     for n in 0..20 {
-        let (binding, at) = match n % 2 {
-            0 => (None, any),
-            _ => (Some(to(&loopback)), own),
+        let (set, at) = match n % 2 {
+            0 => (NetworkSet::default(), any),
+            _ => (NetworkSet::only(to(&loopback)), own),
         };
-        leecher.net().set(binding);
+        leecher.set_networks(server(set)).unwrap();
         wait_for("the port to move", || leecher.listen_addrs() == [at]).await;
         assert_eq!(leecher.utp_addrs(), if utp { vec![at] } else { vec![] });
     }
+}
+
+/// With the main interface missing, the backup is used. Without the backup, nothing is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_backup_interface_takes_over() {
+    let member = |name: &str, backup| NetworkMember {
+        binding: to(name),
+        port: None,
+        backup,
+    };
+    let main_only = NetworkSet::only(to(MISSING));
+    let with_backup = NetworkSet {
+        members: vec![member(MISSING, false), member(&loopback_name(), true)],
+        private_on_all: false,
+    };
+    let fx = fixture(Version::V1);
+    let seed_dir = tempfile::tempdir().unwrap();
+    let leech_dir = tempfile::tempdir().unwrap();
+    let (seeder, _seed) = seed_fixture(&fx, seed_dir.path()).await;
+    let leecher = Session::start(SessionConfig {
+        listen: vec!["0.0.0.0:0".parse().unwrap()],
+        networks: server(main_only.clone()),
+        ..local_config()
+    })
+    .await
+    .unwrap();
+    let pieces = u32::try_from(fx.torrent.info.piece_count()).unwrap();
+    let leech = leecher
+        .add_torrent(AddTorrent {
+            have: Some(Bitfield::new(pieces)),
+            peers: vec![seeder.listen_addr()],
+            ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
+        })
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(leech.stats().pieces_have, 0);
+    assert!(leecher.listen_addrs().is_empty());
+
+    leecher.set_networks(server(with_backup)).unwrap();
+    tokio::time::timeout(Duration::from_secs(60), leech.wait_finished())
+        .await
+        .expect("the backup was not used");
+    assert_files(leech_dir.path(), &fx);
+    let uplinks = leecher.uplinks(None);
+    let up: Vec<(bool, bool)> = uplinks.iter().map(|u| (u.path.is_up(), u.single)).collect();
+    assert_eq!(up, [(false, false), (true, true)]);
+
+    leecher.set_networks(server(main_only)).unwrap();
+    wait_for("the backup to close", || leecher.listen_addrs().is_empty()).await;
+    wait_for("the peers to go", || leech.stats().peers == 0).await;
+}
+
+/// A space with interfaces of its own: its torrents are found there, and nowhere else.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_space_has_its_own_interface() {
+    let fx = fixture(Version::V1);
+    let seed_dir = tempfile::tempdir().unwrap();
+    write_files(seed_dir.path(), &fx);
+    let set = |space: Option<&str>| Networks {
+        server: NetworkSet::default(),
+        spaces: space
+            .map(|s| (s.to_owned(), NetworkSet::only(to(&loopback_name()))))
+            .into_iter()
+            .collect(),
+    };
+    for (encryption, utp) in [
+        (apitorrent_mse::Policy::Disabled, false),
+        (apitorrent_mse::Policy::Required, true),
+    ] {
+        let seeder = Session::start(SessionConfig {
+            networks: set(Some("vpn")),
+            encryption,
+            utp,
+            ..local_config()
+        })
+        .await
+        .unwrap();
+        let seed = seeder
+            .add_torrent(AddTorrent {
+                space: Some("vpn".into()),
+                ..AddTorrent::new(fx.torrent.clone(), seed_dir.path().to_path_buf())
+            })
+            .unwrap();
+        seed.wait_finished().await;
+        let everywhere = seeder.uplinks(None)[0].peer_port;
+        let own = seeder.uplinks(Some("vpn"))[0].peer_port;
+        assert_ne!(everywhere, own);
+
+        // Whether a peer that knows this port gets anything.
+        let reached = async |port: u16| {
+            let dir = tempfile::tempdir().unwrap();
+            let leecher = Session::start(SessionConfig {
+                encryption,
+                utp,
+                ..local_config()
+            })
+            .await
+            .unwrap();
+            let leech = leecher
+                .add_torrent(AddTorrent {
+                    peers: vec![([127, 0, 0, 1], port).into()],
+                    ..AddTorrent::new(fx.torrent.clone(), dir.path().to_path_buf())
+                })
+                .unwrap();
+            tokio::time::timeout(Duration::from_secs(4), leech.wait_finished())
+                .await
+                .is_ok()
+        };
+        assert!(
+            !reached(everywhere).await,
+            "found on the server's interface"
+        );
+        assert!(reached(own).await, "not found on its own interface");
+
+        // The space follows the server's from now on, without a restart.
+        seeder.set_networks(set(None)).unwrap();
+        assert!(reached(everywhere).await, "not found on the server's");
+    }
+}
+
+/// While the server uses any interface and a space a single one, they can't both have the
+/// peer port, except on Windows. The one that went without gets it once the other is gone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_peer_port_comes_back_when_it_is_free() {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .unwrap()
+        .port();
+    let own = NetworkSet::only(to(&loopback_name()));
+    let session = Session::start(SessionConfig {
+        listen: vec![([0, 0, 0, 0], port).into()],
+        networks: Networks {
+            server: NetworkSet::default(),
+            spaces: std::iter::once(("vpn".to_owned(), own.clone())).collect(),
+        },
+        ..local_config()
+    })
+    .await
+    .unwrap();
+    wait_for("both to listen", || session.listen_addrs().len() == 2).await;
+    assert_eq!(session.uplinks(None)[0].peer_port, port);
+    // Windows lets both have it: a connection goes to the socket bound to the address it is
+    // for.
+    let both = session.uplinks(Some("vpn"))[0].peer_port == port;
+    assert_eq!(both, cfg!(windows));
+
+    session.set_networks(server(own)).unwrap();
+    let at: std::net::SocketAddr = ([127, 0, 0, 1], port).into();
+    wait_for("the port to come back", || session.listen_addrs() == [at]).await;
+    wait_for("uTP on it", || session.utp_addrs() == [at]).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1336,7 +1510,7 @@ async fn magnet_then_download(version: Version) {
     let magnet = Magnet::parse(&uri).unwrap();
 
     let leecher = Session::start(local_config()).await.unwrap();
-    let mut fetch = leecher.fetch_metadata(&magnet);
+    let mut fetch = leecher.fetch_metadata(&magnet, None);
     let fetched = tokio::time::timeout(Duration::from_secs(30), fetch.wait())
         .await
         .unwrap_or_else(|_| panic!("metadata fetch timed out: {:?}", fetch.status()))
@@ -1392,7 +1566,7 @@ async fn magnet_ignores_peers_without_the_torrent() {
         seeder.listen_addr()
     );
     let leecher = Session::start(local_config()).await.unwrap();
-    let mut fetch = leecher.fetch_metadata(&Magnet::parse(&uri).unwrap());
+    let mut fetch = leecher.fetch_metadata(&Magnet::parse(&uri).unwrap(), None);
     let fetched = tokio::time::timeout(Duration::from_secs(30), fetch.wait())
         .await
         .expect("metadata fetch timed out")
@@ -1552,7 +1726,7 @@ async fn v2_magnet(files: Vec<(Vec<String>, Vec<u8>)>, piece_length: u64) {
     let v2 = torrent.info.info_hashes().get_v2().unwrap().to_hex();
     let uri = format!("magnet:?xt=urn:btmh:1220{v2}&x.pe={}", seeder.listen_addr());
     let leecher = Session::start(local_config()).await.unwrap();
-    let mut fetch = leecher.fetch_metadata(&Magnet::parse(&uri).unwrap());
+    let mut fetch = leecher.fetch_metadata(&Magnet::parse(&uri).unwrap(), None);
     let fetched = tokio::time::timeout(Duration::from_secs(30), fetch.wait())
         .await
         .expect("metadata fetch timed out")
@@ -1828,14 +2002,14 @@ async fn magnet_found_through_the_dht() {
     .unwrap();
     let v1 = fx.torrent.info.info_hashes().get_v1().unwrap().to_hex();
     let magnet = Magnet::parse(&format!("magnet:?xt=urn:btih:{v1}")).unwrap();
-    let mut fetch = leecher.fetch_metadata(&magnet);
+    let mut fetch = leecher.fetch_metadata(&magnet, None);
     let fetched = tokio::time::timeout(Duration::from_secs(60), fetch.wait())
         .await
         .unwrap_or_else(|_| panic!("no metadata via the DHT: {:?}", fetch.status()))
         .expect("fetch finished");
     assert_eq!(&fetched.info[..], fx.torrent.info.raw());
     assert!(fetched.peers.contains(&seeder.listen_addr()));
-    assert!(leecher.dht_stats().is_some());
+    assert!(leecher.uplinks(None)[0].dht.is_some());
     assert!(leecher.dht_state().await.is_some_and(|s| !s.is_empty()));
 }
 

@@ -68,6 +68,9 @@ fn validate(s: &SpaceSettings) -> Result<(), CoreError> {
             ));
         }
     }
+    if let Some(own) = s.networks.as_ref().and_then(|n| n.own.as_ref()) {
+        crate::settings::validate_networks(own).map_err(CoreError::InvalidRequest)?;
+    }
     let mut labels = std::collections::HashSet::new();
     for r in &s.folder_rules {
         if r.label.trim().is_empty() || r.folder.trim().is_empty() {
@@ -337,6 +340,7 @@ impl Core {
             return Err(CoreError::InvalidRequest("a space needs a name".into()));
         }
         req.settings.match_rules = normalize_match_rules(&req.settings.match_rules);
+        req.settings.networks.get_or_insert_default();
         validate(&req.settings)?;
         if self.space_by_slug(&slug).is_some() {
             return Err(CoreError::Duplicate);
@@ -362,6 +366,7 @@ impl Core {
             .write()
             .expect("spaces lock poisoned")
             .insert(id, space.clone());
+        self.apply_networks().await?;
         self.apply_space_limits();
         tracing::info!(space = %space.slug, "space created");
         Ok(space)
@@ -378,6 +383,9 @@ impl Core {
             return Err(CoreError::InvalidRequest("a space needs a name".into()));
         }
         req.settings.match_rules = normalize_match_rules(&req.settings.match_rules);
+        if req.settings.networks.is_none() {
+            req.settings.networks = space.settings.networks.take();
+        }
         validate(&req.settings)?;
         let (n, d, settings) = (name.clone(), req.description.clone(), req.settings.clone());
         self.db(move |db| db.update_space(id, &n, &d, &settings))
@@ -390,6 +398,8 @@ impl Core {
             .write()
             .expect("spaces lock poisoned")
             .insert(id, space.clone());
+        // First, so nothing the rest starts goes out the old way.
+        self.apply_networks().await?;
         self.apply_space_limits();
         self.apply_queue().await;
         self.refresh();
@@ -443,7 +453,7 @@ impl Core {
             .expect("spaces lock poisoned")
             .remove(&id);
         self.inner.session.remove_space(&crate::engine_space(id));
-        Ok(())
+        self.apply_networks().await
     }
 
     /// Where a space's new torrents go by default: its download folder; for `default`,

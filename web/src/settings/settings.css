@@ -600,6 +600,16 @@ fieldset:disabled :is(.s-amount, .s-choice:not(.picked), input.s-text, select, .
   border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent);
 }
 
+/* The card has the sides and the round corners. */
+.s-card-body > .s-note-warn {
+  border-width: 1px 0;
+}
+
+.s-card-body > .s-note:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 9px 9px;
+}
+
 .s-card-body > .s-note-info {
   background: color-mix(in srgb, var(--accent-soft) 50%, transparent);
   color: var(--muted);
@@ -773,6 +783,45 @@ fieldset:disabled :is(.s-amount, .s-choice:not(.picked), input.s-text, select, .
 
 .s-watch .s-group-name {
   overflow-wrap: anywhere;
+}
+
+.s-net-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 16px;
+}
+
+.s-net + .s-net {
+  border-top: 1px solid var(--border);
+}
+
+/* What belongs to the interface above it, not to the whole card. */
+.s-net-body {
+  margin: 0 0 8px 16px;
+  border-left: 2px solid var(--accent-soft);
+}
+
+.s-net-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+/* The buttons go under the name when there is no room beside it. */
+@media (max-width: 640px) {
+  .s-net .s-group-head {
+    flex-wrap: wrap;
+  }
+
+  .s-net .s-group-toggle {
+    flex-basis: 100%;
+  }
+
+  .s-net-actions {
+    padding: 0 16px 12px calc(26px + 1em);
+  }
 }
 
 .s-watch-state {

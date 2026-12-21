@@ -97,6 +97,7 @@ export function newSpaceFor(
       maxActive: 0,
       maxActiveDownloads: 0,
       maxActiveSeeds: 0,
+      networks: { own: null },
       ...seed?.settings,
       storageRoots: roots,
       downloadDir: seed?.settings.downloadDir ?? (downloadLocation !== null && within(downloadLocation, roots) ? downloadLocation : null),

@@ -35,6 +35,8 @@ struct Seen {
     kind: Kind,
     version: u8,
     what: String,
+    /// The name asked for, of a DNS query.
+    name: Option<String>,
     /// The TCP ports, the lower first: which connection it belongs to.
     connection: Option<(u16, u16)>,
 }
@@ -119,6 +121,29 @@ impl Capture {
         }
     }
 
+    /// None of `kinds` was seen since the last [`forget`](Self::forget), nor a query for a
+    /// name of the batch `batch`.
+    pub fn assert_none(&self, kinds: &[Kind], batch: usize, when: &str) {
+        // What was sent just now is still being read.
+        std::thread::sleep(Duration::from_millis(300));
+        let seen = self.seen.lock().unwrap();
+        let of_batch = format!("-{batch}.test");
+        let wrong: Vec<&str> = seen
+            .iter()
+            .filter(|s| {
+                let asked = s.name.as_ref().is_some_and(|n| n.ends_with(&of_batch));
+                kinds.contains(&s.kind) || asked
+            })
+            .map(|s| s.what.as_str())
+            .collect();
+        assert!(
+            wrong.is_empty(),
+            "{when}: {} packets went the wrong way, starting with\n{}",
+            wrong.len(),
+            wrong[..wrong.len().min(20)].join("\n")
+        );
+    }
+
     /// Nothing was seen since the last [`forget`](Self::forget).
     pub fn assert_quiet(&self, when: &str) {
         // What was sent just now is still being read.
@@ -134,6 +159,8 @@ impl Capture {
             .filter_map(|c| all.get(c))
             .map(|lines| lines[lines.len().saturating_sub(60)..].join("\n"))
             .collect();
+        // Other tests share it, and mustn't fail with this one.
+        drop(all);
         assert!(
             seen.is_empty(),
             "{when}: {} packets leaked, starting with\n{}\ntheir connections:\n{}",
@@ -217,6 +244,7 @@ fn classify(frame: &[u8]) -> Option<Seen> {
             return Some(Seen {
                 kind: Kind::Other,
                 version: 0,
+                name: None,
                 connection: None,
                 what: format!("a frame of type {other:02x?}"),
             });
@@ -251,6 +279,7 @@ fn classify(frame: &[u8]) -> Option<Seen> {
         2 => Kind::Igmp,
         _ => Kind::Other,
     };
+    let name = (kind == Kind::Dns && protocol == 17).then(|| asked_for(&payload[8..]));
     let detail = match protocol {
         6 => format!(
             "port {} to {}, flags {:#04x}, {} bytes",
@@ -259,7 +288,12 @@ fn classify(frame: &[u8]) -> Option<Seen> {
             payload[13],
             payload.len() - usize::from(payload[12] >> 4) * 4
         ),
-        17 => format!("port {} to {}", port(0), port(2)),
+        17 => format!(
+            "port {} to {} {}",
+            port(0),
+            port(2),
+            name.as_deref().unwrap_or_default()
+        ),
         _ => format!("{:02x?}", &payload[..payload.len().min(48)]),
     };
     let time = std::time::SystemTime::now()
@@ -270,6 +304,7 @@ fn classify(frame: &[u8]) -> Option<Seen> {
     Some(Seen {
         kind,
         version,
+        name,
         connection: (protocol == 6).then(|| (port(0).min(port(2)), port(0).max(port(2)))),
         what: format!(
             "{:02}:{:06.3} {kind:?}: protocol {protocol}, {from} to {to}, {detail}",
@@ -277,6 +312,20 @@ fn classify(frame: &[u8]) -> Option<Seen> {
             f64::from(u32::try_from(time % 60_000).unwrap()) / 1000.0
         ),
     })
+}
+
+/// The name in a DNS query.
+fn asked_for(query: &[u8]) -> String {
+    let mut labels = Vec::new();
+    let mut rest = query.get(12..).unwrap_or_default();
+    while let [n, after @ ..] = rest
+        && *n != 0
+        && let Some((label, after)) = after.split_at_checked(usize::from(*n))
+    {
+        labels.push(String::from_utf8_lossy(label).into_owned());
+        rest = after;
+    }
+    labels.join(".")
 }
 
 /// Whether the system is turning away what came in to the machine's ordinary address: a peer

@@ -100,7 +100,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `crates/apitorrent-utp` | uTP (BEP 29) with LEDBAT congestion control: a sans-IO connection, a socket multiplexer and tokio streams. |
 | `crates/apitorrent-engine` | The engine: session, peer manager, piece picker, choker, storage, announce scheduling, LSD/PEX, rate limiting. Runs connections over TCP or uTP, encrypted or not, and drives the DHT. |
 | `crates/apitorrent-tracker` | Tracker clients: HTTP/HTTPS (strict TLS through the OS trust store) and UDP (BEP 15), announce and scrape, direct or through a proxy. Pure codecs plus a shared async client. |
-| `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to one network interface and failing while it is down. |
+| `crates/apitorrent-netif` | The sockets and name lookups of everything torrents send: unbound, or pinned to a network interface and failing while it is down or not in use. |
 | `crates/apitorrent-proxy` | Outgoing connections through SOCKS4/4a, SOCKS5 (`tokio-socks`) and HTTP `CONNECT`, and SOCKS5 UDP associations. Test proxy servers behind the `testing` feature. |
 | `crates/apitorrent-dht` | The Mainline DHT: BEP 5, 32 (IPv6), 33 (scrape), 42 (secure IDs) and 43 (read-only). A sans-IO node plus a tokio driver; persistence as opaque bytes the core stores. |
 | `crates/apitorrent-types` | Shared domain and API DTO types. Exported to TypeScript. |
@@ -229,19 +229,48 @@ them back on the next start, and a daemon that starts with it stored starts with
 The password is write-only, like plugin secrets: `GET /settings` leaves it out and says
 `passwordSet`; a `PUT` without it keeps it, and `""` removes it.
 
-**Network interface.** `Settings::bind` names one interface for everything torrents send and
-receive: peers over TCP and uTP, the DHT, LSD, HTTP and UDP trackers, web seeds, port
+**Network interfaces.** `Settings::networks` is a *set*: the interfaces for everything
+torrents send and receive, each main or backup, with its own DNS servers and, optionally, peer
+port. Empty means any interface. A space follows the server's set or has its own
+(`SpaceSettings::networks`). Only server admins change either, because a space's own admin
+could otherwise take its torrents off the VPN. The server's also covers what isn't a space's:
+the port check and the blocklist download.
+
+A set is for peers over TCP and uTP, the DHT, LSD, HTTP and UDP trackers, web seeds, port
 forwarding, the port check, the blocklist download, what plugins fetch from the internet,
 and the connection to a proxy. `apitorrent-netif` opens every such socket. `Net` is either
 unbound (the system routes), or bound to an interface that is up or down right now, and then
 each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
 `IP_UNICAST_IF`) and bound to the interface's own address, one per family.
 
+- Every main interface that is up is used. With none up, the first backup in the list that is
+  up is used, alone, until a main one has been up for 30 seconds: one that comes and goes
+  shouldn't drop every peer each time. `route.rs` has that rule, as a pure function. A VPN
+  whose server stopped answering still counts as up: WireGuard has no notion of a connection.
+- What the session has per interface is an *uplink* (`uplink.rs`): a `Net`, the listeners,
+  uTP, the DHT, LSD, port forwarding, the tracker and web seed clients, and a peer id. Spaces
+  that share an interface share its uplink. One that no set uses now is on *standby*: its
+  `Net` refuses everything, as if the interface were down, so a backup is kept closed by the
+  same lock that stops leaks.
+- What a set uses now is its *route*, published to its torrents. A connection, announce, or
+  web seed runs for as long as its route has its uplink. An incoming connection on an uplink
+  its torrent doesn't use is refused as if the torrent weren't there, also in the encryption
+  handshake, and the DHT and LSD on an uplink name only torrents that use it.
+- Each uplink has a peer id of its own, so it doesn't tie two addresses together. Every
+  announce goes out once per uplink in use, and only the first reports transfer, as for a
+  hybrid torrent's second hash.
+- Private torrents, and trackers with a passkey, use one address at a time, the first main
+  interface that is up, because some trackers flag an account seen at several. Their voice
+  (`voices.rs`) keeps one peer id when it moves, so the tracker sees one peer move.
+  `private_on_all` turns this off, and then each uplink reports the bytes that went over it.
+- "Any interface" and a single one can't share a peer port on every system. When one space
+  uses the first and another the second, the one that opens later gets a free port,
+  and the usual one back once the other is gone.
 - It fails closed. While the interface is missing, off, or without an address, opening a
-  socket fails, the session has nothing open, and torrents neither announce nor dial; a
+  socket fails, the uplink has nothing open, and torrents neither announce nor dial there; a
   family the interface has no address in is refused. There is no other path to fall back to.
   `Net` looks at the interface every 2 seconds, which decides how soon the session notices
-  and the UI says why (`SessionStats::network`). It isn't what stops a leak: the system
+  and the UI says why (`SessionStats::networks`). It isn't what stops a leak: the system
   itself refuses a socket pinned to an interface that is gone.
 - No socket closes while the other side may still send. Linux answers for a socket that a
   program has closed, and routes some of those answers as if it had never been pinned: the
@@ -260,8 +289,7 @@ each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
   that table (and the same with `ip -6`).
 - A different device or address starts a new *generation*. Connections, requests, listeners,
   and the DHT from an earlier one are dropped (`Net::hold_from`), and the same ports open
-  again on the new one (`apitorrent_engine::online`). Setting, changing, and clearing the
-  interface need no restart.
+  again on the new one (`apitorrent_engine::online`). Changing a set needs no restart.
 - Names are looked up through the interface too, never by the system's resolver, which may
   ask over any interface. The DNS servers are the setting's, else the ones the system has for
   that interface, else the system's list without loopback ones. With none, lookups fail, and
@@ -269,19 +297,21 @@ each socket is both pinned to the device (`SO_BINDTODEVICE`, `IP_BOUND_IF`,
 - Port forwarding is NAT-PMP only, to the interface's own gateway: the UPnP library opens its
   own connections, which can't be bound.
 - Not bound, on purpose: the web UI and API (they keep their own address, so they can be
-  reached while the interface is down), update checks, the web UI's certificates (ACME),
+  reached while the interfaces are down), update checks, the web UI's certificates (ACME),
   imports from clients on this machine or network, the check of a storage root's web link,
   and a plugin's requests to a local address it was granted.
 - Linux lets an unprivileged program pin sockets since 5.7; before that it takes
   `CAP_NET_RAW`. Windows and macOS need nothing. There, bound HTTPS requests are verified with
   webpki against the system's trust store, because the system's own verifier may fetch
   revocation lists over any interface.
-- Stored settings that don't parse are replaced by the defaults, except for the interface. If
-  that can't be read either, the daemon doesn't start. A `PUT /settings` without `bind` keeps
-  it, so a client that doesn't know the setting can't clear it.
+- Stored settings that don't parse are replaced by the defaults, except for the interfaces. If
+  those can't be read either, the daemon doesn't start. A `PUT /settings` without `networks`
+  keeps them, so a client that doesn't know the setting can't clear it.
 - `crates/apitorrentd/tests/interface_leak.rs` proves it on the wire, in CI on Linux: the
-  daemon runs between an ordinary network and a VPN in network namespaces, and nothing but
-  the web UI's answers may reach the ordinary one.
+  daemon runs between an ordinary network and two VPNs in network namespaces, and nothing but
+  the web UI's answers may reach the ordinary one. It also takes a main interface away and
+  back with a backup beside it, and checks that a space's torrents never show on another
+  space's interface.
 
 **Alternative speeds.** `Settings::alt_speeds` holds a second pair of server-wide rates and
 a weekly schedule (`apitorrent_core::speeds`). Whichever pair is in force goes to
@@ -352,7 +382,7 @@ Resume state is a versioned, serialisable struct that the core stores.
   guarded as plugins' `fetch` is, by the same code (`apitorrent_tracker::guarded`): public
   addresses only, checked again at every redirect and for the address actually connected to,
   at most 16 MiB, 45 seconds, and 8 at once. It goes through the proxy and the network
-  interface in the settings. A redirect to a magnet link is followed. `inspect` answers with
+  interfaces in the settings. A redirect to a magnet link is followed. `inspect` answers with
   what the URL led to, and the Add dialog adds that, so a link that works once is enough.
   Error messages leave the URL out: it may hold a passkey. Plugins can't use it; they fetch
   within their own grants.
@@ -806,7 +836,7 @@ plugin runs. Undeclared calls throw `NotCapable`.
 - **`smtpFromSettings`**: settings fields that name a mail server `api.email.send` may use:
   on ports 465 and 587, or only on the port the setting gives. A manifest can't name a
   server itself. The plugin gives the message and the sign-in; the host connects, by
-  `fetch`'s rules for addresses, TLS, and the bound interface, and writes the message
+  `fetch`'s rules for addresses, TLS, and the network interfaces, and writes the message
   (with `lettre`), so a plugin never speaks SMTP. The connection is encrypted from the
   start or by STARTTLS, and a server that does neither gets nothing. What arrives in
   plain text after the answer to STARTTLS is never read as SMTP. Errors have a code that

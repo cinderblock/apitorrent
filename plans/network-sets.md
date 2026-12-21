@@ -68,7 +68,10 @@ With the private switch on, each uplink reports the bytes that went over it.
 
 **Web UI and API.** `--api` takes several addresses or interface names, and the rule that a
 non-loopback one needs TLS, a trusted proxy, or `--allow-insecure-lan` holds for each. An
-interface that comes up later is listened on then.
+interface that comes up later is listened on then. The settings can choose interfaces in its
+place; `127.0.0.1` always stays. A change that closes the address it was made from is on
+trial for a minute, with links to confirm it at a new address (`/keep-network`, open without
+sign-in, since the browser has no session there).
 
 **UI.** In the places that exist: the card in Settings → Network becomes a list (main, backup
 in order), a space's settings get "the server's" or its own list, and the status bar names
@@ -78,11 +81,11 @@ what is down or running on a backup. `SessionStats::network` becomes a list.
 
 Each lands complete, with its tests.
 
-1. [ ] Engine: uplinks and routes, for the server's set and each space's (in progress)
-2. [ ] Server set: migration of the stored setting, API, UI
-3. [ ] Space sets: core, API, UI
-4. [ ] Web UI and API on several addresses and interfaces
-5. [ ] Leak test: two VPNs and an ordinary network; two spaces on different sets; a main one
+1. [x] Engine: uplinks and routes, for the server's set and each space's
+2. [x] Server set: migration of the stored setting, API, UI
+3. [x] Space sets: core, API, UI
+4. [x] Web UI and API on several addresses and interfaces
+5. [x] Leak test: two VPNs and an ordinary network; two spaces on different sets; a main one
        going down and returning; nothing of one space on the other's interface
 6. [ ] Docs, `features.md`, CI, local builds
 
@@ -96,6 +99,18 @@ Each lands complete, with its tests.
 - A VPN whose server stopped answering still counts as up: WireGuard has no notion of a
   connection. Backups take over when an interface goes down, not when it goes quiet.
 
+- Two uplinks can overlap for a moment on one port: switching between "any interface" and a
+  single one opens the new before the old has closed. On Linux TCP then fails and is tried
+  again. On macOS TCP opens and only UDP fails, which used to mean "another program has it, go
+  on without uTP". Now it is an error, and tried again, while an uplink of ours holds the port.
+  And the new one, finding the port taken, looked whether the other was there to stay before
+  the change was complete, and took a random port for good. Now it waits for the change, and a
+  port given up that way comes back once it is free (`Shared::reclaim_ports`).
+- The build host's disk was full (`rbuild` exit 73) and the local queue long while this was built,
+  so the checks ran on GitHub's runners from `gaps/bind-interface*` branches.
+
 ## Things not to do
 
+- Don't name the interfaces' addresses in the self-signed certificate: it would show one
+  network's address on another.
 - Don't change network settings on the development machine or on a server.

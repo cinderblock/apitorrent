@@ -74,7 +74,7 @@ export function connectionTone(cs: ConnectionStats | null): StatusTone {
 
 export function dhtTone(dhtNodes: number | null, detail: DhtDetail | null): StatusTone {
   if (dhtNodes === null) return "muted";
-  const good = detail ? (detail.ipv4?.good ?? 0) + (detail.ipv6?.good ?? 0) : dhtNodes;
+  const good = detail ? [...detail.ipv4, ...detail.ipv6].reduce((sum, table) => sum + table.good, 0) : dhtNodes;
   return good < 8 ? "muted" : "default";
 }
 
@@ -187,6 +187,16 @@ function dhtOffNote(reason: DhtOffReason | null): string {
   }
 }
 
+/** Each routing table with its name: the family, after the network interface when there are several. */
+function dhtTables(detail: DhtDetail): [string, DhtTableStats][] {
+  const all = [
+    ...detail.ipv4.map((table) => ["IPv4", table] as const),
+    ...detail.ipv6.map((table) => ["IPv6", table] as const),
+  ];
+  const several = new Set(all.map(([, table]) => table.interface)).size > 1;
+  return all.map(([family, table]) => [several && table.interface !== null ? `${table.interface} ${family}` : family, table]);
+}
+
 /** Hover breakdown for DHT routing tables, lookups, query health, and peer store. */
 export function DhtTip({
   nodes,
@@ -209,9 +219,7 @@ export function DhtTip({
     );
   }
 
-  const tables: ["IPv4" | "IPv6", DhtTableStats][] = [];
-  if (detail?.ipv4) tables.push(["IPv4", detail.ipv4]);
-  if (detail?.ipv6) tables.push(["IPv6", detail.ipv6]);
+  const tables = detail ? dhtTables(detail) : [];
 
   const goodTotal = tables.reduce((sum, [, table]) => sum + table.good, 0);
   const badge = detail?.readOnly ? t`read-only` : detail && goodTotal < 8 ? t`bootstrapping` : null;

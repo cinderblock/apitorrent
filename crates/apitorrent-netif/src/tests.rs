@@ -100,6 +100,35 @@ async fn down_opens_nothing() {
     }
 }
 
+/// On standby an interface that is up is as closed as one that is down.
+#[tokio::test]
+async fn standby_opens_nothing() {
+    let n = loopback();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let there = listener.local_addr().unwrap();
+    let open = n.connect(there).await.unwrap();
+    let before = n.generation();
+    n.set_in_use(false);
+    assert!(!n.is_up());
+    assert!(n.seen().is_up(), "it still says how the interface is");
+    assert_eq!(n.hold_from(before, async { 5 }).await, Err(Changed));
+    drop(open);
+    for failed in [
+        n.connect(there).await.map(drop),
+        n.udp(false).map(drop),
+        n.resolve("127.0.0.1", 1).await.map(drop),
+        n.listen_on(&["0.0.0.0:1".parse().unwrap()]).map(drop),
+    ] {
+        assert_eq!(failed.unwrap_err().kind(), io::ErrorKind::NetworkDown);
+    }
+    // Looking at the interfaces again, or another binding, doesn't open it.
+    n.refresh();
+    n.set(None);
+    assert!(n.connect(there).await.is_err());
+    n.set_in_use(true);
+    n.connect(there).await.unwrap();
+}
+
 #[tokio::test]
 async fn a_family_without_an_address_is_refused() {
     let n = net(&[wg0()]);

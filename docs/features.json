@@ -127,7 +127,7 @@
           }
         },
         {
-          "name": "Bind to a network interface (VPN)",
+          "name": "Bind to network interfaces (VPN)",
           "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
@@ -137,7 +137,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Everything torrents send and receive, DNS too. While the interface is down, torrents stop instead of using another one, the UI says why, and they resume without a restart."
+          "notes": "One or more, in use at the same time, with backups for when none of them is up. Everything torrents send and receive, DNS too. While none can be used, torrents stop instead of using another one, the UI says why, and they resume without a restart. A space can have its own."
         },
         {
           "name": "IP blocklist",

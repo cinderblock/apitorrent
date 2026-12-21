@@ -23,6 +23,7 @@ import { showImport, type NewSpaceSeed } from "../components/importDialog";
 import { folderName, ServerFolderField, ServerFolderList } from "../components/ServerFolders";
 import { isDesktop } from "../desktop/bridge";
 import { navigate } from "../router";
+import { networkProblem } from "../settings/networks";
 import { useWindowTitle } from "../windowTitle";
 import { invitationsApi, usersApi } from "../users/api";
 import { InvitationList, InviteForm, NewLink, type Change } from "../users/Invitations";
@@ -37,8 +38,10 @@ import {
   slugFrom,
   type MatchRulesForm,
   type SpaceForm,
+  type SpaceTextField,
 } from "./form";
 import { spaceHome, withPrefix } from "./prefix";
+import { SpaceNetworks } from "./SpaceNetworks";
 import "./spaces.css";
 
 const ROLES: { value: SpaceRole; text: string }[] = [
@@ -145,8 +148,8 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
     );
   }
 
-  const set = (k: keyof SpaceForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setField(k, e.target.value);
-  const setField = (k: keyof SpaceForm, value: string) =>
+  const set = (k: SpaceTextField) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setField(k, e.target.value);
+  const setField = (k: SpaceTextField, value: string) =>
     setEditing((ed) => {
       if (!ed) return ed;
       const form = { ...ed.form, [k]: value };
@@ -160,13 +163,19 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
     if (!editing) return null;
     const f = editing.form;
     const parsed = settingsOf(f);
-    // Only folder rules can fail to read; the import then starts without them.
+    // The import can start without folder rules that don't read, but not without the
+    // interfaces that were chosen.
     const settings = typeof parsed === "string" ? settingsOf({ ...f, folderRules: "" }) : parsed;
     if (typeof settings === "string") return null;
     return { name: f.name.trim(), slug: f.slug, description: f.description.trim(), settings };
   }
 
   function importIntoNew() {
+    const problem = editing?.form.networks && networkProblem(editing.form.networks);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     showImport(null, newSpaceSeed());
     setEditing(null);
   }
@@ -349,6 +358,10 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
             </label>
           </div>
           <p className="muted"><Trans>Empty limits leave only the server's own.</Trans></p>
+          <fieldset className="settings-section">
+            <legend><Trans>Network interfaces</Trans></legend>
+            <SpaceNetworks slug={editing.slug} value={editing.form.networks} onChange={(networks) => setEditing((ed) => ed && { ...ed, form: { ...ed.form, networks } })} />
+          </fieldset>
           <div className="actions">
             <button type="button" onClick={() => setEditing(null)}>
               <Trans>Cancel</Trans>
