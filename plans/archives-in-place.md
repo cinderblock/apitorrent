@@ -119,6 +119,9 @@ stored twice.
   tab asked for its archives with the new id (404). `useDetail` now gives nothing until they match.
 - A Windows debug daemon built with `cargo xwin` overflows its main thread's stack right after it
   starts listening, on master too (`ISSUES.md`). A release build runs; the browser check used one.
+- CI's first run failed in two jobs with "could not find native static library `rusty_v8`": the
+  cache of an older `Cargo.lock` has V8's build script as run, without its library. Both jobs now
+  clean V8 unless the cache is an exact match.
 - The piece map's bytes keep the state in the top two bits (`PieceMap::STATE`), the peer count in
   the rest.
 
