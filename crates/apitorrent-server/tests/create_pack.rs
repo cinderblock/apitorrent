@@ -190,13 +190,13 @@ async fn what_can_t_be_a_pack_leaves_nothing_behind() {
     let app = app(&core, AuthMode::Enabled(f.auth.clone()));
     let (admin, user) = f.admin_and_user();
     let downloads = std::path::absolute(root.path().join("downloads")).unwrap();
-    let a = downloads.join("Film One (2001).mkv");
-    let b = downloads.join("Film Two (2003).mkv");
-    std::fs::write(&a, vec![1; 40_000]).unwrap();
-    std::fs::write(&b, vec![2; 40_000]).unwrap();
-    let ida = seeded(&app, &admin, &a, &json!({})).await;
+    let one = downloads.join("Film One (2001).mkv");
+    let two = downloads.join("Film Two (2003).mkv");
+    std::fs::write(&one, vec![1; 40_000]).unwrap();
+    std::fs::write(&two, vec![2; 40_000]).unwrap();
+    let ida = seeded(&app, &admin, &one, &json!({})).await;
     let public = json!({ "private": false, "source": null, "format": "v2" });
-    let idb = seeded(&app, &admin, &b, &public).await;
+    let idb = seeded(&app, &admin, &two, &public).await;
 
     // They needn't be episodes. What they don't agree on is left to ask.
     let ask = json!({ "torrents": [ida, idb] });
@@ -213,9 +213,9 @@ async fn what_can_t_be_a_pack_leaves_nothing_behind() {
         "savePath": downloads.to_str().unwrap(),
     });
     let with = |key: &str, value: Value| {
-        let mut b = good.clone();
-        b[key] = value;
-        b
+        let mut body = good.clone();
+        body[key] = value;
+        body
     };
     for body in [
         with("torrents", json!([ida])),
@@ -243,7 +243,7 @@ async fn what_can_t_be_a_pack_leaves_nothing_behind() {
         .map(|e| e.unwrap().path())
         .collect();
     left.sort();
-    assert_eq!(left, [a.clone(), b.clone()]);
+    assert_eq!(left, [one.clone(), two.clone()]);
 
     // Without seeding it, the torrent is there to download, and to seed later.
     let (job, t) = made(&app, &user, PACK, &good).await;

@@ -72,7 +72,7 @@ test("what is missing, unfinished, or there twice is shown", () => {
   expect(html).toMatch(/disabled=""\/><span class="pack-episode">S01E02/);
   expect(html).toContain("not finished");
   expect(html).toContain("another release is picked");
-  expect(html).toContain("Include 2 other files");
+  expect(html).toContain("include 2 extra files");
 });
 
 test("different trackers have to be chosen from", () => {
