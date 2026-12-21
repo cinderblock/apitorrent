@@ -59,7 +59,7 @@ export function dismissJob(slug: string | null, id: number): void {
   const job = jobs.find((t) => same(t, slug, id))?.job;
   set(jobs.filter((t) => !same(t, slug, id)));
   // It may be gone already, with a restart or from another tab.
-  if (job?.kind === "create") api.forgetJob(slug, id).catch(() => undefined);
+  if (job?.kind === "create" || job?.kind === "pack") api.forgetJob(slug, id).catch(() => undefined);
 }
 
 /** Worth showing again after the page is reloaded: it runs, or made a `.torrent` to collect. */
@@ -69,7 +69,7 @@ function wanted(job: Job): boolean {
 
 /**
  * Follow the running jobs of the space `slug` (`null`: the page's), such as one another tab
- * started. For its admins: nobody else can see them.
+ * started: those the server shows this user.
  */
 export async function discoverJobs(slug: string | null): Promise<void> {
   let found: Job[];

@@ -9,6 +9,7 @@ import { clientName } from "./clients";
 export function jobTitle(job: Job): string {
   if (job.kind === "takeOver") return t`Taking torrents over`;
   if (job.kind === "create") return t`Create a torrent`;
+  if (job.kind === "pack") return t`Make a pack`;
   return job.client ? t`Import from ${{ client: clientName(job.client) }}` : t`Import`;
 }
 

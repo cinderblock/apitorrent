@@ -73,3 +73,47 @@
   color: var(--muted);
   font-size: 12px;
 }
+
+/* A pack: the torrents that go in, and whose trackers it gets. */
+.pack-torrents,
+.pack-origins {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.pack-torrents > legend,
+.pack-origins > legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pack-torrents ul {
+  max-height: 40vh;
+  margin: 0;
+  padding: 4px 8px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  list-style: none;
+}
+
+.pack-episode {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.pack-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pack-name + .muted {
+  flex-shrink: 0;
+  font-size: 12px;
+}

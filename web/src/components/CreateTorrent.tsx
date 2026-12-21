@@ -4,16 +4,19 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 
 import { ApiRequestError, api, createdTorrentPath } from "../api/client";
 import type { CreatedTorrent } from "../api/generated/CreatedTorrent";
-import type { TorrentFormat } from "../api/generated/TorrentFormat";
+import type { Job } from "../api/generated/Job";
+import type { PackPreview } from "../api/generated/PackPreview";
 import { desktop, isDesktop } from "../desktop/bridge";
 import { formatBytes } from "../format";
 import { dismissJob, replaceJob, trackJob, useJob } from "../jobs";
 import { useSpaceContext } from "../spaces/context";
-import { canSeedFrom, draftProblem, NEW_TORRENT, PIECE_LENGTHS, toRequest, type CreateDraft } from "./createTorrentModel";
+import { canSeedFrom, draftProblem, NEW_TORRENT, toRequest, type CreateDraft } from "./createTorrentModel";
 import type { JobRef } from "./importDialog";
-import { JobProgress } from "./JobProgress";
+import { JobProgress, jobSummary } from "./JobProgress";
+import { OptionsFields } from "./OptionsFields";
+import { PackForm } from "./PackForm";
+import { newPackDraft, toPackRequest, type PackDraft } from "./packModel";
 import { ServerFolderField } from "./ServerFolders";
-import { Tip } from "./Tip";
 import { copyText } from "./Toast";
 import "./createTorrent.css";
 
@@ -22,12 +25,21 @@ function message(e: unknown): string {
 }
 
 /**
- * Make a torrent from a file or folder on the server: the form, then the hashing's progress
- * (a background job: closing this leaves it running, in the jobs tray), then the `.torrent`,
- * the magnet link, and seeding the files where they are. With `job`, it opens on that job.
- * A job that fails or is cancelled leads back to the form, as it was filled in.
+ * Make a torrent from a file or folder on the server, or with `pack`, of torrents the space
+ * has: the form, then the hashing's progress (a background job: closing this leaves it
+ * running, in the jobs tray), then the `.torrent`, the magnet link, and seeding the files
+ * where they are. With `job`, it opens on that job. A job that fails or is cancelled leads
+ * back to the form, as it was filled in.
  */
-export function CreateTorrent({ onClose, job: openOn = null }: { onClose: () => void; job?: JobRef | null }) {
+export function CreateTorrent({
+  onClose,
+  job: openOn = null,
+  pack = null,
+}: {
+  onClose: () => void;
+  job?: JobRef | null;
+  pack?: string[] | null;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const ctx = useSpaceContext();
@@ -35,30 +47,52 @@ export function CreateTorrent({ onClose, job: openOn = null }: { onClose: () => 
   const [jobRef, setJobRef] = useState<JobRef | null>(openOn);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsCopy, setNeedsCopy] = useState(false);
+  const [preview, setPreview] = useState<PackPreview | null>(null);
+  const [packDraft, setPackDraft] = useState<PackDraft | null>(null);
 
   const tracked = useJob(jobRef?.slug ?? null, jobRef?.id ?? null);
   const outcome = tracked?.job.outcome ?? null;
   const made = outcome?.kind === "create" ? outcome.torrent : null;
   const failed = outcome?.kind === "failed" ? outcome.message : null;
   const hashing = tracked !== undefined && outcome === null;
+  // Followed from the tray after the form was closed: there is no going back to it.
+  const packJob = pack === null && tracked?.job.kind === "pack";
+  const slug = ctx?.current.slug ?? null;
 
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
 
-  async function create(e: FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (pack === null) return;
+    let live = true;
+    api.previewPack(slug, pack).then(
+      (p) => {
+        if (!live) return;
+        setPreview(p);
+        setPackDraft(newPackDraft(p));
+      },
+      (e: unknown) => live && setError(message(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [pack, slug]);
+
+  /** Start a job; `slug` names the space even when it's the page's, so the job stays tied to it if the page moves on. */
+  async function begin(start: () => Promise<Job>) {
     setBusy(true);
     setError(null);
+    setNeedsCopy(false);
     try {
-      // Name the space even when it's the page's, so the job stays tied to it if the page moves on.
-      const slug = ctx?.current.slug ?? null;
-      const job = await api.createTorrent(slug, toRequest(draft, ctx?.current.storageRoots ?? []));
+      const job = await start();
       // The one that failed or was cancelled is over with.
       if (jobRef) dismissJob(jobRef.slug, jobRef.id);
       trackJob(slug, job);
       setJobRef({ slug, id: job.id });
     } catch (err) {
+      setNeedsCopy(err instanceof ApiRequestError && err.code === "needs_copy");
       setError(message(err));
     } finally {
       setBusy(false);
@@ -87,7 +121,7 @@ export function CreateTorrent({ onClose, job: openOn = null }: { onClose: () => 
 
   return (
     <dialog ref={dialog} className="dialog wide create-torrent" onClose={onClose} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>{made ? made.name : tr`Create a torrent`}</h2>
+      <h2 id={`${id}-title`}>{made ? made.name : pack !== null || packJob ? tr`Make a pack` : tr`Create a torrent`}</h2>
       {hashing ? (
         <>
           <JobProgress job={tracked.job} />
@@ -97,7 +131,7 @@ export function CreateTorrent({ onClose, job: openOn = null }: { onClose: () => 
           {error && <p className="error-text" role="alert">{error}</p>}
           <div className="actions">
             <button type="button" className="actions-start" disabled={busy} onClick={() => void cancel()}>
-              <Trans>Cancel hashing</Trans>
+              {tracked.job.kind === "pack" ? tr`Cancel` : tr`Cancel hashing`}
             </button>
             <button type="button" className="primary" onClick={onClose}>
               <Trans>Keep working</Trans>
@@ -105,7 +139,31 @@ export function CreateTorrent({ onClose, job: openOn = null }: { onClose: () => 
           </div>
         </>
       ) : made && jobRef ? (
-        <CreatedView torrent={made} job={jobRef} onAnother={another} onClose={onClose} />
+        <CreatedView torrent={made} job={jobRef} onAnother={pack === null && !packJob ? another : null} onClose={onClose} />
+      ) : pack !== null ? (
+        <PackForm
+          preview={preview}
+          draft={packDraft}
+          setDraft={setPackDraft}
+          storageRoots={ctx?.current.storageRoots ?? []}
+          mayBrowse={ctx?.serverAdmin ?? true}
+          busy={busy}
+          error={error ?? failed}
+          needsCopy={needsCopy}
+          onSubmit={(copy) => {
+            if (preview && packDraft) void begin(() => api.createPack(slug, toPackRequest(preview, packDraft, copy)));
+          }}
+          onClose={onClose}
+        />
+      ) : packJob ? (
+        <>
+          <p className={failed ? "error-text" : undefined}>{jobSummary(tracked.job)}</p>
+          <div className="actions">
+            <button type="button" className="primary" onClick={onClose}>
+              <Trans>Close</Trans>
+            </button>
+          </div>
+        </>
       ) : (
         <CreateForm
           draft={draft}
@@ -114,20 +172,15 @@ export function CreateTorrent({ onClose, job: openOn = null }: { onClose: () => 
           spaceName={ctx && ctx.spaces.length > 1 ? ctx.current.name : null}
           busy={busy}
           error={error ?? failed}
-          onSubmit={(e) => void create(e)}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void begin(() => api.createTorrent(slug, toRequest(draft, ctx?.current.storageRoots ?? [])));
+          }}
           onClose={onClose}
         />
       )}
     </dialog>
   );
-}
-
-function formats(): { value: TorrentFormat; name: string }[] {
-  return [
-    { value: "hybrid", name: tr`Hybrid` },
-    { value: "v1", name: "v1" },
-    { value: "v2", name: "v2" },
-  ];
 }
 
 export function CreateForm({
@@ -172,79 +225,7 @@ export function CreateForm({
         />
       </div>
 
-      <div className="field-row">
-        <div className="field">
-          <span id={`${id}-format`}>
-            <Trans>Format</Trans>{" "}
-            <Tip label={tr`About formats`}>
-              <Trans>
-                Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, stronger hashes, and needs a client that supports
-                it. Some private trackers accept only v1: check their rules.
-              </Trans>
-            </Tip>
-          </span>
-          <div className="segmented" role="radiogroup" aria-labelledby={`${id}-format`}>
-            {formats().map((f) => (
-              <button key={f.value} type="button" role="radio" aria-checked={draft.format === f.value} onClick={() => set({ format: f.value })}>
-                {f.name}
-              </button>
-            ))}
-          </div>
-        </div>
-        <label className="field">
-          <span>
-            <Trans>Piece size</Trans>
-          </span>
-          <select value={draft.pieceLength ?? ""} onChange={(e) => set({ pieceLength: e.target.value === "" ? null : Number(e.target.value) })}>
-            <option value="">{tr`Automatic`}</option>
-            {PIECE_LENGTHS.map((n) => (
-              <option key={n} value={n}>
-                {formatBytes(n)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      <label className="field">
-        <span>
-          <Trans>Trackers (one URL per line, a blank line between tiers)</Trans>
-        </span>
-        <textarea rows={4} spellCheck={false} value={draft.trackers} onChange={(e) => set({ trackers: e.target.value })} />
-      </label>
-
-      <label className="check">
-        <input type="checkbox" checked={draft.private} onChange={(e) => set({ private: e.target.checked })} />
-        <span>
-          <Trans>Private: peers come only from the trackers</Trans>
-        </span>
-      </label>
-
-      <details className="create-more">
-        <summary>
-          <Trans>Web seeds, source, and comment</Trans>
-        </summary>
-        <label className="field">
-          <span>
-            <Trans>Web seeds: http or https URLs that serve the same files (one per line)</Trans>
-          </span>
-          <textarea rows={2} spellCheck={false} value={draft.webSeeds} onChange={(e) => set({ webSeeds: e.target.value })} />
-        </label>
-        <div className="field-row">
-          <label className="field grow">
-            <span>
-              <Trans>Source (a short name some private trackers ask for)</Trans>
-            </span>
-            <input value={draft.source} onChange={(e) => set({ source: e.target.value })} />
-          </label>
-          <label className="field grow">
-            <span>
-              <Trans>Comment</Trans>
-            </span>
-            <input value={draft.comment} onChange={(e) => set({ comment: e.target.value })} />
-          </label>
-        </div>
-      </details>
+      <OptionsFields draft={draft} set={set} />
 
       <label className="check">
         <input type="checkbox" checked={draft.seed && seedable} disabled={!seedable} onChange={(e) => set({ seed: e.target.checked })} />
@@ -286,7 +267,8 @@ export function CreatedView({
 }: {
   torrent: CreatedTorrent;
   job: JobRef;
-  onAnother: () => void;
+  /** `null`: not offered. */
+  onAnother: (() => void) | null;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -340,9 +322,11 @@ export function CreatedView({
         </p>
       )}
       <div className="actions">
-        <button type="button" className="actions-start" onClick={onAnother}>
-          <Trans>Create another</Trans>
-        </button>
+        {onAnother && (
+          <button type="button" className="actions-start" onClick={onAnother}>
+            <Trans>Create another</Trans>
+          </button>
+        )}
         {!torrent.seeding && (
           <button type="button" disabled={busy} onClick={() => void seed()}>
             <Trans>Start seeding</Trans>

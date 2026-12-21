@@ -31,8 +31,9 @@ export function BackgroundWork() {
       )}
       {create && (
         <CreateTorrent
-          key={create.job ? `${create.job.slug ?? ""}:${create.job.id}` : "new"}
+          key={create.job ? `${create.job.slug ?? ""}:${create.job.id}` : (create.pack?.join() ?? "new")}
           job={create.job}
+          pack={create.pack}
           onClose={closeCreateTorrent}
         />
       )}
@@ -45,10 +46,11 @@ export function JobsTray() {
   const all = useJobs();
   const ctx = useSpaceContext();
   const slug = ctx?.current.slug ?? null;
-  const admin = ctx === null || ctx.serverAdmin || ctx.current.role === "admin";
+  // Viewers start none, and may not ask.
+  const may = ctx === null || ctx.serverAdmin || ctx.current.role !== "viewer";
   useEffect(() => {
-    if (admin) void discoverJobs(slug);
-  }, [admin, slug]);
+    if (may) void discoverJobs(slug);
+  }, [may, slug]);
   if (all.length === 0) return null;
   return (
     <aside className="jobs-tray" aria-label={tr`Background work`}>
@@ -63,6 +65,7 @@ function TrayItem({ tracked }: { tracked: TrackedJob }) {
   const { job, slug } = tracked;
   const failed = job.outcome?.kind === "failed";
   const made = job.outcome?.kind === "create";
+  const makes = job.kind === "create" || job.kind === "pack";
   const title = jobTitle(job);
   return (
     <div className="jobs-tray-item">
@@ -75,8 +78,14 @@ function TrayItem({ tracked }: { tracked: TrackedJob }) {
         )}
       </div>
       {running(tracked) ? <JobProgress job={job} /> : <p className={failed ? "error-text" : "ok-text"}>{jobSummary(job)}</p>}
-      <button type="button" className="link" onClick={() => (job.kind === "create" ? showCreateTorrent : showImport)({ slug, id: job.id })}>
-        {running(tracked) ? tr`Show details` : job.kind !== "create" ? tr`See what happened` : made ? tr`Get the .torrent or magnet link` : tr`Try again`}
+      <button type="button" className="link" onClick={() => (makes ? showCreateTorrent : showImport)({ slug, id: job.id })}>
+        {running(tracked)
+          ? tr`Show details`
+          : made
+            ? tr`Get the .torrent or magnet link`
+            : job.kind === "create"
+              ? tr`Try again`
+              : tr`See what happened`}
       </button>
     </div>
   );

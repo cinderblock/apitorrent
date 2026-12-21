@@ -33,7 +33,9 @@ import type { AuthStatus } from "./generated/AuthStatus";
 import type { CeremonyStart } from "./generated/CeremonyStart";
 import type { CreatedToken } from "./generated/CreatedToken";
 import type { CreateTokenRequest } from "./generated/CreateTokenRequest";
+import type { CreatePackRequest } from "./generated/CreatePackRequest";
 import type { CreateTorrentRequest } from "./generated/CreateTorrentRequest";
+import type { PackPreview } from "./generated/PackPreview";
 import type { ApproveDeviceRequest } from "./generated/ApproveDeviceRequest";
 import type { DeviceInfo } from "./generated/DeviceInfo";
 import type { DeviceRequestInfo } from "./generated/DeviceRequestInfo";
@@ -190,6 +192,10 @@ export const api = {
     request<FolderListing>("GET", path ? `/folders?path=${enc(path)}${files ? "&files=true" : ""}` : "/folders"),
   /** Start making a torrent from files on the server (server admins): a background job. */
   createTorrent: (slug: string | null, req: CreateTorrentRequest) => requestIn<Job>(slug, "POST", "/torrents/create/jobs", req),
+  /** What a pack of these torrents would be. One episode stands for its season. */
+  previewPack: (slug: string | null, torrents: string[]) => requestIn<PackPreview>(slug, "POST", "/torrents/packs/preview", { torrents }),
+  /** Start making a pack of torrents the space has: a background job. */
+  createPack: (slug: string | null, req: CreatePackRequest) => requestIn<Job>(slug, "POST", "/torrents/packs/jobs", req),
   /** Seed the torrent a job made, from the files where they are. Answers with the job. */
   seedCreated: (slug: string | null, id: number) => requestIn<Job>(slug, "POST", `/jobs/${id}/seed`),
   cancelJob: (slug: string | null, id: number) => requestIn<void>(slug, "POST", `/jobs/${id}/cancel`),

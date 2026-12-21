@@ -56,6 +56,7 @@ function makeActions(overrides: Partial<TorrentMenuActions> = {}): TorrentMenuAc
     tags: ["hd", "old"],
     onEditTags: noop,
     onNewTags: noop,
+    onMakePack: noop,
     onFilterTag: noop,
     onExcludeTag: noop,
     canOpenLocal: false,
@@ -270,4 +271,15 @@ describe("buildTorrentMenuEntries", () => {
     expect(ids).not.toContain("inspect");
     expect(ids).not.toContain("filter");
   });
+});
+
+test("a pack is offered for an episode, and for several torrents", () => {
+  const has = (...names: string[]) => {
+    const torrents = names.map((name, i) => makeTorrent({ id: String(i), name }));
+    return (mayWrite: boolean) => buildTorrentMenuEntries(torrents, makeActions({ mayWrite })).some((e) => "id" in e && e.id === "make-pack");
+  };
+  expect(has("Show.S01E01.1080p")(true)).toBe(true);
+  expect(has("ubuntu-26.04.iso")(true)).toBe(false);
+  expect(has("One", "Two")(true)).toBe(true);
+  expect(has("One", "Two")(false)).toBe(false);
 });

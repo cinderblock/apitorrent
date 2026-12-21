@@ -52,6 +52,8 @@ import { ThemeButton } from "./components/ThemePicker";
 import { copyText, showToast, ToastHost } from "./components/Toast";
 import { MenuButton, ToolbarMore } from "./components/ToolbarMore";
 import { TorrentCards } from "./components/TorrentCards";
+import { showMakePack } from "./components/createTorrentDialog";
+import { looksLikeEpisode } from "./components/packModel";
 import { TorrentContextMenu } from "./components/TorrentContextMenu";
 import { resolveContextSelection } from "./components/torrentMenuModel";
 import { TorrentTable } from "./components/TorrentTable";
@@ -515,6 +517,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onBrowseWeb: openWebUrl,
       onEdit: (ids: string[]) => setEditing(ids),
       onRename: (id: string) => setRenaming(id),
+      onMakePack: showMakePack,
       onSetLabel: applyLabel,
       onNewLabel: (ids: string[]) => setLabeling(ids),
       onEditTags: applyTags,
@@ -1115,6 +1118,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
               { label: tr`Announce now`, onSelect: () => announce(selection) },
               { label: tr`Move up the queue`, onSelect: () => queueMove("up") },
               { label: tr`Move down the queue`, onSelect: () => queueMove("down") },
+              ...(selection.length > 1 || looksLikeEpisode(state.torrents.get(selection[0]!)?.name ?? "")
+                ? [{ label: tr`Make a pack…`, onSelect: () => showMakePack(selection) }]
+                : []),
             ]}
           />
         </div>

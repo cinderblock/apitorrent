@@ -341,10 +341,10 @@ async fn only_server_admins_make_torrents_and_see_the_jobs() {
     let r = send(&app, Req::get("/api/v1/jobs").bearer(&admin)).await;
     assert_eq!(r.typed::<Vec<Job>>().len(), 1);
 
-    for (token, hidden) in [
-        (&user, StatusCode::FORBIDDEN),
+    for token in [
+        &user,
         // Runs the space, but may not browse the server's files.
-        (&space_admin, StatusCode::NOT_FOUND),
+        &space_admin,
     ] {
         let r = send(&app, Req::post(CREATE).bearer(token).json(&body)).await;
         assert_eq!(r.status, StatusCode::FORBIDDEN);
@@ -357,7 +357,8 @@ async fn only_server_admins_make_torrents_and_see_the_jobs() {
             Req::post(format!("{uri}/cancel")),
             Req::new("DELETE", &uri),
         ] {
-            assert_eq!(send(&app, req.bearer(token)).await.status, hidden);
+            let r = send(&app, req.bearer(token)).await;
+            assert_eq!(r.status, StatusCode::NOT_FOUND);
         }
     }
     let r = send(&app, Req::get("/api/v1/jobs").bearer(&space_admin)).await;

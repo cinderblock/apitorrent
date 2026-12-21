@@ -460,6 +460,10 @@ msgstr ""
 msgid "{errors, plural, one {# error} other {# errors}}"
 msgstr ""
 
+#: src/components/PackForm.tsx
+msgid "{extras, plural, one {Include # other file (a sample, .nfo, or picture), and keep each torrent in its own folder} other {Include # other files (samples, .nfo files, and pictures), and keep each torrent in its own folder}}"
+msgstr ""
+
 #: src/plugins/api.ts
 msgid "{file} isn't a plugin bundle (build one with apitorrent-plugin-build)"
 msgstr ""
@@ -925,6 +929,10 @@ msgstr ""
 msgid "{tokens, plural, one {# API token} other {# API tokens}}"
 msgstr ""
 
+#: src/components/PackForm.tsx
+msgid "{torrents, plural, one {(# torrent)} other {(# torrents)}}"
+msgstr ""
+
 #: src/components/FoundClients.tsx
 msgid "{torrents, plural, one {# can't come over yet:} other {# can't come over yet:}}"
 msgstr ""
@@ -951,6 +959,10 @@ msgstr ""
 
 #: src/components/FoundClients.tsx
 msgid "{torrents, plural, one {# of its torrents is in the space {space}.} other {# of its torrents are in the space {space}.}}"
+msgstr ""
+
+#: src/components/PackForm.tsx
+msgid "{torrents, plural, one {# torrent · {size}} other {# torrents · {size}}}"
 msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
@@ -1366,7 +1378,7 @@ msgstr ""
 msgid "About downloading in order"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 msgid "About formats"
 msgstr ""
 
@@ -1830,6 +1842,10 @@ msgstr ""
 msgid "Another interface"
 msgstr ""
 
+#: src/components/PackForm.tsx
+msgid "another release is in"
+msgstr ""
+
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
 msgid "Any"
@@ -2005,7 +2021,7 @@ msgstr ""
 msgid "Auto-routing when adding torrents"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/ServerSections.tsx
 msgid "Automatic"
@@ -2221,6 +2237,7 @@ msgstr ""
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
+#: src/components/PackForm.tsx
 #: src/components/QuickLabelDialog.tsx
 #: src/components/QuickTagsDialog.tsx
 #: src/components/RenameEditor.tsx
@@ -2419,6 +2436,10 @@ msgstr ""
 msgid "Choose columns…"
 msgstr ""
 
+#: src/components/packModel.ts
+msgid "Choose the folder to put it in."
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 #: src/components/StatusBar.tsx
 #: src/plugins/SchemaForm.tsx
@@ -2479,6 +2500,7 @@ msgstr ""
 
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
+#: src/components/CreateTorrent.tsx
 #: src/components/Updates.tsx
 #: src/desktop/DesktopGate.tsx
 msgid "Close"
@@ -2533,8 +2555,8 @@ msgstr ""
 msgid "Columns"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
+#: src/components/OptionsFields.tsx
 msgid "Comment"
 msgstr ""
 
@@ -2716,6 +2738,10 @@ msgstr ""
 #: src/components/DetailPane.tsx
 #: src/components/TorrentWindow.tsx
 msgid "Copy magnet link"
+msgstr ""
+
+#: src/components/PackForm.tsx
+msgid "Copy the files instead"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -3902,8 +3928,12 @@ msgstr ""
 msgid "Force started: it ignores the queue's limits."
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 msgid "Format"
+msgstr ""
+
+#: src/components/PackForm.tsx
+msgid "Format, trackers, source, and comment"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -4005,6 +4035,10 @@ msgstr ""
 
 #: src/components/Jobs.tsx
 msgid "Get the .torrent or magnet link"
+msgstr ""
+
+#: src/components/packModel.ts
+msgid "Give the pack a name."
 msgstr ""
 
 #: src/rules/ruleForm.ts
@@ -4139,11 +4173,11 @@ msgstr ""
 msgid "https://… or /path/on/the/server"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 msgid "Hybrid"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 msgid "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, stronger hashes, and needs a client that supports it. Some private trackers accept only v1: check their rules."
 msgstr ""
 
@@ -4889,6 +4923,10 @@ msgstr ""
 msgid "Looking at its torrents…"
 msgstr ""
 
+#: src/components/PackForm.tsx
+msgid "Looking at the torrents…"
+msgstr ""
+
 #: src/components/library.ts
 msgid "Looking for changes… {files, plural, one {# file} other {# files}} so far."
 msgstr ""
@@ -4933,6 +4971,20 @@ msgstr ""
 
 #: src/rules/ChannelsSection.tsx
 msgid "magnet links only"
+msgstr ""
+
+#: src/components/CreateTorrent.tsx
+#: src/components/JobProgress.tsx
+msgid "Make a pack"
+msgstr ""
+
+#: src/App.tsx
+#: src/components/torrentMenuModel.tsx
+msgid "Make a pack…"
+msgstr ""
+
+#: src/components/PackForm.tsx
+msgid "Make pack"
 msgstr ""
 
 #: src/spaces/SpaceSwitcher.tsx
@@ -4989,6 +5041,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "Metadata pattern"
+msgstr ""
+
+#: src/components/PackForm.tsx
+msgid "Missing episodes: {episodes}"
 msgstr ""
 
 #: src/components/FilesTreeTab.tsx
@@ -5211,6 +5267,10 @@ msgstr ""
 
 #: src/components/ImportWizard.tsx
 msgid "Name contains"
+msgstr ""
+
+#: src/components/PackForm.tsx
+msgid "Name of the pack and its folder"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -5508,6 +5568,10 @@ msgstr ""
 msgid "No one can sign in from the network yet. Open this one-time link in a browser to create the first account: <0>{setupLink}</0>"
 msgstr ""
 
+#: src/components/PackForm.tsx
+msgid "No other episodes of this release are in this space. To pack different torrents, select them in the list first."
+msgstr ""
+
 #: src/auth/DevicesSection.tsx
 msgid "No paired devices."
 msgstr ""
@@ -5586,6 +5650,10 @@ msgstr ""
 
 #: src/App.tsx
 msgid "No torrents match this view."
+msgstr ""
+
+#: src/components/packModel.ts
+msgid "No tracker"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -5710,6 +5778,10 @@ msgstr ""
 
 #: src/components/reachability.ts
 msgid "not confirmed yet"
+msgstr ""
+
+#: src/components/PackForm.tsx
+msgid "not finished"
 msgstr ""
 
 #: src/components/reachability.ts
@@ -6357,6 +6429,10 @@ msgstr ""
 msgid "Pick a day"
 msgstr ""
 
+#: src/components/packModel.ts
+msgid "Pick at least two torrents."
+msgstr ""
+
 #: src/components/LibrarySection.tsx
 msgid "Pick Report or On and save first."
 msgstr ""
@@ -6369,7 +6445,7 @@ msgstr ""
 msgid "piece sharing"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 msgid "Piece size"
 msgstr ""
 
@@ -6487,6 +6563,10 @@ msgstr ""
 msgid "Privacy"
 msgstr ""
 
+#: src/components/packModel.ts
+msgid "private"
+msgstr ""
+
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -6514,7 +6594,7 @@ msgstr ""
 msgid "Private torrent: announces only to its trackers"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 msgid "Private: peers come only from the trackers"
 msgstr ""
 
@@ -6596,6 +6676,10 @@ msgstr ""
 
 #: src/rules/ChannelsSection.tsx
 msgid "Publishes"
+msgstr ""
+
+#: src/components/PackForm.tsx
+msgid "Put it in"
 msgstr ""
 
 #: src/App.tsx
@@ -7890,8 +7974,12 @@ msgstr ""
 msgid "Sorted low to high; reverse"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 msgid "Source (a short name some private trackers ask for)"
+msgstr ""
+
+#: src/components/packModel.ts
+msgid "source {source}"
 msgstr ""
 
 #: src/rules/RulesPage.tsx
@@ -7989,6 +8077,10 @@ msgstr ""
 msgid "Start seeding in {spaceName} when it's ready, from where the files are"
 msgstr ""
 
+#: src/components/PackForm.tsx
+msgid "Start seeding when it's ready"
+msgstr ""
+
 #: src/components/CreateTorrent.tsx
 msgid "Start seeding when it's ready, from where the files are"
 msgstr ""
@@ -8019,6 +8111,7 @@ msgstr ""
 #: src/components/DetailPane.tsx
 #: src/components/FoundClients.tsx
 #: src/components/ImportWizard.tsx
+#: src/components/PackForm.tsx
 #: src/components/TakeOverSection.tsx
 #: src/desktop/ProfileEditor.tsx
 msgid "Starting…"
@@ -8324,6 +8417,10 @@ msgstr ""
 msgid "The file list arrives with the metadata, which is being fetched from peers."
 msgstr ""
 
+#: src/components/PackForm.tsx
+msgid "The files are linked, not copied, so the pack takes no extra space. The original torrents keep seeding."
+msgstr ""
+
 #: src/components/FoundClients.tsx
 msgid "The files stay where they are, and nothing is copied or downloaded again."
 msgstr ""
@@ -8334,6 +8431,10 @@ msgstr ""
 
 #: src/components/fileSettings.ts
 msgid "The folder for unfinished files must be a full path: {folder}"
+msgstr ""
+
+#: src/components/packModel.ts
+msgid "The folder must be inside the space's storage folders: {roots}"
 msgstr ""
 
 #: src/components/clientImport.ts
@@ -8526,6 +8627,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "The torrent stays as is, and its details name the newer version."
+msgstr ""
+
+#: src/components/packModel.ts
+msgid "The torrents come from different places. Choose which one the pack is for."
 msgstr ""
 
 #: src/components/storage.ts
@@ -8979,7 +9084,7 @@ msgstr ""
 msgid "Trackers (hostnames, domains, or announce URLs — passkeys are stripped)"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 msgid "Trackers (one URL per line, a blank line between tiers)"
 msgstr ""
 
@@ -9460,11 +9565,11 @@ msgstr ""
 msgid "Web seeds must be http:// or https:// URLs: {urls}"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 msgid "Web seeds, source, and comment"
 msgstr ""
 
-#: src/components/CreateTorrent.tsx
+#: src/components/OptionsFields.tsx
 msgid "Web seeds: http or https URLs that serve the same files (one per line)"
 msgstr ""
 
@@ -9578,6 +9683,10 @@ msgstr ""
 msgid "Where other computers reach each download folder over the network: <0>\\\\nas\\torrents</0>, <1>smb://</1> or <2>nfs://</2> (the desktop app suggests its folder mappings from these), or a web server listing its files, such as <3>https://files.example.com/downloads/</3> (files get download links; the first web address is used). Every user can see these, so don't put passwords here. Each folder saves on its own."
 msgstr ""
 
+#: src/components/PackForm.tsx
+msgid "Where the pack goes"
+msgstr ""
+
 #: src/rules/RuleEditor.tsx
 msgid "Where they go"
 msgstr ""
@@ -9616,6 +9725,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Whichever comes first. A group, or a torrent in its details, can set its own. Now: <0>{seedLimits}</0>."
+msgstr ""
+
+#: src/components/PackForm.tsx
+msgid "Who is the pack for? The torrents come from different places."
 msgstr ""
 
 #: src/plugins/SchemaForm.tsx
