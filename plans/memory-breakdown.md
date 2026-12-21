@@ -21,7 +21,8 @@ machine the daemon runs on, instead of a large "Everything else". Per the user
   `crates/apitorrent-types/src/memory.rs`, `web/src/components/MemoryStatus.tsx`,
   `memory.ts`).
 - pokol (the seedbox): Linux, glibc, ~670 torrents, two spaces. CI
-  deploys it after master moves. Reading pokol needs a yes; the UI itself is the
+  deploys it after master moves. Reading pokol needs no permission (the user,
+  2026-12-20); changing it does. The UI itself is the
   measurement tool once deployed.
 - sentinel (Linux, `rbuild`) can run `cargo test`/`clippy` and the `scale` example, to
   measure on glibc without pokol.
@@ -62,14 +63,15 @@ Split the resident memory the OS reports into parts that are each measured, not 
    server parts grouped with swatches.
 8. [x] Checks on sentinel; measured with the `scale` example (700 torrents) on glibc.
 9. [x] Fixed the picker's fixed 56 KiB per torrent.
-10. [x] Pushed 9607df5. Pokol runs 9607df5 since
+10. [x] Pushed fa387ce. Pokol runs fa387ce since
     2026-12-20 2:13 PM PST; the desktop app since 2:17 PM PST.
 11. [x] Read pokol's new hover (the user's yes, 2026-12-20; numbers under Findings).
-12. [x] v2 piece table only for torrents with v2 hashes (1fff9b64). On pokol since
-    2026-12-20 7:25 PM PST, in the desktop app since 7:30 PM PST. Its effect on pokol
-    isn't measured yet: read the hover again.
-13. [ ] **Current:** Decide the allocator and plugin runtime questions with the user, from pokol's
-    numbers (Open questions 1–2).
+12. [x] v2 piece table only for torrents with v2 hashes (2ecf6d32). On pokol since
+    2026-12-20 7:25 PM PST, in the desktop app since 7:30 PM PST. Measured there: state
+    137 → 66 MiB, the process 613 → 494.
+13. [x] v1 piece hashes held once (the user's yes, 2026-12-20): `V1Pieces` reads them in
+    the raw info dictionary.
+14. [ ] **Current:** the allocator (Open question 1).
 
 ## Findings
 
@@ -110,7 +112,7 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
   Same run after: 52.2 MiB resident (torrents' state 3.0, kept by the allocator 9.7).
 
 - pokol, read in the web UI 2026-12-20, some time after the 2:13 PM PST restart on
-  9607df5: 613 MiB (was 1.05 GiB on the old build, after a longer run).
+  fa387ce: 613 MiB (was 1.05 GiB on the old build, after a longer run).
   - Default 178 MiB: metadata 81.9, state 86.4, peers 0.4, plugins 9.25.
   - delugex 106 MiB: metadata 47.9, state 50.2, peers 0.1, plugins 7.75.
   - Server-wide plugins 3.13 (RPDL). All plugins together: 20 MiB.
@@ -119,19 +121,35 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
 - State is per-piece tables: about 42 B a piece (metadata: 40). 24 of them are
   `PieceHashes.v2_pieces`, allocated for v1-only torrents too. Estimate for pokol, from
   130 MiB of metadata: 3.4 M pieces, so about 78 MiB. Fixed (step 12).
-- Still held per piece: v1 hashes twice (raw info dict and parsed), about 65 MiB on pokol;
-  `PartFile.table` 4 B, picker `pos` 4 B and `availability` 4 B.
+- Still held per piece: `PartFile.table` 4 B, picker `pos` 4 B and `availability` 4 B.
+- Allocators, MiB freed but kept, on sentinel (24 threads, glibc 2.x, 2026-12-20): 900
+  paused torrents with 1000–6400 pieces each, opened in a fresh process, 14 s idle, then
+  16 threads building the web list 40 times, 12 s idle. Everything else was equal (about
+  225 MiB).
+
+  | Allocator | After start | After the churn |
+  | --- | --- | --- |
+  | glibc (now) | 67 | 87 |
+  | glibc, then `malloc_trim(0)` | – | 25 |
+  | glibc with 2 arenas, then `malloc_trim(0)` | – | 5 |
+  | mimalloc 3 | 68 | 56 (263 during) |
+  | mimalloc 3, no huge pages | 27 | 26 (144 during) |
+  | jemalloc | 26 | 31 (70 during) |
+
+  In the `scale` run (2000 tiny torrents) mimalloc kept 85 and glibc 20. So mimalloc out of
+  the box is no better, and the earlier advice to switch was wrong.
 
 ## Open questions
 
-1. Combine plugin runtimes? Recommendation now: no. All of pokol's plugins take 20 MiB,
-   so sharing isolates between spaces would save a few MiB and cost isolation.
-2. Switch the global allocator? Recommendation now: yes, mimalloc on every platform, with
-   `Counting` wrapping it instead of `System`. glibc keeps 241 MiB (39%) on pokol.
-3. Hold v1 piece hashes once (read them from the raw info dict)? Recommendation: yes,
-   about 65 MiB on pokol.
+1. How to get back what the allocator keeps? The user said yes to mimalloc before the
+   measurements above. Recommendation now: keep glibc and have the server call
+   `malloc_trim(0)` when much is kept (seen by the breakdown itself), checked every few
+   minutes. It beat every other allocator, needs no new dependency, and also covers what
+   SQLite and V8 free. It is glibc only: other systems keep their own allocator.
+
+Answered: plugin runtimes stay separate (all of pokol's plugins take under 20 MiB).
 
 ## Not to do
 
-- Don't SSH to pokol without a yes for that read.
+- Don't change anything on pokol without a yes. Reading is fine.
 - Don't charge shared memory twice: a swarm in two spaces holds its pieces once.
