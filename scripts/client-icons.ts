@@ -96,6 +96,27 @@ export function renderClientIcon(client: ClientId, status: ClientStatus): string
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${ICON_WIDTH}" height="${ICON_HEIGHT}" viewBox="0 0 ${ICON_WIDTH} ${ICON_HEIGHT}">${body}</svg>\n`;
 }
 
+/** The greyed icon in a group's heading: it names the column and says nothing about support. */
+export function keyIconFileName(client: ClientId): string {
+  return `${client}-key.svg`;
+}
+
+/**
+ * A colour's grey, kept in a middle range that shows on GitHub's light and dark themes. Written
+ * into the SVG rather than left to a filter, which some renderers skip, leaving full colour.
+ */
+function greyOf(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+  const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const grey = Math.round(80 + 0.6 * luma).toString(16);
+  return `#${grey}${grey}${grey}`.toUpperCase();
+}
+
+export function renderKeyIcon(client: ClientId): string {
+  const art = ARTWORK[client].replace(/#[0-9A-F]{6}/gi, greyOf);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${ICON_WIDTH}" height="${ICON_HEIGHT}" viewBox="0 0 ${ICON_WIDTH} ${ICON_HEIGHT}">${art}</svg>\n`;
+}
+
 export function renderBlankIcon(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${ICON_WIDTH}" height="${ICON_HEIGHT}" viewBox="0 0 ${ICON_WIDTH} ${ICON_HEIGHT}"/>\n`;
 }
@@ -107,6 +128,7 @@ export function allClientIcons(): Map<string, string> {
     for (const status of ["yes", "partly", "plugin"] as const) {
       files.set(iconFileName(id, status), renderClientIcon(id, status));
     }
+    files.set(keyIconFileName(id), renderKeyIcon(id));
   }
   return files;
 }
