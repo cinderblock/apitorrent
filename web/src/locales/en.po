@@ -79,7 +79,9 @@ msgid "{0, plural, one {# copy ({size}) belongs to torrents imported from anothe
 msgstr "{0, plural, one {# copy ({size}) belongs to torrents imported from another client, which may still be running them, so it is only merged when you press Deduplicate now.} other {# copies ({size}) belong to torrents imported from another client, which may still be running them, so they are only merged when you press Deduplicate now.}}"
 
 #. placeholder {0}: f.files
+#. placeholder {0}: i.files
 #: src/components/library.ts
+#: src/settings/TrashCard.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# file} other {# files}}"
 
@@ -147,8 +149,8 @@ msgid "{at}, then remove it (files stay)"
 msgstr "{at}, then remove it (files stay)"
 
 #: src/components/SeedLimitsFields.tsx
-msgid "{at}, then remove it and delete its files"
-msgstr "{at}, then remove it and delete its files"
+msgid "{at}, then remove it and its files"
+msgstr "{at}, then remove it and its files"
 
 #: src/components/clientImport.ts
 msgid "{at}, then remove with its files"
@@ -497,6 +499,10 @@ msgstr "{file} isn't a plugin bundle (not JSON)"
 msgid "{files, plural, one {# file {client} skips is downloaded here.} other {# files {client} skips are downloaded here.}}"
 msgstr "{files, plural, one {# file {client} skips is downloaded here.} other {# files {client} skips are downloaded here.}}"
 
+#: src/settings/TrashCard.tsx
+msgid "{files, plural, one {# file in the trash, {held}} other {# files in the trash, {held}}}"
+msgstr "{files, plural, one {# file in the trash, {held}} other {# files in the trash, {held}}}"
+
 #: src/components/ImportWizardOptions.tsx
 msgid "{files, plural, one {# file renamed in {client} keeps its name.} other {# files renamed in {client} keep their names (in {torrents, plural, one {# torrent} other {# torrents}}).}}"
 msgstr "{files, plural, one {# file renamed in {client} keeps its name.} other {# files renamed in {client} keep their names (in {torrents, plural, one {# torrent} other {# torrents}}).}}"
@@ -517,6 +523,10 @@ msgstr "{files, plural, one {# leftover .torrent file {client} doesn't list come
 #: src/components/ImportWizardOptions.tsx
 msgid "{files, plural, one {# leftover .torrent file {client} doesn't list comes over paused.} other {# leftover .torrent files {client} doesn't list come over paused.}}"
 msgstr "{files, plural, one {# leftover .torrent file {client} doesn't list comes over paused.} other {# leftover .torrent files {client} doesn't list come over paused.}}"
+
+#: src/settings/TrashCard.tsx
+msgid "{files, plural, one {Delete # file for good} other {Delete # files for good}}"
+msgstr "{files, plural, one {Delete # file for good} other {Delete # files for good}}"
 
 #: src/components/library.ts
 msgid "{files}, {size}, all fingerprinted."
@@ -654,6 +664,10 @@ msgstr "{minutes, plural, one {in # minute} other {in # minutes}}"
 #: src/components/reachability.ts
 msgid "{minutes} min ago"
 msgstr "{minutes} min ago"
+
+#: src/components/trash.ts
+msgid "{more, plural, one {(and # more problem)} other {(and # more problems)}}"
+msgstr "{more, plural, one {(and # more problem)} other {(and # more problems)}}"
 
 #: src/components/CreateTorrent.tsx
 msgid "{more, plural, one {and # more} other {and # more}}"
@@ -1808,14 +1822,6 @@ msgstr "Also blocking {ranges} from the {plugin} plugin, updated {time}."
 msgid "Also blocking {ranges} from the server's --blocklist option."
 msgstr "Also blocking {ranges} from the server's --blocklist option."
 
-#: src/components/ConfirmRemove.tsx
-msgid "Also delete the downloaded files"
-msgstr "Also delete the downloaded files"
-
-#: src/components/ConfirmRemove.tsx
-msgid "Also delete the downloaded files ({sizeText})"
-msgstr "Also delete the downloaded files ({sizeText})"
-
 #: src/App.tsx
 msgid "Also filter by \"{value}\""
 msgstr "Also filter by \"{value}\""
@@ -1827,6 +1833,14 @@ msgstr "Also in {otherSpaces} · shares swarm"
 #: src/auth/DevicesSection.tsx
 msgid "Also manage this account (open the web UI signed in, make API tokens)"
 msgstr "Also manage this account (open the web UI signed in, make API tokens)"
+
+#: src/components/ConfirmRemove.tsx
+msgid "Also remove the files from disk"
+msgstr "Also remove the files from disk"
+
+#: src/components/ConfirmRemove.tsx
+msgid "Also remove the files from disk ({sizeText})"
+msgstr "Also remove the files from disk ({sizeText})"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Also serve the web UI and API to other devices, like the daemon does"
@@ -1968,6 +1982,10 @@ msgstr "Applies once a ratio or a time is set"
 #: src/components/clientImport.ts
 msgid "Applies when the daemon next restarts."
 msgstr "Applies when the daemon next restarts."
+
+#: src/settings/TrashCard.tsx
+msgid "Applies when you, a rule, a plugin, or another app removes a torrent with its files. When off, the files are deleted for good."
+msgstr "Applies when you, a rule, a plugin, or another app removes a torrent with its files. When off, the files are deleted for good."
 
 #: src/components/QuickLabelDialog.tsx
 msgid "Apply label"
@@ -2331,6 +2349,7 @@ msgstr "Can't use"
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/RuleEditor.tsx
+#: src/settings/TrashCard.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/Invitations.tsx
 msgid "Cancel"
@@ -3090,6 +3109,10 @@ msgstr "Dates (2026-11-08)"
 msgid "Dates added and completed"
 msgstr "Dates added and completed"
 
+#: src/settings/TrashCard.tsx
+msgid "days"
+msgstr "days"
+
 #: src/settings/AltSpeedsCard.tsx
 msgid "Days it starts on"
 msgstr "Days it starts on"
@@ -3144,6 +3167,15 @@ msgstr "Delete"
 msgid "Delete {name}, with their passkeys, tokens and memberships?"
 msgstr "Delete {name}, with their passkeys, tokens and memberships?"
 
+#: src/components/ConfirmRemove.tsx
+#: src/settings/TrashCard.tsx
+msgid "Delete for good"
+msgstr "Delete for good"
+
+#: src/settings/TrashCard.tsx
+msgid "Delete from the trash after"
+msgstr "Delete from the trash after"
+
 #: src/components/FilesTreeTab.tsx
 msgid "Delete held files ({heldCount}, {heldBytes})"
 msgstr "Delete held files ({heldCount}, {heldBytes})"
@@ -3161,6 +3193,7 @@ msgid "Delete the space"
 msgstr "Delete the space"
 
 #: src/rules/RulesPage.tsx
+#: src/settings/TrashCard.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Delete…"
@@ -3170,6 +3203,10 @@ msgstr "Delete…"
 #: src/components/FilesTreeTab.tsx
 msgid "deleted"
 msgstr "deleted"
+
+#: src/settings/TrashCard.tsx
+msgid "Deleting them frees {frees}. The rest are also linked elsewhere on the drive, and stay there."
+msgstr "Deleting them frees {frees}. The rest are also linked elsewhere on the drive, and stay there."
 
 #: src/rules/ChannelsSection.tsx
 #: src/spaces/SpacesPage.tsx
@@ -3592,6 +3629,10 @@ msgstr "Empty for a proxy without one"
 msgid "Empty limits leave only the server's own."
 msgstr "Empty limits leave only the server's own."
 
+#: src/settings/TrashCard.tsx
+msgid "Empty the trash…"
+msgstr "Empty the trash…"
+
 #: src/settings/ServerSections.tsx
 msgid "Empty uses the system cap. Mainly for very large torrent lists or a low system limit."
 msgstr "Empty uses the system cap. Mainly for very large torrent lists or a low system limit."
@@ -3892,6 +3933,18 @@ msgstr "Files layout"
 #: src/settings/ServerSections.tsx
 msgid "Files open at once"
 msgstr "Files open at once"
+
+#: src/components/ConfirmRemove.tsx
+msgid "Files used by another torrent in apitorrent stay."
+msgstr "Files used by another torrent in apitorrent stay."
+
+#: src/settings/TrashCard.tsx
+msgid "Files you remove can go to a trash folder on the same drive. They take up space until they are deleted from it."
+msgstr "Files you remove can go to a trash folder on the same drive. They take up space until they are deleted from it."
+
+#: src/settings/TrashCard.tsx
+msgid "Files you remove can go to this computer's own trash."
+msgstr "Files you remove can go to this computer's own trash."
 
 #: src/components/torrentMenuModel.tsx
 msgid "Filter"
@@ -4926,6 +4979,10 @@ msgstr "latest at {path}"
 msgid "Latest: <0>{path}</0>"
 msgstr "Latest: <0>{path}</0>"
 
+#: src/settings/TrashCard.tsx
+msgid "Leave blank to keep files until you empty it."
+msgstr "Leave blank to keep files until you empty it."
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "Leave empty for the label's folder, or the space's default folder."
 msgstr "Leave empty for the label's folder, or the space's default folder."
@@ -5351,6 +5408,10 @@ msgstr "Move to bottom of queue"
 msgid "Move to held area"
 msgstr "Move to held area"
 
+#: src/components/trash.ts
+msgid "Move to Recycle Bin"
+msgstr "Move to Recycle Bin"
+
 #: src/App.tsx
 msgid "Move to the bottom of the queue"
 msgstr "Move to the bottom of the queue"
@@ -5372,6 +5433,10 @@ msgstr "Move to top"
 #: src/App.tsx
 msgid "Move to top of queue"
 msgstr "Move to top of queue"
+
+#: src/components/trash.ts
+msgid "Move to trash"
+msgstr "Move to trash"
 
 #: src/plugins/settingsSchema.ts
 msgid "move torrent data within the download folder, and rename files and folders"
@@ -5532,6 +5597,7 @@ msgstr "never"
 #: src/auth/AccountPage.tsx
 #: src/settings/BlocklistCard.tsx
 #: src/settings/ServerSections.tsx
+#: src/settings/TrashCard.tsx
 msgid "Never"
 msgstr "Never"
 
@@ -6637,10 +6703,6 @@ msgstr "per space"
 msgid "percent used"
 msgstr "percent used"
 
-#: src/settings/ServerSections.tsx
-msgid "Permanently deletes its files from disk without asking, except files another torrent uses."
-msgstr "Permanently deletes its files from disk without asking, except files another torrent uses."
-
 #: src/plugins/PluginsPage.tsx
 msgid "Permissions"
 msgstr "Permissions"
@@ -6911,9 +6973,17 @@ msgstr "Publisher's channel key <0>(from its Rules page; empty: pin the first fe
 msgid "Publishes"
 msgstr "Publishes"
 
+#: src/settings/TrashCard.tsx
+msgid "Put back"
+msgstr "Put back"
+
 #: src/components/PackForm.tsx
 msgid "Put it in"
 msgstr "Put it in"
+
+#: src/settings/TrashCard.tsx
+msgid "Putting files back doesn't add their torrent again. Add its .torrent file or magnet link with the same folder, and apitorrent finds the files."
+msgstr "Putting files back doesn't add their torrent again. Add its .torrent file or magnet link with the same folder, and apitorrent finds the files."
 
 #: src/components/StatusTips.tsx
 msgid "Queries"
@@ -7161,7 +7231,6 @@ msgid "Remove all tags"
 msgstr "Remove all tags"
 
 #: src/components/ConfirmRemove.tsx
-#: src/settings/ServerSections.tsx
 msgid "Remove and delete files"
 msgstr "Remove and delete files"
 
@@ -7173,13 +7242,10 @@ msgstr "Remove filter {filter}: {value}"
 msgid "Remove group"
 msgstr "Remove group"
 
-#: src/settings/ServerSections.tsx
-msgid "Remove it and delete its files"
-msgstr "Remove it and delete its files"
-
 #: src/components/SeedLimitsFields.tsx
-msgid "Remove it and delete the files"
-msgstr "Remove it and delete the files"
+#: src/settings/ServerSections.tsx
+msgid "Remove it and its files"
+msgstr "Remove it and its files"
 
 #: src/components/SeedLimitsFields.tsx
 #: src/settings/ServerSections.tsx
@@ -7234,6 +7300,10 @@ msgstr "Remove tier {number}"
 msgid "Remove torrent"
 msgstr "Remove torrent"
 
+#: src/components/ConfirmRemove.tsx
+msgid "Remove torrent and files"
+msgstr "Remove torrent and files"
+
 #: src/plugins/settingsSchema.ts
 msgid "remove torrents, and delete their data"
 msgstr "remove torrents, and delete their data"
@@ -7241,6 +7311,10 @@ msgstr "remove torrents, and delete their data"
 #: src/settings/WatchFoldersCard.tsx
 msgid "Remove watch folder"
 msgstr "Remove watch folder"
+
+#: src/settings/ServerSections.tsx
+msgid "Remove with files"
+msgstr "Remove with files"
 
 #: src/settings/ServerSections.tsx
 msgid "Remove, keep files"
@@ -7256,6 +7330,10 @@ msgstr "Remove…"
 #: src/rules/ruleForm.ts
 msgid "Removed"
 msgstr "Removed"
+
+#: src/settings/TrashCard.tsx
+msgid "Removed {trashedAt}."
+msgstr "Removed {trashedAt}."
 
 #: src/rules/ruleForm.ts
 msgid "Removed: not taken again"
@@ -7542,6 +7620,10 @@ msgstr "Running in total"
 #: src/desktop/ProfilesPanel.tsx
 msgid "Runs on this computer"
 msgstr "Runs on this computer"
+
+#: src/settings/ServerSections.tsx
+msgid "Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another torrent in apitorrent stay."
+msgstr "Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another torrent in apitorrent stay."
 
 #: src/components/AltSpeedsPanel.tsx
 msgid "Same as the usual limits right now."
@@ -8902,6 +8984,10 @@ msgstr "The torrent stays as is, and its details name the newer version."
 msgid "The torrents here still need {torrentsLeft}, but only {available} is available."
 msgstr "The torrents here still need {torrentsLeft}, but only {available} is available."
 
+#: src/settings/TrashCard.tsx
+msgid "The trash is empty."
+msgstr "The trash is empty."
+
 #: src/spaces/SpacesPage.tsx
 msgid "The Users page manages everyone's accounts."
 msgstr "The Users page manages everyone's accounts."
@@ -9388,6 +9474,10 @@ msgstr "Transfers"
 msgid "Transport"
 msgstr "Transport"
 
+#: src/settings/TrashCard.tsx
+msgid "Trash"
+msgstr "Trash"
+
 #: src/components/FilesTreeTab.tsx
 msgid "Tree"
 msgstr "Tree"
@@ -9681,6 +9771,10 @@ msgstr "Use the folder's full path on the server."
 msgid "Use the original name"
 msgstr "Use the original name"
 
+#: src/settings/TrashCard.tsx
+msgid "Use the trash by default"
+msgstr "Use the trash by default"
+
 #: src/components/AltSpeedsPanel.tsx
 #: src/settings/AltSpeedsCard.tsx
 msgid "Use them on a schedule"
@@ -9834,16 +9928,16 @@ msgid "Watch folder {number} needs a path."
 msgstr "Watch folder {number} needs a path."
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor"
-msgstr "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty"
+msgstr "watch folder watched auto add automatic autoadd drop directory magnet naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folders"
 msgstr "Watch folders"
 
 #: src/settings/model.ts
-msgid "Watch folders, file names, download order, unfinished files, free space, moving finished files, and where other computers find downloads"
-msgstr "Watch folders, file names, download order, unfinished files, free space, moving finished files, and where other computers find downloads"
+msgid "Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, and where other computers find downloads"
+msgstr "Watch folders, file names, download order, unfinished files, free space, moving finished files, the trash, and where other computers find downloads"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch this folder"
@@ -9894,6 +9988,10 @@ msgstr "What happens"
 #: src/components/MultiDetailPane.tsx
 msgid "What happens to deselected files"
 msgstr "What happens to deselected files"
+
+#: src/components/ConfirmRemove.tsx
+msgid "What happens to the files"
+msgstr "What happens to the files"
 
 #: src/components/ImportWizard.tsx
 msgid "What is \"{name} saved under\"?"
@@ -10026,6 +10124,10 @@ msgstr "Whichever comes first. A group, or a torrent in its details, can set its
 #: src/plugins/SchemaForm.tsx
 msgid "will be cleared"
 msgstr "will be cleared"
+
+#: src/settings/TrashCard.tsx
+msgid "Will be deleted for good after {expiresAt}."
+msgstr "Will be deleted for good after {expiresAt}."
 
 #: src/settings/ServerSections.tsx
 msgid "will be removed"

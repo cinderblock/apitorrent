@@ -1244,8 +1244,8 @@ a tracker adapter does:
    the one named is refused.
 3. Once the newer version is complete and checked, `library.updatedVersions` decides:
    `keepSeeding` (the default) leaves the old torrent linked, `removeKeepFiles` removes it
-   and keeps its files, and `removeDeleteFiles` deletes them too, unless another torrent
-   uses one of them.
+   and keeps its files, and `removeDeleteFiles` removes them too (see "Removing files, and the
+   trash"), unless another torrent uses one of them.
 
 ## Resource limits
 
@@ -1358,6 +1358,28 @@ hashes, never disk names.
 - The content library gives a waiting torrent nothing either. A copy or a move to another disk
   that would go below the floor isn't started; moves of completed files are tried again every
   5 minutes.
+
+### Removing files, and the trash
+
+- Removing a torrent keeps its files, moves them to the trash, or deletes them for good
+  (`core::trash::RemovedFiles`; `DELETE /torrents/{id}` with `trash=true`, or `deleteFiles=true`
+  and `trash=false`). Whoever only says `deleteFiles` gets what `Settings::trash.by_default`
+  says: plugins, the qBittorrent-compatible API, seed limits, and updated versions.
+- Either way, a file that another torrent uses stays, in any space and under any info-hash. So
+  do all the files of a torrent that another client still has.
+- The trash is a folder named `.apitorrent-trash` at the top of the storage folder, or of the
+  part of it that is on the file's drive. Moving there is a rename, tried first with an empty
+  file. There is no falling back to a copy or to deleting: if it can't be done, the torrent stays
+  and seeds on, and the answer (409, `trash_failed`) says why.
+- What was where is written down before the first file moves (`trash` in the database), and the
+  torrent goes in the same transaction that says all files are there. After a stop in between,
+  the next start puts them back before any torrent runs.
+- Server admins see what is in the trash, how much deleting it frees, put items back, and delete
+  them (`/api/v1/trash`). Items go by themselves after `keep_days`, unless one of their drives is
+  away. Only the files an item lists are ever deleted, and never through a link.
+- The desktop app on Windows and macOS uses the system's own trash instead. On Windows, files
+  that don't fit in the Recycle Bin are refused, because Windows would delete those for good.
+- Nothing is saved, moved, or looked for in a trash.
 
 ## Remote file access (thin client)
 

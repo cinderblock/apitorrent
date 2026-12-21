@@ -894,11 +894,11 @@ impl TorrentHandle {
         self.command(Command::SetReused(files)).await;
     }
 
-    /// Delete the torrent's held copies and part store, and its downloaded files too when
-    /// `save_files` is set. Call it after [`TorrentHandle::shutdown`].
-    pub async fn delete_data(&self, save_files: bool) -> std::io::Result<()> {
+    /// Delete the torrent's held copies and part store, and with `save_files` its downloaded
+    /// files too, but not those it names. Call it after [`TorrentHandle::shutdown`].
+    pub async fn delete_data(&self, save_files: Option<HashSet<usize>>) -> std::io::Result<()> {
         let storage = self.storage.clone();
-        tokio::task::spawn_blocking(move || storage.delete(save_files))
+        tokio::task::spawn_blocking(move || storage.delete(save_files.as_ref()))
             .await
             .map_err(std::io::Error::other)?
     }
@@ -5246,7 +5246,7 @@ mod tests {
         fn create_empty_files(&self) -> std::io::Result<()> {
             Ok(())
         }
-        fn delete(&self, _: bool) -> std::io::Result<()> {
+        fn delete(&self, _: Option<&HashSet<usize>>) -> std::io::Result<()> {
             Ok(())
         }
     }

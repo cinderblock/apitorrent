@@ -44,6 +44,7 @@ mod speeds;
 pub mod storage;
 pub mod store;
 mod tags;
+pub mod trash;
 #[doc(hidden)]
 mod unfinished;
 pub mod watch_folders;
@@ -82,6 +83,7 @@ use apitorrent_types::{
 
 use crate::db::{Completed, Database, ResumeRow, TorrentRow};
 pub use crate::store::{Patch, Snapshot, Store};
+use crate::trash::RemovedFiles;
 
 /// How often summaries are refreshed from the engine.
 const REFRESH: Duration = Duration::from_secs(1);
@@ -161,6 +163,9 @@ pub enum CoreError {
     /// The same work is already running (an import into the space, say).
     #[error("{0}")]
     Busy(String),
+    /// Files couldn't go to the trash (see `trash`).
+    #[error("{0}")]
+    Trash(String),
     /// A URL didn't lead to a torrent.
     #[error("couldn't download the torrent: {0}")]
     Fetch(String),
@@ -184,6 +189,7 @@ impl CoreError {
             CoreError::InvalidRequest(_) => "invalid_request",
             CoreError::OtherOwner(_) => "other_owner",
             CoreError::Busy(_) => "busy",
+            CoreError::Trash(_) => "trash_failed",
             CoreError::Fetch(_) => "fetch_failed",
             CoreError::NeedsCopy(_) => "needs_copy",
             CoreError::Database(_) | CoreError::Io(_) => "internal",
@@ -509,6 +515,8 @@ struct Inner {
     alt_speeds: speeds::AltSpeedsState,
     /// The programs run when torrents are added or finish (see `programs`), once set.
     programs: std::sync::OnceLock<programs::Programs>,
+    /// See `trash`.
+    trash: trash::TrashState,
 }
 
 pub(crate) const SETTINGS_KEY: &str = "settings";
@@ -647,6 +655,7 @@ impl Core {
                 watch: crate::watch_folders::WatchState::default(),
                 alt_speeds: speeds::AltSpeedsState::default(),
                 programs: std::sync::OnceLock::new(),
+                trash: trash::TrashState::default(),
             }),
         };
         core.restore_alt_speeds().await?;
@@ -654,6 +663,7 @@ impl Core {
         // Before any torrent starts, so a listed peer is refused from the first connection.
         core.restore_blocklist().await;
         core.restore_plugin_blocklists().await;
+        core.settle_trash().await?;
         core.restore().await?;
         core.load_fingerprints().await;
         match core.db(|db| db.seed_states()).await {
@@ -678,6 +688,7 @@ impl Core {
         tokio::spawn(core.clone().blocklist_loop());
         tokio::spawn(core.clone().watch_loop());
         tokio::spawn(core.clone().floor_loop());
+        tokio::spawn(core.clone().trash_loop());
         core.start_library().await;
         Ok(core)
     }
@@ -4354,15 +4365,10 @@ impl Core {
         let lock = self.files_lock(&key.id);
         let _files = lock.lock().await;
         let primary = self.is_primary(key);
-        let (old, handle, from, to, places, others) = {
+        let others = self.other_entries(key);
+        let (old, handle, from, to, places) = {
             let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
             let e = torrents.get(key).ok_or("it was removed")?;
-            let mut others: Vec<(Key, i64)> = torrents
-                .iter()
-                .filter(|(k, _)| k.id == key.id && *k != key)
-                .map(|(k, x)| (k.clone(), x.added_at))
-                .collect();
-            others.sort_by_key(|(k, at)| (*at, k.space));
             (
                 e.save_path.clone(),
                 e.handle.clone(),
@@ -4371,23 +4377,14 @@ impl Core {
                 (0..e.torrent.info.files.len())
                     .map(|i| e.files.place(i))
                     .collect::<Vec<_>>(),
-                others,
             )
         };
-        let k = key.clone();
-        let recorded = self
-            .db(move |db| db.held_path(&k))
-            .await
-            .map_err(|e| e.to_string())?;
+        let old_held = self.held_area(key, &old).await.map_err(|e| e.to_string())?;
         let data_dir = self.inner.config.data_dir.clone();
-        let (id, old2, new2) = (key.id.clone(), old.clone(), new.to_path_buf());
-        let (old_held, new_held) = tokio::task::spawn_blocking(move || {
-            let old_held =
-                recorded.map_or_else(|| held_path_for(&data_dir, &old2, &id), PathBuf::from);
-            (old_held, held_path_for(&data_dir, &new2, &id))
-        })
-        .await
-        .expect("held path probe panicked");
+        let (id, new2) = (key.id.clone(), new.to_path_buf());
+        let new_held = tokio::task::spawn_blocking(move || held_path_for(&data_dir, &new2, &id))
+            .await
+            .expect("held path probe panicked");
         // Files already moved when they completed stay where they are, and so do those that
         // aren't complete yet, in the folder for them.
         let files: Vec<journal::FileMove> = from
@@ -4421,22 +4418,8 @@ impl Core {
             return Err(why);
         }
         let resume = if primary {
-            let have = handle.have().await;
-            let h = handle.clone();
-            let placements = tokio::task::spawn_blocking(move || h.placements())
-                .await
-                .expect("placements task panicked");
-            let linked = handle.linked();
-            handle.shutdown().await;
             pairs.extend(held_move.clone());
-            // Without a known set of pieces (it was checking), it checks again.
-            have.map(|have| SwarmResume {
-                held_path: new_held.clone(),
-                have: Some(have),
-                check_missing: false,
-                placements,
-                linked,
-            })
+            Self::stop_swarm(&handle, new_held.clone()).await
         } else {
             None
         };
@@ -4513,6 +4496,59 @@ impl Core {
         });
         self.restart_after_move(key, primary, &others, resume);
         moved.map_err(|f| f.error)
+    }
+
+    /// The same torrent's entries in other spaces, oldest first.
+    fn other_entries(&self, key: &Key) -> Vec<(Key, i64)> {
+        let mut others: Vec<(Key, i64)> = self
+            .inner
+            .torrents
+            .read()
+            .expect("torrents lock poisoned")
+            .iter()
+            .filter(|(k, _)| k.id == key.id && *k != key)
+            .map(|(k, x)| (k.clone(), x.added_at))
+            .collect();
+        others.sort_by_key(|(k, at)| (*at, k.space));
+        others
+    }
+
+    /// Where an entry saved in `save_path` keeps its held files.
+    async fn held_area(
+        &self,
+        key: &Key,
+        save_path: &std::path::Path,
+    ) -> Result<PathBuf, CoreError> {
+        let k = key.clone();
+        if let Some(recorded) = self.db(move |db| db.held_path(&k)).await? {
+            return Ok(recorded.into());
+        }
+        let data_dir = self.inner.config.data_dir.clone();
+        let (save, id) = (save_path.to_path_buf(), key.id.clone());
+        Ok(
+            tokio::task::spawn_blocking(move || held_path_for(&data_dir, &save, &id))
+                .await
+                .expect("held path probe panicked"),
+        )
+    }
+
+    /// Stop a swarm's engine torrent so its files can move, and return what it picks up from
+    /// when it starts again. `None` while it was being checked: it is checked again then.
+    async fn stop_swarm(handle: &TorrentHandle, held_path: PathBuf) -> Option<SwarmResume> {
+        let have = handle.have().await;
+        let h = handle.clone();
+        let placements = tokio::task::spawn_blocking(move || h.placements())
+            .await
+            .expect("placements task panicked");
+        let linked = handle.linked();
+        handle.shutdown().await;
+        have.map(|have| SwarmResume {
+            held_path,
+            have: Some(have),
+            check_missing: false,
+            placements,
+            linked,
+        })
     }
 
     /// Start a primary's swarm again after its files moved (or failed to), unless the server
@@ -4850,10 +4886,30 @@ impl Core {
         paths
     }
 
-    /// Remove a torrent from its space, and optionally its downloaded files. Only this
-    /// space's files are touched: another space's copy of the same torrent keeps its files
-    /// and keeps seeding. Held copies and the part store go with the swarm's last entry.
+    /// Remove a torrent from its space, and with `delete_files` its downloaded files: to the
+    /// trash or for good, whichever the settings say. See [`Self::remove_with`].
     pub async fn remove(&self, key: &Key, delete_files: bool) -> Result<(), CoreError> {
+        let files = if delete_files {
+            self.default_removal()
+        } else {
+            RemovedFiles::Keep
+        };
+        self.remove_with(key, files).await
+    }
+
+    /// Remove a torrent from its space, and do what `files` says with its downloaded files.
+    /// Only its own are touched: another space's copy of the same torrent keeps its files and
+    /// keeps seeding, and a file another torrent uses stays. Held copies and the part store go
+    /// with the swarm's last entry. If the files can't go to the trash, the torrent stays.
+    pub async fn remove_with(&self, key: &Key, files: RemovedFiles) -> Result<(), CoreError> {
+        // On a task of its own: a client that hangs up mustn't stop it halfway.
+        let (core, key) = (self.clone(), key.clone());
+        tokio::spawn(async move { core.remove_now(&key, files).await })
+            .await
+            .expect("removing a torrent panicked")
+    }
+
+    async fn remove_now(&self, key: &Key, files: RemovedFiles) -> Result<(), CoreError> {
         let pending = self
             .inner
             .pending
@@ -4867,12 +4923,15 @@ impl Core {
             tracing::info!(torrent = %key, "magnet link removed");
             return Ok(());
         }
+        if files == RemovedFiles::Trash {
+            self.trash_torrent(key).await?;
+        }
+        let delete_files = files == RemovedFiles::Delete;
         let (entry, others) = {
             let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
-            if torrents.get(key).is_some_and(|e| e.moving) {
-                return Err(CoreError::InvalidRequest(
-                    "its files are being moved; remove it when that is done".into(),
-                ));
+            if files != RemovedFiles::Trash {
+                let e = torrents.get(key).ok_or(CoreError::NotFound)?;
+                Self::check_removable(e, delete_files)?;
             }
             let entry = torrents.remove(key).ok_or(CoreError::NotFound)?;
             let mut others: Vec<(Key, i64)> = torrents
@@ -4885,7 +4944,7 @@ impl Core {
         };
         let primary = self.is_primary(key);
         let mine = Self::entry_paths(&entry);
-        if !delete_files {
+        if files == RemovedFiles::Keep {
             // Files left behind under a library folder stay reusable (see `folders`).
             let complete = self
                 .complete_files(key, &entry.handle, &entry.torrent, &entry.placed)
@@ -4893,15 +4952,12 @@ impl Core {
             self.keep_as_folder_files(&entry.torrent, &mine, &complete)
                 .await;
         }
-        // Paths another entry of the torrent also uses (two spaces saving to one folder)
-        // are never deleted.
-        let shared: std::collections::HashSet<PathBuf> = {
-            let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
-            others
-                .iter()
-                .filter_map(|(k, _)| torrents.get(k))
-                .flat_map(Self::entry_paths)
-                .collect()
+        // Files another torrent also uses are never deleted: this one in another space that
+        // saves to the same folder, or another one of the same content.
+        let shared = if delete_files {
+            self.used_elsewhere(key, &mine).await
+        } else {
+            HashSet::new()
         };
         if others.is_empty() {
             entry.handle.shutdown().await;
@@ -4915,13 +4971,17 @@ impl Core {
             if let Err(e) = self.db(move |db| db.delete_reuse(&id)).await {
                 tracing::warn!(torrent = %key, error = %e, "could not delete file reuse records");
             }
-            if let Err(e) = entry.handle.delete_data(delete_files).await {
+            if let Err(e) = entry
+                .handle
+                .delete_data(delete_files.then_some(shared))
+                .await
+            {
                 tracing::warn!(torrent = %key, error = %e, "could not delete all of the torrent's data");
             }
         } else if primary {
             // The swarm moves to the next entry's files.
             entry.handle.shutdown().await;
-            if let Err(e) = entry.handle.delete_data(false).await {
+            if let Err(e) = entry.handle.delete_data(None).await {
                 tracing::warn!(torrent = %key, error = %e, "could not delete the held copies and part store");
             }
             if delete_files {
@@ -4951,21 +5011,18 @@ impl Core {
             .lock()
             .expect("seeding lock poisoned")
             .remove(key);
-        tracing::info!(torrent = %key, delete_files, "torrent removed");
+        tracing::info!(torrent = %key, ?files, "torrent removed");
         Ok(())
     }
 
-    /// Delete an entry's own files, keeping any another entry uses, and the folders that
-    /// end up empty below the save path.
-    async fn delete_paths(
-        paths: &[PathBuf],
-        keep: &std::collections::HashSet<PathBuf>,
-        root: &std::path::Path,
-    ) {
+    /// Delete an entry's own files, but not those `keep` names by their place in `paths`, and
+    /// the folders that end up empty below the save path.
+    async fn delete_paths(paths: &[PathBuf], keep: &HashSet<usize>, root: &std::path::Path) {
         let paths: Vec<PathBuf> = paths
             .iter()
-            .filter(|p| !keep.contains(*p))
-            .cloned()
+            .enumerate()
+            .filter(|(i, _)| !keep.contains(i))
+            .map(|(_, p)| p.clone())
             .collect();
         let root = root.to_path_buf();
         let _ = tokio::task::spawn_blocking(move || {
@@ -5118,7 +5175,10 @@ impl Core {
                 .iter()
                 .filter_map(|(k, e)| {
                     let swarm = swarms.get(&k.id)?;
-                    if swarm.primary == k.space || e.place_retry.is_some_and(|t| now < t) {
+                    if swarm.primary == k.space
+                        || e.moving
+                        || e.place_retry.is_some_and(|t| now < t)
+                    {
                         return None;
                     }
                     let todo: Vec<usize> = (0..e.placed.len())

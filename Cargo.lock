@@ -278,6 +278,7 @@ dependencies = [
  "directories",
  "futures-util",
  "keyring",
+ "objc2-foundation",
  "rand 0.10.3",
  "serde",
  "serde_json",
@@ -296,6 +297,8 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "windows",
+ "windows-core",
  "windows-sys 0.61.2",
 ]
 

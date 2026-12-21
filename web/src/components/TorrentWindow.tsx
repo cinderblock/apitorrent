@@ -125,9 +125,9 @@ export function TorrentWindow({ id, status: auth }: { id: string; status: AuthSt
               names={[summary.name]}
               totalSize={summary.size}
               onClose={() => setRemoving(false)}
-              onConfirm={(deleteFiles) => {
+              onConfirm={(files) => {
                 setRemoving(false);
-                runAction(t`Couldn't remove`, () => api.remove(summary.id, deleteFiles));
+                runAction(t`Couldn't remove`, () => api.remove(summary.id, files));
               }}
             />
           )}

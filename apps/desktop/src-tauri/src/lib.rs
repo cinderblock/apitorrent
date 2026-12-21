@@ -18,6 +18,8 @@ mod profiles;
 mod shares;
 mod single_instance;
 mod state;
+#[cfg(any(windows, target_os = "macos"))]
+mod system_trash;
 mod theme;
 
 use std::sync::Arc;

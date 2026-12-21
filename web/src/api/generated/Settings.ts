@@ -12,6 +12,7 @@ import type { NamingPolicy } from "./NamingPolicy";
 import type { ProxySettings } from "./ProxySettings";
 import type { QueueSettings } from "./QueueSettings";
 import type { SeedLimits } from "./SeedLimits";
+import type { TrashSettings } from "./TrashSettings";
 import type { UnfinishedFiles } from "./UnfinishedFiles";
 import type { WatchFolder } from "./WatchFolder";
 
@@ -107,6 +108,10 @@ blocklist: BlocklistSettings,
  * A second pair of server-wide rates, for parts of the week or at the flip of a switch.
  */
 altSpeeds: AltSpeeds, 
+/**
+ * Whether removed files go to a trash, and how long they stay there.
+ */
+trash: TrashSettings, 
 /**
  * The network interface torrent traffic uses. Applies at once. A settings update
  * without it keeps the stored one, so a client that doesn't know this setting can't

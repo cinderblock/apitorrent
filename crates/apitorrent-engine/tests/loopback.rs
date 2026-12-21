@@ -1,5 +1,6 @@
 //! End-to-end transfers between real sessions over loopback TCP.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -844,7 +845,7 @@ async fn delete_data_removes_everything() {
     wait_for("tail.bin to be held", || held_tail.exists()).await;
 
     leech.shutdown().await;
-    leech.delete_data(true).await.unwrap();
+    leech.delete_data(Some(HashSet::new())).await.unwrap();
     assert!(
         !leech_dir.path().join("pack").exists(),
         "torrent directory removed"

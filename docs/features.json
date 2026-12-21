@@ -337,11 +337,12 @@
         },
         {
           "name": "Delete files to the trash",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "biglybt": "yes"
-          }
+          },
+          "notes": "On a server, a folder on the same drive that can be listed, put back, and emptied. The desktop app uses the system's own."
         },
         {
           "name": "Skip files by pattern on every add",

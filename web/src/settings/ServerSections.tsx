@@ -22,6 +22,7 @@ import { AmountInput, ChoiceCards, ListInput, Note, RateInput, SettingCard, Sett
 import { AltSpeedsCard } from "./AltSpeedsCard";
 import { BindCard } from "./BindCard";
 import { ProgramsCard } from "./ProgramsCard";
+import { TrashCard } from "./TrashCard";
 import { WatchFoldersCard } from "./WatchFoldersCard";
 
 const GIB = 1024 ** 3;
@@ -89,7 +90,7 @@ export function TransfersSection(props: DraftProps) {
 const SEED_ACTIONS: readonly Choice<SeedLimitAction>[] = [
   { value: "pause", label: t`Pause it`, description: t`Resume it by hand to seed on; its limits then leave it alone.` },
   { value: "remove", label: t`Remove it, keep the files` },
-  { value: "removeWithData", label: t`Remove it and delete its files`, tone: "warn" },
+  { value: "removeWithData", label: t`Remove it and its files`, tone: "warn" },
 ];
 
 function hours(minutes: number): number {
@@ -595,6 +596,7 @@ export function FilesSection(props: DraftProps) {
       >
         <MoveRows idPrefix="s-move" value={draft.moveCompleted} onChange={(moveCompleted) => update({ moveCompleted })} />
       </SettingCard>
+      <TrashCard {...props} />
       <SettingCard
         title={t`Open files`}
         description={t`How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database.`}
@@ -640,7 +642,7 @@ const DEDUPE: readonly Choice<Settings["library"]["dedupe"]>[] = [
 const UPDATED: readonly Choice<Settings["library"]["updatedVersions"]>[] = [
   { value: "keepSeeding", label: t`Keep it`, description: t`The torrent stays as is, and its details name the newer version.` },
   { value: "removeKeepFiles", label: t`Remove, keep files`, description: t`Its files stay on disk.` },
-  { value: "removeDeleteFiles", label: t`Remove and delete files`, description: t`Permanently deletes its files from disk without asking, except files another torrent uses.` },
+  { value: "removeDeleteFiles", label: t`Remove with files`, description: t`Runs without asking. The files are deleted for good, unless “Use the trash by default” is on. Files used by another torrent in apitorrent stay.` },
 ];
 
 export function LibrarySection({ draft, update, saved, serverAdmin }: DraftProps) {

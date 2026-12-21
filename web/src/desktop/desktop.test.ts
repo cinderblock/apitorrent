@@ -92,8 +92,8 @@ describe("the desktop transport", () => {
         : { status: 409, contentType: "application/json", body: '{"code":"duplicate","message":"the torrent is already added"}' },
     );
     setTransport(desktopTransport);
-    await api.remove("abc", true);
-    expect(calls[0]!.args).toMatchObject({ method: "DELETE", path: "/api/v1/torrents/abc?deleteFiles=true" });
+    await api.remove("abc", "delete");
+    expect(calls[0]!.args).toMatchObject({ method: "DELETE", path: "/api/v1/torrents/abc?deleteFiles=true&trash=false" });
     await expect(api.add({ source: { kind: "magnet", uri: "magnet:?x" }, paused: false, label: null, savePath: null, filePriorities: null, unwantedPolicy: "hold" })).rejects.toMatchObject({
       status: 409,
       code: "duplicate",

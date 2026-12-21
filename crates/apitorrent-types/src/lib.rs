@@ -30,6 +30,7 @@ pub mod speeds;
 pub mod storage;
 pub mod tags;
 pub mod tls;
+pub mod trash;
 pub mod update;
 pub mod users;
 pub mod watch;
@@ -699,6 +700,9 @@ pub struct Settings {
     /// A second pair of server-wide rates, for parts of the week or at the flip of a switch.
     #[serde(default)]
     pub alt_speeds: speeds::AltSpeeds,
+    /// Whether removed files go to a trash, and how long they stay there.
+    #[serde(default)]
+    pub trash: trash::TrashSettings,
     /// The network interface torrent traffic uses. Applies at once. A settings update
     /// without it keeps the stored one, so a client that doesn't know this setting can't
     /// send traffic out another way; the API always gives it.

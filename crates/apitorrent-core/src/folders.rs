@@ -79,7 +79,9 @@ pub fn walk(root: &Path, stop: &AtomicBool) -> Result<Vec<(String, u64, i64)>, W
             };
             let path = entry.path();
             if kind.is_dir() {
-                stack.push(path);
+                if !crate::trash::inside(Path::new(&entry.file_name())) {
+                    stack.push(path);
+                }
                 continue;
             }
             if !kind.is_file() {

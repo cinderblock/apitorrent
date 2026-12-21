@@ -13,7 +13,9 @@ use crate::catch_up::ImportChoices;
 use crate::watch_folders::Stamp;
 
 mod library;
+mod trash;
 pub use library::{FolderFile, FolderRow};
+pub(crate) use trash::TrashRow;
 
 /// Each entry upgrades the schema by one version. Never edit a released migration; add a
 /// new one.
@@ -310,6 +312,24 @@ const MIGRATIONS: &[&str] = &[
         record TEXT NOT NULL,
         PRIMARY KEY (space_id, torrent)
     ) WITHOUT ROWID;
+    ",
+    // 29: what is in the trash (see `trash`). `files` and `folders` are JSON. `done` is 0
+    // until every file is there.
+    "
+    CREATE TABLE trash (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        space_id   INTEGER,
+        name       TEXT NOT NULL,
+        reason     INTEGER NOT NULL,
+        source     TEXT NOT NULL,
+        folders    TEXT NOT NULL,
+        files      TEXT NOT NULL,
+        file_count INTEGER NOT NULL,
+        bytes      INTEGER NOT NULL,
+        frees      INTEGER NOT NULL,
+        trashed_at INTEGER NOT NULL,
+        done       INTEGER NOT NULL DEFAULT 0
+    );
     ",
 ];
 
