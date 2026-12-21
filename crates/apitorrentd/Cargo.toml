@@ -16,6 +16,7 @@ apitorrent-core.workspace = true
 apitorrent-dht.workspace = true
 apitorrent-mse.workspace = true
 apitorrent-engine.workspace = true
+apitorrent-log.workspace = true
 apitorrent-memory.workspace = true
 apitorrent-netif.workspace = true
 apitorrent-plugin-api.workspace = true

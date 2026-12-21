@@ -973,7 +973,7 @@
         },
         {
           "name": "Log viewer",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -981,7 +981,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "For plugins. To do: for everything else."
+          "notes": "Live in the settings, for server admins, with passwords, tokens, and passkeys taken out. Each plugin has a log of its own."
         },
         {
           "name": "Prometheus metrics",

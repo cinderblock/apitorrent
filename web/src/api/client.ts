@@ -73,6 +73,7 @@ import type { StorageRoot } from "./generated/StorageRoot";
 import type { TorrentLimits } from "./generated/TorrentLimits";
 import type { PasskeyInfo } from "./generated/PasskeyInfo";
 import type { ServerInfo } from "./generated/ServerInfo";
+import type { ServerLogPage } from "./generated/ServerLogPage";
 import type { SessionInfo } from "./generated/SessionInfo";
 import type { SetupPasswordRequest } from "./generated/SetupPasswordRequest";
 import type { SetupStartRequest } from "./generated/SetupStartRequest";
@@ -363,6 +364,18 @@ export const trashApi = {
   findLeftovers: () => request<Leftovers>("POST", "/leftovers"),
   /** Move some of them to the trash. */
   trashLeftovers: (paths: string[]) => request<TrashReport>("POST", "/leftovers/trash", { paths }),
+};
+
+/** Where the server's log is downloaded from, as a text file. */
+export function logFilePath(): string {
+  return `${base()}/log/file`;
+}
+
+/** `/api/v1/log`: the server's own log (server admins only). */
+export const logApi = {
+  /** The newest lines, or those after number `after`. */
+  lines: (after?: number) => request<ServerLogPage>("GET", after === undefined ? "/log" : `/log?after=${after}`),
+  file: async () => (await send(logFilePath(), "GET")).blob(),
 };
 
 /** Where a backup on the server is downloaded from. */

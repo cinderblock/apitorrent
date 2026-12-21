@@ -118,6 +118,9 @@ Most of this is built.
   removes a torrent, and never touches your downloaded files. The file also has your tracker
   passkeys and proxy password in it, so store it as safely as a password. Users, API tokens,
   automation rules, and plugins aren't in it.
+- **See what the server is doing.** Server admins can read the server's log live in Settings,
+  filter it by level or words, and download it. Passwords, tokens, and tracker passkeys are left
+  out.
 - **Knows whether peers can reach it.** The peer port takes IPv4 and IPv6 peers, over TCP
   and uTP, on one port number. The status bar says whether that port is open,
   judged from connections that come in on their own (over TCP and uTP, and DHT queries

@@ -820,6 +820,10 @@ msgstr "{more, plural, one {(and # more problem)} other {(and # more problems)}}
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr "{more, plural, one {and # more} other {and # more}}"
 
+#: src/settings/LogSection.tsx
+msgid "{more, plural, one {Show # older line} other {Show older lines (# more)}}"
+msgstr "{more, plural, one {Show # older line} other {Show older lines (# more)}}"
+
 #: src/components/announce.ts
 #: src/components/BulkEdit.tsx
 #: src/components/ImportWizardOptions.tsx
@@ -3612,6 +3616,10 @@ msgstr "days ago or longer"
 msgid "Days it starts on"
 msgstr "Days it starts on"
 
+#: src/settings/LogSection.tsx
+msgid "Debug"
+msgstr "Debug"
+
 #: src/components/LibrarySection.tsx
 msgid "Deduplicate now"
 msgstr "Deduplicate now"
@@ -3926,6 +3934,7 @@ msgstr "Down limit"
 #: src/components/FilesTreeTab.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/BackupsCard.tsx
+#: src/settings/LogSection.tsx
 #: src/settings/ServerSections.tsx
 msgid "Download"
 msgstr "Download"
@@ -4265,6 +4274,7 @@ msgstr "Entries from a subscribed channel become candidates from <0>channel:<id>
 #: src/components/multiDetailModel.ts
 #: src/components/TorrentTable.tsx
 #: src/format.ts
+#: src/settings/LogSection.tsx
 msgid "Error"
 msgstr "Error"
 
@@ -4275,6 +4285,7 @@ msgstr "Error: {error}"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/settings/LogSection.tsx
 msgid "Errors"
 msgstr "Errors"
 
@@ -4330,6 +4341,10 @@ msgstr "Everyone on the network must sign in; the first account is created with 
 #: src/settings/SettingsPage.tsx
 msgid "Everyone who can sign in to this server"
 msgstr "Everyone who can sign in to this server"
+
+#: src/settings/LogSection.tsx
+msgid "Everything"
+msgstr "Everything"
 
 #: src/components/memory.ts
 msgid "Everything else"
@@ -4504,6 +4519,7 @@ msgid "Files you remove can go to this computer's own trash."
 msgstr "Files you remove can go to this computer's own trash."
 
 #: src/components/torrentMenuModel.tsx
+#: src/settings/LogSection.tsx
 msgid "Filter"
 msgstr "Filter"
 
@@ -4655,6 +4671,10 @@ msgstr "Folders of files outside torrents, such as a media folder. New torrents 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Follow group / server default"
 msgstr "Follow group / server default"
+
+#: src/settings/LogSection.tsx
+msgid "Follow the newest"
+msgstr "Follow the newest"
 
 #: src/components/BulkEdit.tsx
 msgid "Follow their group's, or the settings'"
@@ -5182,6 +5202,14 @@ msgstr "Incoming"
 #: src/components/ImportWizard.tsx
 msgid "Incomplete"
 msgstr "Incomplete"
+
+#: src/settings/LogSection.tsx
+msgid "Info"
+msgstr "Info"
+
+#: src/settings/LogSection.tsx
+msgid "Info and above"
+msgstr "Info and above"
 
 #: src/components/TorrentTable.tsx
 msgid "Info hash"
@@ -5901,6 +5929,7 @@ msgstr "Loading the list for the first time."
 #: src/components/Updates.tsx
 #: src/desktop/DesktopGate.tsx
 #: src/plugins/PluginsPage.tsx
+#: src/settings/LogSection.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Loading…"
 msgstr "Loading…"
@@ -5913,10 +5942,22 @@ msgstr "Local"
 msgid "Local peer discovery"
 msgstr "Local peer discovery"
 
+#: src/settings/LogSection.tsx
+msgid "Local time"
+msgstr "Local time"
+
 #: src/components/BulkEdit.tsx
 #: src/components/FilesTreeTab.tsx
 msgid "Location"
 msgstr "Location"
+
+#: src/settings/model.ts
+msgid "Log"
+msgstr "Log"
+
+#: src/settings/model.ts
+msgid "log logs messages errors warnings events debug journal console diagnose troubleshoot download"
+msgstr "log logs messages errors warnings events debug journal console diagnose troubleshoot download"
 
 #: src/plugins/PluginsPage.tsx
 msgid "Logs"
@@ -6682,6 +6723,10 @@ msgstr "No limits of its own yet"
 msgid "No limits: seeds for ever"
 msgstr "No limits: seeds for ever"
 
+#: src/settings/LogSection.tsx
+msgid "No lines match. New ones that do will show here."
+msgstr "No lines match. New ones that do will show here."
+
 #: src/settings/blocklist.ts
 msgid "No list loaded yet, so nothing is blocked."
 msgstr "No list loaded yet, so nothing is blocked."
@@ -7043,6 +7088,7 @@ msgid "Nothing is deleted on {host}, and nothing is downloaded again."
 msgstr "Nothing is deleted on {host}, and nothing is downloaded again."
 
 #: src/plugins/PluginsPage.tsx
+#: src/settings/LogSection.tsx
 msgid "Nothing logged yet."
 msgstr "Nothing logged yet."
 
@@ -7250,6 +7296,10 @@ msgstr "Only the biggest {listed} are listed."
 #: src/settings/WatchFoldersCard.tsx
 msgid "Only the file in the watch folder. The torrent stays in apitorrent."
 msgstr "Only the file in the watch folder. The torrent stays in apitorrent."
+
+#: src/settings/LogSection.tsx
+msgid "Only the newest lines are kept, here from {when} <0>({utc})</0>."
+msgstr "Only the newest lines are kept, here from {when} <0>({utc})</0>."
 
 #: src/settings/NetworkCard.tsx
 #: src/settings/WebNetworkCard.tsx
@@ -9107,6 +9157,10 @@ msgstr "Server key code for other apps: <0>{pairingCode}</0>"
 msgid "Server key code: <0>{presentedCode}</0>"
 msgstr "Server key code: <0>{presentedCode}</0>"
 
+#: src/settings/LogSection.tsx
+msgid "Server log"
+msgstr "Server log"
+
 #: src/users/Invitations.tsx
 #: src/users/UsersPage.tsx
 msgid "Server role"
@@ -9239,6 +9293,10 @@ msgstr "Shift+F10"
 msgid "Short name (in its address)"
 msgstr "Short name (in its address)"
 
+#: src/settings/LogSection.tsx
+msgid "Show"
+msgstr "Show"
+
 #: src/rules/CleanupPreview.tsx
 msgid "Show all {count}"
 msgstr "Show all {count}"
@@ -9276,6 +9334,10 @@ msgstr "Show in folder"
 #: src/components/torrentMenuModel.tsx
 msgid "Show only"
 msgstr "Show only"
+
+#: src/settings/LogSection.tsx
+msgid "Show only lines with these words"
+msgstr "Show only lines with these words"
 
 #: src/rules/RulesPage.tsx
 msgid "Show only what it keeps"
@@ -10055,6 +10117,10 @@ msgstr "The link"
 msgid "The link works for"
 msgstr "The link works for"
 
+#: src/settings/LogSection.tsx
+msgid "The log starts empty each time the server starts, most recently {when} <0>({utc})</0>."
+msgstr "The log starts empty each time the server starts, most recently {when} <0>({utc})</0>."
+
 #: src/components/CreateTorrent.tsx
 msgid "the magnet link"
 msgstr "the magnet link"
@@ -10078,6 +10144,10 @@ msgstr "The new passkey, as the tracker shows it"
 #: src/components/ImportWizard.tsx
 msgid "The new space"
 msgstr "The new space"
+
+#: src/settings/LogSection.tsx
+msgid "The newest lines are at the bottom. Passwords, tokens, and tracker passkeys are left out."
+msgstr "The newest lines are at the bottom. Passwords, tokens, and tracker passkeys are left out."
 
 #: src/settings/BackupsCard.tsx
 msgid "The oldest is deleted when there are more. Backups you make yourself stay until you delete them."
@@ -10515,6 +10585,10 @@ msgstr "Tier {number}"
 msgid "Tier {number} trackers"
 msgstr "Tier {number} trackers"
 
+#: src/settings/LogSection.tsx
+msgid "Times"
+msgstr "Times"
+
 #: src/components/ShortcutsDialog.tsx
 msgid "Tip: Hold <0>Shift</0> while right-clicking anywhere to open the browser menu."
 msgstr "Tip: Hold <0>Shift</0> while right-clicking anywhere to open the browser menu."
@@ -10701,6 +10775,10 @@ msgstr "Total, this space"
 #: src/components/ImportWizardOptions.tsx
 msgid "Totals and seeding time"
 msgstr "Totals and seeding time"
+
+#: src/settings/LogSection.tsx
+msgid "Trace"
+msgstr "Trace"
 
 #: src/App.tsx
 msgid "tracker"
@@ -11308,6 +11386,14 @@ msgstr "Waits: its files are being checked or moved, or its file list isn't here
 msgid "Waits: reported unregistered for {time} of {of}"
 msgstr "Waits: reported unregistered for {time} of {of}"
 
+#: src/settings/LogSection.tsx
+msgid "Warning"
+msgstr "Warning"
+
+#: src/settings/LogSection.tsx
+msgid "Warnings and errors"
+msgstr "Warnings and errors"
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "Watch folder"
 msgstr "Watch folder"
@@ -11403,6 +11489,10 @@ msgstr "What is a leftover .torrent file?"
 #: src/rules/CleanupPreview.tsx
 msgid "What it did"
 msgstr "What it did"
+
+#: src/settings/model.ts
+msgid "What the server has been doing, as it happens"
+msgstr "What the server has been doing, as it happens"
 
 #: src/rules/CleanupEditor.tsx
 msgid "What to do with them"

@@ -275,6 +275,7 @@ dependencies = [
  "apitorrent-core",
  "apitorrent-dht",
  "apitorrent-engine",
+ "apitorrent-log",
  "apitorrent-memory",
  "apitorrent-mse",
  "apitorrent-server",
@@ -395,6 +396,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "apitorrent-log"
+version = "0.3.1"
+dependencies = [
+ "apitorrent-memory",
+ "apitorrent-types",
+ "jiff 0.2.39",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "apitorrent-memory"
 version = "0.3.1"
 dependencies = [
@@ -461,6 +473,7 @@ dependencies = [
 name = "apitorrent-plugins"
 version = "0.3.1"
 dependencies = [
+ "apitorrent-log",
  "apitorrent-memory",
  "apitorrent-netif",
  "apitorrent-plugin-api",
@@ -520,6 +533,7 @@ dependencies = [
  "apitorrent-auth",
  "apitorrent-core",
  "apitorrent-engine",
+ "apitorrent-log",
  "apitorrent-metainfo",
  "apitorrent-netif",
  "apitorrent-plugin-api",
@@ -552,6 +566,7 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "tracing",
+ "tracing-subscriber",
  "url",
 ]
 
@@ -706,6 +721,7 @@ dependencies = [
  "apitorrent-core",
  "apitorrent-dht",
  "apitorrent-engine",
+ "apitorrent-log",
  "apitorrent-memory",
  "apitorrent-metainfo",
  "apitorrent-mse",

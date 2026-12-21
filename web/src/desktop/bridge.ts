@@ -234,6 +234,8 @@ export const desktop = {
   saveTorrents: (path: string, name: string, ids: string[]) => call<boolean>("save_torrent", { path, name, ids }),
   /** Save the backup at an API path (`…/backups/<name>`) where the user says. false when cancelled. */
   saveBackup: (path: string) => call<boolean>("save_backup", { path }),
+  /** Save the server's log, at an API path (`…/log/file`), where the user says. false when cancelled. */
+  saveLog: (path: string) => call<boolean>("save_log", { path }),
   /**
    * Ask for a backup file with the OS's own dialog, and send it to an API path
    * (`…/backups/upload`) to be read: what restoring it would do. null when cancelled.

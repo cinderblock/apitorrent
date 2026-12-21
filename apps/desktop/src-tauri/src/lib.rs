@@ -241,12 +241,10 @@ pub fn run() {
         return;
     }
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
+    apitorrent_log::init(
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+    );
 
     let app = tauri::Builder::default()
         // First, so a second launch hands its arguments over and exits before anything
@@ -284,6 +282,7 @@ pub fn run() {
             commands::pick_folder,
             commands::save_torrent,
             commands::save_backup,
+            commands::save_log,
             commands::open_backup,
             commands::device_pair_start,
             commands::device_pair_poll,
