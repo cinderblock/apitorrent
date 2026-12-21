@@ -12,6 +12,8 @@ export default defineConfig({
     host: "localhost",
     proxy: {
       "/api": { target: api, ws: true },
+      // Each space has the API below its own path too.
+      "^/s/[^/]+/api/": { target: api, ws: true },
     },
   },
   build: {
