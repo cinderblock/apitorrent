@@ -208,11 +208,20 @@ impl fmt::Display for NetworkGrant {
 
 /// Parsed grants, checked together.
 #[derive(Debug, Clone, Default)]
-pub struct NetworkGrants(Vec<NetworkGrant>);
+pub struct NetworkGrants {
+    grants: Vec<NetworkGrant>,
+    /// Those whose hosts may be on the local network (see `localNetworkFromSettings`).
+    local: Vec<NetworkGrant>,
+}
 
 /// The grant a settings value stands for (see `networkFromSettings`): a URL grants its
 /// origin, anything else is read as a grant pattern. `None` for values that are neither.
 pub fn grant_from_setting(value: &str) -> Option<NetworkGrant> {
+    grant_from_url(value).or_else(|| NetworkGrant::parse(value).ok())
+}
+
+/// The origin of an `http(s)` URL, as a grant.
+fn grant_from_url(value: &str) -> Option<NetworkGrant> {
     if let Ok(url) = Url::parse(value.trim())
         && matches!(url.scheme(), "http" | "https")
         && let Some(host) = url.host()
@@ -228,20 +237,30 @@ pub fn grant_from_setting(value: &str) -> Option<NetworkGrant> {
             port: url.port().map_or(PortPattern::Default, PortPattern::Port),
         });
     }
-    NetworkGrant::parse(value).ok()
+    None
 }
 
 impl NetworkGrants {
     /// The manifest's grants plus those from settings values. Unparseable entries are
     /// skipped: manifests are validated at install, settings values are the admin's.
     pub fn combine(manifest: &[String], from_settings: &[String]) -> Self {
-        Self(
-            manifest
+        Self {
+            grants: manifest
                 .iter()
                 .filter_map(|g| NetworkGrant::parse(g).ok())
                 .chain(from_settings.iter().filter_map(|v| grant_from_setting(v)))
                 .collect(),
-        )
+            local: Vec::new(),
+        }
+    }
+
+    /// These, and the origins of `urls`, whose hosts may be on the local network. Anything
+    /// that isn't an `http(s)` URL is skipped.
+    #[must_use]
+    pub fn with_local(mut self, urls: &[String]) -> Self {
+        self.local
+            .extend(urls.iter().filter_map(|u| grant_from_url(u)));
+        self
     }
 
     pub fn parse(grants: &[String]) -> Result<Self, GrantError> {
@@ -249,15 +268,23 @@ impl NetworkGrants {
             .iter()
             .map(|g| NetworkGrant::parse(g))
             .collect::<Result<_, _>>()
-            .map(Self)
+            .map(|grants| Self {
+                grants,
+                local: Vec::new(),
+            })
     }
 
     pub fn allows(&self, url: &Url) -> bool {
-        self.0.iter().any(|g| g.allows(url))
+        self.grants.iter().any(|g| g.allows(url)) || self.allows_local(url)
+    }
+
+    /// Whether the URL's host may be on the local network, whatever its name resolves to.
+    pub fn allows_local(&self, url: &Url) -> bool {
+        self.local.iter().any(|g| g.allows(url))
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.grants.is_empty() && self.local.is_empty()
     }
 }
 
@@ -360,6 +387,27 @@ mod tests {
             assert_eq!(g(s).to_string(), s);
             assert_eq!(g(&g(s).to_string()), g(s));
         }
+    }
+
+    #[test]
+    fn only_urls_reach_the_local_network() {
+        let of = |v: &str| NetworkGrants::default().with_local(&[v.to_owned()]);
+        let g = of("http://nas.lan:9696/1/api");
+        assert!(g.allows(&u("http://nas.lan:9696/2/download?id=1")));
+        assert!(g.allows_local(&u("http://nas.lan:9696/")));
+        for other in [
+            "http://nas.lan/",
+            "http://nas.lan:9697/",
+            "http://x.nas.lan:9696/",
+            "http://192.168.1.2:9696/",
+        ] {
+            assert!(!g.allows(&u(other)), "{other}");
+        }
+        for pattern in ["*.lan", "nas.lan", "nas.lan:*", "", "ftp://nas.lan/"] {
+            assert!(of(pattern).is_empty(), "{pattern}");
+        }
+        let g = NetworkGrants::combine(&["a.example".into()], &[]);
+        assert!(g.allows(&u("https://a.example/")) && !g.allows_local(&u("https://a.example/")));
     }
 
     #[test]

@@ -118,7 +118,7 @@ apitorrentd        desktop app       web UI (browser)     CLI      TS plugins (V
 | `apps/desktop` | Tauri 2 app. |
 | `web/` | The web UI (TypeScript, React, Vite, Bun), shared with the desktop app. |
 | `packages/plugin-sdk` | `@apitorrent/plugin-sdk`: types, a `bun test` harness and a build script for plugin authors. |
-| `plugins/` | First-party plugins: `rss`, `ubuntu-releases`, `qbittorrent-api`, `cloudflare-dns`, `remote-add` and `notifications`; planned: Raspberry Pi images. Release daemons embed them (the `first-party-plugins` feature). |
+| `plugins/` | First-party plugins: `rss`, `ubuntu-releases`, `qbittorrent-api`, `cloudflare-dns`, `remote-add`, `notifications` and `torznab`; planned: Raspberry Pi images. Release daemons embed them (the `first-party-plugins` feature). |
 
 ## Engine
 
@@ -418,6 +418,8 @@ Resume state is a versioned, serialisable struct that the core stores.
   what the URL led to, and the Add dialog adds that, so a link that works once is enough.
   Error messages leave the URL out: it may hold a passkey. Plugins can't use it; they fetch
   within their own grants.
+- **From a search** (`AddSource::Search`): a result's id and its search's. See "Torrent
+  search".
 - **Trackers for new torrents** (`Settings::new_torrent_trackers`) go in tiers after the
   torrent's own. A private torrent never gets them. A magnet link doesn't say whether it is
   private, so it gets them only once its metadata is here. Imported torrents keep the lists
@@ -942,6 +944,11 @@ plugin runs. Undeclared calls throw `NotCapable`.
 - **`networkFromSettings`**: settings fields whose values are also grants, so a feed reader
   can reach the feeds an admin types in. A URL grants its origin; anything else is read as
   a pattern. Grants update when the settings change.
+- **`localNetworkFromSettings`**: the same, for servers that may be on the local network,
+  such as Prowlarr's. Exactly the scheme, host, and port that were entered may then resolve
+  to a private or loopback address, and every redirect is checked the same way. Only server
+  admins can change the settings of a plugin that has it, in a space too: whoever can enter
+  an address there can make the server connect to it.
 - **`smtpFromSettings`**: settings fields that name a mail server `api.email.send` may use:
   on ports 465 and 587, or only on the port the setting gives. A manifest can't name a
   server itself. The plugin gives the message and the sign-in; the host connects, by
@@ -969,7 +976,7 @@ plugin runs. Undeclared calls throw `NotCapable`.
   `api.blocklist.set(list)` replaces the plugin's own blocklist, and `clear()` removes it.
   See "Misbehaving peers" for how long a list stays.
 - **`routes`**, **`kv`**, **`schedule`**, **`roles`** (`source`, `api-compat`,
-  `dns-provider`, `tracker-adapter`). A route may declare `"auth": "plugin"` (only with
+  `dns-provider`, `tracker-adapter`, `search`). A route may declare `"auth": "plugin"` (only with
   `api-compat`): see "Management API and plugin routes".
 
 Plugins get **no** filesystem, process, environment or socket access, and open no
@@ -988,6 +995,8 @@ listeners. An admin can mount one plugin's routes at the root of an extra listen
   `findUpdate(…)` (the same query) returning `{ infoHash, name }` or `null` with
   `fetchUpdate({ tracker, infoHash, name })` returning what `findPack` does (see "Newer
   versions").
+- `search`: `sources()` names what the plugin searches (`{ id, name }`), and
+  `search({ query, source })` asks one of them and returns hits (see "Torrent search").
 - `api-compat`: no calls; it permits routes the plugin authenticates and `tokens:verify`.
 
 **Approval and upgrades.** A new plugin waits for approval; the admin approves a specific
@@ -997,11 +1006,37 @@ capabilities listed in words, while the old version keeps running.
 
 **Settings** are described by a JSON Schema subset (types, titles, defaults, enums,
 ranges, lengths, `uri` and `multiline` formats, nested objects and arrays) that the host
-validates and the UI renders; unsupported keywords are refused at install. Top-level
-`writeOnly` strings are secrets: the API never returns them. A secret with
+validates and the UI renders; unsupported keywords are refused at install. `writeOnly`
+strings are secrets, at the top level and in the objects of a top-level list
+(`endpoints[].apiKey`): the API never returns them. One in a list is shown as
+`{ "secret": "<handle>" }`, which says nothing about it; sending that back keeps the secret,
+wherever its item is in the list by then. Whatever a plugin logs or throws has its own secrets
+taken out, as they are and as they look in a URL. A secret with
 `format: "token"` is a key the plugin checks itself (`remote-add`'s): the form offers
 **Generate** (32 random bytes, base64url) and shows the value until it's saved, then
 never again.
+
+### Torrent search
+
+`POST /api/v1/search` asks every source that the space's `search` plugins name, each in its own
+task (`core::search`), so a slow or broken one holds up nothing. `GET /api/v1/search/{id}` has
+the results so far, with how each source is doing and what went wrong; with `since` it waits up
+to 20 seconds for something new. A source has 90 seconds. The Add dialog shows it all.
+
+- **Links stay on the server.** They often hold an API key, and so does a tracker's own
+  download link. A result has an id, and `AddSource::Search` adds or inspects it. The server
+  downloads the `.torrent` file within the plugin's network grants, or from public addresses
+  only when the link leads elsewhere, as it does with an add from a URL. A redirect to a magnet
+  link is followed. If one source's link doesn't work, the next one's is tried.
+- **The same torrent is shown once**: when the info hash is the same, or the page on the
+  indexer's website, or the name and size on one indexer. The same name and size on two
+  indexers isn't enough, since those are often two torrents. Without any link, a hash makes a
+  magnet link.
+- A search belongs to its space, stays in memory for an hour after its last use, and takes the
+  right to add torrents.
+- **`plugins/torznab`** asks [Torznab](https://torznab.github.io/spec-1.3-draft/) endpoints,
+  which Prowlarr and Jackett offer for each indexer. It comes without any: the person enters
+  each one's URL, API key, and categories.
 
 ### Management API and plugin routes
 

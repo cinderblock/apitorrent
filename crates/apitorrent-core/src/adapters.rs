@@ -443,6 +443,6 @@ fn is_torrent(source: &AddSource, hash: &str) -> bool {
                     || hashes.get_v2().is_some_and(|h| h.to_hex() == hash)
             }),
         // Adapters hand over the torrent itself.
-        AddSource::Url { .. } => false,
+        AddSource::Url { .. } | AddSource::Search { .. } => false,
     }
 }

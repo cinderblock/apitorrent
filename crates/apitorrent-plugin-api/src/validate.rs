@@ -134,6 +134,10 @@ fn manifest_into(m: &PluginManifest, problems: &mut Vec<String>) {
     }
     let named = [
         ("networkFromSettings", &caps.network_from_settings),
+        (
+            "localNetworkFromSettings",
+            &caps.local_network_from_settings,
+        ),
         ("smtpFromSettings", &caps.smtp_from_settings),
     ];
     for (field, path) in named

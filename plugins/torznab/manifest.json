@@ -1,0 +1,47 @@
+{
+  "id": "torznab",
+  "name": "Torznab search",
+  "version": "1.0.0",
+  "description": "Searches the Torznab endpoints you add, such as those of Prowlarr and Jackett, when you search in the dialog for adding torrents. It asks them all at once, and the server downloads the torrents you pick, so the API keys never reach the browser.",
+  "author": "apitorrent",
+  "apiVersion": 1,
+  "spaceAware": true,
+  "capabilities": {
+    "localNetworkFromSettings": ["endpoints[].url"],
+    "roles": ["search"]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "endpoints": {
+        "type": "array",
+        "title": "Torznab endpoints",
+        "description": "One for each indexer. Prowlarr and Jackett show an indexer's Torznab URL, and have one API key for all of them. They can be on your own network.",
+        "default": [],
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "required": ["name", "url"],
+          "properties": {
+            "name": { "type": "string", "title": "Name", "minLength": 1, "maxLength": 100 },
+            "url": {
+              "type": "string",
+              "format": "uri",
+              "title": "URL",
+              "description": "Without the API key."
+            },
+            "apiKey": { "type": "string", "title": "API key", "writeOnly": true, "maxLength": 500 },
+            "categories": {
+              "type": "string",
+              "title": "Categories",
+              "description": "Their numbers, separated by commas, such as 2000,5000. Leave it empty to search them all.",
+              "default": "",
+              "maxLength": 500
+            },
+            "enabled": { "type": "boolean", "title": "Search it", "default": true }
+          }
+        }
+      }
+    }
+  }
+}

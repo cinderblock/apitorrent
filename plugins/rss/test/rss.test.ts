@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import type { PluginManifest } from "@apitorrent/plugin-sdk";
 import { createTestHost } from "@apitorrent/plugin-sdk/testing";
+import { parseXml } from "@apitorrent/plugin-sdk/xml";
 
 import plugin, { passes, type Settings } from "../src/index";
 import { decodeFeed, parseFeed } from "../src/feed";
-import { parseXml } from "../src/xml";
 import manifestJson from "../manifest.json";
 
 const manifest = manifestJson as unknown as PluginManifest;

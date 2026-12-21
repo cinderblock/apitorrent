@@ -10,7 +10,8 @@
 //! - **Management is the server admins'.** Plugins run code inside the daemon. A space's
 //!   admins may list the plugins (to find their space's), and read and change the
 //!   settings and logs of a space-aware plugin's instance in their space; shared plugins
-//!   are read-only to them.
+//!   are read-only to them, and so are the settings of one that they could open the server's
+//!   own network with.
 //! - **Installing, approving and uninstalling need a browser session with recent
 //!   authentication**, as creating an API token does: approving grants privileges, and
 //!   uninstalling deletes the plugin's data. Each is recorded in the security audit log.
@@ -405,7 +406,9 @@ async fn settings(
 
 /// Change a plugin's settings.
 ///
-/// Server admins; for a plugin that runs in each space, the space's admins too.
+/// Server admins; for a plugin that runs in each space, the space's admins too, unless its
+/// settings can open the server's own network to it. A secret in a list comes as an object
+/// that stands for it: send that back to keep the secret, or null to remove it.
 #[utoipa::path(
     put,
     path = "/plugins/{id}/-/settings",
@@ -419,8 +422,13 @@ async fn put_settings(
     Path(id): Path<String>,
     Json(req): Json<PutPluginSettingsRequest>,
 ) -> PluginResult<Json<PluginSettings>> {
-    let p = instance_admin(&s, &ctx, &id)?;
-    let r = service(&s)?
+    let service = service(&s)?;
+    let p = if service.reaches_local_network(&id) {
+        admin(&ctx)?
+    } else {
+        instance_admin(&s, &ctx, &id)?
+    };
+    let r = service
         .set_settings(id.clone(), space_of(&ctx), req.values)
         .await?;
     audit(&s, &ctx, p, "plugin_settings_changed", &id);

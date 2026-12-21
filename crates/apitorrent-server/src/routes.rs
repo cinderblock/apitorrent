@@ -114,6 +114,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "force-start",
         // `AddSource` of kind `url`, and `TorrentPreview.source`.
         "add-url",
+        // `/search`, and `AddSource` of kind `search`.
+        "search",
         // `Settings.newTorrentTrackers`.
         "new-torrent-trackers",
         // `GET /watch-folders` (admins) and `Settings.watchFolders`.
@@ -258,8 +260,8 @@ pub(crate) async fn list(
 
 /// Add a torrent.
 ///
-/// From a `.torrent` file, a magnet link, or a URL the server downloads it from. A torrent
-/// the space already has is refused with 409 `duplicate`.
+/// From a `.torrent` file, a magnet link, a URL the server downloads it from, or a search
+/// result. A torrent the space already has is refused with 409 `duplicate`.
 #[utoipa::path(
     post,
     path = "/torrents",

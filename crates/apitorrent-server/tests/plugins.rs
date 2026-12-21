@@ -164,9 +164,12 @@ impl PluginService for Fake {
     fn shutdown(&self) -> BoxFuture<()> {
         Box::pin(async {})
     }
-    /// `rss` runs per space; anything else is shared.
+    /// `rss` and `near` run per space; anything else is shared.
     fn space_aware(&self, id: &str) -> bool {
-        id == "rss"
+        matches!(id, "rss" | "near")
+    }
+    fn reaches_local_network(&self, id: &str) -> bool {
+        id == "near"
     }
 }
 
@@ -711,6 +714,7 @@ async fn space_admins_manage_their_space_aware_plugins_only() {
         ("GET", "/s/tv/api/v1/plugins/rss/-/settings"),
         ("PUT", "/s/tv/api/v1/plugins/rss/-/settings"),
         ("GET", "/s/tv/api/v1/plugins/rss/-/logs"),
+        ("GET", "/s/tv/api/v1/plugins/near/-/settings"),
     ] {
         let r = send(&app, as_(method, path, &sam)).await;
         assert_eq!(r.status, StatusCode::OK, "{method} {path}: {}", r.json());
@@ -719,6 +723,8 @@ async fn space_admins_manage_their_space_aware_plugins_only() {
     for (method, path) in [
         ("GET", "/s/tv/api/v1/plugins/shared/-/settings"),
         ("GET", "/s/tv/api/v1/plugins/shared/-/logs"),
+        // Its settings say which servers on the network it may ask.
+        ("PUT", "/s/tv/api/v1/plugins/near/-/settings"),
         ("POST", "/s/tv/api/v1/plugins/rss/-/disable"),
         ("POST", "/s/tv/api/v1/plugins/rss/-/enable"),
         ("DELETE", "/s/tv/api/v1/plugins/rss"),

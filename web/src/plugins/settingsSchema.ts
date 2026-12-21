@@ -58,6 +58,32 @@ export function emptyValue(schema: JsonSchema): unknown {
   }
 }
 
+/**
+ * A saved secret in a list, as the server sends it: the handle stands in for the value, and
+ * goes back to keep it. `edit` is what the person did to it since.
+ */
+export interface SavedSecret {
+  secret: string;
+  edit?: SecretEdit;
+}
+
+export function isSavedSecret(value: unknown): value is SavedSecret {
+  return typeof value === "object" && value !== null && "secret" in value;
+}
+
+/** What a secret in a list is after an edit: a saved one stays known, so it can be kept yet. */
+export function editListSecret(value: unknown, edit: SecretEdit): unknown {
+  if (isSavedSecret(value)) return { secret: value.secret, ...(edit.kind !== "keep" && { edit }) };
+  return edit.kind === "set" ? edit.value : undefined;
+}
+
+/** How a secret in a list is sent: its new value, `null` to clear it, or its handle. */
+function sentSecret(value: unknown): unknown {
+  if (!isSavedSecret(value)) return value;
+  if (value.edit?.kind === "set") return value.edit.value;
+  return value.edit?.kind === "clear" ? null : { secret: value.secret };
+}
+
 /** Top-level properties that are secrets: never shown, only set or cleared. */
 export function secretNames(schema: JsonSchema | null): string[] {
   return Object.entries(schema?.properties ?? {})
@@ -102,7 +128,7 @@ function prune(schema: JsonSchema, value: unknown): unknown {
       if (v === undefined || (v === "" && sub.type === "string" && !required.has(k) && sub.default === undefined)) {
         continue;
       }
-      out[k] = prune(sub, v);
+      out[k] = sub.writeOnly ? sentSecret(v) : prune(sub, v);
     }
     return out;
   }
@@ -137,6 +163,7 @@ const ROLES: Record<string, string> = {
   "api-compat": t`act as another client's API (compatibility layer)`,
   "dns-provider": t`publish DNS records for certificates (DNS provider)`,
   "tracker-adapter": t`adapt behaviour to specific trackers`,
+  search: t`answer searches for torrents, and give links that the server downloads them from`,
 };
 
 function grantText(g: string): string {
@@ -149,6 +176,9 @@ export function describeCapabilities(c: PluginCapabilities): string[] {
   const out: string[] = [];
   for (const g of c.network ?? []) out.push(t`connect to ${{ g: grantText(g) }}`);
   for (const p of c.networkFromSettings ?? []) out.push(t`connect to the hosts you enter in its \`${p}\` setting`);
+  for (const p of c.localNetworkFromSettings ?? []) {
+    out.push(t`connect to the hosts you enter in its \`${p}\` setting, on your own network too`);
+  }
   for (const p of c.smtpFromSettings ?? []) {
     out.push(t`send encrypted email through the mail server you enter in its \`${p}\` setting`);
   }
