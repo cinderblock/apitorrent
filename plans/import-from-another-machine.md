@@ -9,7 +9,7 @@ stop each torrent there, and start it here.
 
 The bar: nothing lost, nothing downloaded again, nothing started that was stopped.
 
-**Status: design, waiting for the user's yes. Nothing is built.**
+**Status: approved 2026-12-20, being built. Current step: 1.**
 
 ## Environment
 
@@ -26,6 +26,9 @@ The bar: nothing lost, nothing downloaded again, nothing started that was stoppe
 3. It extends the one-click cards, the wizard, and the take-over. No new page.
 4. That torrents move one by one, each as soon as it is ready, has to be clear to users
    (2026-12-20). See "What the user sees".
+5. "yes, build it with SSH, one torrent at a time serially" (2026-12-20). SSH is the only backend
+   for now. The next torrent starts copying only after the one before it has switched, or failed.
+   Within one torrent, several requests may be in flight.
 
 ## What people have
 
@@ -146,7 +149,7 @@ first), their pieces are checked, and only what is missing is copied.
 3. No commands are run there, so SFTP-only accounts work for all but forwarding.
 4. Whoever may import into a space today (its admins) may do this.
 5. A torrent whose client can't be asked is copied and checked, then waits, with the reason.
-6. The user's own private key is never asked for. See question 1.
+6. The user's own private key is never asked for. See "Going by the recommendation".
 7. The copy has its own speed limit, none by default, and can be paused.
 8. The connection isn't tied to the bound network interface, like today's imports from clients on
    this network. The user named the machine it goes to.
@@ -155,21 +158,25 @@ first), their pieces are checked, and only what is missing is copied.
 10. Data here may take more space than there: files hard-linked under two names look like two files
     over SFTP. The existing duplicate-file merging can join them afterwards.
 
-## Open questions (for the user)
+## Going by the recommendation (asked, not answered)
 
-1. **How are credentials kept?** A big move takes days, and an update or reboot in between ends
-   the connection. Recommended: a password is held in memory only, as logins are today, and
-   asked for again after a restart. For a move that carries on by itself, apitorrent makes a key
-   for that one move and shows a line to add to `~/.ssh/authorized_keys` there. Its private half is
-   kept here, readable only by apitorrent, and deleted when the move ends.
-2. **After the switch, is the old client asked again?** On one machine, every start here first asks
-   the old client, because both use the same files. Here the files are separate, and the old
-   machine will likely be gone. Recommended: ask during the move only. Once a torrent was seen to
-   stop there, it starts here freely. If someone resumes it there, its tracker sees two clients.
-3. **Is SSH alone enough for the first version?** Recommended: yes, with FTP or a second
-   apitorrent added behind the seam only if people need it.
+The user approved the build without answering these two, so it goes by what was recommended. Either
+can still change.
 
-## Steps (after the yes)
+1. **Credentials.** A password is held in memory only, as logins are today, and asked for again
+   after a restart. For a move that carries on by itself, apitorrent makes a key for that one move
+   and shows a line to add to `~/.ssh/authorized_keys` there. Its private half is kept here, readable
+   only by apitorrent, and deleted when the move ends.
+2. **After the switch, the old client isn't asked again.** On one machine, every start here first
+   asks the old client, because both use the same files. Here the files are separate, and the old
+   machine will likely be gone. Once a torrent was seen to stop there, it starts here freely. If
+   someone resumes it there, its tracker sees two clients.
+
+## Open questions
+
+None.
+
+## Steps
 
 1. [ ] `Machine` and the SSH backend: sign-in, host key, reading, dialing. Tests against an
    in-process server, then OpenSSH in a container. Measure speed over a slow, distant link
