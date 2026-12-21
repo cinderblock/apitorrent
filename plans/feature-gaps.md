@@ -53,9 +53,9 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 11. [x] **Adding and cleaning up** (branch `gaps/adding-cleanup`)
     - Skip files by pattern, and add or strip the top folder, on every add; stop after idle
       seeding; clean up by rules; saved filters. See [`adding-cleanup.md`](adding-cleanup.md).
-12. [ ] **Seeing what's going on** (branch `gaps/visibility`)
+12. [x] **Seeing what's going on** (branch `gaps/visibility`)
     - Piece map, peer countries, speed history that survives a reload, all-time totals, and a
-      log viewer.
+      log viewer. See [`visibility.md`](visibility.md).
 13. [ ] **Control from outside** (branch `gaps/outside-control`)
     - Control torrents from the command line; an OpenAPI document; Prometheus metrics; the web
       UI under a URL sub-path.

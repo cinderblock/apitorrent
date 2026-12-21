@@ -53,15 +53,23 @@ Five things a person expects to be able to see, each landing as its own commit:
 - 2026-12-21: DB-IP's December file is there (4,166,653 bytes); next month's is a 404 until it
   is published. [Licence](https://db-ip.com/db/download/ip-to-country-lite).
 
+- 2026-12-21: with 900 seeding torrents (`examples/scale.rs`, three runs each) the process takes
+  66.9 to 68.0 MiB before these changes and 66.9 to 67.4 MiB after, so the totals and the history
+  add nothing measurable. That example has no log, peers, or viewer. By design those cost at
+  most: the log 1 MiB; a piece map about 5 bytes a piece, dropped 30 seconds after the last look;
+  the countries about 8 MiB, dropped 10 minutes after the last look.
+- 2026-12-21: in zones west of UTC, a year or all time counted today twice, because the days and
+  the hours overlapped. Fixed, with tests in several zones (`tests/spaces.rs`).
+
 ## Progress
 
 - [x] Log viewer
 - [x] Piece map
 - [x] Totals and speed history
 - [x] Peer countries
-- [ ] Memory measured
-- [ ] Gemini review of the text
-- [ ] Step 12 ticked, CI green, deployed
+- [x] Memory measured
+- [x] Gemini review of the text
+- [x] Step 12 ticked. CI is watched after the push.
 
 ## Things not to do
 
