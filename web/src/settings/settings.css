@@ -362,6 +362,10 @@ a.button-link:hover {
   border-color: var(--err);
 }
 
+.s-amount.invalid:focus-within {
+  outline-color: var(--err);
+}
+
 .s-amount input {
   flex: 1 1 auto;
   width: 0;
@@ -373,13 +377,11 @@ a.button-link:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.s-amount input:focus-visible,
-.s-amount select:focus-visible {
+.s-amount input:focus-visible {
   outline: none;
 }
 
-.s-unit,
-.s-amount select {
+.s-unit {
   display: flex;
   align-items: center;
   padding: 0 8px;
@@ -392,9 +394,36 @@ a.button-link:hover {
   white-space: nowrap;
 }
 
-.s-amount select {
-  padding-right: 4px;
-  cursor: pointer;
+/* The rate's units, side by side: the one in use is filled. */
+.s-units {
+  display: grid;
+  flex: none;
+  /* Equal, so the bold one doesn't move the edge from row to row. */
+  grid-template-columns: repeat(2, 2.7rem);
+  gap: 2px;
+  padding: 2px;
+  border-left: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.s-units button {
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.s-units button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.s-units button:focus-visible {
+  outline-offset: -2px;
 }
 
 input.s-text,
@@ -545,11 +574,6 @@ fieldset:disabled .s-choice {
 
 fieldset:disabled :is(.s-amount, .s-choice:not(.picked), input.s-text, select, .s-switch) {
   opacity: 0.6;
-}
-
-fieldset:disabled .s-amount select {
-  appearance: none;
-  padding-right: 8px;
 }
 
 /* Notes and empty states */
@@ -912,7 +936,7 @@ button.danger-outline {
   }
 
   .s-amount {
-    width: 10rem;
+    width: 11rem;
   }
 
   input.s-text {

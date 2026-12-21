@@ -29,7 +29,7 @@ this is step 9.
 - [x] Checks on Linux: lint, all Rust tests, SDK, plugins, web
 - [x] Gemini review of the UI text and docs, applied (2026-12-20)
 - [x] Rebased onto master, fitted to its plugin permissions, wording, and translations
-- [ ] Push, and watch CI (which adds Windows and macOS)
+- [x] On master (`b195771f`), CI green on Linux, Windows, and macOS (2026-12-20)
 
 ## Findings
 

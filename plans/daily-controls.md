@@ -55,7 +55,32 @@ the saved ones.
 Left as they are: the status bar's switch keeps its short text (its tip explains it), and
 the empty refresh interval still reads "Never" beside "hours".
 
+## Quick settings in the status bar (2026-12-20)
+
+The user: "the status bar button needs a right click menu and/or a hover tooltip with quick
+settings and with a link to the full settings".
+
+- One panel for hover, keyboard focus, right-click (or the menu key), and a tap, so there is
+  one thing to learn and maintain. A click with a mouse still switches; a tap opens the panel
+  instead, since touch has no hover.
+- `HoverPanel` is the button and panel; `Tip` stays for explanations without controls. The
+  panel stays open while the focus is in it, so moving the mouse away doesn't drop an edit.
+- In it: the switch, both limits (saved with Save), whether the schedule is followed (when
+  there is one), and a link to Settings, Transfers. The schedule's times stay there.
+- Saving reads the settings first and writes them back whole, like the settings page: there's
+  no route for these alone, and older daemons work.
+- Rate units are two buttons instead of a dropdown, everywhere rates are typed.
+
+Gemini 4 Neon's review (2026-12-20): taken nearly whole. The label is part of the button, the
+panel stays clear of a phone's keyboard, a second tap closes it, junk and failed saves say why
+beside Save, and a panel opened by hovering closes again after a switch or a save unless
+something in it isn't saved. Not taken: dropping `aria-expanded` from the switch, which the
+role inherits from checkbox.
+
 ## Findings
+
+- An edit made while a save is on its way was dropped when the save finished. The panel now
+  only clears the edit it sent.
 
 - P2P lists often have commas in the description (`Example, Inc.:1.2.3.0-1.2.3.255`). The
   parser took those for DAT lines and skipped them.

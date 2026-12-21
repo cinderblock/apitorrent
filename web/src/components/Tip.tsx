@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { placeBeside } from "./placeBeside";
+
 /** How long the pointer rests on the ⓘ before the tip opens, and how long it lingers after. */
 const OPEN_AFTER_MS = 120;
 const CLOSE_AFTER_MS = 150;
-/** Gap between the ⓘ and the bubble, and the margin kept from the window's edges. */
-const GAP = 6;
-const MARGIN = 8;
 
 /**
  * An ⓘ that explains the thing beside it. It opens on hover (after a moment), on keyboard
@@ -54,7 +53,6 @@ export function Tip({
     [],
   );
 
-  // Below the ⓘ, or above it when there's no room; never past the window's edges.
   useLayoutEffect(() => {
     if (!open) {
       setPlace(null);
@@ -62,16 +60,7 @@ export function Tip({
     }
     bubble.current?.showPopover();
     const update = () => {
-      const b = button.current?.getBoundingClientRect();
-      const t = bubble.current?.getBoundingClientRect();
-      if (!b || !t) return;
-      const left = Math.min(Math.max(MARGIN, b.left + b.width / 2 - t.width / 2), window.innerWidth - t.width - MARGIN);
-      const below = b.bottom + GAP;
-      const top =
-        below + t.height + MARGIN > window.innerHeight && b.top - GAP - t.height >= MARGIN
-          ? b.top - GAP - t.height
-          : Math.min(below, Math.max(MARGIN, window.innerHeight - t.height - MARGIN));
-      setPlace({ left: Math.max(MARGIN, left), top });
+      if (button.current && bubble.current) setPlace(placeBeside(button.current.getBoundingClientRect(), bubble.current.getBoundingClientRect()));
     };
     update();
     if (typeof ResizeObserver === "undefined" || !bubble.current) return;
