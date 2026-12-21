@@ -253,10 +253,18 @@ fn this_computer() -> String {
         .into_owned();
     #[cfg(not(unix))]
     let name = std::env::var("COMPUTERNAME").unwrap_or_default();
-    if name.trim().is_empty() {
+    device_name(&name)
+}
+
+/// As the server takes it: at most 64 characters, none of them control characters. A computer's
+/// full name can be longer.
+fn device_name(computer: &str) -> String {
+    let name: String = computer.chars().filter(|c| !c.is_control()).collect();
+    let name: String = name.trim().chars().take(64).collect();
+    if name.is_empty() {
         "A computer".to_owned()
     } else {
-        name
+        name.trim_end().to_owned()
     }
 }
 
@@ -337,4 +345,17 @@ pub(crate) fn servers(args: &ServersArgs, global: &Global, out: Output) -> Resul
         ];
         output::table(&columns, &rows, None)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::device_name;
+
+    #[test]
+    fn a_computers_name_is_one_the_server_takes() {
+        assert_eq!(device_name("nas.lan"), "nas.lan");
+        assert_eq!(device_name(" a\u{7}b\n"), "ab");
+        assert_eq!(device_name(" \n"), "A computer");
+        assert_eq!(device_name(&"é".repeat(90)), "é".repeat(64));
+    }
 }
