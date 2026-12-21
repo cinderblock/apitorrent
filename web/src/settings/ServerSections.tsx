@@ -683,7 +683,7 @@ export function FilesSection(props: DraftProps) {
           <AmountInput
             id="s-min-free"
             value={Math.round((draft.minFreeSpace / GIB) * 100) / 100}
-            unit="GiB"
+            unit={t`GiB`}
             placeholder={t`Off`}
             onChange={(gib) => update({ minFreeSpace: gib * GIB })}
           />

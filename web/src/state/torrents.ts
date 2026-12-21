@@ -4,6 +4,7 @@
 
 import type { SyncMessage } from "../api/generated/SyncMessage";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
+import { formatLocale } from "../i18n/format";
 
 export type TorrentMap = ReadonlyMap<string, TorrentSummary>;
 
@@ -149,7 +150,7 @@ export interface Sort {
   descending: boolean;
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const collator = new Intl.Collator(formatLocale(), { numeric: true, sensitivity: "base" });
 
 function ratio(t: TorrentSummary): number {
   return t.downloaded > 0 ? t.uploaded / t.downloaded : t.uploaded > 0 ? Infinity : 0;

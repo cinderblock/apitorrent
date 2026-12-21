@@ -1745,6 +1745,25 @@ code {
   letter-spacing: 0.01em;
 }
 
+/* The language on the pages before sign-in, opposite the name. */
+.language-menu {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+.language-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.language-menu .toolbar-more-menu {
+  left: auto;
+  right: 0;
+}
+
 .brand-mark {
   flex-shrink: 0;
   color: var(--accent);

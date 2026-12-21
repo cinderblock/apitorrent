@@ -24,7 +24,7 @@ export const CLIENTS: readonly ClientInfo[] = [
     kind: "qbittorrent",
     name: "qBittorrent",
     usualPlace: listOr(["~/.config/qBittorrent", "%APPDATA%\\qBittorrent"]),
-    web: { name: t`Web UI`, address: "http://localhost:8080" },
+    web: { name: t({ message: "Web UI", context: "qBittorrent's, inside a sentence" }), address: "http://localhost:8080" },
   },
   {
     kind: "transmission",

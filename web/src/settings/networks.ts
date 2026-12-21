@@ -114,7 +114,7 @@ export function stateWords(name: string, status: NetworkStatus | undefined, know
       case "missing":
         return { text: t`Not found`, problem: true };
       case "off":
-        return { text: t`Down`, problem: true };
+        return { text: t({ message: "Down", context: "network interface isn't up" }), problem: true };
       case "noAddress":
         return { text: t`No IP address`, problem: true };
       case "up":
@@ -123,7 +123,7 @@ export function stateWords(name: string, status: NetworkStatus | undefined, know
   }
   const found = known.find((i) => i.name === name);
   if (!found) return name === "" || known.length === 0 ? null : { text: t`Not found`, problem: true };
-  if (!found.up) return { text: t`Down`, problem: true };
+  if (!found.up) return { text: t({ message: "Down", context: "network interface isn't up" }), problem: true };
   if (found.addresses.length === 0) return { text: t`No IP address`, problem: true };
   return { text: found.addresses.join(", "), problem: false };
 }

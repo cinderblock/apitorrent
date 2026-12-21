@@ -30,6 +30,11 @@ expect from a client apitorrent has. When a change adds or finishes one, update 
 when the feature isn't confirmed there; never mark it as missing. A "partly" or "plugin" entry
 needs one sentence on what the client does cover, and a link to its own docs, source, or plugin.
 
+## The interface's text
+
+Text in `web/` goes through the translation layer, and every language is complete: translate what
+you add or change in the same commit (`docs/translating.md`, "For developers").
+
 ## Pushing
 
 Push finished work to `master` without asking, once the checks pass (the user,

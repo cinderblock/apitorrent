@@ -89,7 +89,7 @@ describe("bulk edit", () => {
   test("reports", () => {
     expect(describeReport({ updated: ["1"], failed: [] })).toBe("Updated 1 torrent.");
     expect(describeReport({ updated: ["1", "2"], failed: [{ id: "3", code: "x", message: "y" }] })).toBe("Updated 2 of 3 torrents; 1 failed.");
-    expect(describeReport({ updated: [], failed: [{ id: "3", code: "x", message: "y" }] })).toBe("None of the 1 torrent changed.");
+    expect(describeReport({ updated: [], failed: [{ id: "3", code: "x", message: "y" }] })).toBe("1 torrent didn't change.");
   });
 
   test("eachOf runs every id and collects failures", async () => {

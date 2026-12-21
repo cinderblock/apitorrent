@@ -11,7 +11,20 @@ export interface Language {
 /** The language the source code is written in. */
 export const SOURCE_LOCALE = "en";
 
-export const LANGUAGES: readonly Language[] = [{ tag: SOURCE_LOCALE, name: "English" }];
+/* oxlint-disable lingui/no-unlocalized-strings -- each language's name in itself */
+export const LANGUAGES: readonly Language[] = [
+  { tag: SOURCE_LOCALE, name: "English" },
+  { tag: "de", name: "Deutsch" },
+  { tag: "es", name: "Español" },
+  { tag: "fr", name: "Français" },
+  { tag: "pt-BR", name: "Português (Brasil)" },
+  { tag: "zh-Hans", name: "简体中文" },
+];
+/* oxlint-enable lingui/no-unlocalized-strings */
+
+export function languageName(tag: string): string {
+  return LANGUAGES.find((l) => l.tag === tag)?.name ?? tag;
+}
 
 /**
  * Accented, lengthened English, for testing in development builds: plain English on screen

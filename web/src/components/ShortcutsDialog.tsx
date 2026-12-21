@@ -23,7 +23,7 @@ const SHORTCUTS: ShortcutRow[] = [
   { keys: [t`Ctrl+A`], description: t`Select all visible torrents` },
   { keys: [t`Enter`], description: t`Open focused torrent in a window` },
   { keys: [t`Right-click`, t`Shift+F10`], description: t`Open torrent or sidebar filter menu` },
-  { keys: [t`Space`], description: t`Pause or resume selected torrents`, writeOnly: true },
+  { keys: [t({ message: "Space", context: "key on the keyboard" })], description: t`Pause or resume selected torrents`, writeOnly: true },
   { keys: [t`E`], description: t`Edit selected torrents`, writeOnly: true },
   { keys: [t`F2`], description: t`Rename the selected torrent`, writeOnly: true },
   { keys: [t`Del`], description: t`Remove selected torrents…`, writeOnly: true },

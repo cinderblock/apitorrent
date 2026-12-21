@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "lint": "oxlint --deny-warnings src",
-    "i18n:extract": "lingui extract --clean"
+    "i18n:extract": "lingui extract --clean",
+    "i18n:todo": "bun i18n/cli.ts todo",
+    "i18n:fill": "bun i18n/cli.ts fill"
   },
   "dependencies": {
     "@lingui/core": "^6.13.0",
@@ -24,6 +26,7 @@
   "devDependencies": {
     "@lingui/cli": "^6.13.0",
     "@lingui/format-po": "^6.13.0",
+    "@lingui/message-utils": "^6.13.0",
     "@lingui/vite-plugin": "^6.13.0",
     "@types/bun": "^1.4.4",
     "@types/react": "^19.3.0",

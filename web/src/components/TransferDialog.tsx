@@ -9,7 +9,7 @@ import { api } from "../api/client";
 import type { HistoryRange } from "../api/generated/HistoryRange";
 import type { TransferHistory } from "../api/generated/TransferHistory";
 import type { TransferTotals } from "../api/generated/TransferTotals";
-import { formatBytes, formatDateTime, formatRate, formatRatio, formatUtc } from "../format";
+import { formatBytes, formatDateTime, formatRate, formatRatio, formatUtc, NO_RATE } from "../format";
 import { Tip } from "./Tip";
 import { markLabel, speedMarks, stepPath, stretchAt, stretches, stretchLabel, timeMarks, type Stretch } from "./transfer";
 import "./transfer.css";
@@ -21,11 +21,11 @@ const RANGES: { range: HistoryRange; label: string }[] = [
   { range: "week", label: t`Week` },
   { range: "month", label: t`Month` },
   { range: "year", label: t`Year` },
-  { range: "all", label: t`All` },
+  { range: "all", label: t({ message: "All", context: "time range" }) },
 ];
 
 function rate(bytesPerSecond: number): string {
-  return formatRate(Math.round(bytesPerSecond)) || "0 B/s";
+  return formatRate(Math.round(bytesPerSecond)) || NO_RATE;
 }
 
 /** Poll a history. While another range loads, the last one stays. */

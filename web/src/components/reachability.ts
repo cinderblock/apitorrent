@@ -1,4 +1,4 @@
-import { t } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 
 import type { FamilyReachability } from "../api/generated/FamilyReachability";
 import type { InterfacePortCheck } from "../api/generated/InterfacePortCheck";
@@ -89,7 +89,7 @@ export function ago(ms: number, now: number): string {
   if (minutes < 60) return t`${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return t`${hours} h ago`;
-  return t`${{ days: Math.floor(hours / 24) }} days ago`;
+  return plural({ days: Math.floor(hours / 24) }, { one: "# day ago", other: "# days ago" });
 }
 
 const PROTOCOLS: readonly { protocol: ReachProtocol; key: "tcp" | "utp" | "dht" }[] = [

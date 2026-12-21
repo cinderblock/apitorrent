@@ -4,6 +4,7 @@
 import { plural, t as tr } from "@lingui/core/macro";
 
 import type { SearchResult } from "../api/generated/SearchResult";
+import { formatLocale } from "../i18n/format";
 
 export type SearchSort = "title" | "size" | "seeders" | "published";
 
@@ -38,7 +39,7 @@ export function shownResults(results: readonly SearchResult[], view: SearchView)
   const way = view.descending ? -1 : 1;
   return shown.sort((a, b) => {
     if (view.sort === "title") {
-      return way * a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
+      return way * a.title.localeCompare(b.title, formatLocale(), { numeric: true, sensitivity: "base" });
     }
     const [x, y] = [a[view.sort], b[view.sort]];
     // What isn't known comes last either way.

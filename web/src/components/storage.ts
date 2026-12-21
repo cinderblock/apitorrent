@@ -2,6 +2,7 @@ import { t as tr } from "@lingui/core/macro";
 
 import type { StorageVolume } from "../api/generated/StorageVolume";
 import { formatBytes } from "../format";
+import { formatPercentage } from "../i18n/format";
 
 /** What a disk's status bar segment shows; a click moves to the next. */
 export type StorageMode = "free" | "used" | "freeOfTotal" | "torrents";
@@ -71,9 +72,9 @@ export function usedFraction(v: StorageVolume): number {
 function percent(fraction: number): string {
   const pct = fraction * 100;
   // Never round a nearly full disk up to 100%, nor a nearly empty one down to 0%.
-  if (pct > 99 && pct < 100) return "99%";
-  if (pct > 0 && pct < 1) return "<1%";
-  return `${Math.round(pct)}%`;
+  if (pct > 99 && pct < 100) return formatPercentage(99);
+  if (pct > 0 && pct < 1) return `<${formatPercentage(1)}`;
+  return formatPercentage(Math.round(pct));
 }
 
 export function percentUsed(v: StorageVolume): string {

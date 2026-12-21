@@ -4,6 +4,7 @@ import { Trans } from "@lingui/react/macro";
 import { navigate } from "../router";
 import { CLIENTS, clientNames } from "./clients";
 import { FoundClients } from "./FoundClients";
+import { formatNumber, formatPercentage } from "../i18n/format";
 
 /** The torrent list of a space with no torrents yet: the ways to add some. */
 export function EmptyStart({ mayWrite, mayImport, narrow, onAdd, onImport }: { mayWrite: boolean; mayImport: boolean; narrow: boolean; onAdd: () => void; onImport: () => void }) {
@@ -41,10 +42,10 @@ export function EmptyStart({ mayWrite, mayImport, narrow, onAdd, onImport }: { m
 
 /** "Loading 1,200 of 9,800 torrents…", while a snapshot arrives in parts. */
 export function loadingText({ received, total }: { received: number; total: number }): string {
-  return t`Loading ${{ received: received.toLocaleString() }} of ${{ total: total.toLocaleString() }} torrents…`;
+  return t`Loading ${{ received: formatNumber(received) }} of ${{ total: formatNumber(total) }} torrents…`;
 }
 
 /** The status chip's short form: "Loading 12%". */
 export function loadingCount({ received, total }: { received: number; total: number }): string {
-  return t`Loading ${{ percent: Math.floor((100 * received) / Math.max(total, 1)) }}%`;
+  return t`Loading ${{ percent: formatPercentage(Math.floor((100 * received) / Math.max(total, 1))) }}`;
 }

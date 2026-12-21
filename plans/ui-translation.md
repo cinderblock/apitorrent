@@ -26,8 +26,8 @@ language takes one file. Asked 2026-12-19.
 
 1. The layer, the sign-in page, the pseudo-language, the lint rule and the CI check. ✅
 2. The rest of the UI: about 1,970 messages, with the lint rule on all of `src`. ✅
-3. **Next.** Language choice in the UI, once there is a second language. It reloads the page. Numbers, dates and sizes in
-   `format.ts` follow the same setting.
+3. German, Spanish, French, Brazilian Portuguese, and Simplified Chinese, with the language choice in Settings →
+   Appearance, on the sign-in page, and "Automatic" for the browser's. Numbers, dates, and sizes follow it. ✅
 4. Plugins: translations of a plugin's own name, description and settings form in its
    manifest, then a data-only "language pack" plugin type.
 5. Finer error codes where the server's messages still show through.
@@ -46,6 +46,11 @@ language takes one file. Asked 2026-12-19.
 - Lists: `listAnd` and `listOr` (`web/src/i18n/list.ts`).
 - Code must never read a message back: no `err.includes("storage roots")`, no comparing or
   lowercasing translated text. Decide on the data.
+- Translate what you add or change, in the same commit: `bun run i18n:todo <tag>` lists it, `bun run i18n:fill` checks it
+  and puts it in the catalog. [`docs/translating.md`](../docs/translating.md) has the steps, and `docs/glossaries/` the
+  terms. `bun test` fails while a language lacks a message.
+- One English word with two meanings needs a `context` for each: "Download" is an amount in one place and a button in
+  another, and most languages have two words.
 - Then `bun run i18n:extract`, `bun run lint`, and look at the page in `en-XA`. Lint doesn't
   see a single lowercase word (`unit="hours"`) or the text of an `Error`; in `en-XA` they stand
   out, unaccented.
@@ -60,11 +65,17 @@ language takes one file. Asked 2026-12-19.
   extraction with `res[key].includes is not a function`.
 - `eslint-plugin-lingui` runs under oxlint's JS plugin support. It declares TypeScript 5 or 6
   as a peer, and works with 7 installed because oxlint does the parsing.
-- A merge conflict in a catalog: take either side, then run `bun run i18n:extract`.
+- A merge conflict in a catalog: take either side, then run `bun run i18n:extract`. In a translated one, `i18n:todo` then
+  shows what the other side had translated.
+- `<Plural>` can't have a fragment as a form, only text or one element: wrap it in `<Trans>`.
+- The number format isn't always the language's: `setFormatLocale` takes the browser's region (`de-CH`, `en-GB`) when its
+  language is the one shown.
+- Checked on 2026-12-21 with a headless Chromium: 36 views at 1280 px, and most of them at 390 px, in each language. A
+  script compared what overflows with English. Column headings and states are the tight spots: keep them short.
 - Merging a branch from before the conversion: keep the branch's change, mark its text, then let
   `bun run lint` and the extraction find what's left.
 
 ## Things not to do
 
 - Don't translate "apitorrent", plugin ids, tracker messages or torrent names.
-- Don't edit `en.po` or `en-XA.po` by hand: both are generated.
+- Don't edit `en.po` or `en-XA.po` by hand: both are generated. In the others, only the translations are yours.

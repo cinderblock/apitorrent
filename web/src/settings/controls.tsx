@@ -187,6 +187,8 @@ export function TiersInput({ id, value, onChange }: { id: string; value: string[
   );
 }
 
+const RATE_UNIT_LABEL: Record<RateUnit, string> = { KiB: tr`KiB/s`, MiB: tr`MiB/s` };
+
 /** A rate in bytes per second, typed in KiB/s or MiB/s; empty is 0 (unlimited, or off). */
 export function RateInput({
   id,
@@ -239,7 +241,7 @@ export function RateInput({
               onChange(rateFrom(parseAmount(text), u));
             }}
           >
-            {u}/s
+            {RATE_UNIT_LABEL[u]}
           </button>
         ))}
       </span>

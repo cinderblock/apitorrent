@@ -1,7 +1,7 @@
 // Settings sections that act at once instead of through the Save bar: banned peers, the
 // imports from other clients, and this device's appearance.
 
-import { ph, t as tr } from "@lingui/core/macro";
+import { ph, plural, t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
@@ -10,11 +10,16 @@ import type { Ban } from "../api/generated/Ban";
 import { FoundClients } from "../components/FoundClients";
 import { OtherMachine } from "../components/OtherMachine";
 import { TakeOverSection } from "../components/TakeOverSection";
+import { isDesktop } from "../desktop/bridge";
 import { formatDateTime } from "../format";
+import { chooseLanguage, chosenLanguage, languageChoices } from "../i18n/choices";
 import { setDetailsMode, useDetailsMode, type DetailsMode } from "../state/details";
 import { setSelectionStyle, useSelectionStyle, type SelectionStyle } from "../state/selectionStyle";
 import { THEME_PREFERENCES, setTheme, useTheme, type ThemePreference } from "../theme";
 import { ChoiceCards, Empty, SettingCard, type Choice } from "./controls";
+
+/** How to send a better translation. */
+const TRANSLATION_HELP = "https://github.com/cinderblock/apitorrent/blob/master/docs/translating.md";
 
 const BAN_REASONS: Record<Ban["reason"], string> = {
   badData: tr`Sent data that failed verification`,
@@ -71,7 +76,7 @@ export function BansSection({ mayChange }: { mayChange: boolean }) {
                 <code>{b.ip}</code>
                 <span className="muted">
                   {BAN_REASONS[b.reason]}
-                  {b.count > 1 && ` (${tr`${{ count: b.count }} times`})`} · <Trans>until {ph({ until: formatDateTime(b.until) })}</Trans>
+                  {b.count > 1 && ` (${plural({ count: b.count }, { one: "# time", other: "# times" })})`} · <Trans>until {ph({ until: formatDateTime(b.until) })}</Trans>
                 </span>
               </div>
               {mayChange && (
@@ -135,10 +140,26 @@ export function AppearanceSection() {
   const theme = useTheme();
   const details = useDetailsMode();
   const selection = useSelectionStyle();
+  // The desktop app opens a plain link in the default browser.
+  const newTab = isDesktop() ? {} : { target: "_blank" };
   return (
     <>
       <SettingCard title={tr`Theme`} description={tr`Only for this browser or app; applies at once.`}>
         <ChoiceCards label={tr`Theme`} columns={3} value={theme} options={THEMES.filter((t) => THEME_PREFERENCES.includes(t.value))} onChange={setTheme} />
+      </SettingCard>
+      <SettingCard
+        title={tr`Language`}
+        description={
+          <Trans>
+            Only for this browser or app; changing the language reloads the page. Translations are machine-made, and{" "}
+            <a href={TRANSLATION_HELP} rel="noreferrer" {...newTab}>
+              corrections are welcome
+            </a>
+            .
+          </Trans>
+        }
+      >
+        <ChoiceCards label={tr`Language`} columns={3} value={chosenLanguage()} options={languageChoices()} onChange={chooseLanguage} />
       </SettingCard>
       <SettingCard
         title={tr`Torrent details`}

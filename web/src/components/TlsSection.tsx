@@ -61,7 +61,7 @@ export function TlsSection() {
           <dl className="facts">
             <dt><Trans>Domains</Trans></dt>
             <dd>{status.acme.domains.join(", ")}</dd>
-            <dt><Trans>From</Trans></dt>
+            <dt><Trans context="certificate authority">From</Trans></dt>
             <dd>{status.acme.directoryUrl}</dd>
             {status.acme.lastIssuedMs != null && (
               <>

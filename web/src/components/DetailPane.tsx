@@ -1,5 +1,5 @@
 import { ph, plural, t as tr } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
+import { Plural, Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { api } from "../api/client";
@@ -260,10 +260,10 @@ function LimitsEditor({ id, limits, refetch, readOnly }: { id: string; limits: T
       }}
     >
       <label>
-        ↓ <input type="number" min={0} aria-label={tr`Download limit in KiB/s`} value={down || ""} placeholder="KiB/s" onChange={(e) => setDown(Number(e.target.value) || 0)} />
+        ↓ <input type="number" min={0} aria-label={tr`Download limit in KiB/s`} value={down || ""} placeholder={tr`KiB/s`} onChange={(e) => setDown(Number(e.target.value) || 0)} />
       </label>
       <label>
-        ↑ <input type="number" min={0} aria-label={tr`Upload limit in KiB/s`} value={up || ""} placeholder="KiB/s" onChange={(e) => setUp(Number(e.target.value) || 0)} />
+        ↑ <input type="number" min={0} aria-label={tr`Upload limit in KiB/s`} value={up || ""} placeholder={tr`KiB/s`} onChange={(e) => setUp(Number(e.target.value) || 0)} />
       </label>
       <label>
         <Trans>Peers</Trans> <input type="number" min={1} aria-label={tr`Most peers`} value={peers} placeholder={tr`default`} onChange={(e) => setPeers(e.target.value)} />
@@ -835,7 +835,7 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
         <div className="trackers-summary">
           <span>
             {plural({ total: stats.total }, { one: "# tracker", other: "# trackers" })}
-            {stats.tiers > 1 && ` · ${tr`${{ tiers: stats.tiers }} tiers`}`}
+            {stats.tiers > 1 && ` · ${plural({ tiers: stats.tiers }, { one: "# tier", other: "# tiers" })}`}
           </span>
           {stats.working > 0 && <span className="trackers-stat-ok"><Trans>{ph({ working: stats.working })} working</Trans></span>}
           {stats.errors > 0 && (
@@ -945,9 +945,9 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
                     {t.seeders != null ? (
                       <div className="tracker-swarm">
                         <div>
-                          <strong>{t.seeders}</strong> {plural({ seeders: t.seeders }, { one: "seed", other: "seeds" })}
+                          <Plural value={t.seeders} one={<Trans><strong>#</strong> seed</Trans>} other={<Trans><strong>#</strong> seeds</Trans>} />
                           <span className="tracker-swarm-sep muted"> · </span>
-                          <strong>{t.leechers ?? 0}</strong> {plural({ leechers: t.leechers ?? 0 }, { one: "leecher", other: "leechers" })}
+                          <Plural value={t.leechers ?? 0} one={<Trans><strong>#</strong> leecher</Trans>} other={<Trans><strong>#</strong> leechers</Trans>} />
                         </div>
                         {t.peers != null && (
                           <div className="tracker-swarm-peers muted">

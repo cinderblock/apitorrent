@@ -121,7 +121,7 @@ export function LeftoversView({
         {last?.state === "failed" && last.error && <p className="error-text">{last.error}</p>}
         {last?.state === "done" && found > 0 && (
           <p>
-            {plural(found, { one: `# file, ${formatBytes(last.foundBytes)}`, other: `# files, ${formatBytes(last.foundBytes)}` })}
+            {plural(found, { one: `# file, ${{ size: formatBytes(last.foundBytes) }}`, other: `# files, ${{ size: formatBytes(last.foundBytes) }}` })}
             {unlisted > 0 && <span className="muted"> <Trans>Only the biggest {ph({ listed: files.length })} are listed.</Trans></span>}
           </p>
         )}
@@ -190,7 +190,7 @@ function Group({
         <span>
           {group.name}{" "}
           <span className="muted">
-            {one ? formatBytes(group.bytes) : plural(group.files.length, { one: `# file, ${formatBytes(group.bytes)}`, other: `# files, ${formatBytes(group.bytes)}` })}
+            {one ? formatBytes(group.bytes) : plural(group.files.length, { one: `# file, ${{ size: formatBytes(group.bytes) }}`, other: `# files, ${{ size: formatBytes(group.bytes) }}` })}
           </span>
           <br />
           <code className="muted">{group.folder}</code>

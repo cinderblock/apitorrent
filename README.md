@@ -177,6 +177,9 @@ Most of this is built.
   filters. Moving to a new server? It copies the files over SSH too, and checks every piece.
   Move a few torrents at a time if you like: each one stops in the other client before it
   starts here. Two installations can become two spaces.
+- **In your language.** English, German, Spanish, French, Brazilian Portuguese, and Simplified
+  Chinese. The translations are machine-made, and
+  [corrections are welcome](docs/translating.md).
 - **Tells you when something happens.** A plugin sends a message through ntfy, email,
   Discord, or a webhook when a torrent is added, finishes, or has an error. The server can
   also run a program of yours when one is added or finishes.
@@ -339,7 +342,8 @@ on `PATH` first.
 The UI's text is marked for translation with [Lingui](https://lingui.dev)
 (`plans/ui-translation.md` has the conventions). After changing text, run
 `bun run i18n:extract` in `web/` and commit the catalogs in `web/src/locales`; CI checks
-that they match, and `bun run lint` finds unmarked text. To see what isn't marked, set
+that they match, and `bun run lint` finds unmarked text. New text needs its translations in the same
+change: [docs/translating.md](docs/translating.md) has the commands. To see what isn't marked, set
 `localStorage["apitorrent.locale"] = "en-XA"` under `bun run dev` and reload: marked text
 shows accented and lengthened.
 

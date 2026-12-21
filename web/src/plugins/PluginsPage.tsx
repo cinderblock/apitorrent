@@ -33,6 +33,7 @@ import {
   type Values,
 } from "./settingsSchema";
 import "./plugins.css";
+import { formatLocale } from "../i18n/format";
 
 type Change = (action: () => Promise<unknown>) => Promise<boolean>;
 
@@ -604,7 +605,7 @@ function LogsPanel({ id }: { id: string }) {
       {entries.map((e) => (
         <div key={e.seq} className={`plugin-log plugin-log-${e.level}`}>
           <time>
-            {new Date(e.time).toLocaleTimeString()}{" "}
+            {new Date(e.time).toLocaleTimeString(formatLocale())}{" "}
             <small className="muted"><Trans>{ph({ time: new Date(e.time).toISOString().slice(11, 19) })}Z</Trans></small>
           </time>
           <span className="plugin-log-level">{e.host ? t`host ${{ level: e.level }}` : e.level}</span>
