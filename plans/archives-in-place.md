@@ -85,7 +85,8 @@ stored twice.
 7. [x] Only some files of an archive
 8. [x] The read-only folder: `crates/apitorrent-mount`, its test mounts for real on sentinel and in CI
 9. [x] Docs, `features.json`, Gemini review, translations
-10. [ ] (current) Lint, a look at the Files tab, commit, push to `master`, CI, the desktop app
+10. [x] Lint (Linux and Windows), all tests, the mount test, and a look at the Files tab
+11. [ ] (current) Push to `master`, CI, the desktop app
 
 ## Open questions
 
@@ -114,6 +115,12 @@ stored twice.
 - `rbuild`'s floor check runs before the shared tree's size cap, so a full disk from an oversized
   `apitorrent-shared/target` stops every run (exit 73). Cleared by hand with the script's own rule
   (`gc.sh cap`) on 2026-12-21; told the thread that owns sentinel's disk.
+- The detail pane kept the torrent selected before until the next one's details came, so the Files
+  tab asked for its archives with the new id (404). `useDetail` now gives nothing until they match.
+- A Windows debug daemon built with `cargo xwin` overflows its main thread's stack right after it
+  starts listening, on master too (`ISSUES.md`). A release build runs; the browser check used one.
+- The piece map's bytes keep the state in the top two bits (`PieceMap::STATE`), the peer count in
+  the rest.
 
 ## Things not to do
 
