@@ -2113,6 +2113,10 @@ msgstr "As each file finishes"
 msgid "As listed in the torrent"
 msgstr "As listed in the torrent"
 
+#: src/settings/WebNetworkCard.tsx
+msgid "As the server was started"
+msgstr "As the server was started"
+
 #: src/settings/ServerSections.tsx
 msgid "Asks the router to open the peer and DHT ports, so peers outside can connect in"
 msgstr "Asks the router to open the peer and DHT ports, so peers outside can connect in"
@@ -2416,6 +2420,7 @@ msgstr "Can't use"
 #: src/rules/RuleEditor.tsx
 #: src/settings/NetworkCard.tsx
 #: src/settings/TrashCard.tsx
+#: src/settings/WebNetworkCard.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/Invitations.tsx
 msgid "Cancel"
@@ -2462,6 +2467,10 @@ msgstr "Change a name to rename it here, or empty it to leave that label behind.
 msgid "Change a private tracker's passkey on every torrent"
 msgstr "Change a private tracker's passkey on every torrent"
 
+#: src/settings/WebNetworkCard.tsx
+msgid "Change now"
+msgstr "Change now"
+
 #: src/components/TrackerPasskeysSection.tsx
 msgid "Change on {n}"
 msgstr "Change on {n}"
@@ -2491,6 +2500,10 @@ msgstr "changed in {client}"
 #: src/auth/ReauthDialog.tsx
 msgid "Changing how you sign in needs a fresh sign-in."
 msgstr "Changing how you sign in needs a fresh sign-in."
+
+#: src/settings/KeepNetworkPage.tsx
+msgid "Changing the web UI's address"
+msgstr "Changing the web UI's address"
 
 #: src/components/TrackerPasskeysSection.tsx
 msgid "Changing…"
@@ -2795,6 +2808,10 @@ msgstr "Confirm this code in your browser: <0>{userCode}</0>"
 msgid "Confirm with password"
 msgstr "Confirm with password"
 
+#: src/settings/KeepNetworkPage.tsx
+msgid "Confirming the change…"
+msgstr "Confirming the change…"
+
 #: src/desktop/ProfilesPanel.tsx
 msgid "Connect"
 msgstr "Connect"
@@ -2992,6 +3009,10 @@ msgstr "Couldn't ban {ip}: {error}"
 #: src/components/DetailPane.tsx
 msgid "Couldn't change the tags: {problem}"
 msgstr "Couldn't change the tags: {problem}"
+
+#: src/settings/KeepNetworkPage.tsx
+msgid "Couldn't confirm this address"
+msgstr "Couldn't confirm this address"
 
 #: src/desktop/ProfilesPanel.tsx
 msgid "Couldn't connect: {connectError}"
@@ -5707,6 +5728,10 @@ msgstr "Network access failed: {error}"
 msgid "Network interfaces"
 msgstr "Network interfaces"
 
+#: src/settings/WebNetworkCard.tsx
+msgid "Network interfaces of the web UI"
+msgstr "Network interfaces of the web UI"
+
 #: src/spaces/SpaceNetworks.tsx
 msgid "Network interfaces of this space's torrents"
 msgstr "Network interfaces of this space's torrents"
@@ -6459,6 +6484,7 @@ msgid "Only the file in the watch folder. The torrent stays in apitorrent."
 msgstr "Only the file in the watch folder. The torrent stays in apitorrent."
 
 #: src/settings/NetworkCard.tsx
+#: src/settings/WebNetworkCard.tsx
 msgid "Only these interfaces"
 msgstr "Only these interfaces"
 
@@ -6492,6 +6518,10 @@ msgstr "Open {passkeyHint} to use your passkey."
 #: src/auth/EnrollPage.tsx
 msgid "Open <0>this invitation at {passkeyHint}</0> instead."
 msgstr "Open <0>this invitation at {passkeyHint}</0> instead."
+
+#: src/settings/KeepNetworkPage.tsx
+msgid "Open apitorrent"
+msgstr "Open apitorrent"
 
 #: src/settings/ServerSections.tsx
 msgid "Open connections"
@@ -7222,6 +7252,10 @@ msgstr "Ratio <0>(0 is none)</0>"
 #: src/settings/model.ts
 msgid "ratio seed time hours pause remove limits"
 msgstr "ratio seed time hours pause remove limits"
+
+#: src/settings/WebNetworkCard.tsx
+msgid "Reachable at {addresses}"
+msgstr "Reachable at {addresses}"
 
 #: src/components/DetailPane.tsx
 msgid "Reached; it seeds on until these change"
@@ -8921,6 +8955,10 @@ msgstr "The blocklist's URL isn't valid."
 msgid "The browser refused: passkeys need https, or http://localhost."
 msgstr "The browser refused: passkeys need https, or http://localhost."
 
+#: src/settings/KeepNetworkPage.tsx
+msgid "The change is kept. Use this address from now on. You may need to sign in here."
+msgstr "The change is kept. Use this address from now on. You may need to sign in here."
+
 #: src/components/Updates.tsx
 msgid "The daemon hasn't come back as the new version after 5 minutes. Check its log."
 msgstr "The daemon hasn't come back as the new version after 5 minutes. Check its log."
@@ -9105,6 +9143,10 @@ msgstr "The server is asking for a password, which the desktop app doesn't use. 
 msgid "The server is downloading the .torrent file…"
 msgstr "The server is downloading the .torrent file…"
 
+#: src/settings/WebNetworkCard.tsx
+msgid "The server itself can always open the web UI, at 127.0.0.1."
+msgstr "The server itself can always open the web UI, at 127.0.0.1."
+
 #: src/settings/NetworkCard.tsx
 msgid "The server picks the connection, as it does for any other program."
 msgstr "The server picks the connection, as it does for any other program."
@@ -9243,6 +9285,14 @@ msgstr "These turn the names of trackers and websites into IP addresses, through
 msgid "These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, what plugins fetch from the internet, and the connection to a proxy. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use them, so you can still reach apitorrent while the interfaces are down."
 msgstr "These use the interfaces: peers, the DHT, local discovery, trackers, web seeds, DNS lookups, port forwarding (NAT-PMP only, not UPnP), the blocklist download, what plugins fetch from the internet, and the connection to a proxy. The web UI, its HTTPS certificate, update checks, and imports from other clients don't use them, so you can still reach apitorrent while the interfaces are down."
 
+#: src/settings/WebNetworkCard.tsx
+msgid "This address no longer opens the web UI. Use a new one:"
+msgstr "This address no longer opens the web UI. Use a new one:"
+
+#: src/settings/KeepNetworkPage.tsx
+msgid "This address works"
+msgstr "This address works"
+
 #: src/auth/AccountPage.tsx
 msgid "This app wasn't paired with permission to manage your account, so it can't sign your browser in. Pair it again with that permission, or register it with a token from the server."
 msgstr "This app wasn't paired with permission to manage your account, so it can't sign your browser in. Pair it again with that permission, or register it with a token from the server."
@@ -9308,6 +9358,14 @@ msgstr "This is the name shown in apitorrent. To rename files and folders on dis
 msgid "This link doesn't work: it was already used, was revoked, or has expired. Ask whoever sent it for a new one."
 msgstr "This link doesn't work: it was already used, was revoked, or has expired. Ask whoever sent it for a new one."
 
+#: src/settings/KeepNetworkPage.tsx
+msgid "This link is incomplete. Copy all of it from the settings page."
+msgstr "This link is incomplete. Copy all of it from the settings page."
+
+#: src/settings/KeepNetworkPage.tsx
+msgid "This link is no longer valid: the change was undone or replaced by another."
+msgstr "This link is no longer valid: the change was undone or replaced by another."
+
 #: src/auth/EnrollPage.tsx
 msgid "This link registers new sign-in credentials for <0>{displayName}</0> ({username}). Your old passkeys and password stop working, and every device signed in to the account is signed out. It works once, until {expires}."
 msgstr "This link registers new sign-in credentials for <0>{displayName}</0> ({username}). Your old passkeys and password stop working, and every device signed in to the account is signed out. It works once, until {expires}."
@@ -9340,6 +9398,10 @@ msgstr "This server can't check for updates itself. Update it the way it was ins
 #: src/components/StorageRootsSection.tsx
 msgid "This server reports no storage roots."
 msgstr "This server reports no storage roots."
+
+#: src/settings/WebNetworkCard.tsx
+msgid "This server uses plain HTTP, which others on the network could read, so only the server itself can open the web UI. To choose interfaces, start the server with HTTPS or behind a trusted proxy."
+msgstr "This server uses plain HTTP, which others on the network could read, so only the server itself can open the web UI. To choose interfaces, start the server with HTTPS or behind a trusted proxy."
 
 #: src/auth/AccountPage.tsx
 msgid "This session ends by <0/>."
@@ -9428,6 +9490,10 @@ msgstr "To {to} {when}, {rules}"
 #: src/spaces/SpacesPage.tsx
 msgid "To add someone who already has an account, invite them: signed in, they join with that account."
 msgstr "To add someone who already has an account, invite them: signed in, they join with that account."
+
+#: src/settings/WebNetworkCard.tsx
+msgid "To keep the change, open one of these links within {left, plural, one {# second} other {# seconds}}. Otherwise it is undone, so you can't lock yourself out."
+msgstr "To keep the change, open one of these links within {left, plural, one {# second} other {# seconds}}. Otherwise it is undone, so you can't lock yourself out."
 
 #: src/auth/AccountPage.tsx
 msgid "Token"
@@ -9756,6 +9822,10 @@ msgstr "Unban"
 #: src/components/reachability.ts
 msgid "unconfirmed"
 msgstr "unconfirmed"
+
+#: src/settings/WebNetworkCard.tsx
+msgid "Undo now"
+msgstr "Undo now"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Unfinished"
@@ -10153,6 +10223,7 @@ msgid "Web seeds: http or https URLs that serve the same files (one per line)"
 msgstr "Web seeds: http or https URLs that serve the same files (one per line)"
 
 #: src/components/clients.ts
+#: src/settings/WebNetworkCard.tsx
 msgid "Web UI"
 msgstr "Web UI"
 
@@ -10301,6 +10372,10 @@ msgstr "Which interface?"
 #: src/components/ImportWizard.tsx
 msgid "Which is now"
 msgstr "Which is now"
+
+#: src/settings/WebNetworkCard.tsx
+msgid "Which network interfaces the web UI and API can be opened through."
+msgstr "Which network interfaces the web UI and API can be opened through."
 
 #: src/settings/ServerSections.tsx
 msgid "Which of a torrent's files to download first. A preference, not a rule: peers that don't have the earlier files still send later ones, and a file's priority comes first. A group, or a torrent in its details, can set its own."

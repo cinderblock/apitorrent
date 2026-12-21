@@ -100,7 +100,8 @@ impl Embedded {
     /// listener uses (if any); in-process callers are the owner either way.
     pub fn new(core: Core, auth: AuthMode) -> Self {
         let config = ServerConfig {
-            listen: loopback(),
+            listen: Vec::new(),
+            interfaces_in_settings: false,
             public_hosts: Vec::new(),
             web_ui: WebUi::None,
             auth,

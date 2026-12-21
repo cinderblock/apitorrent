@@ -11,6 +11,7 @@ repository.workspace = true
 [dependencies]
 apitorrent-auth.workspace = true
 apitorrent-core.workspace = true
+apitorrent-netif.workspace = true
 apitorrent-tls.workspace = true
 apitorrent-plugin-api.workspace = true
 apitorrent-types.workspace = true
@@ -18,11 +19,13 @@ apitorrent-webui.workspace = true
 # http2: ALPN h2 on the built-in TLS listener.
 axum = { workspace = true, features = ["http2"] }
 futures-util.workspace = true
+getrandom = "0.4"
 ipnet = "2"
 # Gzip for large sync messages.
 flate2 = "1"
 serde.workspace = true
 serde_json.workspace = true
+socket2 = { workspace = true, features = ["all"] }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
@@ -32,7 +35,6 @@ tracing.workspace = true
 
 [dev-dependencies]
 data-encoding.workspace = true
-getrandom = "0.4"
 # The software authenticator in the tests; the same version webauthn-rs uses.
 p256 = "0.14"
 sha2.workspace = true

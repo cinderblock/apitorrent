@@ -189,7 +189,8 @@ async fn a_torrent_is_announced_to_every_service() {
     );
 
     let config = ServerConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
+        interfaces_in_settings: true,
         public_hosts: Vec::new(),
         web_ui: WebUi::None,
         auth: AuthMode::DisabledOnLoopback,

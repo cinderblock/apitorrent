@@ -12,6 +12,7 @@ import { navigate, usePath } from "../router";
 import { torrentIdOf } from "../state/details";
 import { PluginsPage } from "../plugins/PluginsPage";
 import { RulesPage } from "../rules/RulesPage";
+import { KeepNetworkPage } from "../settings/KeepNetworkPage";
 import { SettingsPage } from "../settings/SettingsPage";
 import { SpacesPage } from "../spaces/SpacesPage";
 import { UsersPage } from "../users/UsersPage";
@@ -46,6 +47,8 @@ export function AuthGate() {
     if (view === "app" && path === "/setup") navigate("/", { replace: true });
   }, [view, path]);
 
+  // Opened where nobody has signed in yet, to confirm that the address works.
+  if (path === "/keep-network") return <KeepNetworkPage />;
   if (view === "loading") {
     return (
       <div className="auth-page">

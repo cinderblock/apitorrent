@@ -18,7 +18,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use apitorrent_auth::{ClientMeta, CreateTokenRequest, PasswordMode, TokenScope};
 use apitorrent_core::Core;
 use apitorrent_core::automation::ChannelKey;
-use apitorrent_server::{AuthMode, TlsServe, TlsServer};
+use apitorrent_server::{AuthMode, Server, TlsServe};
 use apitorrent_tls::{CertSource, CertStore};
 use apitorrent_types::automation::{
     CHANNEL_FORMAT, CandidateFilter, ChannelDocument, ChannelEntry, ChannelSelector, ChannelSpec,
@@ -80,13 +80,17 @@ async fn publisher(root: &std::path::Path) -> (Core, SocketAddr, String, String)
     let tls = TlsServe {
         store,
         acme: None,
-        http_redirect: None,
+        redirect_port: None,
         https_port: 0,
     };
-    let server = TlsServer::bind(core.clone(), server_config(AuthMode::Enabled(f.auth)), tls)
-        .await
-        .unwrap();
-    let addr = server.local_addr().unwrap();
+    let server = Server::bind(
+        core.clone(),
+        server_config(AuthMode::Enabled(f.auth)),
+        Some(tls),
+    )
+    .await
+    .unwrap();
+    let addr = server.addresses().await[0];
     tokio::spawn(server.run(std::future::pending()));
     (core, addr, code, read)
 }

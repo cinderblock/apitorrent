@@ -23,6 +23,7 @@ import type { TlsStatus } from "./generated/TlsStatus";
 import type { SessionStats } from "./generated/SessionStats";
 import type { MemoryUsage } from "./generated/MemoryUsage";
 import type { NetworkOverview } from "./generated/NetworkOverview";
+import type { WebNetwork } from "./generated/WebNetwork";
 import type { ProgramsStatus } from "./generated/ProgramsStatus";
 import type { PortCheckResponse } from "./generated/PortCheckResponse";
 import type { PortCheckService } from "./generated/PortCheckService";
@@ -204,6 +205,11 @@ export const api = {
   checkPort: (service: PortCheckService) => request<PortCheckResponse>("POST", "/port-check", { service }),
   /** The server's network interfaces, and how those that torrents may use are doing (server admins). */
   network: () => request<NetworkOverview>("GET", "/network"),
+  /** Listen on these interfaces, or (null) as started. A change that would close the address
+      this request came in on is only on trial until `confirmWebNetwork` is called there. */
+  setWebNetwork: (interfaces: string[] | null) => request<WebNetwork>("PUT", "/network/web", { interfaces }),
+  confirmWebNetwork: (token: string) => request<void>("POST", "/network/web/confirm", { token }),
+  undoWebNetwork: () => request<WebNetwork>("DELETE", "/network/web/trial"),
   /** The programs the daemon runs for torrents (server admins). Its options set them; nothing here can. */
   programs: () => request<ProgramsStatus>("GET", "/programs"),
   /** The instance's storage roots and where other computers reach them. */

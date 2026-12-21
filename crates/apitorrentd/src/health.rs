@@ -16,6 +16,8 @@ use std::time::Duration;
 
 use apitorrent_client::{SpkiHash, Trust};
 
+use apitorrent_server::Listen;
+
 use crate::tls::{self, TlsArgs};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -29,6 +31,32 @@ fn target(api: SocketAddr) -> SocketAddr {
         ip => ip,
     };
     SocketAddr::new(ip, api.port())
+}
+
+/// Everywhere the API may be listening. Interfaces chosen in the settings take the place of
+/// `--api`, but this machine's own address then always stays.
+fn targets(api: &[Listen]) -> Vec<SocketAddr> {
+    let named = api.iter().any(|l| matches!(l, Listen::Interface { .. }));
+    let all = if named {
+        apitorrent_netif::interfaces()
+    } else {
+        Vec::new()
+    };
+    let here = api
+        .first()
+        .map(|l| SocketAddr::from((Ipv4Addr::LOCALHOST, l.port())));
+    let mut out: Vec<SocketAddr> = Vec::new();
+    for a in api
+        .iter()
+        .flat_map(|l| l.addresses(&all))
+        .map(target)
+        .chain(here)
+    {
+        if !out.contains(&a) {
+            out.push(a);
+        }
+    }
+    out
 }
 
 /// The trust for the request: the served certificate's key with built-in TLS.
@@ -53,12 +81,12 @@ fn trust(args: &TlsArgs, data_dir: &Path) -> Result<Option<Trust>, String> {
 }
 
 /// `GET <api>/health`; `Ok` on 200.
-async fn check(api: SocketAddr, trust: Option<Trust>) -> Result<(), String> {
+async fn check(api: SocketAddr, trust: Option<&Trust>) -> Result<(), String> {
     let scheme = if trust.is_some() { "https" } else { "http" };
     let url = format!("{scheme}://{}/health", target(api));
     // Plain HTTP never touches the TLS configuration, but reqwest wants one; the OS
     // verifier is the strict default.
-    let config = apitorrent_client::trust::client_config(trust.as_ref().unwrap_or(&Trust::Os))
+    let config = apitorrent_client::trust::client_config(trust.unwrap_or(&Trust::Os))
         .map_err(|e| e.to_string())?;
     let client = reqwest::Client::builder()
         .use_preconfigured_tls((*config).clone())
@@ -90,9 +118,23 @@ fn error_chain(e: &dyn std::error::Error) -> String {
     s
 }
 
-pub async fn run(api: SocketAddr, args: &TlsArgs, data_dir: &Path) -> ExitCode {
+/// Healthy when any of its addresses answers: an interface may be down.
+async fn check_any(targets: Vec<SocketAddr>, trust: Option<Trust>) -> Result<(), String> {
+    let checks = targets.into_iter().map(|a| check(a, trust.as_ref()));
+    let results = futures_util::future::join_all(checks).await;
+    let mut problems = Vec::new();
+    for r in results {
+        match r {
+            Ok(()) => return Ok(()),
+            Err(e) => problems.push(e),
+        }
+    }
+    Err(problems.join("; "))
+}
+
+pub async fn run(api: &[Listen], args: &TlsArgs, data_dir: &Path) -> ExitCode {
     let result = match trust(args, data_dir) {
-        Ok(trust) => check(api, trust).await,
+        Ok(trust) => check_any(targets(api), trust).await,
         Err(e) => Err(e),
     };
     match result {
@@ -113,7 +155,9 @@ mod tests {
     use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-    use super::{check, target, trust};
+    use apitorrent_server::Listen;
+
+    use super::{check, check_any, target, targets, trust};
     use crate::tls::TlsArgs;
 
     #[derive(Parser)]
@@ -191,11 +235,11 @@ mod tests {
         assert!(pinned.is_some());
 
         let ours = serve_tls(&cert, &key).await;
-        check(ours, pinned.clone()).await.unwrap();
+        check(ours, pinned.as_ref()).await.unwrap();
 
         let (other_cert, other_key) = self_signed();
         let impostor = serve_tls(&other_cert, &other_key).await;
-        let err = check(impostor, pinned).await.unwrap_err();
+        let err = check(impostor, pinned.as_ref()).await.unwrap_err();
         assert!(err.contains("PinMismatch"), "{err}");
 
         // Without built-in TLS there is nothing to pin, and the check uses plain HTTP.
@@ -213,6 +257,12 @@ mod tests {
         assert_eq!(t("[::]:8742"), "[::1]:8742");
         assert_eq!(t("127.0.0.1:9000"), "127.0.0.1:9000");
         assert_eq!(t("10.1.2.3:8742"), "10.1.2.3:8742");
+        // With several, each is tried, and this machine's own address after them.
+        let api: Vec<Listen> = ["10.1.2.3:8742", "0.0.0.0:9000", "no-such-interface:1"]
+            .map(|s| s.parse().unwrap())
+            .into();
+        let all: Vec<_> = targets(&api).iter().map(ToString::to_string).collect();
+        assert_eq!(all, ["10.1.2.3:8742", "127.0.0.1:9000", "127.0.0.1:8742"]);
     }
 
     async fn serve(status: axum::http::StatusCode) -> SocketAddr {
@@ -229,6 +279,8 @@ mod tests {
         let up = serve(axum::http::StatusCode::OK).await;
         check(up, None).await.unwrap();
         let sick = serve(axum::http::StatusCode::SERVICE_UNAVAILABLE).await;
+        check_any(vec![sick, up], None).await.unwrap();
+        check_any(vec![sick], None).await.unwrap_err();
         assert!(check(sick, None).await.unwrap_err().contains("503"));
         // Nothing listening.
         let gone = {

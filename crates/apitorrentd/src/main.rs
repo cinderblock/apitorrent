@@ -22,7 +22,7 @@ use apitorrent_auth::{Auth, AuthConfig, Clock, PasswordMode, SetupToken, SystemC
 use apitorrent_core::programs::{Program, Programs};
 use apitorrent_core::{Core, CoreConfig};
 use apitorrent_engine::SessionConfig;
-use apitorrent_server::{AuthMode, ServerConfig, TlsServer, TrustedProxies, WebUi};
+use apitorrent_server::{AuthMode, Listen, Server, ServerConfig, TrustedProxies, WebUi};
 
 /// Counts Rust's live allocations, for the status bar's memory breakdown.
 #[global_allocator]
@@ -110,11 +110,19 @@ struct Args {
     #[arg(long, env = "APITORRENT_DOWNLOAD_DIR", global = true)]
     download_dir: Option<PathBuf>,
 
-    /// Address for the HTTP API and web UI. A non-loopback address needs built-in TLS (see
-    /// --tls-cert, --tls-self-signed, --acme-domain), --trusted-proxy (a TLS reverse proxy
-    /// in front) or --allow-insecure-lan.
-    #[arg(long, env = "APITORRENT_API", default_value = DEFAULT_API)]
-    api: SocketAddr,
+    /// Where the HTTP API and web UI listen: addresses (`127.0.0.1:8742`) or network
+    /// interfaces (`wg0:8742`, on each address it has, also when it comes up later), separated
+    /// by commas. Beyond this machine it needs built-in TLS (see --tls-cert,
+    /// --tls-self-signed, --acme-domain), --trusted-proxy (a TLS reverse proxy in front) or
+    /// --allow-insecure-lan. Network interfaces chosen in the settings replace these; this
+    /// machine can then still reach it at 127.0.0.1, with the port of the first one here.
+    #[arg(
+        long,
+        env = "APITORRENT_API",
+        value_delimiter = ',',
+        default_value = DEFAULT_API
+    )]
+    api: Vec<Listen>,
 
     /// Addresses for incoming BitTorrent connections (TCP, and UDP for uTP), separated by
     /// commas; all with the same port. The default takes IPv4 and IPv6 on every interface.
@@ -368,7 +376,7 @@ async fn main() -> ExitCode {
         return register::run(r, &data_dir);
     }
     if let Some(Command::Healthcheck) = &args.command {
-        return health::run(args.api, &args.tls, &data_dir).await;
+        return health::run(&args.api, &args.tls, &data_dir).await;
     }
     if let Some(Command::Update(u)) = &args.command {
         return update::run_cli(u, data_dir, args.no_update_check).await;
@@ -416,7 +424,7 @@ async fn main() -> ExitCode {
     // Built-in TLS: its names become hosts we answer to and passkey relying parties.
     let tls = match tls::setup(
         &args.tls,
-        args.api,
+        &args.api,
         &data_dir,
         &public_hosts,
         &public_urls,
@@ -441,7 +449,7 @@ async fn main() -> ExitCode {
             .map(|u| u.as_str().trim_end_matches('/').to_owned())
             .collect();
         let scheme = if tls.is_some() { "https" } else { "http" };
-        urls.push(format!("{scheme}://localhost:{}", args.api.port()));
+        urls.push(format!("{scheme}://localhost:{}", args.api[0].port()));
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let hook_clock = clock.clone();
         let mut config = AuthConfig::new(data_dir.join("auth.db"));
@@ -558,6 +566,7 @@ async fn main() -> ExitCode {
 
     let server = ServerConfig {
         listen: args.api,
+        interfaces_in_settings: true,
         public_hosts,
         web_ui,
         auth,
@@ -580,16 +589,14 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    let result = match tls {
-        None => apitorrent_server::serve(core.clone(), server, shutdown_signal()).await,
-        Some(tls) => match TlsServer::bind(core.clone(), server, tls.serve).await {
-            Ok(listening) => {
-                // Only now can the challenge listeners answer the CA.
-                let _acme = tls.acme.map(apitorrent_tls::acme::AcmeManager::start);
-                listening.run(shutdown_signal()).await
-            }
-            Err(e) => Err(e),
-        },
+    let (tls, acme) = tls.map_or((None, None), |t| (Some(t.serve), t.acme));
+    let result = match Server::bind(core.clone(), server, tls).await {
+        Ok(listening) => {
+            // Only now can the challenge listeners answer the CA.
+            let _acme = acme.map(apitorrent_tls::acme::AcmeManager::start);
+            listening.run(shutdown_signal()).await
+        }
+        Err(e) => Err(e),
     };
     if let Some(p) = &plugins {
         p.shutdown().await;
@@ -634,6 +641,24 @@ mod tests {
     use clap::Parser;
 
     use super::{Args, Command};
+
+    #[test]
+    fn the_api_takes_several_addresses_and_interfaces() {
+        let api = |args: &[&str]| {
+            let args = ["apitorrentd"].iter().chain(args);
+            Args::try_parse_from(args).map(|a| {
+                let on = a.api.iter().map(ToString::to_string);
+                on.collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(api(&[]).unwrap(), [super::DEFAULT_API]);
+        assert_eq!(
+            api(&["--api", "127.0.0.1:8742,wg0:8742", "--api", "[::1]:8742"]).unwrap(),
+            ["127.0.0.1:8742", "wg0:8742", "[::1]:8742"]
+        );
+        assert!(api(&["--api", "localhost:8742"]).is_err());
+        assert!(api(&["--api", ""]).is_err());
+    }
 
     #[test]
     fn no_update_check_is_a_flag_for_the_daemon_and_the_update_command() {

@@ -3,7 +3,6 @@
 //! ACME DNS-01 provider, plugin listeners (`--plugin-listen`), and the first-party plugins
 //! that ship with the daemon.
 
-use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -15,7 +14,9 @@ use apitorrent_plugin_api::PluginService;
 use apitorrent_plugins::dns::PluginDnsProvider;
 use apitorrent_plugins::tracker::PluginTrackerAdapters;
 use apitorrent_plugins::{HostConfig, PluginHost};
-use apitorrent_server::{AuthMode, PluginListener, ServerConfig, TlsServe, plugin_credentials};
+use apitorrent_server::{
+    AuthMode, Listen, PluginListener, ServerConfig, TlsServe, plugin_credentials,
+};
 
 #[derive(Debug, Args)]
 pub struct PluginArgs {
@@ -23,7 +24,8 @@ pub struct PluginArgs {
     /// `<plugin id>=<address:port>` (`qbittorrent-api=127.0.0.1:8080`), for clients that
     /// can't be given a URL base. `<plugin id>@<space>=<address:port>` serves that space's
     /// instance (`qbittorrent-api@tv=127.0.0.1:8081`); otherwise it is `default`'s.
-    /// Repeatable. The listen rules of --api apply to it, and it shares built-in TLS.
+    /// A network interface can take the address's place, as in --api, whose listen rules
+    /// apply; it shares built-in TLS. Repeatable.
     #[arg(
         long = "plugin-listen",
         env = "APITORRENT_PLUGIN_LISTEN",
@@ -33,22 +35,19 @@ pub struct PluginArgs {
     pub plugin_listen: Vec<PluginMount>,
 }
 
-/// One `--plugin-listen`: a plugin, the space it serves (`None`: `default`), an address.
+/// One `--plugin-listen`: a plugin, the space it serves (`None`: `default`), and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PluginMount {
     pub plugin: String,
     pub space: Option<String>,
-    pub addr: SocketAddr,
+    pub listen: Listen,
 }
 
 fn parse_mount(s: &str) -> Result<PluginMount, String> {
-    let (id, addr) = s
+    let (id, listen) = s
         .split_once('=')
         .ok_or_else(|| format!("{s:?}: write <plugin id>[@<space>]=<address:port>"))?;
-    let addr = addr
-        .trim()
-        .parse()
-        .map_err(|_| format!("{addr:?} is not an address:port"))?;
+    let listen = listen.parse()?;
     let (plugin, space) = match id.trim().split_once('@') {
         Some((plugin, slug)) => {
             let slug = slug.trim();
@@ -62,7 +61,7 @@ fn parse_mount(s: &str) -> Result<PluginMount, String> {
     Ok(PluginMount {
         plugin: plugin.to_owned(),
         space,
-        addr,
+        listen,
     })
 }
 
@@ -110,13 +109,18 @@ pub async fn bind_listeners(
     let mut out = Vec::new();
     for m in &args.plugin_listen {
         let named = match &m.space {
-            Some(slug) => format!("{}@{slug}={}", m.plugin, m.addr),
-            None => format!("{}={}", m.plugin, m.addr),
+            Some(slug) => format!("{}@{slug}={}", m.plugin, m.listen),
+            None => format!("{}={}", m.plugin, m.listen),
         };
-        let mut l =
-            PluginListener::bind(core.clone(), server.clone(), m.plugin.clone(), m.addr, tls)
-                .await
-                .map_err(|e| format!("--plugin-listen {named}: {e}"))?;
+        let mut l = PluginListener::bind(
+            core.clone(),
+            server.clone(),
+            m.plugin.clone(),
+            m.listen.clone(),
+            tls,
+        )
+        .await
+        .map_err(|e| format!("--plugin-listen {named}: {e}"))?;
         if let Some(slug) = &m.space {
             l = l
                 .with_space(slug)
@@ -138,7 +142,7 @@ mod tests {
             PluginMount {
                 plugin: "qbittorrent-api".into(),
                 space: None,
-                addr: "127.0.0.1:8080".parse().unwrap(),
+                listen: "127.0.0.1:8080".parse().unwrap(),
             }
         );
         assert_eq!(
@@ -146,7 +150,7 @@ mod tests {
             PluginMount {
                 plugin: "qbittorrent-api".into(),
                 space: Some("tv".into()),
-                addr: "127.0.0.1:8081".parse().unwrap(),
+                listen: "127.0.0.1:8081".parse().unwrap(),
             }
         );
         for bad in [

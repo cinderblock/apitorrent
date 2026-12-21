@@ -9,6 +9,7 @@ use serde::Deserialize;
 use apitorrent_core::CoreError;
 use apitorrent_core::trash::RemovedFiles;
 use apitorrent_types::bulk::{BulkEdit, BulkReport, TorrentSettings, TorrentSettingsRequest};
+use apitorrent_types::network::{ConfirmWebNetwork, SetWebNetwork};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
     API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest, ClientKind,
@@ -21,6 +22,7 @@ use apitorrent_types::{
 use crate::AppState;
 use crate::authn::RequestCtx;
 use crate::download::{file_body, save_as};
+use crate::listen::{ChangeError, Local};
 use crate::space::{Here, server_admin};
 use apitorrent_types::spaces::SpaceRole;
 
@@ -384,7 +386,88 @@ pub(crate) async fn network(
     if let Err(e) = server_admin(&ctx) {
         return e.into_response();
     }
-    Json(s.core.network_overview().await).into_response()
+    let mut overview = s.core.network_overview().await;
+    if let Some(listeners) = &s.listeners {
+        overview.web = listeners.status().await;
+    }
+    Json(overview).into_response()
+}
+
+fn no_listeners() -> Response {
+    error(
+        StatusCode::CONFLICT,
+        "not_in_settings",
+        "where this server listens isn't chosen in the settings",
+    )
+    .into_response()
+}
+
+impl IntoResponse for ChangeError {
+    fn into_response(self) -> Response {
+        let (status, code) = match self {
+            ChangeError::Core(e) => return Failure(e).into_response(),
+            ChangeError::Invalid(_) => (StatusCode::BAD_REQUEST, "invalid_request"),
+            ChangeError::InsecureLan => (StatusCode::BAD_REQUEST, "insecure_lan"),
+            ChangeError::Unreachable => (StatusCode::CONFLICT, "unreachable"),
+            ChangeError::Over => (StatusCode::CONFLICT, "trial_over"),
+            ChangeError::WrongAddress => (StatusCode::CONFLICT, "wrong_address"),
+        };
+        error(status, code, &self.to_string()).into_response()
+    }
+}
+
+/// Choose the network interfaces the web UI and API listen on: server admins only. On trial
+/// when the address the request came in on isn't one of them (see `listen`).
+pub(crate) async fn set_web_network(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    local: Option<Extension<Local>>,
+    Json(body): Json<SetWebNetwork>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    let Some(listeners) = &s.listeners else {
+        return no_listeners();
+    };
+    let via = local.map(|Extension(l)| l.0);
+    match listeners.choose(&s.core, body.interfaces, via).await {
+        Ok(now) => Json(now).into_response(),
+        Err(e) => e.into_response(),
+    }
+}
+
+/// Confirm a change on trial, from one of its addresses. The token is the permission.
+pub(crate) async fn confirm_web_network(
+    State(s): State<AppState>,
+    local: Option<Extension<Local>>,
+    Json(body): Json<ConfirmWebNetwork>,
+) -> Response {
+    let Some(listeners) = &s.listeners else {
+        return no_listeners();
+    };
+    let via = local.map(|Extension(l)| l.0);
+    match listeners.confirm(&s.core, &body.token, via).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => e.into_response(),
+    }
+}
+
+/// Undo a change on trial now.
+pub(crate) async fn undo_web_network(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+) -> Response {
+    if let Err(e) = server_admin(&ctx) {
+        return e.into_response();
+    }
+    let Some(listeners) = &s.listeners else {
+        return no_listeners();
+    };
+    match listeners.cancel().await {
+        Ok(now) => Json(now).into_response(),
+        Err(e) => e.into_response(),
+    }
 }
 
 /// Which programs run when torrents are added or finish. Read only, and it stays that way:

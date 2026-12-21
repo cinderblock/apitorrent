@@ -33,7 +33,7 @@ pub struct V6 {
 
 impl Interface {
     /// Whether the setting `wanted` means this interface.
-    pub(crate) fn is(&self, wanted: &str) -> bool {
+    pub fn is(&self, wanted: &str) -> bool {
         // Windows compares adapter names without case; Linux and macOS don't.
         if cfg!(windows) {
             self.name.eq_ignore_ascii_case(wanted) || self.device.eq_ignore_ascii_case(wanted)

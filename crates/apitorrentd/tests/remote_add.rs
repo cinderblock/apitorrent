@@ -211,7 +211,8 @@ async fn a_tracker_link_adds_a_torrent_the_server_fetches() {
     );
 
     let config = ServerConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
+        interfaces_in_settings: true,
         public_hosts: Vec::new(),
         web_ui: WebUi::None,
         auth: mode,

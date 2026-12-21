@@ -20,7 +20,7 @@ import { describeSeedLimits } from "../components/SeedLimitsFields";
 import { StorageRoots } from "../components/StorageRootsSection";
 import { AmountInput, ChoiceCards, ListInput, Note, RateInput, SettingCard, SettingRow, TiersInput, ToggleRow, rateWords, type Choice } from "./controls";
 import { AltSpeedsCard } from "./AltSpeedsCard";
-import { NetworkCard } from "./NetworkCard";
+import { NetworkCards } from "./NetworkCard";
 import { ProgramsCard } from "./ProgramsCard";
 import { TrashCard } from "./TrashCard";
 import { WatchFoldersCard } from "./WatchFoldersCard";
@@ -314,7 +314,7 @@ export function NetworkSection(props: DraftProps) {
   const { draft, update } = props;
   return (
     <>
-      <NetworkCard {...props} />
+      <NetworkCards {...props} />
 
       <SettingCard title={t`Ports`} description={t`Picked at random on the first start and kept, so they don't clash with another client's usual 6881.`}>
         <SettingRow label={t`Peer port`} description={t`TCP and uTP`} htmlFor="s-peer-port">

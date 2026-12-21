@@ -20,7 +20,7 @@ mod pebble;
 use std::time::Duration;
 
 use apitorrent_auth::PasswordMode;
-use apitorrent_server::{AuthMode, TlsServe, TlsServer};
+use apitorrent_server::{AuthMode, Server, TlsServe};
 use apitorrent_tls::CertStore;
 use apitorrent_tls::acme::{AcmeManager, ChallengeKind};
 use common::{AuthFixture, core, server_config};
@@ -38,18 +38,18 @@ async fn acme_issues_with_tls_alpn_01_and_http_01() {
     let tls = TlsServe {
         store: store.clone(),
         acme: None,
-        http_redirect: Some("127.0.0.1:0".parse().unwrap()),
+        redirect_port: Some(0),
         https_port: 443,
     };
-    let server = TlsServer::bind(
+    let server = Server::bind(
         core.clone(),
         server_config(AuthMode::Enabled(f.auth.clone())),
-        tls,
+        Some(tls),
     )
     .await
     .unwrap();
-    let tls_port = server.local_addr().unwrap().port();
-    let http_port = server.redirect_addr().unwrap().unwrap().port();
+    let tls_port = server.addresses().await[0].port();
+    let http_port = server.redirect_addresses().await[0].port();
     let running = tokio::spawn(server.run(std::future::pending()));
 
     let pebble = Pebble::start(&root.path().join("pebble"), http_port, tls_port).await;

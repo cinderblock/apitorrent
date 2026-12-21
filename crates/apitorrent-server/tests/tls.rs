@@ -25,7 +25,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::protocol::Role;
 
 use apitorrent_auth::PasswordMode;
-use apitorrent_server::{AuthMode, TlsServe, TlsServer};
+use apitorrent_server::{AuthMode, Server, TlsServe};
 use apitorrent_tls::{CertSource, CertStore};
 use apitorrent_types::SyncMessage;
 use apitorrent_types::tls::{TlsCertificateSource, TlsStatus};
@@ -149,14 +149,14 @@ async fn start(core: &apitorrent_core::Core, auth: AuthMode, store: CertStore) -
     let tls = TlsServe {
         store,
         acme: None,
-        http_redirect: Some("127.0.0.1:0".parse().unwrap()),
+        redirect_port: Some(0),
         https_port: 8443,
     };
-    let server = TlsServer::bind(core.clone(), server_config(auth), tls)
+    let server = Server::bind(core.clone(), server_config(auth), Some(tls))
         .await
         .unwrap();
-    let addr = server.local_addr().unwrap();
-    let redirect = server.redirect_addr().unwrap().unwrap();
+    let addr = server.addresses().await[0];
+    let redirect = server.redirect_addresses().await[0];
     let (stop, stopped) = tokio::sync::oneshot::channel();
     let task = tokio::spawn(server.run(async {
         let _ = stopped.await;
