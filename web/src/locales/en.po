@@ -7454,6 +7454,7 @@ msgstr "Recommended. Plain connections still work with peers that can't encrypt.
 #: src/App.tsx
 #: src/components/TorrentWindow.tsx
 #: src/desktop/DesktopGate.tsx
+#: src/desktop/ProfilesPanel.tsx
 msgid "Reconnecting…"
 msgstr "Reconnecting…"
 

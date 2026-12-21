@@ -5,6 +5,7 @@ import { t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import type { ConnectionStatus } from "../api/sync";
 import { AuthHeader } from "../auth/AuthHeader";
 import { IconServer } from "../components/Icons";
 import { refreshDesktopTarget, useDesktopTarget } from "../windowTitle";
@@ -73,8 +74,9 @@ export function DesktopGate({ children }: { children: ReactNode }) {
   );
 }
 
-/** The profile list in a dialog, for the toolbar and for connection problems. */
-export function ProfilesDialog({ onClose }: { onClose: () => void }) {
+/** The profile list in a dialog, for the toolbar (with the live connection's `status`) and
+ * for connection problems. */
+export function ProfilesDialog({ status, onClose }: { status?: ConnectionStatus; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<DesktopState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +91,7 @@ export function ProfilesDialog({ onClose }: { onClose: () => void }) {
     <dialog ref={dialog} className="dialog wide" onClose={onClose} aria-labelledby="profiles-title">
       <h2 id="profiles-title"><Trans>Connections</Trans></h2>
       {error && <p className="error-text">{error}</p>}
-      {state ? <ProfilesPanel state={state} onChanged={load} /> : <p className="muted"><Trans>Loading…</Trans></p>}
+      {state ? <ProfilesPanel state={state} status={status} onChanged={load} /> : <p className="muted"><Trans>Loading…</Trans></p>}
       <div className="actions">
         <button type="button" onClick={() => dialog.current?.close()}>
           <Trans>Close</Trans>
@@ -100,7 +102,7 @@ export function ProfilesDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** The toolbar's connection button: shows the connected server (with optional live dot) and opens Connections. */
-export function DesktopMenu({ status, loadingLabel }: { status?: "connecting" | "live" | "reconnecting"; loadingLabel?: string | null }) {
+export function DesktopMenu({ status, loadingLabel }: { status?: ConnectionStatus; loadingLabel?: string | null }) {
   const [open, setOpen] = useState(false);
   const target = useDesktopTarget();
   const label = target?.name ?? tr`Connections`;
@@ -121,6 +123,7 @@ export function DesktopMenu({ status, loadingLabel }: { status?: "connecting" | 
       </button>
       {open && (
         <ProfilesDialog
+          status={status}
           onClose={() => {
             setOpen(false);
             refreshDesktopTarget();

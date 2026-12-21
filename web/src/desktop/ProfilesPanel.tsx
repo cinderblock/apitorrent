@@ -5,11 +5,13 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 
+import type { ConnectionStatus } from "../api/sync";
 import { desktop, type DesktopState, type ProfileView } from "./bridge";
 import { newLocal, newRemote, ProfileEditor } from "./ProfileEditor";
 import { describe } from "./util";
 
-export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onChanged: () => void }) {
+/** `status` is the live connection's, where the page has one. */
+export function ProfilesPanel({ state, status, onChanged }: { state: DesktopState; status?: ConnectionStatus; onChanged: () => void }) {
   const [editing, setEditing] = useState<ProfileView | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
             return (
               <li key={p.id} className={active ? "active" : ""}>
                 <div className="profile-main">
-                  <strong>{p.name}</strong> {active && <span className="chip chip-held"><Trans>Connected</Trans></span>}
+                  <strong>{p.name}</strong> {active && <ActiveChip status={status} />}
                   <div className="muted">
                     {p.mode === "remote" ? (
                       <>
@@ -123,6 +125,14 @@ export function ProfilesPanel({ state, onChanged }: { state: DesktopState; onCha
       )}
     </div>
   );
+}
+
+/** How the chosen server is doing. Choosing one contacts nothing, so only a live connection
+ * may say "Connected"; without one to ask, the highlight alone marks the server. */
+function ActiveChip({ status }: { status?: ConnectionStatus }) {
+  if (!status) return null;
+  if (status === "live") return <span className="chip chip-held"><Trans>Connected</Trans></span>;
+  return <span className="chip">{status === "connecting" ? <Trans>Connecting…</Trans> : <Trans>Reconnecting…</Trans>}</span>;
 }
 
 function LanInfo({ lan }: { lan: NonNullable<DesktopState["connection"]>["lan"] & object }) {
