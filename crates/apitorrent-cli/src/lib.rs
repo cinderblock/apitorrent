@@ -9,6 +9,7 @@
 
 mod api;
 mod args;
+mod links;
 mod output;
 mod private_file;
 mod problem;
@@ -59,6 +60,7 @@ async fn act(Cli { global, command }: Cli) -> Result<()> {
         Command::Move(a) => torrents::relocate(&api()?, a, out).await,
         Command::Label(a) => torrents::label(&api()?, a, out).await,
         Command::Tag(a) => torrents::tag(&api()?, a, out).await,
+        Command::Link(a) => links::link(&api()?, a, out).await,
         Command::Login(a) => sign_in::login(a, &global, out).await,
         Command::Logout(a) => sign_in::logout(a, &global, out).await,
         Command::Servers(a) => sign_in::servers(a, &global, out),

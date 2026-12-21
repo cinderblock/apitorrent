@@ -288,6 +288,70 @@ async fn torrents_from_adding_to_removing() {
     f.end().await;
 }
 
+/// What a player gets at `url`: the status, and the file.
+fn get(url: &str) -> (u16, Vec<u8>) {
+    let (host, path) = url
+        .strip_prefix("http://")
+        .unwrap()
+        .split_once('/')
+        .unwrap();
+    let mut s = std::net::TcpStream::connect(host).unwrap();
+    write!(
+        s,
+        "GET /{path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut answer = Vec::new();
+    s.read_to_end(&mut answer).unwrap();
+    let end = answer.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let status = std::str::from_utf8(&answer[9..12])
+        .unwrap()
+        .parse()
+        .unwrap();
+    (status, answer.split_off(end + 4))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_to_one_file() {
+    let f = Fixture::new().await;
+    f.sign_in().await;
+    let pack = TorrentBuilder::new("pack", Version::V1)
+        .piece_length(16 * 1024)
+        .file(FileSource::from_bytes(&["one.mkv"], b"first".to_vec()))
+        .file(FileSource::from_bytes(&["two.mkv"], b"second".to_vec()))
+        .build()
+        .unwrap();
+    std::fs::create_dir_all(f.dir.path().join("downloads/pack")).unwrap();
+    std::fs::write(f.dir.path().join("downloads/pack/one.mkv"), "first").unwrap();
+    std::fs::write(f.dir.path().join("downloads/pack/two.mkv"), "second").unwrap();
+    let file = f.dir.path().join("pack.torrent");
+    std::fs::write(&file, pack).unwrap();
+    f.run(&format!("add {}", file.display())).await.done();
+    let id = f.run("list --ids").await.done().trim().to_owned();
+    settled(&f, &id, "seeding").await;
+
+    let which = f.run("link pack").await;
+    assert_eq!(which.code, 3);
+    assert!(which.err.contains("two.mkv"), "{}", which.err);
+    assert_eq!(f.run("link pack --file three").await.code, 3);
+    assert_eq!(f.run("link pack --file two --hours 0").await.code, 2);
+
+    let made = f.run("link pack --file TWO --hours 2").await;
+    // Only the link, for a player to be given.
+    let url = made.done().trim_end().to_owned();
+    assert!(
+        url.starts_with(&f.address) && url.ends_with("/two.mkv"),
+        "{url}"
+    );
+    assert!(made.err.contains("two.mkv"), "{}", made.err);
+    let (status, body) = get(&url);
+    assert_eq!((status, &body[..]), (200, &b"second"[..]));
+
+    let made = f.run("--json link pack --file one.mkv").await.json();
+    assert_eq!(made["link"]["file"], 0);
+    f.end().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_servers_limits_and_figures() {
     let f = Fixture::new().await;
