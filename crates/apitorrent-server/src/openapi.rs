@@ -27,7 +27,8 @@ Field names are camelCase. Sizes are in bytes, speeds in bytes per second, and t
 milliseconds since 1970-01-01 UTC. An error answers with an `ApiError`: go by its `code`, since \
 the message may change.\n\n\
 New fields can appear at any time, so ignore those you don't know. Plugins can add routes of \
-their own below `/plugins/{id}/`, which aren't described here.";
+their own below `/plugins/{id}/`, which aren't described here. Neither is `/metrics`, beside \
+`/api`: the figures for Prometheus.";
 
 const TAGS: &[(&str, &str)] = &[
     ("Torrents", "List, add, change, and remove torrents."),

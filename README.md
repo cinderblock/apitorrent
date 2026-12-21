@@ -988,6 +988,33 @@ apitorrent remove 3fa9 --trash
 - **In the container**: `docker exec -it apitorrent apitorrent login --token`, then for example
   `docker exec apitorrent apitorrent list`.
 
+## Prometheus
+
+`/metrics` has the server's figures in Prometheus' text format: torrents by state, speeds, bytes
+transferred, peers, connections, whether the peer port is open, and memory.
+
+It needs an API token, like the rest of the API; a read-only one is enough. A token shows the
+space it was made in. The figures of the whole server are there too when the token is a server
+admin's.
+
+```yaml
+scrape_configs:
+  - job_name: apitorrent
+    scheme: https
+    authorization:
+      credentials_file: /etc/prometheus/apitorrent-token
+    static_configs:
+      - targets: ["torrents.example.com"]
+```
+
+- **Several spaces**: a job for each, with a token from each. Every series of a space has its
+  short name in the label `space`.
+- **Each torrent**: add `params: { torrents: ["true"] }` for series of every torrent's progress,
+  speeds, peers, and bytes transferred. They have the torrent's id as a label, and
+  `apitorrent_torrent_info` has its name, label, and state. It is about ten series a torrent, so
+  many torrents make a lot of them.
+- No label holds a tracker's address or a passkey.
+
 ## Updates
 
 The daemon looks for a new published release once a day and tells admins in the web UI

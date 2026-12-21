@@ -32,6 +32,7 @@ mod guard;
 mod library_routes;
 mod listen;
 mod log_routes;
+mod metrics;
 mod openapi;
 mod plugin_credentials;
 mod plugin_listener;
@@ -227,6 +228,8 @@ pub(crate) struct AppState {
     pub(crate) space_hosts: SpaceHosts,
     /// The listeners these requests come in on, when this server has its own.
     pub(crate) listeners: Option<listen::Listeners>,
+    /// When it was made: seconds since 1970.
+    pub(crate) started_at: u64,
 }
 
 /// Build the router. Exposed separately from [`Server`] for tests and embedding.
@@ -251,12 +254,17 @@ pub(crate) fn build_router(
         updates: config.updates.clone(),
         space_hosts: config.space_hosts.clone(),
         listeners,
+        started_at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs()),
     };
-    let api = Router::from(api()).fallback(routes::not_found).layer(
-        axum::middleware::from_fn_with_state(state.clone(), authn::layer),
-    );
+    let signed_in = || axum::middleware::from_fn_with_state(state.clone(), authn::layer);
+    let api = Router::from(api())
+        .fallback(routes::not_found)
+        .layer(signed_in());
     let mut app = Router::new()
         .route("/health", get(health))
+        .route("/metrics", get(metrics::handler).layer(signed_in()))
         .nest("/api/v1", api);
     match &config.web_ui {
         WebUi::None => {}

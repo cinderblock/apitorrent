@@ -399,6 +399,10 @@ Resume state is a versioned, serialisable struct that the core stores.
   (`tests/common/contract.rs`), and `tests/openapi.rs` fails while the copy here is out of
   date. After a change to the API, write it again:
   `UPDATE_OPENAPI=1 cargo test -p apitorrent-server --test openapi`.
+- **Metrics**: `GET /metrics` (`metrics.rs`) is outside `/api/v1`, where Prometheus looks for it,
+  and behind the same sign-in, space, and `Host` checks. `apitorrent_space_*` are the figures of
+  the spaces the caller may use, so an API token's are its own space's. The rest are the whole
+  server's, for server admins, and name no space. `?torrents=true` adds `apitorrent_torrent_*`.
 
 ## Adding torrents
 

@@ -1213,7 +1213,7 @@
         },
         {
           "name": "Prometheus metrics",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": {
               "status": "plugin",
@@ -1246,7 +1246,8 @@
               "source": "https://github.com/BiglySoftware/BiglyBT-plugin-prometheus",
               "sourceLabel": "Prometheus Statistics plugin"
             }
-          }
+          },
+          "notes": "At `/metrics`, with an API token. Each torrent's figures when asked for."
         },
         {
           "name": "MCP server",

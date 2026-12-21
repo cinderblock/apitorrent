@@ -60,6 +60,7 @@ mod unfinished;
 pub mod watch_folders;
 
 pub use jobs::Progress;
+pub use memory::process_memory;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::SocketAddr;

@@ -100,7 +100,7 @@ fn view(
     }
 }
 
-fn principal(ctx: &RequestCtx) -> Result<&Principal, Response> {
+pub(crate) fn principal(ctx: &RequestCtx) -> Result<&Principal, Response> {
     ctx.principal.as_ref().ok_or_else(|| {
         error(StatusCode::UNAUTHORIZED, "unauthenticated", "sign in first").into_response()
     })
