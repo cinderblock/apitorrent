@@ -72,6 +72,10 @@ pub struct AddOptions {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub skip_files: Option<bool>,
+    /// `None`: as [`crate::Settings::top_folder`] says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub top_folder: Option<files::TopFolder>,
     #[ts(as = "Option<UnwantedPolicy>", optional)]
     pub unwanted_policy: UnwantedPolicy,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -111,6 +115,7 @@ impl AddOptions {
             label,
             tags,
             skip_files,
+            top_folder,
             unwanted_policy,
             limits,
             seed_limits,
@@ -129,6 +134,7 @@ impl AddOptions {
             tags,
             file_priorities: None,
             skip_files,
+            top_folder,
             unwanted_policy,
             limits,
             seed_limits,
@@ -198,6 +204,7 @@ mod tests {
             "label": "tv",
             "tags": ["hd"],
             "skipFiles": false,
+            "topFolder": "never",
             "unwantedPolicy": "delete",
             "limits": { "downloadRate": 1024, "uploadRate": 0, "maxConnections": 5, "uploadSlots": 2 },
             "seedLimits": { "ratio": 2.0, "seedMinutes": 60, "action": "pause" },

@@ -108,9 +108,9 @@ export const SECTIONS: readonly Section[] = [
     id: "files",
     title: t`Files`,
     group: "server",
-    summary: t`Watch folders, files to skip, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads`,
-    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
-    fields: ["watchFolders", "skipFiles", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "trash", "backup", "maxOpenFiles"],
+    summary: t`Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads`,
+    keywords: t`watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot`,
+    fields: ["watchFolders", "skipFiles", "topFolder", "naming", "fileOrder", "unfinished", "minFreeSpace", "moveCompleted", "trash", "backup", "maxOpenFiles"],
     visible: always,
   },
   {

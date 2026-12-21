@@ -8,6 +8,7 @@ import type { MoveCompleted } from "../api/generated/MoveCompleted";
 import type { MoveRule } from "../api/generated/MoveRule";
 import type { MoveWhen } from "../api/generated/MoveWhen";
 import type { SkipFiles } from "../api/generated/SkipFiles";
+import type { TopFolder } from "../api/generated/TopFolder";
 import type { UnfinishedFiles } from "../api/generated/UnfinishedFiles";
 
 export type FileOrderBy = FileOrder["by"];
@@ -123,3 +124,10 @@ export function splitMovedPath(p: string): { dir: string; name: string } {
   const dir = p.slice(0, cut) === "" || /^[A-Za-z]:$/.test(p.slice(0, cut)) ? p.slice(0, cut + 1) : p.slice(0, cut);
   return { dir, name: p.slice(cut + 1) };
 }
+
+/** The choices for new torrents' top folder. */
+export const topFolders = (): { value: TopFolder; label: string; description: string }[] => [
+  { value: "asIs", label: t`As the torrent has it`, description: t`A folder for several files, none for a single one.` },
+  { value: "always", label: t`Always`, description: t`A single file gets a folder too, named after it.` },
+  { value: "never", label: t`Never`, description: t`Files go straight into the save folder. Folders inside the top one stay.` },
+];

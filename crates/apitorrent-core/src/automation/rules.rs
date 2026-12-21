@@ -667,7 +667,7 @@ impl Core {
                 .iter()
                 .map(|f| FilePriority {
                     index: f.index,
-                    priority: if f.skipped_by.is_none() && rule.files.wants(&f.path) {
+                    priority: if f.skipped_by.is_none() && rule.files.wants(own_path(f)) {
                         4
                     } else {
                         0
@@ -762,7 +762,11 @@ impl Core {
             .into_iter()
             .filter(|f| f.priority > 0 && f.progress >= 1.0)
             .filter(|f| f.placement == apitorrent_types::FilePlacement::Save)
-            .filter(|f| rule.alias_file.as_ref().is_none_or(|g| g.is_match(&f.path)))
+            .filter(|f| {
+                rule.alias_file
+                    .as_ref()
+                    .is_none_or(|g| g.is_match(own_path(f)))
+            })
             .max_by_key(|f| f.length)
             .map(|f| (f.index as usize, f.path))
     }
@@ -861,4 +865,9 @@ fn dry_entry(p: &Planned<'_>) -> DryRunEntry {
         verdict: p.verdict,
         reason: p.reason.clone(),
     }
+}
+
+/// A file's path as its torrent has it: what a rule's patterns are about, wherever it is.
+fn own_path(f: &apitorrent_types::TorrentFile) -> &str {
+    f.original_path.as_ref().unwrap_or(&f.path)
 }

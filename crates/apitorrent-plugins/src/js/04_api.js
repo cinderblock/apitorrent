@@ -209,6 +209,7 @@ export const api = Object.freeze({
         tags: Array.from(options.tags ?? [], String),
         paused: Boolean(options.paused),
         filePriorities: options.filePriorities ?? null,
+        topFolder: options.topFolder ?? null,
       };
       return unwrap(await op_at_torrent_add(JSON.stringify(req)));
     },

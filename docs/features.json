@@ -357,7 +357,7 @@
         },
         {
           "name": "Add or strip the top folder",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",

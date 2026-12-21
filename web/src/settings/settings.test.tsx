@@ -54,6 +54,7 @@ const BASE: Settings = {
   fileOrder: { by: "off" },
   unfinished: { folder: "", ending: false },
   skipFiles: { enabled: false, patterns: [] },
+  topFolder: "asIs",
   minFreeSpace: 0,
   moveCompleted: { enabled: false, to: "", when: "eachFile", rules: [] },
   proxy: {

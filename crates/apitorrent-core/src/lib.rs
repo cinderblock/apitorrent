@@ -49,6 +49,7 @@ mod speeds;
 pub mod storage;
 pub mod store;
 mod tags;
+mod top_folder;
 pub mod trash;
 #[doc(hidden)]
 mod unfinished;
@@ -78,6 +79,7 @@ use apitorrent_engine::{
 use apitorrent_metainfo::sanitize::Naming;
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkReport, TorrentSettings};
+use apitorrent_types::files::TopFolder;
 use apitorrent_types::spaces::{DEFAULT_SPACE, Space, SpaceId};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
@@ -502,6 +504,9 @@ struct Inner {
     /// Held while files move (to another save path, or completed files where their
     /// setting sends them), so moves run one at a time and never overlap.
     move_lock: tokio::sync::Mutex<()>,
+    /// Held from looking at where a new torrent's files would go until the torrent is there
+    /// (see `top_folder`).
+    placing: tokio::sync::Mutex<()>,
     /// Held (shared) by whatever moves a torrent's files, from before it writes that down
     /// until that record is closed. Stopping waits for it: work left over from a server that
     /// has stopped must not touch what the next one wrote down. Taken after `move_lock` and
@@ -659,6 +664,7 @@ impl Core {
                 pack_starting: tokio::sync::Mutex::default(),
                 moving_files: Mutex::default(),
                 move_lock: tokio::sync::Mutex::new(()),
+                placing: tokio::sync::Mutex::new(()),
                 recording: tokio::sync::RwLock::new(()),
                 files_locks: Mutex::new(HashMap::new()),
                 floor: disk_floor::Floor::default(),
@@ -1354,15 +1360,20 @@ impl Core {
         Ok(())
     }
 
-    /// Where each file of `torrent` lives on disk under `save_path` with `naming`.
-    fn disk_paths(torrent: &Torrent, save_path: &std::path::Path, naming: u8) -> Vec<PathBuf> {
-        let rel: Vec<Vec<String>> = match naming_from_byte(naming) {
+    /// Every file's path below the save path as `torrent` and `naming` give it.
+    fn named_layout(torrent: &Torrent, naming: u8) -> rename::Layout {
+        match naming_from_byte(naming) {
             Naming::Portable => None,
             other => torrent.info.paths(other).ok(),
         }
-        .unwrap_or_else(|| torrent.info.files.iter().map(|f| f.path.clone()).collect());
-        rel.into_iter()
-            .map(|c| c.iter().fold(save_path.to_path_buf(), |p, x| p.join(x)))
+        .unwrap_or_else(|| torrent.info.files.iter().map(|f| f.path.clone()).collect())
+    }
+
+    /// Where each file of a layout is on disk under `save_path`.
+    fn places(save_path: &std::path::Path, layout: &rename::Layout) -> Vec<PathBuf> {
+        layout
+            .iter()
+            .map(|p| p.iter().fold(save_path.to_path_buf(), |a, x| a.join(x)))
             .collect()
     }
 
@@ -1375,7 +1386,7 @@ impl Core {
         key: &Key,
         torrent: &Arc<Torrent>,
         save_path: &std::path::Path,
-        naming: u8,
+        layout: &rename::Layout,
         priorities: &[u8],
     ) -> Vec<usize> {
         let lib = self.settings().library;
@@ -1400,7 +1411,7 @@ impl Core {
         if sources.is_empty() && folder_files.is_empty() {
             return Vec::new();
         }
-        let targets = Self::disk_paths(torrent, save_path, naming);
+        let targets = Self::places(save_path, layout);
         // A copy takes room. What isn't copied now can be shared once there is some.
         let allow_copy = lib.allow_copy && !self.waits_for_room(save_path);
         let (core, new, prios) = (self.clone(), torrent.clone(), priorities.to_vec());
@@ -2258,6 +2269,7 @@ impl Core {
                         tags: m.row.tags.clone(),
                         // It keeps the choices made in the other client.
                         skip_files: Some(false),
+                        top_folder: Some(TopFolder::AsIs),
                         ..AddTorrentRequest::new(AddSource::Magnet { uri: m.uri.clone() })
                     },
                 )
@@ -3029,16 +3041,17 @@ impl Core {
             .expect("pending lock poisoned")
             .get(key)
             .map(|p| {
-                let skip = match p.imported_at {
-                    Some(_) => Some(false),
-                    None => p.files.skip_files,
+                // An imported one keeps the choices made in the other client.
+                let (skip, top) = match p.imported_at {
+                    Some(_) => (Some(false), Some(TopFolder::AsIs)),
+                    None => (p.files.skip_files, p.files.top_folder),
                 };
-                (p.magnet.clone(), p.save_path.clone(), p.naming, skip)
+                (p.magnet.clone(), p.save_path.clone(), p.naming, skip, top)
             })
         else {
             return Ok(()); // removed meanwhile
         };
-        let (magnet, save_path, naming, skip) = magnet;
+        let (magnet, save_path, naming, skip, top) = magnet;
         let bytes = apitorrent_engine::metadata::torrent_file(
             &fetched.info,
             &magnet.trackers,
@@ -3055,7 +3068,13 @@ impl Core {
             hashes.get_v1().map(|h| h.to_hex()),
             hashes.get_v2().map(|h| h.to_hex()),
         );
+        let placed = self
+            .place_top_folder(key, &torrent, &save_path, naming, top)
+            .await;
+        let placed_json = placed.json();
         self.db(move |db| {
+            // The layout first: with the metadata there, a restart would go by it.
+            db.set_file_paths(&k, placed_json.as_deref())?;
             db.set_metadata(&k, &bytes, &name, v1.as_deref(), v2.as_deref(), &stored)
         })
         .await?;
@@ -3063,7 +3082,14 @@ impl Core {
         let linked = if self.swarm_exists(&key.id) {
             Vec::new()
         } else {
-            self.link_from_library(key, &torrent, &save_path, naming, &prios)
+            let own;
+            let layout = if let Some(layout) = &placed.layout {
+                layout
+            } else {
+                own = Self::named_layout(&torrent, naming);
+                &own
+            };
+            self.link_from_library(key, &torrent, &save_path, layout, &prios)
                 .await
         };
 
@@ -3098,9 +3124,13 @@ impl Core {
             let k = key.clone();
             self.db(move |db| db.set_paused(&k, true)).await?;
         }
-        let skip_settled = !skipped.is_empty() || snapshot.files.skip_files.take().is_some();
+        let settled = !skipped.is_empty()
+            || placed.clash.is_some()
+            || snapshot.files.skip_files.take().is_some()
+            || snapshot.files.top_folder.take().is_some();
         snapshot.files.skipped = skipped;
-        if snapshot.files.expand_sequential_all(&torrent, &prios) || skip_settled {
+        snapshot.files.top_folder_clash.clone_from(&placed.clash);
+        if snapshot.files.expand_sequential_all(&torrent, &prios) || settled {
             let json = serde_json::to_string(&snapshot.files).expect("file options serialize");
             let k = key.clone();
             let _ = self
@@ -3110,8 +3140,15 @@ impl Core {
         let file_paths = if snapshot.imported {
             None
         } else {
-            self.begin_unfinished(key, &torrent, &save_path, naming, &mut snapshot.files)
-                .await?
+            self.begin_unfinished(
+                key,
+                &torrent,
+                &save_path,
+                naming,
+                placed.layout,
+                &mut snapshot.files,
+            )
+            .await?
         };
         let trackers = if snapshot.imported {
             None
@@ -3153,6 +3190,7 @@ impl Core {
             files: snapshot.files,
         })
         .await?;
+        drop(placed.held);
         self.mark_forced(key, snapshot.forced);
         let last = self
             .inner
@@ -3198,22 +3236,27 @@ impl Core {
     /// Set up a new torrent's unfinished files as the settings say (see `unfinished`), and
     /// store that before any of them is created. Files already at their final place (there
     /// before, or from the content library) stay there, and a torrent another space has
-    /// takes its files from there. Returns its layout when that isn't its own.
+    /// takes its files from there. `placed` is the layout it was given, when that isn't its own
+    /// (see `top_folder`). Returns the one it has then, when that isn't its own.
     async fn begin_unfinished(
         &self,
         key: &Key,
         torrent: &Arc<Torrent>,
         save_path: &std::path::Path,
         naming: u8,
+        placed: Option<rename::Layout>,
         options: &mut crate::files::FileOptions,
     ) -> Result<Option<Vec<Vec<String>>>, CoreError> {
         let setting = self.settings().unfinished;
         if setting == apitorrent_types::files::UnfinishedFiles::default()
             || self.swarm_exists(&key.id)
         {
-            return Ok(None);
+            return Ok(placed);
         }
-        let places = Self::disk_paths(torrent, save_path, naming);
+        let layout = placed
+            .clone()
+            .unwrap_or_else(|| Self::named_layout(torrent, naming));
+        let places = Self::places(save_path, &layout);
         let stay: HashSet<usize> = tokio::task::spawn_blocking(move || {
             (0..places.len())
                 .filter(|&i| apitorrent_engine::moves::taken(&places[i]))
@@ -3221,12 +3264,8 @@ impl Core {
         })
         .await
         .expect("looking for the files panicked");
-        let layout = match naming_from_byte(naming) {
-            Naming::Portable => None,
-            other => torrent.info.paths(other).ok(),
-        }
-        .unwrap_or_else(|| torrent.info.files.iter().map(|f| f.path.clone()).collect());
-        let names = unfinished::begin(&setting, torrent, &key.id, &layout, &stay, options);
+        let names =
+            unfinished::begin(&setting, torrent, &key.id, &layout, &stay, options).or(placed);
         let (k, save) = (key.clone(), save_path.to_string_lossy().into_owned());
         let names_json = names
             .as_ref()
@@ -3559,6 +3598,7 @@ impl Core {
             super_seed: req.super_seed,
             sequential_all: req.sequential,
             skip_files: req.skip_files,
+            top_folder: req.top_folder,
             ..crate::files::FileOptions::default()
         };
         let row = TorrentRow {
@@ -3894,6 +3934,10 @@ impl Core {
                 .expect("held path probe panicked")
         };
         let limits = req.limits.unwrap_or_default();
+        let naming = self.choose_naming(&save_path).await;
+        let placed = self
+            .place_top_folder(&key, &torrent, &save_path, naming, req.top_folder)
+            .await;
         let mut file_options = crate::files::FileOptions {
             order: req.file_order,
             sequential: Vec::new(),
@@ -3903,6 +3947,7 @@ impl Core {
             super_seed: req.super_seed,
             sequential_all: req.sequential,
             skipped,
+            top_folder_clash: placed.clash.clone(),
             ..crate::files::FileOptions::default()
         };
         file_options.expand_sequential_all(&torrent, &prios);
@@ -3933,15 +3978,14 @@ impl Core {
             max_connections: limits.max_connections,
             upload_slots: limits.upload_slots,
             magnet: None,
-            naming: self.choose_naming(&save_path).await,
+            naming,
             linked: None,
-            file_paths: None,
+            file_paths: placed.json(),
             trackers: trackers
                 .as_ref()
                 .map(|t| serde_json::to_string(t).expect("tiers serialize")),
         };
         let queue_position = row.queue_position;
-        let naming = row.naming;
         let added_at = row.added_at;
         self.db(move |db| db.insert_torrent(&row)).await?;
         if file_options != crate::files::FileOptions::default() {
@@ -3955,11 +3999,25 @@ impl Core {
         let linked = if self.swarm_exists(&id) {
             Vec::new()
         } else {
-            self.link_from_library(&key, &torrent, &save_path, naming, &prios)
+            let own;
+            let layout = if let Some(layout) = &placed.layout {
+                layout
+            } else {
+                own = Self::named_layout(&torrent, naming);
+                &own
+            };
+            self.link_from_library(&key, &torrent, &save_path, layout, &prios)
                 .await
         };
         let file_paths = self
-            .begin_unfinished(&key, &torrent, &save_path, naming, &mut file_options)
+            .begin_unfinished(
+                &key,
+                &torrent,
+                &save_path,
+                naming,
+                placed.layout,
+                &mut file_options,
+            )
             .await?;
         let spawned = self
             .spawn_entry(Spawn {
@@ -3990,6 +4048,7 @@ impl Core {
                 tracker_session: None,
             })
             .await;
+        drop(placed.held);
         if let Err(e) = spawned {
             let k = key.clone();
             self.db(move |db| db.remove_torrent(&k)).await?;
@@ -5028,14 +5087,10 @@ impl Core {
 
     /// Where each of an entry's files would be laid out with `save_path` as its save path.
     fn laid_out_paths_at(e: &Entry, save_path: &std::path::Path) -> Vec<PathBuf> {
-        e.file_paths.as_ref().map_or_else(
-            || Self::disk_paths(&e.torrent, save_path, e.naming),
-            |c| {
-                c.iter()
-                    .map(|p| p.iter().fold(save_path.to_path_buf(), |a, x| a.join(x)))
-                    .collect()
-            },
-        )
+        match &e.file_paths {
+            Some(layout) => Self::places(save_path, layout),
+            None => Self::places(save_path, &Self::named_layout(&e.torrent, e.naming)),
+        }
     }
 
     /// Where each of an entry's files is on disk: at its place, or where a move that was
@@ -5495,6 +5550,7 @@ impl Core {
             );
             return Ok(TorrentDetail {
                 original_name: file_options.name.is_some().then_some(own_name),
+                top_folder_clash: None,
                 summary,
                 files: Vec::new(),
                 trackers: trackers.into_iter().map(|t| vec![t]).collect(),
@@ -5616,6 +5672,7 @@ impl Core {
         );
         let entry = key.engine();
         Ok(TorrentDetail {
+            top_folder_clash: file_options.top_folder_clash.clone(),
             original_name: file_options
                 .name
                 .is_some()

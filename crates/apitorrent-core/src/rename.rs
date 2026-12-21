@@ -15,7 +15,7 @@ use apitorrent_metainfo::{Torrent, sanitize};
 
 use crate::files::finished_name;
 use crate::journal::{FileMove, Place, Record};
-use crate::{Core, CoreError, Entry, Key, Pending, naming_from_byte};
+use crate::{Core, CoreError, Entry, Key, Pending};
 
 /// A file's path below the save path, component by component.
 pub(crate) type Layout = Vec<Vec<String>>;
@@ -230,15 +230,7 @@ impl Core {
 
     /// Every file's path below the save path as the torrent and the naming give it.
     pub(crate) fn own_layout(e: &Entry) -> Layout {
-        let own = || e.torrent.info.files.iter().map(|f| f.path.clone());
-        match naming_from_byte(e.naming) {
-            sanitize::Naming::Portable => own().collect(),
-            naming => e
-                .torrent
-                .info
-                .paths(naming)
-                .unwrap_or_else(|_| own().collect()),
-        }
+        Self::named_layout(&e.torrent, e.naming)
     }
 
     /// Every file's path below the save path as shown: without the ending that marks it as

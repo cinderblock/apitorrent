@@ -21,6 +21,7 @@ import type { PluginBlocklist } from "./generated/PluginBlocklist";
 import type { PluginCaller } from "./generated/PluginCaller";
 import type { SubmitCandidatesOutcome } from "./generated/SubmitCandidatesOutcome";
 import type { SeedLimitAction } from "./generated/SeedLimitAction";
+import type { TopFolder } from "./generated/TopFolder";
 import type { TorrentDetail } from "./generated/TorrentDetail";
 import type { TorrentSummary } from "./generated/TorrentSummary";
 import type { UnregisteredQuery } from "./generated/UnregisteredQuery";
@@ -41,6 +42,7 @@ export type { PluginRouteAuth } from "./generated/PluginRouteAuth";
 export type { QueueSettings } from "./generated/QueueSettings";
 export type { SeedLimitAction } from "./generated/SeedLimitAction";
 export type { SeedLimits } from "./generated/SeedLimits";
+export type { TopFolder } from "./generated/TopFolder";
 export type { TorrentDetail } from "./generated/TorrentDetail";
 export type { TorrentFile } from "./generated/TorrentFile";
 export type { TorrentState } from "./generated/TorrentState";
@@ -62,6 +64,8 @@ export interface AddOptions {
   paused?: boolean;
   /** One per file (0 skips it). */
   filePriorities?: number[];
+  /** The folder its files share. By default, as the server's settings say. */
+  topFolder?: TopFolder;
 }
 
 /** A change to a torrent's tags: `set` replaces them all, then `remove` and `add` apply. */

@@ -13,6 +13,7 @@ import type { SpaceMatchRules } from "../api/generated/SpaceMatchRules";
 import type { SpaceSuggestion } from "../api/generated/SpaceSuggestion";
 import type { SpaceView } from "../api/generated/SpaceView";
 import type { TorrentLimits } from "../api/generated/TorrentLimits";
+import type { TopFolder } from "../api/generated/TopFolder";
 import type { TorrentPreview } from "../api/generated/TorrentPreview";
 import type { UnwantedPolicy } from "../api/generated/UnwantedPolicy";
 import { NO_MOVE, fileOrderOf, trimMove, type FileOrderBy } from "./fileSettings";
@@ -21,6 +22,7 @@ import { NO_SEED_LIMITS } from "./SeedLimitsFields";
 export interface AddAdvancedState {
   /** Leave out the files the server's patterns skip. */
   skipFiles: boolean;
+  topFolder: "follow" | TopFolder;
   fileOrder: "follow" | FileOrderBy;
   sequential: boolean;
   firstLast: boolean;
@@ -46,6 +48,7 @@ type AdvancedOptions = Omit<AddOptions, "savePath" | "paused" | "label" | "tags"
 
 export const DEFAULT_ADVANCED: AddAdvancedState = {
   skipFiles: true,
+  topFolder: "follow",
   fileOrder: "follow",
   sequential: false,
   firstLast: false,
@@ -317,6 +320,7 @@ function shortFolderName(path: string): string {
 export function countCustomizedAdvanced(adv: AddAdvancedState): number {
   let n = 0;
   if (!adv.skipFiles) n++;
+  if (adv.topFolder !== "follow") n++;
   if (adv.fileOrder !== "follow") n++;
   if (adv.sequential) n++;
   if (adv.firstLast) n++;
@@ -370,6 +374,7 @@ export function advancedOptions(adv: AddAdvancedState): AdvancedOptions {
 
   return {
     ...(adv.skipFiles ? {} : { skipFiles: false }),
+    ...(adv.topFolder === "follow" ? {} : { topFolder: adv.topFolder }),
     unwantedPolicy: adv.unwantedPolicy,
     ...(limits ? { limits } : {}),
     ...(seedLimits ? { seedLimits } : {}),
@@ -389,6 +394,7 @@ export function advancedFrom(o: AdvancedOptions): AddAdvancedState {
   return {
     ...DEFAULT_ADVANCED,
     skipFiles: o.skipFiles ?? true,
+    topFolder: o.topFolder ?? "follow",
     fileOrder: o.fileOrder && o.fileOrder.by !== "manual" ? o.fileOrder.by : "follow",
     sequential: o.sequential ?? false,
     firstLast: o.firstLast ?? false,

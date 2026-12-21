@@ -2,6 +2,7 @@
 import type { FileOrder } from "./FileOrder";
 import type { MoveCompleted } from "./MoveCompleted";
 import type { SeedLimits } from "./SeedLimits";
+import type { TopFolder } from "./TopFolder";
 import type { TorrentLimits } from "./TorrentLimits";
 import type { UnwantedPolicy } from "./UnwantedPolicy";
 
@@ -17,4 +18,8 @@ savePath?: string, paused?: boolean, label?: string, tags?: Array<string>,
 /**
  * `false`: [`crate::Settings::skip_files`] doesn't apply.
  */
-skipFiles?: boolean, unwantedPolicy?: UnwantedPolicy, limits?: TorrentLimits, seedLimits?: SeedLimits, fileOrder?: FileOrder, sequential?: boolean, firstLast?: boolean, superSeed?: boolean, moveCompleted?: MoveCompleted, queueTop?: boolean, };
+skipFiles?: boolean, 
+/**
+ * `None`: as [`crate::Settings::top_folder`] says.
+ */
+topFolder?: TopFolder, unwantedPolicy?: UnwantedPolicy, limits?: TorrentLimits, seedLimits?: SeedLimits, fileOrder?: FileOrder, sequential?: boolean, firstLast?: boolean, superSeed?: boolean, moveCompleted?: MoveCompleted, queueTop?: boolean, };

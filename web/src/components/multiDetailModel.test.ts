@@ -63,7 +63,7 @@ function summary(id: string, overrides: Partial<TorrentSummary> = {}): TorrentSu
 function detail(s: TorrentSummary, overrides: Partial<TorrentDetail> = {}): TorrentDetail {
   return {
     summary: s,
-    originalName: null,
+    originalName: null, topFolderClash: null,
     files: [],
     trackers: [],
     comment: null,

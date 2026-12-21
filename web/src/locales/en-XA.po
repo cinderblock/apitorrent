@@ -1548,6 +1548,10 @@ msgstr ""
 msgid "A folder for a label"
 msgstr ""
 
+#: src/components/fileSettings.ts
+msgid "A folder for several files, none for a single one."
+msgstr ""
+
 #: src/settings/WatchFoldersCard.tsx
 msgid "A folder on the server. Its subfolders aren't watched."
 msgstr ""
@@ -1615,6 +1619,10 @@ msgstr ""
 
 #: src/users/Invitations.tsx
 msgid "A server admin uses every space without joining it."
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "A single file gets a folder too, named after it."
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -2098,6 +2106,7 @@ msgstr ""
 msgid "Alternative speeds:"
 msgstr ""
 
+#: src/components/fileSettings.ts
 #: src/components/ImportWizardOptions.tsx
 msgid "Always"
 msgstr ""
@@ -2281,6 +2290,10 @@ msgstr ""
 
 #: src/settings/WebNetworkCard.tsx
 msgid "As the server was started"
+msgstr ""
+
+#: src/components/fileSettings.ts
+msgid "As the torrent has it"
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -4281,6 +4294,10 @@ msgstr ""
 msgid "Files and progress"
 msgstr ""
 
+#: src/components/fileSettings.ts
+msgid "Files go straight into the save folder. Folders inside the top one stay."
+msgstr ""
+
 #: src/components/FilesTreeTab.tsx
 msgid "Files layout"
 msgstr ""
@@ -5269,6 +5286,11 @@ msgstr ""
 msgid "Kept"
 msgstr ""
 
+#. placeholder {0}: detail.topFolderClash
+#: src/components/DetailPane.tsx
+msgid "Kept as the torrent has it: something else was already at <0>{0}</0>"
+msgstr ""
+
 #: src/components/memory.ts
 msgid "Kept for reuse"
 msgstr ""
@@ -6119,6 +6141,7 @@ msgid "never"
 msgstr ""
 
 #: src/auth/AccountPage.tsx
+#: src/components/fileSettings.ts
 #: src/settings/BlocklistCard.tsx
 #: src/settings/ServerSections.tsx
 #: src/settings/TrashCard.tsx
@@ -8631,6 +8654,10 @@ msgstr ""
 msgid "Server certificate"
 msgstr ""
 
+#: src/components/AddAdvancedOptions.tsx
+msgid "Server default"
+msgstr ""
+
 #: src/auth/DevicesSection.tsx
 msgid "Server key"
 msgstr ""
@@ -10082,6 +10109,12 @@ msgstr ""
 msgid "Took over {moved}."
 msgstr ""
 
+#: src/components/AddAdvancedOptions.tsx
+#: src/components/DetailPane.tsx
+#: src/settings/ServerSections.tsx
+msgid "Top folder"
+msgstr ""
+
 #: src/components/AddTorrent.tsx
 msgid "Torrent"
 msgstr ""
@@ -10796,7 +10829,7 @@ msgid "Watch folder {number} needs a path."
 msgstr ""
 
 #: src/settings/model.ts
-msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
+msgid "watch folder watched auto add automatic autoadd drop directory magnet skip exclude ignore pattern glob nfo sample top folder subfolder root directory strip create content layout naming portable native names storage roots share smb nfs unc network path locators web http https nginx download links order sequential first move completed finished public destination rules open files handles ulimit run program script command external hook on added on finished incomplete unfinished temporary temp folder part extension suffix ending disk full free space reserve minimum floor trash recycle bin delete remove undo restore put back empty orphaned orphan leftover unused files without torrent clean up backup backups back up export schedule snapshot"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -10804,7 +10837,7 @@ msgid "Watch folders"
 msgstr ""
 
 #: src/settings/model.ts
-msgid "Watch folders, files to skip, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
+msgid "Watch folders, files to skip, the top folder, file names, download order, unfinished files, free space, moving finished files, the trash, backups, and where other computers find downloads"
 msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
@@ -10972,6 +11005,10 @@ msgstr ""
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Where torrents from this folder are added"
+msgstr ""
+
+#: src/settings/ServerSections.tsx
+msgid "Whether a new torrent's files are in a folder of their own. If something else is already where a file would go, the torrent keeps the folder it has, and its details say so. The Add dialog can choose for each torrent."
 msgstr ""
 
 #: src/rules/RuleEditor.tsx

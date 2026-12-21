@@ -13,7 +13,7 @@ import type { ProxyType } from "../api/generated/ProxyType";
 import type { SeedLimitAction } from "../api/generated/SeedLimitAction";
 import type { SeedLimits } from "../api/generated/SeedLimits";
 import type { Settings } from "../api/generated/Settings";
-import { FILE_ORDERS, describeFileOrder, describeMove, fileOrderOf, type FileOrderBy } from "../components/fileSettings";
+import { FILE_ORDERS, describeFileOrder, describeMove, fileOrderOf, topFolders, type FileOrderBy } from "../components/fileSettings";
 import { DedupeStatus, LibraryFolders } from "../components/LibrarySection";
 import { MoveCompletedFields } from "../components/MoveCompletedFields";
 import { describeSeedLimits } from "../components/SeedLimitsFields";
@@ -567,6 +567,12 @@ export function FilesSection(props: DraftProps) {
             />
           </SettingRow>
         </ToggleRow>
+      </SettingCard>
+      <SettingCard
+        title={t`Top folder`}
+        description={t`Whether a new torrent's files are in a folder of their own. If something else is already where a file would go, the torrent keeps the folder it has, and its details say so. The Add dialog can choose for each torrent.`}
+      >
+        <ChoiceCards label={t`Top folder`} columns={3} value={draft.topFolder} options={topFolders()} onChange={(topFolder) => update({ topFolder })} />
       </SettingCard>
       <SettingCard title={t`File names`} description={t`For new torrents. Torrents already added keep their names.`}>
         <ChoiceCards label={t`File names`} columns={2} value={draft.naming} options={NAMING} onChange={(naming) => update({ naming })} />

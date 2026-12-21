@@ -7,7 +7,7 @@ import { ApitorrentError, createTestHost, type Control } from "@apitorrent/plugi
 
 import plugin, { QB_VERSION, WEBAPI_VERSION } from "../src/index";
 import { readParams } from "../src/form";
-import { preferences, qbHash, qbState, rateLimits, torrentInfo } from "../src/map";
+import { preferences, qbHash, qbState, rateLimits, topFolder, torrentInfo } from "../src/map";
 import { cleanPath, joinPath, relativeSavePath } from "../src/paths";
 import manifestJson from "../manifest.json";
 
@@ -281,6 +281,7 @@ describe("what the conversations leave behind", () => {
     expect(await (await call("/api/v2/torrents/add", { urls: MAGNET, category: "tv", tags: "a, b" })).text()).toBe("Ok.");
     // The category's folder, relative to the download directory; the label is the category.
     expect(host.added[0]).toMatchObject({ magnet: MAGNET, label: "tv", savePath: "tv", tags: ["a", "b"], paused: false });
+    expect(host.added[0]?.topFolder).toBeUndefined();
     await call("/api/v2/torrents/setShareLimits", { hashes: MAGNET_HASH, ratioLimit: "1.5", seedingTimeLimit: "-1" });
     await call("/api/v2/torrents/setShareLimits", { hashes: "all", ratioLimit: "-2", seedingTimeLimit: "-2" });
     await call("/api/v2/torrents/pause", { hashes: MAGNET_HASH.toUpperCase() });
@@ -551,6 +552,7 @@ describe("changes reach apitorrent", () => {
       speeds: { downloadRate: 100, uploadRate: 0, alt },
       unfinished: { folder: "/data/unfinished", ending: true },
       skipFiles: { enabled: true, patterns: ["*.nfo", "*.exe"] },
+      topFolder: "always",
     } as unknown as AppInfo;
     expect(preferences(info)).toMatchObject({
       dl_limit: 100,
@@ -563,8 +565,14 @@ describe("changes reach apitorrent", () => {
       incomplete_files_ext: true,
       excluded_file_names: "*.nfo\n*.exe",
       excluded_file_names_enabled: true,
+      torrent_content_layout: "Subfolder",
+      create_subfolder_enabled: true,
     });
     expect(rateLimits(info)).toEqual({ download: 100, upload: 0 });
+    expect(topFolder("NoSubfolder", undefined)).toBe("never");
+    expect(topFolder("Subfolder", "false")).toBe("always");
+    expect([topFolder(undefined, "true"), topFolder(undefined, "false")]).toEqual(["asIs", "never"]);
+    expect([topFolder("", ""), topFolder(undefined, undefined)]).toEqual([undefined, undefined]);
     alt.on = true;
     expect(rateLimits(info)).toEqual({ download: 10, upload: 20 });
     expect(preferences({ ...info, unfinished: { folder: "", ending: false } })).toMatchObject({ temp_path: "", temp_path_enabled: false });

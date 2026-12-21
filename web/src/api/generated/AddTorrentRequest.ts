@@ -3,6 +3,7 @@ import type { AddSource } from "./AddSource";
 import type { FileOrder } from "./FileOrder";
 import type { MoveCompleted } from "./MoveCompleted";
 import type { SeedLimits } from "./SeedLimits";
+import type { TopFolder } from "./TopFolder";
 import type { TorrentLimits } from "./TorrentLimits";
 import type { UnwantedPolicy } from "./UnwantedPolicy";
 
@@ -19,7 +20,11 @@ filePriorities: Array<number> | null,
  * Whether [`Settings::skip_files`] applies. `None`: yes, unless `file_priorities` says
  * which files to download. `true`: also on top of those. `false`: not this time.
  */
-skipFiles?: boolean, unwantedPolicy: UnwantedPolicy, 
+skipFiles?: boolean, 
+/**
+ * `None`: as [`Settings::top_folder`] says.
+ */
+topFolder?: TopFolder, unwantedPolicy: UnwantedPolicy, 
 /**
  * Per-torrent rate and peer limits (`None`: no limit of its own).
  */

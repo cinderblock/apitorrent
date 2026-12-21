@@ -110,6 +110,7 @@ impl AppApi for CorePluginApi {
             },
             unfinished: settings.unfinished,
             skip_files: settings.skip_files,
+            top_folder: settings.top_folder,
         }
     }
 

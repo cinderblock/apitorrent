@@ -316,6 +316,10 @@ pub struct TorrentDetail {
     /// [`files::SetNameRequest`]). Daemons from before this don't send it.
     #[serde(default)]
     pub original_name: Option<String>,
+    /// The place that was taken when the torrent was added, so that it kept its own top folder
+    /// (or none) instead of what was asked for (see [`files::TopFolder`]). Below its save path.
+    #[serde(default)]
+    pub top_folder_clash: Option<String>,
     pub files: Vec<TorrentFile>,
     pub trackers: Vec<Vec<String>>,
     pub comment: Option<String>,
@@ -702,6 +706,9 @@ pub struct Settings {
     /// Files new torrents leave out.
     #[serde(default)]
     pub skip_files: files::SkipFiles,
+    /// The folder new torrents' files are in.
+    #[serde(default)]
+    pub top_folder: files::TopFolder,
     /// Trackers every new torrent also announces to, in tiers after its own. Never a private
     /// torrent, nor one imported from another client. Torrents already here keep theirs.
     #[serde(default)]
@@ -1282,6 +1289,10 @@ pub struct AddTorrentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub skip_files: Option<bool>,
+    /// `None`: as [`Settings::top_folder`] says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub top_folder: Option<files::TopFolder>,
     #[serde(default)]
     pub unwanted_policy: UnwantedPolicy,
     /// Per-torrent rate and peer limits (`None`: no limit of its own).
@@ -1330,6 +1341,7 @@ impl AddTorrentRequest {
             tags: Vec::new(),
             file_priorities: None,
             skip_files: None,
+            top_folder: None,
             unwanted_policy: UnwantedPolicy::default(),
             limits: None,
             seed_limits: None,
