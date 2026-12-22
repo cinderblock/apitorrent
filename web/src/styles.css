@@ -433,6 +433,15 @@ code {
   background: var(--bg);
   display: grid;
   gap: 4px;
+  transition: border-color 120ms ease;
+}
+
+.sidebar-activity:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+}
+
+.sidebar-activity-paused {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
 }
 
 .sidebar-activity-row {
@@ -442,6 +451,29 @@ code {
   gap: 6px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.sidebar-activity-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-badge {
+  font-size: 9.5px;
+  line-height: 1;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 4px;
+  border-radius: 3px;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
 
 .sidebar-activity-conn {
@@ -465,6 +497,13 @@ code {
 
 .sparkline-wide {
   width: 100%;
+}
+
+.spark-grid line {
+  stroke: color-mix(in srgb, var(--border) 80%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
 }
 
 .spark-idle {

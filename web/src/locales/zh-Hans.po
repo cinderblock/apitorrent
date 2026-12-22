@@ -482,6 +482,10 @@ msgstr "{count, plural, other {现在会处理 # 个种子（{bytes}）：{actio
 msgid "{count, plural, one {name} other {# names}}"
 msgstr "{count, plural, other {# 个名称}}"
 
+#: src/components/chartMenuModel.tsx
+msgid "{count, plural, one {Peak # connection} other {Peak # connections}}"
+msgstr "{count, plural, other {峰值：# 个连接}}"
+
 #: src/App.tsx
 msgid "{count, plural, one {save path} other {# save paths}}"
 msgstr "{count, plural, other {# 个保存路径}}"
@@ -868,6 +872,10 @@ msgstr "下载 {maxActiveDownloading}，做种 {maxActiveSeeding}，总计 {maxA
 msgid "{minutes, plural, one {# minute of seeding} other {# minutes of seeding}}"
 msgstr "{minutes, plural, other {做种 # 分钟}}"
 
+#: src/state/chartOptions.ts
+msgid "{minutes, plural, one {# minute} other {# minutes}}"
+msgstr "{minutes, plural, other {# 分钟}}"
+
 #: src/users/format.ts
 msgid "{minutes, plural, one {in # minute} other {in # minutes}}"
 msgstr "{minutes, plural, other {# 分钟后}}"
@@ -1218,6 +1226,10 @@ msgstr "{running} 个活动"
 msgid "{s}s"
 msgstr "{s}秒"
 
+#: src/components/chartMenuModel.tsx
+msgid "{scale} · Split"
+msgstr "{scale} · 分开"
+
 #: src/components/PiecesTab.tsx
 msgid "{seeds, plural, one {# connected peer has every piece.} other {# connected peers have every piece.}}"
 msgstr "{seeds, plural, other {# 个已连接的节点拥有所有区块。}}"
@@ -1285,6 +1297,10 @@ msgstr "{size}/s"
 #: src/components/DetailPane.tsx
 msgid "{slots, plural, one {# upload slot} other {# upload slots}}"
 msgstr "{slots, plural, other {# 个上传槽位}}"
+
+#: src/components/ActivityChart.tsx
+msgid "{span} · log"
+msgstr "{span} · 对数"
 
 #: src/format.ts
 msgid "{state} (forced)"
@@ -2010,7 +2026,7 @@ msgstr "已保存筛选“{name}”的操作"
 msgid "Active"
 msgstr "活动"
 
-#: src/components/Sidebar.tsx
+#: src/components/ActivityChart.tsx
 msgid "Active connections"
 msgstr "活动连接"
 
@@ -2034,6 +2050,14 @@ msgstr "活动种子"
 #: src/components/TorrentTable.tsx
 msgid "Activity"
 msgstr "活动"
+
+#: src/components/chartMenuModel.tsx
+msgid "Activity chart"
+msgstr "活动图表"
+
+#: src/App.tsx
+msgid "Activity chart options"
+msgstr "活动图表选项"
 
 #: src/plugins/settingsSchema.ts
 msgid "adapt behaviour to specific trackers"
@@ -2849,6 +2873,10 @@ msgstr "{first} 至 {last} 之间"
 msgid "Beyond the trackers. Private torrents never use the DHT or local discovery: their peers come from the tracker."
 msgstr "Tracker 之外的途径。私有种子绝不使用 DHT 或本地发现：其节点来自 Tracker。"
 
+#: src/components/chartMenuModel.tsx
+msgid "Bits/s (Mbps)"
+msgstr "比特/秒 (Mbps)"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "BitTorrent port <0>(empty: picked once, then kept)</0>"
 msgstr "BitTorrent 端口 <0>（留空：选取一次后保持不变）</0>"
@@ -2888,6 +2916,10 @@ msgstr "正在引导"
 #: src/desktop/ProfileEditor.tsx
 msgid "Bound to the pinned server key."
 msgstr "已绑定到固定的服务器密钥。"
+
+#: src/format.ts
+msgid "bps"
+msgstr "bps"
 
 #: src/settings/model.ts
 msgid "Bring in torrents from another client, and take them over"
@@ -2941,6 +2973,10 @@ msgstr "通过其配对码（自签名）"
 #: src/components/fileSettings.ts
 msgid "By name"
 msgstr "按名称"
+
+#: src/components/chartMenuModel.tsx
+msgid "Bytes/s (MiB/s)"
+msgstr "字节/秒 (MiB/s)"
 
 #: src/rules/ChannelsSection.tsx
 msgid "CA certificate (PEM)"
@@ -3142,6 +3178,10 @@ msgstr "此服务器关注的频道"
 msgid "Channels this server publishes"
 msgstr "此服务器发布的频道"
 
+#: src/components/chartMenuModel.tsx
+msgid "Chart height"
+msgstr "图表高度"
+
 #: src/components/FoundClients.tsx
 #: src/components/OtherMachine.tsx
 msgid "Check again"
@@ -3286,6 +3326,10 @@ msgstr "全部清除"
 msgid "Clear all filters"
 msgstr "清除所有筛选"
 
+#: src/components/chartMenuModel.tsx
+msgid "Clear chart history"
+msgstr "清除图表历史记录"
+
 #: src/components/QuickLabelDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Clear label"
@@ -3400,6 +3444,11 @@ msgstr "列"
 #: src/components/OptionsFields.tsx
 msgid "Comment"
 msgstr "备注"
+
+#: src/state/chartOptions.ts
+msgctxt "chart height"
+msgid "Compact"
+msgstr "紧凑"
 
 #: src/components/MultiDetailPane.tsx
 #: src/rules/RuleEditor.tsx
@@ -3524,8 +3573,9 @@ msgstr "正在连接，所有空间"
 msgid "Connecting…"
 msgstr "正在连接…"
 
+#: src/components/ActivityChart.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/clientImport.ts
-#: src/components/Sidebar.tsx
 #: src/components/StatusTips.tsx
 #: src/desktop/DesktopGate.tsx
 #: src/desktop/DesktopProblem.tsx
@@ -4195,6 +4245,10 @@ msgstr "移除 {name}"
 msgid "Dismiss notification"
 msgstr "关闭通知"
 
+#: src/components/chartMenuModel.tsx
+msgid "Display"
+msgstr "显示"
+
 #: src/auth/EnrollPage.tsx
 #: src/auth/SetupPage.tsx
 msgid "Display name <0>optional</0>"
@@ -4273,6 +4327,7 @@ msgid "Down limit"
 msgstr "下载限制"
 
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
@@ -4903,6 +4958,10 @@ msgstr "移除的文件可以移到同一驱动器上的回收站文件夹。从
 msgid "Files you remove can go to this computer's own trash."
 msgstr "移除的文件可以移到此计算机自带的回收站。"
 
+#: src/components/chartMenuModel.tsx
+msgid "Filled area"
+msgstr "填充区域"
+
 #: src/components/torrentMenuModel.tsx
 #: src/settings/LogSection.tsx
 msgid "Filter"
@@ -5269,6 +5328,10 @@ msgstr "完全"
 msgid "Full access"
 msgstr "完全访问"
 
+#: src/format.ts
+msgid "Gbps"
+msgstr "Gbps"
+
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
@@ -5328,6 +5391,10 @@ msgstr "转到“{title}”"
 #: src/components/StatusTips.tsx
 msgid "Good / Total"
 msgstr "良好/总计"
+
+#: src/components/chartMenuModel.tsx
+msgid "Grid and peak"
+msgstr "网格和峰值"
 
 #: src/App.tsx
 #: src/components/ActiveFiltersBar.tsx
@@ -5494,6 +5561,10 @@ msgstr "ID <0>（小写字母、数字、-）</0>"
 #: src/settings/ServerSections.tsx
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "各种子分别下载的、位于同一驱动器上的相同副本会变为指向同一个文件的硬链接。每个种子保留自己的路径；只有重新读取并确认内容相同后才会替换文件。"
+
+#: src/components/ActivityChart.tsx
+msgid "Idle"
+msgstr "空闲"
 
 #: src/components/FoundClients.tsx
 msgid "If the files are in another folder, set the path in Options."
@@ -5880,6 +5951,10 @@ msgstr "跳到第一个或最后一个种子"
 #: src/components/reachability.ts
 msgid "just now"
 msgstr "刚刚"
+
+#: src/format.ts
+msgid "Kbps"
+msgstr "Kbps"
 
 #: src/components/MultiDetailPane.tsx
 msgid "keep"
@@ -6334,6 +6409,11 @@ msgstr "限制"
 msgid "Line for authorized_keys"
 msgstr "用于 authorized_keys 的行"
 
+#: src/components/chartMenuModel.tsx
+msgctxt "chart scale"
+msgid "Linear"
+msgstr "线性"
+
 #: src/components/FileLinks.tsx
 msgid "link"
 msgstr "链接"
@@ -6443,9 +6523,18 @@ msgstr "位置"
 msgid "Log"
 msgstr "日志"
 
+#: src/components/chartMenuModel.tsx
+msgctxt "logarithmic scale"
+msgid "Log"
+msgstr "对数"
+
 #: src/settings/model.ts
 msgid "log logs messages errors warnings events debug journal console diagnose troubleshoot download"
 msgstr "日志 消息 错误 警告 事件 调试 控制台 诊断 排错 故障 下载 log logs messages errors warnings events debug journal console diagnose troubleshoot"
+
+#: src/components/chartMenuModel.tsx
+msgid "Logarithmic"
+msgstr "对数"
 
 #: src/plugins/PluginsPage.tsx
 msgid "Logs"
@@ -6587,6 +6676,15 @@ msgstr "匹配正则表达式"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Max peers"
 msgstr "最大节点数"
+
+#: src/format.ts
+msgid "Mbps"
+msgstr "Mbps"
+
+#: src/state/chartOptions.ts
+msgctxt "chart height"
+msgid "Medium"
+msgstr "中等"
 
 #: src/spaces/SpacesPage.tsx
 msgid "Members"
@@ -8167,6 +8265,10 @@ msgstr "暂停/继续"
 msgid "Pause all ({count})"
 msgstr "全部暂停（{count}）"
 
+#: src/components/chartMenuModel.tsx
+msgid "Pause chart"
+msgstr "暂停图表"
+
 #: src/components/DetailPane.tsx
 msgid "Pause in {client}, start here"
 msgstr "在 {client} 中暂停，在此开始"
@@ -8188,6 +8290,8 @@ msgid "paused"
 msgstr "已暂停"
 
 #: src/components/ActiveFiltersBar.tsx
+#: src/components/ActivityChart.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
@@ -8214,6 +8318,11 @@ msgstr "先在 {from} 中暂停它"
 #: src/components/DetailPane.tsx
 msgid "Pausing in {client}…"
 msgstr "正在 {client} 中暂停…"
+
+#: src/components/ActivityChart.tsx
+#: src/components/chartMenuModel.tsx
+msgid "Peak {value}"
+msgstr "峰值：{value}"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -9177,6 +9286,10 @@ msgstr "重置"
 msgid "Reset \"{label}\" width"
 msgstr "重置“{label}”的宽度"
 
+#: src/components/chartMenuModel.tsx
+msgid "Reset chart options"
+msgstr "重置图表选项"
+
 #: src/components/TorrentTable.tsx
 msgid "Reset columns to defaults"
 msgstr "将列恢复为默认设置"
@@ -9243,6 +9356,10 @@ msgstr "继续（先在 {client} 中暂停）"
 #: src/App.tsx
 msgid "Resume all ({count})"
 msgstr "全部继续（{count}）"
+
+#: src/components/chartMenuModel.tsx
+msgid "Resume chart"
+msgstr "继续图表"
 
 #: src/settings/ServerSections.tsx
 msgid "Resume it by hand to seed on; its limits then leave it alone."
@@ -9598,6 +9715,10 @@ msgstr "正在保存…"
 msgid "Say which tags to add."
 msgstr "请指定要添加的标签。"
 
+#: src/components/chartMenuModel.tsx
+msgid "Scale"
+msgstr "刻度"
+
 #: src/settings/altSpeeds.ts
 msgid "Schedule times use the server's time zone ({zone}), where it's {there} now."
 msgstr "计划时间使用服务器的时区（{zone}），那里现在是 {there}。"
@@ -9792,6 +9913,10 @@ msgstr "正在发送…"
 msgid "Sent data that failed verification"
 msgstr "发送的数据未通过校验"
 
+#: src/components/chartMenuModel.tsx
+msgid "Separate scales for download and upload"
+msgstr "下载和上传使用不同刻度"
+
 #: src/components/QuickTagsDialog.tsx
 msgid "Separate tags with commas or Enter. Existing tags are kept."
 msgstr "用逗号或 Enter 键分隔标签。现有标签会保留。"
@@ -9892,7 +10017,7 @@ msgstr "正在使用"
 msgid "Serving the web UI on {address}."
 msgstr "正在 {address} 提供 Web 界面。"
 
-#: src/components/Sidebar.tsx
+#: src/components/ActivityChart.tsx
 msgid "Session bandwidth. Open speeds and totals"
 msgstr "会话带宽。打开速度与总量"
 
@@ -10007,6 +10132,7 @@ msgstr "Shift+F10"
 msgid "Short name (in its address)"
 msgstr "短名称（用于地址）"
 
+#: src/components/chartMenuModel.tsx
 #: src/settings/LogSection.tsx
 msgid "Show"
 msgstr "显示"
@@ -10241,6 +10367,10 @@ msgstr "短名称（用于 URL）"
 msgid "Smallest first"
 msgstr "从小到大"
 
+#: src/components/chartMenuModel.tsx
+msgid "Smooth curves"
+msgstr "平滑曲线"
+
 #: src/components/OtherMachine.tsx
 msgid "Some are private. Many private trackers allow only the clients they approve, and some ask to be told about a new IP address. Check these first:"
 msgstr "其中一些是私有种子。许多私有 Tracker 只允许经其认可的客户端，有些还要求告知新的 IP 地址。请先确认以下 Tracker："
@@ -10375,6 +10505,10 @@ msgstr "速度限制"
 #: src/settings/model.ts
 msgid "Speed limits, their schedule, and how many torrents run at once"
 msgstr "速度限制及其计划，以及同时运行的种子数"
+
+#: src/components/chartMenuModel.tsx
+msgid "Speed units"
+msgstr "速度单位"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "Speed, connection and upload slot limits"
@@ -10575,6 +10709,10 @@ msgstr "存储自己的数据"
 msgid "Stored, never shown ({state})"
 msgstr "会保存，但绝不显示（{state}）"
 
+#: src/components/chartMenuModel.tsx
+msgid "Style"
+msgstr "样式"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Subscribe"
 msgstr "订阅"
@@ -10736,6 +10874,15 @@ msgstr "采用时间"
 #: src/components/JobProgress.tsx
 msgid "Taking torrents over"
 msgstr "正在接管种子"
+
+#: src/state/chartOptions.ts
+msgctxt "chart height"
+msgid "Tall"
+msgstr "较高"
+
+#: src/format.ts
+msgid "Tbps"
+msgstr "Tbps"
 
 #: src/components/StatusTips.tsx
 msgid "TCP + uTP"
@@ -11453,6 +11600,10 @@ msgstr "层级 {number}"
 msgid "Tier {number} trackers"
 msgstr "层级 {number} 的 Tracker"
 
+#: src/components/chartMenuModel.tsx
+msgid "Time window"
+msgstr "时间范围"
+
 #: src/settings/LogSection.tsx
 msgid "Times"
 msgstr "时间"
@@ -11754,7 +11905,7 @@ msgstr "新种子的 Tracker"
 msgid "Transfer"
 msgstr "传输"
 
-#: src/components/Sidebar.tsx
+#: src/components/ActivityChart.tsx
 msgid "Transfer and connection activity"
 msgstr "传输和连接活动"
 
@@ -12066,6 +12217,7 @@ msgid "Updates"
 msgstr "更新"
 
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx

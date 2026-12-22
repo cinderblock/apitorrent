@@ -482,6 +482,10 @@ msgstr "{count, plural, one {Sie würde jetzt # Torrent bearbeiten ({bytes}): {a
 msgid "{count, plural, one {name} other {# names}}"
 msgstr "{count, plural, one {Name} other {# Namen}}"
 
+#: src/components/chartMenuModel.tsx
+msgid "{count, plural, one {Peak # connection} other {Peak # connections}}"
+msgstr "{count, plural, one {Spitze: # Verbindung} other {Spitze: # Verbindungen}}"
+
 #: src/App.tsx
 msgid "{count, plural, one {save path} other {# save paths}}"
 msgstr "{count, plural, one {Speicherpfad} other {# Speicherpfade}}"
@@ -868,6 +872,10 @@ msgstr "Downloads: {maxActiveDownloading}, Seeding: {maxActiveSeeding}, insgesam
 msgid "{minutes, plural, one {# minute of seeding} other {# minutes of seeding}}"
 msgstr "{minutes, plural, one {# Minute Seeding} other {# Minuten Seeding}}"
 
+#: src/state/chartOptions.ts
+msgid "{minutes, plural, one {# minute} other {# minutes}}"
+msgstr "{minutes, plural, one {# Minute} other {# Minuten}}"
+
 #: src/users/format.ts
 msgid "{minutes, plural, one {in # minute} other {in # minutes}}"
 msgstr "{minutes, plural, one {in # Minute} other {in # Minuten}}"
@@ -1218,6 +1226,10 @@ msgstr "{running} aktiv"
 msgid "{s}s"
 msgstr "{s}s"
 
+#: src/components/chartMenuModel.tsx
+msgid "{scale} · Split"
+msgstr "{scale} · getrennt"
+
 #: src/components/PiecesTab.tsx
 msgid "{seeds, plural, one {# connected peer has every piece.} other {# connected peers have every piece.}}"
 msgstr "{seeds, plural, one {# verbundener Peer hat alle Teile.} other {# verbundene Peers haben alle Teile.}}"
@@ -1285,6 +1297,10 @@ msgstr "{size}/s"
 #: src/components/DetailPane.tsx
 msgid "{slots, plural, one {# upload slot} other {# upload slots}}"
 msgstr "{slots, plural, one {# Upload-Slot} other {# Upload-Slots}}"
+
+#: src/components/ActivityChart.tsx
+msgid "{span} · log"
+msgstr "{span} · log."
 
 #: src/format.ts
 msgid "{state} (forced)"
@@ -2010,7 +2026,7 @@ msgstr "Aktionen für den gespeicherten Filter {name}"
 msgid "Active"
 msgstr "Aktiv"
 
-#: src/components/Sidebar.tsx
+#: src/components/ActivityChart.tsx
 msgid "Active connections"
 msgstr "Aktive Verbindungen"
 
@@ -2034,6 +2050,14 @@ msgstr "Aktive Torrents"
 #: src/components/TorrentTable.tsx
 msgid "Activity"
 msgstr "Aktivität"
+
+#: src/components/chartMenuModel.tsx
+msgid "Activity chart"
+msgstr "Aktivitätsdiagramm"
+
+#: src/App.tsx
+msgid "Activity chart options"
+msgstr "Optionen für das Aktivitätsdiagramm"
 
 #: src/plugins/settingsSchema.ts
 msgid "adapt behaviour to specific trackers"
@@ -2849,6 +2873,10 @@ msgstr "zwischen {first} und {last}"
 msgid "Beyond the trackers. Private torrents never use the DHT or local discovery: their peers come from the tracker."
 msgstr "Über die Tracker hinaus. Private Torrents verwenden nie das DHT oder die lokale Peer-Suche: Ihre Peers kommen vom Tracker."
 
+#: src/components/chartMenuModel.tsx
+msgid "Bits/s (Mbps)"
+msgstr "Bit/s (Mbit/s)"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "BitTorrent port <0>(empty: picked once, then kept)</0>"
 msgstr "BitTorrent-Port <0>(leer: einmal ausgewählt, dann beibehalten)</0>"
@@ -2888,6 +2916,10 @@ msgstr "Bootstrap läuft"
 #: src/desktop/ProfileEditor.tsx
 msgid "Bound to the pinned server key."
 msgstr "An den angehefteten Serverschlüssel gebunden."
+
+#: src/format.ts
+msgid "bps"
+msgstr "bit/s"
 
 #: src/settings/model.ts
 msgid "Bring in torrents from another client, and take them over"
@@ -2941,6 +2973,10 @@ msgstr "über seinen Kopplungscode (selbstsigniert)"
 #: src/components/fileSettings.ts
 msgid "By name"
 msgstr "Nach Name"
+
+#: src/components/chartMenuModel.tsx
+msgid "Bytes/s (MiB/s)"
+msgstr "Byte/s (MiB/s)"
 
 #: src/rules/ChannelsSection.tsx
 msgid "CA certificate (PEM)"
@@ -3142,6 +3178,10 @@ msgstr "Kanäle, denen dieser Server folgt"
 msgid "Channels this server publishes"
 msgstr "Kanäle, die dieser Server veröffentlicht"
 
+#: src/components/chartMenuModel.tsx
+msgid "Chart height"
+msgstr "Diagrammhöhe"
+
 #: src/components/FoundClients.tsx
 #: src/components/OtherMachine.tsx
 msgid "Check again"
@@ -3286,6 +3326,10 @@ msgstr "Alle aufheben"
 msgid "Clear all filters"
 msgstr "Alle Filter aufheben"
 
+#: src/components/chartMenuModel.tsx
+msgid "Clear chart history"
+msgstr "Diagrammverlauf löschen"
+
 #: src/components/QuickLabelDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Clear label"
@@ -3400,6 +3444,11 @@ msgstr "Spalten"
 #: src/components/OptionsFields.tsx
 msgid "Comment"
 msgstr "Kommentar"
+
+#: src/state/chartOptions.ts
+msgctxt "chart height"
+msgid "Compact"
+msgstr "Kompakt"
 
 #: src/components/MultiDetailPane.tsx
 #: src/rules/RuleEditor.tsx
@@ -3524,8 +3573,9 @@ msgstr "Im Aufbau, alle Bereiche"
 msgid "Connecting…"
 msgstr "Verbindungsaufbau…"
 
+#: src/components/ActivityChart.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/clientImport.ts
-#: src/components/Sidebar.tsx
 #: src/components/StatusTips.tsx
 #: src/desktop/DesktopGate.tsx
 #: src/desktop/DesktopProblem.tsx
@@ -4195,6 +4245,10 @@ msgstr "{name} ausblenden"
 msgid "Dismiss notification"
 msgstr "Benachrichtigung ausblenden"
 
+#: src/components/chartMenuModel.tsx
+msgid "Display"
+msgstr "Darstellung"
+
 #: src/auth/EnrollPage.tsx
 #: src/auth/SetupPage.tsx
 msgid "Display name <0>optional</0>"
@@ -4273,6 +4327,7 @@ msgid "Down limit"
 msgstr "Downloadlimit"
 
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx
@@ -4903,6 +4958,10 @@ msgstr "Dateien, die Sie entfernen, können in einen Papierkorbordner auf demsel
 msgid "Files you remove can go to this computer's own trash."
 msgstr "Dateien, die Sie entfernen, können in den Papierkorb dieses Computers kommen."
 
+#: src/components/chartMenuModel.tsx
+msgid "Filled area"
+msgstr "Gefüllte Fläche"
+
 #: src/components/torrentMenuModel.tsx
 #: src/settings/LogSection.tsx
 msgid "Filter"
@@ -5269,6 +5328,10 @@ msgstr "Voll"
 msgid "Full access"
 msgstr "Vollzugriff"
 
+#: src/format.ts
+msgid "Gbps"
+msgstr "Gbit/s"
+
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
@@ -5328,6 +5391,10 @@ msgstr "Zu „{title}“"
 #: src/components/StatusTips.tsx
 msgid "Good / Total"
 msgstr "Gut / Gesamt"
+
+#: src/components/chartMenuModel.tsx
+msgid "Grid and peak"
+msgstr "Raster und Spitze"
 
 #: src/App.tsx
 #: src/components/ActiveFiltersBar.tsx
@@ -5494,6 +5561,10 @@ msgstr "ID <0>(Kleinbuchstaben, Ziffern, -)</0>"
 #: src/settings/ServerSections.tsx
 msgid "Identical copies on one drive that torrents downloaded separately become hard links to one file. Each torrent keeps its own path; a file is only replaced after it is read again and found identical."
 msgstr "Identische Kopien auf einem Laufwerk, die Torrents getrennt heruntergeladen haben, werden zu Hardlinks auf eine Datei. Jeder Torrent behält seinen eigenen Pfad; eine Datei wird erst ersetzt, nachdem sie noch einmal gelesen und als identisch erkannt wurde."
+
+#: src/components/ActivityChart.tsx
+msgid "Idle"
+msgstr "Inaktiv"
 
 #: src/components/FoundClients.tsx
 msgid "If the files are in another folder, set the path in Options."
@@ -5880,6 +5951,10 @@ msgstr "Zum ersten oder letzten Torrent springen"
 #: src/components/reachability.ts
 msgid "just now"
 msgstr "gerade eben"
+
+#: src/format.ts
+msgid "Kbps"
+msgstr "kbit/s"
 
 #: src/components/MultiDetailPane.tsx
 msgid "keep"
@@ -6334,6 +6409,11 @@ msgstr "Limits"
 msgid "Line for authorized_keys"
 msgstr "Zeile für authorized_keys"
 
+#: src/components/chartMenuModel.tsx
+msgctxt "chart scale"
+msgid "Linear"
+msgstr "Linear"
+
 #: src/components/FileLinks.tsx
 msgid "link"
 msgstr "Link"
@@ -6443,9 +6523,18 @@ msgstr "Speicherort"
 msgid "Log"
 msgstr "Protokoll"
 
+#: src/components/chartMenuModel.tsx
+msgctxt "logarithmic scale"
+msgid "Log"
+msgstr "Log."
+
 #: src/settings/model.ts
 msgid "log logs messages errors warnings events debug journal console diagnose troubleshoot download"
 msgstr "protokoll log logs meldungen fehler warnungen ereignisse debug journal konsole diagnose fehlersuche herunterladen errors warnings download"
+
+#: src/components/chartMenuModel.tsx
+msgid "Logarithmic"
+msgstr "Logarithmisch"
 
 #: src/plugins/PluginsPage.tsx
 msgid "Logs"
@@ -6587,6 +6676,15 @@ msgstr "entspricht dem regulären Ausdruck"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Max peers"
 msgstr "Max. Peers"
+
+#: src/format.ts
+msgid "Mbps"
+msgstr "Mbit/s"
+
+#: src/state/chartOptions.ts
+msgctxt "chart height"
+msgid "Medium"
+msgstr "Mittel"
 
 #: src/spaces/SpacesPage.tsx
 msgid "Members"
@@ -8167,6 +8265,10 @@ msgstr "Pausieren / Fortsetzen"
 msgid "Pause all ({count})"
 msgstr "Alle pausieren ({count})"
 
+#: src/components/chartMenuModel.tsx
+msgid "Pause chart"
+msgstr "Diagramm pausieren"
+
 #: src/components/DetailPane.tsx
 msgid "Pause in {client}, start here"
 msgstr "In {client} pausieren, hier starten"
@@ -8188,6 +8290,8 @@ msgid "paused"
 msgstr "pausiert"
 
 #: src/components/ActiveFiltersBar.tsx
+#: src/components/ActivityChart.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/Sidebar.tsx
 #: src/format.ts
@@ -8214,6 +8318,11 @@ msgstr "pausiert ihn zuerst in {from}"
 #: src/components/DetailPane.tsx
 msgid "Pausing in {client}…"
 msgstr "Wird in {client} pausiert…"
+
+#: src/components/ActivityChart.tsx
+#: src/components/chartMenuModel.tsx
+msgid "Peak {value}"
+msgstr "Spitze: {value}"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -9177,6 +9286,10 @@ msgstr "Zurücksetzen"
 msgid "Reset \"{label}\" width"
 msgstr "Breite von „{label}“ zurücksetzen"
 
+#: src/components/chartMenuModel.tsx
+msgid "Reset chart options"
+msgstr "Diagrammoptionen zurücksetzen"
+
 #: src/components/TorrentTable.tsx
 msgid "Reset columns to defaults"
 msgstr "Spalten auf Standard zurücksetzen"
@@ -9243,6 +9356,10 @@ msgstr "Fortsetzen (pausiert ihn zuerst in {client})"
 #: src/App.tsx
 msgid "Resume all ({count})"
 msgstr "Alle fortsetzen ({count})"
+
+#: src/components/chartMenuModel.tsx
+msgid "Resume chart"
+msgstr "Diagramm fortsetzen"
 
 #: src/settings/ServerSections.tsx
 msgid "Resume it by hand to seed on; its limits then leave it alone."
@@ -9598,6 +9715,10 @@ msgstr "Wird gespeichert…"
 msgid "Say which tags to add."
 msgstr "Geben Sie an, welche Tags hinzugefügt werden sollen."
 
+#: src/components/chartMenuModel.tsx
+msgid "Scale"
+msgstr "Skala"
+
 #: src/settings/altSpeeds.ts
 msgid "Schedule times use the server's time zone ({zone}), where it's {there} now."
 msgstr "Die Zeiten im Zeitplan gelten in der Zeitzone des Servers ({zone}); dort ist es jetzt {there}."
@@ -9792,6 +9913,10 @@ msgstr "Wird gesendet…"
 msgid "Sent data that failed verification"
 msgstr "Hat Daten gesendet, deren Prüfung fehlschlug"
 
+#: src/components/chartMenuModel.tsx
+msgid "Separate scales for download and upload"
+msgstr "Getrennte Skalen für Download und Upload"
+
 #: src/components/QuickTagsDialog.tsx
 msgid "Separate tags with commas or Enter. Existing tags are kept."
 msgstr "Tags mit Komma oder Eingabetaste trennen. Vorhandene Tags bleiben erhalten."
@@ -9892,7 +10017,7 @@ msgstr "Verwendet"
 msgid "Serving the web UI on {address}."
 msgstr "Weboberfläche wird unter {address} bereitgestellt."
 
-#: src/components/Sidebar.tsx
+#: src/components/ActivityChart.tsx
 msgid "Session bandwidth. Open speeds and totals"
 msgstr "Datenrate der Sitzung. Geschwindigkeiten und Summen öffnen"
 
@@ -10007,6 +10132,7 @@ msgstr "Umschalt+F10"
 msgid "Short name (in its address)"
 msgstr "Kurzname (in der Adresse)"
 
+#: src/components/chartMenuModel.tsx
 #: src/settings/LogSection.tsx
 msgid "Show"
 msgstr "Anzeigen"
@@ -10241,6 +10367,10 @@ msgstr "Kurzname (in URLs)"
 msgid "Smallest first"
 msgstr "Kleinste zuerst"
 
+#: src/components/chartMenuModel.tsx
+msgid "Smooth curves"
+msgstr "Geglättete Kurven"
+
 #: src/components/OtherMachine.tsx
 msgid "Some are private. Many private trackers allow only the clients they approve, and some ask to be told about a new IP address. Check these first:"
 msgstr "Einige sind privat. Viele private Tracker lassen nur Clients zu, die sie genehmigt haben, und manche möchten über eine neue IP-Adresse informiert werden. Prüfen Sie diese zuerst:"
@@ -10375,6 +10505,10 @@ msgstr "Geschwindigkeitslimits"
 #: src/settings/model.ts
 msgid "Speed limits, their schedule, and how many torrents run at once"
 msgstr "Geschwindigkeitslimits, ihr Zeitplan und wie viele Torrents gleichzeitig laufen"
+
+#: src/components/chartMenuModel.tsx
+msgid "Speed units"
+msgstr "Einheit der Geschwindigkeit"
 
 #: src/components/ImportWizardOptions.tsx
 msgid "Speed, connection and upload slot limits"
@@ -10575,6 +10709,10 @@ msgstr "eigene Daten speichern"
 msgid "Stored, never shown ({state})"
 msgstr "Gespeichert, nie angezeigt ({state})"
 
+#: src/components/chartMenuModel.tsx
+msgid "Style"
+msgstr "Stil"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Subscribe"
 msgstr "Abonnieren"
@@ -10736,6 +10874,15 @@ msgstr "Genommen"
 #: src/components/JobProgress.tsx
 msgid "Taking torrents over"
 msgstr "Torrents werden übernommen"
+
+#: src/state/chartOptions.ts
+msgctxt "chart height"
+msgid "Tall"
+msgstr "Hoch"
+
+#: src/format.ts
+msgid "Tbps"
+msgstr "Tbit/s"
 
 #: src/components/StatusTips.tsx
 msgid "TCP + uTP"
@@ -11453,6 +11600,10 @@ msgstr "Ebene {number}"
 msgid "Tier {number} trackers"
 msgstr "Tracker der Ebene {number}"
 
+#: src/components/chartMenuModel.tsx
+msgid "Time window"
+msgstr "Zeitfenster"
+
 #: src/settings/LogSection.tsx
 msgid "Times"
 msgstr "Zeiten"
@@ -11754,7 +11905,7 @@ msgstr "Tracker für neue Torrents"
 msgid "Transfer"
 msgstr "Übertragung"
 
-#: src/components/Sidebar.tsx
+#: src/components/ActivityChart.tsx
 msgid "Transfer and connection activity"
 msgstr "Übertragungs- und Verbindungsaktivität"
 
@@ -12066,6 +12217,7 @@ msgid "Updates"
 msgstr "Updates"
 
 #: src/components/AltSpeedsPanel.tsx
+#: src/components/chartMenuModel.tsx
 #: src/components/TransferDialog.tsx
 #: src/settings/AltSpeedsCard.tsx
 #: src/settings/ServerSections.tsx

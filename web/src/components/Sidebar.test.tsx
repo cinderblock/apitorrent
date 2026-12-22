@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "../../test/render";
 
+import { DEFAULT_CHART_OPTIONS } from "../state/chartOptions";
 import type { StateFilter } from "../state/torrents";
 import { Sidebar, type SidebarSaved } from "./Sidebar";
 
@@ -189,5 +190,56 @@ describe("Sidebar", () => {
     expect(html).toContain('aria-label="Excluded: isos"');
     expect(html).toContain('aria-label="Excluded: tracker.example.org"');
     expect(html).not.toContain('class="filter active"');
+  });
+
+  test("applies chartOptions (units, hidden series, grid & peak, height, paused badge)", () => {
+    const html = renderToStaticMarkup(
+      <Sidebar
+        open={false}
+        onClose={noop}
+        filter="all"
+        label={null}
+        tracker={null}
+        group={null}
+        counts={ZERO_COUNTS}
+        includeTags={[]}
+        labels={[]}
+        tags={[]}
+        trackers={[]}
+        groups={[]}
+        onFilter={noop}
+        onLabel={noop}
+        onTag={noop}
+        onAlsoTag={noop}
+        onTracker={noop}
+        onGroup={noop}
+        spaceAdmin={false}
+        chartOptions={{
+          ...DEFAULT_CHART_OPTIONS,
+          windowSecs: 300,
+          scale: "log",
+          showUpload: false,
+          showConnections: false,
+          showGrid: true,
+          height: "tall",
+          unit: "bits",
+        }}
+        chartPaused={true}
+        sessionDown={[0, 1_000_000]}
+        sessionUp={[0, 500_000]}
+        connectionsHistory={[4, 8]}
+        totalDown={1_000_000}
+        totalUp={500_000}
+        connections={8}
+      />,
+    );
+    expect(html).toContain("8.00 Mbps");
+    expect(html).not.toContain("spark-up-text");
+    expect(html).not.toContain("Active connections");
+    expect(html).toContain("spark-grid");
+    expect(html).toContain('height="76"');
+    expect(html).toContain("5m · log");
+    expect(html).toContain("Peak 8.00 Mbps");
+    expect(html).toContain("Paused");
   });
 });

@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { createHistory, recordConnections, recordRates } from "./history";
+import {
+  clearSessionHistory,
+  createHistory,
+  recordConnections,
+  recordRates,
+  SESSION_CONN_CAP,
+  sliceHistoryWindow,
+} from "./history";
 
 function torrent(id: string, downloadRate: number, uploadRate: number): TorrentSummary {
   return {
@@ -66,11 +73,29 @@ describe("activity history", () => {
     expect(h.sessionDown).toEqual([1000, 0]);
   });
 
-  test("caps session connection history at 60 samples", () => {
+  test("caps session connection history at SESSION_CONN_CAP samples", () => {
     const h = createHistory();
-    for (let i = 1; i <= 70; i++) recordConnections(h, i);
-    expect(h.connections.length).toBe(60);
-    expect(h.connections[0]).toBe(11);
-    expect(h.connections[59]).toBe(70);
+    const total = SESSION_CONN_CAP + 15;
+    for (let i = 1; i <= total; i++) recordConnections(h, i);
+    expect(h.connections.length).toBe(SESSION_CONN_CAP);
+    expect(h.connections[0]).toBe(16);
+    expect(h.connections[SESSION_CONN_CAP - 1]).toBe(total);
+  });
+
+  test("slices rolling history by time window and clears session series", () => {
+    const h = createHistory();
+    const m = new Map([["a", torrent("a", 1000, 200)]]);
+    for (let i = 0; i < 100; i++) recordRates(h, m);
+    for (let i = 0; i < 50; i++) recordConnections(h, i);
+
+    expect(sliceHistoryWindow(h.sessionDown, 60, 2).length).toBe(30);
+    expect(sliceHistoryWindow(h.sessionDown, 300, 2).length).toBe(100);
+    expect(sliceHistoryWindow(h.connections, 60, 3).length).toBe(20);
+
+    clearSessionHistory(h);
+    expect(h.sessionDown).toEqual([]);
+    expect(h.sessionUp).toEqual([]);
+    expect(h.connections).toEqual([]);
+    expect(h.perTorrent.has("a")).toBe(true);
   });
 });

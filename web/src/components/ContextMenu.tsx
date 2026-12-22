@@ -348,6 +348,7 @@ export function ContextMenuPanel({ anchor, ariaLabel, header, entries, onClose }
                   {entry.icon ?? null}
                 </span>
                 <span className="ctx-label">{entry.label}</span>
+                {entry.hint && <span className="ctx-hint">{entry.hint}</span>}
                 <span className="ctx-chevron" aria-hidden="true">
                   <IconChevronRight size={13} />
                 </span>
