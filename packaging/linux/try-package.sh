@@ -26,20 +26,21 @@ docker run -d --name "$name" --cgroupns=private --cap-add SYS_ADMIN --cap-add SY
 inside() { docker exec "$name" sh -ec "$1"; }
 fail() { echo "FAILED on $image: $*" >&2; docker exec "$name" journalctl -u apitorrentd --no-pager -n 40 >&2 || true; exit 1; }
 for _ in $(seq 60); do inside 'systemctl is-system-running 2>/dev/null | grep -Eq "running|degraded"' && break; sleep 1; done
-docker cp -q "$key" "$name:/tmp/key.asc"
+# Not in /tmp: systemd mounts a new one over it.
+docker cp -q "$key" "$name:/srv/key.asc"
 
 site=https://cinderblock.github.io/apitorrent
 if [ -n "$files" ]; then
-	inside 'mkdir /tmp/packages'
-	docker cp -q "$(realpath "$files")/." "$name:/tmp/packages/"
+	inside 'mkdir /srv/packages'
+	docker cp -q "$(realpath "$files")/." "$name:/srv/packages/"
 	if [ $family = apt ]; then
-		inside 'DEBIAN_FRONTEND=noninteractive apt-get install -qy /tmp/packages/apitorrentd_*_$(dpkg --print-architecture).deb' || fail install
+		inside 'DEBIAN_FRONTEND=noninteractive apt-get install -qy /srv/packages/apitorrentd_*_$(dpkg --print-architecture).deb' || fail install
 	else
-		inside 'rpm --import /tmp/key.asc && rpm -K /tmp/packages/apitorrentd-*.$(uname -m).rpm' || fail "the .rpm's signature"
-		inside 'dnf install -y /tmp/packages/apitorrentd-*.$(uname -m).rpm' || fail install
+		inside 'rpm --import /srv/key.asc && rpm -K /srv/packages/apitorrentd-*.$(uname -m).rpm' || fail "the .rpm's signature"
+		inside 'dnf install -y /srv/packages/apitorrentd-*.$(uname -m).rpm' || fail install
 	fi
 else
-	inside "curl -fsSLo /tmp/published.asc $site/key.asc && cmp /tmp/published.asc /tmp/key.asc" || fail "the published key isn't the repository's"
+	inside "curl -fsSLo /srv/published.asc $site/key.asc && cmp /srv/published.asc /srv/key.asc" || fail "the published key isn't the repository's"
 	if [ $family = apt ]; then
 		inside "curl -fsSLo /usr/share/keyrings/apitorrent.asc $site/key.asc
 			curl -fsSLo /etc/apt/sources.list.d/apitorrent.sources $site/apitorrent.sources
