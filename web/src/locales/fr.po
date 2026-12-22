@@ -6080,6 +6080,7 @@ msgid "keep"
 msgstr "garder"
 
 #: src/components/BulkEdit.tsx
+#: src/components/FilesTreeTab.tsx
 #: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
@@ -6092,6 +6093,10 @@ msgstr "Garder"
 #: src/rules/RuleEditor.tsx
 msgid "Keep a path that always names the newest completed release"
 msgstr "Garder un chemin qui désigne toujours la dernière release terminée"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep all"
+msgstr "Tout garder"
 
 #: src/components/BulkEdit.tsx
 msgid "Keep as is"
@@ -6121,6 +6126,14 @@ msgstr "Gardez entre 0 (toutes) et 1000 releases."
 msgid "Keep editing"
 msgstr "Continuer à modifier"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Keep file"
+msgstr "Garder le fichier"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep folder"
+msgstr "Garder le dossier"
+
 #: src/settings/ServerSections.tsx
 msgid "Keep free on each disk"
 msgstr "Espace à garder libre sur chaque disque"
@@ -6130,6 +6143,18 @@ msgstr "Espace à garder libre sur chaque disque"
 #: src/settings/ServerSections.tsx
 msgid "Keep it"
 msgstr "Le garder"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep matching ({count})"
+msgstr "Garder les correspondances ({count})"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep or skip {path}"
+msgstr "Garder ou ignorer {path}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep or skip folder {name}"
+msgstr "Garder ou ignorer le dossier {name}"
 
 #: src/rules/ruleForm.ts
 msgid "keep seeding"
@@ -7020,10 +7045,6 @@ msgstr "Déplacer vers"
 msgid "Move to bottom"
 msgstr "Mettre à la fin"
 
-#: src/App.tsx
-msgid "Move to bottom of queue"
-msgstr "Mettre en fin de file d’attente"
-
 #: src/components/AddAdvancedOptions.tsx
 msgid "Move to held area"
 msgstr "Mettre en réserve"
@@ -7032,27 +7053,15 @@ msgstr "Mettre en réserve"
 msgid "Move to Recycle Bin"
 msgstr "Mettre à la Corbeille"
 
-#: src/App.tsx
-msgid "Move to the bottom of the queue"
-msgstr "Mettre à la fin de la file d’attente"
-
 #: src/components/BulkEdit.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Move to the held area"
 msgstr "Mettre en réserve"
 
-#: src/App.tsx
-msgid "Move to the top of the queue"
-msgstr "Mettre au début de la file d’attente"
-
 #: src/components/torrentMenuModel.tsx
 msgid "Move to top"
 msgstr "Mettre au début"
-
-#: src/App.tsx
-msgid "Move to top of queue"
-msgstr "Mettre en tête de file d’attente"
 
 #: src/components/trash.ts
 msgid "Move to trash"
@@ -8932,7 +8941,6 @@ msgstr "Récupérer des fichiers n’ajoute pas de nouveau leur torrent. Ajoutez
 msgid "Queries"
 msgstr "Requêtes"
 
-#: src/App.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
@@ -10528,6 +10536,10 @@ msgstr "Ignorer"
 msgid "Skip all"
 msgstr "Tout ignorer"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Skip file"
+msgstr "Ignorer le fichier"
+
 #: src/settings/ServerSections.tsx
 msgid "Skip files that match a pattern"
 msgstr "Ignorer les fichiers qui correspondent à un motif"
@@ -10535,6 +10547,10 @@ msgstr "Ignorer les fichiers qui correspondent à un motif"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Skip files that match the patterns in settings"
 msgstr "Ignorer les fichiers correspondant aux motifs des paramètres"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Skip folder"
+msgstr "Ignorer le dossier"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Skip matching ({count})"

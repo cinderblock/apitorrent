@@ -6080,6 +6080,7 @@ msgid "keep"
 msgstr ""
 
 #: src/components/BulkEdit.tsx
+#: src/components/FilesTreeTab.tsx
 #: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
@@ -6091,6 +6092,10 @@ msgstr ""
 
 #: src/rules/RuleEditor.tsx
 msgid "Keep a path that always names the newest completed release"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep all"
 msgstr ""
 
 #: src/components/BulkEdit.tsx
@@ -6121,6 +6126,14 @@ msgstr ""
 msgid "Keep editing"
 msgstr ""
 
+#: src/components/FilesTreeTab.tsx
+msgid "Keep file"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep folder"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Keep free on each disk"
 msgstr ""
@@ -6129,6 +6142,18 @@ msgstr ""
 #: src/components/SaveFilters.tsx
 #: src/settings/ServerSections.tsx
 msgid "Keep it"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep matching ({count})"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep or skip {path}"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep or skip folder {name}"
 msgstr ""
 
 #: src/rules/ruleForm.ts
@@ -7020,10 +7045,6 @@ msgstr ""
 msgid "Move to bottom"
 msgstr ""
 
-#: src/App.tsx
-msgid "Move to bottom of queue"
-msgstr ""
-
 #: src/components/AddAdvancedOptions.tsx
 msgid "Move to held area"
 msgstr ""
@@ -7032,26 +7053,14 @@ msgstr ""
 msgid "Move to Recycle Bin"
 msgstr ""
 
-#: src/App.tsx
-msgid "Move to the bottom of the queue"
-msgstr ""
-
 #: src/components/BulkEdit.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Move to the held area"
 msgstr ""
 
-#: src/App.tsx
-msgid "Move to the top of the queue"
-msgstr ""
-
 #: src/components/torrentMenuModel.tsx
 msgid "Move to top"
-msgstr ""
-
-#: src/App.tsx
-msgid "Move to top of queue"
 msgstr ""
 
 #: src/components/trash.ts
@@ -8932,7 +8941,6 @@ msgstr ""
 msgid "Queries"
 msgstr ""
 
-#: src/App.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
@@ -10528,12 +10536,20 @@ msgstr ""
 msgid "Skip all"
 msgstr ""
 
+#: src/components/FilesTreeTab.tsx
+msgid "Skip file"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Skip files that match a pattern"
 msgstr ""
 
 #: src/components/AddAdvancedOptions.tsx
 msgid "Skip files that match the patterns in settings"
+msgstr ""
+
+#: src/components/FilesTreeTab.tsx
+msgid "Skip folder"
 msgstr ""
 
 #: src/components/FilesTreeTab.tsx

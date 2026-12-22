@@ -6080,6 +6080,7 @@ msgid "keep"
 msgstr "unverändert"
 
 #: src/components/BulkEdit.tsx
+#: src/components/FilesTreeTab.tsx
 #: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
@@ -6092,6 +6093,10 @@ msgstr "Behalten"
 #: src/rules/RuleEditor.tsx
 msgid "Keep a path that always names the newest completed release"
 msgstr "Einen Pfad pflegen, der immer auf das neueste fertige Release zeigt"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep all"
+msgstr "Alle behalten"
 
 #: src/components/BulkEdit.tsx
 msgid "Keep as is"
@@ -6121,6 +6126,14 @@ msgstr "Behalten Sie zwischen 0 (alle) und 1000 Releases."
 msgid "Keep editing"
 msgstr "Weiter bearbeiten"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Keep file"
+msgstr "Datei behalten"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep folder"
+msgstr "Ordner behalten"
+
 #: src/settings/ServerSections.tsx
 msgid "Keep free on each disk"
 msgstr "Auf jedem Datenträger frei halten"
@@ -6130,6 +6143,18 @@ msgstr "Auf jedem Datenträger frei halten"
 #: src/settings/ServerSections.tsx
 msgid "Keep it"
 msgstr "Behalten"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep matching ({count})"
+msgstr "Passende behalten ({count})"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep or skip {path}"
+msgstr "{path} behalten oder überspringen"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep or skip folder {name}"
+msgstr "Ordner {name} behalten oder überspringen"
 
 #: src/rules/ruleForm.ts
 msgid "keep seeding"
@@ -7020,10 +7045,6 @@ msgstr "Verschieben nach"
 msgid "Move to bottom"
 msgstr "Ganz nach unten"
 
-#: src/App.tsx
-msgid "Move to bottom of queue"
-msgstr "Ans Ende der Warteschlange"
-
 #: src/components/AddAdvancedOptions.tsx
 msgid "Move to held area"
 msgstr "In die Ablage verschieben"
@@ -7032,27 +7053,15 @@ msgstr "In die Ablage verschieben"
 msgid "Move to Recycle Bin"
 msgstr "In den Papierkorb verschieben"
 
-#: src/App.tsx
-msgid "Move to the bottom of the queue"
-msgstr "Ans Ende der Warteschlange verschieben"
-
 #: src/components/BulkEdit.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Move to the held area"
 msgstr "In die Ablage verschieben"
 
-#: src/App.tsx
-msgid "Move to the top of the queue"
-msgstr "An den Anfang der Warteschlange verschieben"
-
 #: src/components/torrentMenuModel.tsx
 msgid "Move to top"
 msgstr "Ganz nach oben"
-
-#: src/App.tsx
-msgid "Move to top of queue"
-msgstr "An den Anfang der Warteschlange"
 
 #: src/components/trash.ts
 msgid "Move to trash"
@@ -8932,7 +8941,6 @@ msgstr "Das Zurücklegen von Dateien fügt ihren Torrent nicht wieder hinzu. Fü
 msgid "Queries"
 msgstr "Anfragen"
 
-#: src/App.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
@@ -10528,6 +10536,10 @@ msgstr "Überspringen"
 msgid "Skip all"
 msgstr "Alle überspringen"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Skip file"
+msgstr "Datei überspringen"
+
 #: src/settings/ServerSections.tsx
 msgid "Skip files that match a pattern"
 msgstr "Dateien überspringen, die einem Muster entsprechen"
@@ -10535,6 +10547,10 @@ msgstr "Dateien überspringen, die einem Muster entsprechen"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Skip files that match the patterns in settings"
 msgstr "Dateien überspringen, die den Mustern in den Einstellungen entsprechen"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Skip folder"
+msgstr "Ordner überspringen"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Skip matching ({count})"

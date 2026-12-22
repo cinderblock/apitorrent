@@ -39,6 +39,19 @@ import {
 export type DetailTab = "general" | "files" | "peers" | "trackers";
 
 /**
+ * Whether queue-order moves apply to `torrents`.
+ *
+ * Queue order only affects seeding torrents when a seeding or total active limit
+ * (`maxActiveSeeds` or `maxActive`) is configured. When `seedQueueLimited` is false,
+ * hide queue moves if every selected torrent is seeding.
+ */
+export function shouldShowQueueActions(torrents: readonly TorrentSummary[], seedQueueLimited: boolean): boolean {
+  if (torrents.length === 0) return false;
+  if (seedQueueLimited) return true;
+  return torrents.some((t) => t.state !== "seeding");
+}
+
+/**
  * Right-click selection rule:
  * - If the right-clicked torrent is already selected, keep the multi-selection.
  * - Otherwise select only the right-clicked torrent.
@@ -75,6 +88,8 @@ export function buildTorrentMenuHeader(torrents: readonly TorrentSummary[]): Con
 
 export interface TorrentMenuActions {
   mayWrite: boolean;
+  /** Whether queue limits apply to seeding torrents (maxActiveSeeds > 0 or maxActive > 0). */
+  seedQueueLimited?: boolean;
   /** Available labels in the current space. */
   labels: readonly string[];
   /** Tags in use in the current space. */
@@ -392,42 +407,44 @@ export function buildTorrentMenuEntries(torrents: TorrentSummary[], actions: Tor
       items: tagItems,
     });
 
-    entries.push({
-      kind: "submenu",
-      id: "queue",
-      label: tr`Queue`,
-      icon: <IconQueue size={14} />,
-      items: [
-        {
-          kind: "action",
-          id: "queue-top",
-          label: tr`Move to top`,
-          icon: <IconQueueTop size={14} />,
-          onSelect: () => actions.onQueueMove(ids, "top"),
-        },
-        {
-          kind: "action",
-          id: "queue-up",
-          label: tr`Move up`,
-          icon: <IconQueueUp size={14} />,
-          onSelect: () => actions.onQueueMove(ids, "up"),
-        },
-        {
-          kind: "action",
-          id: "queue-down",
-          label: tr`Move down`,
-          icon: <IconQueueDown size={14} />,
-          onSelect: () => actions.onQueueMove(ids, "down"),
-        },
-        {
-          kind: "action",
-          id: "queue-bottom",
-          label: tr`Move to bottom`,
-          icon: <IconQueueBottom size={14} />,
-          onSelect: () => actions.onQueueMove(ids, "bottom"),
-        },
-      ],
-    });
+    if (shouldShowQueueActions(torrents, actions.seedQueueLimited ?? false)) {
+      entries.push({
+        kind: "submenu",
+        id: "queue",
+        label: tr`Queue`,
+        icon: <IconQueue size={14} />,
+        items: [
+          {
+            kind: "action",
+            id: "queue-top",
+            label: tr`Move to top`,
+            icon: <IconQueueTop size={14} />,
+            onSelect: () => actions.onQueueMove(ids, "top"),
+          },
+          {
+            kind: "action",
+            id: "queue-up",
+            label: tr`Move up`,
+            icon: <IconQueueUp size={14} />,
+            onSelect: () => actions.onQueueMove(ids, "up"),
+          },
+          {
+            kind: "action",
+            id: "queue-down",
+            label: tr`Move down`,
+            icon: <IconQueueDown size={14} />,
+            onSelect: () => actions.onQueueMove(ids, "down"),
+          },
+          {
+            kind: "action",
+            id: "queue-bottom",
+            label: tr`Move to bottom`,
+            icon: <IconQueueBottom size={14} />,
+            onSelect: () => actions.onQueueMove(ids, "bottom"),
+          },
+        ],
+      });
+    }
     entries.push({ kind: "separator" });
   }
 

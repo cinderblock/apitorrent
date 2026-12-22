@@ -838,6 +838,18 @@
   cursor: not-allowed;
 }
 
+/* In a table cell, as high as the menus beside it. */
+.segmented.segmented-cell {
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: 1px;
+}
+
+.segmented.segmented-cell button {
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
 /* Combined folder tree view in FilesTab */
 .files-tree-expand {
   padding: 2px 8px;
