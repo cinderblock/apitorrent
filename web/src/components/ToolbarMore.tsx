@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconMore } from "./Icons";
 import { ThemePicker } from "./ThemePicker";
+import { Tooltip } from "./Tooltip";
 
 export interface MoreItem {
   label: string;
@@ -21,10 +22,12 @@ interface MenuProps {
   /** More content under the items. */
   children?: ReactNode;
   disabled?: boolean;
+  /** Optional hover tooltip for icon-only menu buttons. */
+  tooltip?: string;
 }
 
 /** A button that opens a short menu. Closes on a choice, Escape or a click outside. */
-export function MenuButton({ label, name, items, className = "", up = false, children, disabled = false }: MenuProps) {
+export function MenuButton({ label, name, items, className = "", up = false, children, disabled = false, tooltip }: MenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -50,11 +53,21 @@ export function MenuButton({ label, name, items, className = "", up = false, chi
     };
   }, [open]);
 
+  const trigger = (
+    <button ref={button} type="button" aria-label={name} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}>
+      {label}
+    </button>
+  );
+
   return (
     <div className={`toolbar-more ${className}`} ref={root}>
-      <button ref={button} type="button" aria-label={name} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}>
-        {label}
-      </button>
+      {tooltip ? (
+        <Tooltip label={tooltip} disabled={open}>
+          {trigger}
+        </Tooltip>
+      ) : (
+        trigger
+      )}
       {open && (
         <div className={`toolbar-more-menu ${up ? "menu-up" : ""}`} role="menu" aria-label={name}>
           {items.map((item) => (
@@ -83,7 +96,7 @@ export function MenuButton({ label, name, items, className = "", up = false, chi
  */
 export function ToolbarMore({ items }: { items: MoreItem[] }) {
   return (
-    <MenuButton label={<IconMore />} name={t`More`} items={items} className="narrow-only">
+    <MenuButton label={<IconMore />} name={t`More`} tooltip={t`More`} items={items} className="narrow-only">
       <label className="toolbar-more-theme">
         <span><Trans>Theme</Trans></span>
         <ThemePicker />

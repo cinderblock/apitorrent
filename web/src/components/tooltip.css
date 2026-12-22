@@ -1,0 +1,125 @@
+/* What a control does, on hover and keyboard focus (components/Tooltip.tsx). */
+
+.tooltip-anchor {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Disabled buttons suppress pointer events in Chromium/WebView2; letting events hit the
+   wrapper ensures hovering a disabled toolbar icon still explains what it does. */
+.tooltip-anchor > button:disabled {
+  pointer-events: none;
+}
+
+.tooltip-anchor:has(> button:disabled) {
+  cursor: default;
+}
+
+.tooltip-bubble {
+  position: fixed;
+  inset: auto;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+  margin: 0;
+  max-width: min(270px, calc(100vw - 16px));
+  padding: 5px 9px;
+  border: 1px solid light-dark(#cfd5de, #37404c);
+  border-radius: 7px;
+  background: light-dark(#ffffff, #222730);
+  color: var(--text);
+  box-shadow:
+    0 8px 22px var(--shadow),
+    0 1px 3px color-mix(in srgb, var(--shadow) 60%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  animation: tooltip-in-bottom 90ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tooltip-bubble.tooltip-top {
+  animation-name: tooltip-in-top;
+}
+
+.tooltip-bubble.tooltip-instant {
+  animation: none;
+}
+
+.tooltip-bubble.tooltip-rich {
+  padding: 6px 10px;
+}
+
+.tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tooltip-label {
+  min-width: 0;
+}
+
+.tooltip-shortcut {
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--muted);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.tooltip-detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.tooltip-arrow {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  background: light-dark(#ffffff, #222730);
+  border-left: 1px solid light-dark(#cfd5de, #37404c);
+  border-top: 1px solid light-dark(#cfd5de, #37404c);
+  transform: rotate(45deg);
+}
+
+.tooltip-bottom > .tooltip-arrow {
+  top: -4.5px;
+}
+
+.tooltip-top > .tooltip-arrow {
+  bottom: -4.5px;
+  transform: rotate(225deg);
+}
+
+@keyframes tooltip-in-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes tooltip-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip-bubble {
+    animation: none;
+  }
+}

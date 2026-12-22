@@ -25,8 +25,15 @@ number for each call from `web/src/desktop/bridge.ts` that the app takes only on
 ## Web: native `title=` tooltips left over
 
 Found 2026-11-20. The browser's own tooltips are slow, look out of place and never show on
-touch screens. Still there: `web/src/components/DetailPane.tsx` (the pop-out and close
-buttons). Replace them with `components/Tip.tsx` or visible text.
+touch screens. The toolbar, the theme picker, the update notice, and the server and space
+switchers use the app's own since 2026-12-21. Still there, in `web/src`: `DetailPane`,
+`MultiDetailPane`, `TorrentTable`, `TorrentWindow`, `Sidebar`, `ActiveFiltersBar`,
+`AddTorrent`, `FilesTreeTab`, `ServerFolders`, `ConfirmRemove`, `ContextMenu` (all in
+`components/`), `auth/LoginPage.tsx`, and `spaces/SpaceSwitcher.tsx` (descriptions). Many
+of those show a cut-off name or path in full. To find them:
+`grep -rn " title=" web/src --include=*.tsx`, leaving out component props. Use
+`components/Tooltip.tsx` for a button's name, `components/Tip.tsx` for an explanation, or
+visible text.
 
 ## Desktop app: a release build without `tauri/custom-protocol` is a black window
 

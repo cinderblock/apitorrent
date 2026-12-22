@@ -3372,6 +3372,10 @@ msgstr "Categoría quitada en {count, plural, one {# torrent} many {# de torrent
 msgid "Click a torrent to show its details below the list. Double-click still opens a window."
 msgstr "Un clic en un torrent muestra sus detalles debajo de la lista. El doble clic sigue abriendo una ventana."
 
+#: src/components/ThemePicker.tsx
+msgid "Click for: {next}"
+msgstr "Clic para cambiar a: {next}"
+
 #: src/settings/OtherSections.tsx
 msgid "Click only selects. Double-click opens the torrent in a window of its own."
 msgstr "Un clic solo selecciona. El doble clic abre el torrent en su propia ventana."
@@ -4048,6 +4052,7 @@ msgstr "Límites de siembra predeterminados"
 msgid "Default: {path}"
 msgstr "Predeterminado: {path}"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Del"
@@ -4527,6 +4532,7 @@ msgstr "Retirado por su tracker y sustituido por <0>{name}</0>."
 msgid "Dry run"
 msgstr "Simulación"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "E"
 msgstr "E"
@@ -10576,6 +10582,7 @@ msgstr "Fuentes, una por línea <0>(vacío: todas las fuentes)</0>"
 msgid "Space"
 msgstr "Espacio"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgctxt "key on the keyboard"

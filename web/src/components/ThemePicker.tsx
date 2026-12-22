@@ -2,6 +2,7 @@ import { t as tr } from "@lingui/core/macro";
 
 import { THEME_PREFERENCES, type ThemePreference, setTheme, useTheme } from "../theme";
 import { IconMoon, IconSun, IconSystem } from "./Icons";
+import { Tooltip } from "./Tooltip";
 
 const LABELS: Record<ThemePreference, string> = {
   system: tr`◐ System`,
@@ -39,15 +40,17 @@ export function ThemeButton() {
   const theme = useTheme();
   const next = THEME_PREFERENCES[(THEME_PREFERENCES.indexOf(theme) + 1) % THEME_PREFERENCES.length]!;
   const label = tr`${{ theme: NAMES[theme] }}. Click for: ${{ next: NAMES[next] }}`;
+  const detail = tr`Click for: ${{ next: NAMES[next] }}`;
   return (
-    <button
-      type="button"
-      className="icon-btn"
-      aria-label={label}
-      title={label}
-      onClick={() => setTheme(next)}
-    >
-      {theme === "light" ? <IconSun /> : theme === "dark" ? <IconMoon /> : <IconSystem />}
-    </button>
+    <Tooltip label={NAMES[theme]} detail={detail}>
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={label}
+        onClick={() => setTheme(next)}
+      >
+        {theme === "light" ? <IconSun /> : theme === "dark" ? <IconMoon /> : <IconSystem />}
+      </button>
+    </Tooltip>
   );
 }

@@ -9,6 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type M
 import type { SpaceContext } from "../api/generated/SpaceContext";
 import type { SpaceView } from "../api/generated/SpaceView";
 import { IconCheck, IconChevronDown, IconSearch, IconSettings } from "../components/Icons";
+import { Tooltip } from "../components/Tooltip";
 import { formatRate } from "../format";
 import { navigate } from "../router";
 import { refreshSpaces, useSpaceContext } from "./context";
@@ -180,41 +181,47 @@ export function SpaceSwitcherControl({
 
   const currentTone = spaceTone(ctx.current.slug);
   const currentInitials = spaceInitials(ctx.current.name, ctx.current.slug);
-  const triggerTitleParts = [
-    t`Space: ${{ name: ctx.current.name }} (${{ slug: ctx.current.slug }})`,
+  const triggerTooltipDetail = [
     ctx.current.description || null,
     summary.otherErrors > 0
       ? t`${plural({ otherErrors: summary.otherErrors }, { one: "# error", other: "# errors" })} in other spaces`
       : null,
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const manageHref = typeof location === "undefined" ? "/spaces" : withPrefix(location.pathname, "/spaces");
 
   return (
     <div className="space-switcher" ref={rootRef}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={`space-switcher-trigger ${open ? "is-open" : ""}`}
-        aria-label={t`Space: ${{ name: ctx.current.name }}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        title={triggerTitleParts.join(" — ")}
-        onClick={toggle}
+      <Tooltip
+        label={t`Space: ${{ name: ctx.current.name }} (${{ slug: ctx.current.slug }})`}
+        detail={triggerTooltipDetail || undefined}
+        disabled={open}
       >
-        <span className={`space-avatar space-avatar-sm space-tone-${currentTone}`} aria-hidden="true">
-          {currentInitials}
-        </span>
-        <span className="space-switcher-name">{ctx.current.name}</span>
-        {summary.otherErrors > 0 && (
-          <span
-            className="space-switcher-alert-dot"
-            aria-label={plural({ otherErrors: summary.otherErrors }, { one: "# error in other spaces", other: "# errors in other spaces" })}
-          />
-        )}
-        <IconChevronDown size={14} className="space-switcher-chevron" />
-      </button>
+        <button
+          ref={triggerRef}
+          type="button"
+          className={`space-switcher-trigger ${open ? "is-open" : ""}`}
+          aria-label={t`Space: ${{ name: ctx.current.name }}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          onClick={toggle}
+        >
+          <span className={`space-avatar space-avatar-sm space-tone-${currentTone}`} aria-hidden="true">
+            {currentInitials}
+          </span>
+          <span className="space-switcher-name">{ctx.current.name}</span>
+          {summary.otherErrors > 0 && (
+            <span
+              className="space-switcher-alert-dot"
+              aria-label={plural({ otherErrors: summary.otherErrors }, { one: "# error in other spaces", other: "# errors in other spaces" })}
+            />
+          )}
+          <IconChevronDown size={14} className="space-switcher-chevron" />
+        </button>
+      </Tooltip>
 
       {open && (
         <div
