@@ -197,6 +197,10 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    about 5 h, no run after noon. Clone at b98f5688 (same crates as 26b0e17f). Script
    `~/apitorrent-bench-final5.sh`, logs `~/apitorrent-bench-final5-wait.log` and
    `~/apitorrent-bench-final5.log`; results `bench/results/2026-12-23-{s4-transmission-ootb,night4-others}`.
+   qBittorrent's 10,000-torrent template takes ~2.8 h (its own checking queue, about one torrent a
+   second), too long for the night, so `~/apitorrent-bench-prebuild5.sh` (`.log`) builds it and runs
+   the unmeasured round 0 on the afternoon of 2026-12-22, unpinned, in the same results folder; the
+   night resumes from round 1. If its adding time or CPU is published, say that in METHODOLOGY.
    Pre-flight `~/apitorrent-bench-pre5.sh`, `.log`. Asked to stay quiet: M12c (SharedCopper) and the
    blower simulation. The clone's untracked 2026-12-22 results matched the commit (291 files) and
    were moved to `~/ephemeral/apitorrent/results-2026-12-22-untracked`. After: as step 8.
