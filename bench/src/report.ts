@@ -40,8 +40,8 @@ export const SOURCES: Source[] = [
   {
     dir: '2026-12-12-night3',
     what: 'S5 (0 and 1,000 torrents), S6 and S7, other clients',
-    // rTorrent's S5-0 failed on a harness bug and was rerun.
-    take: c => others(c) && !(c.scenario === 'S5-0' && c.client === 'rtorrent'),
+    // rTorrent's S5-0 failed on a harness bug and was rerun; rqbit's S5 was rerun with live status in its list.
+    take: c => others(c) && !(c.scenario === 'S5-0' && c.client === 'rtorrent') && !(c.scenario.startsWith('S5') && c.client === 'rqbit'),
   },
   {
     dir: '2026-12-13-s4',
@@ -52,10 +52,12 @@ export const SOURCES: Source[] = [
   { dir: '2026-12-13-s5-0-rtorrent', what: 'S5 with no torrents, rTorrent (harness bug fixed)', take: others },
   { dir: '2026-12-14-night4b', what: 'S5 (10,000 torrents), other clients; qBittorrent on libtorrent 1.2', take: others },
   { dir: '2026-12-14-s4-transmission-ootb-b', what: 'S4 with default settings, Transmission (harness fixed)', take: others },
-  { dir: '2026-12-16-apitorrent-night1', what: 'S1 and S8, apitorrent', take: ours },
-  { dir: '2026-12-16-apitorrent-night2', what: 'S2, S3, S4, S9 and S10, apitorrent', take: ours },
-  { dir: '2026-12-16-apitorrent-night3', what: 'S5 (0 and 1,000 torrents), S6 and S7, apitorrent', take: ours },
-  { dir: '2026-12-16-apitorrent-night4', what: 'S5 (10,000 torrents), apitorrent', take: ours },
+  // The rerun of its S5-10k stopped after one measured round, so that cell still comes from night 4b.
+  { dir: '2026-12-22-rqbit-s5', what: 'S5 (0 and 1,000 torrents), rqbit (live status in its list)', take: others },
+  { dir: '2026-12-22-apitorrent-night1', what: 'S1 and S8, apitorrent', take: ours },
+  { dir: '2026-12-22-apitorrent-night2', what: 'S2, S3, S4, S9 and S10, apitorrent', take: ours },
+  { dir: '2026-12-22-apitorrent-night3', what: 'S5 (0 and 1,000 torrents), S6 and S7, apitorrent', take: ours },
+  { dir: '2026-12-22-apitorrent-night4', what: 'S5 (10,000 torrents), apitorrent', take: ours },
 ];
 
 export interface Build {

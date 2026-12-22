@@ -24,7 +24,7 @@ The kernel had a minor update after the first night: `7.0.0-44` on 2026-12-09, a
 
 This CPU has two groups of six cores: one with 96 MiB of L3 cache, and one with 32 MiB and higher clock speeds. The client ran on four cores of the 32 MiB group, and the second hardware thread of each of those cores was left idle. The seeders, the network router, the tracker, and the controller ran on the other group. One-core tests used one of the four.
 
-The server does other work too. During the runs, that work was kept off the client's cores with systemd's `AllowedCPUs`. The CPU governor was left at `powersave` with the `balance_performance` preference, the server's normal setting. The CPU still speeds up under load with it.
+During the runs, the server's other work was kept off the client's cores (see [Other work on the server](#other-work-on-the-server)). The CPU governor was left at `powersave` with the `balance_performance` preference, the server's normal setting. The CPU still speeds up under load with it.
 
 Files were deleted and the system's file cache was emptied before each measured transfer. The seeders read from memory, so their disk speed never mattered.
 
@@ -32,7 +32,7 @@ Files were deleted and the system's file cache was emptied before each measured 
 
 | Client | Version | BitTorrent library |
 |---|---|---|
-| apitorrent | 0.3.0, commit `59478eb8` | its own |
+| apitorrent | 0.3.1, commit `26b0e17f` | its own |
 | qBittorrent (`qbittorrent-nox`) | 5.3.1 | libtorrent (rasterbar) 2.1.3 |
 | Transmission (`transmission-daemon`) | 4.1.4 | its own |
 | Deluge (`deluged`) | 2.2.0 | libtorrent (rasterbar) 2.0.16 |
@@ -60,9 +60,9 @@ Each client's traffic goes through a router container, which sets the speed, del
 | Lossy | 200 Mbit/s | 40 ms | 0.05% each way | S7 |
 | No limit | not limited | under 1 ms | none | one S1 variation |
 
-Before each set of runs, `iperf3` measured what one TCP connection could carry. The main link gave 918 to 950 Mbit/s for downloads and 956 Mbit/s for uploads in the runs used here.
+Before each set of runs, `iperf3` measured what one TCP connection could carry. The main link gave 943 to 951 Mbit/s for downloads and 956 Mbit/s for uploads in the runs used here.
 
-**On the lossy link, one TCP connection only reached 17.5 to 21.2 Mbit/s**, because TCP slows down after each lost packet. So S7 shows how clients cope with loss, not how they fill a 200 Mbit/s link.
+**On the lossy link, one TCP connection only reached 17.5 Mbit/s on one night and 25.1 Mbit/s on the other**, because TCP slows down after each lost packet, and the losses are random. So S7 shows how clients cope with loss, not how they fill a 200 Mbit/s link.
 
 ## The peers on the other end
 
@@ -112,7 +112,7 @@ The files hold random-looking data that doesn't compress. All torrents are priva
 - **Memory:** the highest of one reading per second, so shorter spikes can be missed. It counts only the program's own memory (`anon` in Linux's accounting), not files that the system caches or maps. Clients that leave caching to the system therefore show lower numbers. libtorrent 1.2 keeps its own cache, which is why that build shows about 3 GiB in S1.
 - **Recheck time:** from the client's CPU activity, sampled every 10 ms, because some clients report progress only every second or so.
 - **Restart (S5):** from starting the client until it reports every torrent as seeding.
-- **List time (S5):** the median of 50 requests for the full list. Each client's own API returns different fields, from 1.4 MB for rqbit to 15.1 MB for qBittorrent with 10,000 torrents. The rqbit request we timed doesn't include live status, and the others do, so rqbit had less work to do.
+- **List time (S5):** the median of 50 requests for the full list. Each client's own API returns different fields, from 1.4 MB for rqbit to 15.1 MB for qBittorrent with 10,000 torrents. That 1.4 MB leaves out live status, which the others include, so rqbit had less work to do. Its tests with no torrents and with 1,000 were repeated with live status on 2026-12-22, and the tables use those. The repeat with 10,000 ran out of time after one measured round, so the table keeps the older run.
 - **Wakeups (S5):** how often the client's threads were scheduled per second, over 180 s, or over 310 s with 10,000 torrents.
 
 The tables leave out memory for runs that keep files in RAM. The raw records have the readings.
@@ -129,16 +129,28 @@ Two results are a tie when any of these is true:
 2. Their middle halves overlap.
 3. Both transfers reached at least 95% of the speed `iperf3` measured on that link.
 
-This rule was written before the runs. One detail was settled afterwards: when two clients ran on different nights, we use the faster of the two `iperf3` speeds. That choice changed no result.
+This rule was written before the runs. One detail was settled afterwards: when two clients ran on different nights, we use the faster of the two `iperf3` speeds. That choice changes one result, in S7, and it favors apitorrent.
 
-**The third condition works badly in S7.** It was meant for links that both clients fill. On the lossy link, `iperf3` itself is slowed by loss, and every client is faster than it over uTP. So all the uTP results there count as ties. Without that condition, one ranked comparison would change: with qBittorrent seeding, apitorrent (171 s) would be ahead of Transmission (184 s). We kept the rule as written.
+**The third condition works badly in S7.** It was meant for links that both clients fill. On the lossy link, `iperf3` itself is slowed by loss, and every client is faster than it over uTP. It also varied a lot: 17.5 Mbit/s on the other clients' night, and 25.1 Mbit/s on apitorrent's.
+
+That matters for one result. With qBittorrent seeding over uTP, apitorrent took 170 s and Transmission 184 s. Held to the faster `iperf3` speed, as above, apitorrent counts as ahead. Held to the slower one, the two would tie, as they did in our 2026-12-16 runs. We didn't change the rule after seeing the results.
 
 ### Results we don't rank
 
 - **`†`:** in at least one round, a thread in one of the peers used more than 75% of a core. The transfer time may then show the peer's speed, so it isn't ranked. CPU and memory still are.
 - **`‡` in S1 and S7:** the client and the seeder share a library. Nothing in that row is ranked.
 
-A round is run again, up to three attempts in all, if it fails, if a peer is that busy, or if other work uses more than 10% of the client's cores. We use the last clean attempt. If there is none, we use the last one that finished, and mark it. None of the published results was affected by other work on the server.
+A round is run again, up to three attempts in all, if it fails, if a peer is that busy, or if other work uses more than 10% of the client's cores. We use the last clean attempt. If there is none, we use the last one that finished, and mark it.
+
+### Other work on the server
+
+The server does other work too. In every published run, systemd's `AllowedCPUs` kept that work off the client's cores, and no published result was marked because of it. But it still shares the memory, the disk, and part of the cache.
+
+- **The runs on 2026-12-22** (all of apitorrent's, and rqbit's with no torrents and with 1,000) followed a stricter rule. Each run waited until everything else on the server used at most three cores, and was repeated if that averaged more than four while we timed it. The check didn't cover idle measurements: in one of rqbit's five idle rounds with no torrents, other work used about 10 cores.
+- **The earlier runs**, which are all the other results, had no such rule. In 42 of the other clients' 134 results, at least one round started with a load average above 8, on a server with 24 threads. The highest was 96. All five results with 10,000 torrents are among them, and so are 13 of 16 in S7 and 8 of 16 in S4.
+- **Mostly busy:** in four of those results, more than half the rounds started that way: Transmission's S4 with default settings, S5 with 10,000 torrents for Deluge and Transmission, and S6 with four cores for qBittorrent on libtorrent 1.2.
+
+We don't know how much this changed the other clients' results. Where it did, it most likely made them look slower.
 
 ## Changes made along the way
 
@@ -159,13 +171,13 @@ A round is run again, up to three attempts in all, if it fails, if a peer is tha
 - Deluge's status request sometimes gets no answer with 10,000 torrents. We now ask again after 2 s, as Deluge's own interface does.
 - The first attempt at night 1 was stopped because other work was using the client's cores. That work is now kept off them.
 
-**To apitorrent.** Problems found by the early runs were fixed, and all its tests were run again on one build on 2026-12-16. A complete rerun a day earlier had shown that it opened connections too slowly in S9; that was fixed too. Results from earlier builds are kept in [`results/`](results) but not used.
+**To apitorrent.** Problems found by the early runs were fixed, and all its tests were run again on one build. We did that four times: on 2026-12-15; on 2026-12-16, after fixing how slowly it opened connections in S9; on 2026-12-21, after changes to its memory use; and on 2026-12-22, because the server had been too busy the day before. The report uses the last one. Results from earlier builds are kept in [`results/`](results) but not used.
 
 ## Limits
 
 - **One server.** Other CPUs, disks, and kernels may give different results.
 - **Small, steady swarms.** One to eight peers, fixed links, and no peers coming and going. Public swarms are different.
-- **Different nights.** The other clients ran from 2026-12-09 to 2026-12-14, and apitorrent on 2026-12-16. Within a test, most of the other clients ran on the same night.
+- **Different nights.** The other clients ran from 2026-12-09 to 2026-12-14, and apitorrent on 2026-12-22, along with two of rqbit's tests. Within a test, most of the other clients ran on the same night.
 - **Two kinds of seeders.** When a seeder is the slower side, the result says more about it than about the client.
 - **Not everything is explained.** RESULTS.md says so where we saw something we didn't look into.
 
