@@ -10,7 +10,7 @@ export type RestoreRequest = { token: string, folders: Array<FolderMapping>,
  */
 torrents: boolean, 
 /**
- * Add them all paused.
+ * Add all the torrents paused.
  */
 paused: boolean, 
 /**

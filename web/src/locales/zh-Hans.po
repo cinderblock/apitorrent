@@ -154,8 +154,8 @@ msgstr "{0, plural, other {# 个种子无法添加}}"
 
 #. placeholder {0}: status.withoutFiles
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# torrent is paused because its files are missing or have changed since the backup. Put the files back before you resume it, or apitorrent will download them again.} other {# torrents are paused because their files are missing or have changed since the backup. Put the files back before you resume them, or apitorrent will download them again.}}"
-msgstr "{0, plural, other {# 个种子已暂停，因为其文件缺失，或在备份之后有更改。继续之前请先放回文件，否则 apitorrent 会重新下载。}}"
+msgid "{0, plural, one {# torrent is paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents are paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
+msgstr "{0, plural, other {# 个种子已暂停，因为其文件缺失，或在备份之后有更改。继续之前请确保原始文件已就位，否则 apitorrent 会重新下载。}}"
 
 #. placeholder {0}: status.skippedTotal
 #: src/settings/RestoreBackup.tsx
@@ -164,8 +164,8 @@ msgstr "{0, plural, other {# 个种子未添加}}"
 
 #. placeholder {0}: preview.withoutFiles
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# torrent will be added paused because its files are missing or have changed since the backup. If the files moved, enter their new folder below. Otherwise, put them back before resuming, or apitorrent will download them again.} other {# torrents will be added paused because their files are missing or have changed since the backup. If the files moved, enter their new folders below. Otherwise, put them back before resuming, or apitorrent will download them again.}}"
-msgstr "{0, plural, other {# 个种子将以暂停状态添加，因为其文件缺失，或在备份之后有更改。如果文件已移动，请在下方输入新的文件夹。否则，请在继续之前放回文件，不然 apitorrent 会重新下载。}}"
+msgid "{0, plural, one {# torrent will be added paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents will be added paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
+msgstr "{0, plural, other {# 个种子将以暂停状态添加，因为其文件缺失，或在备份之后有更改。继续之前请确保原始文件已就位，否则 apitorrent 会重新下载。}}"
 
 #. placeholder {0}: f.torrents
 #: src/settings/RestoreBackup.tsx
@@ -2133,6 +2133,10 @@ msgstr "添加 Tracker"
 msgid "Add a user…"
 msgstr "添加用户…"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Add all torrents paused"
+msgstr "以暂停状态添加所有种子"
+
 #: src/rules/cleanup.ts
 msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
 msgstr "请至少添加一个条件（仅排除标签是不够的），以免规则匹配所有种子。"
@@ -2179,10 +2183,6 @@ msgstr "添加标签，用逗号或 Enter 键分隔"
 #: src/components/torrentMenuModel.tsx
 msgid "Add tags…"
 msgstr "添加标签…"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Add them all paused"
-msgstr "全部添加后暂停"
 
 #: src/auth/EnrollPage.tsx
 msgid "Add these spaces to <0>{displayName}</0> ({name}), the account you're signed in with. A role you already have that is higher stays."
@@ -5772,8 +5772,8 @@ msgid "In no space yet."
 msgstr "尚未加入任何空间。"
 
 #: src/settings/RestoreBackup.tsx
-msgid "In the backup, torrents use only {interfaces}. On this server they can use any network interface. Add them paused, and choose the interfaces in Settings → Network before you resume them."
-msgstr "在备份中，种子只使用 {interfaces}。在此服务器上，种子可以使用任意网络接口。请添加后保持暂停，并在继续之前先在“设置 → 网络”中选择接口。"
+msgid "In the backup, torrents were limited to {interfaces}. On this server, they can use any network interface. Keep “Add all torrents paused” ticked, then choose the interfaces in Settings → Network before you resume them."
+msgstr "在备份中，种子仅限使用 {interfaces}。在此服务器上，种子可以使用任意网络接口。请保持勾选“以暂停状态添加所有种子”，并在继续之前先在“设置 → 网络”中选择接口。"
 
 #: src/settings/OtherSections.tsx
 msgid "In too many failed pieces"
@@ -6399,13 +6399,13 @@ msgstr "最新的位于 {path}"
 msgid "Latest: <0>{path}</0>"
 msgstr "最新：<0>{path}</0>"
 
-#: src/settings/BackupsCard.tsx
-msgid "Leave blank to back up only when you choose to."
-msgstr "留空则仅手动备份。"
-
 #: src/settings/TrashCard.tsx
 msgid "Leave blank to keep files until you empty it."
 msgstr "留空则一直保留文件，直到手动清空。"
+
+#: src/settings/BackupsCard.tsx
+msgid "Leave blank to turn off automatic backups."
+msgstr "留空则关闭自动备份。"
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Leave empty for the label's folder, or the space's default folder."
@@ -6746,8 +6746,8 @@ msgid "Low space ({folder})"
 msgstr "磁盘空间不足（{folder}）"
 
 #: src/settings/RestoreBackup.tsx
-msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Settings and existing spaces are replaced only if you choose that below."
-msgstr "由 apitorrent {version} 创建于 {madeAt}。恢复绝不会移除种子或空间，也不会更改已下载的文件。只有在下方选择后，才会替换设置和现有空间。"
+msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings and existing spaces' settings are replaced only if you choose that below."
+msgstr "由 apitorrent {version} 创建于 {madeAt}。恢复绝不会移除种子或空间，也不会更改已下载的文件。只有在下方选择后，才会替换服务器设置和现有空间的设置。"
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -7645,6 +7645,10 @@ msgstr "没有符合此视图的种子。"
 #: src/settings/RestoreBackup.tsx
 msgid "No torrents to add"
 msgstr "没有可添加的种子"
+
+#: src/settings/RestoreBackup.tsx
+msgid "No torrents to add from these folders"
+msgstr "这些文件夹中没有要添加的种子"
 
 #: src/components/packModel.ts
 msgid "No tracker"
@@ -9450,10 +9454,6 @@ msgstr "替换已保存的 API 令牌"
 #: src/settings/ServerSections.tsx
 msgid "Replace the extra copies with links to one."
 msgstr "用指向同一文件的链接替换多余的副本。"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Replace the settings with the ones in the backup"
-msgstr "用备份中的设置替换当前设置"
 
 #: src/settings/ServerSections.tsx
 msgid "Report only"
@@ -11407,8 +11407,8 @@ msgid "The request was refused on the server."
 msgstr "请求在服务器上被拒绝。"
 
 #: src/settings/RestoreBackup.tsx
-msgid "The restore stopped"
-msgstr "恢复已停止"
+msgid "The restore didn't finish"
+msgstr "恢复未完成"
 
 #: src/rules/CleanupEditor.tsx
 msgid "The rule stays off until you turn it on. Changing which torrents it matches or what it does turns it off again."
@@ -11698,8 +11698,8 @@ msgid "This file points outside the torrent's folder, so the server won't send i
 msgstr "此文件指向种子文件夹之外，因此服务器不会发送它。"
 
 #: src/settings/RestoreBackup.tsx
-msgid "This folder doesn't exist."
-msgstr "此文件夹不存在。"
+msgid "This folder doesn't exist. Its torrents will be added paused."
+msgstr "此文件夹不存在。其中的种子将以暂停状态添加。"
 
 #: src/auth/AccountPage.tsx
 msgid "This instance asks for your password after your passkey, if you set one."
@@ -12567,6 +12567,10 @@ msgstr "请使用服务器上该文件夹的完整路径。"
 #: src/components/RenameTorrentDialog.tsx
 msgid "Use the original name"
 msgstr "使用原始名称"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Use the settings from the backup"
+msgstr "使用备份中的设置"
 
 #: src/settings/TrashCard.tsx
 msgid "Use the trash by default"

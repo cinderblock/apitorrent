@@ -79,12 +79,12 @@ impl Staged {
             .read_to_end(&mut json)?;
         let newer = |version: &str| {
             let by = if version.is_empty() {
-                "a newer apitorrent".to_owned()
+                "a newer version of apitorrent".to_owned()
             } else {
                 format!("apitorrent {version}")
             };
             bad(format!(
-                "{by} made it, and this server has {}. Update this server first",
+                "it was made by {by}, and this server runs {}. Update this server first",
                 env!("CARGO_PKG_VERSION")
             ))
         };
@@ -103,7 +103,7 @@ impl Staged {
             return Err(newer(&manifest.version));
         }
         if manifest.database_bytes > size.saturating_mul(MAX_RATIO).max(MIN_LIMIT) {
-            return Err(bad("its database is too big".into()));
+            return Err(bad("it looks damaged: its database is larger than the file allows".into()));
         }
         let dir = tempfile::tempdir_in(work)?;
         let path = dir.path().join(DATABASE);
@@ -1033,14 +1033,14 @@ mod tests {
             .unwrap()
         };
         assert!(read(&zip("{}", b"")).contains("the backup info is damaged"));
-        assert!(read(&zip(&about(FORMAT + 1, 1, 0), b"")).contains("9.9.9"));
+        assert!(read(&zip(&about(FORMAT + 1, 1, 0), b"")).contains("it was made by apitorrent 9.9.9, and this server runs"));
         assert!(
             read(&zip(&about(FORMAT, SCHEMA + 1, 0), b"")).contains("Update this server first")
         );
         assert!(read(&zip(&about(FORMAT, 1, 5), b"four")).contains("is incomplete"));
         // More than it says: a file that unpacks to far more than anyone expects.
         assert!(read(&zip(&about(FORMAT, 1, 5), &[0; 5000])).contains("is incomplete"));
-        assert!(read(&zip(&about(FORMAT, 1, u64::MAX), b"")).contains("too big"));
+        assert!(read(&zip(&about(FORMAT, 1, u64::MAX), b"")).contains("larger than the file allows"));
         assert!(read(&zip(&about(FORMAT, 1, 9), b"no sqlite")).contains("can't be read"));
         // Nothing stays behind.
         let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();

@@ -130,11 +130,12 @@ Most of this is built.
 - **Backups.** One file holds your torrents (progress, labels, tags, and limits), spaces, and
   settings. Make one in Settings, or have the server make one every few days and choose how
   many to keep. Before a restore, apitorrent shows what it would add and change. If your files
-  are in other folders now, say where, and torrents go on seeding from there. Restoring never
-  removes a torrent, and never touches your downloaded files. The file also has your tracker
-  passkeys, proxy password, and archive passwords in it, so store it as safely as a password.
-  Downloaded files, users, API tokens, HTTPS certificates, automation rules, and plugins aren't
-  in it.
+  are in other folders now, say where, and torrents go on seeding from there. Torrents whose
+  files are missing or changed come back paused. Restoring never removes a torrent, and never
+  touches your downloaded files; settings are replaced only if you choose to. The file also has
+  your tracker passkeys, proxy password, and archive passwords in it, so store it as safely as
+  a password. Downloaded files, users and their passwords, API tokens, HTTPS certificates,
+  automation rules, and plugins aren't in it.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
   at 100,000 pieces.
