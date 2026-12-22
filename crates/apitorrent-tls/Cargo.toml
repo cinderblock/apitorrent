@@ -14,9 +14,9 @@ data-encoding.workspace = true
 hex.workspace = true
 http = "1"
 http-body-util = "0.1"
-# ACME (RFC 8555). ring, not aws-lc-rs, and no bundled HTTP client: requests go through
+# ACME (RFC 8555). On aws-lc-rs, with no bundled HTTP client: requests go through
 # our reqwest with the strict platform verifier (see `acme::http`).
-instant-acme = { version = "0.8.5", default-features = false, features = ["ring"] }
+instant-acme = { version = "0.8.5", default-features = false, features = ["aws-lc-rs"] }
 rand.workspace = true
 rcgen.workspace = true
 reqwest.workspace = true

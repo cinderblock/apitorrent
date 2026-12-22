@@ -11,9 +11,9 @@ repository.workspace = true
 [dependencies]
 apitorrent-import.workspace = true
 futures-util.workspace = true
-# SSH in Rust, on the ring that rustls already uses. RSA and ECDSA host keys and AES are what
+# SSH in Rust, on the aws-lc-rs that rustls already uses. RSA and ECDSA host keys and AES are what
 # older servers have.
-russh = { version = "0.66", default-features = false, features = ["ring", "key-rsa", "key-ecdsa", "kex-ecdh", "kex-dh", "kex-mlkem", "cipher-aes-gcm", "cipher-aes-ctr"] }
+russh = { version = "0.66", default-features = false, features = ["aws-lc-rs", "key-rsa", "key-ecdsa", "kex-ecdh", "kex-dh", "kex-mlkem", "cipher-aes-gcm", "cipher-aes-ctr"] }
 # File names as the bytes they are: not every name there is UTF-8.
 russh-sftp = { version = "4", features = ["raw-string"] }
 thiserror.workspace = true
