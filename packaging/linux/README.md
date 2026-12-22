@@ -50,6 +50,7 @@ A downloaded `.deb` or `.rpm` adds the repository too, so it is upgraded the sam
 | `package.sh` | Builds the `.deb` and `.rpm` from an executable, with nfpm and `package/nfpm.yaml` |
 | `repository.sh` | Builds the signed apt and dnf repositories from a directory of packages |
 | `test-packages.sh` | Installs, upgrades, and removes them in systemd containers of several distributions |
+| `try-package.sh` | Installs a release's package, or the repository's, in a container; `smoke.yml` runs it for each release |
 | `tools.sh` | Downloads the pinned cargo-zigbuild and nfpm |
 
 `release.yml` builds the packages, and `packages.yml` the repositories, when a release is published. Without the signing
