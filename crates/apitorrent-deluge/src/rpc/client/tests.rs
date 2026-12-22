@@ -32,7 +32,7 @@ type Handler = Box<dyn FnMut(i64, &str, &[Value]) -> Vec<Value> + Send>;
 
 /// Start a fake daemon. Every request it gets is also sent on the returned channel.
 async fn fake_daemon(mut handler: Handler) -> (ConnectOptions, mpsc::UnboundedReceiver<String>) {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let cert = CertificateDer::from_pem_file(fixture("a-daemon.cert")).unwrap();
     let key = PrivateKeyDer::from_pem_file(fixture("a-daemon.pkey")).unwrap();
     let key = provider.key_provider.load_private_key(key).unwrap();

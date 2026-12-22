@@ -603,9 +603,9 @@ of one's own; then nothing is downloaded. Without a database the list simply has
   `servers`. Other apps on that host are the same origin to a browser, which no check of ours
   can tell apart; the README says so.
 - **Built-in TLS** (rustls, `crates/apitorrent-tls`) is for direct exposure. It runs on the
-  **ring** provider, always passed explicitly: ring builds on Windows MSVC with only a C
-  compiler, where aws-lc-rs needs CMake and NASM, and nothing depends on rustls's
-  process-wide default. ALPN offers `h2` and `http/1.1`; the sync WebSocket works over
+  **aws-lc-rs** provider, which rustls recommends and which has post-quantum key exchange
+  (X25519MLKEM768). It is passed explicitly, so nothing in the daemon depends on rustls's
+  process-wide default. It builds with only a C compiler: Windows gets its assembly prebuilt. ALPN offers `h2` and `http/1.1`; the sync WebSocket works over
   both (HTTP/1.1 `Upgrade`, or HTTP/2 extended CONNECT per RFC 8441). Handshakes run off
   the accept loop with a 10-second timeout and at most 512 in flight. The certificate is
   resolved per handshake from a store that is swapped atomically, so a new certificate
@@ -691,7 +691,7 @@ certificate errors" switch. A server is trusted in one of three ways:
      keys whenever the operator rotates them; trust those through the platform verifier
      or a private CA instead.
 
-Built in `crates/apitorrent-client` (rustls with the ring provider). The pin is the
+Built in `crates/apitorrent-client` (rustls with the aws-lc-rs provider). The pin is the
 SHA-256 of the server certificate's DER `SubjectPublicKeyInfo`. The user types the short
 pairing code the daemon prints (its first 100 bits in base32, `ABCD-EFGH-IJKL-MNOP-QRST`;
 case, spacing and `0`/`1`/`8` for `O`/`I`/`B` don't matter), or the full hash in hex or
@@ -899,7 +899,7 @@ plugins.
 | WebAssembly components | Sandboxed and multi-language, but authoring friction is high. Rejected. |
 | Bun as the plugin runtime | Great tooling, but it has **no permission system**: every plugin would run with the daemon's full privileges. It can't be embedded either, so plugins would be subprocesses. Rejected as the runtime. **Kept as the authoring toolchain.** |
 | Full Node or Deno compatibility | A large surface and a large attack surface. Most of it is never needed. Rejected. |
-| Deno's extension crates (`deno_web`, `deno_fetch`, `deno_crypto`) | Checked 2026-11-08: `deno_crypto` pulls in aws-lc-rs (CMake and NASM on Windows), `deno_fetch` brings its own TLS stack with an "ignore certificate errors" switch, `deno_web` brings Blob URLs, BroadcastChannel, Locks and CSS. Rejected. |
+| Deno's extension crates (`deno_web`, `deno_fetch`, `deno_crypto`) | Checked 2026-11-08: `deno_fetch` brings its own TLS stack with an "ignore certificate errors" switch, `deno_web` brings Blob URLs, BroadcastChannel, Locks and CSS. Rejected. |
 | **Embedded V8 with our own globals** (`deno_core` 0.413, V8 150) | TypeScript, fast, in-process, with a small curated API in which every privileged call is an op the host checks against the plugin's grants. **Chosen.** |
 
 - Authors write TypeScript against `@apitorrent/plugin-sdk`, test with `bun test` (the SDK's
@@ -1954,7 +1954,7 @@ from signing anything usable elsewhere. The revision moves only when the entries
 
 **The key** is the instance's Ed25519 key, a PKCS#8 file at
 `<data dir>/automation/channel-key.p8` (owner-only on Unix), made on first start. It comes
-from `ring`, which the TLS stack already uses as its provider: no second implementation of
+from `aws-lc-rs`, which the TLS stack already uses as its provider: no second implementation of
 Ed25519 to build or audit, constant-time, maintained. (`ed25519-dalek` was the
 alternative; its stricter verification rules matter for multi-party protocols, not for a
 key pinned by the subscriber.)

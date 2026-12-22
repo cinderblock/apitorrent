@@ -24,7 +24,7 @@ minimal Plugins page. The design was decided earlier: `docs/architecture.md`, "P
   2026-11-06; architecture doc)*
 - **Globals are our own**, not Deno's extension crates. The architecture chose "embedded V8
   with our own globals". Checked on 2026-11-08: `deno_crypto` 0.274 pulls in `aws-lc-rs`
-  (CMake and NASM on Windows, which the repo avoids by using ring); `deno_fetch` 0.284 has
+  (CMake and NASM on Windows, as of that version); `deno_fetch` 0.284 has
   its own TLS stack with an "unsafely ignore certificate errors" option; `deno_web` 0.291
   brings BroadcastChannel, Blob URLs, Locks, CSS, geometry and a custom-libcxx V8 build, and
   still needs our own wiring of globals. Our JS sits on spec-grade Rust crates where it

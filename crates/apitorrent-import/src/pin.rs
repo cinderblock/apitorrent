@@ -85,14 +85,14 @@ impl PinnedCert {
 
 /// The rustls client config for one server.
 pub fn client_config(pin: &PinnedCert) -> rustls::ClientConfig {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let verifier = Arc::new(PinnedCertVerifier {
         pin: pin.clone(),
         algorithms: provider.signature_verification_algorithms,
     });
     rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
-        .expect("ring supports the default versions")
+        .expect("aws-lc-rs supports the default versions")
         .dangerous()
         .with_custom_certificate_verifier(verifier)
         .with_no_client_auth()

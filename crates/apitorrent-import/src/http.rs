@@ -168,13 +168,15 @@ fn tls_config(pin: Option<&PinnedCert>) -> Result<rustls::ClientConfig, AskError
     if let Some(pin) = pin {
         return Ok(crate::pin::client_config(pin));
     }
-    let ring = rustls::crypto::ring::default_provider();
-    Ok(rustls::ClientConfig::builder_with_provider(Arc::new(ring))
-        .with_safe_default_protocol_versions()
-        .map_err(|e| setup(&e))?
-        .with_platform_verifier()
-        .map_err(|e| setup(&e))?
-        .with_no_client_auth())
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
+    Ok(
+        rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .map_err(|e| setup(&e))?
+            .with_platform_verifier()
+            .map_err(|e| setup(&e))?
+            .with_no_client_auth(),
+    )
 }
 
 /// The value of an `Authorization` header with a username and password.

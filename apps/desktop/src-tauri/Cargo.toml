@@ -44,6 +44,7 @@ futures-util.workspace = true
 keyring = "4.2"
 percent-encoding.workspace = true
 rand.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.12", features = ["tray-icon"] }
@@ -52,7 +53,9 @@ tauri-plugin-deep-link = "2.6"
 tauri-plugin-dialog = "2.8"
 tauri-plugin-notification = "2.8"
 tauri-plugin-opener = "2.7"
-tauri-plugin-updater = "2.14"
+# Without its `rustls-tls` feature, which would bring ring as a second TLS provider: reqwest has
+# rustls from the workspace, and `app_update` gives it the provider.
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["system-proxy", "zip"] }
 tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
 tempfile.workspace = true
 thiserror.workspace = true
