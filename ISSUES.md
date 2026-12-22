@@ -143,3 +143,16 @@ Seen 2026-12-21 on sentinel, in a full `cargo test` with other builds running:
 `announcing` was 1, not 0) and `requests_land_in_their_space` (`…/tests/spaces.rs`: `shared` was
 false). Run alone right after, both passed 8 of 8. To reproduce: run the whole suite while other
 work keeps the cores busy. Why it matters: a red run that says nothing about the change under test.
+
+## The network interface leak test can hang in CI
+
+Seen 2026-12-21 9:55 PM PST (2026-12-22 05:55Z) in [CI run
+50982411553](https://github.com/cinderblock/apitorrent/actions/runs/50982411553), Rust
+(ubuntu-latest), step "Network interface leak test". `spaces_keep_to_their_own_interfaces` and
+`two_vpns_share_the_torrents_and_a_backup_waits` passed within 2.5 minutes, but
+`a_bound_daemon_sends_nothing_any_other_way` (`crates/apitorrentd/tests/interface_leak.rs`) printed
+nothing more after "started that way: still nothing of it goes out" and ran for 38 minutes until the
+run was cancelled. The step passed in the 10 runs before it, in about 2.5 minutes each. To
+reproduce: `cargo test --locked --test interface_leak -- --ignored --nocapture` as root on Linux,
+repeated. Why it matters: CI holds a runner for up to the job's time limit, and the master runs
+queued behind it wait.
