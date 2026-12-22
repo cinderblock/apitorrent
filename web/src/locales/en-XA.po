@@ -1755,6 +1755,10 @@ msgstr ""
 msgid "1 hour"
 msgstr ""
 
+#: src/spaces/SpaceBadgeFields.tsx
+msgid "1 or 2 characters, or an emoji. Leave empty to use the name’s initials."
+msgstr ""
+
 #: src/components/FileLinks.tsx
 msgid "1 week"
 msgstr ""
@@ -2003,6 +2007,7 @@ msgid "Actions for {count} torrents"
 msgstr ""
 
 #: src/components/TorrentContextMenu.tsx
+#: src/spaces/SpaceSwitcher.tsx
 msgid "Actions for {name}"
 msgstr ""
 
@@ -2130,6 +2135,10 @@ msgstr ""
 
 #: src/rules/cleanup.ts
 msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
+msgstr ""
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Add description…"
 msgstr ""
 
 #: src/components/LibrarySection.tsx
@@ -2487,6 +2496,11 @@ msgstr ""
 msgid "Always, with force proxy."
 msgstr ""
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Amber"
+msgstr ""
+
 #: src/components/ReachabilityTip.tsx
 msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
 msgstr ""
@@ -2771,6 +2785,8 @@ msgstr ""
 #: src/desktop/ProfileEditor.tsx
 #: src/i18n/choices.ts
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpaceBadgeFields.tsx
+#: src/spaces/spaceMenuModel.tsx
 msgid "Automatic"
 msgstr ""
 
@@ -2824,6 +2840,11 @@ msgstr ""
 
 #: src/settings/BackupsCard.tsx
 msgid "Backups"
+msgstr ""
+
+#: src/spaces/SpaceBadgeFields.tsx
+#: src/spaces/spaceMenuModel.tsx
+msgid "Badge color"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -2929,6 +2950,11 @@ msgstr ""
 
 #: src/settings/BlocklistCard.tsx
 msgid "Blocklist"
+msgstr ""
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Blue"
 msgstr ""
 
 #: src/components/StatusTips.tsx
@@ -3070,6 +3096,7 @@ msgstr ""
 #: src/settings/RestoreBackup.tsx
 #: src/settings/TrashCard.tsx
 #: src/settings/WebNetworkCard.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/Invitations.tsx
 msgid "Cancel"
@@ -3120,6 +3147,10 @@ msgstr ""
 
 #: src/settings/model.ts
 msgid "Change a private tracker's passkey on every torrent"
+msgstr ""
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Change icon…"
 msgstr ""
 
 #: src/settings/WebNetworkCard.tsx
@@ -3697,6 +3728,10 @@ msgstr ""
 msgid "Copy it now. It won't be shown again."
 msgstr ""
 
+#: src/spaces/spaceMenuModel.tsx
+msgid "Copy link to this space"
+msgstr ""
+
 #: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
 #: src/components/TorrentWindow.tsx
@@ -3979,6 +4014,11 @@ msgstr ""
 msgid "Custom seed limits"
 msgstr ""
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Cyan"
+msgstr ""
+
 #: src/components/ThemePicker.tsx
 msgid "Dark theme"
 msgstr ""
@@ -4125,6 +4165,7 @@ msgid "Deleting them frees {frees}. The rest are also linked elsewhere on the dr
 msgstr ""
 
 #: src/rules/ChannelsSection.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Description"
 msgstr ""
@@ -4595,6 +4636,10 @@ msgstr ""
 
 #: src/components/MultiDetailPane.tsx
 msgid "Edit all…"
+msgstr ""
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Edit description…"
 msgstr ""
 
 #: src/App.tsx
@@ -5448,6 +5493,11 @@ msgstr ""
 msgid "Good / Total"
 msgstr ""
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Green"
+msgstr ""
+
 #: src/components/chartMenuModel.tsx
 msgid "Grid and peak"
 msgstr ""
@@ -5618,6 +5668,10 @@ msgstr ""
 msgid "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, stronger hashes, and needs a client that supports it. Some private trackers accept only v1: check their rules."
 msgstr ""
 
+#: src/spaces/SpaceBadgeFields.tsx
+msgid "Icon"
+msgstr ""
+
 #: src/rules/ChannelsSection.tsx
 msgid "Id <0>(lowercase, digits, -)</0>"
 msgstr ""
@@ -5747,6 +5801,11 @@ msgstr ""
 
 #: src/components/TorrentSearch.tsx
 msgid "Indexer"
+msgstr ""
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Indigo"
 msgstr ""
 
 #: src/settings/LogSection.tsx
@@ -6476,6 +6535,7 @@ msgid "Linear"
 msgstr ""
 
 #: src/components/FileLinks.tsx
+#: src/spaces/SpaceSwitcher.tsx
 msgid "link"
 msgstr ""
 
@@ -6726,6 +6786,10 @@ msgstr ""
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Manage spaces"
+msgstr ""
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Manage spaces…"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
@@ -7079,6 +7143,7 @@ msgstr ""
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
 msgstr ""
@@ -8125,6 +8190,10 @@ msgstr ""
 msgid "Open in my browser, signed in"
 msgstr ""
 
+#: src/spaces/spaceMenuModel.tsx
+msgid "Open in new tab"
+msgstr ""
+
 #: src/components/torrentMenuModel.tsx
 msgid "Open in window"
 msgstr ""
@@ -8155,6 +8224,10 @@ msgstr ""
 
 #: src/desktop/ProfileEditor.tsx
 msgid "optional"
+msgstr ""
+
+#: src/spaces/SpaceQuickEditDialog.tsx
+msgid "Optional"
 msgstr ""
 
 #: src/components/FoundClients.tsx
@@ -9345,6 +9418,7 @@ msgstr ""
 #: src/components/FilesTreeTab.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
+#: src/spaces/spaceMenuModel.tsx
 msgid "Rename…"
 msgstr ""
 
@@ -9567,6 +9641,11 @@ msgstr ""
 msgid "Root: <0>{root}</0>"
 msgstr ""
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Rose"
+msgstr ""
+
 #: src/components/ReachabilityTip.tsx
 msgid "Router forward"
 msgstr ""
@@ -9680,6 +9759,7 @@ msgstr ""
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Save"
 msgstr ""
@@ -9793,6 +9873,7 @@ msgid "Saved"
 msgstr ""
 
 #: src/desktop/saves.ts
+#: src/spaces/SpaceSwitcher.tsx
 msgid "Saved {name}"
 msgstr ""
 
@@ -9825,6 +9906,7 @@ msgstr ""
 #: src/components/StorageRootsSection.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/SettingsPage.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 msgid "Saving…"
 msgstr ""
 
@@ -10474,6 +10556,11 @@ msgstr ""
 msgid "Skipped files"
 msgstr ""
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Slate"
+msgstr ""
+
 #: src/components/MultiDetailPane.tsx
 msgid "Slots"
 msgstr ""
@@ -10917,6 +11004,10 @@ msgstr ""
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Switch space"
+msgstr ""
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Switch to this space"
 msgstr ""
 
 #: src/settings/AltSpeedsCard.tsx
@@ -12420,6 +12511,10 @@ msgstr ""
 msgid "Use {name}"
 msgstr ""
 
+#: src/spaces/spaceSwitcherModel.ts
+msgid "Use 1 or 2 characters, or one emoji."
+msgstr ""
+
 #: src/settings/BlocklistCard.tsx
 msgid "Use a blocklist"
 msgstr ""
@@ -12573,6 +12668,11 @@ msgstr ""
 
 #: src/spaces/SpacesPage.tsx
 msgid "Viewer (reads only)"
+msgstr ""
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Violet"
 msgstr ""
 
 #: src/components/reachability.ts

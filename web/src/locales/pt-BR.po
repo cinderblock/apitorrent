@@ -1755,6 +1755,10 @@ msgstr "1 dia"
 msgid "1 hour"
 msgstr "1 hora"
 
+#: src/spaces/SpaceBadgeFields.tsx
+msgid "1 or 2 characters, or an emoji. Leave empty to use the name’s initials."
+msgstr "1 ou 2 caracteres, ou um emoji. Deixe vazio para usar as iniciais do nome."
+
 #: src/components/FileLinks.tsx
 msgid "1 week"
 msgstr "1 semana"
@@ -2003,6 +2007,7 @@ msgid "Actions for {count} torrents"
 msgstr "Ações para {count} torrents"
 
 #: src/components/TorrentContextMenu.tsx
+#: src/spaces/SpaceSwitcher.tsx
 msgid "Actions for {name}"
 msgstr "Ações para {name}"
 
@@ -2131,6 +2136,10 @@ msgstr "Adicionar um usuário…"
 #: src/rules/cleanup.ts
 msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
 msgstr "Adicione pelo menos uma condição (excetuar tags não basta), para que a regra não corresponda a todos os torrents."
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Add description…"
+msgstr "Adicionar descrição…"
 
 #: src/components/LibrarySection.tsx
 msgid "Add folder"
@@ -2487,6 +2496,11 @@ msgstr "Sempre usar <1>{name}</1> como padrão para <0>{primaryTracker}</0>"
 msgid "Always, with force proxy."
 msgstr "Sempre, com o proxy forçado."
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Amber"
+msgstr "Âmbar"
+
 #: src/components/ReachabilityTip.tsx
 msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
 msgstr "Uma conexão recebida prova que uma porta está aberta. Até chegar uma, o apitorrent não consegue distinguir uma porta fechada de um swarm quieto. Uma verificação pede ao serviço que você escolher que se conecte a esta porta no endereço público do servidor."
@@ -2771,6 +2785,8 @@ msgstr "Roteamento automático ao adicionar torrents"
 #: src/desktop/ProfileEditor.tsx
 #: src/i18n/choices.ts
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpaceBadgeFields.tsx
+#: src/spaces/spaceMenuModel.tsx
 msgid "Automatic"
 msgstr "Automático"
 
@@ -2825,6 +2841,11 @@ msgstr "Pasta de backup"
 #: src/settings/BackupsCard.tsx
 msgid "Backups"
 msgstr "Backups"
+
+#: src/spaces/SpaceBadgeFields.tsx
+#: src/spaces/spaceMenuModel.tsx
+msgid "Badge color"
+msgstr "Cor do emblema"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -2930,6 +2951,11 @@ msgstr "Bloqueando {ranges} da opção --blocklist do servidor."
 #: src/settings/BlocklistCard.tsx
 msgid "Blocklist"
 msgstr "Lista de bloqueio"
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Blue"
+msgstr "Azul"
 
 #: src/components/StatusTips.tsx
 msgid "bootstrapping"
@@ -3070,6 +3096,7 @@ msgstr "Não pode ser usado"
 #: src/settings/RestoreBackup.tsx
 #: src/settings/TrashCard.tsx
 #: src/settings/WebNetworkCard.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/Invitations.tsx
 msgid "Cancel"
@@ -3121,6 +3148,10 @@ msgstr "Altere um nome para renomeá-lo aqui, ou apague-o para deixar esse rótu
 #: src/settings/model.ts
 msgid "Change a private tracker's passkey on every torrent"
 msgstr "Alterar a passkey de um tracker privado em todos os torrents"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Change icon…"
+msgstr "Mudar ícone…"
 
 #: src/settings/WebNetworkCard.tsx
 msgid "Change now"
@@ -3697,6 +3728,10 @@ msgstr "Copie agora: depois de salvo, não é mostrado de novo."
 msgid "Copy it now. It won't be shown again."
 msgstr "Copie agora. Ele não será mostrado de novo."
 
+#: src/spaces/spaceMenuModel.tsx
+msgid "Copy link to this space"
+msgstr "Copiar link deste espaço"
+
 #: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
 #: src/components/TorrentWindow.tsx
@@ -3979,6 +4014,11 @@ msgstr "Destino personalizado"
 msgid "Custom seed limits"
 msgstr "Limites de seed personalizados"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Cyan"
+msgstr "Ciano"
+
 #: src/components/ThemePicker.tsx
 msgid "Dark theme"
 msgstr "Tema escuro"
@@ -4125,6 +4165,7 @@ msgid "Deleting them frees {frees}. The rest are also linked elsewhere on the dr
 msgstr "Excluí-los libera {frees}. O restante também está vinculado em outro lugar da unidade e continua lá."
 
 #: src/rules/ChannelsSection.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Description"
 msgstr "Descrição"
@@ -4596,6 +4637,10 @@ msgstr "Editar {what}"
 #: src/components/MultiDetailPane.tsx
 msgid "Edit all…"
 msgstr "Editar todos…"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Edit description…"
+msgstr "Editar descrição…"
 
 #: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
@@ -5448,6 +5493,11 @@ msgstr "Ir para {title}"
 msgid "Good / Total"
 msgstr "Bons / Total"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Green"
+msgstr "Verde"
+
 #: src/components/chartMenuModel.tsx
 msgid "Grid and peak"
 msgstr "Grade e pico"
@@ -5618,6 +5668,10 @@ msgstr "Híbrido"
 msgid "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, stronger hashes, and needs a client that supports it. Some private trackers accept only v1: check their rules."
 msgstr "Híbrido é v1 e v2 em um só, para que todos os clientes possam usá-lo. O v2 usa hashes mais novos e mais fortes, e precisa de um cliente compatível. Alguns trackers privados só aceitam v1: confira as regras deles."
 
+#: src/spaces/SpaceBadgeFields.tsx
+msgid "Icon"
+msgstr "Ícone"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Id <0>(lowercase, digits, -)</0>"
 msgstr "ID <0>(minúsculas, números, -)</0>"
@@ -5748,6 +5802,11 @@ msgstr "Incompleto"
 #: src/components/TorrentSearch.tsx
 msgid "Indexer"
 msgstr "Indexador"
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Indigo"
+msgstr "Índigo"
 
 #: src/settings/LogSection.tsx
 msgid "Info"
@@ -6476,6 +6535,7 @@ msgid "Linear"
 msgstr "Linear"
 
 #: src/components/FileLinks.tsx
+#: src/spaces/SpaceSwitcher.tsx
 msgid "link"
 msgstr "link"
 
@@ -6727,6 +6787,10 @@ msgstr "Gerenciar servidores"
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Manage spaces"
 msgstr "Gerenciar espaços"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Manage spaces…"
+msgstr "Gerenciar espaços…"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Map folders on the server to where this computer reaches them (a network share, say) to open downloads in your file manager. Verified by the server's <0>.apitorrent-root</0> marker."
@@ -7079,6 +7143,7 @@ msgstr "Deve ficar dentro das raízes de armazenamento de {name}: <0>{storageRoo
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
 msgstr "Nome"
@@ -8125,6 +8190,10 @@ msgstr "Abrir em outro player…"
 msgid "Open in my browser, signed in"
 msgstr "Abrir no meu navegador, já com login"
 
+#: src/spaces/spaceMenuModel.tsx
+msgid "Open in new tab"
+msgstr "Abrir em nova aba"
+
 #: src/components/torrentMenuModel.tsx
 msgid "Open in window"
 msgstr "Abrir em janela"
@@ -8156,6 +8225,10 @@ msgstr "Abre o servidor no seu navegador para que você aprove este aplicativo c
 #: src/desktop/ProfileEditor.tsx
 msgid "optional"
 msgstr "opcional"
+
+#: src/spaces/SpaceQuickEditDialog.tsx
+msgid "Optional"
+msgstr "Opcional"
 
 #: src/components/FoundClients.tsx
 msgid "Options…"
@@ -9345,6 +9418,7 @@ msgstr "Renomear torrent"
 #: src/components/FilesTreeTab.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
+#: src/spaces/spaceMenuModel.tsx
 msgid "Rename…"
 msgstr "Renomear…"
 
@@ -9567,6 +9641,11 @@ msgstr "Função em {name}"
 msgid "Root: <0>{root}</0>"
 msgstr "Raiz: <0>{root}</0>"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Rose"
+msgstr "Rosa"
+
 #: src/components/ReachabilityTip.tsx
 msgid "Router forward"
 msgstr "Encaminhamento no roteador"
@@ -9680,6 +9759,7 @@ msgstr "Sábado"
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Save"
 msgstr "Salvar"
@@ -9793,6 +9873,7 @@ msgid "Saved"
 msgstr "Salvo"
 
 #: src/desktop/saves.ts
+#: src/spaces/SpaceSwitcher.tsx
 msgid "Saved {name}"
 msgstr "{name} salvo"
 
@@ -9825,6 +9906,7 @@ msgstr "Salvando {name} neste computador. Acompanhe o progresso na janela princi
 #: src/components/StorageRootsSection.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/SettingsPage.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 msgid "Saving…"
 msgstr "Salvando…"
 
@@ -10474,6 +10556,11 @@ msgstr "Ignorado porque corresponde a <0>{pattern}</0>"
 msgid "Skipped files"
 msgstr "Arquivos ignorados"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Slate"
+msgstr "Ardósia"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Slots"
 msgstr "Slots"
@@ -10918,6 +11005,10 @@ msgstr "Mudar de servidor"
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Switch space"
 msgstr "Mudar de espaço"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Switch to this space"
+msgstr "Mudar para este espaço"
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Switched by hand; the schedule takes over again at its next change."
@@ -12420,6 +12511,10 @@ msgstr "URL"
 msgid "Use {name}"
 msgstr "Usar {name}"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgid "Use 1 or 2 characters, or one emoji."
+msgstr "Use 1 ou 2 caracteres, ou um emoji."
+
 #: src/settings/BlocklistCard.tsx
 msgid "Use a blocklist"
 msgstr "Usar uma lista de bloqueio"
@@ -12574,6 +12669,11 @@ msgstr "Leitor (somente leitura, em tudo)"
 #: src/spaces/SpacesPage.tsx
 msgid "Viewer (reads only)"
 msgstr "Leitor (somente leitura)"
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Violet"
+msgstr "Violeta"
 
 #: src/components/reachability.ts
 msgid "waiting"

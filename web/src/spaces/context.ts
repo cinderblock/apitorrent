@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import type { SpaceContext } from "../api/generated/SpaceContext";
 import type { SpaceRole } from "../api/generated/SpaceRole";
+import type { SpaceView } from "../api/generated/SpaceView";
 import { spacesApi } from "./api";
 
 let current: SpaceContext | null = null;
@@ -50,6 +51,15 @@ export function refreshSpaces(): Promise<void> {
       refreshing = null;
     });
   return refreshing;
+}
+
+/** Apply a freshly updated space view into the cached context immediately. */
+export function applySpaceUpdate(updated: SpaceView): void {
+  if (current === null) return;
+  const spaces = current.spaces.map((s) => (s.id === updated.id ? updated : s));
+  const updatedCurrent = current.current.id === updated.id ? updated : current.current;
+  current = { ...current, current: updatedCurrent, spaces };
+  notify();
 }
 
 function subscribe(l: () => void): () => void {

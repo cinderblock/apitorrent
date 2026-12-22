@@ -1755,6 +1755,10 @@ msgstr "1 天"
 msgid "1 hour"
 msgstr "1 小时"
 
+#: src/spaces/SpaceBadgeFields.tsx
+msgid "1 or 2 characters, or an emoji. Leave empty to use the name’s initials."
+msgstr "1 或 2 个字符，或一个表情符号。留空则使用名称的首字母。"
+
 #: src/components/FileLinks.tsx
 msgid "1 week"
 msgstr "1 周"
@@ -2003,6 +2007,7 @@ msgid "Actions for {count} torrents"
 msgstr "{count} 个种子的操作"
 
 #: src/components/TorrentContextMenu.tsx
+#: src/spaces/SpaceSwitcher.tsx
 msgid "Actions for {name}"
 msgstr "{name} 的操作"
 
@@ -2131,6 +2136,10 @@ msgstr "添加用户…"
 #: src/rules/cleanup.ts
 msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
 msgstr "请至少添加一个条件（仅排除标签是不够的），以免规则匹配所有种子。"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Add description…"
+msgstr "添加描述…"
 
 #: src/components/LibrarySection.tsx
 msgid "Add folder"
@@ -2487,6 +2496,11 @@ msgstr "始终将 <0>{primaryTracker}</0> 默认添加到 <1>{name}</1>"
 msgid "Always, with force proxy."
 msgstr "开启强制代理时始终如此。"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Amber"
+msgstr "琥珀色"
+
 #: src/components/ReachabilityTip.tsx
 msgid "An incoming connection proves a port open. Until one comes, apitorrent can't tell a closed port from a quiet swarm. A check asks the service you pick to connect back to this port at the server's public address."
 msgstr "传入连接可以证明端口是开放的。在收到传入连接之前，apitorrent 无法区分是端口关闭还是种子群不活跃。检查时，会请所选服务向此服务器公网地址的该端口发起连接。"
@@ -2771,6 +2785,8 @@ msgstr "添加种子时自动分配"
 #: src/desktop/ProfileEditor.tsx
 #: src/i18n/choices.ts
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpaceBadgeFields.tsx
+#: src/spaces/spaceMenuModel.tsx
 msgid "Automatic"
 msgstr "自动"
 
@@ -2825,6 +2841,11 @@ msgstr "备份文件夹"
 #: src/settings/BackupsCard.tsx
 msgid "Backups"
 msgstr "备份"
+
+#: src/spaces/SpaceBadgeFields.tsx
+#: src/spaces/spaceMenuModel.tsx
+msgid "Badge color"
+msgstr "徽标颜色"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -2930,6 +2951,11 @@ msgstr "正在屏蔽来自服务器 --blocklist 选项的 {ranges}。"
 #: src/settings/BlocklistCard.tsx
 msgid "Blocklist"
 msgstr "屏蔽列表"
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Blue"
+msgstr "蓝色"
 
 #: src/components/StatusTips.tsx
 msgid "bootstrapping"
@@ -3070,6 +3096,7 @@ msgstr "无法使用"
 #: src/settings/RestoreBackup.tsx
 #: src/settings/TrashCard.tsx
 #: src/settings/WebNetworkCard.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 #: src/users/Invitations.tsx
 msgid "Cancel"
@@ -3121,6 +3148,10 @@ msgstr "更改名称可在此重命名，清空则不迁入该分类。"
 #: src/settings/model.ts
 msgid "Change a private tracker's passkey on every torrent"
 msgstr "更改所有种子中某个私有 Tracker 的 Passkey"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Change icon…"
+msgstr "更改图标…"
 
 #: src/settings/WebNetworkCard.tsx
 msgid "Change now"
@@ -3697,6 +3728,10 @@ msgstr "请立即复制：保存后不会再显示。"
 msgid "Copy it now. It won't be shown again."
 msgstr "请立即复制，之后不会再显示。"
 
+#: src/spaces/spaceMenuModel.tsx
+msgid "Copy link to this space"
+msgstr "复制此空间的链接"
+
 #: src/components/CreateTorrent.tsx
 #: src/components/DetailPane.tsx
 #: src/components/TorrentWindow.tsx
@@ -3979,6 +4014,11 @@ msgstr "自定义目标位置"
 msgid "Custom seed limits"
 msgstr "自定义做种限制"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Cyan"
+msgstr "青色"
+
 #: src/components/ThemePicker.tsx
 msgid "Dark theme"
 msgstr "深色主题"
@@ -4125,6 +4165,7 @@ msgid "Deleting them frees {frees}. The rest are also linked elsewhere on the dr
 msgstr "删除它们可释放 {frees}。其余文件在驱动器的其他位置也有链接，会继续保留在那里。"
 
 #: src/rules/ChannelsSection.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Description"
 msgstr "描述"
@@ -4596,6 +4637,10 @@ msgstr "编辑 {what}"
 #: src/components/MultiDetailPane.tsx
 msgid "Edit all…"
 msgstr "全部编辑…"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Edit description…"
+msgstr "编辑描述…"
 
 #: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
@@ -5448,6 +5493,11 @@ msgstr "转到“{title}”"
 msgid "Good / Total"
 msgstr "良好/总计"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Green"
+msgstr "绿色"
+
 #: src/components/chartMenuModel.tsx
 msgid "Grid and peak"
 msgstr "网格和峰值"
@@ -5618,6 +5668,10 @@ msgstr "混合格式"
 msgid "Hybrid is v1 and v2 in one, so every client can use it. v2 uses newer, stronger hashes, and needs a client that supports it. Some private trackers accept only v1: check their rules."
 msgstr "混合格式同时包含 v1 和 v2，因此所有客户端都能使用。v2 使用更新、更强的哈希，需要客户端支持。有些私有 Tracker 只接受 v1：请查看其规则。"
 
+#: src/spaces/SpaceBadgeFields.tsx
+msgid "Icon"
+msgstr "图标"
+
 #: src/rules/ChannelsSection.tsx
 msgid "Id <0>(lowercase, digits, -)</0>"
 msgstr "ID <0>（小写字母、数字、-）</0>"
@@ -5748,6 +5802,11 @@ msgstr "未完成"
 #: src/components/TorrentSearch.tsx
 msgid "Indexer"
 msgstr "索引站"
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Indigo"
+msgstr "靛蓝色"
 
 #: src/settings/LogSection.tsx
 msgid "Info"
@@ -6476,6 +6535,7 @@ msgid "Linear"
 msgstr "线性"
 
 #: src/components/FileLinks.tsx
+#: src/spaces/SpaceSwitcher.tsx
 msgid "link"
 msgstr "链接"
 
@@ -6727,6 +6787,10 @@ msgstr "管理服务器"
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Manage spaces"
 msgstr "管理空间"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Manage spaces…"
+msgstr "管理空间…"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Map folders on the server to where this computer reaches them (a network share, say) to open downloads in your file manager. Verified by the server's <0>.apitorrent-root</0> marker."
@@ -7079,6 +7143,7 @@ msgstr "必须在 {name} 的存储根目录内：<0>{storageRoots}</0>。"
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
 #: src/settings/ServerSections.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Name"
 msgstr "名称"
@@ -8125,6 +8190,10 @@ msgstr "用其他播放器打开…"
 msgid "Open in my browser, signed in"
 msgstr "在浏览器中打开并登录"
 
+#: src/spaces/spaceMenuModel.tsx
+msgid "Open in new tab"
+msgstr "在新标签页中打开"
+
 #: src/components/torrentMenuModel.tsx
 msgid "Open in window"
 msgstr "在窗口中打开"
@@ -8155,6 +8224,10 @@ msgstr "在浏览器中打开服务器，以便用账号或通行密钥批准此
 
 #: src/desktop/ProfileEditor.tsx
 msgid "optional"
+msgstr "可选"
+
+#: src/spaces/SpaceQuickEditDialog.tsx
+msgid "Optional"
 msgstr "可选"
 
 #: src/components/FoundClients.tsx
@@ -9345,6 +9418,7 @@ msgstr "重命名种子"
 #: src/components/FilesTreeTab.tsx
 #: src/components/SaveFilters.tsx
 #: src/components/torrentMenuModel.tsx
+#: src/spaces/spaceMenuModel.tsx
 msgid "Rename…"
 msgstr "重命名…"
 
@@ -9567,6 +9641,11 @@ msgstr "在 {name} 中的角色"
 msgid "Root: <0>{root}</0>"
 msgstr "根目录：<0>{root}</0>"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Rose"
+msgstr "玫瑰色"
+
 #: src/components/ReachabilityTip.tsx
 msgid "Router forward"
 msgstr "路由器转发"
@@ -9680,6 +9759,7 @@ msgstr "星期六"
 #: src/desktop/ProfileEditor.tsx
 #: src/rules/CleanupEditor.tsx
 #: src/rules/RuleEditor.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Save"
 msgstr "保存"
@@ -9793,6 +9873,7 @@ msgid "Saved"
 msgstr "已保存"
 
 #: src/desktop/saves.ts
+#: src/spaces/SpaceSwitcher.tsx
 msgid "Saved {name}"
 msgstr "已保存 {name}"
 
@@ -9825,6 +9906,7 @@ msgstr "正在将 {name} 保存到此电脑。可在主窗口中查看进度。"
 #: src/components/StorageRootsSection.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/settings/SettingsPage.tsx
+#: src/spaces/SpaceQuickEditDialog.tsx
 msgid "Saving…"
 msgstr "正在保存…"
 
@@ -10474,6 +10556,11 @@ msgstr "已跳过，因为它符合 <0>{pattern}</0>"
 msgid "Skipped files"
 msgstr "跳过的文件"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Slate"
+msgstr "石板灰"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Slots"
 msgstr "槽位"
@@ -10918,6 +11005,10 @@ msgstr "切换服务器"
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Switch space"
 msgstr "切换空间"
+
+#: src/spaces/spaceMenuModel.tsx
+msgid "Switch to this space"
+msgstr "切换到此空间"
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "Switched by hand; the schedule takes over again at its next change."
@@ -12420,6 +12511,10 @@ msgstr "URL"
 msgid "Use {name}"
 msgstr "使用 {name}"
 
+#: src/spaces/spaceSwitcherModel.ts
+msgid "Use 1 or 2 characters, or one emoji."
+msgstr "请使用 1 或 2 个字符，或一个表情符号。"
+
 #: src/settings/BlocklistCard.tsx
 msgid "Use a blocklist"
 msgstr "使用屏蔽列表"
@@ -12574,6 +12669,11 @@ msgstr "查看者（只读，所有空间）"
 #: src/spaces/SpacesPage.tsx
 msgid "Viewer (reads only)"
 msgstr "查看者（只读）"
+
+#: src/spaces/spaceSwitcherModel.ts
+msgctxt "color"
+msgid "Violet"
+msgstr "紫罗兰色"
 
 #: src/components/reachability.ts
 msgid "waiting"
