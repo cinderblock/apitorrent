@@ -51,16 +51,20 @@ export function RestoreView({
   return (
     <SettingCard
       title={t`Restore a backup`}
-      description={t`Made ${madeAt} by apitorrent ${ph({ version: preview.version })}. Restoring only adds torrents and spaces. It never removes any, and never changes your downloaded files.`}
+      description={t`Made ${madeAt} by apitorrent ${ph({ version: preview.version })}. Restoring never removes torrents or spaces, and never changes your downloaded files. Settings and existing spaces are replaced only if you choose that below.`}
     >
       <div className="s-status s-restore">
         <label className="check">
           <input type="checkbox" checked={add} disabled={busy || !canAdd} onChange={(e) => setTorrents(e.target.checked)} />
           <span>
-            {preview.toAdd > 0 ? plural(preview.toAdd, { one: "Add # torrent", other: "Add # torrents" }) : t`No torrents to add`}{" "}
+            {preview.toAdd > 0
+              ? plural(preview.toAdd, { one: "Add # torrent", other: "Add # torrents" })
+              : newSpaces.length > 0
+                ? plural(newSpaces.length, { one: "Add # space", other: "Add # spaces" })
+                : t`No torrents to add`}{" "}
             <span className="muted">
-              {plural(preview.torrents, { one: "The backup has #.", other: "The backup has #." })}
-              {preview.here > 0 && ` ${plural(preview.here, { one: "# is already here and stays as it is.", other: "# are already here and stay as they are." })}`}
+              {plural(preview.torrents, { one: "The backup has # torrent.", other: "The backup has # torrents." })}
+              {preview.here > 0 && ` ${plural(preview.here, { one: "# is already on this server and stays as it is.", other: "# are already on this server and stay as they are." })}`}
             </span>
           </span>
         </label>
@@ -72,8 +76,8 @@ export function RestoreView({
             {preview.withoutFiles > 0 && (
               <p>
                 {plural(preview.withoutFiles, {
-                  one: "# torrent will be paused, because its files are missing or have changed since the backup.",
-                  other: "# torrents will be paused, because their files are missing or have changed since the backup.",
+                  one: "# torrent will be added paused because its files are missing or have changed since the backup. If the files moved, enter their new folder below. Otherwise, put them back before resuming, or apitorrent will download them again.",
+                  other: "# torrents will be added paused because their files are missing or have changed since the backup. If the files moved, enter their new folders below. Otherwise, put them back before resuming, or apitorrent will download them again.",
                 })}
               </p>
             )}
@@ -81,7 +85,7 @@ export function RestoreView({
             {look && (
               <div>
                 <button type="button" disabled={busy} onClick={() => onLook(folders, replace)}>
-                  <Trans>Check these folders</Trans>
+                  <Trans>Check folders</Trans>
                 </button>
               </div>
             )}
@@ -138,7 +142,7 @@ export function RestoreView({
           </button>
           {add && look && (
             <span className="muted">
-              <Trans>Check the changed folders first.</Trans>
+              <Trans>Choose “Check folders” before restoring.</Trans>
             </span>
           )}
         </div>
@@ -152,13 +156,13 @@ function Changes({ settings, spaces }: { settings: string[]; spaces: string[] })
   const sections = listAnd(settingsSections(settings));
   return (
     <>
-      {settings.length > 0 && <Trans>Changes are in {sections}.</Trans>}{" "}
+      {settings.length > 0 && <Trans>Settings in {sections} will be replaced.</Trans>}{" "}
       {spaces.length > 0 &&
         plural(spaces.length, {
-          one: `The name, description, or settings of the space ${ph({ spaces: listAnd(spaces) })} change.`,
-          other: `The names, descriptions, or settings of the spaces ${ph({ spaces: listAnd(spaces) })} change.`,
+          one: `The name, description, or settings of the space ${ph({ spaces: listAnd(spaces) })} will be replaced.`,
+          other: `The names, descriptions, or settings of the spaces ${ph({ spaces: listAnd(spaces) })} will be replaced.`,
         })}{" "}
-      <Trans>The network interfaces stay as they are here.</Trans>
+      <Trans>Network interface settings won’t be replaced.</Trans>
     </>
   );
 }
@@ -180,9 +184,9 @@ function Folders({
     <>
       <p>
         {preview.folders.every((f) => f.exists) ? (
-          <Trans>If your files are in another folder now, enter it here, and then check the folders.</Trans>
+          <Trans>If your files moved to another folder, enter the new path below, then choose “Check folders”.</Trans>
         ) : (
-          <Trans>Some folders aren&apos;t on this server. If your files are in another folder now, enter it here, and then check the folders.</Trans>
+          <Trans>Some backup folders aren&apos;t on this server. If your files moved, enter their new paths below, then choose “Check folders”.</Trans>
         )}
       </p>
       <ul className="s-restore-folders">
@@ -261,8 +265,8 @@ export function RestoreResult({ status }: { status: RestoreStatus }) {
         {status.withoutFiles > 0 && (
           <p>
             {plural(status.withoutFiles, {
-              one: "# torrent is paused, because its files are missing or have changed since the backup. Put the files back before you resume it, or it downloads them again.",
-              other: "# torrents are paused, because their files are missing or have changed since the backup. Put the files back before you resume them, or they download them again.",
+              one: "# torrent is paused because its files are missing or have changed since the backup. Put the files back before you resume it, or apitorrent will download them again.",
+              other: "# torrents are paused because their files are missing or have changed since the backup. Put the files back before you resume them, or apitorrent will download them again.",
             })}
           </p>
         )}

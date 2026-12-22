@@ -75,11 +75,11 @@ impl Target {
     fn place(&self, path: &str, map: &[(String, String)]) -> Result<PathBuf, String> {
         let at = here(path, map);
         if !at.is_absolute() {
-            return Err(format!("{path} isn't a full path on this system"));
+            return Err(format!("{path} isn't a full path on this server"));
         }
         if !spaces::plain(&at) || trash::inside(&at) {
             return Err(format!(
-                "{} can't be used: it has \"..\" in it, or is in a trash",
+                "{} can't be used because it contains \"..\" or is in the trash",
                 at.display()
             ));
         }
