@@ -18,7 +18,22 @@ export interface ActivityHistory {
   perTorrent: Map<string, RateSeries>;
 }
 
-const SESSION_WINDOW = 60;
+/** What the activity chart draws, and the numbers beside it. */
+export interface ChartSamples {
+  down: readonly number[];
+  up: readonly number[];
+  connections: readonly number[];
+  totalDown: number;
+  totalUp: number;
+  connectionsNow: number | null;
+}
+
+export const RATE_SAMPLE_SECS = 2;
+export const CONN_SAMPLE_SECS = 3;
+/** Retain up to 30 minutes of session rate samples (2s cadence) so window changes show past data immediately. */
+export const SESSION_RATE_CAP = 900;
+/** Retain up to 30 minutes of connection samples (3s cadence). */
+export const SESSION_CONN_CAP = 600;
 const TORRENT_WINDOW = 24;
 
 export function createHistory(): ActivityHistory {
@@ -28,6 +43,31 @@ export function createHistory(): ActivityHistory {
     connections: [],
     perTorrent: new Map(),
   };
+}
+
+/** Clear session-level sparkline series without disturbing per-torrent tracking. */
+export function clearSessionHistory(history: ActivityHistory): void {
+  history.sessionDown.length = 0;
+  history.sessionUp.length = 0;
+  history.connections.length = 0;
+}
+
+/** Return the most recent samples covering `windowSecs` at `sampleSecs` per tick. */
+export function sliceHistoryWindow(
+  series: readonly number[],
+  windowSecs: number,
+  sampleSecs: number,
+): readonly number[] {
+  const count = Math.max(2, Math.round(windowSecs / sampleSecs));
+  if (series.length <= count) return series;
+  return series.slice(series.length - count);
+}
+
+/** The highest sample, or 0 without any. */
+export function seriesPeak(series: readonly number[]): number {
+  let peak = 0;
+  for (const v of series) if (v > peak) peak = v;
+  return peak;
 }
 
 function pushCapped(arr: number[], value: number, limit: number): void {
@@ -65,11 +105,11 @@ export function recordRates(history: ActivityHistory, torrents: TorrentMap): voi
     if (!torrents.has(id)) history.perTorrent.delete(id);
   }
 
-  pushCapped(history.sessionDown, totalDown, SESSION_WINDOW);
-  pushCapped(history.sessionUp, totalUp, SESSION_WINDOW);
+  pushCapped(history.sessionDown, totalDown, SESSION_RATE_CAP);
+  pushCapped(history.sessionUp, totalUp, SESSION_RATE_CAP);
 }
 
 /** Record one sample of session peer connections. */
 export function recordConnections(history: ActivityHistory, count: number): void {
-  pushCapped(history.connections, Math.max(0, count), SESSION_WINDOW);
+  pushCapped(history.connections, Math.max(0, count), SESSION_CONN_CAP);
 }

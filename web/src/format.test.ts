@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { formatBytes, formatEta, formatPercent, formatRatio, fromKiB, stateLabel, toKiB } from "./format";
+import { formatBitRate, formatBytes, formatEta, formatPercent, formatRatio, formatTransferRate, fromKiB, stateLabel, toKiB } from "./format";
 
 test("bytes", () => {
   expect(formatBytes(0)).toBe("0 B");
@@ -47,4 +47,15 @@ test("a torrent the client it came from still has says so, whatever its state he
 test("a download that waits for free space says so", () => {
   expect(stateLabel({ state: "downloading", forced: false, lowSpaceOn: "/srv", allSkipped: false, waitingIn: null })).toBe("Low space");
   expect(stateLabel({ state: "downloading", forced: true, lowSpaceOn: "/srv", allSkipped: false, waitingIn: null })).toBe("Low space (forced)");
+});
+
+test("bit rates and transfer rate units", () => {
+  expect(formatBitRate(0)).toBe("");
+  expect(formatBitRate(100)).toBe("800 bps");
+  expect(formatBitRate(125_000)).toBe("1.00 Mbps");
+  expect(formatBitRate(125_000_000)).toBe("1.00 Gbps");
+  expect(formatTransferRate(0, "bytes")).toBe("0 B/s");
+  expect(formatTransferRate(0, "bits")).toBe("0 bps");
+  expect(formatTransferRate(1024 * 1024, "bytes")).toBe("1.00 MiB/s");
+  expect(formatTransferRate(125_000, "bits")).toBe("1.00 Mbps");
 });

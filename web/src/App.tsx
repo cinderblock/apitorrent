@@ -17,6 +17,7 @@ import { ActiveFiltersBar, hasActiveFilters } from "./components/ActiveFiltersBa
 import { AddTorrent } from "./components/AddTorrent";
 import { announceMessage, WAITS_MS } from "./components/announce";
 import { BulkEdit, BulkResult } from "./components/BulkEdit";
+import { buildChartMenuEntries, buildChartMenuHeader } from "./components/chartMenuModel";
 import { ConfirmRemove } from "./components/ConfirmRemove";
 import { ContextMenu } from "./components/ContextMenu";
 import { shouldAllowNativeContextMenu, type ContextMenuEntry, type Point } from "./components/contextMenuModel";
@@ -74,8 +75,19 @@ import { openImport } from "./settings/SettingsPage";
 import { SpaceSwitcher } from "./spaces/SpaceSwitcher";
 import { atLeast, useSpaceContext } from "./spaces/context";
 import { eachOf } from "./state/bulkEdit";
+import { resetChartOptions, updateChartOptions, useChartOptions } from "./state/chartOptions";
 import { openTorrentWindow, useDetailsMode } from "./state/details";
-import { createHistory, recordConnections, recordRates } from "./state/history";
+import {
+  clearSessionHistory,
+  CONN_SAMPLE_SECS,
+  createHistory,
+  RATE_SAMPLE_SECS,
+  recordConnections,
+  recordRates,
+  seriesPeak,
+  sliceHistoryWindow,
+  type ChartSamples,
+} from "./state/history";
 import { applyFilters, savedFor, useSavedFilters } from "./state/savedFilters";
 import { useSelectionStyle } from "./state/selectionStyle";
 import {
@@ -200,6 +212,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
     | { kind: "category"; anchor: Point; category: CategoryFilterKind; value: string }
     | { kind: "status"; anchor: Point; status: ExcludeStateFilter; label: string }
     | { kind: "saved"; anchor: Point; id: number }
+    | { kind: "chart"; anchor: Point }
     | null
   >(null);
   // A bulk action that failed on some torrents: which, and why.
@@ -216,6 +229,9 @@ export function App({ status: auth }: { status: AuthStatus }) {
   torrentsRef.current = state.torrents;
   const [, setHistoryTick] = useState(0);
   const [connections, setConnections] = useState<number | null>(null);
+  const chartOptions = useChartOptions();
+  /** What the activity chart showed when it was paused. */
+  const [frozenChart, setFrozenChart] = useState<ChartSamples | null>(null);
 
   useEffect(() => {
     const sample = () => {
@@ -223,7 +239,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       recordRates(historyRef.current, torrentsRef.current);
       setHistoryTick((n) => n + 1);
     };
-    const timer = setInterval(sample, 2000);
+    const timer = setInterval(sample, RATE_SAMPLE_SECS * 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -290,6 +306,29 @@ export function App({ status: auth }: { status: AuthStatus }) {
     }
     return { down, up };
   }, [state.torrents]);
+
+  const chart: ChartSamples = frozenChart ?? {
+    down: historyRef.current.sessionDown,
+    up: historyRef.current.sessionUp,
+    connections: historyRef.current.connections,
+    totalDown: totals.down,
+    totalUp: totals.up,
+    connectionsNow: connections,
+  };
+  const chartShown = {
+    down: sliceHistoryWindow(chart.down, chartOptions.windowSecs, RATE_SAMPLE_SECS),
+    up: sliceHistoryWindow(chart.up, chartOptions.windowSecs, RATE_SAMPLE_SECS),
+    connections: sliceHistoryWindow(chart.connections, chartOptions.windowSecs, CONN_SAMPLE_SECS),
+  };
+  const chartMenuState = {
+    options: chartOptions,
+    paused: frozenChart !== null,
+    hasHistory: chart.down.length > 0 || chart.up.length > 0 || chart.connections.length > 0,
+    peakDown: seriesPeak(chartShown.down),
+    peakUp: seriesPeak(chartShown.up),
+    peakConnections: seriesPeak(chartShown.connections),
+    connectionsAvailable: chart.connectionsNow !== null,
+  };
 
   // Forget selected torrents that have been removed.
   useEffect(() => {
@@ -1084,13 +1123,16 @@ export function App({ status: auth }: { status: AuthStatus }) {
         onToggleExcludeGroup={(g) => setView((v) => toggleExcludeCategory(v, "group", g))}
         onStatusContextMenu={(anchor, status, label) => setMenu({ kind: "status", anchor, status, label })}
         onCategoryContextMenu={(anchor, category, value) => setMenu({ kind: "category", anchor, category, value })}
+        onChartContextMenu={(anchor) => setMenu({ kind: "chart", anchor })}
+        chartOptions={chartOptions}
+        chartPaused={frozenChart !== null}
         spaceAdmin={spaceAdmin}
-        sessionDown={historyRef.current.sessionDown}
-        sessionUp={historyRef.current.sessionUp}
-        connectionsHistory={historyRef.current.connections}
-        totalDown={totals.down}
-        totalUp={totals.up}
-        connections={connections}
+        sessionDown={chartShown.down}
+        sessionUp={chartShown.up}
+        connectionsHistory={chartShown.connections}
+        totalDown={chart.totalDown}
+        totalUp={chart.totalUp}
+        connections={chart.connectionsNow}
         onOpenSpeeds={() => setSpeedsOpen(true)}
       />
       <main className="main">
@@ -1162,6 +1204,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
               checkboxes={mayWrite && selectionStyle === "boxes"}
               empty={empty}
               history={historyRef.current.perTorrent}
+              chartOptions={chartOptions}
               onQueuePlace={mayWrite ? queuePlace : undefined}
             />
           )}
@@ -1282,6 +1325,25 @@ export function App({ status: auth }: { status: AuthStatus }) {
             subtitle: tr`Status`,
           }}
           entries={buildStatusMenuEntries(menu.status, menu.label)}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {menu?.kind === "chart" && (
+        <ContextMenu
+          anchor={menu.anchor}
+          ariaLabel={tr`Activity chart options`}
+          header={buildChartMenuHeader(chartMenuState)}
+          entries={buildChartMenuEntries(chartMenuState, {
+            onUpdate: updateChartOptions,
+            onTogglePause: () =>
+              setFrozenChart(frozenChart ? null : { ...chart, down: [...chart.down], up: [...chart.up], connections: [...chart.connections] }),
+            onClearHistory: () => {
+              clearSessionHistory(historyRef.current);
+              setFrozenChart((prev) => prev && { ...prev, down: [], up: [], connections: [] });
+              setHistoryTick((n) => n + 1);
+            },
+            onReset: resetChartOptions,
+          })}
           onClose={() => setMenu(null)}
         />
       )}

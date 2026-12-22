@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEven
 
 import type { QueuePlaceRequest } from "../api/generated/QueuePlaceRequest";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
-import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio, NO_RATE } from "../format";
+import { formatBytes, formatDateTime, formatEta, formatPercent, formatRate, formatRatio, formatTransferRate } from "../format";
+import { DEFAULT_CHART_OPTIONS, type ChartOptions } from "../state/chartOptions";
 import { loadColumnPrefs, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, placeColumn, resizeColumn, saveColumnPrefs, toggleColumn, visibleColumns, type ColumnInfo, type ColumnPrefs } from "../state/columns";
 import type { RateSeries } from "../state/history";
 import { draggedRows, QUEUE_DRAG, queuePlacement, type DropAt } from "../state/queueDrag";
@@ -34,7 +35,7 @@ export interface Column extends ColumnInfo {
   /** Optional flex share when the table has spare horizontal space. */
   flex?: number;
   align?: "end";
-  render: (t: TorrentSummary, series?: RateSeries) => React.ReactNode;
+  render: (t: TorrentSummary, series?: RateSeries, chartOptions?: ChartOptions) => React.ReactNode;
 }
 
 function eta(t: TorrentSummary): string {
@@ -122,12 +123,21 @@ export const COLUMNS: Column[] = [
     label: tr`Activity`,
     width: 84,
     defaultVisible: false,
-    render: (t, series) => (
+    render: (t, series, chartOptions = DEFAULT_CHART_OPTIONS) => (
       <span
         className="cell-spark"
-        title={`↓ ${formatRate(t.downloadRate) || NO_RATE}  ↑ ${formatRate(t.uploadRate) || NO_RATE}`}
+        title={`↓ ${formatTransferRate(t.downloadRate, chartOptions.unit)}  ↑ ${formatTransferRate(t.uploadRate, chartOptions.unit)}`}
       >
-        <BandwidthSparkline down={series?.down ?? []} up={series?.up ?? []} width={72} height={18} />
+        <BandwidthSparkline
+          down={chartOptions.showDownload ? (series?.down ?? []) : []}
+          up={chartOptions.showUpload ? (series?.up ?? []) : []}
+          width={72}
+          height={18}
+          scale={chartOptions.scale}
+          independentScale={chartOptions.independentScale}
+          filled={chartOptions.filled}
+          smooth={chartOptions.smooth}
+        />
       </span>
     ),
   },
@@ -323,6 +333,8 @@ interface Props {
   empty: ReactNode;
   /** Per-torrent bandwidth history, for the Activity sparkline column. */
   history?: ReadonlyMap<string, RateSeries>;
+  /** Shared chart visual preferences applied to Activity sparklines. */
+  chartOptions?: ChartOptions;
   /** Reorder the queue; given, rows can be dragged while sorted by queue position. */
   onQueuePlace?: (req: QueuePlaceRequest) => void;
 }
@@ -371,6 +383,7 @@ export function TorrentTable({
   checkboxes = false,
   empty,
   history,
+  chartOptions = DEFAULT_CHART_OPTIONS,
   onQueuePlace,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -813,7 +826,7 @@ export function TorrentTable({
                   )}
                   {columns.map((c) => (
                     <div key={c.id} role="gridcell" className={`td ${c.align === "end" ? "end" : ""}`}>
-                      {c.render(t, c.id === "activity" ? history?.get(t.id) : undefined)}
+                      {c.render(t, c.id === "activity" ? history?.get(t.id) : undefined, c.id === "activity" ? chartOptions : undefined)}
                     </div>
                   ))}
                 </div>

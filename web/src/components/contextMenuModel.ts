@@ -25,6 +25,8 @@ export interface ContextMenuSubmenu {
   id: string;
   label: string;
   icon?: ReactNode;
+  /** Subtle current-value hint shown beside the submenu chevron. */
+  hint?: string;
   disabled?: boolean;
   items: ContextMenuEntry[];
 }
