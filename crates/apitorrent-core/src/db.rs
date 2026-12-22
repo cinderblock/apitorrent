@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use rusqlite::types::{FromSql, FromSqlResult, Null, ToSql, ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, FromSql, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use apitorrent_types::filters::{SavedFilter, TorrentFilters};
@@ -449,12 +449,12 @@ impl Completed {
 }
 
 impl ToSql for Completed {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(match *self {
-            Self::NotYet => ToSqlOutput::from(Null),
-            Self::Unknown => ToSqlOutput::from(0i64),
-            Self::At(ms) => ToSqlOutput::from(ms),
-        })
+    fn to_sql(&self, a: Assign<'_>) -> rusqlite::Result<()> {
+        match *self {
+            Self::NotYet => a.assign_null(),
+            Self::Unknown => a.assign_int(0),
+            Self::At(ms) => a.assign_int(ms),
+        }
     }
 }
 
@@ -489,13 +489,13 @@ impl There {
 }
 
 impl ToSql for There {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(match *self {
-            Self::Unknown => ToSqlOutput::from(Null),
-            Self::Stopped => ToSqlOutput::from(0i64),
-            Self::Running => ToSqlOutput::from(1i64),
-            Self::AskedToStop => ToSqlOutput::from(2i64),
-        })
+    fn to_sql(&self, a: Assign<'_>) -> rusqlite::Result<()> {
+        match *self {
+            Self::Unknown => a.assign_null(),
+            Self::Stopped => a.assign_int(0),
+            Self::Running => a.assign_int(1),
+            Self::AskedToStop => a.assign_int(2),
+        }
     }
 }
 
