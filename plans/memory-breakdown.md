@@ -78,7 +78,9 @@ Split the resident memory the OS reports into parts that are each measured, not 
     once a minute and calls `malloc_trim(0)` when spare memory has grown by 32 MiB since the
     last trim. glibc only (1a9c55e9). On the seedbox since 2026-12-21 11:30 AM PST: levelled off at
     447 MiB after 1 h 45 (588 before); what the allocator keeps rises and falls, 64-151.
-15. [ ] **Current:** cap glibc at 4 pools (`limit_pools`), then read the seedbox after two hours.
+15. [x] Cap glibc at 4 pools (`limit_pools`, 2fc9f502). On the seedbox since 2026-12-21 3:48 PM PST:
+    305-355 MiB from 28 minutes to 2 h 24 after the start, without growing (588 at two hours
+    before steps 14 and 15).
 
 ## Findings
 
@@ -149,8 +151,9 @@ Structure map from an explorer pass (2026-12-20); file:line in the engine unless
   - The benchmark suite's idle test (S5, 1,000 seeding torrents of 64 KiB, no peers,
     anonymous memory, median of 5): apitorrent 106 -> 73.9 MiB with the picker, v2 table
     and piece hash fixes (4f6352d -> eeec0354). Others: Transmission 16.5, rTorrent 30.0,
-    rqbit 54.0, qBittorrent 58.3, Deluge 111. With 10,000 only the old build is measured
-    (906 MiB, the most of all); the rerun is in progress.
+    rqbit 54.0, qBittorrent 58.3, Deluge 111. With 10,000: 906 -> 449 MiB, between
+    rqbit (432) and Deluge (511); qBittorrent 536, rTorrent 268, Transmission 135. Both are
+    before steps 14 and 15.
   - The seedbox, 9:27 AM PST, 2 h after a restart: 588 MiB. Default 93.2, delugex 56.6, plugins
     3.4, server 58.2, program 32.8, freed but kept 344 (it was 102 MiB just after the
     previous restart). Anonymous: 555 MiB for 899 torrents, 48 connections. The two Deluge daemons
