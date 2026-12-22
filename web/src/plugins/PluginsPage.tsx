@@ -128,8 +128,12 @@ export function PluginsPage({ status, onStatus }: { status: AuthStatus; onStatus
     }
   }
 
+  const scrolled = useRef(false);
   useEffect(() => {
-    if (!plugins || !location.hash.startsWith("#plugin-")) return;
+    // Once: the list loads again every few seconds.
+    if (!plugins || scrolled.current) return;
+    scrolled.current = true;
+    if (!location.hash.startsWith("#plugin-")) return;
     const el = document.getElementById(location.hash.slice(1));
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [plugins]);
