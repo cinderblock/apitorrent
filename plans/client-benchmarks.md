@@ -179,16 +179,21 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    result dirs copied back (293 files, SHA-256 checked) and committed. **The host was too busy to publish the timings** (Findings), so
    `SOURCES` and the reports stay on 2026-12-16 until question 12 is answered.
    Not used: the host was busy.
-8b. [ ] ← current Fourth rerun, 2026-12-22 4:00 AM PST (approved 2026-12-21, "yes", with that
+8b. [x] Fourth rerun, 2026-12-22 4:00 AM PST (approved 2026-12-21, "yes", with that
    night's pinning and the heavy jobs held). Same cells as step 8, at master 98822be6 (clone
    26b0e17f), with the new `--quiet-cores 3 --until 2026-12-22T12:00-08:00`. Script
    `~/apitorrent-bench-final4.sh`, logs `~/apitorrent-bench-final4-wait.log` and
    `~/apitorrent-bench-final4.log`; results `bench/results/2026-12-22-*`. Pre-flight:
    `~/apitorrent-bench-pre4.sh`, `.log`. The blower-sim, SharedCopper, and takkel threads were
    asked to keep the build host quiet from 4 AM to about noon. After: as step 8.
-9. [ ] The user reads the reports (question 10). Not pushed until then: the
+   **Ran 2026-12-22, 4:20 AM-12:05 PM PST; pinning reverted; 0 cells failed.** All 29 apitorrent
+   cells and rqbit's S5-0 and S5-1k are complete; rqbit's S5-10k stopped at the noon deadline
+   after 1 measured round of 7, so the report keeps its older cell (no live status). Results
+   copied back (291 files, SHA-256 checked); disk image trimmed, still mounted for question 13.
+   Reports refilled and their text redone on this run.
+9. [ ] ← current The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
-   squash: RESULTS.md links commit 59478eb8, which is only on this branch.
+   squash: RESULTS.md links commit 26b0e17f, which is only on this branch.
 
 ## Design (draft 2, after Neon's critique)
 
@@ -325,6 +330,18 @@ this version", never "can't".
 - **The quiet-host pause (2026-12-21).** `run --quiet-cores N` waits before each run while the rest
   of the host (every top-level cgroup but the bench's) uses more than N cores; a run is tainted
   when that averaged over 4 while measured; `--until` stops the suite cleanly (exit 4).
+- **The 2026-12-22 rerun ran on a quiet host.** The rest of the host used about 0.2 cores in
+  nearly every run; three attempts were flagged for host load (11-15 cores) and each has a clean retry.
+  Against 2026-12-16: times within 3% except S3 (20.1 -> 21.3 s), CPU per GiB within 3%.
+  - The idle CPU rise seen on 2026-12-21 was the busy host: S5-10k 2.25% -> 2.12%. Wakeups are
+    really up (506 -> 610/s at 10k, 128 -> 147 at 1k).
+  - Memory: S5-10k 906 -> 364 MiB, S5-1k 106 -> 52.8; but about 8-12 MiB more in nearly every
+    other state (S5-0 5.3 -> 14.5). In ISSUES.md, with S3's start-up (0.61 -> 1.60 s).
+  - `hostCoresMean` read 0 for S5-0 and S5-1k: their timed part is too short for a reading, and the
+    idle window wasn't checked. One rqbit S5-0 idle round had 10 cores of other work, one S5-1k
+    round 3.5. Fixed for later runs (runner.ts): idle windows count, and no reading is left out.
+  - The "faster of the two iperf3 rates" detail now decides S7 uTP against Transmission (ahead
+    instead of a tie), because the lossy link's iperf3 went from 17.5 to 25.1. Kept, and disclosed.
 - **The 2026-12-21 rerun ran on a busy host.** `sar` load average: 3-5 at the start, mostly
   10-25 from 5 to 10 AM PST, 30-77 after 10 AM (S5-10k and rqbit's S5 fall there). On
   2026-12-16 it was under 3 for most of the run. Pinning keeps other work off the bench
@@ -1140,7 +1157,7 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
 13. Rerun the other clients' cells whose published rounds were mostly on a busy host (Findings)?
     Recommendation: yes, one more pinned night, for Transmission's S4 with default settings, every
     other client's S5-10k, and qBittorrent (libtorrent 1.2)'s S6. Otherwise apitorrent is measured
-    under a stricter rule than they were.
+    under a stricter rule than they were. Add rqbit's S5-10k with live status (1 of 7 rounds done).
 
 ## Things not to do
 
