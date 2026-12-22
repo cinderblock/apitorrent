@@ -56,6 +56,7 @@ import { copyText, showToast, ToastHost } from "./components/Toast";
 import { exportTorrents } from "./components/exportTorrents";
 import { saveTorrentFiles } from "./components/fileContent";
 import { MenuButton, ToolbarMore } from "./components/ToolbarMore";
+import { Tooltip } from "./components/Tooltip";
 import { TorrentCards } from "./components/TorrentCards";
 import { showMakePack } from "./components/createTorrentDialog";
 import { looksLikeEpisode } from "./components/packModel";
@@ -203,6 +204,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [tagging, setTagging] = useState<string[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [speedsOpen, setSpeedsOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [tabRequest, setTabRequest] = useState<{ tab: DetailTab; seq: number } | null>(null);
   const tabSeq = useRef(0);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -493,6 +495,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const selectionRunning = selection.some((id) => state.torrents.get(id)?.state !== "paused");
   const selectionPaused = selection.some((id) => state.torrents.get(id)?.state === "paused");
   const resumeTooltip = selectionWaiting.length > 0 ? tr`Resume (${{ selectionWaiting: startsAfter(selectionWaiting) }})` : tr`Resume`;
+  const spaceKey = tr({ message: "Space", context: "key on the keyboard" });
   const pauseResumeLabel = selectionWaiting.length > 0 && !selectionRunning ? resumeTooltip : tr`Pause / Resume`;
   const loadingShort = state.loading ? loadingCount(state.loading) : null;
   const connLabel =
@@ -922,98 +925,120 @@ export function App({ status: auth }: { status: AuthStatus }) {
       }}
     >
       <header className="toolbar">
-        <button
-          type="button"
-          className="icon-btn narrow-only"
-          title={tr`Filters`}
-          aria-label={tr`Filters`}
-          aria-expanded={filtersOpen}
-          aria-controls="filters"
-          onClick={() => setFiltersOpen((o) => !o)}
-        >
-          <IconMenu />
-        </button>
+        <Tooltip label={tr`Filters`} className="narrow-only">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={tr`Filters`}
+            aria-expanded={filtersOpen}
+            aria-controls="filters"
+            onClick={() => setFiltersOpen((o) => !o)}
+          >
+            <IconMenu />
+          </button>
+        </Tooltip>
         {isDesktop() ? (
           <ServerSwitcher status={status} loadingLabel={loadingShort} />
         ) : (
           <span className="brand-group">
             <h1 className="brand">apitorrent</h1>
-            <span className={`conn-dot conn-${status}`} role="status" title={connLabel} aria-label={connLabel} />
+            <Tooltip label={connLabel}>
+              <span className={`conn-dot conn-${status}`} role="status" aria-label={connLabel} />
+            </Tooltip>
           </span>
         )}
         <SpaceSwitcher />
         {mayAdd && (
-          <button type="button" className="icon-btn primary" title={tr`Add torrent`} aria-label={tr`Add torrent`} onClick={() => setAdding([])}>
-            <IconPlus />
-          </button>
+          <Tooltip label={tr`Add torrent`}>
+            <button type="button" className="icon-btn primary" aria-label={tr`Add torrent`} onClick={() => setAdding([])}>
+              <IconPlus />
+            </button>
+          </Tooltip>
         )}
         {mayWrite && (
           <>
             <div className="button-group wide-only" role="group" aria-label={tr`Torrent actions`}>
-              <button
-                type="button"
-                className="icon-btn"
-                disabled={selection.length === 0 || !selectionPaused}
-                title={resumeTooltip}
-                aria-label={resumeTooltip}
-                onClick={() => runOnEach("resume", selection.filter((id) => state.torrents.get(id)?.state === "paused"), api.resume)}
+              <Tooltip
+                label={tr`Resume`}
+                detail={selectionWaiting.length > 0 ? startsAfter(selectionWaiting) : undefined}
+                shortcut={!selectionRunning && selectionPaused ? spaceKey : undefined}
               >
-                <IconPlay />
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                disabled={selection.length === 0 || !selectionRunning}
-                title={tr`Pause`}
-                aria-label={tr`Pause`}
-                onClick={() => runOnEach("pause", selection.filter((id) => state.torrents.get(id)?.state !== "paused"), api.pause)}
-              >
-                <IconPause />
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                disabled={selection.length === 0}
-                title={tr`Edit…`}
-                aria-label={tr`Edit selected torrents`}
-                onClick={() => setEditing(selection)}
-              >
-                <IconEdit />
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                disabled={selection.length === 0}
-                title={tr`Recheck files`}
-                aria-label={tr`Recheck files`}
-                onClick={() => runOnEach("recheck", selection, api.recheck)}
-              >
-                <IconRefresh />
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                disabled={selection.length === 0}
-                title={tr`Remove…`}
-                aria-label={tr`Remove selected torrents`}
-                onClick={() => setRemoving(selection)}
-              >
-                <IconTrash />
-              </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selection.length === 0 || !selectionPaused}
+                  aria-label={resumeTooltip}
+                  onClick={() => runOnEach("resume", selection.filter((id) => state.torrents.get(id)?.state === "paused"), api.resume)}
+                >
+                  <IconPlay />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Pause`} shortcut={selectionRunning ? spaceKey : undefined}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selection.length === 0 || !selectionRunning}
+                  aria-label={tr`Pause`}
+                  onClick={() => runOnEach("pause", selection.filter((id) => state.torrents.get(id)?.state !== "paused"), api.pause)}
+                >
+                  <IconPause />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Edit…`} shortcut={tr`E`}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selection.length === 0}
+                  aria-label={tr`Edit selected torrents`}
+                  onClick={() => setEditing(selection)}
+                >
+                  <IconEdit />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Recheck files`}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selection.length === 0}
+                  aria-label={tr`Recheck files`}
+                  onClick={() => runOnEach("recheck", selection, api.recheck)}
+                >
+                  <IconRefresh />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Remove…`} shortcut={tr`Del`}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selection.length === 0}
+                  aria-label={tr`Remove selected torrents`}
+                  onClick={() => setRemoving(selection)}
+                >
+                  <IconTrash />
+                </button>
+              </Tooltip>
             </div>
             <div className="button-group wide-only" role="group" aria-label={tr`Queue`}>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move to top of queue`} aria-label={tr`Move to the top of the queue`} onClick={() => queueMove("top")}>
-                <IconQueueTop />
-              </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move up the queue`} aria-label={tr`Move up the queue`} onClick={() => queueMove("up")}>
-                <IconQueueUp />
-              </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move down the queue`} aria-label={tr`Move down the queue`} onClick={() => queueMove("down")}>
-                <IconQueueDown />
-              </button>
-              <button type="button" className="icon-btn" disabled={selection.length === 0} title={tr`Move to bottom of queue`} aria-label={tr`Move to the bottom of the queue`} onClick={() => queueMove("bottom")}>
-                <IconQueueBottom />
-              </button>
+              <Tooltip label={tr`Move to top of queue`}>
+                <button type="button" className="icon-btn" disabled={selection.length === 0} aria-label={tr`Move to the top of the queue`} onClick={() => queueMove("top")}>
+                  <IconQueueTop />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Move up the queue`}>
+                <button type="button" className="icon-btn" disabled={selection.length === 0} aria-label={tr`Move up the queue`} onClick={() => queueMove("up")}>
+                  <IconQueueUp />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Move down the queue`}>
+                <button type="button" className="icon-btn" disabled={selection.length === 0} aria-label={tr`Move down the queue`} onClick={() => queueMove("down")}>
+                  <IconQueueDown />
+                </button>
+              </Tooltip>
+              <Tooltip label={tr`Move to bottom of queue`}>
+                <button type="button" className="icon-btn" disabled={selection.length === 0} aria-label={tr`Move to the bottom of the queue`} onClick={() => queueMove("bottom")}>
+                  <IconQueueBottom />
+                </button>
+              </Tooltip>
             </div>
           </>
         )}
@@ -1026,42 +1051,54 @@ export function App({ status: auth }: { status: AuthStatus }) {
           ]}
         />
         <div className="toolbar-end">
-          <input
-            ref={searchInput}
-            type="search"
-            className="search"
-            placeholder={tr`Search names, labels, tags… (/)`}
-            title={tr`Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org).`}
-            aria-label={tr`Search torrents`}
-            value={view.search}
-            onChange={(e) => setView({ ...view, search: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                if (view.search) setView((v) => ({ ...v, search: "" }));
-                else e.currentTarget.blur();
-              }
-            }}
-          />
+          <Tooltip
+            label={tr`Search torrents`}
+            detail={tr`Filter by name, label, tag, group, or tracker. Prefix a term with - to exclude (e.g. -tracker.org).`}
+            shortcut="/"
+            disabled={searchFocused}
+            className="toolbar-search-wrap"
+          >
+            <input
+              ref={searchInput}
+              type="search"
+              className="search"
+              placeholder={tr`Search names, labels, tags… (/)`}
+              aria-label={tr`Search torrents`}
+              value={view.search}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              onChange={(e) => setView({ ...view, search: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  if (view.search) setView((v) => ({ ...v, search: "" }));
+                  else e.currentTarget.blur();
+                }
+              }}
+            />
+          </Tooltip>
           <UpdateButton isAdmin={serverAdmin} />
           {auth.authDisabled && !isDesktop() && (
-            <span className="badge badge-warn" title={tr`No sign-in (development mode)`}>
-              <Trans>Dev</Trans>
-            </span>
+            <Tooltip label={tr`No sign-in (development mode)`}>
+              <span className="badge badge-warn">
+                <Trans>Dev</Trans>
+              </span>
+            </Tooltip>
           )}
           <span className="wide-only">
             <ThemeButton />
           </span>
           {(!isDesktop() || !auth.authDisabled) && (
-            <button
-              type="button"
-              className="icon-btn"
-              title={auth.user?.displayName ? tr`Account (${{ displayName: auth.user.displayName }})` : tr`Account`}
-              aria-label={auth.user?.displayName ? tr`Account (${{ displayName: auth.user.displayName }})` : tr`Account`}
-              onClick={() => navigate("/account")}
-            >
-              <IconUser />
-            </button>
+            <Tooltip label={tr`Account`} detail={auth.user?.displayName || undefined}>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={auth.user?.displayName ? tr`Account (${{ displayName: auth.user.displayName }})` : tr`Account`}
+                onClick={() => navigate("/account")}
+              >
+                <IconUser />
+              </button>
+            </Tooltip>
           )}
         </div>
       </header>

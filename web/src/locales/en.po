@@ -3372,6 +3372,10 @@ msgstr "Cleared label on {count, plural, one {# torrent} other {# torrents}}"
 msgid "Click a torrent to show its details below the list. Double-click still opens a window."
 msgstr "Click a torrent to show its details below the list. Double-click still opens a window."
 
+#: src/components/ThemePicker.tsx
+msgid "Click for: {next}"
+msgstr "Click for: {next}"
+
 #: src/settings/OtherSections.tsx
 msgid "Click only selects. Double-click opens the torrent in a window of its own."
 msgstr "Click only selects. Double-click opens the torrent in a window of its own."
@@ -4048,6 +4052,7 @@ msgstr "Default seeding limits"
 msgid "Default: {path}"
 msgstr "Default: {path}"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Del"
@@ -4527,6 +4532,7 @@ msgstr "Dropped by its tracker and replaced by <0>{name}</0>."
 msgid "Dry run"
 msgstr "Dry run"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "E"
 msgstr "E"
@@ -10576,6 +10582,7 @@ msgstr "Sources, one per line <0>(empty: every source)</0>"
 msgid "Space"
 msgstr "Space"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgctxt "key on the keyboard"

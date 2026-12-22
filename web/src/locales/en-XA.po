@@ -3372,6 +3372,10 @@ msgstr ""
 msgid "Click a torrent to show its details below the list. Double-click still opens a window."
 msgstr ""
 
+#: src/components/ThemePicker.tsx
+msgid "Click for: {next}"
+msgstr ""
+
 #: src/settings/OtherSections.tsx
 msgid "Click only selects. Double-click opens the torrent in a window of its own."
 msgstr ""
@@ -4048,6 +4052,7 @@ msgstr ""
 msgid "Default: {path}"
 msgstr ""
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Del"
@@ -4527,6 +4532,7 @@ msgstr ""
 msgid "Dry run"
 msgstr ""
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "E"
 msgstr ""
@@ -10576,6 +10582,7 @@ msgstr ""
 msgid "Space"
 msgstr ""
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgctxt "key on the keyboard"

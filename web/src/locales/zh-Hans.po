@@ -3372,6 +3372,10 @@ msgstr "已清除 {count, plural, other {# 个种子}}的分类"
 msgid "Click a torrent to show its details below the list. Double-click still opens a window."
 msgstr "单击种子可在列表下方显示其详情。双击仍会打开窗口。"
 
+#: src/components/ThemePicker.tsx
+msgid "Click for: {next}"
+msgstr "单击切换到：{next}"
+
 #: src/settings/OtherSections.tsx
 msgid "Click only selects. Double-click opens the torrent in a window of its own."
 msgstr "单击只会选择。双击会在单独的窗口中打开种子。"
@@ -4048,6 +4052,7 @@ msgstr "默认做种限制"
 msgid "Default: {path}"
 msgstr "默认：{path}"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Del"
@@ -4527,6 +4532,7 @@ msgstr "已被 Tracker 下架，由 <0>{name}</0> 取代。"
 msgid "Dry run"
 msgstr "试运行"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "E"
 msgstr "E"
@@ -10576,6 +10582,7 @@ msgstr "来源，每行一个 <0>（留空：所有来源）</0>"
 msgid "Space"
 msgstr "空间"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgctxt "key on the keyboard"

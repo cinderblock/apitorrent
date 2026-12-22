@@ -13,6 +13,7 @@ import { formatDateTime, formatUtc } from "../format";
 import { Markdown } from "../markdown";
 import { SettingCard, ToggleRow } from "../settings/controls";
 import { IconUpdate } from "./Icons";
+import { Tooltip } from "./Tooltip";
 
 // One shared copy of the status, so the toolbar and Settings agree.
 let current: UpdateStatus | null = null;
@@ -137,15 +138,16 @@ export function UpdateButton({ isAdmin }: { isAdmin: boolean }) {
   if (!status?.available || !status.latest) return null;
   return (
     <>
-      <button
-        type="button"
-        className="icon-btn update-button"
-        title={t`Update available: ${{ version: status.latest.version }}`}
-        aria-label={t`Update to ${{ version: status.latest.version }}`}
-        onClick={() => setOpen(true)}
-      >
-        <IconUpdate />
-      </button>
+      <Tooltip label={t`Update available: ${{ version: status.latest.version }}`} disabled={open}>
+        <button
+          type="button"
+          className="icon-btn update-button"
+          aria-label={t`Update to ${{ version: status.latest.version }}`}
+          onClick={() => setOpen(true)}
+        >
+          <IconUpdate />
+        </button>
+      </Tooltip>
       {open && (
         <dialog ref={dialog} className="dialog" onClose={() => setOpen(false)} aria-labelledby="update-title">
           <h2 id="update-title"><Trans>Update available</Trans></h2>

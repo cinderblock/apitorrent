@@ -19,6 +19,7 @@ import { IconColumns, IconEyeOff, IconRefresh, IconSortAsc, IconSortDesc } from 
 import { formatSeedingTime } from "./SeedLimitsFields";
 import { BandwidthSparkline } from "./Sparkline";
 import { StatusCell } from "./StatusCell";
+import { Tooltip } from "./Tooltip";
 
 import "./queueDrag.css";
 
@@ -124,9 +125,9 @@ export const COLUMNS: Column[] = [
     width: 84,
     defaultVisible: false,
     render: (t, series, chartOptions = DEFAULT_CHART_OPTIONS) => (
-      <span
+      <Tooltip
         className="cell-spark"
-        title={`↓ ${formatTransferRate(t.downloadRate, chartOptions.unit)}  ↑ ${formatTransferRate(t.uploadRate, chartOptions.unit)}`}
+        label={`↓ ${formatTransferRate(t.downloadRate, chartOptions.unit)}  ↑ ${formatTransferRate(t.uploadRate, chartOptions.unit)}`}
       >
         <BandwidthSparkline
           down={chartOptions.showDownload ? (series?.down ?? []) : []}
@@ -138,7 +139,7 @@ export const COLUMNS: Column[] = [
           filled={chartOptions.filled}
           smooth={chartOptions.smooth}
         />
-      </span>
+      </Tooltip>
     ),
   },
   {

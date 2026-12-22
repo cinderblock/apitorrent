@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 
 import type { ConnectionStatus } from "../api/sync";
 import { IconCheck, IconChevronDown, IconComputer, IconSearch, IconServer, IconSettings } from "../components/Icons";
+import { Tooltip } from "../components/Tooltip";
 import { navigate } from "../router";
 import { withPrefix } from "../spaces/prefix";
 import { useDesktopTarget, type DesktopTarget } from "../windowTitle";
@@ -214,6 +215,7 @@ export function ServerSwitcherControl({
   }
 
   const label = activeProfile?.name ?? target?.name ?? t`Servers`;
+  const host = activeProfile ? serverHost(activeProfile) : target?.detail;
   const isLocal = activeProfile ? activeProfile.mode === "local" : (target?.local ?? false);
   const triggerTone = activeProfile
     ? serverTone(activeProfile)
@@ -227,23 +229,25 @@ export function ServerSwitcherControl({
 
   return (
     <div className="space-switcher server-switcher" ref={rootRef}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={`space-switcher-trigger ${open ? "is-open" : ""}`}
-        aria-label={statusText ? t`Server: ${label}, ${statusText}` : t`Server: ${label}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={toggle}
-      >
-        <span className={`space-avatar space-avatar-sm space-tone-${triggerTone}`} aria-hidden="true">
-          {isLocal ? <IconComputer size={12} /> : <IconServer size={12} />}
-          {triggerDot && <span className={`space-activity-dot space-activity-dot-sm space-activity-${triggerDot}`} />}
-        </span>
-        <span className="space-switcher-name">{label}</span>
-        <IconChevronDown size={14} className="space-switcher-chevron" />
-      </button>
+      <Tooltip label={host ? `${label} (${host})` : label} detail={statusText || undefined} disabled={open}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className={`space-switcher-trigger ${open ? "is-open" : ""}`}
+          aria-label={statusText ? t`Server: ${label}, ${statusText}` : t`Server: ${label}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          onClick={toggle}
+        >
+          <span className={`space-avatar space-avatar-sm space-tone-${triggerTone}`} aria-hidden="true">
+            {isLocal ? <IconComputer size={12} /> : <IconServer size={12} />}
+            {triggerDot && <span className={`space-activity-dot space-activity-dot-sm space-activity-${triggerDot}`} />}
+          </span>
+          <span className="space-switcher-name">{label}</span>
+          <IconChevronDown size={14} className="space-switcher-chevron" />
+        </button>
+      </Tooltip>
 
       {open && (
         <div

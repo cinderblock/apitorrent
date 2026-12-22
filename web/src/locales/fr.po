@@ -3372,6 +3372,10 @@ msgstr "Étiquette effacée sur {count, plural, one {# torrent} many {# de tor
 msgid "Click a torrent to show its details below the list. Double-click still opens a window."
 msgstr "Cliquez sur un torrent pour afficher ses détails sous la liste. Un double-clic ouvre toujours une fenêtre."
 
+#: src/components/ThemePicker.tsx
+msgid "Click for: {next}"
+msgstr "Cliquer pour : {next}"
+
 #: src/settings/OtherSections.tsx
 msgid "Click only selects. Double-click opens the torrent in a window of its own."
 msgstr "Un clic sélectionne seulement. Un double-clic ouvre le torrent dans sa propre fenêtre."
@@ -4048,6 +4052,7 @@ msgstr "Limites de partage par défaut"
 msgid "Default: {path}"
 msgstr "Par défaut : {path}"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Del"
@@ -4527,6 +4532,7 @@ msgstr "Abandonné par son tracker et remplacé par <0>{name}</0>."
 msgid "Dry run"
 msgstr "Simulation"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 msgid "E"
 msgstr "E"
@@ -10576,6 +10582,7 @@ msgstr "Sources, une par ligne <0>(vide : toutes les sources)</0>"
 msgid "Space"
 msgstr "Espace"
 
+#: src/App.tsx
 #: src/components/ShortcutsDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgctxt "key on the keyboard"
