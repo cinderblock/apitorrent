@@ -34,10 +34,6 @@ import {
   IconPause,
   IconPlay,
   IconPlus,
-  IconQueueBottom,
-  IconQueueDown,
-  IconQueueTop,
-  IconQueueUp,
   IconRefresh,
   IconTrash,
   IconUser,
@@ -61,7 +57,7 @@ import { TorrentCards } from "./components/TorrentCards";
 import { showMakePack } from "./components/createTorrentDialog";
 import { looksLikeEpisode } from "./components/packModel";
 import { TorrentContextMenu } from "./components/TorrentContextMenu";
-import { resolveContextSelection } from "./components/torrentMenuModel";
+import { resolveContextSelection, shouldShowQueueActions } from "./components/torrentMenuModel";
 import { TransferDialog } from "./components/TransferDialog";
 import { TorrentTable } from "./components/TorrentTable";
 import { UpdateButton } from "./components/Updates";
@@ -74,6 +70,7 @@ import { formatRate, formatTime, NO_RATE } from "./format";
 import { navigate } from "./router";
 import { openImport } from "./settings/SettingsPage";
 import { SpaceSwitcher } from "./spaces/SpaceSwitcher";
+import { spacesApi } from "./spaces/api";
 import { atLeast, useSpaceContext } from "./spaces/context";
 import { eachOf } from "./state/bulkEdit";
 import { resetChartOptions, updateChartOptions, useChartOptions } from "./state/chartOptions";
@@ -205,6 +202,45 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [speedsOpen, setSpeedsOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+  const [queueLimits, setQueueLimits] = useState<{ maxActiveSeeds: number; maxActive: number }>({
+    maxActiveSeeds: 0,
+    maxActive: 0,
+  });
+  const currentSpaceSlug = space?.current.slug ?? null;
+  useEffect(() => {
+    let live = true;
+    const reqs: Promise<{ maxActiveSeeds: number; maxActive: number }>[] = [
+      api.settings().then(
+        (s) => ({ maxActiveSeeds: s.queue.maxActiveSeeds, maxActive: s.queue.maxActive }),
+        () => ({ maxActiveSeeds: 0, maxActive: 0 }),
+      ),
+    ];
+    if (serverAdmin && currentSpaceSlug) {
+      reqs.push(
+        spacesApi.get(currentSpaceSlug).then(
+          (sp) => ({ maxActiveSeeds: sp.settings.maxActiveSeeds, maxActive: sp.settings.maxActive }),
+          () => ({ maxActiveSeeds: 0, maxActive: 0 }),
+        ),
+      );
+    }
+    void Promise.all(reqs).then((results) => {
+      if (!live) return;
+      setQueueLimits({
+        maxActiveSeeds: Math.max(...results.map((r) => r.maxActiveSeeds)),
+        maxActive: Math.max(...results.map((r) => r.maxActive)),
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [serverAdmin, currentSpaceSlug]);
+  const hasQueuedSeed = useMemo(() => {
+    for (const t of state.torrents.values()) {
+      if (t.state === "queued" && t.progress >= 1) return true;
+    }
+    return false;
+  }, [state.torrents]);
+  const seedQueueLimited = queueLimits.maxActiveSeeds > 0 || queueLimits.maxActive > 0 || hasQueuedSeed;
   const [tabRequest, setTabRequest] = useState<{ tab: DetailTab; seq: number } | null>(null);
   const tabSeq = useRef(0);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -568,6 +604,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
   const torrentMenuActions = useMemo(
     () => ({
       mayWrite,
+      seedQueueLimited,
       labels: labelNames,
       tags: tagNames,
       onResume: (ids: string[]) => runOnEach("resume", ids, api.resume),
@@ -636,7 +673,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
       onExcludeTracker: (t: string) => setView((v) => toggleExcludeCategory(v, "tracker", t)),
       onRemove: (ids: string[]) => setRemoving(ids),
     }),
-    [mayWrite, labelNames, tagNames, runOnEach, narrow, detailsMode, applyLabel, applyTags, queueMoveIds],
+    [mayWrite, seedQueueLimited, labelNames, tagNames, runOnEach, narrow, detailsMode, applyLabel, applyTags, queueMoveIds],
   );
 
   function buildEmptyMenuEntries(openColumns: () => void): ContextMenuEntry[] {
@@ -1018,28 +1055,6 @@ export function App({ status: auth }: { status: AuthStatus }) {
                 </button>
               </Tooltip>
             </div>
-            <div className="button-group wide-only" role="group" aria-label={tr`Queue`}>
-              <Tooltip label={tr`Move to top of queue`}>
-                <button type="button" className="icon-btn" disabled={selection.length === 0} aria-label={tr`Move to the top of the queue`} onClick={() => queueMove("top")}>
-                  <IconQueueTop />
-                </button>
-              </Tooltip>
-              <Tooltip label={tr`Move up the queue`}>
-                <button type="button" className="icon-btn" disabled={selection.length === 0} aria-label={tr`Move up the queue`} onClick={() => queueMove("up")}>
-                  <IconQueueUp />
-                </button>
-              </Tooltip>
-              <Tooltip label={tr`Move down the queue`}>
-                <button type="button" className="icon-btn" disabled={selection.length === 0} aria-label={tr`Move down the queue`} onClick={() => queueMove("down")}>
-                  <IconQueueDown />
-                </button>
-              </Tooltip>
-              <Tooltip label={tr`Move to bottom of queue`}>
-                <button type="button" className="icon-btn" disabled={selection.length === 0} aria-label={tr`Move to the bottom of the queue`} onClick={() => queueMove("bottom")}>
-                  <IconQueueBottom />
-                </button>
-              </Tooltip>
-            </div>
           </>
         )}
         {!mayWrite && <span className="badge"><Trans>Read only</Trans></span>}
@@ -1294,8 +1309,15 @@ export function App({ status: auth }: { status: AuthStatus }) {
             items={[
               { label: tr`Recheck files`, onSelect: () => runOnEach("recheck", selection, api.recheck) },
               { label: tr`Announce now`, onSelect: () => announce(selection) },
-              { label: tr`Move up the queue`, onSelect: () => queueMove("up") },
-              { label: tr`Move down the queue`, onSelect: () => queueMove("down") },
+              ...(shouldShowQueueActions(
+                selection.map((id) => state.torrents.get(id)).filter((t): t is TorrentSummary => t !== undefined),
+                seedQueueLimited,
+              )
+                ? [
+                    { label: tr`Move up the queue`, onSelect: () => queueMove("up") },
+                    { label: tr`Move down the queue`, onSelect: () => queueMove("down") },
+                  ]
+                : []),
               ...(selection.length > 1 || looksLikeEpisode(state.torrents.get(selection[0]!)?.name ?? "")
                 ? [{ label: tr`Make a pack…`, onSelect: () => showMakePack(selection) }]
                 : []),

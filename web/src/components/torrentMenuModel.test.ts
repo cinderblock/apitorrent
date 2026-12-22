@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { TagEdit } from "../api/generated/TagEdit";
 import type { TorrentSummary } from "../api/generated/TorrentSummary";
 import { cleanEntries, type ContextMenuSubmenu } from "./contextMenuModel";
-import { buildTorrentMenuEntries, buildTorrentMenuHeader, resolveContextSelection, type TorrentMenuActions } from "./torrentMenuModel";
+import { buildTorrentMenuEntries, buildTorrentMenuHeader, resolveContextSelection, shouldShowQueueActions, type TorrentMenuActions } from "./torrentMenuModel";
 
 function makeTorrent(overrides: Partial<TorrentSummary> & { id: string; name: string }): TorrentSummary {
   return {
@@ -273,6 +273,36 @@ describe("buildTorrentMenuEntries", () => {
     expect(ids).not.toContain("open-window");
     expect(ids).not.toContain("inspect");
     expect(ids).not.toContain("filter");
+  });
+
+  test("hides Queue submenu for seeding-only selections unless seeding queue limits are active, while keeping Force start", () => {
+    const seedA = makeTorrent({ id: "1", name: "Seed A", state: "seeding" });
+    const seedB = makeTorrent({ id: "2", name: "Seed B", state: "seeding" });
+    const dl = makeTorrent({ id: "3", name: "DL", state: "downloading", progress: 0.4 });
+
+    expect(shouldShowQueueActions([seedA], false)).toBe(false);
+    expect(shouldShowQueueActions([seedA, seedB], false)).toBe(false);
+    expect(shouldShowQueueActions([seedA], true)).toBe(true);
+    expect(shouldShowQueueActions([seedA, dl], false)).toBe(true);
+    expect(shouldShowQueueActions([], true)).toBe(false);
+
+    const seedingUnlimited = buildTorrentMenuEntries([seedA, seedB], makeActions({ seedQueueLimited: false })).map((e) =>
+      e.kind === "separator" ? "---" : e.kind === "label" ? e.text : e.id,
+    );
+    expect(seedingUnlimited).not.toContain("queue");
+    expect(seedingUnlimited).toContain("force-start");
+
+    const seedingLimited = buildTorrentMenuEntries([seedA], makeActions({ seedQueueLimited: true })).map((e) =>
+      e.kind === "separator" ? "---" : e.kind === "label" ? e.text : e.id,
+    );
+    expect(seedingLimited).toContain("queue");
+    expect(seedingLimited).toContain("force-start");
+
+    const mixed = buildTorrentMenuEntries([seedA, dl], makeActions({ seedQueueLimited: false })).map((e) =>
+      e.kind === "separator" ? "---" : e.kind === "label" ? e.text : e.id,
+    );
+    expect(mixed).toContain("queue");
+    expect(mixed).toContain("force-start");
   });
 });
 

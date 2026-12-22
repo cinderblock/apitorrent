@@ -6080,6 +6080,7 @@ msgid "keep"
 msgstr "不变"
 
 #: src/components/BulkEdit.tsx
+#: src/components/FilesTreeTab.tsx
 #: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
@@ -6092,6 +6093,10 @@ msgstr "保留"
 #: src/rules/RuleEditor.tsx
 msgid "Keep a path that always names the newest completed release"
 msgstr "保留一个始终指向最新已完成发布的路径"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep all"
+msgstr "全部保留"
 
 #: src/components/BulkEdit.tsx
 msgid "Keep as is"
@@ -6121,6 +6126,14 @@ msgstr "保留的发布数须在 0（全部）到 1000 之间。"
 msgid "Keep editing"
 msgstr "继续编辑"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Keep file"
+msgstr "保留文件"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep folder"
+msgstr "保留文件夹"
+
 #: src/settings/ServerSections.tsx
 msgid "Keep free on each disk"
 msgstr "每个磁盘保留的可用空间"
@@ -6130,6 +6143,18 @@ msgstr "每个磁盘保留的可用空间"
 #: src/settings/ServerSections.tsx
 msgid "Keep it"
 msgstr "保留"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep matching ({count})"
+msgstr "保留符合项（{count}）"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep or skip {path}"
+msgstr "保留或跳过 {path}"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Keep or skip folder {name}"
+msgstr "保留或跳过文件夹 {name}"
 
 #: src/rules/ruleForm.ts
 msgid "keep seeding"
@@ -7020,10 +7045,6 @@ msgstr "移动到"
 msgid "Move to bottom"
 msgstr "移到底部"
 
-#: src/App.tsx
-msgid "Move to bottom of queue"
-msgstr "移到队列底部"
-
 #: src/components/AddAdvancedOptions.tsx
 msgid "Move to held area"
 msgstr "移到保留区"
@@ -7032,27 +7053,15 @@ msgstr "移到保留区"
 msgid "Move to Recycle Bin"
 msgstr "移到回收站"
 
-#: src/App.tsx
-msgid "Move to the bottom of the queue"
-msgstr "移到队列底部"
-
 #: src/components/BulkEdit.tsx
 #: src/components/FilesTreeTab.tsx
 #: src/components/MultiDetailPane.tsx
 msgid "Move to the held area"
 msgstr "移到保留区"
 
-#: src/App.tsx
-msgid "Move to the top of the queue"
-msgstr "移到队列顶部"
-
 #: src/components/torrentMenuModel.tsx
 msgid "Move to top"
 msgstr "移到顶部"
-
-#: src/App.tsx
-msgid "Move to top of queue"
-msgstr "移到队列顶部"
 
 #: src/components/trash.ts
 msgid "Move to trash"
@@ -8932,7 +8941,6 @@ msgstr "放回文件不会重新添加其种子。请用相同的文件夹添加
 msgid "Queries"
 msgstr "查询"
 
-#: src/App.tsx
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
@@ -10528,6 +10536,10 @@ msgstr "跳过"
 msgid "Skip all"
 msgstr "全部跳过"
 
+#: src/components/FilesTreeTab.tsx
+msgid "Skip file"
+msgstr "跳过文件"
+
 #: src/settings/ServerSections.tsx
 msgid "Skip files that match a pattern"
 msgstr "跳过符合规则的文件"
@@ -10535,6 +10547,10 @@ msgstr "跳过符合规则的文件"
 #: src/components/AddAdvancedOptions.tsx
 msgid "Skip files that match the patterns in settings"
 msgstr "跳过符合设置中规则的文件"
+
+#: src/components/FilesTreeTab.tsx
+msgid "Skip folder"
+msgstr "跳过文件夹"
 
 #: src/components/FilesTreeTab.tsx
 msgid "Skip matching ({count})"

@@ -71,6 +71,43 @@ function priorityLabel(p: number): string {
   return PRIORITY_NAMES.get(nearestFilePriority(p)) ?? tr`Normal`;
 }
 
+/** Whether they are all downloaded: then a priority only says whether to keep them. */
+function allFilesComplete(entries: readonly TreeFileEntry[]): boolean {
+  return entries.length > 0 && entries.every((e) => e.file.progress >= 1);
+}
+
+type KeepState = "keep" | "skip" | "mixed";
+
+/** Whether downloaded files are kept: any priority but Skip. */
+function completedKeepState(entries: readonly TreeFileEntry[]): KeepState {
+  let hasKeep = false;
+  let hasSkip = false;
+  for (const e of entries) {
+    if (e.file.priority > 0) hasKeep = true;
+    else hasSkip = true;
+    if (hasKeep && hasSkip) return "mixed";
+  }
+  return hasSkip ? "skip" : "keep";
+}
+
+/** In place of a priority, for files that are downloaded. */
+function KeepChoice({ label, state, readOnly, onChange }: { label: string; state: KeepState; readOnly: boolean; onChange: (priority: number) => void }) {
+  if (readOnly) {
+    if (state === "mixed") return <span className="muted"><Trans>Mixed</Trans></span>;
+    return state === "skip" ? <Trans>Skip</Trans> : <Trans>Keep</Trans>;
+  }
+  return (
+    <div className="segmented segmented-cell" role="group" aria-label={label}>
+      <button type="button" className={state === "keep" ? "active" : ""} aria-pressed={state === "keep"} onClick={() => state !== "keep" && onChange(4)}>
+        <Trans>Keep</Trans>
+      </button>
+      <button type="button" className={state === "skip" ? "active" : ""} aria-pressed={state === "skip"} onClick={() => state !== "skip" && onChange(0)}>
+        <Trans>Skip</Trans>
+      </button>
+    </div>
+  );
+}
+
 function copy(text: string, what?: string) {
   void copyText(text, what);
 }
@@ -319,7 +356,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
       await Promise.all([...byTorrent].map(([id, priorities]) => api.setFilePriorities(id, priorities)));
       refetch();
       if (notify) {
-        const label = priorityLabel(priority);
+        const label = allFilesComplete(entries) && priority > 0 ? tr`Keep` : priorityLabel(priority);
         showToast(tr`Set ${plural({ files: entries.length }, { one: "# file", other: "# files" })} to ${label}`, "ok");
       }
     } catch (e) {
@@ -347,18 +384,38 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     const singleEntry = node.entries.length === 1 ? primary : null;
 
     if (!readOnly) {
-      entries.push({
-        kind: "submenu",
-        id: "priority",
-        label: tr`Priority`,
-        items: PRIORITIES.map(([p, name]) => ({
-          kind: "action",
-          id: `prio-${p}`,
-          label: name,
-          checked: node.priority === p,
-          onSelect: () => void applyPriorities(node.entries, p, node.entries.length > 1),
-        })),
-      });
+      if (allFilesComplete(node.entries)) {
+        const keepState = completedKeepState(node.entries);
+        if (keepState !== "keep") {
+          entries.push({
+            kind: "action",
+            id: "file-keep",
+            label: tr`Keep file`,
+            onSelect: () => void applyPriorities(node.entries, 4, node.entries.length > 1),
+          });
+        }
+        if (keepState !== "skip") {
+          entries.push({
+            kind: "action",
+            id: "file-skip",
+            label: tr`Skip file`,
+            onSelect: () => void applyPriorities(node.entries, 0, node.entries.length > 1),
+          });
+        }
+      } else {
+        entries.push({
+          kind: "submenu",
+          id: "priority",
+          label: tr`Priority`,
+          items: PRIORITIES.map(([p, name]) => ({
+            kind: "action",
+            id: `prio-${p}`,
+            label: name,
+            checked: node.priority === p,
+            onSelect: () => void applyPriorities(node.entries, p, node.entries.length > 1),
+          })),
+        });
+      }
       if (singleEntry && f.priority > 0 && (f.progress < 1 || f.sequential)) {
         entries.push({
           kind: "action",
@@ -540,18 +597,38 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
   function folderMenuEntries(folder: TreeFolderNode): ContextMenuEntry[] {
     const entries: ContextMenuEntry[] = [];
     if (!readOnly) {
-      entries.push({
-        kind: "submenu",
-        id: "folder-priority",
-        label: tr`Priority for folder`,
-        items: PRIORITIES.map(([p, name]) => ({
-          kind: "action",
-          id: `folder-prio-${p}`,
-          label: name,
-          checked: folder.priority === p,
-          onSelect: () => void applyPriorities(folder.entries, p, true),
-        })),
-      });
+      if (allFilesComplete(folder.entries)) {
+        const keepState = completedKeepState(folder.entries);
+        if (keepState !== "keep") {
+          entries.push({
+            kind: "action",
+            id: "folder-keep",
+            label: tr`Keep folder`,
+            onSelect: () => void applyPriorities(folder.entries, 4, true),
+          });
+        }
+        if (keepState !== "skip") {
+          entries.push({
+            kind: "action",
+            id: "folder-skip",
+            label: tr`Skip folder`,
+            onSelect: () => void applyPriorities(folder.entries, 0, true),
+          });
+        }
+      } else {
+        entries.push({
+          kind: "submenu",
+          id: "folder-priority",
+          label: tr`Priority for folder`,
+          items: PRIORITIES.map(([p, name]) => ({
+            kind: "action",
+            id: `folder-prio-${p}`,
+            label: name,
+            checked: folder.priority === p,
+            onSelect: () => void applyPriorities(folder.entries, p, true),
+          })),
+        });
+      }
       if (folder.renameTarget) {
         const target = folder.renameTarget;
         entries.push({
@@ -767,7 +844,14 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         </td>
         <td>{fileLocationBadge(f)}</td>
         <td>
-          {readOnly ? (
+          {allFilesComplete(node.entries) ? (
+            <KeepChoice
+              label={tr`Keep or skip ${{ path: displayPath }}`}
+              state={completedKeepState(node.entries)}
+              readOnly={readOnly}
+              onChange={(p) => void applyPriorities(node.entries, p, sharedCount > 1)}
+            />
+          ) : readOnly ? (
             node.priority === null ? (
               <span className="muted">
                 <Trans>Mixed</Trans>
@@ -896,7 +980,14 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
         </td>
         <td />
         <td>
-          {readOnly ? (
+          {allFilesComplete(folder.entries) ? (
+            <KeepChoice
+              label={tr`Keep or skip folder ${{ name: folder.name }}`}
+              state={completedKeepState(folder.entries)}
+              readOnly={readOnly}
+              onChange={(p) => void applyPriorities(folder.entries, p, true)}
+            />
+          ) : readOnly ? (
             folder.priority === null ? (
               <span className="muted">
                 <Trans>Mixed</Trans>
@@ -1071,27 +1162,48 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
           )}
           {!readOnly && totalFiles > 1 && (
             <span className="files-bulk">
-              <button
-                type="button"
-                disabled={tree.entries.length === 0}
-                onClick={() => void applyPriorities(tree.entries, 4, true)}
-              >
-                {needle ? tr`Select matching (${{ count: tree.uniqueFileCount }})` : tr`All normal`}
-              </button>
-              <button
-                type="button"
-                disabled={tree.entries.length === 0}
-                onClick={() => void applyPriorities(tree.entries, 7, true)}
-              >
-                {needle ? tr`High priority` : tr`All high`}
-              </button>
-              <button
-                type="button"
-                disabled={tree.entries.length === 0}
-                onClick={() => void applyPriorities(tree.entries, 0, true)}
-              >
-                {needle ? tr`Skip matching (${{ count: tree.uniqueFileCount }})` : tr`Skip all`}
-              </button>
+              {allFilesComplete(tree.entries) ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={tree.entries.length === 0}
+                    onClick={() => void applyPriorities(tree.entries, 4, true)}
+                  >
+                    {needle ? tr`Keep matching (${{ count: tree.uniqueFileCount }})` : tr`Keep all`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tree.entries.length === 0}
+                    onClick={() => void applyPriorities(tree.entries, 0, true)}
+                  >
+                    {needle ? tr`Skip matching (${{ count: tree.uniqueFileCount }})` : tr`Skip all`}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={tree.entries.length === 0}
+                    onClick={() => void applyPriorities(tree.entries, 4, true)}
+                  >
+                    {needle ? tr`Select matching (${{ count: tree.uniqueFileCount }})` : tr`All normal`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tree.entries.length === 0}
+                    onClick={() => void applyPriorities(tree.entries, 7, true)}
+                  >
+                    {needle ? tr`High priority` : tr`All high`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tree.entries.length === 0}
+                    onClick={() => void applyPriorities(tree.entries, 0, true)}
+                  >
+                    {needle ? tr`Skip matching (${{ count: tree.uniqueFileCount }})` : tr`Skip all`}
+                  </button>
+                </>
+              )}
             </span>
           )}
         </div>
