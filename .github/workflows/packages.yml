@@ -76,6 +76,8 @@ jobs:
           # What the packages installed so far trust.
           diff <(gpg --show-keys --with-colons site/key.asc | grep '^fpr') \
                <(gpg --show-keys --with-colons release/package-signing.asc | grep '^fpr')
+          # The same key, but gpg writes it differently: publish the very file the packages have.
+          cp release/package-signing.asc site/key.asc
           du -sh site
       - if: steps.packages.outputs.build
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
