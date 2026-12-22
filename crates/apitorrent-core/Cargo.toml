@@ -32,7 +32,7 @@ fs4.workspace = true
 futures-util.workspace = true
 hex.workspace = true
 # The speed schedule's time zone.
-jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
+jiff = { version = "1.1", features = ["tzdb-bundle-always"] }
 apitorrent-memory.workspace = true
 rand.workspace = true
 regex.workspace = true
