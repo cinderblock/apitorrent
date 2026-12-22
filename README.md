@@ -226,6 +226,25 @@ without a tunnel, see "Reaching it from other machines" below.
 - It updates itself (Settings → Updates). Running the script again also upgrades, and
   keeps the choices made the first time.
 
+**With apt**, on Debian or Ubuntu:
+
+```sh
+sudo curl -fsSLo /usr/share/keyrings/apitorrent.asc https://cinderblock.github.io/apitorrent/key.asc
+sudo curl -fsSLo /etc/apt/sources.list.d/apitorrent.sources https://cinderblock.github.io/apitorrent/apitorrent.sources
+sudo apt update && sudo apt install apitorrentd
+```
+
+**With dnf**, on Fedora, RHEL, Rocky Linux, or AlmaLinux:
+
+```sh
+sudo curl -fsSLo /etc/yum.repos.d/apitorrent.repo https://cinderblock.github.io/apitorrent/apitorrent.repo
+sudo dnf install apitorrentd
+sudo systemctl enable --now apitorrentd
+```
+
+`sudo cat /var/lib/apitorrent/setup-token` shows the setup token for creating the first admin.
+[More about the packages](packaging/linux/README.md): settings, running as another user, and upgrades.
+
 **With Homebrew**, on Linux or a Mac with Apple silicon:
 
 ```sh

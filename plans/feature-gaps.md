@@ -65,7 +65,7 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
 15. [x] **Plugins** (branch `gaps/plugins`)
     - Torrent search through Torznab; unpack archives. See
       [`search-and-unpack.md`](search-and-unpack.md).
-16. [ ] **Reach** (branch `gaps/reach`)
+16. [x] **Reach** (branch `gaps/reach`)
     - The interface in other languages; phone apps through the qBittorrent-compatible API;
       packages for Linux distros, Homebrew, and NAS systems. Submitting a package to someone
       else's project needs the user's yes for each one.
