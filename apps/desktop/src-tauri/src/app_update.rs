@@ -53,9 +53,17 @@ fn key() -> Option<UpdateKey> {
 
 const NO_KEY: &str = "this build has no update signing key, so it can only report new versions";
 
+/// The plugin makes its own HTTP client, which takes rustls's process-wide provider and panics
+/// without one. Everything else here passes the provider explicitly.
+fn use_tls_provider() {
+    // An error only means that there is one already.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+}
+
 /// The updater plugin, with the compiled-in key when there is one. Without it the key
 /// stays empty, so nothing can verify and nothing installs.
 pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R, tauri_plugin_updater::Config> {
+    use_tls_provider();
     let mut b = tauri_plugin_updater::Builder::new();
     if let Some(k) = key() {
         b = b.pubkey(k.as_text());

@@ -36,7 +36,7 @@ jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 apitorrent-memory.workspace = true
 rand.workspace = true
 regex.workspace = true
-ring.workspace = true
+aws-lc-rs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rusqlite.workspace = true

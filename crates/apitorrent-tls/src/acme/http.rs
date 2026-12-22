@@ -1,7 +1,7 @@
 //! instant-acme's HTTP client, over our reqwest with strict TLS.
 //!
 //! instant-acme's built-in client (hyper-rustls) would be a second HTTP stack and would
-//! pick up rustls's process-wide default provider. This one uses ring explicitly, verifies
+//! pick up rustls's process-wide default provider. This one uses aws-lc-rs explicitly, verifies
 //! the ACME server with the OS (or, for a private ACME CA, only the roots given), ignores
 //! proxy environment variables, and never follows redirects (ACME doesn't use them).
 

@@ -30,7 +30,7 @@ pub(crate) fn client_config(bound: bool) -> Result<ClientConfig, TrackerError> {
 /// A rustls configuration that verifies the server as this module describes, for any
 /// protocol.
 ///
-/// The crypto provider is passed in explicitly (ring), so this neither depends on nor
+/// The crypto provider is passed in explicitly (aws-lc-rs), so this neither depends on nor
 /// changes rustls's process-wide default provider.
 ///
 /// `bound`: for a client that keeps to one network interface. Windows and macOS may fetch
@@ -38,7 +38,7 @@ pub(crate) fn client_config(bound: bool) -> Result<ClientConfig, TrackerError> {
 /// and so tell others which tracker is in use from the wrong address. There the check is
 /// webpki's, as it always is on Linux, with the OS's trusted roots.
 pub fn strict_tls(bound: bool) -> Result<ClientConfig, TrackerError> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let builder = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(TrackerError::network)?;
