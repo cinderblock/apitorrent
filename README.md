@@ -132,8 +132,9 @@ Most of this is built.
   many to keep. Before a restore, apitorrent shows what it would add and change. If your files
   are in other folders now, say where, and torrents go on seeding from there. Restoring never
   removes a torrent, and never touches your downloaded files. The file also has your tracker
-  passkeys, proxy password, and archive passwords in it, so store it as safely as a password. Users, API tokens,
-  automation rules, and plugins aren't in it.
+  passkeys, proxy password, and archive passwords in it, so store it as safely as a password.
+  Downloaded files, users, API tokens, HTTPS certificates, automation rules, and plugins aren't
+  in it.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
   at 100,000 pieces.

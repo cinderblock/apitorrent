@@ -103,16 +103,16 @@ describe("what restoring would do", () => {
   test("says it all before anything happens", () => {
     const html = render(preview);
     for (const said of [
-      "Restoring only adds torrents and spaces. It never removes any, and never changes your downloaded files.",
+      "Restoring never removes torrents or spaces, and never changes your downloaded files. Settings and existing spaces are replaced only if you choose that below.",
       "Add 9 torrents",
-      "The backup has 12. 2 are already here and stay as they are.",
+      "The backup has 12 torrents. 2 are already on this server and stay as they are.",
       "Creates the space TV.",
-      "3 torrents will be paused",
+      "3 torrents will be added paused because",
       "This folder doesn&#x27;t exist.",
       "1 torrent can&#x27;t be added",
       "Broken: its magnet link in the backup is broken",
-      "Changes are in Transfers.",
-      "settings of the space Films change. The network interfaces stay as they are here.",
+      "Settings in Transfers will be replaced.",
+      "settings of the space Films will be replaced. Network interface settings won’t be replaced.",
     ]) {
       expect(html).toContain(said);
     }
@@ -132,6 +132,13 @@ describe("what restoring would do", () => {
     const html = render({ ...preview, toAdd: 0, spaces: [], settings: [] });
     expect(html).toMatch(/<details class="s-restore-skipped" open="">/);
     expect(html).toMatch(/<button type="button" class="primary" disabled="">Restore</);
+  });
+
+  test("a restore that only creates spaces says so", () => {
+    const html = render({ ...preview, toAdd: 0, settings: [], spaces: preview.spaces.slice(0, 1) });
+    expect(html).toContain("Add 1 space");
+    expect(html).not.toContain("No torrents to add");
+    expect(html).toMatch(/<button type="button" class="primary">Restore</);
   });
 
   test("there is nothing to restore when all of it is here", () => {

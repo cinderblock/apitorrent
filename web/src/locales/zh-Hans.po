@@ -114,8 +114,8 @@ msgstr "{0, plural, other {# 个相同副本}}"
 
 #. placeholder {0}: preview.here
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# is already here and stays as it is.} other {# are already here and stay as they are.}}"
-msgstr "{0, plural, other {# 个已在这里，保持不变。}}"
+msgid "{0, plural, one {# is already on this server and stays as it is.} other {# are already on this server and stay as they are.}}"
+msgstr "{0, plural, other {# 个已在此服务器上，保持不变。}}"
 
 #. placeholder {0}: s.skipped
 #: src/settings/blocklist.ts
@@ -144,8 +144,8 @@ msgstr "{0, plural, other {# 个种子无法添加}}"
 
 #. placeholder {0}: status.withoutFiles
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# torrent is paused, because its files are missing or have changed since the backup. Put the files back before you resume it, or it downloads them again.} other {# torrents are paused, because their files are missing or have changed since the backup. Put the files back before you resume them, or they download them again.}}"
-msgstr "{0, plural, other {# 个种子已暂停，因为其文件缺失，或在备份之后有更改。继续之前请先放回文件，否则会重新下载。}}"
+msgid "{0, plural, one {# torrent is paused because its files are missing or have changed since the backup. Put the files back before you resume it, or apitorrent will download them again.} other {# torrents are paused because their files are missing or have changed since the backup. Put the files back before you resume them, or apitorrent will download them again.}}"
+msgstr "{0, plural, other {# 个种子已暂停，因为其文件缺失，或在备份之后有更改。继续之前请先放回文件，否则 apitorrent 会重新下载。}}"
 
 #. placeholder {0}: status.skippedTotal
 #: src/settings/RestoreBackup.tsx
@@ -154,8 +154,8 @@ msgstr "{0, plural, other {# 个种子未添加}}"
 
 #. placeholder {0}: preview.withoutFiles
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# torrent will be paused, because its files are missing or have changed since the backup.} other {# torrents will be paused, because their files are missing or have changed since the backup.}}"
-msgstr "{0, plural, other {# 个种子将会暂停，因为其文件缺失，或在备份之后有更改。}}"
+msgid "{0, plural, one {# torrent will be added paused because its files are missing or have changed since the backup. If the files moved, enter their new folder below. Otherwise, put them back before resuming, or apitorrent will download them again.} other {# torrents will be added paused because their files are missing or have changed since the backup. If the files moved, enter their new folders below. Otherwise, put them back before resuming, or apitorrent will download them again.}}"
+msgstr "{0, plural, other {# 个种子将以暂停状态添加，因为其文件缺失，或在备份之后有更改。如果文件已移动，请在下方输入新的文件夹。否则，请在继续之前放回文件，不然 apitorrent 会重新下载。}}"
 
 #. placeholder {0}: f.torrents
 #: src/settings/RestoreBackup.tsx
@@ -181,6 +181,11 @@ msgstr "{0, plural, other {<1>#</1> 个节点}}"
 msgid "{0, plural, one {<0>#</0> seed} other {<1>#</1> seeds}}"
 msgstr "{0, plural, other {<1>#</1> 个做种者}}"
 
+#. placeholder {0}: newSpaces.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Add # space} other {Add # spaces}}"
+msgstr "{0, plural, other {添加 # 个空间}}"
+
 #. placeholder {0}: preview.toAdd
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Add # torrent} other {Add # torrents}}"
@@ -203,13 +208,13 @@ msgstr "{0, plural, other {再显示 # 个}}"
 
 #. placeholder {0}: preview.torrents
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {The backup has #.} other {The backup has #.}}"
-msgstr "{0, plural, other {备份中有 # 个。}}"
+msgid "{0, plural, one {The backup has # torrent.} other {The backup has # torrents.}}"
+msgstr "{0, plural, other {备份中有 # 个种子。}}"
 
 #. placeholder {0}: spaces.length
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {The name, description, or settings of the space {spaces} change.} other {The names, descriptions, or settings of the spaces {spaces} change.}}"
-msgstr "{0, plural, other {空间 {spaces} 的名称、描述或设置会更改。}}"
+msgid "{0, plural, one {The name, description, or settings of the space {spaces} will be replaced.} other {The names, descriptions, or settings of the spaces {spaces} will be replaced.}}"
+msgstr "{0, plural, other {空间 {spaces} 的名称、描述或设置将被替换。}}"
 
 #. placeholder {0}: e.retryAfter
 #: src/auth/flow.ts
@@ -3068,10 +3073,6 @@ msgstr "更改时间"
 msgid "changed in {client}"
 msgstr "在 {client} 中更改过"
 
-#: src/settings/RestoreBackup.tsx
-msgid "Changes are in {sections}."
-msgstr "更改涉及 {sections}。"
-
 #: src/rules/RulesPage.tsx
 msgid "Changes it already made stay as they are."
 msgstr "它已做的更改保持不变。"
@@ -3121,6 +3122,10 @@ msgstr "检查连接"
 msgid "Check every (minutes)"
 msgstr "检查间隔（分钟）"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Check folders"
+msgstr "检查文件夹"
+
 #: src/components/Updates.tsx
 msgid "Check for a new release once a day"
 msgstr "每天检查一次新版本"
@@ -3145,14 +3150,6 @@ msgstr "请确认页面显示相同的配对码，然后批准。<0>再次打开
 #: src/plugins/settingsSchema.ts
 msgid "check the apitorrent API tokens its clients sign in with, and learn whose they are"
 msgstr "验证其客户端登录所用的 apitorrent API 令牌，并得知令牌属于谁"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Check the changed folders first."
-msgstr "请先检查更改过的文件夹。"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Check these folders"
-msgstr "检查这些文件夹"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
@@ -3184,6 +3181,10 @@ msgstr "正在检查…"
 #: src/components/AddTorrent.tsx
 msgid "Choose .torrent…"
 msgstr "选择 .torrent 文件…"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Choose “Check folders” before restoring."
+msgstr "恢复之前，请先选择“检查文件夹”。"
 
 #: src/components/ServerFolders.tsx
 msgid "Choose a folder"
@@ -5441,8 +5442,8 @@ msgid "If the files are in another folder, set the path in Options."
 msgstr "如果文件在其他文件夹中，请在“选项”中设置路径。"
 
 #: src/settings/RestoreBackup.tsx
-msgid "If your files are in another folder now, enter it here, and then check the folders."
-msgstr "如果文件现在位于其他文件夹，请在此输入，然后检查文件夹。"
+msgid "If your files moved to another folder, enter the new path below, then choose “Check folders”."
+msgstr "如果文件已移到其他文件夹，请在下方输入新路径，然后选择“检查文件夹”。"
 
 #: src/components/JobProgress.tsx
 #: src/settings/model.ts
@@ -6443,8 +6444,8 @@ msgid "Low space ({folder})"
 msgstr "磁盘空间不足（{folder}）"
 
 #: src/settings/RestoreBackup.tsx
-msgid "Made {madeAt} by apitorrent {version}. Restoring only adds torrents and spaces. It never removes any, and never changes your downloaded files."
-msgstr "由 apitorrent {version} 创建于 {madeAt}。恢复只会添加种子和空间，绝不会移除任何种子或空间，也不会更改已下载的文件。"
+msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Settings and existing spaces are replaced only if you choose that below."
+msgstr "由 apitorrent {version} 创建于 {madeAt}。恢复绝不会移除种子或空间，也不会更改已下载的文件。只有在下方选择后，才会替换设置和现有空间。"
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -6927,6 +6928,10 @@ msgstr "网络访问"
 #: src/desktop/ProfilesPanel.tsx
 msgid "Network access failed: {error}"
 msgstr "网络访问失败：{error}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Network interface settings won’t be replaced."
+msgstr "网络接口设置不会被替换。"
 
 #: src/settings/NetworkCard.tsx
 #: src/spaces/SpacesPage.tsx
@@ -9870,6 +9875,10 @@ msgstr "设置 → 导入"
 msgid "Settings for {spaceName}; other spaces have their own."
 msgstr "{spaceName} 的设置；其他空间各有自己的设置。"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Settings in {sections} will be replaced."
+msgstr "{sections} 中的设置将被替换。"
+
 #: src/plugins/PluginsPage.tsx
 msgid "Settings saved."
 msgstr "设置已保存。"
@@ -10161,8 +10170,8 @@ msgid "Some are private. Many private trackers allow only the clients they appro
 msgstr "其中一些是私有种子。许多私有 Tracker 只允许经其认可的客户端，有些还要求告知新的 IP 地址。请先确认以下 Tracker："
 
 #: src/settings/RestoreBackup.tsx
-msgid "Some folders aren't on this server. If your files are in another folder now, enter it here, and then check the folders."
-msgstr "此服务器上缺少某些文件夹。如果文件现在位于其他文件夹，请在此输入，然后检查文件夹。"
+msgid "Some backup folders aren't on this server. If your files moved, enter their new paths below, then choose “Check folders”."
+msgstr "此服务器上缺少备份中的某些文件夹。如果文件已移动，请在下方输入新路径，然后选择“检查文件夹”。"
 
 #: src/settings/ServerSections.tsx
 msgid "Some networks throttle or block plain BitTorrent traffic."
@@ -10845,10 +10854,6 @@ msgstr "移动已完成。可查看每个种子的位置。"
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "移动在后台进行，每次一个种子。文件到位之前，种子显示为“移动中”；如果移动失败，种子会留在原处并说明原因。"
 
-#: src/settings/RestoreBackup.tsx
-msgid "The network interfaces stay as they are here."
-msgstr "网络接口保持此处的设置不变。"
-
 #: src/components/TrackerPasskeysSection.tsx
 msgid "The new passkey, as the tracker shows it"
 msgstr "Tracker 上显示的新 Passkey"
@@ -10860,10 +10865,6 @@ msgstr "新空间"
 #: src/settings/LogSection.tsx
 msgid "The newest lines are at the bottom. Passwords, tokens, and tracker passkeys are left out."
 msgstr "最新的行在底部。密码、令牌和 Tracker Passkey 不会显示。"
-
-#: src/settings/BackupsCard.tsx
-msgid "The oldest is deleted when there are more. Backups you make yourself stay until you delete them."
-msgstr "超出数量时会删除最旧的。手动创建的备份会一直保留，直到你将其删除。"
 
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
@@ -12471,6 +12472,10 @@ msgstr "整个种子完成时"
 #: src/components/fileSettings.ts
 msgid "When the whole torrent is done"
 msgstr "整个种子完成时"
+
+#: src/settings/BackupsCard.tsx
+msgid "When there are more than this, the oldest automatic backups are deleted first. Backups you make by hand stay until you delete them."
+msgstr "超出此数量时，会先删除最旧的自动备份。手动创建的备份会一直保留，直到你将其删除。"
 
 #: src/components/ImportWizard.tsx
 msgid "When you take them over, apitorrent pauses each running torrent in {name}, waits until it has stopped, then starts it here. Torrents already stopped there stay paused here."

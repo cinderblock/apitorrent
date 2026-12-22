@@ -85,6 +85,11 @@ stay a way back for one server.
 4. [x] Backup and restore
 5. [x] Gemini review of the new UI text and docs, applied (2026-12-20); checks on Linux,
    Windows, and macOS; step 10 ticked
+6. [x] A second Gemini review of the restore page's final text arrived after step 10 landed
+   (2026-12-21) and was applied: what a restore replaces is said up front, one name for
+   "Check folders", "will be replaced" instead of "change", what to do about missing files,
+   and clearer errors in `plan.rs` and `restore.rs`. Kept "any more", which the codebase uses
+   throughout.
 
 ## Findings
 

@@ -114,8 +114,8 @@ msgstr "{0, plural, one {# identische Kopie} other {# identische Kopien}}"
 
 #. placeholder {0}: preview.here
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# is already here and stays as it is.} other {# are already here and stay as they are.}}"
-msgstr "{0, plural, one {# ist bereits hier und bleibt, wie er ist.} other {# sind bereits hier und bleiben, wie sie sind.}}"
+msgid "{0, plural, one {# is already on this server and stays as it is.} other {# are already on this server and stay as they are.}}"
+msgstr "{0, plural, one {# ist bereits auf diesem Server und bleibt, wie er ist.} other {# sind bereits auf diesem Server und bleiben, wie sie sind.}}"
 
 #. placeholder {0}: s.skipped
 #: src/settings/blocklist.ts
@@ -144,8 +144,8 @@ msgstr "{0, plural, one {# Torrent kann nicht hinzugefügt werden} other {# Torr
 
 #. placeholder {0}: status.withoutFiles
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# torrent is paused, because its files are missing or have changed since the backup. Put the files back before you resume it, or it downloads them again.} other {# torrents are paused, because their files are missing or have changed since the backup. Put the files back before you resume them, or they download them again.}}"
-msgstr "{0, plural, one {# Torrent ist pausiert, weil seine Dateien fehlen oder sich seit dem Backup geändert haben. Legen Sie die Dateien zurück, bevor Sie ihn fortsetzen, sonst lädt er sie erneut herunter.} other {# Torrents sind pausiert, weil ihre Dateien fehlen oder sich seit dem Backup geändert haben. Legen Sie die Dateien zurück, bevor Sie sie fortsetzen, sonst laden sie sie erneut herunter.}}"
+msgid "{0, plural, one {# torrent is paused because its files are missing or have changed since the backup. Put the files back before you resume it, or apitorrent will download them again.} other {# torrents are paused because their files are missing or have changed since the backup. Put the files back before you resume them, or apitorrent will download them again.}}"
+msgstr "{0, plural, one {# Torrent ist pausiert, weil seine Dateien fehlen oder sich seit dem Backup geändert haben. Legen Sie die Dateien zurück, bevor Sie ihn fortsetzen, sonst lädt apitorrent sie erneut herunter.} other {# Torrents sind pausiert, weil ihre Dateien fehlen oder sich seit dem Backup geändert haben. Legen Sie die Dateien zurück, bevor Sie sie fortsetzen, sonst lädt apitorrent sie erneut herunter.}}"
 
 #. placeholder {0}: status.skippedTotal
 #: src/settings/RestoreBackup.tsx
@@ -154,8 +154,8 @@ msgstr "{0, plural, one {# Torrent wurde nicht hinzugefügt} other {# Torrents w
 
 #. placeholder {0}: preview.withoutFiles
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# torrent will be paused, because its files are missing or have changed since the backup.} other {# torrents will be paused, because their files are missing or have changed since the backup.}}"
-msgstr "{0, plural, one {# Torrent wird pausiert, weil seine Dateien fehlen oder sich seit dem Backup geändert haben.} other {# Torrents werden pausiert, weil ihre Dateien fehlen oder sich seit dem Backup geändert haben.}}"
+msgid "{0, plural, one {# torrent will be added paused because its files are missing or have changed since the backup. If the files moved, enter their new folder below. Otherwise, put them back before resuming, or apitorrent will download them again.} other {# torrents will be added paused because their files are missing or have changed since the backup. If the files moved, enter their new folders below. Otherwise, put them back before resuming, or apitorrent will download them again.}}"
+msgstr "{0, plural, one {# Torrent wird pausiert hinzugefügt, weil seine Dateien fehlen oder sich seit dem Backup geändert haben. Wurden die Dateien verschoben, geben Sie unten ihren neuen Ordner ein. Sonst legen Sie sie vor dem Fortsetzen zurück, oder apitorrent lädt sie erneut herunter.} other {# Torrents werden pausiert hinzugefügt, weil ihre Dateien fehlen oder sich seit dem Backup geändert haben. Wurden die Dateien verschoben, geben Sie unten ihre neuen Ordner ein. Sonst legen Sie sie vor dem Fortsetzen zurück, oder apitorrent lädt sie erneut herunter.}}"
 
 #. placeholder {0}: f.torrents
 #: src/settings/RestoreBackup.tsx
@@ -181,6 +181,11 @@ msgstr "{0, plural, one {<0>#</0> Peer} other {<1>#</1> Peers}}"
 msgid "{0, plural, one {<0>#</0> seed} other {<1>#</1> seeds}}"
 msgstr "{0, plural, one {<0>#</0> Seed} other {<1>#</1> Seeds}}"
 
+#. placeholder {0}: newSpaces.length
+#: src/settings/RestoreBackup.tsx
+msgid "{0, plural, one {Add # space} other {Add # spaces}}"
+msgstr "{0, plural, one {# Bereich hinzufügen} other {# Bereiche hinzufügen}}"
+
 #. placeholder {0}: preview.toAdd
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Add # torrent} other {Add # torrents}}"
@@ -203,13 +208,13 @@ msgstr "{0, plural, one {# weiteren anzeigen} other {# weitere anzeigen}}"
 
 #. placeholder {0}: preview.torrents
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {The backup has #.} other {The backup has #.}}"
-msgstr "{0, plural, one {Das Backup enthält #.} other {Das Backup enthält #.}}"
+msgid "{0, plural, one {The backup has # torrent.} other {The backup has # torrents.}}"
+msgstr "{0, plural, one {Das Backup enthält # Torrent.} other {Das Backup enthält # Torrents.}}"
 
 #. placeholder {0}: spaces.length
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {The name, description, or settings of the space {spaces} change.} other {The names, descriptions, or settings of the spaces {spaces} change.}}"
-msgstr "{0, plural, one {Name, Beschreibung oder Einstellungen des Bereichs {spaces} ändern sich.} other {Namen, Beschreibungen oder Einstellungen der Bereiche {spaces} ändern sich.}}"
+msgid "{0, plural, one {The name, description, or settings of the space {spaces} will be replaced.} other {The names, descriptions, or settings of the spaces {spaces} will be replaced.}}"
+msgstr "{0, plural, one {Name, Beschreibung oder Einstellungen des Bereichs {spaces} werden ersetzt.} other {Namen, Beschreibungen oder Einstellungen der Bereiche {spaces} werden ersetzt.}}"
 
 #. placeholder {0}: e.retryAfter
 #: src/auth/flow.ts
@@ -3068,10 +3073,6 @@ msgstr "Geändert"
 msgid "changed in {client}"
 msgstr "in {client} geändert"
 
-#: src/settings/RestoreBackup.tsx
-msgid "Changes are in {sections}."
-msgstr "Änderungen gibt es in {sections}."
-
 #: src/rules/RulesPage.tsx
 msgid "Changes it already made stay as they are."
 msgstr "Bereits vorgenommene Änderungen bleiben bestehen."
@@ -3121,6 +3122,10 @@ msgstr "Verbindung prüfen"
 msgid "Check every (minutes)"
 msgstr "Prüfen alle (Minuten)"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Check folders"
+msgstr "Ordner prüfen"
+
 #: src/components/Updates.tsx
 msgid "Check for a new release once a day"
 msgstr "Einmal täglich nach einem neuen Release suchen"
@@ -3145,14 +3150,6 @@ msgstr "Prüfen Sie, ob die Seite denselben Code zeigt, und genehmigen Sie dann.
 #: src/plugins/settingsSchema.ts
 msgid "check the apitorrent API tokens its clients sign in with, and learn whose they are"
 msgstr "die apitorrent-API-Token prüfen, mit denen sich seine Clients anmelden, und erfahren, wem sie gehören"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Check the changed folders first."
-msgstr "Prüfen Sie zuerst die geänderten Ordner."
-
-#: src/settings/RestoreBackup.tsx
-msgid "Check these folders"
-msgstr "Diese Ordner prüfen"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
@@ -3184,6 +3181,10 @@ msgstr "Wird geprüft…"
 #: src/components/AddTorrent.tsx
 msgid "Choose .torrent…"
 msgstr ".torrent auswählen…"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Choose “Check folders” before restoring."
+msgstr "Wählen Sie vor dem Wiederherstellen „Ordner prüfen“."
 
 #: src/components/ServerFolders.tsx
 msgid "Choose a folder"
@@ -5441,8 +5442,8 @@ msgid "If the files are in another folder, set the path in Options."
 msgstr "Liegen die Dateien in einem anderen Ordner, den Pfad unter „Optionen“ angeben."
 
 #: src/settings/RestoreBackup.tsx
-msgid "If your files are in another folder now, enter it here, and then check the folders."
-msgstr "Liegen Ihre Dateien jetzt in einem anderen Ordner, geben Sie ihn hier ein, und prüfen Sie dann die Ordner."
+msgid "If your files moved to another folder, enter the new path below, then choose “Check folders”."
+msgstr "Wurden Ihre Dateien in einen anderen Ordner verschoben, geben Sie unten den neuen Pfad ein und wählen Sie dann „Ordner prüfen“."
 
 #: src/components/JobProgress.tsx
 #: src/settings/model.ts
@@ -6443,8 +6444,8 @@ msgid "Low space ({folder})"
 msgstr "Wenig Speicherplatz ({folder})"
 
 #: src/settings/RestoreBackup.tsx
-msgid "Made {madeAt} by apitorrent {version}. Restoring only adds torrents and spaces. It never removes any, and never changes your downloaded files."
-msgstr "Erstellt {madeAt} von apitorrent {version}. Beim Wiederherstellen werden nur Torrents und Bereiche hinzugefügt. Es werden nie welche entfernt und nie Ihre heruntergeladenen Dateien geändert."
+msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Settings and existing spaces are replaced only if you choose that below."
+msgstr "Erstellt {madeAt} von apitorrent {version}. Beim Wiederherstellen werden nie Torrents oder Bereiche entfernt und nie Ihre heruntergeladenen Dateien geändert. Einstellungen und vorhandene Bereiche werden nur ersetzt, wenn Sie das unten auswählen."
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -6927,6 +6928,10 @@ msgstr "Netzwerkzugriff"
 #: src/desktop/ProfilesPanel.tsx
 msgid "Network access failed: {error}"
 msgstr "Netzwerkzugriff fehlgeschlagen: {error}"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Network interface settings won’t be replaced."
+msgstr "Die Einstellungen der Netzwerkschnittstellen werden nicht ersetzt."
 
 #: src/settings/NetworkCard.tsx
 #: src/spaces/SpacesPage.tsx
@@ -9870,6 +9875,10 @@ msgstr "Einstellungen → Import"
 msgid "Settings for {spaceName}; other spaces have their own."
 msgstr "Einstellungen für {spaceName}; andere Bereiche haben eigene."
 
+#: src/settings/RestoreBackup.tsx
+msgid "Settings in {sections} will be replaced."
+msgstr "Einstellungen in {sections} werden ersetzt."
+
 #: src/plugins/PluginsPage.tsx
 msgid "Settings saved."
 msgstr "Einstellungen gespeichert."
@@ -10161,8 +10170,8 @@ msgid "Some are private. Many private trackers allow only the clients they appro
 msgstr "Einige sind privat. Viele private Tracker lassen nur Clients zu, die sie genehmigt haben, und manche möchten über eine neue IP-Adresse informiert werden. Prüfen Sie diese zuerst:"
 
 #: src/settings/RestoreBackup.tsx
-msgid "Some folders aren't on this server. If your files are in another folder now, enter it here, and then check the folders."
-msgstr "Einige Ordner gibt es auf diesem Server nicht. Liegen Ihre Dateien jetzt in einem anderen Ordner, geben Sie ihn hier ein, und prüfen Sie dann die Ordner."
+msgid "Some backup folders aren't on this server. If your files moved, enter their new paths below, then choose “Check folders”."
+msgstr "Einige Ordner aus dem Backup gibt es auf diesem Server nicht. Wurden Ihre Dateien verschoben, geben Sie unten die neuen Pfade ein und wählen Sie dann „Ordner prüfen“."
 
 #: src/settings/ServerSections.tsx
 msgid "Some networks throttle or block plain BitTorrent traffic."
@@ -10845,10 +10854,6 @@ msgstr "Der Umzug ist abgeschlossen. Ansehen, wo jeder Torrent ist."
 msgid "The moves run one torrent at a time, in the background. Each shows as Moving until its files are there; one that fails stays where it was and says why."
 msgstr "Die Torrents werden im Hintergrund nacheinander verschoben. Jeder zeigt „Wird verschoben“, bis seine Dateien am Ziel sind; schlägt es bei einem fehl, bleibt er, wo er war, und nennt den Grund."
 
-#: src/settings/RestoreBackup.tsx
-msgid "The network interfaces stay as they are here."
-msgstr "Die Netzwerkschnittstellen bleiben hier, wie sie sind."
-
 #: src/components/TrackerPasskeysSection.tsx
 msgid "The new passkey, as the tracker shows it"
 msgstr "Der neue Passkey, wie der Tracker ihn anzeigt"
@@ -10860,10 +10865,6 @@ msgstr "Der neue Bereich"
 #: src/settings/LogSection.tsx
 msgid "The newest lines are at the bottom. Passwords, tokens, and tracker passkeys are left out."
 msgstr "Die neuesten Zeilen stehen unten. Passwörter, Token und Tracker-Passkeys werden ausgelassen."
-
-#: src/settings/BackupsCard.tsx
-msgid "The oldest is deleted when there are more. Backups you make yourself stay until you delete them."
-msgstr "Gibt es mehr, wird das älteste gelöscht. Von Ihnen selbst erstellte Backups bleiben, bis Sie sie löschen."
 
 #: src/components/Updates.tsx
 msgid "The page reloads when the new version answers."
@@ -12471,6 +12472,10 @@ msgstr "sobald der ganze Torrent fertig ist"
 #: src/components/fileSettings.ts
 msgid "When the whole torrent is done"
 msgstr "Sobald der ganze Torrent fertig ist"
+
+#: src/settings/BackupsCard.tsx
+msgid "When there are more than this, the oldest automatic backups are deleted first. Backups you make by hand stay until you delete them."
+msgstr "Gibt es mehr als diese Zahl, werden die ältesten automatischen Backups zuerst gelöscht. Von Hand erstellte Backups bleiben, bis Sie sie löschen."
 
 #: src/components/ImportWizard.tsx
 msgid "When you take them over, apitorrent pauses each running torrent in {name}, waits until it has stopped, then starts it here. Torrents already stopped there stay paused here."

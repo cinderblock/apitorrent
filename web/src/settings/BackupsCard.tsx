@@ -82,7 +82,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
         {draft.backup.everyDays > 0 && (
           <SettingRow
             label={t`Automatic backups to keep`}
-            description={t`The oldest is deleted when there are more. Backups you make yourself stay until you delete them.`}
+            description={t`When there are more than this, the oldest automatic backups are deleted first. Backups you make by hand stay until you delete them.`}
             htmlFor="s-backup-keep"
           >
             <AmountInput id="s-backup-keep" value={draft.backup.keep} max={MAX_BACKUPS} onChange={(keep) => set({ keep })} />

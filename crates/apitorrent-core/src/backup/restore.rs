@@ -90,7 +90,7 @@ impl Staged {
         };
         // The parts that every format has.
         let about: serde_json::Value =
-            serde_json::from_slice(&json).map_err(|_| bad("its description is broken".into()))?;
+            serde_json::from_slice(&json).map_err(|_| bad("the backup info is damaged".into()))?;
         if about["format"]
             .as_u64()
             .is_some_and(|f| f > u64::from(FORMAT))
@@ -98,7 +98,7 @@ impl Staged {
             return Err(newer(about["version"].as_str().unwrap_or("")));
         }
         let manifest: Manifest =
-            serde_json::from_value(about).map_err(|_| bad("its description is broken".into()))?;
+            serde_json::from_value(about).map_err(|_| bad("the backup info is damaged".into()))?;
         if manifest.schema > SCHEMA {
             return Err(newer(&manifest.version));
         }
@@ -240,12 +240,16 @@ fn mappings(folders: Vec<FolderMapping>) -> Result<Map, CoreError> {
         .filter(|(from, to)| !from.is_empty() && !to.is_empty() && from != to)
         .map(|(from, to)| {
             let path = Path::new(&to);
-            if path.is_absolute() && spaces::plain(path) {
-                Ok((from, to))
-            } else {
+            if !path.is_absolute() {
                 Err(CoreError::InvalidRequest(format!(
                     "{to} isn't a full path on this server"
                 )))
+            } else if !spaces::plain(path) {
+                Err(CoreError::InvalidRequest(format!(
+                    "{to} can't be used because it contains \"..\""
+                )))
+            } else {
+                Ok((from, to))
             }
         })
         .collect()
@@ -991,8 +995,9 @@ mod tests {
             [("/old".to_owned(), abs.to_owned())]
         );
         assert!(one("/old", " ").unwrap().is_empty());
-        assert!(one("/old", "new").is_err());
-        assert!(one("/old", &format!("{abs}/../x")).is_err());
+        let why = |to: &str| one("/old", to).unwrap_err().to_string();
+        assert!(why("new").contains("isn't a full path"));
+        assert!(why(&format!("{abs}/../x")).contains("contains \"..\""));
     }
 
     #[test]
@@ -1027,7 +1032,7 @@ mod tests {
             })
             .unwrap()
         };
-        assert!(read(&zip("{}", b"")).contains("description is broken"));
+        assert!(read(&zip("{}", b"")).contains("the backup info is damaged"));
         assert!(read(&zip(&about(FORMAT + 1, 1, 0), b"")).contains("9.9.9"));
         assert!(
             read(&zip(&about(FORMAT, SCHEMA + 1, 0), b"")).contains("Update this server first")
