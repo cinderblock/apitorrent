@@ -29,7 +29,7 @@ url.workspace = true
 [dev-dependencies]
 axum.workspace = true
 # Signs with a throwaway key made in the test; the real private key never leaves GitHub.
-minisign = "0.10"
+minisign = "0.11"
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 
