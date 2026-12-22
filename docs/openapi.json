@@ -7235,6 +7235,42 @@
         ],
         "type": "object"
       },
+      "PatchSpaceRequest": {
+        "description": "`PATCH /api/v1/spaces/{slug}`: update a space's display fields (name, description, badge\nicon, badge color). Omitted fields stay as they are; an empty `icon` or `color` resets\nit to automatic.",
+        "properties": {
+          "color": {
+            "default": null,
+            "description": "The badge's color: `slate`, `blue`, `green`, `violet`, `amber`, `cyan`, `rose`, or\n`indigo`. An empty string: chosen from the space's slug again.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "default": null,
+            "description": "The badge's one or two characters, or an emoji. An empty string: the first letters\nof the space's name again.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "PathMapping": {
         "properties": {
           "from": {
@@ -10274,6 +10310,14 @@
       "SpaceSettings": {
         "description": "A space's storage and limits. Zero means \"no limit of its own\" (the instance's still\napply).",
         "properties": {
+          "color": {
+            "default": null,
+            "description": "The badge's color: `slate`, `blue`, `green`, `violet`, `amber`, `cyan`, `rose`, or\n`indigo`. `None`: chosen from the space's slug.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "downloadDir": {
             "default": null,
             "description": "Where new torrents go when the request names no folder. `None`: the instance's\ndownload directory for `default`; otherwise the first storage root, or a folder\nnamed after the space in the instance's download directory.",
@@ -10295,6 +10339,14 @@
               "$ref": "#/components/schemas/FolderRule"
             },
             "type": "array"
+          },
+          "icon": {
+            "default": null,
+            "description": "The badge's one or two characters, or an emoji. `None`: the first letters of the\nspace's name.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "matchRules": {
             "$ref": "#/components/schemas/SpaceMatchRules",
@@ -10445,6 +10497,13 @@
       "SpaceView": {
         "description": "A space as one caller sees it: with their role, storage summary, auto-match rules,\nand live stats there.",
         "properties": {
+          "color": {
+            "description": "The badge's color: `slate`, `blue`, `green`, `violet`, `amber`, `cyan`, `rose`, or\n`indigo`. `None`: chosen from the space's slug.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "description": {
             "type": "string"
           },
@@ -10458,6 +10517,13 @@
               "$ref": "#/components/schemas/FolderRule"
             },
             "type": "array"
+          },
+          "icon": {
+            "description": "The badge's one or two characters, or an emoji. `None`: the first letters of the\nspace's name.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "$ref": "#/components/schemas/i64"
@@ -18678,6 +18744,57 @@
           }
         },
         "summary": "A space's settings.",
+        "tags": [
+          "Spaces"
+        ]
+      },
+      "patch": {
+        "description": "Admins of the space only. What the request leaves out stays as it is.",
+        "operationId": "patchSpace",
+        "parameters": [
+          {
+            "description": "The space's short name in URLs.",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchSpaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceView"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Change a space's name, description, and badge.",
         "tags": [
           "Spaces"
         ]
