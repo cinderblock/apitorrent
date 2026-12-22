@@ -70,7 +70,7 @@ Runs still flag any outside load that gets through (kernel threads, for one).
 Pinning doesn't cover the shared cache, memory bandwidth, or the disk, so a busy host still
 slows a run down. `run <suite> --quiet-cores 3` waits before each run until the rest of the
 host uses at most three cores, and a run is flagged and tried again when the rest of the host
-averaged more than four cores while it was measured. `--until <time>` starts no run after that
+averaged more than four cores while it was measured, idle windows included. `--until <time>` starts no run after that
 time; the suite picks up where it stopped when it is run again.
 
 ## What it leaves behind

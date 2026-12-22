@@ -507,7 +507,8 @@ class Run {
     rmSync(this.runDir, { recursive: true, force: true });
   }
 
-  taint(samples: Sample[], fromT: number, toT: number): void {
+  /** `hostToT`: how long the rest of the host has to stay quiet, when that is past the timed part (an idle window). */
+  taint(samples: Sample[], fromT: number, toT: number, hostToT = toT): void {
     const s = samples.filter(x => x.cg && x.t >= fromT && x.t <= toT);
     const outside = mean(s.map(x => x.outsideCutPct ?? 0));
     const siblings = mean(s.map(x => x.siblingsPct ?? 0));
@@ -516,8 +517,10 @@ class Run {
     this.rec.peaks.refThreadPct = refMax;
     this.rec.peaks.outsideCutMeanPct = outside;
     this.rec.peaks.siblingsMeanPct = siblings;
-    const hostCores = mean(s.map(x => x.hostCores ?? 0));
-    this.rec.peaks.hostCoresMean = hostCores;
+    // Left out when the run is too short for a reading: 0 would claim a quiet host.
+    const host = samples.flatMap(x => (x.hostCores !== undefined && x.t >= fromT && x.t <= hostToT ? [x.hostCores] : []));
+    const hostCores = mean(host);
+    if (host.length) this.rec.peaks.hostCoresMean = hostCores;
     if (outside > TAINT.outsidePct) this.rec.tainted.push(`outside load on the client's cores: ${outside.toFixed(1)}%`);
     if (siblings > TAINT.siblingsPct) this.rec.tainted.push(`load on the idle SMT siblings: ${siblings.toFixed(1)}%`);
     if (hostCores > TAINT.hostCores) this.rec.tainted.push(`the rest of the host kept ${hostCores.toFixed(1)} cores busy`);
@@ -965,6 +968,7 @@ async function loaded(r: Run): Promise<void> {
   }
   rec.latencyMs = ms;
   const measuredEnd = mono() - sampler.t0;
+  let idleEnd = measuredEnd;
 
   if (cell.idleS && rec.round >= 1 && rec.round <= 5) {
     await sleep(10_000);
@@ -975,6 +979,7 @@ async function loaded(r: Run): Promise<void> {
       '--', 'sleep', String(cell.idleS),
     ]);
     const cg1 = readCgroup(cut.container.cgroup);
+    idleEnd = mono() - sampler.t0;
     rec.idle = {
       seconds: cell.idleS,
       cpuUsec: cg1.cpuUsec - cg0.cpuUsec,
@@ -994,8 +999,9 @@ async function loaded(r: Run): Promise<void> {
   const samples = sampler.stop();
   rec.samples = samples;
   rec.cgroup = { start: cgStart, end: cgEnd, final };
-  // Timed part only: the idle window measures the client's own cgroup.
-  r.taint(samples, rec.sampleT0, measuredEnd);
+  // The client's cores and the peers: timed part only, since the idle window measures the
+  // client's own cgroup. The rest of the host: the idle window too, since it shares the memory bus.
+  r.taint(samples, rec.sampleT0, measuredEnd, idleEnd);
 }
 
 const KINDS = { download, seed, recheck, loaded } as const;
