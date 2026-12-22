@@ -506,6 +506,10 @@ msgstr "{count, plural, other {已将 # 个种子的分类设为“{label}”}}"
 msgid "{count, plural, one {tag {tags}} other {tags {tags}}}"
 msgstr "{count, plural, other {标签 {tags}}}"
 
+#: src/plugins/PluginsPage.tsx
+msgid "{count, plural, one {This plugin asks for # new permission.} other {This plugin asks for # new permissions.}}"
+msgstr "{count, plural, other {此插件请求 # 项新权限。}}"
+
 #: src/components/ConfirmRemove.tsx
 msgid "{count, plural, one {this torrent} other {these # torrents}}"
 msgstr "{count, plural, other {这 # 个种子}}"
@@ -1864,10 +1868,6 @@ msgstr "在无法使用通行密钥的地方，可以用密码登录。"
 msgid "A pattern to skip has a [ without a closing ]: {open}"
 msgstr "某个跳过规则中有 [ 但缺少对应的 ]：{open}"
 
-#: src/plugins/PluginsPage.tsx
-msgid "A plugin marked <0>per space</0> runs separately in each space, with its own settings and data: you manage this space's settings here and can read its logs. A <1>shared</1> plugin runs once for the whole server; only a server admin installs, approves, enables or configures plugins."
-msgstr "标记为<0>按空间</0>的插件在每个空间中单独运行，各有自己的设置和数据：可在这里管理此空间的设置并查看日志。<1>共享</1>的插件在整个服务器上只运行一次；只有服务器管理员可以安装、批准、启用或配置插件。"
-
 #: src/components/createTorrentModel.ts
 msgid "A private torrent finds peers only through its trackers: add at least one."
 msgstr "私有种子只能通过其 Tracker 找到节点：请至少添加一个。"
@@ -2031,6 +2031,12 @@ msgstr "已保存筛选“{name}”的操作"
 #: src/components/Sidebar.tsx
 msgid "Active"
 msgstr "活动"
+
+#: src/plugins/pluginsModel.ts
+#: src/plugins/PluginsPage.tsx
+msgctxt "plugins that run"
+msgid "Active"
+msgstr "运行中"
 
 #: src/components/ActivityChart.tsx
 msgid "Active connections"
@@ -2316,6 +2322,7 @@ msgstr "全部"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
 msgid "All"
 msgstr "全部"
 
@@ -3148,10 +3155,6 @@ msgstr "更改种子向哪些 Tracker 汇报"
 msgid "Change…"
 msgstr "更改…"
 
-#: src/plugins/PluginsPage.tsx
-msgid "Changed"
-msgstr "更改时间"
-
 #: src/components/ImportWizardOptions.tsx
 msgid "changed in {client}"
 msgstr "在 {client} 中更改过"
@@ -3344,6 +3347,10 @@ msgstr "清除所有筛选"
 msgid "Clear chart history"
 msgstr "清除图表历史记录"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Clear filters"
+msgstr "清除筛选"
+
 #: src/components/QuickLabelDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Clear label"
@@ -3393,6 +3400,7 @@ msgstr "克隆"
 #: src/components/CreateTorrent.tsx
 #: src/components/PlayerDialog.tsx
 #: src/components/Updates.tsx
+#: src/plugins/PluginsPage.tsx
 msgid "Close"
 msgstr "关闭"
 
@@ -4143,6 +4151,7 @@ msgstr "详情"
 
 #: src/components/DetailPane.tsx
 #: src/components/TorrentSearch.tsx
+#: src/plugins/PluginsPage.tsx
 msgid "Details"
 msgstr "详情"
 
@@ -4211,7 +4220,6 @@ msgstr "所选种子之间存在差异"
 msgid "Direction"
 msgstr "方向"
 
-#: src/plugins/PluginsPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Disable"
 msgstr "停用"
@@ -4221,6 +4229,7 @@ msgid "disabled"
 msgstr "已停用"
 
 #: src/components/Sidebar.tsx
+#: src/plugins/pluginsModel.ts
 #: src/plugins/PluginsPage.tsx
 msgid "Disabled"
 msgstr "已停用"
@@ -4634,14 +4643,13 @@ msgstr "留空：仅在来源更改或按下“立即刷新”时刷新"
 msgid "Empty: only when you press Rescan"
 msgstr "留空：仅在按下“重新扫描”时查看"
 
-#: src/plugins/PluginsPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Enable"
 msgstr "启用"
 
 #: src/plugins/PluginsPage.tsx
-msgid "Enable it again to restart it."
-msgstr "重新启用即可重启它。"
+msgid "Enable {name}"
+msgstr "启用 {name}"
 
 #: src/plugins/PluginsPage.tsx
 msgid "Enable it now"
@@ -4729,6 +4737,7 @@ msgstr "已订阅频道的条目会成为来自 <0>channel:<id></0> 的候选项
 #: src/components/multiDetailModel.ts
 #: src/components/TorrentTable.tsx
 #: src/format.ts
+#: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
 msgid "Error"
 msgstr "错误"
@@ -4740,6 +4749,7 @@ msgstr "错误：{error}"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
 msgid "Errors"
 msgstr "错误"
@@ -5023,6 +5033,18 @@ msgstr "筛选文件"
 #: src/components/AddTorrent.tsx
 msgid "Filter files…"
 msgstr "筛选文件…"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Filter plugins"
+msgstr "筛选插件"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Filter plugins by status"
+msgstr "按状态筛选插件"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Filter plugins…"
+msgstr "筛选插件…"
 
 #: src/components/TorrentSearch.tsx
 msgid "Filter results by name"
@@ -5483,6 +5505,10 @@ msgstr "已在这里，与原来一样保持停止"
 msgid "Hide \"{column}\""
 msgstr "隐藏“{column}”"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Hide details"
+msgstr "隐藏详情"
+
 #: src/components/AddTorrent.tsx
 #: src/settings/LeftoversCard.tsx
 msgid "Hide files"
@@ -5549,6 +5575,10 @@ msgstr "排除标题的匹配方式"
 #: src/components/TransferDialog.tsx
 msgid "How far back"
 msgstr "时间范围"
+
+#: src/plugins/PluginsPage.tsx
+msgid "How installing and approving works"
+msgstr "安装和批准的流程"
 
 #: src/settings/ServerSections.tsx
 msgid "How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database."
@@ -5677,10 +5707,6 @@ msgstr "{name} 中"
 msgid "in {sections}"
 msgstr "位于 {sections}"
 
-#: src/plugins/PluginsPage.tsx
-msgid "in {spaceName}"
-msgstr "在 {spaceName} 中"
-
 #: src/users/UsersPage.tsx
 msgid "In no space yet."
 msgstr "尚未加入任何空间。"
@@ -5787,6 +5813,10 @@ msgid "Installed"
 msgstr "安装时间"
 
 #: src/plugins/PluginsPage.tsx
+msgid "Installed {date}"
+msgstr "安装于 {date}"
+
+#: src/plugins/PluginsPage.tsx
 msgid "Installing, approving and removing plugins needs a fresh sign-in."
 msgstr "安装、批准和移除插件需要重新登录。"
 
@@ -5854,10 +5884,6 @@ msgstr "除已有权限外，它没有请求其他权限。"
 #: src/plugins/PluginsPage.tsx
 msgid "It asks to:"
 msgstr "它请求以下权限："
-
-#: src/plugins/PluginsPage.tsx
-msgid "It asks to: {capabilities}."
-msgstr "它请求以下权限：{capabilities}。"
 
 #: src/components/DetailPane.tsx
 msgid "It can start here once {client} is closed."
@@ -7108,7 +7134,12 @@ msgstr "即将用满：{percent} 可用。"
 msgid "needs {toClose} closed first"
 msgstr "需要先关闭 {toClose}"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Needs approval"
+msgstr "需要批准"
+
 #: src/components/Sidebar.tsx
+#: src/plugins/pluginsModel.ts
 msgid "Needs attention"
 msgstr "需要处理"
 
@@ -7454,6 +7485,10 @@ msgstr "没有已连接的节点。"
 #: src/plugins/PluginsPage.tsx
 msgid "No plugins installed."
 msgstr "未安装插件。"
+
+#: src/plugins/PluginsPage.tsx
+msgid "No plugins match this filter."
+msgstr "没有符合此筛选条件的插件。"
 
 #: src/components/fileSettings.ts
 msgid "No preference"
@@ -8481,7 +8516,7 @@ msgid "per second"
 msgstr "每秒"
 
 #: src/plugins/PluginsPage.tsx
-msgid "per space"
+msgid "Per space"
 msgstr "按空间"
 
 #: src/components/storage.ts
@@ -8491,6 +8526,10 @@ msgstr "已用百分比"
 #: src/plugins/PluginsPage.tsx
 msgid "Permissions"
 msgstr "权限"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Permissions granted"
+msgstr "已授予的权限"
 
 #: src/format.ts
 msgid "PiB"
@@ -8596,8 +8635,12 @@ msgid "Plugins"
 msgstr "插件"
 
 #: src/plugins/PluginsPage.tsx
-msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve: the hosts it may reach, what it may do with torrents, and the rest. An update that asks for more waits for your approval while the current version keeps running. Install files are <0>*.plugin.json</0>, made by <1>apitorrent-plugin-build</1>."
-msgstr "插件在 apitorrent 内运行，各自处于独立的沙盒中。插件只能做你批准的事：可以访问哪些主机、可以对种子执行哪些操作等。如果更新请求更多权限，会等待批准，期间当前版本继续运行。安装文件为 <0>*.plugin.json</0>，由 <1>apitorrent-plugin-build</1> 生成。"
+msgid "Plugins marked <0>Per space</0> run separately in each space, with settings and logs you manage here. Those marked <1>Shared</1> run once for the whole server, and a server admin manages them."
+msgstr "标有<0>按空间</0>的插件在每个空间中单独运行，可在这里管理其设置和日志。标有<1>共享</1>的插件在整个服务器上只运行一份，由服务器管理员管理。"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve."
+msgstr "插件在 apitorrent 内运行，每个插件都有自己的沙盒。插件只能执行已批准的操作。"
 
 #: src/components/StatusTips.tsx
 msgid "Policy"
@@ -10155,6 +10198,10 @@ msgid "Settings in {sections} will be replaced."
 msgstr "{sections} 中的设置将被替换。"
 
 #: src/plugins/PluginsPage.tsx
+msgid "Settings in {space}"
+msgstr "{space} 中的设置"
+
+#: src/plugins/PluginsPage.tsx
 msgid "Settings saved."
 msgstr "设置已保存。"
 
@@ -10175,7 +10222,7 @@ msgid "Share up to"
 msgstr "共享速度上限"
 
 #: src/plugins/PluginsPage.tsx
-msgid "shared"
+msgid "Shared"
 msgstr "共享"
 
 #: src/components/StorageRootsSection.tsx
@@ -10747,7 +10794,6 @@ msgid "stopped on {host}, not started here: {reason}. Retry it here, or start it
 msgstr "已在 {host} 上停止，未在此开始：{reason}。请在此重试，或在 {host} 上开始。"
 
 #: src/components/Sidebar.tsx
-#: src/plugins/PluginsPage.tsx
 msgid "Stopped on an error"
 msgstr "因错误停止"
 
@@ -12282,6 +12328,14 @@ msgstr "更新到 {version}"
 msgid "update upgrade version release install automatic"
 msgstr "更新 升级 版本 发布 安装 自动 update upgrade version release install automatic"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Updated"
+msgstr "更新时间"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Updated {date}"
+msgstr "更新于 {date}"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Updated {ok} of {total}; {failed} failed"
 msgstr "已更新 {ok}/{total} 个；{failed} 个失败"
@@ -12535,7 +12589,7 @@ msgid "Waiting for a peer to download this part from…"
 msgstr "正在等待可下载这一部分的节点…"
 
 #: src/components/Sidebar.tsx
-#: src/plugins/PluginsPage.tsx
+#: src/plugins/pluginsModel.ts
 msgid "Waiting for approval"
 msgstr "等待批准"
 
@@ -12771,6 +12825,10 @@ msgstr "完成后，解压到各压缩包旁边"
 msgid "When finished, to {to}"
 msgstr "完成后，解压到 {to}"
 
+#: src/plugins/PluginsPage.tsx
+msgid "When it was installed and updated"
+msgstr "安装和更新时间"
+
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."
 msgstr "开启时：下载 {downloadRate}，上传 {uploadRate}，对整个服务器生效。"
@@ -13000,6 +13058,10 @@ msgstr "是：仅限 Tracker"
 #: src/users/UsersPage.tsx
 msgid "you"
 msgstr "你"
+
+#: src/plugins/PluginsPage.tsx
+msgid "You approve which addresses a plugin can contact, what it can do with torrents, and anything else it asks for. If an update asks for new permissions, it waits for your approval while the current version keeps running. Plugin files are <0>*.plugin.json</0>, built with <1>apitorrent-plugin-build</1>."
+msgstr "插件可以访问哪些地址、可以对种子执行哪些操作，以及它请求的其他所有权限，都需要批准。如果更新请求新权限，则会等待批准，在此期间当前版本继续运行。插件文件为 <0>*.plugin.json</0>，使用 <1>apitorrent-plugin-build</1> 构建。"
 
 #: src/settings/SettingsPage.tsx
 msgid "You changed {dirty} and haven't saved."
