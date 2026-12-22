@@ -22,6 +22,7 @@ import {
   loadDetailHeight,
   saveDetailHeight,
 } from "../state/detailHeight";
+import { CopyableValue } from "./CopyableValue";
 import { ContextMenu } from "./ContextMenu";
 import type { Point } from "./contextMenuModel";
 import type { DetailTab } from "./DetailPane";
@@ -1490,7 +1491,7 @@ export function MultiTrackersTab({
                     </div>
                     {t.url !== t.parsed.host && (
                       <div className="tracker-raw-url" title={t.url}>
-                        <code>{t.url}</code>
+                        <CopyableValue value={t.url} what={tr`tracker URL`} copyable={false} />
                       </div>
                     )}
                   </td>
@@ -1705,7 +1706,7 @@ export function MultiPeersTab({
               }}
             >
               <td className="cell-path">
-                <code>{p.address}</code>
+                <CopyableValue value={p.address} what={tr`peer address`} />
                 {!readOnly && (
                   <button
                     type="button"

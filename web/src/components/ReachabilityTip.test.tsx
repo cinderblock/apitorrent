@@ -57,6 +57,7 @@ describe("ReachabilityTip", () => {
     expect(html).toContain("Status");
     expect(html).toContain("Detail");
     expect(html).toContain("203.0.113.52");
+    expect(html).toContain('aria-label="Copy IP address"');
     expect(html).toContain("2001:db8:4b:4806::1");
     expect(html).toContain("not listening");
     expect(html).toContain("Router forward");

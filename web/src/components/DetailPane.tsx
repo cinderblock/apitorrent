@@ -24,6 +24,7 @@ import {
 } from "../state/detailHeight";
 import { announceMessage, WAITS_MS } from "./announce";
 import { clientInfo, clientName } from "./clients";
+import { CopyableValue } from "./CopyableValue";
 import { ContextMenu } from "./ContextMenu";
 import { CountriesCredit, countryName } from "./countries";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
@@ -114,6 +115,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
  */
 function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary; origin: ImportOrigin; readOnly: boolean }) {
   const { name: client, closeFirst } = clientInfo(origin.client);
+  const folderWord = tr`folder path`;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function moveOver() {
@@ -131,7 +133,7 @@ function WaitingBanner({ summary, origin, readOnly }: { summary: TorrentSummary;
   return (
     <div className="banner-elsewhere" role="status">
       <p>
-        <Trans><strong>Still in {client}.</strong> Imported from <code>{ph({ configDir: origin.configDir })}</code>; {client} keeps running it, so it stays paused here.</Trans>{" "}
+        <Trans><strong>Still in {client}.</strong> Imported from <CopyableValue value={origin.configDir} what={folderWord} openFolder>{ph({ configDir: origin.configDir })}</CopyableValue>; {client} keeps running it, so it stays paused here.</Trans>{" "}
         {closeFirst ? tr`It can start here once ${client} is closed.` : tr`Starting it here pauses it in ${client} first.`}
       </p>
       {!readOnly && (
@@ -627,7 +629,7 @@ function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOn
                 }}
               >
                 <td className="cell-path">
-                  <code>{p.address}</code>
+                  <CopyableValue value={p.address} what={tr`peer address`} />
                   {!readOnly && (
                     <button
                       type="button"
@@ -913,7 +915,7 @@ export function TrackersTab({ detail, id, mayEdit, refetch }: { detail: TorrentD
                       </button>
                     </div>
                     <div className="tracker-raw-url" title={t.url}>
-                      <code>{t.url}</code>
+                      <CopyableValue value={t.url} what={tr`tracker URL`} copyable={false} />
                     </div>
                   </td>
                   <td className="tracker-cell-status">
@@ -1043,6 +1045,7 @@ export function DetailPane({
   const [tab, setTab] = useState<DetailTab>(() => tabRequest?.tab ?? "general");
   const [height, setHeight] = useState<number>(loadDetailHeight);
   const [resizing, setResizing] = useState(false);
+  const folderWord = tr`folder path`;
   const { detail, error, refetch } = useDetail(summary.id, summary, tab === "trackers" ? TRACKERS_MS : null);
 
   useEffect(() => {
@@ -1178,10 +1181,7 @@ export function DetailPane({
               label={tr`Save path`}
               value={
                 <>
-                  <code>{summary.savePath}</code>
-                  <button type="button" className="detail-copy-btn" onClick={() => copy(summary.savePath, tr`save path`)}>
-                    <IconCopy size={12} /> <Trans>Copy</Trans>
-                  </button>
+                  <CopyableValue value={summary.savePath} what={tr`save path`} openFolder />
                   <WebLink savePath={summary.savePath} dir>
                     <Trans>Browse</Trans>
                   </WebLink>
@@ -1194,7 +1194,7 @@ export function DetailPane({
                 label={tr`Top folder`}
                 value={
                   <Trans>
-                    Kept as the torrent has it: something else was already at <code>{ph({ path: detail.topFolderClash })}</code>
+                    Kept as the torrent has it: something else was already at <CopyableValue value={detail.topFolderClash} what={folderWord} openFolder>{ph({ path: detail.topFolderClash })}</CopyableValue>
                   </Trans>
                 }
               />
@@ -1204,7 +1204,7 @@ export function DetailPane({
                 label={tr`Unfinished files`}
                 value={
                   <>
-                    <code>{summary.unfinishedDir}</code>
+                    <CopyableValue value={summary.unfinishedDir} what={folderWord} openFolder />
                     <PathActions savePath={summary.unfinishedDir} explain />
                   </>
                 }
@@ -1293,7 +1293,7 @@ export function DetailPane({
                   <>
                     <Trans>
                       <span className="chip chip-leftover">{ph({ client: clientName(summary.leftoverIn.client) })} leftover</span> A .torrent file left in{" "}
-                      <code>{ph({ configDir: summary.leftoverIn.configDir })}</code>. {ph({ client: clientName(summary.leftoverIn.client) })} didn&apos;t list it and never ran it.
+                      <CopyableValue value={summary.leftoverIn.configDir} what={folderWord} openFolder>{ph({ configDir: summary.leftoverIn.configDir })}</CopyableValue>. {ph({ client: clientName(summary.leftoverIn.client) })} didn&apos;t list it and never ran it.
                     </Trans>
                   </>
                 }
@@ -1303,12 +1303,7 @@ export function DetailPane({
               <Row
                 label={tr`Info-hash v1`}
                 value={
-                  <>
-                    <code>{summary.infoHashV1}</code>
-                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV1!, tr`info-hash v1`)}>
-                      <IconCopy size={12} /> <Trans>Copy</Trans>
-                    </button>
-                  </>
+                  <CopyableValue value={summary.infoHashV1} what={tr`info-hash v1`} />
                 }
               />
             )}
@@ -1316,12 +1311,7 @@ export function DetailPane({
               <Row
                 label={tr`Info-hash v2`}
                 value={
-                  <>
-                    <code>{summary.infoHashV2}</code>
-                    <button type="button" className="detail-copy-btn" onClick={() => copy(summary.infoHashV2!, tr`info-hash v2`)}>
-                      <IconCopy size={12} /> <Trans>Copy</Trans>
-                    </button>
-                  </>
+                  <CopyableValue value={summary.infoHashV2} what={tr`info-hash v2`} />
                 }
               />
             )}

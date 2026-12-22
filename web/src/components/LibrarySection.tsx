@@ -10,6 +10,7 @@ import { ApiRequestError, libraryApi } from "../api/client";
 import type { LibraryStatus } from "../api/generated/LibraryStatus";
 import { formatDateTime } from "../format";
 import { Empty } from "../settings/controls";
+import { CopyableValue } from "./CopyableValue";
 import { dedupeFinding, dedupeHeld, dedupeSaved, folderPathProblem, folderProgress } from "./library";
 
 function message(e: unknown): string {
@@ -106,7 +107,7 @@ export function LibraryFolders() {
           {status.folders.map((f) => (
             <li key={f.id}>
               <div className="s-list-main">
-                <code>{f.path}</code>
+                <CopyableValue value={f.path} what={tr`folder path`} openFolder />
                 <span className={f.error ? "error-text" : "muted"}>{folderProgress(f)}</span>
               </div>
               <div className="s-list-actions">

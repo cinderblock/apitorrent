@@ -10,6 +10,7 @@ import { api, ApiRequestError } from "../api/client";
 import type { LocatorCheck } from "../api/generated/LocatorCheck";
 import type { StorageRoot } from "../api/generated/StorageRoot";
 import { Empty, SettingRow } from "../settings/controls";
+import { CopyableValue } from "./CopyableValue";
 import { forgetRoots } from "./WebLink";
 import { webBase } from "./webLinks";
 
@@ -63,7 +64,7 @@ function RootRow({ root, onSaved }: { root: StorageRoot; onSaved: (r: StorageRoo
 
   const id = `locators-${root.id}`;
   return (
-    <SettingRow label={<code>{root.path}</code>} description={t`Shared as (one per line)`} htmlFor={id} wide>
+    <SettingRow label={<CopyableValue value={root.path} what={t`folder path`} openFolder />} description={t`Shared as (one per line)`} htmlFor={id} wide>
       <textarea
         id={id}
         className="s-text mono"
@@ -91,7 +92,7 @@ function RootRow({ root, onSaved }: { root: StorageRoot; onSaved: (r: StorageRoo
         <ul className="locator-checks">
           {checks.map(([l, c]) => (
             <li key={l}>
-              <code>{l}</code>:{" "}
+              <CopyableValue value={l} what={t`folder path`} />:{" "}
               {c === null ? <span className="muted"><Trans>checking…</Trans></span> : <span className={c.verified ? "ok-text" : "warn-text"}>{c.message}</span>}
             </li>
           ))}

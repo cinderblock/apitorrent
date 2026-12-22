@@ -17,6 +17,7 @@ import { formatBytes, formatPercent } from "../format";
 import { describeReuse } from "../library";
 import { ArchiveNote, canOpen, InnerFile, InnerFolder, RowProgress, Toggle, WantedBox } from "./ArchiveRows";
 import { archiveRows, isOpen, OPEN_BY_THEMSELVES, type ArchiveRow, type InnerFileRow, type InnerFolderRow, wantedFiles } from "./insideArchive";
+import { CopyableValue } from "./CopyableValue";
 import { ContextMenu } from "./ContextMenu";
 import type { ContextMenuEntry, Point } from "./contextMenuModel";
 import { useCapability, useFileLinks } from "./capabilities";
@@ -148,10 +149,11 @@ function fileLocationBadge(f: TorrentFile): React.ReactNode {
 /** Where a completed file was moved; it seeds from there. */
 function MovedTo({ path }: { path: string }) {
   const { dir, name } = splitMovedPath(path);
+  const pathWord = tr`file path`;
   return (
     <div className="file-note muted">
       <Trans>
-        Moved to <code>{path}</code>, seeding from there
+        Moved to <CopyableValue value={path} what={pathWord}>{path}</CopyableValue>, seeding from there
       </Trans>
       <PathActions savePath={dir} file={name} />
       <WebLink savePath={dir} path={name}>

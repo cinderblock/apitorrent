@@ -11,6 +11,7 @@ import type { ImportSource } from "../api/generated/ImportSource";
 import { trackJob, useJob } from "../jobs";
 import { Empty, SettingCard } from "../settings/controls";
 import { useSpaceContext } from "../spaces/context";
+import { CopyableValue } from "./CopyableValue";
 import { ClientLoginFields, NO_LOGIN, loginOf, type LoginDraft } from "./ClientLoginFields";
 import { clientName, leftStopped } from "./clients";
 import type { JobRef } from "./importDialog";
@@ -85,7 +86,7 @@ export function TakeOverList({ slug, empty = null, hint = null }: { slug: string
         <ul className="outcomes">
           {waiting.map((w) => (
             <li key={keyOf(w)}>
-              {clientName(w.client)}, <code>{w.configDir}</code>: {plural({ torrents: w.torrents }, { one: "# torrent", other: "# torrents" })}
+              {clientName(w.client)}, <CopyableValue value={w.configDir} what={t`folder path`} openFolder />: {plural({ torrents: w.torrents }, { one: "# torrent", other: "# torrents" })}
               <ClientLoginFields
                 client={w.client}
                 reach={w.reach}

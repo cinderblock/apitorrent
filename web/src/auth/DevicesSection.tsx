@@ -9,6 +9,7 @@ import { authApi } from "../api/client";
 import type { DeviceInfo } from "../api/generated/DeviceInfo";
 import type { DeviceRequestInfo } from "../api/generated/DeviceRequestInfo";
 import type { TokenScope } from "../api/generated/TokenScope";
+import { CopyableValue } from "../components/CopyableValue";
 import { formatDateTime, formatUtc } from "../format";
 import { useSpaceContext } from "../spaces/context";
 
@@ -44,6 +45,9 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
   const [account, setAccount] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
   const space = useSpaceContext();
+  const ipWord = t`IP address`;
+  const codeWord = t`pairing code`;
+  const keyWord = t`server key code`;
   const spaces = space && space.spaces.length > 1 ? space.spaces : null;
   const spaceName = (id: number) => spaces?.find((s) => s.id === id)?.name ?? t`space ${id}`;
 
@@ -110,12 +114,12 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
             {request.ip ? (
               <Trans>
                 <strong>{ph({ name: request.name })}</strong> <span className="muted">({ph({ platform: request.platform })})</span> asks to sign in as you from{" "}
-                <code>{ph({ ip: request.ip })}</code>, showing the code <code className="key">{ph({ userCode: request.userCode })}</code>.
+                <CopyableValue value={request.ip} what={ipWord}>{ph({ ip: request.ip })}</CopyableValue>, showing the code <CopyableValue value={request.userCode} what={codeWord} valueClassName="key">{ph({ userCode: request.userCode })}</CopyableValue>.
               </Trans>
             ) : (
               <Trans>
                 <strong>{ph({ name: request.name })}</strong> <span className="muted">({ph({ platform: request.platform })})</span> asks to sign in as you, showing
-                the code <code className="key">{ph({ userCode: request.userCode })}</code>.
+                the code <CopyableValue value={request.userCode} what={codeWord} valueClassName="key">{ph({ userCode: request.userCode })}</CopyableValue>.
               </Trans>
             )}
           </p>
@@ -124,7 +128,7 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
           </p>
           {request.serverKeyCode ? (
             <p className="hint muted">
-              <Trans>It will be bound to this server&apos;s key <code className="key">{ph({ serverKeyCode: request.serverKeyCode })}</code>: if the server&apos;s key changes, pair it again.</Trans>
+              <Trans>It will be bound to this server&apos;s key <CopyableValue value={request.serverKeyCode} what={keyWord} valueClassName="key">{ph({ serverKeyCode: request.serverKeyCode })}</CopyableValue>: if the server&apos;s key changes, pair it again.</Trans>
             </p>
           ) : (
             <p className="hint muted"><Trans>It isn&apos;t bound to a server key (it trusts the server through a certificate authority).</Trans></p>
@@ -180,13 +184,13 @@ export function DevicesSection({ devices, busy, change, initialCode }: Props) {
                 {d.scope === "full" ? t`Full` : t`Read only`}
                 {d.account && <small className="muted"> <Trans>and account</Trans></small>}
               </td>
-              <td>{d.serverKeyCode ? <code className="key">{d.serverKeyCode}</code> : <span className="muted"><Trans>not bound</Trans></span>}</td>
+              <td>{d.serverKeyCode ? <CopyableValue value={d.serverKeyCode} what={keyWord} valueClassName="key" /> : <span className="muted"><Trans>not bound</Trans></span>}</td>
               <td>
                 <When ms={d.createdAt} />
               </td>
               <td>
                 <When ms={d.lastUsedAt} empty={t`never`} />
-                {d.lastIp && <small className="muted"> <Trans>from {ph({ address: d.lastIp })}</Trans></small>}
+                {d.lastIp && <small className="muted"> <Trans>from <CopyableValue value={d.lastIp} what={ipWord}>{ph({ address: d.lastIp })}</CopyableValue></Trans></small>}
               </td>
               <td className="end">
                 <button type="button" className="link danger-text" disabled={busy} onClick={() => void change(() => authApi.removeDevice(d.id))}>

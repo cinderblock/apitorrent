@@ -3667,6 +3667,7 @@ msgstr ""
 msgid "Copied"
 msgstr ""
 
+#: src/components/CopyableValue.tsx
 #: src/components/Toast.tsx
 msgid "Copied {what}"
 msgstr ""
@@ -3685,6 +3686,10 @@ msgstr ""
 #: src/plugins/SchemaForm.tsx
 #: src/users/Invitations.tsx
 msgid "Copy"
+msgstr ""
+
+#: src/components/CopyableValue.tsx
+msgid "Copy {what}"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -5201,7 +5206,12 @@ msgstr ""
 msgid "Folder on this computer"
 msgstr ""
 
+#: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/LibrarySection.tsx
+#: src/components/StorageRootsSection.tsx
+#: src/components/StorageStatus.tsx
+#: src/components/TakeOverSection.tsx
 msgid "folder path"
 msgstr ""
 
@@ -5391,16 +5401,16 @@ msgctxt "start time"
 msgid "From"
 msgstr ""
 
-#: src/auth/DevicesSection.tsx
-msgid "from {address}"
-msgstr ""
-
 #: src/rules/ruleForm.ts
 msgid "from {sources}"
 msgstr ""
 
 #: src/settings/AltSpeedsCard.tsx
 msgid "From {start} to {end}"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+msgid "from <0>{address}</0>"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
@@ -5918,6 +5928,9 @@ msgstr ""
 msgid "Inviting someone needs a fresh sign-in."
 msgstr ""
 
+#: src/auth/DevicesSection.tsx
+#: src/components/ReachabilityTip.tsx
+#: src/components/StatusTips.tsx
 #: src/settings/OtherSections.tsx
 msgid "IP address"
 msgstr ""
@@ -8195,6 +8208,10 @@ msgstr ""
 msgid "Open focused torrent in a window"
 msgstr ""
 
+#: src/components/CopyableValue.tsx
+msgid "Open folder"
+msgstr ""
+
 #: src/components/PlayerDialog.tsx
 msgid "Open in another player…"
 msgstr ""
@@ -8327,6 +8344,11 @@ msgstr ""
 
 #: src/auth/DevicesSection.tsx
 msgid "Paired devices"
+msgstr ""
+
+#: src/auth/DevicesSection.tsx
+#: src/components/TlsSection.tsx
+msgid "pairing code"
 msgstr ""
 
 #: src/components/TlsSection.tsx
@@ -10183,6 +10205,10 @@ msgstr ""
 msgid "Server key"
 msgstr ""
 
+#: src/auth/DevicesSection.tsx
+msgid "server key code"
+msgstr ""
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Server key code"
 msgstr ""
@@ -10202,6 +10228,10 @@ msgstr ""
 #: src/users/Invitations.tsx
 #: src/users/UsersPage.tsx
 msgid "Server role"
+msgstr ""
+
+#: src/desktop/ServersPage.tsx
+msgid "server URL"
 msgstr ""
 
 #: src/desktop/ProfileEditor.tsx

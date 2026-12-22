@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 
 import type { PortForwardStatus } from "../api/generated/PortForwardStatus";
 import type { Reachability } from "../api/generated/Reachability";
+import { CopyableValue } from "./CopyableValue";
 import { portForwardDetail, reachSections } from "./reachability";
 
 /**
@@ -51,9 +52,11 @@ export function ReachabilityTip({
             <span key={section.label} className="reach-section" role={hasRows ? "rowgroup" : undefined}>
               <span className="reach-family">
                 <span className="reach-family-name">{section.label}</span>
-                <span className={section.address ? "reach-family-ip" : "muted"}>
-                  {section.address ?? t`public address unknown`}
-                </span>
+                {section.address ? (
+                  <CopyableValue value={section.address} what={t`IP address`} className="reach-family-ip" />
+                ) : (
+                  <span className="muted">{t`public address unknown`}</span>
+                )}
               </span>
               {section.doubleNatWarning && <span className="reach-nat-warn">{section.doubleNatWarning}</span>}
               {section.rows.map((row) => (

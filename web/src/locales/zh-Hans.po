@@ -3667,6 +3667,7 @@ msgstr "控制端口 {port}"
 msgid "Copied"
 msgstr "已复制"
 
+#: src/components/CopyableValue.tsx
 #: src/components/Toast.tsx
 msgid "Copied {what}"
 msgstr "已复制：{what}"
@@ -3686,6 +3687,10 @@ msgstr "副本"
 #: src/users/Invitations.tsx
 msgid "Copy"
 msgstr "复制"
+
+#: src/components/CopyableValue.tsx
+msgid "Copy {what}"
+msgstr "复制{what}"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -5201,7 +5206,12 @@ msgstr "服务器上的文件夹"
 msgid "Folder on this computer"
 msgstr "此计算机上的文件夹"
 
+#: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/LibrarySection.tsx
+#: src/components/StorageRootsSection.tsx
+#: src/components/StorageStatus.tsx
+#: src/components/TakeOverSection.tsx
 msgid "folder path"
 msgstr "文件夹路径"
 
@@ -5391,10 +5401,6 @@ msgctxt "start time"
 msgid "From"
 msgstr "开始时间"
 
-#: src/auth/DevicesSection.tsx
-msgid "from {address}"
-msgstr "来自 {address}"
-
 #: src/rules/ruleForm.ts
 msgid "from {sources}"
 msgstr "来自 {sources}"
@@ -5402,6 +5408,10 @@ msgstr "来自 {sources}"
 #: src/settings/AltSpeedsCard.tsx
 msgid "From {start} to {end}"
 msgstr "{start} 至 {end}"
+
+#: src/auth/DevicesSection.tsx
+msgid "from <0>{address}</0>"
+msgstr "来自 <0>{address}</0>"
 
 #: src/rules/CleanupEditor.tsx
 msgid "From any of these trackers"
@@ -5918,6 +5928,9 @@ msgstr "邀请和管理用户需要重新登录。"
 msgid "Inviting someone needs a fresh sign-in."
 msgstr "邀请用户需要重新登录。"
 
+#: src/auth/DevicesSection.tsx
+#: src/components/ReachabilityTip.tsx
+#: src/components/StatusTips.tsx
 #: src/settings/OtherSections.tsx
 msgid "IP address"
 msgstr "IP 地址"
@@ -8195,6 +8208,10 @@ msgstr "打开的文件"
 msgid "Open focused torrent in a window"
 msgstr "在窗口中打开当前种子"
 
+#: src/components/CopyableValue.tsx
+msgid "Open folder"
+msgstr "打开文件夹"
+
 #: src/components/PlayerDialog.tsx
 msgid "Open in another player…"
 msgstr "用其他播放器打开…"
@@ -8328,6 +8345,11 @@ msgstr "配对于"
 #: src/auth/DevicesSection.tsx
 msgid "Paired devices"
 msgstr "已配对的设备"
+
+#: src/auth/DevicesSection.tsx
+#: src/components/TlsSection.tsx
+msgid "pairing code"
+msgstr "配对码"
 
 #: src/components/TlsSection.tsx
 msgid "Pairing code"
@@ -10183,6 +10205,10 @@ msgstr "服务器默认"
 msgid "Server key"
 msgstr "服务器密钥"
 
+#: src/auth/DevicesSection.tsx
+msgid "server key code"
+msgstr "服务器密钥代码"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Server key code"
 msgstr "服务器密钥配对码"
@@ -10203,6 +10229,10 @@ msgstr "服务器日志"
 #: src/users/UsersPage.tsx
 msgid "Server role"
 msgstr "服务器角色"
+
+#: src/desktop/ServersPage.tsx
+msgid "server URL"
+msgstr "服务器 URL"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Server URL"

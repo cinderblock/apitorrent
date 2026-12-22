@@ -8,6 +8,7 @@ import type { DhtOffReason } from "../api/generated/DhtOffReason";
 import type { DhtTableStats } from "../api/generated/DhtTableStats";
 import type { EncryptionPolicy } from "../api/generated/EncryptionPolicy";
 import { formatBytes } from "../format";
+import { CopyableValue } from "./CopyableValue";
 
 export type StatusTone = "default" | "muted" | "ok" | "warn" | "err";
 
@@ -303,7 +304,9 @@ export function DhtTip({
             .map(([label, table]) => (
               <span key={label} className="status-row" role="row">
                 <span role="rowheader"><Trans>Public {label}</Trans></span>
-                <span className="status-dht-ip" role="cell">{table.externalIp}</span>
+                <span className="status-dht-ip" role="cell">
+                  <CopyableValue value={table.externalIp!} what={t`IP address`} />
+                </span>
               </span>
             ))}
         </span>

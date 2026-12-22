@@ -3667,6 +3667,7 @@ msgstr "Steuerport {port}"
 msgid "Copied"
 msgstr "Kopiert"
 
+#: src/components/CopyableValue.tsx
 #: src/components/Toast.tsx
 msgid "Copied {what}"
 msgstr "{what} kopiert"
@@ -3686,6 +3687,10 @@ msgstr "Kopie"
 #: src/users/Invitations.tsx
 msgid "Copy"
 msgstr "Kopieren"
+
+#: src/components/CopyableValue.tsx
+msgid "Copy {what}"
+msgstr "{what} kopieren"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -5201,7 +5206,12 @@ msgstr "Ordner auf dem Server"
 msgid "Folder on this computer"
 msgstr "Ordner auf diesem Computer"
 
+#: src/components/DetailPane.tsx
 #: src/components/FilesTreeTab.tsx
+#: src/components/LibrarySection.tsx
+#: src/components/StorageRootsSection.tsx
+#: src/components/StorageStatus.tsx
+#: src/components/TakeOverSection.tsx
 msgid "folder path"
 msgstr "Ordnerpfad"
 
@@ -5391,10 +5401,6 @@ msgctxt "start time"
 msgid "From"
 msgstr "Von"
 
-#: src/auth/DevicesSection.tsx
-msgid "from {address}"
-msgstr "von {address}"
-
 #: src/rules/ruleForm.ts
 msgid "from {sources}"
 msgstr "aus {sources}"
@@ -5402,6 +5408,10 @@ msgstr "aus {sources}"
 #: src/settings/AltSpeedsCard.tsx
 msgid "From {start} to {end}"
 msgstr "Von {start} bis {end}"
+
+#: src/auth/DevicesSection.tsx
+msgid "from <0>{address}</0>"
+msgstr "von <0>{address}</0>"
 
 #: src/rules/CleanupEditor.tsx
 msgid "From any of these trackers"
@@ -5918,6 +5928,9 @@ msgstr "Um Benutzer einzuladen und zu verwalten, ist eine erneute Anmeldung nöt
 msgid "Inviting someone needs a fresh sign-in."
 msgstr "Um jemanden einzuladen, ist eine erneute Anmeldung nötig."
 
+#: src/auth/DevicesSection.tsx
+#: src/components/ReachabilityTip.tsx
+#: src/components/StatusTips.tsx
 #: src/settings/OtherSections.tsx
 msgid "IP address"
 msgstr "IP-Adresse"
@@ -8195,6 +8208,10 @@ msgstr "Offene Dateien"
 msgid "Open focused torrent in a window"
 msgstr "Fokussierten Torrent in einem Fenster öffnen"
 
+#: src/components/CopyableValue.tsx
+msgid "Open folder"
+msgstr "Ordner öffnen"
+
 #: src/components/PlayerDialog.tsx
 msgid "Open in another player…"
 msgstr "In einem anderen Player öffnen…"
@@ -8328,6 +8345,11 @@ msgstr "Gekoppelt"
 #: src/auth/DevicesSection.tsx
 msgid "Paired devices"
 msgstr "Gekoppelte Geräte"
+
+#: src/auth/DevicesSection.tsx
+#: src/components/TlsSection.tsx
+msgid "pairing code"
+msgstr "Kopplungscode"
 
 #: src/components/TlsSection.tsx
 msgid "Pairing code"
@@ -10183,6 +10205,10 @@ msgstr "Serverstandard"
 msgid "Server key"
 msgstr "Serverschlüssel"
 
+#: src/auth/DevicesSection.tsx
+msgid "server key code"
+msgstr "Code des Serverschlüssels"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Server key code"
 msgstr "Schlüsselcode des Servers"
@@ -10203,6 +10229,10 @@ msgstr "Serverprotokoll"
 #: src/users/UsersPage.tsx
 msgid "Server role"
 msgstr "Serverrolle"
+
+#: src/desktop/ServersPage.tsx
+msgid "server URL"
+msgstr "Server-URL"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Server URL"

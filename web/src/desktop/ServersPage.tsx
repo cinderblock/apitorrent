@@ -5,6 +5,7 @@ import { ph, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { CopyableValue } from "../components/CopyableValue";
 import { IconComputer, IconServer } from "../components/Icons";
 import { navigate } from "../router";
 import { refreshDesktopTarget, useWindowTitle } from "../windowTitle";
@@ -195,7 +196,7 @@ export function ServersPageView({
                   <p className="muted entity-meta">
                     {p.mode === "remote" ? (
                       <>
-                        <code>{p.baseUrl}</code>
+                        <CopyableValue value={p.baseUrl} what={t`server URL`} />
                         {!p.hasToken && <span className="error-text"> · <Trans>Not signed in</Trans></span>}
                         {meta.length > 0 && ` · ${meta.join(" · ")}`}
                       </>

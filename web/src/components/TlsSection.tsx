@@ -7,6 +7,7 @@ import type { TlsCertificateSource } from "../api/generated/TlsCertificateSource
 import type { TlsStatus } from "../api/generated/TlsStatus";
 import { formatDateTime } from "../format";
 import { SettingCard } from "../settings/controls";
+import { CopyableValue } from "./CopyableValue";
 
 const SOURCE: Record<TlsCertificateSource, string> = {
   provided: t`your own certificate (reloaded when the files change)`,
@@ -50,7 +51,7 @@ export function TlsSection() {
             <dd>{formatDateTime(status.certificate.notAfterMs)}</dd>
             <dt><Trans>Pairing code</Trans></dt>
             <dd>
-              <code className="key">{status.certificate.pairingCode}</code>
+              <CopyableValue value={status.certificate.pairingCode} what={t`pairing code`} valueClassName="key" />
               <div className="muted"><Trans>The desktop app and CLI show this code for the key they see. Pair only if the two match.</Trans></div>
             </dd>
           </dl>
