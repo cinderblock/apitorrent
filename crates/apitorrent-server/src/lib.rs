@@ -241,6 +241,7 @@ pub(crate) struct AppState {
     pub(crate) started_at: u64,
     /// The torrents' files on their way out.
     pub(crate) slots: content_routes::Slots,
+    pub(crate) checksums: zip_stream::Checksums,
 }
 
 /// Build the router. Exposed separately from [`Server`] for tests and embedding.
@@ -269,6 +270,7 @@ pub(crate) fn build_router(
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs()),
         slots: content_routes::Slots::default(),
+        checksums: zip_stream::Checksums::default(),
     };
     let signed_in = || axum::middleware::from_fn_with_state(state.clone(), authn::layer);
     let api = Router::from(api())

@@ -377,11 +377,20 @@ impl Remote {
     }
 
     /// Get an API path and read the answer as it comes, whatever its status; with `range`, only
-    /// that part of it (a `Range` header). Dropping the answer ends it.
-    pub async fn open(&self, path: &str, range: Option<&str>) -> Result<Answer, ClientError> {
+    /// that part of it (a `Range` header), and with `if_range` only while it still has that
+    /// `ETag`: otherwise all of it comes. Dropping the answer ends it.
+    pub async fn open(
+        &self,
+        path: &str,
+        range: Option<&str>,
+        if_range: Option<&str>,
+    ) -> Result<Answer, ClientError> {
         let mut req = self.call("GET", path)?.timeout(OPEN_TIMEOUT);
         if let Some(range) = range {
             req = req.header(reqwest::header::RANGE, range);
+        }
+        if let Some(tag) = if_range {
+            req = req.header(reqwest::header::IF_RANGE, tag);
         }
         let resp = req.send().await.map_err(|e| ClientError::transport(&e))?;
         Ok(Answer(resp))

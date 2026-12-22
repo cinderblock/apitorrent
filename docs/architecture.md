@@ -1723,6 +1723,9 @@ since it is a read. A file is named by its torrent and its number in it, never b
   length is known before, so a browser can tell one that was cut short. The files in it are in
   Deflate's "stored" blocks rather than the zip's own "stored" method: their sizes and checksums
   then follow the data, which readers accept only for compressed entries. ZIP64 when needed.
+  One that broke off goes on with `Range` and `If-Range`: the `ETag` has the time its files are
+  dated with and a hash of what is in it, so the same zip can be made again, and only the
+  checksums of what was read are remembered.
 - **Links** (`/links`, `apitorrent-auth/src/links.rs`) are for programs that can't sign in. The
   database has the SHA-256 of a 256-bit secret, with its maker, space, torrent, and file. A link
   opens that file and nothing else, until it expires (a day, or up to 30), is revoked, or its
@@ -1739,8 +1742,10 @@ since it is a read. A file is named by its torrent and its number in it, never b
 - **Limits.** 64 answers at once, and 16 for one user or link. Each holds 256 KiB at a time and
   reads outside the threads that serve peers. It isn't torrent traffic: totals, ratios, and speed
   limits leave it out.
-- **The desktop app** can't let the page reach the server. It saves a file itself
-  (`saving.rs`, to a file beside the chosen one until it is whole), and answers the page's player
+- **The desktop app** can't let the page reach the server. It saves files itself, to a file beside
+  the chosen one until it is whole. The queue of them (`save_queue.rs`) is the app's, not a
+  page's, since every space is another page: they go on across spaces, servers, lost connections,
+  and restarts of the app (`saves.json`). It also answers the page's player
   on a protocol of its own (`media.rs`) in parts of at most 1 MiB. Between the parts it keeps the
   server's answer open, so what comes next stays ahead of the rest.
 

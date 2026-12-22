@@ -235,7 +235,7 @@ async fn part(state: &AppState, path: &str, from: u64, to: Option<u64>) -> Respo
 /// Ask the server for the file from `from` on.
 async fn start(state: &AppState, path: &str, from: u64) -> Result<Open, StatusCode> {
     let answer = match state.backend().await {
-        Ok(b) => b.open(path, Some(&format!("bytes={from}-"))).await,
+        Ok(b) => b.open(path, Some(&format!("bytes={from}-")), None).await,
         Err(e) => Err(e),
     };
     let answer = answer.map_err(|e| {

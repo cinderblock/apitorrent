@@ -339,17 +339,7 @@ pub(crate) async fn send_file(
     let (status, part) = match range {
         Asked::Whole => (StatusCode::OK, 0..file.length()),
         Asked::Part(part) => (StatusCode::PARTIAL_CONTENT, part),
-        Asked::Beyond => {
-            let mut r = error(
-                StatusCode::RANGE_NOT_SATISFIABLE,
-                "bad_range",
-                "the file is shorter than that",
-            )
-            .into_response();
-            let length = format!("bytes */{}", file.length());
-            r.headers_mut().insert(header::CONTENT_RANGE, text(length));
-            return r;
-        }
+        Asked::Beyond => return beyond(file.length()),
     };
     let mut answer = Response::builder()
         .status(status)
@@ -589,14 +579,22 @@ pub(crate) struct ArchiveQuery {
 /// Finished files of a torrent, in one zip.
 ///
 /// It is made while it is sent, without compression, and its size is known from the start.
-/// Files that aren't finished can't be in it.
+/// Files that aren't finished can't be in it. To go on with one that broke off, send its `ETag`
+/// in `If-Range`: without that, a `Range` that doesn't begin at the start gets the whole zip.
 #[utoipa::path(
     get,
     path = "/torrents/{id}/archive",
     operation_id = "getArchive",
     tag = "Torrents",
-    params(ArchiveQuery),
-    responses((status = 200, body = Binary, content_type = "application/zip"))
+    params(
+        ArchiveQuery,
+        ("Range" = Option<String>, Header, description = "One range of bytes."),
+        ("If-Range" = Option<String>, Header, description = "The `ETag` of the zip to go on with."),
+    ),
+    responses(
+        (status = 200, description = "The whole zip.", body = Binary, content_type = "application/zip"),
+        (status = 206, description = "The part asked for.", body = Binary, content_type = "application/zip"),
+    )
 )]
 pub(crate) async fn archive(
     State(s): State<AppState>,
@@ -605,6 +603,7 @@ pub(crate) async fn archive(
     Path(id): Path<String>,
     Query(q): Query<ArchiveQuery>,
     method: Method,
+    headers: HeaderMap,
 ) -> Response {
     let key = here.key(id);
     let contents = match s.core.contents(&key).await {
@@ -638,11 +637,35 @@ pub(crate) async fn archive(
         .into_response();
     }
     let (name, items) = zip_stream::items(&contents.name, files);
-    let zip = zip_stream::Zip::new(items, std::time::SystemTime::now());
-    let answer = Response::builder()
+    let given = |name| {
+        headers
+            .get(name)
+            .and_then(|v: &HeaderValue| v.to_str().ok())
+    };
+    // The same zip again, when the same files would go in it.
+    let before = given(header::IF_RANGE)
+        .and_then(|tag| zip_stream::Zip::tagged(&key.id, &items, tag.trim()));
+    let goes_on = before.is_some();
+    let zip = before.unwrap_or_else(|| zip_stream::Zip::new(items, std::time::SystemTime::now()));
+    let length = zip.length();
+    let part = match given(header::RANGE).map_or(Asked::Whole, |v| asked(v, length)) {
+        // Without its tag, what came before may have been of another zip.
+        Asked::Part(part) if goes_on || part.start == 0 => Some(part),
+        Asked::Beyond if goes_on => return beyond(length),
+        _ => None,
+    };
+    let mut answer = Response::builder()
         .header(header::CONTENT_TYPE, "application/zip")
-        .header(header::CONTENT_LENGTH, zip.length())
-        .header(header::ACCEPT_RANGES, "none");
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::ETAG, zip.tag(&key.id));
+    if let Some(part) = &part {
+        let what = format!("bytes {}-{}/{length}", part.start, part.end - 1);
+        answer = answer
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, what);
+    }
+    let part = part.unwrap_or(0..length);
+    let answer = answer.header(header::CONTENT_LENGTH, part.end - part.start);
     let body = if method == Method::HEAD {
         Body::empty()
     } else {
@@ -650,10 +673,28 @@ pub(crate) async fn archive(
             return busy();
         };
         let access = Access::of(&s, ctx.principal.as_ref(), key.space);
-        zip.into_body(s.core.clone(), key, access, slot)
+        let from = zip_stream::Source {
+            core: s.core.clone(),
+            key,
+            checksums: s.checksums.clone(),
+        };
+        zip.into_body(from, part, access, slot)
     };
     let answer = answer.body(body).expect("the headers are valid");
     guarded(answer, &format!("{name}.zip"))
+}
+
+/// The answer to a range that starts past the end.
+fn beyond(length: u64) -> Response {
+    let mut r = error(
+        StatusCode::RANGE_NOT_SATISFIABLE,
+        "bad_range",
+        "the file is shorter than that",
+    )
+    .into_response();
+    let length = format!("bytes */{length}");
+    r.headers_mut().insert(header::CONTENT_RANGE, text(length));
+    r
 }
 
 /// `0-99,105` as ranges.

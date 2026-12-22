@@ -20103,7 +20103,7 @@
     },
     "/torrents/{id}/archive": {
       "get": {
-        "description": "It is made while it is sent, without compression, and its size is known from the start.\nFiles that aren't finished can't be in it.",
+        "description": "It is made while it is sent, without compression, and its size is known from the start.\nFiles that aren't finished can't be in it. To go on with one that broke off, send its `ETag`\nin `If-Range`: without that, a `Range` that doesn't begin at the start gets the whole zip.",
         "operationId": "getArchive",
         "parameters": [
           {
@@ -20113,6 +20113,30 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "One range of bytes.",
+            "in": "header",
+            "name": "Range",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The `ETag` of the zip to go on with.",
+            "in": "header",
+            "name": "If-Range",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -20134,7 +20158,17 @@
                 }
               }
             },
-            "description": "Done."
+            "description": "The whole zip."
+          },
+          "206": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "The part asked for."
           },
           "default": {
             "content": {

@@ -88,10 +88,20 @@ msgstr "{0, plural, one {# Adressbereich} other {# Adressbereiche}}"
 msgid "{0, plural, one {# copy ({size}) belongs to torrents imported from another client, which may still be running them, so it is only merged when you press Deduplicate now.} other {# copies ({size}) belong to torrents imported from another client, which may still be running them, so they are only merged when you press Deduplicate now.}}"
 msgstr "{0, plural, one {# Kopie ({size}) gehört zu Torrents, die aus einem anderen Client importiert wurden und dort möglicherweise noch laufen. Sie wird daher nur zusammengeführt, wenn Sie „Jetzt deduplizieren“ anklicken.} other {# Kopien ({size}) gehören zu Torrents, die aus einem anderen Client importiert wurden und dort möglicherweise noch laufen. Sie werden daher nur zusammengeführt, wenn Sie „Jetzt deduplizieren“ anklicken.}}"
 
+#. placeholder {0}: saves.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {# file saved} other {# files saved}}"
+msgstr "{0, plural, one {# Datei gespeichert} other {# Dateien gespeichert}}"
+
 #. placeholder {0}: now.length
 #: src/settings/LeftoversCard.tsx
 msgid "{0, plural, one {# file selected, {size}} other {# files selected, {size}}}"
 msgstr "{0, plural, one {# Datei ausgewählt, {size}} other {# Dateien ausgewählt, {size}}}"
+
+#. placeholder {0}: open.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {# file waiting to save} other {# files waiting to save}}"
+msgstr "{0, plural, one {# Datei wartet aufs Speichern} other {# Dateien warten aufs Speichern}}"
 
 #. placeholder {0}: group.files.length
 #: src/settings/LeftoversCard.tsx
@@ -200,6 +210,11 @@ msgstr "{0, plural, one {# Torrent hinzugefügt.} other {# Torrents hinzugefügt
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Creates the space {spaces}.} other {Creates the spaces {spaces}.}}"
 msgstr "{0, plural, one {Erstellt den Bereich {spaces}.} other {Erstellt die Bereiche {spaces}.}}"
+
+#. placeholder {0}: open.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {Saving # file} other {Saving # files}}"
+msgstr "{0, plural, one {# Datei wird gespeichert} other {# Dateien werden gespeichert}}"
 
 #. placeholder {0}: groups.length - SHOWN
 #: src/settings/LeftoversCard.tsx
@@ -637,6 +652,10 @@ msgstr "{errors, plural, one {# Fehler} other {# Fehler}}"
 #: src/components/PackForm.tsx
 msgid "{extras, plural, one {Keep each torrent in its own folder, and include # extra file (such as a sample, .nfo file, or picture)} other {Keep each torrent in its own folder, and include # extra files (such as samples, .nfo files, and pictures)}}"
 msgstr "{extras, plural, one {Jeden Torrent in seinem eigenen Ordner lassen und # zusätzliche Datei aufnehmen (etwa ein Sample, eine .nfo-Datei oder ein Bild)} other {Jeden Torrent in seinem eigenen Ordner lassen und # zusätzliche Dateien aufnehmen (etwa Samples, .nfo-Dateien und Bilder)}}"
+
+#: src/desktop/SavesStatus.tsx
+msgid "{failed, plural, one {# save failed} other {# saves failed}}"
+msgstr "{failed, plural, one {# Datei nicht gespeichert} other {# Dateien nicht gespeichert}}"
 
 #: src/plugins/api.ts
 msgid "{file} isn't a plugin bundle (build one with apitorrent-plugin-build)"
@@ -1135,6 +1154,10 @@ msgstr "{peers} verbunden ({seedCount, plural, one {# Seed} other {# Seeds}})"
 msgid "{peers} connected, {seeds} of them seeds"
 msgstr "{peers} verbunden, davon {seeds} Seeds"
 
+#: src/desktop/SavesStatus.tsx
+msgid "{percent} of {size}"
+msgstr "{percent} von {size}"
+
 #: src/components/PlayerDialog.tsx
 msgid "{percent} of this file is downloaded. The part you're playing downloads first."
 msgstr "{percent} dieser Datei sind heruntergeladen. Der Abschnitt, den Sie abspielen, wird zuerst geladen."
@@ -1305,6 +1328,7 @@ msgid "{tiers, plural, one {# tier} other {# tiers}}"
 msgstr "{tiers, plural, one {# Ebene} other {# Ebenen}}"
 
 #: src/components/TorrentCards.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "{time} left"
 msgstr "noch {time}"
 
@@ -2942,6 +2966,10 @@ msgstr "Der apitorrent-Daemon ist nicht erreichbar."
 msgid "Can't reach the daemon. Trying again…"
 msgstr "Der Daemon ist nicht erreichbar. Neuer Versuch…"
 
+#: src/desktop/SavesStatus.tsx
+msgid "can't reach the server"
+msgstr "Server nicht erreichbar"
+
 #: src/components/storage.ts
 msgid "Can't read this disk: {error}"
 msgstr "Dieser Datenträger kann nicht gelesen werden: {error}"
@@ -2974,6 +3002,7 @@ msgstr "Nicht verwendbar"
 #: src/components/TrackerPasskeysSection.tsx
 #: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
@@ -2987,6 +3016,10 @@ msgstr "Nicht verwendbar"
 #: src/users/Invitations.tsx
 msgid "Cancel"
 msgstr "Abbrechen"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Cancel {name}"
+msgstr "{name} abbrechen"
 
 #: src/auth/LoginPage.tsx
 msgid "Cancel and sign out"
@@ -3257,6 +3290,10 @@ msgstr "Alle Filter aufheben"
 #: src/components/torrentMenuModel.tsx
 msgid "Clear label"
 msgstr "Label entfernen"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Clear saved"
+msgstr "Gespeicherte ausblenden"
 
 #: src/App.tsx
 msgid "Clear selection"
@@ -3700,6 +3737,10 @@ msgstr "Entfernen fehlgeschlagen"
 msgid "Couldn't resume"
 msgstr "Fortsetzen fehlgeschlagen"
 
+#: src/desktop/saves.ts
+msgid "Couldn't save {name}"
+msgstr "{name} konnte nicht gespeichert werden"
+
 #: src/components/AddTorrent.tsx
 msgid "Couldn't save routing rule: {error}"
 msgstr "Zuordnungsregel konnte nicht gespeichert werden: {error}"
@@ -4137,6 +4178,7 @@ msgid "Disk {mountPoint}"
 msgstr "Datenträger {mountPoint}"
 
 #: src/desktop/DesktopNotices.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 msgid "Dismiss"
 msgstr "Ausblenden"
@@ -4144,6 +4186,10 @@ msgstr "Ausblenden"
 #: src/components/Jobs.tsx
 msgid "Dismiss \"{title}\""
 msgstr "„{title}“ ausblenden"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Dismiss {name}"
+msgstr "{name} ausblenden"
 
 #: src/components/Toast.tsx
 msgid "Dismiss notification"
@@ -4361,6 +4407,14 @@ msgstr "Datenbank wird heruntergeladen…"
 #: src/settings/ServerSections.tsx
 msgid "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
 msgstr "Downloads auf einen Datenträger mit weniger freiem Speicherplatz warten, bis Platz ist, auch solche mit erzwungenem Start. Das Seeding geht weiter. Leer lassen zum Ausschalten."
+
+#: src/desktop/SavesStatus.tsx
+msgid "Downloads to this computer"
+msgstr "Downloads auf diesen Computer"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Downloads to this computer: {status}"
+msgstr "Downloads auf diesen Computer: {status}"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -4808,6 +4862,10 @@ msgstr "Dateien"
 #: src/components/ImportWizardOptions.tsx
 msgid "Files and progress"
 msgstr "Dateien und Fortschritt"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Files at once"
+msgstr "Dateien gleichzeitig"
 
 #: src/rules/CleanupEditor.tsx
 msgid "Files can be put back from the trash, and their space isn't freed until the trash is emptied. Files another torrent uses stay where they are."
@@ -5636,6 +5694,10 @@ msgstr "Um Plugins zu installieren, zu genehmigen oder zu entfernen, ist eine er
 #: src/desktop/AppUpdateNotice.tsx
 msgid "Installing…"
 msgstr "Wird installiert…"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Interrupted at {progress}"
+msgstr "Bei {progress} unterbrochen"
 
 #: src/components/ImportWizard.tsx
 msgid "Into the space"
@@ -7195,6 +7257,7 @@ msgstr "kein Limit"
 
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/settings/ServerSections.tsx
 msgid "No limit"
 msgstr "Kein Limit"
@@ -8603,6 +8666,7 @@ msgstr "Position in der Warteschlange (#)"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/format.ts
 msgid "Queued"
 msgstr "In Warteschlange"
@@ -8710,6 +8774,10 @@ msgstr "Dateien erneut prüfen"
 #: src/settings/ServerSections.tsx
 msgid "Recommended. Plain connections still work with peers that can't encrypt."
 msgstr "Empfohlen. Unverschlüsselte Verbindungen funktionieren weiterhin mit Peers, die nicht verschlüsseln können."
+
+#: src/desktop/SavesStatus.tsx
+msgid "reconnecting…"
+msgstr "Verbindung wird wiederhergestellt…"
 
 #: src/App.tsx
 #: src/components/TorrentWindow.tsx
@@ -9184,6 +9252,10 @@ msgstr "Von Hand fortsetzen, um weiter zu seeden; seine Limits greifen dann nich
 msgid "Resume the torrent"
 msgstr "Torrent fortsetzen"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Resumes when you connect to its server again"
+msgstr "Wird fortgesetzt, sobald wieder eine Verbindung zum zugehörigen Server besteht"
+
 #: src/settings/ServerSections.tsx
 msgid "Retire torrents a pack has replaced"
 msgstr "Durch ein Pack ersetzte Torrents ausmustern"
@@ -9486,6 +9558,10 @@ msgstr "Änderungen speichern?"
 msgid "saved"
 msgstr "gespeichert"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Saved"
+msgstr "Gespeichert"
+
 #: src/desktop/saves.ts
 msgid "Saved {name}"
 msgstr "{name} gespeichert"
@@ -9507,9 +9583,9 @@ msgstr "Gespeicherte Filter"
 msgid "Saved."
 msgstr "Gespeichert."
 
-#: src/desktop/DesktopNotices.tsx
-msgid "Saving {name}"
-msgstr "{name} wird gespeichert"
+#: src/desktop/saves.ts
+msgid "Saving {name} to this computer. Check progress in the main window."
+msgstr "{name} wird auf diesem Computer gespeichert. Der Fortschritt steht im Hauptfenster."
 
 #: src/components/AltSpeedsPanel.tsx
 #: src/components/StorageRootsSection.tsx
@@ -10419,7 +10495,6 @@ msgid "Still using the list from the earlier source."
 msgstr "Die Liste aus der bisherigen Quelle wird weiter verwendet."
 
 #: src/components/Jobs.tsx
-#: src/desktop/DesktopNotices.tsx
 msgid "Stop"
 msgstr "Stoppen"
 
@@ -11735,8 +11810,17 @@ msgstr "Vertraut Zertifikaten einer öffentlichen CA und solchen, denen dieser C
 #: src/components/PlayerDialog.tsx
 #: src/desktop/DesktopProblem.tsx
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "Try again"
 msgstr "Erneut versuchen"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Try again: {name}"
+msgstr "Erneut versuchen: {name}"
+
+#: src/desktop/SavesStatus.tsx
+msgid "trying again"
+msgstr "neuer Versuch läuft"
 
 #: src/settings/blocklist.ts
 msgid "Trying again: {next}."

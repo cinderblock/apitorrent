@@ -217,11 +217,12 @@ impl Embedded {
     }
 
     /// Get `path` and read the response as it comes; with `range`, only that part of it (a
-    /// `Range` header).
+    /// `Range` header), and with `if_range` only while it still has that `ETag`.
     pub async fn open(
         &self,
         path: &str,
         range: Option<&str>,
+        if_range: Option<&str>,
     ) -> Result<EmbeddedStream, EmbeddedError> {
         if !path.starts_with('/') {
             return Err(EmbeddedError::BadRequest(format!("not a path: {path}")));
@@ -231,6 +232,9 @@ impl Embedded {
             .header(header::HOST, EMBEDDED_HOST);
         if let Some(range) = range {
             req = req.header(header::RANGE, range);
+        }
+        if let Some(tag) = if_range {
+            req = req.header(header::IF_RANGE, tag);
         }
         let req = req
             .body(Body::empty())

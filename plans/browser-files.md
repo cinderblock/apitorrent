@@ -57,14 +57,16 @@ Each part lands as its own commit:
 
 ### Zip
 - Made as it is sent: stored, not compressed, ZIP64 where needed. Its size is known before, so a
-  browser shows progress and notices when it is cut short. It can't be resumed.
+  browser shows progress and notices when it is cut short. It can be resumed since
+  [`save-queue.md`](save-queue.md).
 - Only finished files.
 
 ### Desktop app
 - The window's page never reaches the network, so a player there reads
   `apitorrent-media://…`, which the app answers in parts of at most 1 MiB, from one request to
   the server that stays open while the player reads on. Closing the player closes it.
-- "Download" asks where to save, writes there as it arrives, and can be stopped.
+- "Download" asks where to save. The app has a queue for what it saves
+  ([`save-queue.md`](save-queue.md)).
 
 ### Web links
 - When the storage folder has a web server's address (`web-file-links.md`), "Download" for one

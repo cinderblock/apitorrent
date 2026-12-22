@@ -12,6 +12,16 @@ stack`; `/health` never answers. To reproduce: start it with a new `--data-dir`,
 --insecure-no-auth-loopback`. A debug build from 2026-12-19 (MSVC, built on Windows) starts with
 the same options. Why it matters: Windows debug builds can't be run for tests or interop checks.
 
+## Desktop app: a command that is still running when the page changes runs twice
+
+Found 2026-12-21. Tauri takes a call that the page leaves behind (another space, a reload) for a
+blocked protocol, and sends it again another way (`scripts/ipc-protocol.js` in the `tauri` crate,
+the `customProtocolIpcFailed` part). Saving a torrent's files no longer minds (`is_new` in
+`apps/desktop/src-tauri/src/save_queue.rs`), but any other command may run twice: `api_request`
+with a slow POST, or `save_backup`, `save_log`, and `save_torrent`, which would ask where to
+save a second time. To reproduce: start a slow one, and switch spaces before it ends. To start: a
+number for each call from `web/src/desktop/bridge.ts` that the app takes only once.
+
 ## Web: native `title=` tooltips left over
 
 Found 2026-11-20. The browser's own tooltips are slow, look out of place and never show on

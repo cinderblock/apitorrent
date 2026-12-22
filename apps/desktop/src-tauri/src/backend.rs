@@ -151,11 +151,17 @@ impl Backend {
     }
 
     /// Get an API path and read the answer as it comes, from byte `range` on when it is given
-    /// (as in a `Range` header).
-    pub async fn open(&self, path: &str, range: Option<&str>) -> Result<Answer, String> {
+    /// (as in a `Range` header). With `if_range` it is only that part while it still has this
+    /// tag, else all of it.
+    pub async fn open(
+        &self,
+        path: &str,
+        range: Option<&str>,
+        if_range: Option<&str>,
+    ) -> Result<Answer, String> {
         match self {
             Self::Remote(r) => r
-                .open(path, range)
+                .open(path, range, if_range)
                 .await
                 .map(Answer::Remote)
                 .map_err(|e| e.to_string()),
@@ -164,7 +170,7 @@ impl Backend {
                     return Err(format!("not an API path: {path}"));
                 }
                 node.embedded
-                    .open(path, range)
+                    .open(path, range, if_range)
                     .await
                     .map(Answer::Local)
                     .map_err(|e| e.to_string())

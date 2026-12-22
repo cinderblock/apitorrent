@@ -102,16 +102,25 @@ export function saveTorrentFile(f: ReadableFile): Promise<void> {
   return save(contentPath(f), baseName(f.path));
 }
 
-/** Save several files as one zip. `indexes` null: all that are finished. */
-export function saveArchive(torrentId: string, indexes: readonly number[] | null, name: string): Promise<void> {
-  return save(archivePath(torrentId, indexes && fileRanges(indexes)), `${name}.zip`);
+/** A list longer than this may not fit in an address on its way through a proxy. */
+const MOST_RANGES = 4000;
+
+/**
+ * Save finished files as one zip: `indexes`, which are all that are finished when `all`. They
+ * are named even then, so that one that finishes meanwhile doesn't make it another zip, which
+ * couldn't go on where it broke off.
+ */
+export function saveArchive(torrentId: string, indexes: readonly number[], all: boolean, name: string): Promise<void> {
+  const ranges = fileRanges(indexes);
+  return save(archivePath(torrentId, all && ranges.length > MOST_RANGES ? null : ranges), `${name}.zip`);
 }
 
 /** Save what is finished of a torrent: its only file as it is, several as a zip. */
 export async function saveTorrentFiles(t: Pick<TorrentSummary, "id" | "name">): Promise<void> {
   const { files } = await api.detail(t.id);
-  if (!files.some(isFinished)) throw new Error(tr`None of its files are finished yet.`);
-  await (files.length === 1 ? saveTorrentFile(ownFile(t.id, files[0]!)) : saveArchive(t.id, null, t.name));
+  const done = files.filter(isFinished).map((f) => f.index);
+  if (done.length === 0) throw new Error(tr`None of its files are finished yet.`);
+  await (files.length === 1 ? saveTorrentFile(ownFile(t.id, files[0]!)) : saveArchive(t.id, done, true, t.name));
 }
 
 /** Where the page's player finds a file. */
