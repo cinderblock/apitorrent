@@ -126,6 +126,16 @@
   border: 1.5px solid var(--surface);
 }
 
+.space-activity-dot-sm {
+  width: 7px;
+  height: 7px;
+  border-color: var(--surface-2);
+}
+
+.space-switcher-trigger.is-open .space-activity-dot-sm {
+  border-color: var(--surface);
+}
+
 .space-activity-error {
   background: var(--err);
 }
@@ -134,8 +144,13 @@
   background: var(--accent);
 }
 
-.space-activity-transferring {
+.space-activity-transferring,
+.space-activity-live {
   background: var(--ok);
+}
+
+.space-activity-connecting {
+  background: var(--warn);
 }
 
 /* Popover panel. */
@@ -253,18 +268,29 @@
   transition: background-color 90ms ease, border-color 90ms ease;
 }
 
+button.space-option {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+}
+
 .space-option:hover,
-.space-option-active {
+.space-option-active,
+button.space-option:hover:not(:disabled),
+button.space-option.space-option-active {
   background: var(--row-hover);
 }
 
-.space-option-current {
+.space-option-current,
+button.space-option.space-option-current {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .space-option-current:hover,
-.space-option-current.space-option-active {
+.space-option-current.space-option-active,
+button.space-option.space-option-current:hover:not(:disabled),
+button.space-option.space-option-current.space-option-active {
   background: color-mix(in srgb, var(--accent-soft) 85%, var(--accent));
 }
 
@@ -328,6 +354,24 @@
 .space-role-admin {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent);
+}
+
+.space-role-local {
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  color: var(--muted);
+}
+
+.space-role-error {
+  background: color-mix(in srgb, var(--err) 16%, transparent);
+  color: var(--err);
+}
+
+.switcher-error {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--err) 8%, var(--surface));
 }
 
 .space-option-desc {

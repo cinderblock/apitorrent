@@ -42,7 +42,9 @@ import {
 } from "./form";
 import { spaceHome, withPrefix } from "./prefix";
 import { SpaceNetworks } from "./SpaceNetworks";
+import { spaceActivity, spaceInitials, spaceTone } from "./spaceSwitcherModel";
 import "./spaces.css";
+import "./spaceSwitcher.css";
 
 const ROLES: { value: SpaceRole; text: string }[] = [
   { value: "viewer", text: tr`Viewer (reads only)` },
@@ -372,76 +374,92 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
           </div>
         </form>
       )}
-      {spaces?.map((s) => (
-        <section key={s.id} className="account-section space-card">
-          <div className="space-head">
-            <div>
-              <strong>{s.name}</strong> <code className="muted">{s.slug}</code>
-              {ctx?.current.slug === s.slug && <span className="badge"><Trans>this page</Trans></span>}
-              {s.description && <p className="muted">{s.description}</p>}
-              {(s.matchRules.trackers.length > 0 ||
-                s.matchRules.keywords.length > 0 ||
-                s.matchRules.fileTypes.length > 0) && (
-                <p className="muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
-                  <Trans>Auto-routes:</Trans>{" "}
-                  {[
-                    ...s.matchRules.trackers.map((t) => tr`tracker ${{ host: t }}`),
-                    ...s.matchRules.keywords.map((k) => `"${k}"`),
-                    ...s.matchRules.fileTypes.map((f) => `.${f}`),
-                  ].join(" · ")}
-                  {s.matchRules.defaultLabel ? ` → ${tr`label "${{ label: s.matchRules.defaultLabel }}"`}` : ""}
-                </p>
-              )}
-            </div>
-            <div className="actions">
-              <a className="button-like" href={spaceHome(s.slug)}>
-                <Trans>Open</Trans>
-              </a>
-              {serverAdmin && (
-                <button type="button" disabled={busy} onClick={() => void edit(s.slug)}>
-                  <Trans>Change…</Trans>
+      {spaces?.map((s) => {
+        const isCurrent = ctx?.current.slug === s.slug;
+        const tone = spaceTone(s.slug);
+        const activity = spaceActivity(s.stats);
+        return (
+          <section key={s.id} className={`account-section space-card ${isCurrent ? "space-card-active" : ""}`}>
+            <div className="space-head">
+              <div className="entity-head-main">
+                <span className={`space-avatar space-tone-${tone}`} aria-hidden="true">
+                  {spaceInitials(s.name, s.slug)}
+                  {activity !== "idle" && <span className={`space-activity-dot space-activity-${activity}`} />}
+                </span>
+                <div className="entity-head-body">
+                  <div className="entity-title-row">
+                    <strong>{s.name}</strong>
+                    <code className="muted">{s.slug}</code>
+                    {isCurrent && <span className="badge badge-current"><Trans>Current</Trans></span>}
+                  </div>
+                  {s.description && <p className="muted">{s.description}</p>}
+                  {(s.matchRules.trackers.length > 0 ||
+                    s.matchRules.keywords.length > 0 ||
+                    s.matchRules.fileTypes.length > 0) && (
+                    <p className="muted entity-meta">
+                      <Trans>Auto-routes:</Trans>{" "}
+                      {[
+                        ...s.matchRules.trackers.map((t) => tr`tracker ${{ host: t }}`),
+                        ...s.matchRules.keywords.map((k) => `"${k}"`),
+                        ...s.matchRules.fileTypes.map((f) => `.${f}`),
+                      ].join(" · ")}
+                      {s.matchRules.defaultLabel ? ` → ${tr`label "${{ label: s.matchRules.defaultLabel }}"`}` : ""}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="actions">
+                {!isCurrent && (
+                  <a className="button-like primary-link" href={spaceHome(s.slug)}>
+                    <Trans>Open</Trans>
+                  </a>
+                )}
+                {serverAdmin && (
+                  <button type="button" disabled={busy} onClick={() => void edit(s.slug)}>
+                    <Trans>Edit…</Trans>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-expanded={routingSlug === s.slug}
+                  onClick={() => setRoutingSlug(routingSlug === s.slug ? null : s.slug)}
+                >
+                  <Trans>Auto-routing</Trans>
                 </button>
-              )}
-              <button
-                type="button"
-                disabled={busy}
-                aria-expanded={routingSlug === s.slug}
-                onClick={() => setRoutingSlug(routingSlug === s.slug ? null : s.slug)}
-              >
-                <Trans>Auto-routing</Trans>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                aria-expanded={members === s.slug}
-                onClick={() => setMembers(members === s.slug ? null : s.slug)}
-              >
-                <Trans>Members and invitations</Trans>
-              </button>
-              {serverAdmin && s.slug !== "default" && (
-                <DeleteButton busy={busy} onDelete={() => void act(() => spacesApi.remove(s.slug))} />
-              )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-expanded={members === s.slug}
+                  onClick={() => setMembers(members === s.slug ? null : s.slug)}
+                >
+                  <Trans>Members and invitations</Trans>
+                </button>
+                {serverAdmin && s.slug !== "default" && (
+                  <DeleteButton busy={busy} onDelete={() => void act(() => spacesApi.remove(s.slug))} />
+                )}
+              </div>
             </div>
-          </div>
-          {routingSlug === s.slug && (
-            <MatchRulesPanel
-              space={s}
-              busy={busy}
-              onSave={async (rules) => {
-                const ok = await act(() => spacesApi.setMatchRules(s.slug, rules));
-                if (ok) setRoutingSlug(null);
-              }}
-              onCancel={() => setRoutingSlug(null)}
-            />
-          )}
-          {members === s.slug && (
-            <>
-              <Members slug={s.slug} serverAdmin={serverAdmin} onError={setError} />
-              <Invitations space={s} change={change} onError={setError} />
-            </>
-          )}
-        </section>
-      ))}
+            {routingSlug === s.slug && (
+              <MatchRulesPanel
+                space={s}
+                busy={busy}
+                onSave={async (rules) => {
+                  const ok = await act(() => spacesApi.setMatchRules(s.slug, rules));
+                  if (ok) setRoutingSlug(null);
+                }}
+                onCancel={() => setRoutingSlug(null)}
+              />
+            )}
+            {members === s.slug && (
+              <>
+                <Members slug={s.slug} serverAdmin={serverAdmin} onError={setError} />
+                <Invitations space={s} change={change} onError={setError} />
+              </>
+            )}
+          </section>
+        );
+      })}
       {reauth && (
         <ReauthDialog
           status={status}

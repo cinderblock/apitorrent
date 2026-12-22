@@ -65,7 +65,7 @@ import { TransferDialog } from "./components/TransferDialog";
 import { TorrentTable } from "./components/TorrentTable";
 import { UpdateButton } from "./components/Updates";
 import { openWebUrl } from "./components/WebLink";
-import { DesktopMenu } from "./desktop/DesktopGate";
+import { ServerSwitcher } from "./desktop/ServerSwitcher";
 import { isDesktop } from "./desktop/bridge";
 import { useIncomingLinks } from "./desktop/links";
 import { runPathAction } from "./desktop/PathActions";
@@ -934,7 +934,7 @@ export function App({ status: auth }: { status: AuthStatus }) {
           <IconMenu />
         </button>
         {isDesktop() ? (
-          <DesktopMenu status={status} loadingLabel={loadingShort} />
+          <ServerSwitcher status={status} loadingLabel={loadingShort} />
         ) : (
           <span className="brand-group">
             <h1 className="brand">apitorrent</h1>

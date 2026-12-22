@@ -1274,12 +1274,14 @@ a new release exists but never install it. See `release/README.md`.
 
 ## The desktop app
 
-The desktop app keeps a list of **connections**, each one of two kinds:
+The desktop app keeps a list of **servers**. Switch between them from the menu at the top
+left, and add or edit them on the Servers page (Settings → Servers). Each is one of two
+kinds:
 
 - **A server**: a thin client to a daemon (a seedbox, a NAS). The server's certificate is
   trusted in one of three ways, and never skipped:
   - it's from a public CA, or one this computer already trusts;
-  - it's from your own CA (import its certificate into the connection);
+  - it's from your own CA (import its certificate on the Servers page);
   - **pairing**: enter the code the server shows (the SHA-256 of its public key), and the
     app pins that key.
 
@@ -1288,13 +1290,13 @@ The desktop app keeps a list of **connections**, each one of two kinds:
   approve. The app is then a device on your Account page, removable on its own, and with
   a pinned key it works only while the server keeps that key. Passkeys can't sign in the
   app's own window (they belong to the server's web address), which is why it pairs. An
-  **API token** pasted into the connection still works instead. Either way the credential
+  **API token** pasted there still works instead. Either way the credential
   is kept in the system keychain.
 - **This computer**: the engine runs inside the app. It can also serve the web UI to your
   network, with the same rules as the daemon (sign-in required; plain HTTP only behind a
   trusted proxy or if you accept the risk).
 
-**Path mappings** let a server connection open downloads in your file manager: map a
+**Path mappings** let the app open a server's downloads in your file manager: map a
 folder on the server (`/srv/torrents`) to where this computer sees it (`\\nas\torrents`,
 `/mnt/torrents`). A mapping is used only after the app reads the server's
 `.apitorrent-root` marker through it, so "Show in folder" never opens the wrong place.
@@ -1302,7 +1304,7 @@ folder on the server (`/srv/torrents`) to where this computer sees it (`\\nas\to
 Settings → Files → Storage roots (`\\nas\torrents`, `smb://nas/torrents`,
 `nfs://nas/srv/torrents`): on Windows the share is opened by its UNC path, and on macOS and
 Linux the app finds where it is mounted. Folders on this computer (mappings, and the
-folders of "This computer" connections) can be picked with the system's folder picker.
+folders of a "This computer" server) can be picked with the system's folder picker.
 
 Closing the window keeps apitorrent in the tray (downloads go on, and a notification says
 when one finishes); quit from the tray menu. Clicking a `magnet:` link or opening a

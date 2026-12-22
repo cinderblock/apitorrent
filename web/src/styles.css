@@ -197,24 +197,6 @@ code {
   line-height: 1;
 }
 
-.server-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  max-width: 14rem;
-  padding: 0 10px;
-  font-weight: 600;
-  background: var(--surface-2);
-}
-
-.server-button-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Toolbar controls stay on one line with fixed widths so nothing jumps on selection or rate changes. */
 .toolbar > :not(dialog),
 .toolbar-end > :not(dialog) {
@@ -222,8 +204,7 @@ code {
   white-space: nowrap;
 }
 
-/* The update button and the desktop menu render their dialogs inside the toolbar; text in
-   them wraps as anywhere else. */
+/* The update button renders its dialog inside the toolbar; text in it wraps as anywhere else. */
 .toolbar dialog {
   white-space: normal;
 }
