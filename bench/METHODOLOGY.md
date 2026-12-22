@@ -26,7 +26,7 @@ This CPU has two groups of six cores: one with 96 MiB of L3 cache, and one with 
 
 During the runs, the server's other work was kept off the client's cores (see [Other work on the server](#other-work-on-the-server)). The CPU governor was left at `powersave` with the `balance_performance` preference, the server's normal setting. The CPU still speeds up under load with it.
 
-Files were deleted and the system's file cache was emptied before each measured transfer. The seeders read from memory, so their disk speed never mattered.
+Before each measured run on disk, files from the last run were deleted and the system's file cache was emptied. The seeders read from memory, so their disk speed never mattered.
 
 ## Clients
 
@@ -112,7 +112,7 @@ The files hold random-looking data that doesn't compress. All torrents are priva
 - **Memory:** the highest of one reading per second, so shorter spikes can be missed. It counts only the program's own memory (`anon` in Linux's accounting), not files that the system caches or maps. Clients that leave caching to the system therefore show lower numbers. libtorrent 1.2 keeps its own cache, which is why that build shows about 3 GiB in S1.
 - **Recheck time:** from the client's CPU activity, sampled every 10 ms, because some clients report progress only every second or so.
 - **Restart (S5):** from starting the client until it reports every torrent as seeding.
-- **List time (S5):** the median of 50 requests for the full list. Each client's own API returns different fields, from 1.4 MB for rqbit to 15.1 MB for qBittorrent with 10,000 torrents. That 1.4 MB leaves out live status, which the others include, so rqbit had less work to do. Its tests with no torrents and with 1,000 were repeated with live status on 2026-12-22, and the tables use those. The repeat with 10,000 ran out of time after one measured round, so the table keeps the older run.
+- **List time (S5):** the median of 50 requests for the full list. Each client's own API returns different fields, from 1.4 MB for rqbit to 15.1 MB for qBittorrent with 10,000 torrents. Our earlier request to rqbit didn't ask for live status, which the others include, so rqbit had less work to do. We repeated its tests with live status on 2026-12-22, and the tables with no torrents and with 1,000 use that run. Our time on the server ended after one measured round with 10,000, so that table keeps the older run.
 - **Wakeups (S5):** how often the client's threads were scheduled per second, over 180 s, or over 310 s with 10,000 torrents.
 
 The tables leave out memory for runs that keep files in RAM. The raw records have the readings.
@@ -129,11 +129,11 @@ Two results are a tie when any of these is true:
 2. Their middle halves overlap.
 3. Both transfers reached at least 95% of the speed `iperf3` measured on that link.
 
-This rule was written before the runs. One detail was settled afterwards: when two clients ran on different nights, we use the faster of the two `iperf3` speeds. That choice changes one result, in S7, and it favors apitorrent.
+This rule was written before the runs. One detail was settled after the first runs, when we wrote the code for the report: when two clients ran on different nights, we use the faster of the two `iperf3` speeds. That changed no result until the runs of 2026-12-22. It now changes one, in S7, and it favors apitorrent.
 
-**The third condition works badly in S7.** It was meant for links that both clients fill. On the lossy link, `iperf3` itself is slowed by loss, and every client is faster than it over uTP. It also varied a lot: 17.5 Mbit/s on the other clients' night, and 25.1 Mbit/s on apitorrent's.
+**The third condition works badly in S7.** It was meant for links that both clients fill. On the lossy link, `iperf3` itself is slowed by loss, and it varied a lot: 17.5 Mbit/s on the other clients' night, and 25.1 Mbit/s on apitorrent's. Over uTP, every client ran at 23 to 26 Mbit/s.
 
-That matters for one result. With qBittorrent seeding over uTP, apitorrent took 170 s and Transmission 184 s. Held to the faster `iperf3` speed, as above, apitorrent counts as ahead. Held to the slower one, the two would tie, as they did in our 2026-12-16 runs. We didn't change the rule after seeing the results.
+That matters for one result. With qBittorrent seeding over uTP, apitorrent took 170 s and Transmission 184 s. Held to the faster `iperf3` speed, as above, apitorrent counts as ahead. Held to the slower one, the two would tie, as they did in our 2026-12-16 runs. We didn't change the rule after seeing that.
 
 ### Results we don't rank
 
@@ -147,10 +147,10 @@ A round is run again, up to three attempts in all, if it fails, if a peer is tha
 The server does other work too. In every published run, systemd's `AllowedCPUs` kept that work off the client's cores, and no published result was marked because of it. But it still shares the memory, the disk, and part of the cache.
 
 - **The runs on 2026-12-22** (all of apitorrent's, and rqbit's with no torrents and with 1,000) followed a stricter rule. Each run waited until everything else on the server used at most three cores, and was repeated if that averaged more than four while we timed it. The check didn't cover idle measurements: in one of rqbit's five idle rounds with no torrents, other work used about 10 cores.
-- **The earlier runs**, which are all the other results, had no such rule. In 42 of the other clients' 134 results, at least one round started with a load average above 8, on a server with 24 threads. The highest was 96. All five results with 10,000 torrents are among them, and so are 13 of 16 in S7 and 8 of 16 in S4.
+- **The earlier runs**, which are the other 132 results for the other clients, had no such rule. In 41 of them, at least one round started with a load average above 8, on a server with 24 threads. The highest was 96. All five results with 10,000 torrents are among them, and so are 13 of 16 in S7 and 8 of 16 in S4.
 - **Mostly busy:** in four of those results, more than half the rounds started that way: Transmission's S4 with default settings, S5 with 10,000 torrents for Deluge and Transmission, and S6 with four cores for qBittorrent on libtorrent 1.2.
 
-We don't know how much this changed the other clients' results. Where it did, it most likely made them look slower.
+We haven't repeated those tests on a quiet server, and we don't know how much the load changed the results. Where it did, it most likely made the other clients look slower or use more CPU.
 
 ## Changes made along the way
 

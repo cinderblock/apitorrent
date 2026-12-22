@@ -190,7 +190,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    cells and rqbit's S5-0 and S5-1k are complete; rqbit's S5-10k stopped at the noon deadline
    after 1 measured round of 7, so the report keeps its older cell (no live status). Results
    copied back (291 files, SHA-256 checked); disk image trimmed, still mounted for question 13.
-   Reports refilled and their text redone on this run.
+   Reports refilled and their text redone on this run. Fresh Neon review applied.
 9. [ ] ← current The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
    squash: RESULTS.md links commit 26b0e17f, which is only on this branch.

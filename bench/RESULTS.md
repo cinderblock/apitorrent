@@ -5,7 +5,7 @@ apitorrent, qBittorrent, Transmission, Deluge, rTorrent, and rqbit, measured on 
 apitorrent's results are mixed:
 
 - **Speed:** it is at or near the front in most transfer tests, often level with other clients. rqbit and rTorrent are faster with four seeders, and both are much faster when Transmission seeds and every client uses its default settings. With 1,000 files, every client but Transmission is faster.
-- **Many torrents:** with 1,000 or 10,000 torrents it restarts fastest. It lists 1,000 torrents fastest. With 10,000, rqbit's list is faster, but it [left out live status](#s5-many-torrents-restart-and-idle).
+- **Many torrents:** with 1,000 or 10,000 torrents it restarts fastest, and rqbit stops fastest. apitorrent lists 1,000 torrents fastest. With 10,000, rqbit's list is faster, though [our request didn't ask it for live status](#s5-many-torrents-restart-and-idle). Transmission adds 10,000 torrents in half the time.
 - **CPU:** it uses more than qBittorrent, Transmission, and rTorrent in most comparisons, above all over uTP. When idle, its threads wake up more often than most. With 10,000 idle torrents it uses more CPU than qBittorrent, Transmission, and Deluge.
 - **Memory:** it uses more than qBittorrent, Transmission, rTorrent, and rqbit in most tests. With no torrents it uses 14.5 MiB, more than every client but Deluge. With 10,000 it uses 364 MiB, less than qBittorrent, Deluge, and rqbit, but more than rTorrent (268 MiB) and Transmission (135 MiB).
 
@@ -13,7 +13,7 @@ apitorrent's results are mixed:
 
 **apitorrent was tuned with these benchmarks, and the other clients were not.** Early runs exposed problems in apitorrent that were then fixed: its uTP receive window, how it flushes files, how fast it opens connections, how long it takes to add many torrents, its memory use with many torrents, and what it costs when idle. All its tests were then rerun on one build on 2026-12-22. The other clients are unmodified releases, measured from 2026-12-09 to 2026-12-14, except for two rqbit tests repeated on 2026-12-22. That gives apitorrent an advantage.
 
-**The server was busier for some of the other clients' runs.** Other work was kept off the cores under test, but it still shares memory and disk. In 42 of the other clients' 134 results, at least one round started while the server's load average was above 8. That includes all their tests with 10,000 torrents. apitorrent's final runs waited for a quiet server, so this may favor apitorrent too. [METHODOLOGY.md](METHODOLOGY.md#other-work-on-the-server) has the details.
+**The server was busier for some of the other clients' runs.** Other work was kept off the cores under test, but it still shares memory, cache, and disk. In 41 of the other clients' 132 earlier results, at least one round started with a load average above 8, on a server with 24 threads. That includes all their tests with 10,000 torrents and most of S7. apitorrent's final runs waited for a quiet server, so this may favor apitorrent too. [METHODOLOGY.md](METHODOLOGY.md#other-work-on-the-server) has the details.
 
 **Most download tests use a single seeder, which is a worst case for Transmission.** It limits how much it takes from each peer: about 524 Mbit/s over TCP, and about 105 Mbit/s over uTP with a 20 ms round trip. Real swarms usually have more peers, so its times in those tests say little about everyday use. [S1](#s1-one-seeder-one-4-gib-file) has the details.
 
@@ -314,7 +314,7 @@ Most of that CPU goes to uTP. In a profile of an earlier build, 68% of its CPU t
 
 ### S3: 1,000 files
 
-A 2 GiB torrent of 1,000 files, from four seeders. rqbit finished first, at 18.4 s. Deluge, rTorrent, and qBittorrent followed at about 20 s, then apitorrent at 21.3 s. apitorrent's start-up took 1.60 s, up from 0.61 s in the build we measured on 2026-12-16. We haven't investigated why. It also used the most memory, 114 MiB.
+A 2 GiB torrent of 1,000 files, from four seeders. rqbit finished first, at 18.4 s. Deluge, rTorrent, and qBittorrent followed at about 20 s, then apitorrent at 21.3 s. apitorrent's start-up took 1.60 s, up from 0.61 s in an earlier build. We haven't investigated why. It also used the most memory, 114 MiB.
 
 <!-- generated:s3 -->
 
@@ -379,13 +379,13 @@ With default settings, Deluge had the shortest time. By our tie rule, apitorrent
 
 Each client starts with 0, 1,000, or 10,000 seeding torrents already added, each with a single 64 KiB file. We time the restart, listing every torrent, and a clean stop, then measure what it costs to sit idle.
 
-**Speed:** with 1,000 and 10,000 torrents, apitorrent restarted fastest, and only rqbit stopped faster. apitorrent listed 1,000 torrents fastest, and rqbit listed 10,000 fastest. With no torrents, rTorrent, Transmission, and rqbit restarted faster.
+**Speed:** with 1,000 and 10,000 torrents, apitorrent restarted fastest, and only rqbit stopped faster. apitorrent listed 1,000 torrents fastest, and rqbit listed 10,000 fastest. With no torrents, rTorrent, Transmission, and rqbit restarted faster, and rqbit listed faster.
 
-**The list times don't compare equal work.** Each client's API returns different fields. With 10,000 torrents, the reply was 15.1 MB from qBittorrent, 8.0 MB from apitorrent, 3.3 MB from rTorrent, 2.2 MB from Deluge, 2.1 MB from Transmission, and 1.4 MB from rqbit. That rqbit request left out live status, such as progress and speed, which the other clients' replies include.
+**The list times don't compare equal work.** Each client's API returns different fields. With 10,000 torrents, the reply was 15.1 MB from qBittorrent, 8.0 MB from apitorrent, 3.3 MB from rTorrent, 2.2 MB from Deluge, 2.1 MB from Transmission, and 1.4 MB from rqbit. Our request to rqbit didn't ask for live status, such as progress and speed, which the other clients' replies include.
 
-We repeated rqbit's tests with live status on 2026-12-22. The tables with no torrents and with 1,000 use that run. With 10,000, time ran out after one measured round, so the table keeps the older run. In that one round, rqbit's reply was 7.6 MB and took 20.5 ms, against 17.8 ms for apitorrent.
+We repeated rqbit's tests with live status on 2026-12-22. The tables with no torrents and with 1,000 use that run. With 10,000, our time on the server ended after one measured round, so the table keeps the older run. In that round, rqbit's reply was 7.6 MB and took 20.5 ms. apitorrent's median is 17.8 ms, but one round isn't enough to rank them.
 
-**Idle:** Transmission used the least memory with 1,000 and 10,000 torrents, then rTorrent, then apitorrent. With no torrents, apitorrent used more memory than every client but Deluge, and had the most wakeups, and with 1,000 and 10,000 only rqbit had more. With 10,000 torrents it also used more CPU than qBittorrent, Transmission, and Deluge. rTorrent and rqbit used the most CPU at that size. We didn't investigate why, and a setting may change it.
+**Idle:** Transmission used the least memory with 1,000 and 10,000 torrents, then rTorrent, then apitorrent. With no torrents, apitorrent used more memory than every client but Deluge, and had the most wakeups. With 1,000 and 10,000, only rqbit had more wakeups. With 10,000 torrents it also used more CPU than qBittorrent, Transmission, and Deluge. rTorrent and rqbit used the most CPU at that size. We didn't investigate why, and a setting may change it.
 
 <!-- generated:s5 -->
 
@@ -482,7 +482,7 @@ Each client checks a 4 GiB file read from disk, then checks it again straight aw
 
 A 512 MiB download over a link that drops 0.05% of packets in each direction, with a 40 ms round trip. The loss, not the 200 Mbit/s link, sets the pace: every client ran at about 16 Mbit/s over TCP and 23 to 26 Mbit/s over uTP. The clients are close to each other in every table. rTorrent and rqbit are not tested over uTP.
 
-Our tie rule works badly on this link. One detail of it decides whether apitorrent (170 s) is ahead of Transmission (184 s) over uTP or level with it. [METHODOLOGY.md](METHODOLOGY.md#the-tie-rule) explains why.
+Our tie rule works badly on this link. One detail of it counts apitorrent (170 s) as ahead of Transmission (184 s) over uTP. The other choice would make them level. Most of that gap is Transmission's 12 s start-up. [METHODOLOGY.md](METHODOLOGY.md#the-tie-rule) explains why.
 
 <!-- generated:s7 -->
 
@@ -589,7 +589,7 @@ apitorrent used the most memory, 126 MiB.
 
 ### S10: v2 and hybrid torrents
 
-A 2 GiB download over TCP from qBittorrent, once as a BitTorrent v2 torrent (the newer format, with SHA-256 hashes) and once as a hybrid that works with both v1 and v2 clients. Transmission, rTorrent, and rqbit are not tested with the v2 torrent. With the v2 torrent, qBittorrent finished 1.1 s ahead of apitorrent. With the hybrid, qBittorrent finished first, 0.2 s ahead of rTorrent and 1.4 s ahead of apitorrent. rTorrent used the least memory.
+A 2 GiB download over TCP from qBittorrent, once as a BitTorrent v2 torrent (the newer format, with SHA-256 hashes) and once as a hybrid that works with both v1 and v2 clients. Transmission, rTorrent, and rqbit are not tested with the v2 torrent. With the v2 torrent, qBittorrent finished 1.1 s ahead of apitorrent. With the hybrid, qBittorrent finished first, 0.2 s ahead of rTorrent and 1.4 s ahead of apitorrent, and rTorrent used the least memory.
 
 An earlier build of apitorrent failed the hybrid test completely because of a handshake bug. That is fixed in the build measured here.
 
