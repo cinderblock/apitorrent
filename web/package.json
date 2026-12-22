@@ -28,7 +28,7 @@
     "@lingui/format-po": "^6.13.0",
     "@lingui/message-utils": "^6.13.0",
     "@lingui/vite-plugin": "^6.13.0",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
