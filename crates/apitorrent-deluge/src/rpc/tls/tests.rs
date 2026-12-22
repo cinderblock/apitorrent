@@ -33,7 +33,7 @@ fn server_config(
     which: &str,
     versions: &[&'static rustls::SupportedProtocolVersion],
 ) -> rustls::ServerConfig {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let cert = CertificateDer::from_pem_file(fixture(&format!("{which}-daemon.cert"))).unwrap();
     let key = PrivateKeyDer::from_pem_file(fixture(&format!("{which}-daemon.pkey"))).unwrap();
     let key = provider.key_provider.load_private_key(key).unwrap();

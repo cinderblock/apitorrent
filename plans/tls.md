@@ -24,14 +24,16 @@ Delegated stream from `plans/apitorrent-bootstrap.md`.
   and SNI resolver, PEM loading, the bring-your-own watcher, self-signed generation, the
   pairing code, and the ACME manager. `apitorrent-server` adds the TLS listener, the
   HTTP-01/redirect listener and the pairing endpoint, in its own module `tls.rs`.
-- **ring, not aws-lc-rs.** The workspace already standardised on ring (tracker TLS): it
-  builds on Windows MSVC with no CMake or NASM, and the provider is always passed
-  explicitly (`builder_with_provider`), so we never depend on or change rustls's
-  process-wide default. aws-lc-rs would need CMake (and NASM for speed) on Windows, and a
-  second provider in the tree makes `ClientConfig::builder()` panic for anyone who relies
-  on the default. `cargo tree -i aws-lc-sys` must stay empty.
+- **aws-lc-rs, not ring** (since 2026-12-22; it was the other way round before). rustls
+  0.23.48 deprecated its ring provider, which has no post-quantum key exchange. The reason for
+  ring was that aws-lc-rs needed CMake and NASM on Windows; it now needs only a C compiler, and
+  rustls turns on its prebuilt assembly. The provider is passed explicitly
+  (`builder_with_provider`), so the daemon never depends on or changes rustls's process-wide
+  default. Only the desktop app sets the default, for `tauri-plugin-updater`. A second provider
+  in the tree makes `ClientConfig::builder()` panic for anyone who relies on the default:
+  `cargo tree -i ring --target all` must stay empty.
 - **ACME through `instant-acme` 0.8.5**, with `default-features = false,
-  features = ["ring"]` and our own `HttpClient` over the workspace's reqwest (strict
+  features = ["aws-lc-rs"]` and our own `HttpClient` over the workspace's reqwest (strict
   platform verifier, no proxies, no redirects). Evaluation below.
 - **Server API shape**: `ServerConfig` is unchanged (other threads construct it). TLS is a
   separate entry point, `serve_tls(core, config, tls, shutdown)`, so the plain path and
@@ -83,7 +85,7 @@ adopting it.
 
 - **For:** full RFC 8555 client (accounts, orders, authorizations, all challenge types,
   `finalize_csr`, polling with `Retry-After`, ARI, key rollover, contact update,
-  revocation, EAB). Serializable `AccountCredentials`. `ring` feature, so no aws-lc-rs. A
+  revocation, EAB). Serializable `AccountCredentials`. A choice of `ring` or `aws-lc-rs`. A
   pluggable `HttpClient` trait, so our strict reqwest does the HTTPS and no second HTTP
   stack or default-provider dependency comes in (`default-features = false`). Small
   dependency set: base64, http, httpdate, serde, thiserror, async-trait, tokio (time).
@@ -93,7 +95,7 @@ adopting it.
   too short for real CAs under load; we pass our own (1 s, x1.5, 3 min).
 - Writing our own was not worth it: JWS signing, nonce handling and badNonce retries are
   exactly where hand-rolled clients go wrong, and the crate is small enough to audit.
-- `cargo tree -i aws-lc-sys` and `-i openssl-sys`: no matches.
+- `cargo tree -i ring` and `-i openssl-sys`: no matches.
 
 ## Findings / gotchas
 
@@ -158,6 +160,6 @@ adopting it.
 
 - Don't contact real ACME servers (Let's Encrypt staging included): they need a public
   domain and DNS. Pebble only.
-- Don't add aws-lc-rs or OpenSSL.
+- Don't add ring or OpenSSL.
 - Don't add an "ignore certificate errors" option, or `danger_*` verifiers.
 - Don't bind tests to anything but 127.0.0.1 (Windows Firewall prompts).

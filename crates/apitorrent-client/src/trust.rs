@@ -180,10 +180,10 @@ pub enum TrustError {
     Tls(String),
 }
 
-/// The ring provider, the one this workspace builds with (no `CMake` or `NASM` on Windows). It
+/// The aws-lc-rs provider, the one this workspace builds with. It
 /// is passed explicitly, so nothing depends on a process-wide default provider.
 pub fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
 /// The verifier for a trust setting.

@@ -185,8 +185,8 @@ engine core stays in the main thread, because its pieces interlock.
 - Windows reserves TCP port ranges (Hyper-V/WinNAT), so binding can fail with
   `PermissionDenied`. On this machine 17691–19290 (and more) are excluded, while 8742 is
   free. `serve` reports this case with an explicit message.
-- Tracker TLS uses rustls with the **ring** provider (not aws-lc-rs) so Windows builds
-  need no CMake or NASM. reqwest gets a preconfigured rustls config; if reqwest's rustls
+- Tracker TLS uses rustls with the **aws-lc-rs** provider (ring until 2026-12-22; see
+  `plans/tls.md`). reqwest gets a preconfigured rustls config; if reqwest's rustls
   version ever diverges from ours, the client fails to build (a test catches it), rather
   than silently changing TLS backend.
 - Tracker proxy environment variables are ignored on purpose (`no_proxy()`). Proxy
@@ -635,7 +635,7 @@ them, restarts, and reports. On this machine (release build, NVMe):
   Checked headless at 390×844 (no horizontal scroll, no console errors) and at 1280×720.
   The column chooser's button is now pinned outside the column grid; at 1280 px the
   columns overflowed and pushed it out of sight
-- [x] TLS: built-in rustls (ring) with bring-your-own certificates (reloaded), a
+- [x] TLS: built-in rustls with bring-your-own certificates (reloaded), a
   self-signed certificate with pairing codes, and ACME (instant-acme) over TLS-ALPN-01
   and HTTP-01, with a DNS-01 plugin trait; tested against a local Pebble. See
   `plans/tls.md`. Cherry-picked from `t3/ae0674d1` on 2026-11-08. Settings shows the

@@ -1,7 +1,7 @@
 //! Channel signing: the instance's Ed25519 key, signing a channel document, and checking a
 //! feed against a pinned publisher key.
 //!
-//! Ed25519 comes from `ring`, already in the tree as rustls's crypto provider: no second
+//! Ed25519 comes from `aws-lc-rs`, already in the tree as rustls's crypto provider: no second
 //! implementation to build or audit. The signature covers the document's exact JSON bytes,
 //! prefixed with a domain tag (`apitorrent-channel-v1\0`) so the key can't be made to sign
 //! anything usable elsewhere. There's no canonical-JSON step to get wrong: the payload is
@@ -10,8 +10,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use aws_lc_rs::signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey};
 use base64::Engine as _;
-use ring::signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey};
 use sha2::Digest as _;
 
 use apitorrent_types::automation::{CHANNEL_FORMAT, ChannelDocument, ChannelEntry, SignedChannel};
@@ -45,7 +45,7 @@ impl ChannelKey {
                 )
             }),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let rng = ring::rand::SystemRandom::new();
+                let rng = aws_lc_rs::rand::SystemRandom::new();
                 let doc = Ed25519KeyPair::generate_pkcs8(&rng)
                     .map_err(|_| io::Error::other("could not generate the channel key"))?;
                 write_private(path, doc.as_ref())?;
@@ -186,6 +186,22 @@ mod tests {
             issued_at: 1,
             entries: vec![],
         }
+    }
+
+    /// The key files that earlier versions wrote, with ring: PKCS#8 v2, here with the key pair of
+    /// RFC 8032's first Ed25519 test. A new key would break every subscription to the channel.
+    #[test]
+    fn loads_a_key_file_that_ring_wrote() {
+        const FILE: &str = "3051020101300506032b657004220420\
+             9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60\
+             812100d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+        const PUBLIC: &str = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+        let key = ChannelKey::from_pkcs8(&hex::decode(FILE).unwrap()).unwrap();
+        assert_eq!(
+            key.public_base64(),
+            B64.encode(hex::decode(PUBLIC).unwrap())
+        );
+        assert!(verify(&key.sign(&doc(1)), Some(&key.public_base64())).is_ok());
     }
 
     #[test]

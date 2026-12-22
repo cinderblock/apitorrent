@@ -223,7 +223,8 @@ None.
   counts as "not running". Not reproduced. Logged in `ISSUES.md`.
 - `reqwest` 0.13 can't be handed a ready stream (it has `unix_socket` and `connector_layer`), so
   the HTTP remotes probably need `hyper` on the dialed stream. Settle in step 3.
-- `russh` with only its `ring` feature has a short list of algorithms. RSA and ECDSA host keys and
+- `russh` with only its crypto provider's feature (`ring`, now `aws-lc-rs`) has a short list of
+  algorithms. RSA and ECDSA host keys and
   AES need their own features. Settle in step 1.
 - Tried 2026-12-20 against OpenSSH (Debian trixie) in a container, from the build host: password, move
   key, `/proc` over SFTP, a forwarded port and socket, and a server that forbids forwarding. The
