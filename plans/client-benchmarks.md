@@ -191,7 +191,16 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    after 1 measured round of 7, so the report keeps its older cell (no live status). Results
    copied back (291 files, SHA-256 checked); disk image trimmed, still mounted for question 13.
    Reports refilled and their text redone on this run. Fresh Neon review applied.
-9. [ ] ← current The user reads the reports (question 10). Not pushed until then: the
+8c. [ ] ← current One more pinned night, 2026-12-23 4:00 AM PST (approved 2026-12-22, "yes", with
+   that night's pinning and the heavy jobs held). Transmission's S4 with default settings first, then
+   every other client's S5-10k (rqbit's with live status) and qBittorrent (libtorrent 1.2)'s S6;
+   about 5 h, no run after noon. Clone at b98f5688 (same crates as 26b0e17f). Script
+   `~/apitorrent-bench-final5.sh`, logs `~/apitorrent-bench-final5-wait.log` and
+   `~/apitorrent-bench-final5.log`; results `bench/results/2026-12-23-{s4-transmission-ootb,night4-others}`.
+   Pre-flight `~/apitorrent-bench-pre5.sh`, `.log`. Asked to stay quiet: M12c (SharedCopper) and the
+   blower simulation. The clone's untracked 2026-12-22 results matched the commit (291 files) and
+   were moved to `~/ephemeral/apitorrent/results-2026-12-22-untracked`. After: as step 8.
+9. [ ] The user reads the reports (question 10). Not pushed until then: the
    repo is public. Then push the branch and merge to master with a merge commit, not a
    squash: RESULTS.md links commit 26b0e17f, which is only on this branch.
 
@@ -1154,10 +1163,32 @@ again when a run writes to it, so run `fstrim` before unmounting it after a run.
     yes, with the heavy jobs on the build host paused for that night, and the runner changed to wait
     between runs while the host is busy. Needs the user's yes for that night's pinning.
 
-13. Rerun the other clients' cells whose published rounds were mostly on a busy host (Findings)?
+13. Answered 2026-12-22 (yes): step 8c. Was: rerun the other clients' cells whose published rounds were mostly on a busy host (Findings)?
     Recommendation: yes, one more pinned night, for Transmission's S4 with default settings, every
     other client's S5-10k, and qBittorrent (libtorrent 1.2)'s S6. Otherwise apitorrent is measured
     under a stricter rule than they were. Add rqbit's S5-10k with live status (1 of 7 rounds done).
+
+## Where more speed could come from (the user asked, 2026-12-22)
+
+From the code and the 2026-12-22 results. Nothing here is built or measured yet.
+
+- **Plain TCP is close to the limit.** S1 from qBittorrent: 38.3 s, 1.10 s of it start-up; 4 GiB at
+  iperf3's 950 Mbit/s takes 36.2 s. With no link limit 4 GiB takes 2.79 s (~12 Gbit/s). So io_uring or
+  other faster socket and disk calls wouldn't show on a 1 Gbit/s link.
+1. **Choose the transport by measuring.** `Dialer::order` takes uTP first and keeps it. From the
+   Transmission seeder that is 98.3 s against 49.4 over TCP. Idea: when uTP is held back by a window
+   and not by queuing delay (the link has room), move that peer to TCP. Keeps uTP's yielding when the
+   link is full. Risk: peers may refuse a second connection, and a new one must be unchoked again.
+2. **Batch UDP.** One `recv_from`, one `Vec`, and one channel send per packet, and one send call per
+   packet (`apitorrent-utp/src/socket.rs`). 68% of uTP CPU was in the kernel. `recvmmsg` with GRO,
+   `sendmmsg` with GSO. What GRO saves depends on packets arriving back to back.
+3. **Don't hold whole pieces.** `on_piece` copies each block into a piece-sized buffer; it is hashed
+   and written only when complete. Hash in order as blocks arrive and write them out early. Not for
+   files another torrent shares, which must only get verified bytes (docs/architecture.md).
+4. **Pace by round trip, not by a 1 s tick.** Request depth starts at 64 blocks (1 MiB) and follows
+   `rate_down`, updated once a second: at 100 ms that allows ~84 Mbit/s until the first tick. Grow it
+   as blocks arrive. The extra 1.0 s in S3's start-up may be a tick too (not checked).
+5. **One timer for idle torrents** and cached list rows, for the wakeups and the 10,000-torrent list.
 
 ## Things not to do
 
