@@ -615,6 +615,9 @@ always did until a server admin adds another (Settings → Spaces).
 
 - **Pages and API** of a space are under `/s/<slug>/`: `/s/tv/` in a browser, and
   `/s/tv/api/v1/…` for scripts. A header switcher appears once you have more than one.
+- **Name and badge.** Right-click a space in the switcher to rename it, or to change its
+  icon, color, or description. The space's own admins can do this too, though only a
+  server admin can change its other settings. For scripts: `PATCH /api/v1/spaces/<slug>`.
 - **Members** hold a role per space: viewer, user or admin. Server admins (the
   instance's admins) use every space. Someone who isn't a member gets 404, as if the
   space didn't exist. A space's admins invite people into it and manage its members

@@ -3,6 +3,7 @@
 
 import { request } from "../api/client";
 import type { CreateSpaceRequest } from "../api/generated/CreateSpaceRequest";
+import type { PatchSpaceRequest } from "../api/generated/PatchSpaceRequest";
 import type { Space } from "../api/generated/Space";
 import type { SpaceContext } from "../api/generated/SpaceContext";
 import type { SpaceMatchRules } from "../api/generated/SpaceMatchRules";
@@ -19,6 +20,7 @@ export const spacesApi = {
   get: (slug: string) => request<Space>("GET", `/spaces/${enc(slug)}`),
   create: (req: CreateSpaceRequest) => request<Space>("POST", "/spaces", req),
   update: (slug: string, req: UpdateSpaceRequest) => request<Space>("PUT", `/spaces/${enc(slug)}`, req),
+  patch: (slug: string, req: PatchSpaceRequest) => request<SpaceView>("PATCH", `/spaces/${enc(slug)}`, req),
   setMatchRules: (slug: string, matchRules: SpaceMatchRules) =>
     request<SpaceMatchRules>("PUT", `/spaces/${enc(slug)}/match-rules`, { matchRules }),
   remove: (slug: string) => request<void>("DELETE", `/spaces/${enc(slug)}`),

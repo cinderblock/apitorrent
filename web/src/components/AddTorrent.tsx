@@ -1001,10 +1001,10 @@ export function AddTorrent({
                   <span id={`${idPrefix}-space-label`}><Trans>Space</Trans></span>
                   <div className="add-space-row">
                     <span
-                      className={`space-avatar space-avatar-sm space-tone-${spaceTone(selectedSpace.slug)}`}
+                      className={`space-avatar space-avatar-sm space-tone-${spaceTone(selectedSpace.slug, selectedSpace.color)}`}
                       aria-hidden="true"
                     >
-                      {spaceInitials(selectedSpace.name, selectedSpace.slug)}
+                      {spaceInitials(selectedSpace.name, selectedSpace.slug, selectedSpace.icon)}
                     </span>
                     <select
                       aria-labelledby={`${idPrefix}-space-label`}

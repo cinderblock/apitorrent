@@ -17,6 +17,7 @@ import type { SpaceRole } from "../api/generated/SpaceRole";
 import type { SpaceView } from "../api/generated/SpaceView";
 import { Cancelled, describeError, withReauth } from "../auth/flow";
 import { ReauthDialog } from "../auth/ReauthDialog";
+import { useCapability } from "../components/capabilities";
 import { CLIENTS, clientNames } from "../components/clients";
 import { FoundClients } from "../components/FoundClients";
 import { showImport, type NewSpaceSeed } from "../components/importDialog";
@@ -41,6 +42,7 @@ import {
   type SpaceTextField,
 } from "./form";
 import { spaceHome, withPrefix } from "./prefix";
+import { SpaceBadgeFields } from "./SpaceBadgeFields";
 import { SpaceNetworks } from "./SpaceNetworks";
 import { spaceActivity, spaceInitials, spaceTone } from "./spaceSwitcherModel";
 import "./spaces.css";
@@ -106,6 +108,9 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
     }
   }
 
+  // The desktop app may be connected to an older server.
+  const hasBadges = useCapability("space-badges");
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
@@ -165,9 +170,9 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
     if (!editing) return null;
     const f = editing.form;
     const parsed = settingsOf(f);
-    // The import can start without folder rules that don't read, but not without the
-    // interfaces that were chosen.
-    const settings = typeof parsed === "string" ? settingsOf({ ...f, folderRules: "" }) : parsed;
+    // The import can start without folder rules or an icon that don't read, but not without
+    // the interfaces that were chosen.
+    const settings = typeof parsed === "string" ? settingsOf({ ...f, folderRules: "", icon: "" }) : parsed;
     if (typeof settings === "string") return null;
     return { name: f.name.trim(), slug: f.slug, description: f.description.trim(), settings };
   }
@@ -268,6 +273,16 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
               />
             </label>
           </div>
+          {hasBadges && (
+            <SpaceBadgeFields
+              name={editing.form.name}
+              slug={editing.form.slug}
+              icon={editing.form.icon}
+              color={editing.form.color}
+              onIcon={(v) => setField("icon", v)}
+              onColor={(v) => setField("color", v)}
+            />
+          )}
           <label className="field">
             <span><Trans>Description</Trans></span>
             <input value={editing.form.description} onChange={set("description")} />
@@ -376,14 +391,14 @@ export function SpacesPage({ status, onStatus }: { status: AuthStatus; onStatus:
       )}
       {spaces?.map((s) => {
         const isCurrent = ctx?.current.slug === s.slug;
-        const tone = spaceTone(s.slug);
+        const tone = spaceTone(s.slug, s.color);
         const activity = spaceActivity(s.stats);
         return (
           <section key={s.id} className={`account-section space-card ${isCurrent ? "space-card-active" : ""}`}>
             <div className="space-head">
               <div className="entity-head-main">
                 <span className={`space-avatar space-tone-${tone}`} aria-hidden="true">
-                  {spaceInitials(s.name, s.slug)}
+                  {spaceInitials(s.name, s.slug, s.icon)}
                   {activity !== "idle" && <span className={`space-activity-dot space-activity-${activity}`} />}
                 </span>
                 <div className="entity-head-body">
