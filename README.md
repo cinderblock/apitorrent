@@ -1027,9 +1027,13 @@ for browser use prefer your own certificate or ACME. The code is also shown by
 
 ### Downloading and playing files
 
-In a torrent's Files tab, **Download** saves a finished file to the device you are on, and a
-folder as one zip. A file's download can be paused and resumed. A zip is made as it is sent, so
-it takes no space on the server; it holds the files that are finished, and can't be resumed.
+In a torrent's Files tab, **Download** saves a finished file to your device, or a folder as a
+single zip. A zip is made as it is sent, so it takes no extra space on the server, and it includes
+only finished files. Both can be paused and resumed.
+
+In the desktop app, these downloads queue in the status bar, where you choose how many run at
+once. They keep running when you switch spaces or servers, and resume where they left off after
+the connection drops, the computer sleeps, or the app restarts.
 
 **Play** opens video and sound in your browser, even while they are still downloading: the part
 you are playing downloads first, and you can jump ahead. What plays depends on your browser, since

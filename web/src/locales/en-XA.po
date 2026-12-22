@@ -88,9 +88,19 @@ msgstr ""
 msgid "{0, plural, one {# copy ({size}) belongs to torrents imported from another client, which may still be running them, so it is only merged when you press Deduplicate now.} other {# copies ({size}) belong to torrents imported from another client, which may still be running them, so they are only merged when you press Deduplicate now.}}"
 msgstr ""
 
+#. placeholder {0}: saves.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {# file saved} other {# files saved}}"
+msgstr ""
+
 #. placeholder {0}: now.length
 #: src/settings/LeftoversCard.tsx
 msgid "{0, plural, one {# file selected, {size}} other {# files selected, {size}}}"
+msgstr ""
+
+#. placeholder {0}: open.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {# file waiting to save} other {# files waiting to save}}"
 msgstr ""
 
 #. placeholder {0}: group.files.length
@@ -199,6 +209,11 @@ msgstr ""
 #. placeholder {0}: newSpaces.length
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Creates the space {spaces}.} other {Creates the spaces {spaces}.}}"
+msgstr ""
+
+#. placeholder {0}: open.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {Saving # file} other {Saving # files}}"
 msgstr ""
 
 #. placeholder {0}: groups.length - SHOWN
@@ -636,6 +651,10 @@ msgstr ""
 
 #: src/components/PackForm.tsx
 msgid "{extras, plural, one {Keep each torrent in its own folder, and include # extra file (such as a sample, .nfo file, or picture)} other {Keep each torrent in its own folder, and include # extra files (such as samples, .nfo files, and pictures)}}"
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "{failed, plural, one {# save failed} other {# saves failed}}"
 msgstr ""
 
 #: src/plugins/api.ts
@@ -1135,6 +1154,10 @@ msgstr ""
 msgid "{peers} connected, {seeds} of them seeds"
 msgstr ""
 
+#: src/desktop/SavesStatus.tsx
+msgid "{percent} of {size}"
+msgstr ""
+
 #: src/components/PlayerDialog.tsx
 msgid "{percent} of this file is downloaded. The part you're playing downloads first."
 msgstr ""
@@ -1305,6 +1328,7 @@ msgid "{tiers, plural, one {# tier} other {# tiers}}"
 msgstr ""
 
 #: src/components/TorrentCards.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "{time} left"
 msgstr ""
 
@@ -2942,6 +2966,10 @@ msgstr ""
 msgid "Can't reach the daemon. Trying again…"
 msgstr ""
 
+#: src/desktop/SavesStatus.tsx
+msgid "can't reach the server"
+msgstr ""
+
 #: src/components/storage.ts
 msgid "Can't read this disk: {error}"
 msgstr ""
@@ -2974,6 +3002,7 @@ msgstr ""
 #: src/components/TrackerPasskeysSection.tsx
 #: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
@@ -2986,6 +3015,10 @@ msgstr ""
 #: src/spaces/SpacesPage.tsx
 #: src/users/Invitations.tsx
 msgid "Cancel"
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "Cancel {name}"
 msgstr ""
 
 #: src/auth/LoginPage.tsx
@@ -3256,6 +3289,10 @@ msgstr ""
 #: src/components/QuickLabelDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Clear label"
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "Clear saved"
 msgstr ""
 
 #: src/App.tsx
@@ -3700,6 +3737,10 @@ msgstr ""
 msgid "Couldn't resume"
 msgstr ""
 
+#: src/desktop/saves.ts
+msgid "Couldn't save {name}"
+msgstr ""
+
 #: src/components/AddTorrent.tsx
 msgid "Couldn't save routing rule: {error}"
 msgstr ""
@@ -4137,12 +4178,17 @@ msgid "Disk {mountPoint}"
 msgstr ""
 
 #: src/desktop/DesktopNotices.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 msgid "Dismiss"
 msgstr ""
 
 #: src/components/Jobs.tsx
 msgid "Dismiss \"{title}\""
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "Dismiss {name}"
 msgstr ""
 
 #: src/components/Toast.tsx
@@ -4360,6 +4406,14 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "Downloads to this computer"
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "Downloads to this computer: {status}"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -4807,6 +4861,10 @@ msgstr ""
 
 #: src/components/ImportWizardOptions.tsx
 msgid "Files and progress"
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "Files at once"
 msgstr ""
 
 #: src/rules/CleanupEditor.tsx
@@ -5635,6 +5693,10 @@ msgstr ""
 
 #: src/desktop/AppUpdateNotice.tsx
 msgid "Installing…"
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "Interrupted at {progress}"
 msgstr ""
 
 #: src/components/ImportWizard.tsx
@@ -7195,6 +7257,7 @@ msgstr ""
 
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/settings/ServerSections.tsx
 msgid "No limit"
 msgstr ""
@@ -8603,6 +8666,7 @@ msgstr ""
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/format.ts
 msgid "Queued"
 msgstr ""
@@ -8709,6 +8773,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Recommended. Plain connections still work with peers that can't encrypt."
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "reconnecting…"
 msgstr ""
 
 #: src/App.tsx
@@ -9184,6 +9252,10 @@ msgstr ""
 msgid "Resume the torrent"
 msgstr ""
 
+#: src/desktop/SavesStatus.tsx
+msgid "Resumes when you connect to its server again"
+msgstr ""
+
 #: src/settings/ServerSections.tsx
 msgid "Retire torrents a pack has replaced"
 msgstr ""
@@ -9486,6 +9558,10 @@ msgstr ""
 msgid "saved"
 msgstr ""
 
+#: src/desktop/SavesStatus.tsx
+msgid "Saved"
+msgstr ""
+
 #: src/desktop/saves.ts
 msgid "Saved {name}"
 msgstr ""
@@ -9507,8 +9583,8 @@ msgstr ""
 msgid "Saved."
 msgstr ""
 
-#: src/desktop/DesktopNotices.tsx
-msgid "Saving {name}"
+#: src/desktop/saves.ts
+msgid "Saving {name} to this computer. Check progress in the main window."
 msgstr ""
 
 #: src/components/AltSpeedsPanel.tsx
@@ -10419,7 +10495,6 @@ msgid "Still using the list from the earlier source."
 msgstr ""
 
 #: src/components/Jobs.tsx
-#: src/desktop/DesktopNotices.tsx
 msgid "Stop"
 msgstr ""
 
@@ -11735,7 +11810,16 @@ msgstr ""
 #: src/components/PlayerDialog.tsx
 #: src/desktop/DesktopProblem.tsx
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "Try again"
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "Try again: {name}"
+msgstr ""
+
+#: src/desktop/SavesStatus.tsx
+msgid "trying again"
 msgstr ""
 
 #: src/settings/blocklist.ts

@@ -651,6 +651,81 @@ async fn several_files_as_one_zip() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_zip_goes_on_where_it_broke_off() {
+    // One is exactly as large as what is read at a time, and one is a byte more.
+    const READ: usize = 4 * 65_535;
+    let files = [
+        ("Disc 1/01.flac", data(3 * READ + 1000, 1)),
+        ("Disc 1/02.flac", data(READ, 2)),
+        ("Disc 2/03.flac", data(READ + 1, 3)),
+        ("Disc 2/empty.txt", Vec::new()),
+        ("cover.jpg", data(65_535, 4)),
+    ];
+    let (s, id) = Server::with(&files).await;
+    let path = format!("/api/v1/torrents/{id}/archive");
+    let whole = send(&s.app, Req::get(&path).bearer(&s.token)).await;
+    assert_eq!(whole.status, StatusCode::OK);
+    assert_eq!(header(&whole, "accept-ranges"), "bytes");
+    let tag = header(&whole, "etag").to_owned();
+    let length = whole.body.len();
+    // The files are dated with the time it was asked for: a new one would differ.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let rest = async |s: &Server, range: String| {
+        let req = Req::get(&path)
+            .bearer(&s.token)
+            .header("range", &range)
+            .header("if-range", &tag);
+        send(&s.app, req).await
+    };
+    let every: Vec<usize> = (1..length)
+        .step_by(49_999)
+        .chain(length - 700..length)
+        .collect();
+    for at in every {
+        let r = rest(&s, format!("bytes={at}-")).await;
+        assert_eq!(r.status, StatusCode::PARTIAL_CONTENT, "{at}");
+        assert_eq!(header(&r, "etag"), tag);
+        assert_eq!(
+            header(&r, "content-range"),
+            format!("bytes {at}-{}/{length}", length - 1)
+        );
+        assert!(r.body == whole.body[at..], "{at}");
+    }
+    let r = rest(&s, "bytes=100-299999".to_owned()).await;
+    assert!(r.body == whole.body[100..300_000]);
+    let r = rest(&s, format!("bytes={length}-")).await;
+    assert_eq!(r.status, StatusCode::RANGE_NOT_SATISFIABLE);
+
+    // A server that was restarted knows no checksums.
+    for at in [2 * READ, 3 * READ + 1500, 4 * READ + 5000, length - 5] {
+        let (s, same) = Server::with(&files).await;
+        assert_eq!(same, id);
+        let r = rest(&s, format!("bytes={at}-")).await;
+        assert_eq!(r.status, StatusCode::PARTIAL_CONTENT);
+        assert!(r.body == whole.body[at..], "{at}");
+    }
+
+    // Another zip, or one nobody vouches for, comes whole.
+    let ask = |query: &str| {
+        Req::get(format!("{path}{query}"))
+            .bearer(&s.token)
+            .header("range", "bytes=1000-")
+    };
+    let r = send(&s.app, ask("?files=0-1").header("if-range", &tag)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_ne!(header(&r, "etag"), tag);
+    holds(
+        &r.body,
+        &files[..2]
+            .iter()
+            .map(|(n, d)| ((*n).to_owned(), d.clone()))
+            .collect::<Vec<_>>(),
+    );
+    let r = send(&s.app, ask("")).await;
+    assert_eq!((r.status, r.body.len()), (StatusCode::OK, length));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_zip_has_finished_files_only() {
     let files = [("a.bin", data(4 * PIECE, 1)), ("b.bin", data(4 * PIECE, 2))];
     let s = Server::new().await;

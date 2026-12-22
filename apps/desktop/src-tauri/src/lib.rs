@@ -16,6 +16,7 @@ mod media;
 mod notify;
 mod pairing;
 mod profiles;
+mod save_queue;
 mod saving;
 mod shares;
 mod single_instance;
@@ -29,7 +30,8 @@ use std::sync::Arc;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter as _, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
 };
 
 use crate::state::{AppState, Dirs};
@@ -238,6 +240,29 @@ fn tray<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
     Ok(())
 }
 
+/// How files being saved reach their server and the windows.
+fn save_links<R: Runtime>(app: &AppHandle<R>) -> save_queue::Links {
+    let (asking, telling) = (app.clone(), app.clone());
+    save_queue::Links {
+        ask: Box::new(move |ask| {
+            let app = asking.clone();
+            Box::pin(async move {
+                let state = app.state::<AppState>();
+                let server = state.backend_of(&ask.profile).await?;
+                server
+                    .open(&ask.path, ask.range.as_deref(), ask.tag.as_deref())
+                    .await
+                    .map_err(save_queue::NoAnswer::Failed)
+            })
+        }),
+        tell: Box::new(move |view| {
+            if let Err(e) = telling.emit("apitorrent://saves", view) {
+                tracing::warn!(error = %e, "couldn't tell the windows about the downloads");
+            }
+        }),
+    }
+}
+
 pub fn run() {
     if single_instance::preflight() == single_instance::StartupAction::Exit {
         return;
@@ -294,7 +319,11 @@ pub fn run() {
             commands::media_close,
             saving::check_content,
             saving::save_content,
-            saving::stop_saving,
+            saving::saves_list,
+            saving::saves_remove,
+            saving::saves_retry,
+            saving::saves_clear,
+            saving::saves_at_once,
             saving::save_playlist,
             commands::open_backup,
             commands::device_pair_start,
@@ -341,6 +370,7 @@ pub fn run() {
             state::deliver_links(&handle, links::from_args(std::env::args().skip(1), &cwd));
 
             app_update::spawn_daily(handle.clone());
+            app.state::<AppState>().saves.start(save_links(&handle));
 
             // Reconnect with the last profile.
             let state = app.state::<AppState>();

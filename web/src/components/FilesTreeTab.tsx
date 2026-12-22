@@ -337,7 +337,7 @@ export function FilesTreeTab({ sources, refetch, readOnly, initialViewMode }: Fi
     const done = folder.entries.filter((e) => isFinished(e.file)).map((e) => e.file.index);
     if (!serves || id === null || done.length === 0) return null;
     const all = sources.find((s) => s.summary.id === id)?.detail.files.filter(isFinished).length;
-    return { count: done.length, start: () => save(saveArchive(id, done.length === all ? null : done, folder.name)) };
+    return { count: done.length, start: () => save(saveArchive(id, done, done.length === all, folder.name)) };
   }
 
   function fileMenuEntries(node: TreeFileNode): ContextMenuEntry[] {

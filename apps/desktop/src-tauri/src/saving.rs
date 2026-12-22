@@ -1,48 +1,28 @@
 //! Saving a torrent's files from the server to this computer: one as it is, or several as a
-//! zip. They can be large, so it says how far it is and can be stopped.
+//! zip. The page asks for one here, and then it is up to `save_queue`.
 
-use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::ipc::Channel;
 use tauri::{Runtime, State};
-use tokio::io::AsyncWriteExt as _;
-use tokio::sync::oneshot;
 
 use apitorrent_types::ApiError;
 
 use crate::backend::{Answer, problem};
 use crate::commands::{CmdResult, ask_where};
 use crate::media::is_file_content;
+use crate::save_queue::SavesView;
 use crate::state::AppState;
-
-/// How often the page hears how far a save is.
-const TELL_EVERY: Duration = Duration::from_millis(500);
 
 /// The largest playlist the page may save: it holds one link.
 const MAX_PLAYLIST: usize = 16 * 1024;
 
-/// Saves under way, by the number the page gave them.
-pub type Saves = Mutex<HashMap<u32, oneshot::Sender<()>>>;
-
-/// How far a save is.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Progress {
-    done: u64,
-    /// `None` when the server didn't say.
-    total: Option<u64>,
-}
-
 /// Why the server won't send something, as it said it.
 #[derive(Debug, Clone, Serialize)]
 pub struct Refusal {
-    status: u16,
-    code: String,
-    message: String,
+    pub status: u16,
+    pub code: String,
+    pub message: String,
 }
 
 /// Whether an API path is a torrent's files in a zip (`…/torrents/<id>/archive`, with `files`).
@@ -66,7 +46,7 @@ fn is_archive(path: &str) -> bool {
         && query.is_none_or(files)
 }
 
-async fn refusal(mut answer: Answer) -> CmdResult<Refusal> {
+pub(crate) async fn refusal(mut answer: Answer) -> CmdResult<Refusal> {
     let r = answer.read().await?;
     let message = problem(&r);
     let code =
@@ -92,7 +72,7 @@ pub async fn check_content(
     let answer = state
         .backend()
         .await?
-        .open(&path, Some(&format!("bytes={at}-{at}")))
+        .open(&path, Some(&format!("bytes={at}-{at}")), None)
         .await?;
     match answer.status() {
         200..300 => Ok(None),
@@ -100,8 +80,9 @@ pub async fn check_content(
     }
 }
 
-/// Save what is at an API path where the user says. `false` when the user cancels, in the
-/// dialog or later with [`stop_saving`]. The file gets its name once it is whole.
+/// Ask where to save what is at an API path, and put it in the queue. `false` when the user
+/// cancels. `id` is the page's own number for it: one that comes again is the same call, sent
+/// once more by a page that is gone, and does nothing.
 #[tauri::command]
 pub async fn save_content<R: Runtime>(
     window: tauri::WebviewWindow<R>,
@@ -109,8 +90,15 @@ pub async fn save_content<R: Runtime>(
     path: String,
     name: String,
     id: u32,
-    progress: Channel<Progress>,
 ) -> CmdResult<bool> {
+    if !state.saves.is_new(id) {
+        return Ok(false);
+    }
+    let from = {
+        let active = state.active.read().await;
+        active.as_ref().map(|a| a.profile.id.clone())
+    };
+    let from = from.ok_or("not connected: choose a profile first")?;
     // Before asking where, so that nobody picks a place for nothing.
     if let Some(refused) = check_content(state.clone(), path.clone(), 0).await? {
         return Err(refused.message);
@@ -123,27 +111,50 @@ pub async fn save_content<R: Runtime>(
     let Some(to) = ask_where(&window, &name, &kind, extension).await? else {
         return Ok(false);
     };
-    let answer = state.backend().await?.open(&path, None).await?;
-    if answer.status() != 200 {
-        return Err(refusal(answer).await?.message);
-    }
-    let (stop, stopped) = oneshot::channel();
-    state.saves.lock().expect("not poisoned").insert(id, stop);
-    let saved = tokio::select! {
-        r = write(answer, &to, &progress) => r.map(|()| true),
-        _ = stopped => Ok(false),
-    };
-    state.saves.lock().expect("not poisoned").remove(&id);
-    saved
+    // As the user called it.
+    let name = to.file_name().map_or(name, |n| n.display().to_string());
+    state.saves.add(id, (from, path), name, to)?;
+    Ok(true)
 }
 
-/// Stop a save. What it wrote is removed.
+/// The files being saved, in the order they were asked for.
+// Tauri hands commands their arguments by value.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
-pub fn stop_saving(state: State<'_, AppState>, id: u32) {
-    if let Some(stop) = state.saves.lock().expect("not poisoned").remove(&id) {
-        let _ = stop.send(());
+pub fn saves_list(state: State<'_, AppState>) -> SavesView {
+    state.saves.view()
+}
+
+/// Take one out of the list: what there is of it is removed, unless it is whole.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn saves_remove(state: State<'_, AppState>, id: u32) {
+    state.saves.remove(id);
+}
+
+/// Go on with one that failed.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn saves_retry(state: State<'_, AppState>, id: u32) {
+    state.saves.retry(id);
+}
+
+/// Take the saved ones out of the list.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn saves_clear(state: State<'_, AppState>) {
+    state.saves.clear();
+}
+
+/// How many to save at once; `None` for all of them.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub fn saves_at_once(state: State<'_, AppState>, at_once: Option<u32>) -> CmdResult<()> {
+    if at_once == Some(0) {
+        return Err("at least one at a time".to_owned());
     }
+    state.saves.set_at_once(at_once);
+    Ok(())
 }
 
 /// Save a playlist the page made, where the user says.
@@ -166,43 +177,9 @@ pub async fn save_playlist<R: Runtime>(
     Ok(true)
 }
 
-/// Write an answer to `to`, by way of a file beside it.
-async fn write(mut answer: Answer, to: &Path, progress: &Channel<Progress>) -> CmdResult<()> {
-    let failed = |e: std::io::Error| format!("can't write {}: {e}", to.display());
-    let folder = to.parent().ok_or("a file can't be saved there")?;
-    let mut part = tempfile::Builder::new();
-    part.prefix(".apitorrent-").suffix(".part");
-    // As any new file, not only for its owner as `tempfile` would have it.
-    #[cfg(unix)]
-    part.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
-    let part = part.tempfile_in(folder).map_err(failed)?;
-    let mut out = tokio::fs::File::from_std(part.reopen().map_err(failed)?);
-
-    let total = answer.header("content-length").and_then(|n| n.parse().ok());
-    let mut done = 0;
-    let mut told: Option<Instant> = None;
-    while let Some(chunk) = answer.chunk().await? {
-        out.write_all(&chunk).await.map_err(failed)?;
-        done += chunk.len() as u64;
-        if told.is_none_or(|t| t.elapsed() >= TELL_EVERY) {
-            told = Some(Instant::now());
-            let _ = progress.send(Progress { done, total });
-        }
-    }
-    out.flush().await.map_err(failed)?;
-    drop(out);
-    if total.is_some_and(|t| t != done) {
-        return Err("the connection to the server broke off".to_owned());
-    }
-    // The dialog has asked about replacing a file that was there.
-    part.persist(to).map_err(|e| failed(e.error))?;
-    mark(to);
-    Ok(())
-}
-
 /// Tell Windows the file came from elsewhere, as a browser does for a download, so that it asks
 /// before running one.
-fn mark(path: &Path) {
+pub(crate) fn mark(path: &Path) {
     #[cfg(windows)]
     {
         let mut stream = path.as_os_str().to_owned();
@@ -236,34 +213,5 @@ mod tests {
         ] {
             assert!(!is_archive(other), "{other}");
         }
-    }
-
-    fn quiet() -> Channel<Progress> {
-        Channel::new(|_| Ok(()))
-    }
-
-    fn names(dir: &Path) -> Vec<String> {
-        let mut all: Vec<String> = std::fs::read_dir(dir)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        all.sort();
-        all
-    }
-
-    #[tokio::test]
-    async fn a_file_gets_its_name_once_it_is_whole() {
-        let dir = tempfile::tempdir().unwrap();
-        let to = dir.path().join("a.bin");
-        std::fs::write(&to, "old").unwrap();
-        let cut = Answer::of(200, &[b"abc"]).with_header("content-length", "8");
-        assert!(write(cut, &to, &quiet()).await.is_err());
-        assert_eq!(std::fs::read(&to).unwrap(), b"old");
-        assert_eq!(names(dir.path()), ["a.bin"], "nothing is left behind");
-
-        let whole = Answer::of(200, &[b"abc", b"defgh"]).with_header("content-length", "8");
-        write(whole, &to, &quiet()).await.unwrap();
-        assert_eq!(std::fs::read(&to).unwrap(), b"abcdefgh");
-        assert_eq!(names(dir.path()), ["a.bin"]);
     }
 }

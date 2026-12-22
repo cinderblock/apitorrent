@@ -88,10 +88,20 @@ msgstr "{0, plural, other {# 个地址范围}}"
 msgid "{0, plural, one {# copy ({size}) belongs to torrents imported from another client, which may still be running them, so it is only merged when you press Deduplicate now.} other {# copies ({size}) belong to torrents imported from another client, which may still be running them, so they are only merged when you press Deduplicate now.}}"
 msgstr "{0, plural, other {# 个副本（{size}）属于从其他客户端导入的种子，该客户端可能仍在运行它们，因此只有按下“立即去重”时才会合并。}}"
 
+#. placeholder {0}: saves.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {# file saved} other {# files saved}}"
+msgstr "{0, plural, other {已保存 # 个文件}}"
+
 #. placeholder {0}: now.length
 #: src/settings/LeftoversCard.tsx
 msgid "{0, plural, one {# file selected, {size}} other {# files selected, {size}}}"
 msgstr "{0, plural, other {已选 # 个文件，{size}}}"
+
+#. placeholder {0}: open.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {# file waiting to save} other {# files waiting to save}}"
+msgstr "{0, plural, other {# 个文件等待保存}}"
 
 #. placeholder {0}: group.files.length
 #: src/settings/LeftoversCard.tsx
@@ -200,6 +210,11 @@ msgstr "{0, plural, other {已添加 # 个种子。}}"
 #: src/settings/RestoreBackup.tsx
 msgid "{0, plural, one {Creates the space {spaces}.} other {Creates the spaces {spaces}.}}"
 msgstr "{0, plural, other {将创建空间 {spaces}。}}"
+
+#. placeholder {0}: open.length
+#: src/desktop/SavesStatus.tsx
+msgid "{0, plural, one {Saving # file} other {Saving # files}}"
+msgstr "{0, plural, other {正在保存 # 个文件}}"
 
 #. placeholder {0}: groups.length - SHOWN
 #: src/settings/LeftoversCard.tsx
@@ -637,6 +652,10 @@ msgstr "{errors, plural, other {# 个错误}}"
 #: src/components/PackForm.tsx
 msgid "{extras, plural, one {Keep each torrent in its own folder, and include # extra file (such as a sample, .nfo file, or picture)} other {Keep each torrent in its own folder, and include # extra files (such as samples, .nfo files, and pictures)}}"
 msgstr "{extras, plural, other {每个种子保留各自的文件夹，并包含 # 个额外文件（例如样片、.nfo 文件和图片）}}"
+
+#: src/desktop/SavesStatus.tsx
+msgid "{failed, plural, one {# save failed} other {# saves failed}}"
+msgstr "{failed, plural, other {# 个文件保存失败}}"
 
 #: src/plugins/api.ts
 msgid "{file} isn't a plugin bundle (build one with apitorrent-plugin-build)"
@@ -1135,6 +1154,10 @@ msgstr "已连接 {peers} 个（{seedCount, plural, other {# 个做种者}}）"
 msgid "{peers} connected, {seeds} of them seeds"
 msgstr "已连接 {peers} 个，其中 {seeds} 个做种者"
 
+#: src/desktop/SavesStatus.tsx
+msgid "{percent} of {size}"
+msgstr "{size} 的 {percent}"
+
 #: src/components/PlayerDialog.tsx
 msgid "{percent} of this file is downloaded. The part you're playing downloads first."
 msgstr "此文件已下载 {percent}。正在播放的部分会优先下载。"
@@ -1305,6 +1328,7 @@ msgid "{tiers, plural, one {# tier} other {# tiers}}"
 msgstr "{tiers, plural, other {# 个层级}}"
 
 #: src/components/TorrentCards.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "{time} left"
 msgstr "剩余 {time}"
 
@@ -2942,6 +2966,10 @@ msgstr "无法连接 apitorrent 守护进程。"
 msgid "Can't reach the daemon. Trying again…"
 msgstr "无法连接守护进程，正在重试…"
 
+#: src/desktop/SavesStatus.tsx
+msgid "can't reach the server"
+msgstr "无法连接到服务器"
+
 #: src/components/storage.ts
 msgid "Can't read this disk: {error}"
 msgstr "无法读取此磁盘：{error}"
@@ -2974,6 +3002,7 @@ msgstr "无法使用"
 #: src/components/TrackerPasskeysSection.tsx
 #: src/components/Unpacking.tsx
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/ChannelsSection.tsx
 #: src/rules/CleanupEditor.tsx
@@ -2987,6 +3016,10 @@ msgstr "无法使用"
 #: src/users/Invitations.tsx
 msgid "Cancel"
 msgstr "取消"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Cancel {name}"
+msgstr "取消 {name}"
 
 #: src/auth/LoginPage.tsx
 msgid "Cancel and sign out"
@@ -3257,6 +3290,10 @@ msgstr "清除所有筛选"
 #: src/components/torrentMenuModel.tsx
 msgid "Clear label"
 msgstr "清除分类"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Clear saved"
+msgstr "清除已保存项"
 
 #: src/App.tsx
 msgid "Clear selection"
@@ -3700,6 +3737,10 @@ msgstr "无法移除"
 msgid "Couldn't resume"
 msgstr "无法继续"
 
+#: src/desktop/saves.ts
+msgid "Couldn't save {name}"
+msgstr "无法保存 {name}"
+
 #: src/components/AddTorrent.tsx
 msgid "Couldn't save routing rule: {error}"
 msgstr "无法保存分配规则：{error}"
@@ -4137,6 +4178,7 @@ msgid "Disk {mountPoint}"
 msgstr "磁盘 {mountPoint}"
 
 #: src/desktop/DesktopNotices.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/plugins/PluginsPage.tsx
 msgid "Dismiss"
 msgstr "关闭"
@@ -4144,6 +4186,10 @@ msgstr "关闭"
 #: src/components/Jobs.tsx
 msgid "Dismiss \"{title}\""
 msgstr "关闭“{title}”"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Dismiss {name}"
+msgstr "移除 {name}"
 
 #: src/components/Toast.tsx
 msgid "Dismiss notification"
@@ -4361,6 +4407,14 @@ msgstr "正在下载数据库…"
 #: src/settings/ServerSections.tsx
 msgid "Downloads to a disk with less free space wait until there is room, even force-started ones. Seeding continues. Leave blank to turn off."
 msgstr "当磁盘的可用空间低于此值时，下载到该磁盘的种子会等待，直到有足够空间，强制开始的种子也不例外。做种会继续。留空则关闭此功能。"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Downloads to this computer"
+msgstr "下载到此电脑"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Downloads to this computer: {status}"
+msgstr "下载到此电脑：{status}"
 
 #: src/components/DetailPane.tsx
 #: src/components/MultiDetailPane.tsx
@@ -4808,6 +4862,10 @@ msgstr "文件"
 #: src/components/ImportWizardOptions.tsx
 msgid "Files and progress"
 msgstr "文件和进度"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Files at once"
+msgstr "同时保存文件数"
 
 #: src/rules/CleanupEditor.tsx
 msgid "Files can be put back from the trash, and their space isn't freed until the trash is emptied. Files another torrent uses stay where they are."
@@ -5636,6 +5694,10 @@ msgstr "安装、批准和移除插件需要重新登录。"
 #: src/desktop/AppUpdateNotice.tsx
 msgid "Installing…"
 msgstr "正在安装…"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Interrupted at {progress}"
+msgstr "在 {progress} 处中断"
 
 #: src/components/ImportWizard.tsx
 msgid "Into the space"
@@ -7195,6 +7257,7 @@ msgstr "无限制"
 
 #: src/components/AddAdvancedOptions.tsx
 #: src/components/BulkEdit.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/settings/ServerSections.tsx
 msgid "No limit"
 msgstr "无限制"
@@ -8603,6 +8666,7 @@ msgstr "队列位置（#）"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/desktop/SavesStatus.tsx
 #: src/format.ts
 msgid "Queued"
 msgstr "排队中"
@@ -8710,6 +8774,10 @@ msgstr "重新校验文件"
 #: src/settings/ServerSections.tsx
 msgid "Recommended. Plain connections still work with peers that can't encrypt."
 msgstr "推荐。对于无法加密的节点，仍可使用普通连接。"
+
+#: src/desktop/SavesStatus.tsx
+msgid "reconnecting…"
+msgstr "正在重新连接…"
 
 #: src/App.tsx
 #: src/components/TorrentWindow.tsx
@@ -9184,6 +9252,10 @@ msgstr "手动继续可让它接着做种；此后其限制不再影响它。"
 msgid "Resume the torrent"
 msgstr "继续种子"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Resumes when you connect to its server again"
+msgstr "重新连接到其服务器后继续"
+
 #: src/settings/ServerSections.tsx
 msgid "Retire torrents a pack has replaced"
 msgstr "处理已被合集取代的种子"
@@ -9486,6 +9558,10 @@ msgstr "保存更改？"
 msgid "saved"
 msgstr "已保存"
 
+#: src/desktop/SavesStatus.tsx
+msgid "Saved"
+msgstr "已保存"
+
 #: src/desktop/saves.ts
 msgid "Saved {name}"
 msgstr "已保存 {name}"
@@ -9507,9 +9583,9 @@ msgstr "已保存的筛选"
 msgid "Saved."
 msgstr "已保存。"
 
-#: src/desktop/DesktopNotices.tsx
-msgid "Saving {name}"
-msgstr "正在保存 {name}"
+#: src/desktop/saves.ts
+msgid "Saving {name} to this computer. Check progress in the main window."
+msgstr "正在将 {name} 保存到此电脑。可在主窗口中查看进度。"
 
 #: src/components/AltSpeedsPanel.tsx
 #: src/components/StorageRootsSection.tsx
@@ -10419,7 +10495,6 @@ msgid "Still using the list from the earlier source."
 msgstr "仍在使用之前来源的列表。"
 
 #: src/components/Jobs.tsx
-#: src/desktop/DesktopNotices.tsx
 msgid "Stop"
 msgstr "停止"
 
@@ -11735,8 +11810,17 @@ msgstr "信任由公共 CA 签发或已受此计算机信任的证书。"
 #: src/components/PlayerDialog.tsx
 #: src/desktop/DesktopProblem.tsx
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/SavesStatus.tsx
 msgid "Try again"
 msgstr "重试"
+
+#: src/desktop/SavesStatus.tsx
+msgid "Try again: {name}"
+msgstr "重试：{name}"
+
+#: src/desktop/SavesStatus.tsx
+msgid "trying again"
+msgstr "正在重试"
 
 #: src/settings/blocklist.ts
 msgid "Trying again: {next}."

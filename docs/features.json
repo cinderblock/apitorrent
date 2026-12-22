@@ -1493,7 +1493,7 @@
               "sourceLabel": "Media Server plugin"
             }
           },
-          "notes": "One file, or a folder as a zip. From a web server you already run, if you like."
+          "notes": "One file, or a folder as a zip, and either can be resumed. The desktop app has a queue for them. From a web server you already run, if you like."
         },
         {
           "name": "Stream while downloading",

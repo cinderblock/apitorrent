@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { api } from "../api/client";
+import { SavesStatus } from "../desktop/SavesStatus";
 import type { PortCheckService } from "../api/generated/PortCheckService";
 import type { SessionStats } from "../api/generated/SessionStats";
 import { formatBytes } from "../format";
@@ -175,6 +176,7 @@ export function StatusBar({
       <footer className="statusbar">
         {ratesHere}
         {selectionHere}
+        <SavesStatus key="saves" />
         <MemoryStatus key="memory" />
         <StorageStatus key="storage" />
         {shortcutsBtn}
@@ -203,6 +205,7 @@ export function StatusBar({
     <footer className="statusbar">
       {ratesHere}
       {selectionHere}
+      <SavesStatus key="saves" />
       <AltSpeedsSwitch status={stats.altSpeeds} busy={switching} onChange={serverAdmin ? switchAltSpeeds : undefined} onSaved={load} />
       {network && (
         <span className="reach-warn" role="status">

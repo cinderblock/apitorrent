@@ -172,10 +172,27 @@ export type PairingStatus =
   | { status: "denied" }
   | { status: "expired" };
 
-/** How far saving a file is (saving.rs); `total` null when the server didn't say. */
-export interface SaveProgress {
+/** A file being saved to this computer (save_queue.rs). */
+export interface Save {
+  id: number;
+  name: string;
+  /** `away`: until the app runs the server it comes from again. `retrying`: after an interruption. */
+  state: "queued" | "away" | "saving" | "retrying" | "failed" | "done";
   done: number;
+  /** null while the server hasn't said. */
   total: number | null;
+  /** Bytes a second. */
+  rate: number;
+  problem: { status: number; code: string; message: string } | null;
+}
+
+/** All of them, in the order they were asked for. */
+export interface SavesView {
+  /** Counts up. */
+  rev: number;
+  /** How many are saved at once; null for all. */
+  atOnce: number | null;
+  saves: Save[];
 }
 
 /** Command errors arrive as plain strings; make them Errors. */
@@ -241,13 +258,22 @@ export const desktop = {
   /** Save the backup at an API path (`…/backups/<name>`) where the user says. false when cancelled. */
   saveBackup: (path: string) => call<boolean>("save_backup", { path }),
   /**
-   * Save a torrent's file, or a zip of several, at an API path (`…/files/<n>/content`,
-   * `…/archive`) where the user says. Resolves when it is saved, with false when cancelled.
-   * `id` is the page's own number for it, to stop it by.
+   * Ask where to save a torrent's file, or a zip of several, at an API path
+   * (`…/files/<n>/content`, `…/archive`), and put it in the app's list. false when cancelled.
+   * `id` is the page's own number for it.
    */
-  saveContent: (path: string, name: string, id: number, progress: Channel<SaveProgress>) =>
-    call<boolean>("save_content", { path, name, id, progress }),
-  stopSaving: (id: number) => call<void>("stop_saving", { id }),
+  saveContent: (path: string, name: string, id: number) => call<boolean>("save_content", { path, name, id }),
+  /** The files being saved, now and whenever something changes. */
+  saves: () => call<SavesView>("saves_list"),
+  onSaves: (handler: (v: SavesView) => void) => listen<SavesView>("apitorrent://saves", (e) => handler(e.payload)),
+  /** Take one off the list; what there is of it is removed, unless it is whole. */
+  removeSave: (id: number) => call<void>("saves_remove", { id }),
+  /** Go on with one that failed. */
+  retrySave: (id: number) => call<void>("saves_retry", { id }),
+  /** Take the saved ones off the list. */
+  clearSaves: () => call<void>("saves_clear"),
+  /** Save so many at once; null for all. */
+  savesAtOnce: (atOnce: number | null) => call<void>("saves_at_once", { atOnce }),
   /** The window's player of the file at an API path closed. */
   closeMedia: (path: string) => call<void>("media_close", { path }),
   /** Ask for the byte at `at` of what is there: null when it can be sent, else why not. */
