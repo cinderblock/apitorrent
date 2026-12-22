@@ -30,6 +30,6 @@ the `.rpm` files. The private half and its password are the Actions secrets `PAC
 bun scripts/package-signing-key.ts
 ```
 
-Until then, releases have no packages of the daemon. The key isn't the update key, so either can be replaced without the
+The key was made on 2026-12-21. The key isn't the update key, so either can be replaced without the
 other. Replacing this one takes a package signed with the old key that brings the new one, because installed systems
 trust only the old one.

@@ -59,8 +59,7 @@ the user wanting to try apitorrent on their seedbox next to Deluge
    working for existing installs. cargo-zigbuild strips them.
 3. [x] **`.deb`/`.rpm` for the daemon** with nfpm in `release.yml`: binary, unit, env
    file (config, not replaced), system user, repo source + key. Signed like other assets.
-4. [ ] ← current, **waits for the user's yes to make the key.** **apt/dnf repository on GitHub Pages:** written and
-   tested with a throwaway key; `scripts/package-signing-key.ts` hasn't been run, and Pages isn't enabled. Workflow on `release: published` (and by
+4. [x] **apt/dnf repository on GitHub Pages:** live since 0.4.0, at `https://cinderblock.github.io/apitorrent/`. Workflow on `release: published` (and by
    hand) rebuilds it from the last 3 releases' packages, signs with a repo GPG key kept in
    Actions secrets; a script makes the key (like `scripts/update-signing-key.ts`).
 5. [x] **Docker image** `ghcr.io/cinderblock/apitorrent`, published: multi-stage `Dockerfile` (Bun → Rust → distroless `cc-debian13`,
@@ -74,8 +73,7 @@ the user wanting to try apitorrent on their seedbox next to Deluge
 6. [x] **Homebrew:** a formula for the daemon and a cask for the app, tapped from this repository.
    `packages.yml` points them at each published release (`scripts/homebrew.ts`).
 7. [x] **NAS files** (`packaging/nas/`) for Synology, Unraid, TrueNAS, and QNAP, around the Docker image.
-8. [ ] **Docs:** all written. When the repositories are live, move the apt and dnf steps from
-   `packaging/linux/README.md` into the main README, and mark the row in `docs/features.json`.
+8. [x] **Docs:** the main README has each way to install; `packaging/linux/README.md` has the details.
 
 ## Findings / gotchas
 
