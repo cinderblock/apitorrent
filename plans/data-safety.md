@@ -90,6 +90,13 @@ stay a way back for one server.
    "Check folders", "will be replaced" instead of "change", what to do about missing files,
    and clearer errors in `plan.rs` and `restore.rs`. Kept "any more", which the codebase uses
    throughout.
+7. [x] A third Gemini review, of that final text (2026-12-22), found flow problems, all fixed:
+   "Add all torrents paused" now ticks itself again when "Check folders" brings in torrents
+   that were kept to network interfaces (it was set only once, when the page opened, so they
+   could start on any interface); the folders show, and apply, when only the settings are
+   restored; errors show in the restore card instead of above it, off screen; a missing folder
+   is a warning, not an error; no "Added 0 torrents." after a settings-only restore. Kept
+   lower-case error fragments, which is how every `CoreError` message in the codebase reads.
 
 ## Findings
 

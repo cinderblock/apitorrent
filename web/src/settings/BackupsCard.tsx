@@ -68,7 +68,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
         title={t`Backups`}
         description={t`A backup is one file with this server's torrents (progress, labels, tags, and limits), spaces, and settings. It doesn't include downloaded files, users and their passwords, API tokens, HTTPS certificates, automation rules, or plugins.`}
       >
-        <SettingRow label={t`Back up every`} description={t`Leave blank to back up only when you choose to.`} htmlFor="s-backup-days">
+        <SettingRow label={t`Back up every`} description={t`Leave blank to turn off automatic backups.`} htmlFor="s-backup-days">
           <AmountInput
             id="s-backup-days"
             value={draft.backup.everyDays}
@@ -124,7 +124,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
           onSave={(name) => void act(async () => void (await desktop.saveBackup(backupPath(name))))}
           onDelete={(name) => void act(() => backupApi.remove(name))}
         />
-        {error && <p className="error-text">{error}</p>}
+        {error && !(opened && !restoring) && <p className="error-text">{error}</p>}
       </SettingCard>
       {opened && !restoring && (
         <RestoreView
@@ -140,6 +140,7 @@ export function BackupsCard({ draft, update, saved, reload }: DraftProps) {
             })
           }
           onCancel={() => setOpened(null)}
+          error={error}
         />
       )}
       {now?.restore && (restoring || !opened) && <RestoreResult status={now.restore} />}

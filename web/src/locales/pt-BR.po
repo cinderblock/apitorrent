@@ -154,8 +154,8 @@ msgstr "{0, plural, one {# torrent não pode ser adicionado} many {# de torrents
 
 #. placeholder {0}: status.withoutFiles
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# torrent is paused because its files are missing or have changed since the backup. Put the files back before you resume it, or apitorrent will download them again.} other {# torrents are paused because their files are missing or have changed since the backup. Put the files back before you resume them, or apitorrent will download them again.}}"
-msgstr "{0, plural, one {# torrent está pausado porque os arquivos dele não foram encontrados ou mudaram desde o backup. Coloque os arquivos de volta antes de retomá-lo, senão o apitorrent vai baixá-los de novo.} many {# de torrents estão pausados porque os arquivos deles não foram encontrados ou mudaram desde o backup. Coloque os arquivos de volta antes de retomá-los, senão o apitorrent vai baixá-los de novo.} other {# torrents estão pausados porque os arquivos deles não foram encontrados ou mudaram desde o backup. Coloque os arquivos de volta antes de retomá-los, senão o apitorrent vai baixá-los de novo.}}"
+msgid "{0, plural, one {# torrent is paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents are paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
+msgstr "{0, plural, one {# torrent está pausado porque os arquivos dele não foram encontrados ou mudaram desde o backup. Verifique se os arquivos originais estão no lugar antes de retomá-lo, senão o apitorrent vai baixá-los de novo.} many {# de torrents estão pausados porque os arquivos deles não foram encontrados ou mudaram desde o backup. Verifique se os arquivos originais estão no lugar antes de retomá-los, senão o apitorrent vai baixá-los de novo.} other {# torrents estão pausados porque os arquivos deles não foram encontrados ou mudaram desde o backup. Verifique se os arquivos originais estão no lugar antes de retomá-los, senão o apitorrent vai baixá-los de novo.}}"
 
 #. placeholder {0}: status.skippedTotal
 #: src/settings/RestoreBackup.tsx
@@ -164,8 +164,8 @@ msgstr "{0, plural, one {# torrent não foi adicionado} many {# de torrents não
 
 #. placeholder {0}: preview.withoutFiles
 #: src/settings/RestoreBackup.tsx
-msgid "{0, plural, one {# torrent will be added paused because its files are missing or have changed since the backup. If the files moved, enter their new folder below. Otherwise, put them back before resuming, or apitorrent will download them again.} other {# torrents will be added paused because their files are missing or have changed since the backup. If the files moved, enter their new folders below. Otherwise, put them back before resuming, or apitorrent will download them again.}}"
-msgstr "{0, plural, one {# torrent será adicionado pausado porque os arquivos dele não foram encontrados ou mudaram desde o backup. Se os arquivos foram movidos, digite a nova pasta abaixo. Se não, coloque-os de volta antes de retomá-lo, senão o apitorrent vai baixá-los de novo.} many {# de torrents serão adicionados pausados porque os arquivos deles não foram encontrados ou mudaram desde o backup. Se os arquivos foram movidos, digite as novas pastas abaixo. Se não, coloque-os de volta antes de retomá-los, senão o apitorrent vai baixá-los de novo.} other {# torrents serão adicionados pausados porque os arquivos deles não foram encontrados ou mudaram desde o backup. Se os arquivos foram movidos, digite as novas pastas abaixo. Se não, coloque-os de volta antes de retomá-los, senão o apitorrent vai baixá-los de novo.}}"
+msgid "{0, plural, one {# torrent will be added paused because its files are missing or have changed since the backup. Make sure the original files are in place before resuming it, or apitorrent will download them again.} other {# torrents will be added paused because their files are missing or have changed since the backup. Make sure the original files are in place before resuming them, or apitorrent will download them again.}}"
+msgstr "{0, plural, one {# torrent será adicionado pausado porque os arquivos dele não foram encontrados ou mudaram desde o backup. Verifique se os arquivos originais estão no lugar antes de retomá-lo, senão o apitorrent vai baixá-los de novo.} many {# de torrents serão adicionados pausados porque os arquivos deles não foram encontrados ou mudaram desde o backup. Verifique se os arquivos originais estão no lugar antes de retomá-los, senão o apitorrent vai baixá-los de novo.} other {# torrents serão adicionados pausados porque os arquivos deles não foram encontrados ou mudaram desde o backup. Verifique se os arquivos originais estão no lugar antes de retomá-los, senão o apitorrent vai baixá-los de novo.}}"
 
 #. placeholder {0}: f.torrents
 #: src/settings/RestoreBackup.tsx
@@ -2133,6 +2133,10 @@ msgstr "Adicionar um tracker"
 msgid "Add a user…"
 msgstr "Adicionar um usuário…"
 
+#: src/settings/RestoreBackup.tsx
+msgid "Add all torrents paused"
+msgstr "Adicionar todos os torrents pausados"
+
 #: src/rules/cleanup.ts
 msgid "Add at least one condition (excluding tags isn't enough on its own), so the rule doesn't match every torrent."
 msgstr "Adicione pelo menos uma condição (excetuar tags não basta), para que a regra não corresponda a todos os torrents."
@@ -2179,10 +2183,6 @@ msgstr "Adicione tags, separadas por vírgulas ou Enter"
 #: src/components/torrentMenuModel.tsx
 msgid "Add tags…"
 msgstr "Adicionar tags…"
-
-#: src/settings/RestoreBackup.tsx
-msgid "Add them all paused"
-msgstr "Adicionar todos pausados"
 
 #: src/auth/EnrollPage.tsx
 msgid "Add these spaces to <0>{displayName}</0> ({name}), the account you're signed in with. A role you already have that is higher stays."
@@ -5772,8 +5772,8 @@ msgid "In no space yet."
 msgstr "Em nenhum espaço ainda."
 
 #: src/settings/RestoreBackup.tsx
-msgid "In the backup, torrents use only {interfaces}. On this server they can use any network interface. Add them paused, and choose the interfaces in Settings → Network before you resume them."
-msgstr "No backup, os torrents só usam {interfaces}. Neste servidor, eles podem usar qualquer interface de rede. Adicione-os pausados e escolha as interfaces em Configurações → Rede antes de retomá-los."
+msgid "In the backup, torrents were limited to {interfaces}. On this server, they can use any network interface. Keep “Add all torrents paused” ticked, then choose the interfaces in Settings → Network before you resume them."
+msgstr "No backup, os torrents estavam limitados a {interfaces}. Neste servidor, eles podem usar qualquer interface de rede. Deixe “Adicionar todos os torrents pausados” marcado e escolha as interfaces em Configurações → Rede antes de retomá-los."
 
 #: src/settings/OtherSections.tsx
 msgid "In too many failed pieces"
@@ -6399,13 +6399,13 @@ msgstr "mais recente em {path}"
 msgid "Latest: <0>{path}</0>"
 msgstr "Mais recente: <0>{path}</0>"
 
-#: src/settings/BackupsCard.tsx
-msgid "Leave blank to back up only when you choose to."
-msgstr "Deixe em branco para fazer backup só quando você quiser."
-
 #: src/settings/TrashCard.tsx
 msgid "Leave blank to keep files until you empty it."
 msgstr "Deixe em branco para manter os arquivos até você esvaziá-la."
+
+#: src/settings/BackupsCard.tsx
+msgid "Leave blank to turn off automatic backups."
+msgstr "Deixe em branco para desativar os backups automáticos."
 
 #: src/settings/WatchFoldersCard.tsx
 msgid "Leave empty for the label's folder, or the space's default folder."
@@ -6746,8 +6746,8 @@ msgid "Low space ({folder})"
 msgstr "Pouco espaço em disco ({folder})"
 
 #: src/settings/RestoreBackup.tsx
-msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Settings and existing spaces are replaced only if you choose that below."
-msgstr "Feito em {madeAt} pelo apitorrent {version}. A restauração nunca remove torrents nem espaços, e nunca altera seus arquivos baixados. As configurações e os espaços existentes só são substituídos se você escolher isso abaixo."
+msgid "Made {madeAt} by apitorrent {version}. Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings and existing spaces' settings are replaced only if you choose that below."
+msgstr "Feito em {madeAt} pelo apitorrent {version}. A restauração nunca remove torrents nem espaços, e nunca altera seus arquivos baixados. As configurações do servidor e as dos espaços existentes só são substituídas se você escolher isso abaixo."
 
 #: src/components/AddTorrent.tsx
 #: src/components/DetailPane.tsx
@@ -7645,6 +7645,10 @@ msgstr "Nenhum torrent corresponde a esta visualização."
 #: src/settings/RestoreBackup.tsx
 msgid "No torrents to add"
 msgstr "Nenhum torrent a adicionar"
+
+#: src/settings/RestoreBackup.tsx
+msgid "No torrents to add from these folders"
+msgstr "Nenhum torrent para adicionar destas pastas"
 
 #: src/components/packModel.ts
 msgid "No tracker"
@@ -9450,10 +9454,6 @@ msgstr "Substituir o token de API salvo"
 #: src/settings/ServerSections.tsx
 msgid "Replace the extra copies with links to one."
 msgstr "Substituir as cópias extras por links para uma só."
-
-#: src/settings/RestoreBackup.tsx
-msgid "Replace the settings with the ones in the backup"
-msgstr "Substituir as configurações pelas do backup"
 
 #: src/settings/ServerSections.tsx
 msgid "Report only"
@@ -11407,8 +11407,8 @@ msgid "The request was refused on the server."
 msgstr "O pedido foi recusado no servidor."
 
 #: src/settings/RestoreBackup.tsx
-msgid "The restore stopped"
-msgstr "A restauração parou"
+msgid "The restore didn't finish"
+msgstr "A restauração não terminou"
 
 #: src/rules/CleanupEditor.tsx
 msgid "The rule stays off until you turn it on. Changing which torrents it matches or what it does turns it off again."
@@ -11698,8 +11698,8 @@ msgid "This file points outside the torrent's folder, so the server won't send i
 msgstr "Este arquivo aponta para fora da pasta do torrent, por isso o servidor não vai enviá-lo."
 
 #: src/settings/RestoreBackup.tsx
-msgid "This folder doesn't exist."
-msgstr "Esta pasta não existe."
+msgid "This folder doesn't exist. Its torrents will be added paused."
+msgstr "Esta pasta não existe. Os torrents dela serão adicionados pausados."
 
 #: src/auth/AccountPage.tsx
 msgid "This instance asks for your password after your passkey, if you set one."
@@ -12567,6 +12567,10 @@ msgstr "Use o caminho completo da pasta no servidor."
 #: src/components/RenameTorrentDialog.tsx
 msgid "Use the original name"
 msgstr "Usar o nome original"
+
+#: src/settings/RestoreBackup.tsx
+msgid "Use the settings from the backup"
+msgstr "Usar as configurações do backup"
 
 #: src/settings/TrashCard.tsx
 msgid "Use the trash by default"

@@ -7,7 +7,7 @@ import type { RestoreStatus } from "../api/generated/RestoreStatus";
 import { BackupList } from "./BackupsCard";
 import { backupProblem } from "./backupSettings";
 import { mappingsOf, settingsSections, unchecked } from "./backups";
-import { RestoreResult, RestoreView } from "./RestoreBackup";
+import { pauseAgain, RestoreResult, RestoreView } from "./RestoreBackup";
 
 const noop = () => {};
 
@@ -103,7 +103,7 @@ describe("what restoring would do", () => {
   test("says it all before anything happens", () => {
     const html = render(preview);
     for (const said of [
-      "Restoring never removes torrents or spaces, and never changes your downloaded files. Settings and existing spaces are replaced only if you choose that below.",
+      "Restoring never removes torrents or spaces, and never changes your downloaded files. Server settings and existing spaces&#x27; settings are replaced only if you choose that below.",
       "Add 9 torrents",
       "The backup has 12 torrents. 2 are already on this server and stay as they are.",
       "Creates the space TV.",
@@ -123,7 +123,7 @@ describe("what restoring would do", () => {
 
   test("torrents are added paused where they could use another network interface", () => {
     const html = render({ ...preview, networks: ["wg0", "wg1"] });
-    expect(html).toContain("torrents use only wg0 and wg1. On this server they can use any network interface.");
+    expect(html).toContain("torrents were limited to wg0 and wg1. On this server, they can use any network interface.");
     expect(html.match(/checked=""/g)).toHaveLength(2);
     expect(render(preview)).not.toContain("any network interface");
   });
@@ -132,6 +132,20 @@ describe("what restoring would do", () => {
     const html = render({ ...preview, toAdd: 0, spaces: [], settings: [] });
     expect(html).toMatch(/<details class="s-restore-skipped" open="">/);
     expect(html).toMatch(/<button type="button" class="primary" disabled="">Restore</);
+  });
+
+  test("a look that brings in torrents kept to a VPN ticks “paused” again", () => {
+    expect(pauseAgain("", [])).toBe(false);
+    expect(pauseAgain("", ["wg0"])).toBe(true);
+    expect(pauseAgain("wg0", ["wg0"])).toBe(false);
+    expect(pauseAgain("wg0", ["wg0", "wg1"])).toBe(true);
+  });
+
+  test("with no torrents to add yet, the folders can still be changed", () => {
+    const html = render({ ...preview, toAdd: 0, spaces: [], withoutFiles: 0 });
+    expect(html).toContain("No torrents to add from these folders");
+    expect(html).toContain("/srv/gone");
+    expect(html).not.toContain("Add all torrents paused");
   });
 
   test("a restore that only creates spaces says so", () => {
@@ -166,8 +180,12 @@ describe("what restoring would do", () => {
     for (const said of ["The backup was restored", "Added 8 torrents.", "2 torrents are paused", "1 torrent wasn&#x27;t added", "The settings were replaced with the ones in the backup."]) {
       expect(done).toContain(said);
     }
+    // Only settings: no "Added 0 torrents."
+    const settingsOnly = say({ ...st, running: false, added: 0, settingsRestored: true });
+    expect(settingsOnly).not.toContain("Added 0");
+    expect(settingsOnly).toContain("The settings were replaced");
     const stopped = say({ ...st, running: false, error: "the disk is full" });
-    expect(stopped).toContain("The restore stopped");
+    expect(stopped).toContain("The restore didn&#x27;t finish");
     expect(stopped).toContain("the disk is full");
   });
 });
