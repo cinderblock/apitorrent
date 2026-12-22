@@ -10,14 +10,14 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "apitorrent-bencode"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "apitorrent-deluge"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-import",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-dht"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-memory",
@@ -63,16 +63,19 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-import"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
  "apitorrent-types",
  "data-encoding",
+ "futures-util",
  "hex",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "percent-encoding",
  "quick-xml",
- "reqwest",
  "rusqlite",
  "rustix",
  "rustls",
@@ -84,6 +87,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "url",
  "x509-parser",
@@ -91,15 +95,17 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-memory"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
+ "libc",
  "memory-stats",
+ "tracing",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "apitorrent-metainfo"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "apitorrent-bencode",
  "data-encoding",
@@ -112,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-netif"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "hickory-resolver",
  "netdev",
@@ -124,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-proxy"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "apitorrent-netif",
  "base64",
@@ -135,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-tracker"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -163,16 +169,17 @@ dependencies = [
 
 [[package]]
 name = "apitorrent-types"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
  "ts-rs",
+ "utoipa",
 ]
 
 [[package]]
 name = "apitorrent-wire"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "apitorrent-bencode",
  "apitorrent-metainfo",
@@ -590,6 +597,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "futures-sink"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d"
+
+[[package]]
 name = "futures-task"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -602,8 +615,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
 dependencies = [
  "futures-core",
+ "futures-io",
  "futures-macro",
+ "futures-sink",
  "futures-task",
+ "memchr",
  "pin-project-lite",
  "slab",
 ]
@@ -938,6 +954,8 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
@@ -1505,6 +1523,7 @@ dependencies = [
  "base64",
  "bytes",
  "futures-core",
+ "futures-util",
  "http",
  "http-body",
  "http-body-util",
@@ -1521,12 +1540,14 @@ dependencies = [
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
+ "tokio-util",
  "tower",
  "tower-http",
  "tower-service",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wasm-streams",
  "web-sys",
 ]
 
@@ -2100,6 +2121,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokio-util"
+version = "0.7.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b"
+dependencies = [
+ "bytes",
+ "futures-core",
+ "futures-sink",
+ "pin-project-lite",
+ "tokio",
+]
+
+[[package]]
 name = "tower"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2249,6 +2283,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
+name = "utoipa"
+version = "6.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8765fe27aeff71012a3f90fa474cf1df863a7d0dd81ed25de4e63fff2544994f"
+dependencies = [
+ "indexmap",
+ "serde",
+ "serde_json",
+ "utoipa-gen",
+]
+
+[[package]]
+name = "utoipa-gen"
+version = "6.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d935f1c83fdf8b88f09bbe050d0cea78ea4afee6d7b0317403228c1200b2c8ab"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "uuid"
 version = "1.29.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2343,6 +2400,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "wasm-streams"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d1ec4f6517c9e11ae630e200b2b65d193279042e28edd4a2cda233e46670bbb"
+dependencies = [
+ "futures-util",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
