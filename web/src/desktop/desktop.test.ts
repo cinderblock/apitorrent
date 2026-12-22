@@ -358,33 +358,4 @@ describe("adding and editing a server", () => {
     expect(listHtml).not.toContain("paired key");
     expect(listHtml).not.toContain("no API token saved");
   });
-
-  test("ProfilesPanel says Connected only while the live connection is up", () => {
-    const state: DesktopState = {
-      version: "0.3.0",
-      platform: "windows",
-      profiles: [
-        {
-          id: "p1",
-          name: "Seedbox",
-          mode: "remote",
-          baseUrl: "https://seedbox.example.com",
-          trust: { kind: "os" },
-          mappings: [],
-          hasToken: true,
-          device: null,
-        },
-      ],
-      activeId: "p1",
-      connection: { profileId: "p1", local: false, lan: null },
-      connectError: null,
-      notice: null,
-    };
-    const html = (status?: "connecting" | "live" | "reconnecting") =>
-      renderToStaticMarkup(createElement(ProfilesPanel, { state, status, onChanged: () => {} }));
-    expect(html("live")).toContain(">Connected</span>");
-    expect(html("connecting")).toContain(">Connecting…</span>");
-    expect(html("reconnecting")).toContain(">Reconnecting…</span>");
-    for (const s of ["connecting", "reconnecting", undefined] as const) expect(html(s)).not.toContain(">Connected<");
-  });
 });

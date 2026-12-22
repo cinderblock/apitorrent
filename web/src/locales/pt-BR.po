@@ -386,6 +386,10 @@ msgstr "{count, plural, one {# arquivo corresponde a um padrão a ignorar.} many
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# arquivo} many {# de arquivos} other {# arquivos}}"
 
+#: src/desktop/serverSwitcherModel.ts
+msgid "{count, plural, one {# folder mapping} other {# folder mappings}}"
+msgstr "{count, plural, one {# mapeamento de pasta} many {# de mapeamentos de pastas} other {# mapeamentos de pastas}}"
+
 #: src/components/LibrarySection.tsx
 msgid "{count, plural, one {# more identical copy is on another drive, or linked from somewhere apitorrent doesn't manage, so merging it wouldn't free space.} other {# more identical copies are on another drive, or linked from somewhere apitorrent doesn't manage, so merging them wouldn't free space.}}"
 msgstr "{count, plural, one {Mais # cópia idêntica está em outra unidade, ou vinculada de algum lugar que o apitorrent não gerencia, então mesclá-la não liberaria espaço.} many {Mais # de cópias idênticas estão em outra unidade, ou vinculadas de algum lugar que o apitorrent não gerencia, então mesclá-las não liberaria espaço.} other {Mais # cópias idênticas estão em outra unidade, ou vinculadas de algum lugar que o apitorrent não gerencia, então mesclá-las não liberaria espaço.}}"
@@ -1618,6 +1622,7 @@ msgid "#{n} (forced)"
 msgstr "nº {n} (forçado)"
 
 #: src/components/DetailPane.tsx
+#: src/desktop/DesktopProblem.tsx
 msgid "← Back"
 msgstr "← Voltar"
 
@@ -1626,6 +1631,7 @@ msgid "← Settings"
 msgstr "← Configurações"
 
 #: src/auth/AccountPage.tsx
+#: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
 #: src/settings/SettingsPage.tsx
@@ -2138,6 +2144,10 @@ msgstr "Adicionar mapeamento"
 msgid "Add paused"
 msgstr "Adicionar pausado"
 
+#: src/desktop/ServersPage.tsx
+msgid "Add server…"
+msgstr "Adicionar servidor…"
+
 #: src/components/QuickTagsDialog.tsx
 #: src/rules/cleanup.ts
 msgid "Add tags"
@@ -2415,6 +2425,10 @@ msgstr "Filtrar também por “{value}”"
 msgid "Also in {otherSpaces} · shares swarm"
 msgstr "Também em {otherSpaces} · compartilha o swarm"
 
+#: src/desktop/serverSwitcherModel.ts
+msgid "Also listens on {listen}"
+msgstr "Também escuta em {listen}"
+
 #: src/auth/DevicesSection.tsx
 msgid "Also manage this account (open the web UI signed in, make API tokens)"
 msgstr "Também gerenciar esta conta (abrir a interface web já com login, criar tokens de API)"
@@ -2535,6 +2549,7 @@ msgid "anything"
 msgstr "qualquer coisa"
 
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "API token"
 msgstr "Token de API"
 
@@ -3130,7 +3145,6 @@ msgstr "alterar a quais trackers os torrents anunciam"
 
 #: src/components/TrackerPasskeysSection.tsx
 #: src/rules/RulesPage.tsx
-#: src/spaces/SpacesPage.tsx
 msgid "Change…"
 msgstr "Alterar…"
 
@@ -3360,10 +3374,6 @@ msgstr "Um clique só seleciona. O clique duplo abre o torrent em uma janela pr�
 msgid "Click to show {nextName}."
 msgstr "Clique para mostrar {nextName}."
 
-#: src/desktop/DesktopGate.tsx
-msgid "Click to switch server"
-msgstr "Clique para trocar de servidor"
-
 #: src/components/DetailPane.tsx
 #: src/components/ImportWizard.tsx
 #: src/components/MultiDetailPane.tsx
@@ -3383,7 +3393,6 @@ msgstr "clone"
 #: src/components/CreateTorrent.tsx
 #: src/components/PlayerDialog.tsx
 #: src/components/Updates.tsx
-#: src/desktop/DesktopGate.tsx
 msgid "Close"
 msgstr "Fechar"
 
@@ -3499,6 +3508,7 @@ msgstr "Confirmando a mudança…"
 
 #: src/components/OtherMachine.tsx
 #: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Connect"
 msgstr "Conectar"
 
@@ -3518,6 +3528,10 @@ msgstr "Conectar a um servidor"
 msgid "Connect to an apitorrent server (a seedbox or NAS running the daemon), or run apitorrent right here."
 msgstr "Conecte-se a um servidor apitorrent (uma seedbox ou um NAS que executa o daemon) ou execute o apitorrent aqui mesmo."
 
+#: src/desktop/ServersPage.tsx
+msgid "Connect to an apitorrent server, such as one on a seedbox or NAS, or run apitorrent on this computer. Switching servers reloads the window."
+msgstr "Conecte-se a um servidor apitorrent, por exemplo em uma seedbox ou um NAS, ou execute o apitorrent neste computador. Mudar de servidor recarrega a janela."
+
 #: src/components/OtherMachine.tsx
 msgid "Connect to another machine…"
 msgstr "Conectar a outra máquina…"
@@ -3535,8 +3549,7 @@ msgid "Connect with this profile to check mappings against the server."
 msgstr "Conecte-se com este perfil para verificar os mapeamentos com o servidor."
 
 #: src/components/StatusTips.tsx
-#: src/desktop/DesktopGate.tsx
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "Connected"
 msgstr "Conectado"
 
@@ -3567,9 +3580,11 @@ msgstr "Conectando, todos os espaços"
 #: src/App.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/TorrentWindow.tsx
-#: src/desktop/DesktopGate.tsx
 #: src/desktop/ProfileEditor.tsx
 #: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
+#: src/desktop/ServerSwitcher.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "Connecting…"
 msgstr "Conectando…"
 
@@ -3577,8 +3592,6 @@ msgstr "Conectando…"
 #: src/components/chartMenuModel.tsx
 #: src/components/clientImport.ts
 #: src/components/StatusTips.tsx
-#: src/desktop/DesktopGate.tsx
-#: src/desktop/DesktopProblem.tsx
 #: src/settings/ServerSections.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Connections"
@@ -3625,7 +3638,7 @@ msgstr "cópia"
 #: src/components/FileLinks.tsx
 #: src/components/MultiDetailPane.tsx
 #: src/components/torrentMenuModel.tsx
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 #: src/plugins/SchemaForm.tsx
 #: src/users/Invitations.tsx
 msgid "Copy"
@@ -3941,6 +3954,11 @@ msgstr "Ctrl+F"
 msgid "current"
 msgstr "atual"
 
+#: src/desktop/ServersPage.tsx
+#: src/spaces/SpacesPage.tsx
+msgid "Current"
+msgstr "Atual"
+
 #: src/components/AddAdvancedOptions.tsx
 msgid "Custom destination"
 msgstr "Destino personalizado"
@@ -4215,7 +4233,7 @@ msgstr "Desativado nas configurações de descoberta ou por opções do daemon."
 msgid "Discard"
 msgstr "Descartar"
 
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Disconnect"
 msgstr "Desconectar"
 
@@ -4583,6 +4601,8 @@ msgid "Edit trackers…"
 msgstr "Editar trackers…"
 
 #: src/App.tsx
+#: src/desktop/ServersPage.tsx
+#: src/spaces/SpacesPage.tsx
 msgid "Edit…"
 msgstr "Editar…"
 
@@ -5007,6 +5027,14 @@ msgstr "Filtrar arquivos…"
 #: src/components/TorrentSearch.tsx
 msgid "Filter results by name"
 msgstr "Filtrar resultados por nome"
+
+#: src/desktop/ServerSwitcher.tsx
+msgid "Filter servers"
+msgstr "Filtrar servidores"
+
+#: src/desktop/ServerSwitcher.tsx
+msgid "Filter servers…"
+msgstr "Filtrar servidores…"
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Filter spaces"
@@ -5961,6 +5989,7 @@ msgid "keep"
 msgstr "manter"
 
 #: src/components/BulkEdit.tsx
+#: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/rules/RulesPage.tsx
 #: src/settings/ServerSections.tsx
@@ -6496,12 +6525,17 @@ msgstr "Carregando a lista pela primeira vez."
 #: src/components/TransferDialog.tsx
 #: src/components/Updates.tsx
 #: src/desktop/DesktopGate.tsx
+#: src/desktop/ServersPage.tsx
+#: src/desktop/ServerSwitcher.tsx
 #: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
 #: src/settings/SettingsPage.tsx
 msgid "Loading…"
 msgstr "Carregando…"
 
+#: src/desktop/ServersPage.tsx
+#: src/desktop/ServerSwitcher.tsx
+#: src/desktop/serverSwitcherModel.ts
 #: src/windowTitle.ts
 msgid "Local"
 msgstr "Local"
@@ -6652,6 +6686,11 @@ msgstr "Criar pacote"
 #: src/settings/BackupsCard.tsx
 msgid "Making a backup…"
 msgstr "Fazendo backup…"
+
+#: src/desktop/DesktopProblem.tsx
+#: src/desktop/ServerSwitcher.tsx
+msgid "Manage servers"
+msgstr "Gerenciar servidores"
 
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Manage spaces"
@@ -7085,7 +7124,7 @@ msgstr "Rede"
 msgid "Network access"
 msgstr "Acesso pela rede"
 
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Network access failed: {error}"
 msgstr "O acesso pela rede falhou: {error}"
 
@@ -7388,7 +7427,7 @@ msgstr "Nenhum membro ainda."
 msgid "No metadata yet"
 msgstr "Sem metadados ainda"
 
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "No one can sign in from the network yet. Open this one-time link in a browser to create the first account: <0>{setupLink}</0>"
 msgstr "Ninguém pode entrar pela rede ainda. Abra este link de uso único em um navegador para criar a primeira conta: <0>{setupLink}</0>"
 
@@ -7427,6 +7466,18 @@ msgstr "Sem proxy"
 #: src/rules/RulesPage.tsx
 msgid "No rules yet."
 msgstr "Nenhuma regra ainda."
+
+#: src/desktop/ServerSwitcher.tsx
+msgid "No servers match “{query}”."
+msgstr "Nenhum servidor corresponde a “{query}”."
+
+#: src/desktop/ServerSwitcher.tsx
+msgid "No servers saved yet."
+msgstr "Nenhum servidor salvo ainda."
+
+#: src/desktop/ServersPage.tsx
+msgid "No servers saved yet. To get started, add a server, or run apitorrent on this computer."
+msgstr "Nenhum servidor salvo ainda. Para começar, adicione um servidor ou execute o apitorrent neste computador."
 
 #: src/App.tsx
 msgid "No sign-in (development mode)"
@@ -7695,6 +7746,11 @@ msgstr "Ainda não compartilhada"
 #: src/users/UsersPage.tsx
 msgid "not signed in"
 msgstr "sem login"
+
+#: src/desktop/ServersPage.tsx
+#: src/desktop/ServerSwitcher.tsx
+msgid "Not signed in"
+msgstr "Sem login"
 
 #: src/components/ActiveFiltersBar.tsx
 msgid "Not status"
@@ -8506,6 +8562,10 @@ msgstr "Fixe primeiro a chave do servidor em Certificado."
 msgid "pinned key"
 msgstr "chave fixada"
 
+#: src/desktop/serverSwitcherModel.ts
+msgid "Pinned key"
+msgstr "Chave fixada"
+
 #: src/desktop/ProfileEditor.tsx
 msgid "Pinned key <0>{spkiSha256}</0>"
 msgstr "Chave fixada <0>{spkiSha256}</0>"
@@ -8622,6 +8682,7 @@ msgid "private CA"
 msgstr "CA privada"
 
 #: src/desktop/ProfileEditor.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "Private CA"
 msgstr "CA privada"
 
@@ -8890,8 +8951,7 @@ msgstr "reconectando…"
 
 #: src/App.tsx
 #: src/components/TorrentWindow.tsx
-#: src/desktop/DesktopGate.tsx
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "Reconnecting…"
 msgstr "Reconectando…"
 
@@ -9013,6 +9073,7 @@ msgid "Remove {displayName}"
 msgstr "Remover {displayName}"
 
 #: src/components/AddTorrent.tsx
+#: src/desktop/ServersPage.tsx
 #: src/settings/NetworkCard.tsx
 msgid "Remove {name}"
 msgstr "Remover {name}"
@@ -9158,6 +9219,7 @@ msgstr "Remover, mover arquivos para a lixeira"
 #: src/App.tsx
 #: src/components/torrentMenuModel.tsx
 #: src/components/TorrentWindow.tsx
+#: src/desktop/ServersPage.tsx
 #: src/plugins/PluginsPage.tsx
 msgid "Remove…"
 msgstr "Remover…"
@@ -9508,6 +9570,7 @@ msgid "run jobs on a schedule"
 msgstr "executar tarefas programadas"
 
 #: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Run on this computer"
 msgstr "Executar neste computador"
 
@@ -9530,6 +9593,7 @@ msgid "Running in total"
 msgstr "Em execução no total"
 
 #: src/desktop/ProfilesPanel.tsx
+#: src/desktop/serverSwitcherModel.ts
 msgid "Runs on this computer"
 msgstr "Executado neste computador"
 
@@ -9694,6 +9758,10 @@ msgstr "Filtro salvo"
 #: src/components/Sidebar.tsx
 msgid "Saved filters"
 msgstr "Filtros salvos"
+
+#: src/desktop/ServerSwitcher.tsx
+msgid "Saved servers"
+msgstr "Servidores salvos"
 
 #: src/components/StorageRootsSection.tsx
 #: src/settings/SettingsPage.tsx
@@ -9980,7 +10048,7 @@ msgstr "Chave do servidor"
 msgid "Server key code"
 msgstr "Código da chave do servidor"
 
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Server key code for other apps: <0>{pairingCode}</0>"
 msgstr "Código da chave do servidor para outros aplicativos: <0>{pairingCode}</0>"
 
@@ -10001,19 +10069,25 @@ msgstr "Função no servidor"
 msgid "Server URL"
 msgstr "URL do servidor"
 
-#: src/desktop/DesktopGate.tsx
+#: src/desktop/ServerSwitcher.tsx
 msgid "Server: {label}"
 msgstr "Servidor: {label}"
 
-#: src/desktop/DesktopGate.tsx
+#: src/desktop/ServerSwitcher.tsx
 msgid "Server: {label}, {statusText}"
 msgstr "Servidor: {label}, {statusText}"
+
+#: src/desktop/ServersPage.tsx
+#: src/desktop/ServerSwitcher.tsx
+#: src/settings/SettingsPage.tsx
+msgid "Servers"
+msgstr "Servidores"
 
 #: src/components/TlsSection.tsx
 msgid "Serving"
 msgstr "Em uso"
 
-#: src/desktop/ProfilesPanel.tsx
+#: src/desktop/ServersPage.tsx
 msgid "Serving the web UI on {address}."
 msgstr "Oferecendo a interface web em {address}."
 
@@ -10275,6 +10349,10 @@ msgstr "Método de login"
 #: src/auth/AccountPage.tsx
 msgid "Signed in"
 msgstr "Login"
+
+#: src/desktop/serverSwitcherModel.ts
+msgid "Signed in as {name}"
+msgstr "Login feito como {name}"
 
 #: src/desktop/ProfileEditor.tsx
 msgid "Signed in as <0>{name}</0>. Sign in again below to replace it."
@@ -10780,6 +10858,10 @@ msgstr "Leechers no swarm"
 msgid "Swarm seeds"
 msgstr "Seeds no swarm"
 
+#: src/desktop/ServerSwitcher.tsx
+msgid "Switch server"
+msgstr "Mudar de servidor"
+
 #: src/spaces/SpaceSwitcher.tsx
 msgid "Switch space"
 msgstr "Mudar de espaço"
@@ -11189,20 +11271,20 @@ msgid "The server adds the <0>.torrent</0> and <1>.magnet</1> files put in these
 msgstr "O servidor adiciona os arquivos <0>.torrent</0> e <1>.magnet</1> colocados nestas pastas, cada pasta com suas próprias opções. Um arquivo <2>.magnet</2> contém links magnéticos, um por linha. Se um arquivo não for válido, é renomeado para terminar em <3>.failed</3>; os outros arquivos não são alterados."
 
 #: src/desktop/DesktopProblem.tsx
-msgid "The server didn't accept this connection's sign-in, or none is saved. Open Connections to edit this server and sign in."
-msgstr "O servidor não aceitou o login desta conexão, ou nenhum está salvo. Abra Conexões para editar este servidor e entrar."
+msgid "The server didn't accept this connection's sign-in, or none is saved. Open Servers to edit this server and sign in."
+msgstr "O servidor não aceitou o login desta conexão, ou nenhum está salvo. Abra Servidores para editar este servidor e entrar."
 
 #: src/components/TlsSection.tsx
 msgid "The server doesn't serve HTTPS itself. If you reach it through a TLS reverse proxy, that's expected. Otherwise see \"Built-in HTTPS\" in the README (<0>--tls-cert</0>, <1>--acme-domain</1> or <2>--tls-self-signed</2>)."
 msgstr "O servidor não oferece HTTPS por conta própria. Se você o acessa por um proxy reverso com TLS, isso é esperado. Caso contrário, veja “Built-in HTTPS” no README (<0>--tls-cert</0>, <1>--acme-domain</1> ou <2>--tls-self-signed</2>)."
 
 #: src/desktop/DesktopProblem.tsx
-msgid "The server has no accounts yet. Open Connections to register with its startup token, or open the setup link it printed in a browser first."
-msgstr "O servidor ainda não tem contas. Abra Conexões para se registrar com o token de inicialização dele, ou abra antes em um navegador o link de configuração que ele mostrou."
+msgid "The server has no accounts yet. Open Servers to register with its startup token, or first use a browser to open the setup link it printed."
+msgstr "O servidor ainda não tem contas. Abra Servidores para se registrar com o token de inicialização dele, ou abra antes em um navegador o link de configuração que ele mostrou."
 
 #: src/desktop/DesktopProblem.tsx
-msgid "The server is asking for a password, which the desktop app doesn't use. Open Connections, edit this server, and sign in as a device."
-msgstr "O servidor está pedindo uma senha, que o aplicativo para computador não usa. Abra Conexões, edite este servidor e entre como um dispositivo."
+msgid "The server is asking for a password, which the desktop app doesn't use. Open Servers, edit this server, and sign in as a device."
+msgstr "O servidor está pedindo uma senha, que o aplicativo para computador não usa. Abra Servidores, edite este servidor e entre como um dispositivo."
 
 #: src/components/AddTorrent.tsx
 msgid "The server is downloading the .torrent file…"
@@ -11235,6 +11317,10 @@ msgstr "O certificado do servidor é confiável."
 #: src/components/MemoryStatus.tsx
 msgid "The server's memory"
 msgstr "A memória do servidor"
+
+#: src/settings/SettingsPage.tsx
+msgid "The servers this app can connect to"
+msgstr "Os servidores aos quais este aplicativo pode se conectar"
 
 #: src/settings/RestoreBackup.tsx
 msgid "The settings were replaced with the ones in the backup."
@@ -11494,10 +11580,6 @@ msgstr "Este link não será mostrado de novo. A playlist é um arquivo pequeno 
 #: src/settings/blocklist.ts
 msgid "This list isn't loaded yet."
 msgstr "Esta lista ainda não foi carregada."
-
-#: src/spaces/SpacesPage.tsx
-msgid "this page"
-msgstr "esta página"
 
 #: src/auth/EnrollPage.tsx
 msgid "This page needs the link from your invitation. Open the whole link you were sent; the part after <0>#</0> is the invitation itself."

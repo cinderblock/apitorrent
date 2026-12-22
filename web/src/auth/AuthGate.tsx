@@ -8,6 +8,7 @@ import type { AuthStatus } from "../api/generated/AuthStatus";
 import { BackgroundWork } from "../components/Jobs";
 import { isDesktop } from "../desktop/bridge";
 import { DesktopProblem } from "../desktop/DesktopProblem";
+import { ServersPage } from "../desktop/ServersPage";
 import { navigate, usePath } from "../router";
 import { torrentIdOf } from "../state/details";
 import { PluginsPage } from "../plugins/PluginsPage";
@@ -95,6 +96,7 @@ function SignedIn({ path, status, setStatus, refresh }: { path: string; status: 
   if (path === "/plugins") return <PluginsPage status={status} onStatus={setStatus} />;
   if (path === "/rules") return <RulesPage status={status} />;
   if (path === "/settings" || path.startsWith("/settings/")) return <SettingsPage status={status} />;
+  if (path === "/servers" && isDesktop()) return <ServersPage />;
   if (path === "/spaces") return <SpacesPage status={status} onStatus={setStatus} />;
   if (path === "/users") return <UsersPage status={status} onStatus={setStatus} />;
   const torrent = torrentIdOf(path);

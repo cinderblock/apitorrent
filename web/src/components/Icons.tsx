@@ -158,6 +158,15 @@ export function IconGlobe(props: IconProps) {
   );
 }
 
+export function IconComputer(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="2.25" y="2.75" width="11.5" height="7.75" rx="1.25" />
+      <path d="M5.25 13.25h5.5M8 10.5v2.75" />
+    </Icon>
+  );
+}
+
 export function IconUser(props: IconProps) {
   return (
     <Icon {...props}>
