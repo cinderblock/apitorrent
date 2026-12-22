@@ -506,6 +506,10 @@ msgstr "{count, plural, one {Rótulo “{label}” definido} many {Rótulo “{l
 msgid "{count, plural, one {tag {tags}} other {tags {tags}}}"
 msgstr "{count, plural, one {tag {tags}} many {tags {tags}} other {tags {tags}}}"
 
+#: src/plugins/PluginsPage.tsx
+msgid "{count, plural, one {This plugin asks for # new permission.} other {This plugin asks for # new permissions.}}"
+msgstr "{count, plural, one {Este plugin pede # nova permissão.} many {Este plugin pede # de novas permissões.} other {Este plugin pede # novas permissões.}}"
+
 #: src/components/ConfirmRemove.tsx
 msgid "{count, plural, one {this torrent} other {these # torrents}}"
 msgstr "{count, plural, one {este torrent} many {estes # de torrents} other {estes # torrents}}"
@@ -1864,10 +1868,6 @@ msgstr "Com uma senha, você entra onde as chaves de acesso não funcionam."
 msgid "A pattern to skip has a [ without a closing ]: {open}"
 msgstr "Um padrão a ignorar tem um [ sem o ] de fechamento: {open}"
 
-#: src/plugins/PluginsPage.tsx
-msgid "A plugin marked <0>per space</0> runs separately in each space, with its own settings and data: you manage this space's settings here and can read its logs. A <1>shared</1> plugin runs once for the whole server; only a server admin installs, approves, enables or configures plugins."
-msgstr "Um plugin marcado como <0>por espaço</0> é executado separadamente em cada espaço, com configurações e dados próprios: aqui você gerencia as configurações deste espaço e pode ler os logs dele. Um plugin <1>compartilhado</1> é executado uma vez para todo o servidor. Só um administrador do servidor instala, aprova, ativa ou configura plugins."
-
 #: src/components/createTorrentModel.ts
 msgid "A private torrent finds peers only through its trackers: add at least one."
 msgstr "Um torrent privado só encontra peers por meio dos trackers: adicione pelo menos um."
@@ -2029,6 +2029,12 @@ msgstr "Ações para o filtro salvo {name}"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+msgid "Active"
+msgstr "Ativos"
+
+#: src/plugins/pluginsModel.ts
+#: src/plugins/PluginsPage.tsx
+msgctxt "plugins that run"
 msgid "Active"
 msgstr "Ativos"
 
@@ -2316,6 +2322,7 @@ msgstr "todos"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
 msgid "All"
 msgstr "Todos"
 
@@ -3148,10 +3155,6 @@ msgstr "alterar a quais trackers os torrents anunciam"
 msgid "Change…"
 msgstr "Alterar…"
 
-#: src/plugins/PluginsPage.tsx
-msgid "Changed"
-msgstr "Alterado"
-
 #: src/components/ImportWizardOptions.tsx
 msgid "changed in {client}"
 msgstr "alterados no {client}"
@@ -3344,6 +3347,10 @@ msgstr "Limpar todos os filtros"
 msgid "Clear chart history"
 msgstr "Limpar histórico do gráfico"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Clear filters"
+msgstr "Limpar filtros"
+
 #: src/components/QuickLabelDialog.tsx
 #: src/components/torrentMenuModel.tsx
 msgid "Clear label"
@@ -3393,6 +3400,7 @@ msgstr "clone"
 #: src/components/CreateTorrent.tsx
 #: src/components/PlayerDialog.tsx
 #: src/components/Updates.tsx
+#: src/plugins/PluginsPage.tsx
 msgid "Close"
 msgstr "Fechar"
 
@@ -4143,6 +4151,7 @@ msgstr "Detalhe"
 
 #: src/components/DetailPane.tsx
 #: src/components/TorrentSearch.tsx
+#: src/plugins/PluginsPage.tsx
 msgid "Details"
 msgstr "Detalhes"
 
@@ -4211,7 +4220,6 @@ msgstr "Varia entre os selecionados"
 msgid "Direction"
 msgstr "Direção"
 
-#: src/plugins/PluginsPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Disable"
 msgstr "Desativar"
@@ -4221,6 +4229,7 @@ msgid "disabled"
 msgstr "desativado"
 
 #: src/components/Sidebar.tsx
+#: src/plugins/pluginsModel.ts
 #: src/plugins/PluginsPage.tsx
 msgid "Disabled"
 msgstr "Desativado"
@@ -4634,14 +4643,13 @@ msgstr "Em branco: só quando a fonte mudar ou você pressionar Atualizar agora"
 msgid "Empty: only when you press Rescan"
 msgstr "Em branco: só quando você pressiona Examinar de novo"
 
-#: src/plugins/PluginsPage.tsx
 #: src/users/UsersPage.tsx
 msgid "Enable"
 msgstr "Ativar"
 
 #: src/plugins/PluginsPage.tsx
-msgid "Enable it again to restart it."
-msgstr "Ative-o de novo para reiniciá-lo."
+msgid "Enable {name}"
+msgstr "Ativar {name}"
 
 #: src/plugins/PluginsPage.tsx
 msgid "Enable it now"
@@ -4729,6 +4737,7 @@ msgstr "As entradas de um canal assinado viram candidatos de <0>channel:<id></0>
 #: src/components/multiDetailModel.ts
 #: src/components/TorrentTable.tsx
 #: src/format.ts
+#: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
 msgid "Error"
 msgstr "Erro"
@@ -4740,6 +4749,7 @@ msgstr "Erro: {error}"
 
 #: src/components/ActiveFiltersBar.tsx
 #: src/components/Sidebar.tsx
+#: src/plugins/PluginsPage.tsx
 #: src/settings/LogSection.tsx
 msgid "Errors"
 msgstr "Erros"
@@ -5023,6 +5033,18 @@ msgstr "Filtrar arquivos"
 #: src/components/AddTorrent.tsx
 msgid "Filter files…"
 msgstr "Filtrar arquivos…"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Filter plugins"
+msgstr "Filtrar plugins"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Filter plugins by status"
+msgstr "Filtrar plugins por status"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Filter plugins…"
+msgstr "Filtrar plugins…"
 
 #: src/components/TorrentSearch.tsx
 msgid "Filter results by name"
@@ -5483,6 +5505,10 @@ msgstr "Aqui, parado como estava lá"
 msgid "Hide \"{column}\""
 msgstr "Ocultar “{column}”"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Hide details"
+msgstr "Ocultar detalhes"
+
 #: src/components/AddTorrent.tsx
 #: src/settings/LeftoversCard.tsx
 msgid "Hide files"
@@ -5549,6 +5575,10 @@ msgstr "Como os títulos a evitar são comparados"
 #: src/components/TransferDialog.tsx
 msgid "How far back"
 msgstr "Período"
+
+#: src/plugins/PluginsPage.tsx
+msgid "How installing and approving works"
+msgstr "Como funcionam a instalação e a aprovação"
 
 #: src/settings/ServerSections.tsx
 msgid "How many torrent data files stay open at once, across all torrents. When another file is needed, the one used longest ago closes to make room. Always capped at a quarter of the system's open-file limit, leaving the rest for network connections and the database."
@@ -5677,10 +5707,6 @@ msgstr "No {name}"
 msgid "in {sections}"
 msgstr "em {sections}"
 
-#: src/plugins/PluginsPage.tsx
-msgid "in {spaceName}"
-msgstr "em {spaceName}"
-
 #: src/users/UsersPage.tsx
 msgid "In no space yet."
 msgstr "Em nenhum espaço ainda."
@@ -5787,6 +5813,10 @@ msgid "Installed"
 msgstr "Instalado"
 
 #: src/plugins/PluginsPage.tsx
+msgid "Installed {date}"
+msgstr "Instalado: {date}"
+
+#: src/plugins/PluginsPage.tsx
 msgid "Installing, approving and removing plugins needs a fresh sign-in."
 msgstr "Para instalar, aprovar e remover plugins, é preciso fazer login de novo."
 
@@ -5854,10 +5884,6 @@ msgstr "Ele não pede nada além do que já tem."
 #: src/plugins/PluginsPage.tsx
 msgid "It asks to:"
 msgstr "Ele pede para:"
-
-#: src/plugins/PluginsPage.tsx
-msgid "It asks to: {capabilities}."
-msgstr "Ele pede para: {capabilities}."
 
 #: src/components/DetailPane.tsx
 msgid "It can start here once {client} is closed."
@@ -7108,7 +7134,12 @@ msgstr "Quase cheio: {percent} disponível."
 msgid "needs {toClose} closed first"
 msgstr "é preciso fechar antes: {toClose}"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Needs approval"
+msgstr "Precisam de aprovação"
+
 #: src/components/Sidebar.tsx
+#: src/plugins/pluginsModel.ts
 msgid "Needs attention"
 msgstr "Precisa de atenção"
 
@@ -7454,6 +7485,10 @@ msgstr "Nenhum peer conectado."
 #: src/plugins/PluginsPage.tsx
 msgid "No plugins installed."
 msgstr "Nenhum plugin instalado."
+
+#: src/plugins/PluginsPage.tsx
+msgid "No plugins match this filter."
+msgstr "Nenhum plugin corresponde a este filtro."
 
 #: src/components/fileSettings.ts
 msgid "No preference"
@@ -8481,8 +8516,8 @@ msgid "per second"
 msgstr "por segundo"
 
 #: src/plugins/PluginsPage.tsx
-msgid "per space"
-msgstr "por espaço"
+msgid "Per space"
+msgstr "Por espaço"
 
 #: src/components/storage.ts
 msgid "percent used"
@@ -8491,6 +8526,10 @@ msgstr "porcentagem usada"
 #: src/plugins/PluginsPage.tsx
 msgid "Permissions"
 msgstr "Permissões"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Permissions granted"
+msgstr "Permissões concedidas"
 
 #: src/format.ts
 msgid "PiB"
@@ -8596,8 +8635,12 @@ msgid "Plugins"
 msgstr "Plugins"
 
 #: src/plugins/PluginsPage.tsx
-msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve: the hosts it may reach, what it may do with torrents, and the rest. An update that asks for more waits for your approval while the current version keeps running. Install files are <0>*.plugin.json</0>, made by <1>apitorrent-plugin-build</1>."
-msgstr "Os plugins são executados dentro do apitorrent, cada um em sua própria sandbox. Um plugin só pode fazer o que você aprovar: os hosts que pode acessar, o que pode fazer com torrents, e assim por diante. Uma atualização que pede mais aguarda sua aprovação enquanto a versão atual continua em execução. Os arquivos de instalação são <0>*.plugin.json</0>, criados pelo <1>apitorrent-plugin-build</1>."
+msgid "Plugins marked <0>Per space</0> run separately in each space, with settings and logs you manage here. Those marked <1>Shared</1> run once for the whole server, and a server admin manages them."
+msgstr "Os plugins marcados como <0>Por espaço</0> são executados separadamente em cada espaço, com configurações e logs que você gerencia aqui. Os marcados como <1>Compartilhado</1> são executados uma só vez para todo o servidor, e um administrador do servidor os gerencia."
+
+#: src/plugins/PluginsPage.tsx
+msgid "Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve."
+msgstr "Os plugins são executados dentro do apitorrent, cada um em seu próprio ambiente isolado. Um plugin só pode fazer o que você aprova."
 
 #: src/components/StatusTips.tsx
 msgid "Policy"
@@ -10155,6 +10198,10 @@ msgid "Settings in {sections} will be replaced."
 msgstr "As configurações em {sections} serão substituídas."
 
 #: src/plugins/PluginsPage.tsx
+msgid "Settings in {space}"
+msgstr "Configurações em {space}"
+
+#: src/plugins/PluginsPage.tsx
 msgid "Settings saved."
 msgstr "Configurações salvas."
 
@@ -10175,8 +10222,8 @@ msgid "Share up to"
 msgstr "Compartilhar até"
 
 #: src/plugins/PluginsPage.tsx
-msgid "shared"
-msgstr "compartilhado"
+msgid "Shared"
+msgstr "Compartilhado"
 
 #: src/components/StorageRootsSection.tsx
 msgid "Shared as (one per line)"
@@ -10747,7 +10794,6 @@ msgid "stopped on {host}, not started here: {reason}. Retry it here, or start it
 msgstr "parado em {host}, não iniciado aqui: {reason}. Tente de novo aqui ou inicie-o em {host}."
 
 #: src/components/Sidebar.tsx
-#: src/plugins/PluginsPage.tsx
 msgid "Stopped on an error"
 msgstr "Parado por um erro"
 
@@ -12282,6 +12328,14 @@ msgstr "Atualizar para {version}"
 msgid "update upgrade version release install automatic"
 msgstr "atualizar atualização update upgrade versão release instalar automático"
 
+#: src/plugins/PluginsPage.tsx
+msgid "Updated"
+msgstr "Atualizado"
+
+#: src/plugins/PluginsPage.tsx
+msgid "Updated {date}"
+msgstr "Atualizado: {date}"
+
 #: src/components/MultiDetailPane.tsx
 msgid "Updated {ok} of {total}; {failed} failed"
 msgstr "{ok} de {total} atualizados; {failed} com falha"
@@ -12535,7 +12589,7 @@ msgid "Waiting for a peer to download this part from…"
 msgstr "Aguardando um peer de quem baixar esta parte…"
 
 #: src/components/Sidebar.tsx
-#: src/plugins/PluginsPage.tsx
+#: src/plugins/pluginsModel.ts
 msgid "Waiting for approval"
 msgstr "Aguardando aprovação"
 
@@ -12771,6 +12825,10 @@ msgstr "Ao concluir, ao lado de cada arquivo compactado"
 msgid "When finished, to {to}"
 msgstr "Ao concluir, para {to}"
 
+#: src/plugins/PluginsPage.tsx
+msgid "When it was installed and updated"
+msgstr "Quando foi instalado e atualizado"
+
 #: src/components/AltSpeedsSwitch.tsx
 msgid "When on: download {downloadRate}, upload {uploadRate}, for the whole server."
 msgstr "Quando ativados: download {downloadRate}, upload {uploadRate}, em todo o servidor."
@@ -13000,6 +13058,10 @@ msgstr "Sim: só trackers"
 #: src/users/UsersPage.tsx
 msgid "you"
 msgstr "você"
+
+#: src/plugins/PluginsPage.tsx
+msgid "You approve which addresses a plugin can contact, what it can do with torrents, and anything else it asks for. If an update asks for new permissions, it waits for your approval while the current version keeps running. Plugin files are <0>*.plugin.json</0>, built with <1>apitorrent-plugin-build</1>."
+msgstr "Você aprova os endereços que um plugin pode contatar, o que ele pode fazer com os torrents e tudo o mais que ele pede. Se uma atualização pede novas permissões, ela aguarda sua aprovação enquanto a versão atual continua em execução. Os arquivos de plugin são <0>*.plugin.json</0>, criados com <1>apitorrent-plugin-build</1>."
 
 #: src/settings/SettingsPage.tsx
 msgid "You changed {dirty} and haven't saved."

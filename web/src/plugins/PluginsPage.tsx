@@ -5,9 +5,9 @@
 // settings and logs of the space-aware plugins' instances in their space; shared plugins
 // (one instance for the whole server) are read-only to them.
 
-import { ph, t } from "@lingui/core/macro";
+import { ph, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { ApiRequestError } from "../api/client";
 import type { AuthStatus } from "../api/generated/AuthStatus";
@@ -17,11 +17,20 @@ import type { PluginManifest } from "../api/generated/PluginManifest";
 import type { PluginSettings } from "../api/generated/PluginSettings";
 import { Cancelled, describeError, withReauth } from "../auth/flow";
 import { ReauthDialog } from "../auth/ReauthDialog";
+import { IconSearch, IconSettings } from "../components/Icons";
+import { Tip } from "../components/Tip";
 import { isDesktop } from "../desktop/bridge";
 import { formatDateTime, formatUtc } from "../format";
 import { navigate } from "../router";
-import { useWindowTitle } from "../windowTitle";
 import { useSpaceContext } from "../spaces/context";
+import { useWindowTitle } from "../windowTitle";
+import {
+  countByFilter,
+  formatShortDate,
+  groupPlugins,
+  hasDistinctUpdateTime,
+  type PluginFilter,
+} from "./pluginsModel";
 import { pluginsApi, readBundle, sendsTests, type TestReport } from "./api";
 import { SchemaForm } from "./SchemaForm";
 import {
@@ -38,11 +47,11 @@ import { formatLocale } from "../i18n/format";
 type Change = (action: () => Promise<unknown>) => Promise<boolean>;
 
 const STATUS_TEXT: Record<PluginInfo["status"], string> = {
-  awaitingApproval: t`Waiting for approval`,
+  awaitingApproval: t`Needs approval`,
   disabled: t`Disabled`,
   starting: t`Starting`,
   running: t`Running`,
-  failed: t`Stopped on an error`,
+  failed: t`Error`,
 };
 
 export function PluginsPage({ status, onStatus }: { status: AuthStatus; onStatus: (s: AuthStatus) => void }) {
@@ -58,6 +67,8 @@ export function PluginsPage({ status, onStatus }: { status: AuthStatus; onStatus
   const [reauth, setReauth] = useState<{ resolve: () => void; reject: (e: unknown) => void } | null>(null);
   const [approving, setApproving] = useState<PluginInfo | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [filter, setFilter] = useState<PluginFilter>("all");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -123,6 +134,22 @@ export function PluginsPage({ status, onStatus }: { status: AuthStatus; onStatus
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [plugins]);
 
+  const counts = useMemo(() => countByFilter(plugins ?? []), [plugins]);
+  const groups = useMemo(() => groupPlugins(plugins ?? [], filter, query), [plugins, filter, query]);
+
+  // If the user was viewing "Errors" and the last error clears, return to "All".
+  useEffect(() => {
+    if (filter === "failed" && counts.failed === 0) setFilter("all");
+  }, [filter, counts.failed]);
+
+  const filterTabs: { id: PluginFilter; label: string; count: number; dot?: string; show?: boolean }[] = [
+    { id: "all", label: t`All`, count: counts.all, show: true },
+    { id: "active", label: t({ message: "Active", context: "plugins that run" }), count: counts.active, dot: "active", show: true },
+    { id: "pending", label: t`Needs approval`, count: counts.pending, dot: "awaitingApproval", show: true },
+    { id: "disabled", label: t`Disabled`, count: counts.disabled, dot: "disabled", show: true },
+    { id: "failed", label: t`Errors`, count: counts.failed, dot: "failed", show: counts.failed > 0 },
+  ];
+
   return (
     <div className="account plugins-page">
       <header className="toolbar account-toolbar">
@@ -138,65 +165,140 @@ export function PluginsPage({ status, onStatus }: { status: AuthStatus; onStatus
           </label>
         )}
       </header>
-      <section className="account-section">
-        <h2>
-          <Trans>Plugins</Trans>
-          {spaceName && (
-            <span className="muted">
-              {" "}
-              <Trans>in {spaceName}</Trans>
-            </span>
+
+      <div className="plugins-container">
+        <header className="plugins-header">
+          <div className="plugins-title-row">
+            <h2><Trans>Plugins</Trans></h2>
+            {spaceName && <span className="plugin-space-pill">{spaceName}</span>}
+          </div>
+          {serverAdmin ? (
+            <div className="plugins-intro">
+              <p className="muted">
+                <Trans>Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve.</Trans>
+              </p>
+              <details className="plugins-more-info">
+                <summary><Trans>How installing and approving works</Trans></summary>
+                <p className="muted">
+                  <Trans>
+                    You approve which addresses a plugin can contact, what it can do with torrents, and anything else it
+                    asks for. If an update asks for new permissions, it waits for your approval while the current version
+                    keeps running. Plugin files are <code>*.plugin.json</code>, built with <code>apitorrent-plugin-build</code>.
+                  </Trans>
+                </p>
+              </details>
+            </div>
+          ) : (
+            <p className="muted plugins-intro-text">
+              <Trans>
+                Plugins marked <em>Per space</em> run separately in each space, with settings and logs you manage here.
+                Those marked <em>Shared</em> run once for the whole server, and a server admin manages them.
+              </Trans>
+            </p>
           )}
-        </h2>
-        {serverAdmin ? (
-          <p className="muted">
-            <Trans>
-              Plugins run inside apitorrent, each in its own sandbox. A plugin can do only what you approve: the hosts
-              it may reach, what it may do with torrents, and the rest. An update that asks for more waits for your
-              approval while the current version keeps running. Install files are <code>*.plugin.json</code>, made by{" "}
-              <code>apitorrent-plugin-build</code>.
-            </Trans>
-          </p>
-        ) : (
-          <p className="muted">
-            <Trans>
-              A plugin marked <em>per space</em> runs separately in each space, with its own settings and data: you manage this space&apos;s settings here and can
-              read its logs. A <em>shared</em> plugin runs once for the whole server; only a server admin installs, approves, enables or configures plugins.
-            </Trans>
+        </header>
+
+        {unavailable && <p className="banner-warn plugins-banner">{unavailable}</p>}
+        {error && (
+          <p className="error-text plugins-banner" role="alert">
+            {error}
           </p>
         )}
-      </section>
-      {(unavailable || error || notice || plugins?.length === 0) && (
-        // In the page's column, like everything else on it.
-        <section className="account-section">
-          {unavailable && <p className="banner-warn">{unavailable}</p>}
-          {error && (
-            <p className="error-text" role="alert">
-              {error}
-            </p>
-          )}
-          {notice && (
-            <p className="plugin-notice" role="status">
-              {notice}{" "}
-              <button type="button" className="link" onClick={() => setNotice(null)}>
-                <Trans>Dismiss</Trans>
-              </button>
-            </p>
-          )}
-          {plugins?.length === 0 && <p className="muted"><Trans>No plugins installed.</Trans></p>}
-        </section>
-      )}
-      {plugins?.map((p) => (
-        <PluginCard
-          key={p.id}
-          plugin={p}
-          busy={busy}
-          change={change}
-          onApprove={() => setApproving(p)}
-          serverAdmin={serverAdmin}
-          spaceName={spaceName}
-        />
-      ))}
+        {notice && (
+          <p className="plugin-notice plugins-banner" role="status">
+            <span>{notice}</span>
+            <button type="button" className="link" onClick={() => setNotice(null)}>
+              <Trans>Dismiss</Trans>
+            </button>
+          </p>
+        )}
+
+        {plugins && plugins.length === 0 && (
+          <div className="plugins-empty">
+            <p className="muted"><Trans>No plugins installed.</Trans></p>
+          </div>
+        )}
+
+        {plugins && plugins.length > 0 && (
+          <>
+            <div className="plugins-controls">
+              <div className="plugins-filters" role="group" aria-label={t`Filter plugins by status`}>
+                {filterTabs
+                  .filter((tab) => tab.show)
+                  .map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={`plugins-filter-btn${filter === tab.id ? " is-active" : ""}${
+                        tab.id === "pending" && tab.count > 0 ? " has-attention" : ""
+                      }`}
+                      aria-pressed={filter === tab.id}
+                      onClick={() => setFilter(tab.id)}
+                    >
+                      {tab.dot && <span className={`plugin-dot plugin-dot-${tab.dot}`} aria-hidden="true" />}
+                      <span>{tab.label}</span>
+                      <span className="plugins-filter-count">{tab.count}</span>
+                    </button>
+                  ))}
+              </div>
+              <label className="plugins-search">
+                <IconSearch size={14} className="plugins-search-icon" />
+                <input
+                  type="search"
+                  placeholder={t`Filter plugins…`}
+                  aria-label={t`Filter plugins`}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+            </div>
+
+            {groups.length === 0 ? (
+              <div className="plugins-empty">
+                <p className="muted"><Trans>No plugins match this filter.</Trans></p>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    setFilter("all");
+                    setQuery("");
+                  }}
+                >
+                  <Trans>Clear filters</Trans>
+                </button>
+              </div>
+            ) : (
+              <div className="plugins-groups">
+                {groups.map((group) => (
+                  <section key={group.key} className="plugin-group">
+                    {group.label && (
+                      <div className="plugin-group-head">
+                        <span className={`plugin-dot plugin-dot-${group.key}`} aria-hidden="true" />
+                        <h3 className="plugin-group-title">{group.label}</h3>
+                        <span className="plugin-group-count">{group.plugins.length}</span>
+                      </div>
+                    )}
+                    <div className="plugin-list">
+                      {group.plugins.map((p) => (
+                        <PluginCard
+                          key={p.id}
+                          plugin={p}
+                          busy={busy}
+                          change={change}
+                          onApprove={() => setApproving(p)}
+                          serverAdmin={serverAdmin}
+                          spaceName={spaceName}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
       {approving && (
         <ApproveDialog
           plugin={approving}
@@ -242,7 +344,7 @@ function When({ ms }: { ms: number }) {
 function ManifestSummary({ m }: { m: PluginManifest }) {
   return (
     <>
-      <strong>{m.name}</strong> <span className="muted">{m.version}</span>
+      <strong>{m.name}</strong> <span className="muted">v{m.version}</span>
       {m.author && <span className="muted"> <Trans>by {ph({ author: m.author })}</Trans></span>}
       {m.description && <p className="plugin-description">{m.description}</p>}
     </>
@@ -265,116 +367,229 @@ function PluginCard({
   spaceName: string | null;
 }) {
   const [open, setOpen] = useState<"settings" | "logs" | "grants" | null>(null);
+  const [showPendingCaps, setShowPendingCaps] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+
   const manifest = p.active ?? p.pending?.manifest;
+  const displayName = manifest?.name ?? p.id;
   const perSpace = manifest?.spaceAware === true;
   // A space's admin manages a per-space plugin's instance here; a shared one is read-only.
   const mine = serverAdmin || perSpace;
   const hasSettings = Boolean(manifest?.settings) && mine;
-  const toggle = (section: typeof open) => setOpen(open === section ? null : section);
+  const toggleDrawer = (section: typeof open) => setOpen((cur) => (cur === section ? null : section));
+  const distinctUpdate = hasDistinctUpdateTime(p.installedAt, p.updatedAt);
+  const pendingCapCount = p.pending?.newCapabilities.length ?? 0;
 
   return (
-    <section id={`plugin-${p.id}`} className="account-section plugin-card">
-      <div className="plugin-head">
-        <div className="plugin-title">
-          {manifest ? <ManifestSummary m={manifest} /> : <strong>{p.id}</strong>}
+    <article id={`plugin-${p.id}`} className={`plugin-card plugin-card-${p.status}`}>
+      <div className="plugin-card-main">
+        <div className="plugin-card-head">
+          <div className="plugin-identity">
+            <div className="plugin-title-row">
+              <h3 className="plugin-name">{displayName}</h3>
+              {manifest && <span className="plugin-version">v{manifest.version}</span>}
+              {manifest?.author && <span className="plugin-author"><Trans>by {ph({ author: manifest.author })}</Trans></span>}
+              <span className="plugin-scope">{perSpace ? t`Per space` : t`Shared`}</span>
+            </div>
+            {manifest?.description && <p className="plugin-description">{manifest.description}</p>}
+          </div>
+
+          <div className="plugin-header-controls">
+            <span className={`plugin-status-pill plugin-status-${p.status}`}>
+              <span className="plugin-dot" aria-hidden="true" />
+              {STATUS_TEXT[p.status]}
+            </span>
+            {p.active && serverAdmin && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={p.enabled}
+                aria-label={t`Enable ${{ name: displayName }}`}
+                className={`plugin-switch${p.enabled ? " is-on" : ""}`}
+                disabled={busy}
+                onClick={() => void change(() => (p.enabled ? pluginsApi.disable(p.id) : pluginsApi.enable(p.id)))}
+              >
+                <span className="plugin-switch-thumb" />
+              </button>
+            )}
+          </div>
         </div>
-        <span className="plugin-badges">
-          <span className="badge">
-            {perSpace ? t`per space` : t`shared`}
-          </span>
-          <span className={`badge plugin-status plugin-status-${p.status}`}>{STATUS_TEXT[p.status]}</span>
-        </span>
-      </div>
-      {!mine && <p className="muted"><Trans>Shared by every space; a server admin manages it.</Trans></p>}
-      {p.error && (
-        <p className="error-text">
-          {p.error}
-          {p.enabled && ` ${t`Enable it again to restart it.`}`}
-        </p>
-      )}
-      {p.pending && serverAdmin && (
-        <p className="banner-warn">
-          {p.active ? t`Version ${{ version: p.pending.manifest.version }} is waiting for approval.` : t`Waiting for your approval.`}{" "}
-          {p.pending.newCapabilities.length > 0 ? (
-            <Trans>It asks to: {ph({ capabilities: p.pending.newCapabilities.join("; ") })}.</Trans>
-          ) : (
-            <Trans>It asks for nothing beyond what it has.</Trans>
-          )}
-        </p>
-      )}
-      <div className="actions start">
+
+        {!mine && <p className="muted plugin-readonly-note"><Trans>Shared by every space; a server admin manages it.</Trans></p>}
+
+        {p.error && (
+          <div className="plugin-callout plugin-callout-error" role="alert">
+            <div className="plugin-callout-row">
+              <p className="plugin-callout-text">{p.error}</p>
+              {p.enabled && serverAdmin && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void change(() => pluginsApi.enable(p.id))}
+                >
+                  <Trans>Restart</Trans>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {p.pending && serverAdmin && (
-          <button type="button" className="primary" disabled={busy} onClick={onApprove}>
-            <Trans>Review and approve…</Trans>
-          </button>
+          <div className="plugin-callout plugin-callout-warn">
+            <div className="plugin-callout-row">
+              <div className="plugin-callout-copy">
+                <strong>
+                  {p.active
+                    ? t`Version ${{ version: p.pending.manifest.version }} is waiting for approval.`
+                    : t`Waiting for your approval.`}
+                </strong>
+                {" "}
+                <span className="muted">
+                  {pendingCapCount === 0
+                    ? t`It asks for nothing beyond what it has.`
+                    : plural({ count: pendingCapCount }, { one: "This plugin asks for # new permission.", other: "This plugin asks for # new permissions." })}
+                </span>
+              </div>
+              <div className="plugin-callout-actions">
+                {pendingCapCount > 0 && (
+                  <button
+                    type="button"
+                    className="link plugin-caps-toggle"
+                    aria-expanded={showPendingCaps}
+                    onClick={() => setShowPendingCaps((v) => !v)}
+                  >
+                    {showPendingCaps ? t`Hide details` : t`Details`}
+                  </button>
+                )}
+                <button type="button" className="primary" disabled={busy} onClick={onApprove}>
+                  <Trans>Review and approve…</Trans>
+                </button>
+              </div>
+            </div>
+            {showPendingCaps && pendingCapCount > 0 && (
+              <ul className="plugin-pending-caps">
+                {p.pending.newCapabilities.map((cap) => (
+                  <li key={cap}>{cap}</li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
-        {p.active &&
-          serverAdmin &&
-          (p.enabled && p.status !== "failed" ? (
-            <button type="button" disabled={busy} onClick={() => void change(() => pluginsApi.disable(p.id))}>
-              <Trans>Disable</Trans>
-            </button>
-          ) : (
-            <button type="button" disabled={busy} onClick={() => void change(() => pluginsApi.enable(p.id))}>
-              {p.enabled ? t`Restart` : t`Enable`}
-            </button>
-          ))}
-        {hasSettings && (
-          <button type="button" aria-expanded={open === "settings"} onClick={() => toggle("settings")}>
-            <Trans>Settings</Trans>
-          </button>
-        )}
-        {mine && (
-          <button type="button" aria-expanded={open === "logs"} onClick={() => toggle("logs")}>
-            <Trans>Logs</Trans>
-          </button>
-        )}
-        {p.active && (
-          <button type="button" aria-expanded={open === "grants"} onClick={() => toggle("grants")}>
-            <Trans>Permissions</Trans>
-          </button>
-        )}
-        {!serverAdmin ? null : confirmRemove ? (
-          <>
-            <span className="muted"><Trans>Remove it, with its settings and data?</Trans></span>
-            <button
-              type="button"
-              className="danger"
-              disabled={busy}
-              onClick={() => void change(() => pluginsApi.uninstall(p.id))}
+
+        <div className="plugin-card-footer">
+          <div className="plugin-card-tools">
+            {hasSettings && (
+              <button
+                type="button"
+                className={`plugin-tool-btn${open === "settings" ? " is-open" : ""}`}
+                aria-expanded={open === "settings"}
+                onClick={() => toggleDrawer("settings")}
+              >
+                <IconSettings size={13} />
+                <span><Trans>Settings</Trans></span>
+              </button>
+            )}
+            {mine && (
+              <button
+                type="button"
+                className={`plugin-tool-btn${open === "logs" ? " is-open" : ""}`}
+                aria-expanded={open === "logs"}
+                onClick={() => toggleDrawer("logs")}
+              >
+                <Trans>Logs</Trans>
+              </button>
+            )}
+            {p.active && (
+              <button
+                type="button"
+                className={`plugin-tool-btn${open === "grants" ? " is-open" : ""}`}
+                aria-expanded={open === "grants"}
+                onClick={() => toggleDrawer("grants")}
+              >
+                <Trans>Permissions</Trans>
+              </button>
+            )}
+          </div>
+
+          <div className="plugin-card-meta-actions">
+            <Tip
+              label={t`When it was installed and updated`}
+              buttonClassName="plugin-date"
+              trigger={
+                distinctUpdate
+                  ? t`Updated ${{ date: formatShortDate(p.updatedAt) }}`
+                  : t`Installed ${{ date: formatShortDate(p.installedAt) }}`
+              }
             >
-              <Trans>Remove</Trans>
-            </button>
-            <button type="button" onClick={() => setConfirmRemove(false)}>
-              <Trans>Keep</Trans>
-            </button>
-          </>
-        ) : (
-          <button type="button" className="link" onClick={() => setConfirmRemove(true)}>
-            <Trans>Remove…</Trans>
-          </button>
-        )}
+              <Trans>Installed</Trans> <When ms={p.installedAt} />
+              {distinctUpdate && (
+                <>
+                  <br />
+                  <Trans>Updated</Trans> <When ms={p.updatedAt} />
+                </>
+              )}
+            </Tip>
+            {serverAdmin &&
+              (confirmRemove ? (
+                <span className="plugin-remove-confirm">
+                  <span className="muted"><Trans>Remove it, with its settings and data?</Trans></span>
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => void change(() => pluginsApi.uninstall(p.id))}
+                  >
+                    <Trans>Remove</Trans>
+                  </button>
+                  <button type="button" onClick={() => setConfirmRemove(false)}>
+                    <Trans>Keep</Trans>
+                  </button>
+                </span>
+              ) : (
+                <button type="button" className="link plugin-remove-btn" onClick={() => setConfirmRemove(true)}>
+                  <Trans>Remove…</Trans>
+                </button>
+              ))}
+          </div>
+        </div>
       </div>
-      <p className="muted plugin-meta">
-        <Trans>Installed</Trans> <When ms={p.installedAt} /> · <Trans>Changed</Trans> <When ms={p.updatedAt} />
-      </p>
-      {open === "grants" && (
-        <ul className="plugin-grants">
-          {describeCapabilities(p.granted).map((g) => (
-            <li key={g}>{g}</li>
-          ))}
-          {describeCapabilities(p.granted).length === 0 && <li><Trans>Nothing: it only computes.</Trans></li>}
-        </ul>
+
+      {open && (
+        <div className="plugin-drawer">
+          <div className="plugin-drawer-head">
+            <span className="plugin-drawer-title">
+              {open === "settings"
+                ? perSpace && spaceName
+                  ? t`Settings in ${{ space: spaceName }}`
+                  : t`Settings`
+                : open === "logs"
+                  ? t`Logs`
+                  : t`Permissions granted`}
+            </span>
+            <button type="button" className="link" onClick={() => setOpen(null)}>
+              <Trans>Close</Trans>
+            </button>
+          </div>
+          {open === "grants" && (
+            <ul className="plugin-grants">
+              {describeCapabilities(p.granted).map((g) => (
+                <li key={g}>{g}</li>
+              ))}
+              {describeCapabilities(p.granted).length === 0 && <li><Trans>Nothing: it only computes.</Trans></li>}
+            </ul>
+          )}
+          {open === "settings" && (
+            <>
+              {perSpace && spaceName && (
+                <p className="muted plugin-drawer-hint"><Trans>Settings for {spaceName}; other spaces have their own.</Trans></p>
+              )}
+              <SettingsPanel id={p.id} testable={sendsTests(p)} running={p.status === "running"} />
+            </>
+          )}
+          {open === "logs" && <LogsPanel id={p.id} />}
+        </div>
       )}
-      {open === "settings" && (
-        <>
-          {perSpace && spaceName && <p className="muted"><Trans>Settings for {spaceName}; other spaces have their own.</Trans></p>}
-          <SettingsPanel id={p.id} testable={sendsTests(p)} running={p.status === "running"} />
-        </>
-      )}
-      {open === "logs" && <LogsPanel id={p.id} />}
-    </section>
+    </article>
   );
 }
 
