@@ -146,6 +146,8 @@ pub(crate) async fn info(State(s): State<AppState>) -> Json<ServerInfo> {
         "transfer-history",
         // `GET /log` and `GET /log/file` (server admins).
         "log",
+        // `PATCH /spaces/{slug}`, and `SpaceView.icon` and `color`.
+        "space-badges",
     ]
     .map(str::to_owned)
     .into();

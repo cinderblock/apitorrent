@@ -2283,6 +2283,8 @@ works as before, and the UI hides the switcher.
   not in the request's own space, so this works from a page in any space.
 - `GET /space` (the request's space, the caller's role and the spaces they may switch to),
   `GET/POST /spaces` and `GET/PUT/DELETE /spaces/{slug}` (server admins),
+  `PATCH /spaces/{slug}` (name, description, and the badge's icon and color; server admins
+  and the space's admins),
   `/spaces/{slug}/members[/{user}]` and `GET /spaces/{slug}/invitations` (server admins and
   the space's admins), `POST /invitations`, `GET /invitations` (server admins),
   `DELETE /invitations/{id}`, and `GET /users`, `PATCH|DELETE /users/{id}` and

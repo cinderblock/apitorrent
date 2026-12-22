@@ -5,9 +5,11 @@
 //! - `GET /spaces`: the spaces the caller may use (all of them for a server admin).
 //! - `GET /memory`: the process's memory, and what each of those spaces holds of it.
 //! - Server admins only: `POST /spaces` and `GET/PUT/DELETE /spaces/{slug}`.
-//! - Server admins and the space's admins: its members under `/spaces/{slug}/members`
-//!   (a space's admins change and remove existing members; only server admins add users,
-//!   whom they pick from `GET /users`). Invitations are in `user_routes`.
+//! - Server admins and the space's admins: `PATCH /spaces/{slug}` (display name,
+//!   description, badge icon and color), `PUT /spaces/{slug}/match-rules`, and its members
+//!   under `/spaces/{slug}/members` (a space's admins change and remove existing members;
+//!   only server admins add users, whom they pick from `GET /users`). Invitations are in
+//!   `user_routes`.
 //!
 //! A space the caller can't use is a 404, as for one that doesn't exist.
 
@@ -23,8 +25,8 @@ use utoipa_axum::routes;
 
 use apitorrent_auth::Principal;
 use apitorrent_types::spaces::{
-    CreateSpaceRequest, SetMemberRequest, Space, SpaceContext, SpaceMember, SpaceRole, SpaceStats,
-    SpaceView, UpdateSpaceMatchRulesRequest, UpdateSpaceRequest,
+    CreateSpaceRequest, PatchSpaceRequest, SetMemberRequest, Space, SpaceContext, SpaceMember,
+    SpaceRole, SpaceStats, SpaceView, UpdateSpaceMatchRulesRequest, UpdateSpaceRequest,
 };
 
 use crate::authn::RequestCtx;
@@ -37,7 +39,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(current))
         .routes(routes!(memory))
         .routes(routes!(list, create))
-        .routes(routes!(one, update, delete_space))
+        .routes(routes!(one, update, patch_space, delete_space))
         .routes(routes!(set_match_rules))
         .routes(routes!(members))
         .routes(routes!(set_member, remove_member))
@@ -97,6 +99,8 @@ fn view(
         storage_roots: space.settings.storage_roots.clone(),
         folder_rules: space.settings.folder_rules.clone(),
         match_rules: space.settings.match_rules.clone(),
+        icon: space.settings.icon.clone(),
+        color: space.settings.color.clone(),
     }
 }
 
@@ -288,6 +292,40 @@ async fn update(
     };
     match s.core.update_space(space.id, req).await {
         Ok(space) => Json(space).into_response(),
+        Err(e) => Failure::from(e).into_response(),
+    }
+}
+
+/// Change a space's name, description, and badge.
+///
+/// Admins of the space only. What the request leaves out stays as it is.
+#[utoipa::path(
+    patch,
+    path = "/spaces/{slug}",
+    operation_id = "patchSpace",
+    tag = "Spaces",
+    responses((status = 200, body = SpaceView))
+)]
+async fn patch_space(
+    State(s): State<AppState>,
+    Extension(ctx): Extension<RequestCtx>,
+    Path(slug): Path<String>,
+    Json(req): Json<PatchSpaceRequest>,
+) -> Response {
+    let space = match member_space(&s, &ctx, &slug) {
+        Ok(space) => space,
+        Err(r) => return r,
+    };
+    match s.core.patch_space(space.id, req).await {
+        Ok(space) => {
+            let st = s
+                .core
+                .space_stats()
+                .get(&space.id)
+                .copied()
+                .unwrap_or_default();
+            Json(view(&s.core, &space, SpaceRole::Admin, st)).into_response()
+        }
         Err(e) => Failure::from(e).into_response(),
     }
 }

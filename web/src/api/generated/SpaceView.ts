@@ -24,4 +24,14 @@ folderRules: Array<FolderRule>,
 /**
  * Criteria that suggest this space by default when adding a torrent.
  */
-matchRules: SpaceMatchRules, };
+matchRules: SpaceMatchRules, 
+/**
+ * The badge's one or two characters, or an emoji. `None`: the first letters of the
+ * space's name.
+ */
+icon: string | null, 
+/**
+ * The badge's color: `slate`, `blue`, `green`, `violet`, `amber`, `cyan`, `rose`, or
+ * `indigo`. `None`: chosen from the space's slug.
+ */
+color: string | null, };
