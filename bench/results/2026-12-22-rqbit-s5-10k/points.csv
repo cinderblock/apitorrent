@@ -1,0 +1,17 @@
+cell,client,round,attempt,status,tainted,metric,value
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,0,1,ok,0,apiReadyS,21.438620773000025
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,0,1,ok,0,allReadyS,21.473777669000015
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,0,1,ok,0,stopS,0.4611868900000218
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,0,1,ok,0,listP50Ms,20.75089399999706
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,0,1,ok,0,listP90Ms,24.852432999992743
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,0,1,ok,0,listBytes,7588904
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,1,1,ok,0,apiReadyS,21.50407246000009
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,1,1,ok,0,allReadyS,21.540326051999955
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,1,1,ok,0,stopS,0.5711656050000329
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,1,1,ok,0,listP50Ms,20.50176549999742
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,1,1,ok,0,listP90Ms,23.0137799999211
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,1,1,ok,0,listBytes,7588904
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,1,1,ok,0,idleCpuPct,16.219140967741936
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,1,1,ok,0,idleAnonMiB,500.96484375
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,1,1,ok,0,idleWriteKiBps,0
+S5-10k/equalized/default/enc-off/loaded-10k/P1/ext4/peers-/cpu4/rqbit,rqbit,1,1,ok,0,idleWakeupsPerS,3113.7741935483873
