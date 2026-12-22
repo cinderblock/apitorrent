@@ -8562,7 +8562,7 @@
             "type": "array"
           },
           "paused": {
-            "description": "Add them all paused.",
+            "description": "Add all the torrents paused.",
             "type": "boolean"
           },
           "settings": {
