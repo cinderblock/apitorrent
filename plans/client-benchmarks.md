@@ -58,6 +58,11 @@ tests and write the reports"). Nothing in the launch copy waits on this.
   built from upstream source on one pinned `debian:trixie-slim`, each project's own
   release build type. Torrents made with libtorrent's Python bindings (neutral tool),
   payloads from an `openssl` ChaCha20 stream.
+- The user, 2026-12-23 ~9:07 AM PST: "Ok" to
+  publishing the reports, and "Ok. Run them behind the pacer" to the first two speed ideas on a
+  separate branch. Push to master only after the orchestrator says the Gaps batch has landed; merge
+  master once, then (ISSUES.md conflicts). The pacer is T3 Code's usage pacer: the speed work starts
+  from a timed message (1:00 PM PST), low priority, no extra subagents or repeated reviews.
 
 ## Plan
 
@@ -219,7 +224,7 @@ tests and write the reports"). Nothing in the launch copy waits on this.
    live status: 21.3 ms against apitorrent's 17.8 (was 6.82 without). Earlier-run counts are now 34
    of 125 with a round above load 8, none mostly busy. Neon review done, 5 findings applied; the main
    one: rqbit's disturbed S5-0 round (`r4`, stop 43 s) turns an rqbit win on stop into a tie, now
-   said in both reports. Left: the user's reading.
+   said in both reports. Next: publish (the user said yes).
    Bench disk trimmed, unmounted, and detached 2026-12-23 8:31 AM PST; the image file is kept.
    Pushes to master wait for the orchestrator thread's go too.
 9. [ ] The user reads the reports (question 10). Not pushed until then: the
