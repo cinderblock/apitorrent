@@ -19,6 +19,8 @@ use apitorrent_types::backup::{
     FolderMapping, PreviewRestoreRequest, RestoreFolder, RestorePreview, RestoreRequest,
     RestoreSkip, RestoreSpace, RestoreStatus,
 };
+use apitorrent_types::i2p::{I2pSettings, RouterWay};
+use apitorrent_types::network::ProxyWay;
 use apitorrent_types::spaces::{
     CreateSpaceRequest, Space, SpaceId, SpaceSettings, UpdateSpaceRequest,
 };
@@ -195,11 +197,30 @@ impl Staged {
         // the one that is here; an empty one removes it.
         s.networks.clone_from(&now.networks);
         s.media.tvs.clone_from(&now.media.tvs);
-        s.proxy.password.get_or_insert_default();
-        s.proxy.password_set = false;
-        s.unpack_passwords.get_or_insert_default();
+        if matches!(s.proxy.way, Some(ProxyWay::Own { .. })) {
+            s.proxy.way.clone_from(&now.proxy.way);
+        }
+        if let Some(i2p) = &mut s.i2p
+            && let Some(RouterWay::Own {
+                interface: Some(_), ..
+            }) = i2p.way
+        {
+            i2p.way = now.i2p.as_ref().and_then(|i| i.way.clone());
+        }
+        say_passwords(&mut s);
         Some(s)
     }
+}
+
+/// Say that a password that isn't there is none, rather than one that isn't told.
+fn say_passwords(s: &mut Settings) {
+    s.proxy.password.get_or_insert_default();
+    s.proxy.password_set = false;
+    if let Some(own) = s.i2p.as_mut().and_then(I2pSettings::own_proxy_mut) {
+        own.password.get_or_insert_default();
+        own.password_set = false;
+    }
+    s.unpack_passwords.get_or_insert_default();
 }
 
 fn space_settings_here(s: &SpaceSettings, map: &Map) -> SpaceSettings {
@@ -224,9 +245,12 @@ fn space_settings_here(s: &SpaceSettings, map: &Map) -> SpaceSettings {
 fn differing(a: &Settings, b: &Settings) -> Vec<String> {
     let of = |s: &Settings| {
         let mut s = s.clone();
-        s.proxy.password.get_or_insert_default();
-        s.proxy.password_set = false;
-        s.unpack_passwords.get_or_insert_default();
+        say_passwords(&mut s);
+        // Backups from before there was a choice don't say.
+        s.proxy.way.get_or_insert_default();
+        if let Some(i2p) = &mut s.i2p {
+            i2p.way.get_or_insert_default();
+        }
         serde_json::to_value(s).expect("settings serialize")
     };
     let (a, b) = (of(a), of(b));

@@ -457,13 +457,7 @@ impl Core {
     async fn load_blocklist(&self, s: &BlocklistSettings) -> Result<Parsed, String> {
         let source = s.source.trim().to_owned();
         let bytes = if s.is_url() {
-            let proxy = self
-                .inner
-                .session
-                .proxy()
-                .filter(apitorrent_engine::ProxySettings::for_trackers);
-            let net = self.inner.session.net();
-            Some(fetch(&net, &source, proxy.map(|p| p.proxy)).await?)
+            Some(fetch(&self.net(), &source, self.tracker_proxy()).await?)
         } else {
             None
         };

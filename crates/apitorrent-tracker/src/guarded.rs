@@ -33,29 +33,20 @@ pub struct PublicOnly {
     net: Net,
     /// Added to the error about a name without a public address.
     advice: &'static str,
-    /// A name that may lead anywhere: the proxy's own, often on the network.
-    proxy: Option<Arc<str>>,
 }
 
 impl PublicOnly {
     pub fn new(net: Net, advice: &'static str) -> Self {
-        Self {
-            net,
-            advice,
-            proxy: None,
-        }
+        Self { net, advice }
     }
 }
 
 impl Resolve for PublicOnly {
     fn resolve(&self, name: Name) -> Resolving {
         let host = name.as_str().to_owned();
-        let Self { net, advice, proxy } = self.clone();
+        let Self { net, advice } = self.clone();
         Box::pin(async move {
             let found = net.resolve(&host, 0).await?;
-            if proxy.is_some_and(|p| p.eq_ignore_ascii_case(&host)) {
-                return Ok(Box::new(found.into_iter()) as Addrs);
-            }
             let kept = keep_reachable(&host, found);
             if kept.is_empty() {
                 return Err(
@@ -137,6 +128,12 @@ pub fn is_local_name(name: &str) -> bool {
         .any(|s| name.strip_suffix(s).is_some_and(|rest| rest.ends_with('.')))
 }
 
+/// Whether a name may lead to this machine or its network from where `proxy` is, as far as can
+/// be told without looking it up.
+pub fn is_near_proxy(name: &str, proxy: &str) -> bool {
+    is_local_name(name) || name.eq_ignore_ascii_case(proxy)
+}
+
 pub fn is_redirect(status: u16) -> bool {
     matches!(status, 301 | 302 | 303 | 307 | 308)
 }
@@ -212,10 +209,7 @@ impl PublicFetch {
     pub fn new(net: Net, strict: Strict<'_>, proxy: Option<Proxy>) -> Result<Self, TrackerError> {
         let timeout = strict.timeout;
         let host: Option<Arc<str>> = proxy.as_ref().map(|p| p.host.as_str().into());
-        let resolver = Arc::new(PublicOnly {
-            proxy: host.clone(),
-            ..PublicOnly::new(net.clone(), "")
-        });
+        let resolver = Arc::new(PublicOnly::new(net.clone(), ""));
         let rules = Rules {
             proxy,
             redirects: None,
@@ -292,7 +286,7 @@ impl PublicFetch {
         let local = is_local_host(&host)
             || self.proxy.as_ref().is_some_and(|proxy| {
                 matches!(host, Host::Domain(name)
-                    if is_local_name(name) || name.eq_ignore_ascii_case(proxy))
+                    if is_near_proxy(name, proxy))
             });
         if local {
             return Err(format!(
@@ -377,13 +371,11 @@ mod tests {
                 });
             }
         });
-        let proxy = Proxy {
-            kind: apitorrent_proxy::ProxyKind::Http,
-            host: addr.ip().to_string(),
-            port: addr.port(),
-            credentials: None,
-            remote_dns: true,
-        };
+        let proxy = Proxy::new(
+            apitorrent_proxy::ProxyKind::Http,
+            addr.ip().to_string(),
+            addr.port(),
+        );
         PublicFetch::new(Net::unbound(), strict(), Some(proxy)).unwrap()
     }
 

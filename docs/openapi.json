@@ -5347,7 +5347,7 @@
           },
           "host": {
             "default": "127.0.0.1",
-            "description": "The host name or IP address of its SAM interface. A router on another machine is\nreached over the network interfaces torrents may use, and what goes there isn't\nencrypted.",
+            "description": "The host name or IP address of its SAM interface. What goes to a router on another\nmachine isn't encrypted.",
             "type": "string"
           },
           "port": {
@@ -5369,6 +5369,20 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "way": {
+            "default": {
+              "via": "asTorrents"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RouterWay",
+                "description": "How a router on another machine is reached. A settings update without it keeps the\nstored one; the API always gives it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -7820,6 +7834,10 @@
             },
             "type": "array"
           },
+          "routes": {
+            "$ref": "#/components/schemas/NetworkRoutes",
+            "description": "Which way everything goes, with the server's settings."
+          },
           "server": {
             "description": "The ones in the server's settings; empty: any.",
             "items": {
@@ -7849,7 +7867,40 @@
         "required": [
           "interfaces",
           "server",
-          "spaces"
+          "spaces",
+          "routes"
+        ],
+        "type": "object"
+      },
+      "NetworkRoutes": {
+        "description": "Which way each kind of traffic goes, as the server does it now.",
+        "properties": {
+          "off": {
+            "description": "Kinds of traffic that go nowhere.",
+            "items": {
+              "$ref": "#/components/schemas/TrafficOff"
+            },
+            "type": "array"
+          },
+          "paths": {
+            "description": "One for each way that is used at the same time.",
+            "items": {
+              "$ref": "#/components/schemas/RoutePath"
+            },
+            "type": "array"
+          },
+          "stops": {
+            "description": "What traffic passes, each once. `paths` count them from 0.",
+            "items": {
+              "$ref": "#/components/schemas/RouteStop"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "stops",
+          "paths",
+          "off"
         ],
         "type": "object"
       },
@@ -9077,6 +9128,20 @@
             "default": "",
             "description": "Empty for a proxy without authentication.",
             "type": "string"
+          },
+          "way": {
+            "default": {
+              "via": "asTorrents"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProxyWay",
+                "description": "How the proxy itself is reached. A settings update without it keeps the stored one; the\nAPI always gives it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -9090,6 +9155,60 @@
           "http"
         ],
         "type": "string"
+      },
+      "ProxyWay": {
+        "description": "How the server connects to a proxy: the first hop of what goes through it, and nothing else.\nTorrents wait while their own network interfaces are down, whatever this is.",
+        "oneOf": [
+          {
+            "description": "Over the network interfaces of the torrents that go through it.",
+            "properties": {
+              "via": {
+                "enum": [
+                  "asTorrents"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "via"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Over a network interface of its own, and no other.",
+            "properties": {
+              "interface": {
+                "type": "string"
+              },
+              "via": {
+                "enum": [
+                  "own"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "interface",
+              "via"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Wherever the system routes it, whatever interfaces are chosen for torrents. A proxy on\nthe server itself needs this while they are kept to an interface.",
+            "properties": {
+              "via": {
+                "enum": [
+                  "direct"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "via"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "PutPluginSettingsRequest": {
         "description": "New settings. A secret left out keeps its value; set it to `null` to clear it.",
@@ -9777,6 +9896,343 @@
           "viewer"
         ],
         "type": "string"
+      },
+      "RoutePath": {
+        "properties": {
+          "bound": {
+            "description": "It is kept to a network interface from the settings.",
+            "type": "boolean"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RouteProblem",
+                "description": "Why it doesn't work now. What would go this way waits."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stops": {
+            "description": "In order, as places in `NetworkRoutes::stops`. A proxy comes before the network\ninterface it is reached over.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "traffic": {
+            "$ref": "#/components/schemas/Traffic"
+          }
+        },
+        "required": [
+          "traffic",
+          "stops",
+          "bound"
+        ],
+        "type": "object"
+      },
+      "RouteProblem": {
+        "properties": {
+          "at": {
+            "description": "Which stop of the path can't be reached or used, from 0.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "detail": {
+            "description": "More about it, in English.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "why": {
+            "$ref": "#/components/schemas/RouteProblemKind"
+          }
+        },
+        "required": [
+          "at",
+          "why"
+        ],
+        "type": "object"
+      },
+      "RouteProblemKind": {
+        "enum": [
+          "interfaceDown",
+          "onThisMachine",
+          "torrentsWait",
+          "unreachable"
+        ],
+        "type": "string"
+      },
+      "RouteStop": {
+        "description": "Something traffic passes, or reaches.",
+        "oneOf": [
+          {
+            "properties": {
+              "forI2p": {
+                "description": "It is only for the connection to the I2P router.",
+                "type": "boolean"
+              },
+              "here": {
+                "description": "It is on the server itself.",
+                "type": "boolean"
+              },
+              "host": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "proxy"
+                ],
+                "type": "string"
+              },
+              "port": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "protocol": {
+                "$ref": "#/components/schemas/ProxyType"
+              },
+              "reached": {
+                "description": "Whether the last connection to it worked; null before the first.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "forI2p",
+              "protocol",
+              "host",
+              "port",
+              "here",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "addresses": {
+                "description": "The addresses traffic comes from.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "backup": {
+                "description": "It is chosen in the settings as a backup.",
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "interface"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "description": "Null: wherever the system routes it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/components/schemas/NetworkState"
+              }
+            },
+            "required": [
+              "state",
+              "addresses",
+              "backup",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "here": {
+                "description": "It is on the server itself.",
+                "type": "boolean"
+              },
+              "host": {
+                "description": "The SAM interface of the I2P router.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "router"
+                ],
+                "type": "string"
+              },
+              "port": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "host",
+              "port",
+              "here",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "internet"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "i2p"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Whoever opens the web UI.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "browser"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RouterProxy": {
+        "description": "A proxy for the connection to the I2P router alone.",
+        "properties": {
+          "host": {
+            "description": "Its host name or IP address.",
+            "type": "string"
+          },
+          "password": {
+            "description": "Write-only: the API never sends it back (see `password_set`). A settings update\nwithout it keeps the stored password; an empty string removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "passwordSet": {
+            "description": "Read-only: whether a password is stored. Ignored in updates.",
+            "type": "boolean"
+          },
+          "port": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ProxyType"
+          },
+          "username": {
+            "description": "Empty for a proxy without authentication.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "host",
+          "port"
+        ],
+        "type": "object"
+      },
+      "RouterWay": {
+        "description": "How the server connects to an I2P router on another machine. One on the server itself is\nalways reached directly. How the router reaches I2P is set in the router.",
+        "oneOf": [
+          {
+            "description": "Over the server's network interfaces for torrents, and through the proxy when peers go\nthrough it.",
+            "properties": {
+              "via": {
+                "enum": [
+                  "asTorrents"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "via"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Over a network interface of its own, through a proxy of its own, or both.",
+            "properties": {
+              "interface": {
+                "description": "Null: wherever the system routes it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "proxy": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RouterProxy"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "via": {
+                "enum": [
+                  "own"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "via"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Wherever the system routes it, and through no proxy.",
+            "properties": {
+              "via": {
+                "enum": [
+                  "direct"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "via"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "RuleInfo": {
         "properties": {
@@ -11370,6 +11826,10 @@
             },
             "type": "array"
           },
+          "routes": {
+            "$ref": "#/components/schemas/NetworkRoutes",
+            "description": "Which way its torrents go."
+          },
           "space": {
             "description": "The space's slug.",
             "type": "string"
@@ -11377,7 +11837,8 @@
         },
         "required": [
           "space",
-          "networks"
+          "networks",
+          "routes"
         ],
         "type": "object"
       },
@@ -13582,6 +14043,41 @@
           "to"
         ],
         "type": "object"
+      },
+      "Traffic": {
+        "description": "A kind of traffic.",
+        "enum": [
+          "peers",
+          "trackers",
+          "requests",
+          "incoming",
+          "i2p",
+          "web",
+          "updates"
+        ],
+        "type": "string"
+      },
+      "TrafficOff": {
+        "properties": {
+          "traffic": {
+            "$ref": "#/components/schemas/Traffic"
+          },
+          "why": {
+            "$ref": "#/components/schemas/TrafficOffReason"
+          }
+        },
+        "required": [
+          "traffic",
+          "why"
+        ],
+        "type": "object"
+      },
+      "TrafficOffReason": {
+        "enum": [
+          "forceProxy",
+          "turnedOff"
+        ],
+        "type": "string"
       },
       "TransferHistory": {
         "description": "What was transferred over time. The lists are as long as each other: `downloaded[i]` bytes\ncame between `starts[i]` and `starts[i + 1]`, and the last ones until `until`.",

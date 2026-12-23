@@ -86,11 +86,8 @@ impl TestProxy {
     /// A [`Proxy`] for this server, with its credentials, letting it resolve names.
     pub fn proxy(&self) -> Proxy {
         Proxy {
-            kind: self.kind,
-            host: self.addr.ip().to_string(),
-            port: self.addr.port(),
             credentials: self.credentials.clone(),
-            remote_dns: true,
+            ..Proxy::new(self.kind, self.addr.ip().to_string(), self.addr.port())
         }
     }
 

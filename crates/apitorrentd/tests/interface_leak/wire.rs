@@ -31,6 +31,9 @@ pub enum Kind {
     Ssdp,
     /// Joining a multicast group.
     Igmp,
+    /// To the I2P router's port for programs, wherever it is.
+    I2pRouter,
+    Proxy,
     Other,
 }
 
@@ -301,6 +304,8 @@ fn classify(frame: &[u8]) -> Option<Seen> {
             8003 => Kind::Blocklist,
             8004 => Kind::WsTracker,
             7001 | 7002 => Kind::PeerTcp,
+            7656 => Kind::I2pRouter,
+            1080 => Kind::Proxy,
             _ => Kind::Other,
         },
         17 => match port(2) {

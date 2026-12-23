@@ -10,7 +10,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use apitorrent_engine::bitfield::Bitfield;
-use apitorrent_engine::{AddTorrent, ProxySettings, Session, SessionConfig};
+use apitorrent_engine::netif::Binding;
+use apitorrent_engine::{
+    AddTorrent, NetworkMember, NetworkSet, Networks, ProxySettings, Reached, Session,
+    SessionConfig, Way,
+};
 use apitorrent_metainfo::{FileSource, Torrent, TorrentBuilder, Version};
 use apitorrent_proxy::testing::TestProxy;
 
@@ -176,6 +180,7 @@ async fn force_proxy_downloads_through_socks5_and_takes_no_incoming() {
     leecher
         .set_proxy(Some(ProxySettings {
             proxy: proxy.proxy(),
+            way: Way::AsTorrents,
             peers: false,
             trackers: false,
             force: true,
@@ -222,6 +227,7 @@ async fn peers_only_through_an_http_proxy() {
     leecher
         .set_proxy(Some(ProxySettings {
             proxy: proxy.proxy(),
+            way: Way::AsTorrents,
             peers: true,
             trackers: false,
             force: false,
@@ -254,13 +260,12 @@ async fn a_dead_proxy_is_never_bypassed() {
     let leecher = Session::start(config()).await.unwrap();
     leecher
         .set_proxy(Some(ProxySettings {
-            proxy: apitorrent_engine::Proxy {
-                kind: apitorrent_engine::ProxyKind::Socks5,
-                host: "127.0.0.1".into(),
+            proxy: apitorrent_engine::Proxy::new(
+                apitorrent_engine::ProxyKind::Socks5,
+                "127.0.0.1",
                 port,
-                credentials: None,
-                remote_dns: true,
-            },
+            ),
+            way: Way::AsTorrents,
             peers: true,
             trackers: true,
             force: false,
@@ -299,4 +304,73 @@ async fn a_dead_proxy_is_never_bypassed() {
     assert!(why.to_lowercase().contains("proxy"), "{why}");
     assert_eq!(leech.stats().downloaded, 0);
     leech.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_proxy_is_reached_its_own_way_while_the_torrents_network_is_up() {
+    let swarm = swarm().await;
+    let proxy = TestProxy::socks5(None).await.unwrap();
+    let missing = || Binding {
+        interface: "no-such-interface".to_owned(),
+        dns: Vec::new(),
+    };
+    let through = |way| {
+        Some(ProxySettings {
+            proxy: proxy.proxy(),
+            way,
+            peers: true,
+            trackers: true,
+            force: true,
+        })
+    };
+    let health = |s: &Session| s.proxy().unwrap().proxy.health.get();
+    let leecher = Session::start(config()).await.unwrap();
+    assert!(leecher.set_proxy(through(Way::Own(missing()))).is_ok());
+    let dir = tempfile::tempdir().unwrap();
+    let leech = leecher
+        .add_torrent(AddTorrent::new(
+            swarm.torrent.clone(),
+            dir.path().to_path_buf(),
+        ))
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    while !matches!(health(&leecher), Reached::No(_)) {
+        assert!(tokio::time::Instant::now() < deadline, "it never tried");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // The same settings again: what is known about it stays.
+    leecher.set_proxy(through(Way::Own(missing()))).unwrap();
+    assert!(matches!(health(&leecher), Reached::No(_)));
+    assert!(proxy.requests().is_empty(), "it was reached another way");
+    leech.shutdown().await;
+
+    // Its own way works, and the torrents' network is down: they wait.
+    leecher
+        .set_networks(Networks {
+            server: NetworkSet {
+                members: vec![NetworkMember {
+                    binding: missing(),
+                    backup: false,
+                    port: None,
+                }],
+                ..NetworkSet::default()
+            },
+            ..Networks::default()
+        })
+        .unwrap();
+    leecher.set_proxy(through(Way::Direct)).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let leech = leecher
+        .add_torrent(AddTorrent {
+            peers: vec![swarm.seeder.listen_addr().into()],
+            ..AddTorrent::new(swarm.torrent.clone(), dir.path().to_path_buf())
+        })
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(proxy.requests().is_empty(), "{:?}", proxy.requests());
+    leech.shutdown().await;
+
+    leecher.set_networks(Networks::default()).unwrap();
+    download(&swarm, &leecher).await;
+    assert_eq!(health(&leecher), Reached::Yes);
 }

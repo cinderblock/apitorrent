@@ -30,11 +30,6 @@ impl Core {
         space: Option<SpaceId>,
     ) -> Result<AddSource, CoreError> {
         let _slot = SLOTS.acquire().await.expect("never closed");
-        let proxy = self
-            .inner
-            .session
-            .proxy()
-            .filter(apitorrent_engine::ProxySettings::for_trackers);
         let strict = Strict {
             user_agent: concat!("apitorrent/", env!("CARGO_PKG_VERSION")),
             timeout: TIMEOUT,
@@ -45,7 +40,7 @@ impl Core {
                 .session
                 .net_of(space.map(crate::engine_space).as_deref()),
             strict,
-            proxy.map(|p| p.proxy),
+            self.tracker_proxy(),
         )
         .map_err(|e| CoreError::Fetch(e.to_string()))?;
         match http

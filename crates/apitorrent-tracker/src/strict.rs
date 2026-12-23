@@ -125,7 +125,7 @@ pub struct Client {
 enum Way {
     /// Wherever the system routes it.
     Open(reqwest::Client),
-    /// Over one network interface.
+    /// Over one network interface, or through a proxy.
     Bound(Arc<BoundClient>),
 }
 
@@ -270,8 +270,8 @@ impl Http {
         };
         let rules = &self.inner.rules;
         let way = match link {
-            Some(link) => Way::Bound(Arc::new(through(&self.inner.net, link, &strict, rules)?)),
-            None => Way::Open(open(&strict, rules)?),
+            None if rules.proxy.is_none() => Way::Open(open(&strict, rules)?),
+            link => Way::Bound(Arc::new(through(&self.inner.net, link, &strict, rules)?)),
         };
         let client = Client {
             way,
@@ -315,19 +315,19 @@ fn open(strict: &Strict<'_>, rules: &Rules) -> Result<reqwest::Client, TrackerEr
             Ipv4Addr::UNSPECIFIED.into()
         });
     }
-    with_proxy(builder, rules.proxy.as_ref())?
-        .build()
-        .map_err(TrackerError::network)
+    builder.build().map_err(TrackerError::network)
 }
 
-/// A client that keeps its connections and name lookups to the interface of `link`.
+/// A client that keeps its connections and name lookups to `net`, which is bound to the
+/// interface of `link` if there is one, and goes through the proxy of `rules`.
 fn through(
     net: &Net,
-    link: &Link,
+    link: Option<&Link>,
     strict: &Strict<'_>,
     rules: &Rules,
 ) -> Result<BoundClient, TrackerError> {
-    if rules.v6.is_some_and(|v6| link.source(v6).is_none()) {
+    let missing = |v6| link.is_some_and(|l| l.source(v6).is_none());
+    if rules.v6.is_some_and(missing) {
         return Err(TrackerError::InvalidRequest("no address in this family"));
     }
     let names = rules.names.clone();
@@ -336,6 +336,7 @@ fn through(
         names: names.unwrap_or_else(|| Arc::new(ThroughNet(net.clone()))),
         v6: rules.v6,
         proxy: rules.proxy.clone(),
+        // Not verified by the system, which may ask others about a certificate another way.
         tls: tls::client_config(true)?,
         connect_timeout: strict.connect_timeout,
     };
@@ -353,35 +354,4 @@ impl Resolve for ThroughNet {
             Ok(Box::new(found.into_iter()) as Addrs)
         })
     }
-}
-
-/// Route a client's requests through `proxy`. The builder must already have had
-/// `no_proxy()`, so nothing from the environment is mixed in.
-fn with_proxy(
-    builder: reqwest::ClientBuilder,
-    proxy: Option<&Proxy>,
-) -> Result<reqwest::ClientBuilder, TrackerError> {
-    let Some(proxy) = proxy else {
-        return Ok(builder);
-    };
-    // The URL holds the password: errors about it must not quote it.
-    let mut url = proxy
-        .url()
-        .map_err(|e| TrackerError::network(format!("bad proxy address: {e}")))?;
-    // An HTTP proxy's credentials go in as Basic authentication; left in the URL, they
-    // would reach the proxy still percent-encoded.
-    let http_auth = match (&proxy.credentials, proxy.kind) {
-        (Some(c), apitorrent_proxy::ProxyKind::Http) => {
-            let _ = url.set_username("");
-            let _ = url.set_password(None);
-            Some(c)
-        }
-        _ => None,
-    };
-    let mut reqwest_proxy = reqwest::Proxy::all(url.as_str())
-        .map_err(|_| TrackerError::network("bad proxy address"))?;
-    if let Some(c) = http_auth {
-        reqwest_proxy = reqwest_proxy.basic_auth(&c.username, &c.password);
-    }
-    Ok(builder.proxy(reqwest_proxy))
 }

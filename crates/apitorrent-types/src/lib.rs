@@ -922,13 +922,18 @@ pub struct McpSettings {
 
 impl Settings {
     /// The settings as the API shows them: secrets left out (see
-    /// [`ProxySettings::password`] and [`Settings::unpack_passwords`]).
+    /// [`ProxySettings::password`], [`i2p::RouterProxy::password`], and
+    /// [`Settings::unpack_passwords`]).
     #[must_use]
     pub fn redacted(mut self) -> Self {
         let passwords = self.unpack_passwords.take().map_or(0, |p| p.len());
         self.unpack_password_count = u32::try_from(passwords).unwrap_or(u32::MAX);
         self.proxy.password_set = self.proxy.password.as_ref().is_some_and(|p| !p.is_empty());
         self.proxy.password = None;
+        if let Some(p) = self.i2p.as_mut().and_then(i2p::I2pSettings::own_proxy_mut) {
+            p.password_set = p.password.as_ref().is_some_and(|p| !p.is_empty());
+            p.password = None;
+        }
         self
     }
 
@@ -974,6 +979,11 @@ pub struct ProxySettings {
     /// The proxy's host name or IP address.
     pub host: String,
     pub port: u16,
+    /// How the proxy itself is reached. A settings update without it keeps the stored one; the
+    /// API always gives it.
+    #[serde(default)]
+    #[ts(as = "network::ProxyWay")]
+    pub way: Option<network::ProxyWay>,
     /// Empty for a proxy without authentication.
     pub username: String,
     /// Write-only: the API never sends it back (see `password_set`). A settings update
@@ -1005,6 +1015,7 @@ impl Default for ProxySettings {
             kind: ProxyType::None,
             host: String::new(),
             port: 1080,
+            way: Some(network::ProxyWay::default()),
             username: String::new(),
             password: None,
             password_set: false,

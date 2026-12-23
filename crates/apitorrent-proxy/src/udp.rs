@@ -39,8 +39,10 @@ impl Proxy {
                 "only SOCKS5 proxies carry UDP",
             ));
         }
-        let mut control = net.connect_host(&self.host, self.port).await?;
-        self.authenticate(&mut control).await?;
+        let mut control = self.reach(net).await?;
+        let authenticated = self.authenticate(&mut control).await;
+        self.note_refusal(&authenticated);
+        authenticated?;
         // The client's address is not known before the first datagram (NAT may change
         // it), so ask for an association from any address, as RFC 1928 allows.
         let proxy_addr = control.peer_addr()?;
@@ -73,7 +75,7 @@ impl Proxy {
         } else {
             relay
         };
-        let socket = net.udp(relay.is_ipv6())?;
+        let socket = self.way_from(net).udp(relay.is_ipv6())?;
         socket.connect(relay).await?;
         Ok(UdpAssociation {
             _control: control,

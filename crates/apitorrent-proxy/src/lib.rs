@@ -4,7 +4,7 @@
 //! connection to a target through it and returns the plain stream once the proxy has
 //! connected it, so whatever runs over it (BitTorrent, MSE, TLS) never knows a proxy is
 //! there. [`Proxy::udp_associate`] opens a SOCKS5 UDP association, the only kind of proxy
-//! that carries datagrams. [`Proxy::url`] gives the URL form HTTP clients take.
+//! that carries datagrams.
 //!
 //! The SOCKS handshakes are `tokio-socks`'s. HTTP `CONNECT` and the SOCKS5 UDP association
 //! (which `tokio-socks` doesn't offer) are implemented here, each a few dozen lines of
@@ -15,7 +15,9 @@
 //! name never leaks to the local resolver when the user asked for it not to.
 //!
 //! The proxy is reached, and local lookups made, through a [`Net`], so a network interface
-//! the user bound to holds for them too.
+//! the user bound to holds for them too. A proxy may have a way of its own ([`Proxy::way`]):
+//! then only the connection to it goes that way, and still only while the network of what goes
+//! through it is up.
 //!
 //! With the `testing` feature, [`testing`] has small proxy servers for tests.
 
@@ -26,11 +28,13 @@ use std::net::SocketAddr;
 use apitorrent_netif::{Connection, Net};
 use tokio_socks::tcp::{Socks4Stream, Socks5Stream};
 
+mod health;
 mod http;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 mod udp;
 
+pub use health::{Health, Reached};
 pub use udp::UdpAssociation;
 
 /// The proxy protocol.
@@ -73,14 +77,18 @@ impl fmt::Debug for Credentials {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Proxy {
     pub kind: ProxyKind,
-    /// The proxy's host name or IP address. Resolved locally: the proxy is how the rest
-    /// of the traffic leaves, so it can't resolve its own name.
+    /// The proxy's host name or IP address. It can't resolve its own name, so that is looked
+    /// up on the way to it.
     pub host: String,
     pub port: u16,
     pub credentials: Option<Credentials>,
     /// Let the proxy resolve target names. Off resolves them locally and hands the proxy
     /// an address.
     pub remote_dns: bool,
+    /// The way to the proxy itself. `None`: the network of what goes through it.
+    pub way: Option<Net>,
+    /// Whether it was reached lately. Clones share it.
+    pub health: Health,
 }
 
 /// Where to connect through the proxy.
@@ -114,12 +122,57 @@ impl From<SocketAddr> for Target {
 }
 
 impl Proxy {
+    /// A proxy that wants no password, resolves names, and is reached over the network of what
+    /// goes through it.
+    pub fn new(kind: ProxyKind, host: impl Into<String>, port: u16) -> Self {
+        Self {
+            kind,
+            host: host.into(),
+            port,
+            credentials: None,
+            remote_dns: true,
+            way: None,
+            health: Health::default(),
+        }
+    }
+
     /// Open a TCP connection to `target` through the proxy. The returned stream is
     /// connected to the target: the proxy's handshake is over and nothing of it is left
-    /// to read. The proxy itself is reached through `net`.
+    /// to read. `net` is the network of what goes through the proxy.
     pub async fn connect(&self, net: &Net, target: &Target) -> io::Result<Connection> {
         let target = self.prepare(net, target).await?;
-        let stream = net.connect_host(&self.host, self.port).await?;
+        let stream = self.reach(net).await?;
+        let connected = self.shake_hands(stream, target).await;
+        self.note_refusal(&connected);
+        connected
+    }
+
+    /// Connect to the proxy itself, for traffic of `net`. While `net` is down, that traffic
+    /// waits, whatever way the proxy is reached.
+    pub async fn reach(&self, net: &Net) -> io::Result<Connection> {
+        net.state().link()?;
+        let attempt = self.health.attempt();
+        let reached = self.way_from(net).connect_host(&self.host, self.port).await;
+        attempt.done(reached.as_ref().err());
+        reached
+    }
+
+    /// The network the proxy is reached over, for traffic of `net`.
+    fn way_from<'a>(&'a self, net: &'a Net) -> &'a Net {
+        self.way.as_ref().unwrap_or(net)
+    }
+
+    /// A proxy that doesn't take our username and password is of no more use than one that
+    /// isn't there. Other failures are about the target.
+    fn note_refusal<T>(&self, outcome: &io::Result<T>) {
+        if let Err(e) = outcome
+            && e.kind() == io::ErrorKind::PermissionDenied
+        {
+            self.health.failed(e.to_string());
+        }
+    }
+
+    async fn shake_hands(&self, stream: Connection, target: Target) -> io::Result<Connection> {
         match self.kind {
             ProxyKind::Socks4 => {
                 let to = socks_target(&target);
@@ -181,35 +234,6 @@ impl Proxy {
             }
         }
     }
-
-    /// The proxy as a URL, for HTTP clients that take one (reqwest): `socks4`, `socks4a`,
-    /// `socks5`, `socks5h` (the `a` and `h` forms let the proxy resolve names) or `http`,
-    /// with the credentials in the user info, percent-encoded.
-    ///
-    /// The URL holds the password; never log it.
-    pub fn url(&self) -> Result<url::Url, url::ParseError> {
-        let scheme = match (self.kind, self.remote_dns) {
-            (ProxyKind::Socks4, false) => "socks4",
-            (ProxyKind::Socks4, true) => "socks4a",
-            (ProxyKind::Socks5, false) => "socks5",
-            (ProxyKind::Socks5, true) => "socks5h",
-            (ProxyKind::Http, _) => "http",
-        };
-        let host = if self.host.parse::<std::net::Ipv6Addr>().is_ok() {
-            format!("[{}]", self.host)
-        } else {
-            self.host.clone()
-        };
-        let mut url = url::Url::parse(&format!("{scheme}://{host}:{}", self.port))?;
-        if let Some(c) = &self.credentials {
-            // Both only fail on URLs without a host, and this one has one.
-            let _ = url.set_username(&c.username);
-            if !c.password.is_empty() {
-                let _ = url.set_password(Some(&c.password));
-            }
-        }
-        Ok(url)
-    }
 }
 
 fn socks_target(target: &Target) -> tokio_socks::TargetAddr<'_> {
@@ -259,40 +283,26 @@ mod tests {
 
     fn proxy(kind: ProxyKind, remote_dns: bool) -> Proxy {
         Proxy {
-            kind,
-            host: "proxy.example".into(),
-            port: 1080,
-            credentials: None,
             remote_dns,
+            ..Proxy::new(kind, "proxy.example", 1080)
         }
     }
 
-    #[test]
-    fn urls() {
-        let cases = [
-            (ProxyKind::Socks4, false, "socks4://proxy.example:1080"),
-            (ProxyKind::Socks4, true, "socks4a://proxy.example:1080"),
-            (ProxyKind::Socks5, false, "socks5://proxy.example:1080"),
-            (ProxyKind::Socks5, true, "socks5h://proxy.example:1080"),
-            (ProxyKind::Http, true, "http://proxy.example:1080/"),
-        ];
-        for (kind, dns, want) in cases {
-            assert_eq!(proxy(kind, dns).url().unwrap().as_str(), want);
-        }
-    }
-
-    #[test]
-    fn url_encodes_credentials_and_brackets_ipv6() {
-        let mut p = proxy(ProxyKind::Socks5, true);
-        p.host = "::1".into();
-        p.credentials = Some(Credentials {
-            username: "me@home".into(),
-            password: "p:ss/w rd".into(),
-        });
-        let url = p.url().unwrap();
-        assert_eq!(url.host_str(), Some("[::1]"));
-        assert_eq!(url.username(), "me%40home");
-        assert_eq!(url.password(), Some("p%3Ass%2Fw%20rd"));
+    #[tokio::test]
+    async fn its_own_way_is_no_way_around_the_network_of_the_traffic() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let proxy = Proxy {
+            way: Some(Net::unbound()),
+            ..Proxy::new(ProxyKind::Socks5, "127.0.0.1", port)
+        };
+        let net = Net::unbound();
+        proxy.reach(&net).await.unwrap();
+        assert_eq!(proxy.health.get(), Reached::Yes);
+        net.set_in_use(false);
+        let err = proxy.reach(&net).await.unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NetworkDown);
+        assert_eq!(proxy.health.get(), Reached::Yes, "it wasn't tried");
     }
 
     #[test]

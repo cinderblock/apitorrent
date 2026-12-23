@@ -10,6 +10,7 @@ use apitorrent_auth::PasswordMode;
 use apitorrent_engine::netif;
 use apitorrent_server::AuthMode;
 
+use common::files::Server;
 use common::{AuthFixture, Req, app, core, send};
 
 const MISSING: &str = "apitorrent-no-such-interface";
@@ -132,4 +133,120 @@ async fn only_admins_see_the_servers_interfaces() {
         );
     }
     core.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_ways_to_the_proxy_and_the_router_are_set_shown_and_kept() {
+    let s = Server::new().await;
+    let get = async |path: &str| -> Value {
+        let r = send(&s.app, Req::get(format!("/api/v1{path}")).bearer(&s.token)).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+        r.json()
+    };
+    let put = async |settings: &Value| {
+        let r = Req::new("PUT", "/api/v1/settings").bearer(&s.token);
+        send(&s.app, r.json(settings)).await.status
+    };
+    // What each path of this kind of traffic passes, and what is wrong with it.
+    let ways = async |traffic: &str| -> Vec<(String, Value)> {
+        let routes = get("/network").await["routes"].clone();
+        let paths = routes["paths"].as_array().unwrap().iter();
+        paths
+            .filter(|p| p["traffic"] == traffic)
+            .map(|p| {
+                let stops = p["stops"].as_array().unwrap().iter();
+                let stops = stops.map(|n| {
+                    let stop = &routes["stops"][usize::try_from(n.as_u64().unwrap()).unwrap()];
+                    let what = [&stop["host"], &stop["name"], &stop["kind"]];
+                    what.iter().find_map(|w| w.as_str()).unwrap().to_owned()
+                });
+                let stops: Vec<String> = stops.collect();
+                (stops.join(" "), p["problem"]["why"].clone())
+            })
+            .collect()
+    };
+
+    let mut settings = get("/settings").await;
+    let as_torrents = json!({ "via": "asTorrents" });
+    assert_eq!(settings["proxy"]["way"], as_torrents);
+    assert_eq!(settings["i2p"]["way"], as_torrents);
+    assert_eq!(
+        ways("peers").await,
+        [("interface internet".into(), Value::Null)]
+    );
+    assert!(ways("i2p").await.is_empty());
+
+    // Nothing of this exists, so nothing is reached.
+    settings["networks"] = json!({ "interfaces": [{ "interface": MISSING }] });
+    settings["proxy"]["type"] = "socks5".into();
+    settings["proxy"]["host"] = "proxy.invalid".into();
+    settings["i2p"]["enabled"] = true.into();
+    settings["i2p"]["host"] = "router.invalid".into();
+    assert_eq!(put(&settings).await, StatusCode::NO_CONTENT);
+    let down = json!("interfaceDown");
+    let through = format!("proxy.invalid {MISSING}");
+    assert_eq!(
+        ways("peers").await,
+        [(format!("{through} internet"), down.clone())]
+    );
+    assert_eq!(
+        ways("i2p").await,
+        [(format!("{through} router.invalid"), down.clone())]
+    );
+
+    // Each its own.
+    let other = "apitorrent-another-interface";
+    settings["proxy"]["way"] = json!({ "via": "direct" });
+    settings["i2p"]["way"] = json!({
+        "via": "own",
+        "interface": other,
+        "proxy": {
+            "type": "http",
+            "host": "tunnel.invalid",
+            "port": 3128,
+            "username": "me",
+            "password": "hush",
+        },
+    });
+    assert_eq!(put(&settings).await, StatusCode::NO_CONTENT);
+    assert_eq!(
+        ways("trackers").await,
+        [(
+            "proxy.invalid interface internet".into(),
+            json!("torrentsWait")
+        )]
+    );
+    assert_eq!(
+        ways("i2p").await,
+        [(format!("tunnel.invalid {other} router.invalid"), down)]
+    );
+    let kept = get("/settings").await;
+    let own = &kept["i2p"]["way"]["proxy"];
+    assert_eq!(
+        (&own["passwordSet"], own.get("password")),
+        (&json!(true), None)
+    );
+
+    // A client that doesn't know the ways leaves them alone.
+    let mut old = kept.clone();
+    for of in ["proxy", "i2p"] {
+        old[of].as_object_mut().unwrap().remove("way");
+    }
+    assert_eq!(put(&old).await, StatusCode::NO_CONTENT);
+    assert_eq!(get("/settings").await, kept);
+
+    // What can't be used is refused.
+    for way in [
+        json!({ "via": "own" }),
+        json!({ "via": "own", "interface": " " }),
+        json!({ "via": "own", "proxy": { "type": "none", "host": "a", "port": 1 } }),
+    ] {
+        let mut bad = kept.clone();
+        bad["i2p"]["way"] = way;
+        assert_eq!(put(&bad).await, StatusCode::BAD_REQUEST, "{}", bad["i2p"]);
+    }
+    let mut bad = kept.clone();
+    bad["proxy"]["way"] = json!({ "via": "own", "interface": "" });
+    assert_eq!(put(&bad).await, StatusCode::BAD_REQUEST);
+    s.core.shutdown().await.unwrap();
 }

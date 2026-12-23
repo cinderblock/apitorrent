@@ -7,7 +7,7 @@ use std::net::IpAddr;
 use apitorrent_engine::limits::GroupLimits;
 use apitorrent_engine::netif;
 use apitorrent_engine::{NetworkMember, NetworkSet, Networks, SessionConfig, UplinkReport};
-use apitorrent_types::network::{self, NetworkChoice, NetworkSettings, WebRtcSettings};
+use apitorrent_types::network::{self, NetworkChoice, NetworkSettings, ProxyWay, WebRtcSettings};
 use apitorrent_types::spaces::Space;
 use apitorrent_types::trash::MAX_KEEP_DAYS;
 use apitorrent_types::{GroupSettings, QueueSettings, Settings};
@@ -87,13 +87,48 @@ pub fn from_stored(stored: Option<&str>, session: &SessionConfig) -> Result<Sett
         tracing::warn!(%error, "stored settings don't parse; using defaults");
         defaults(session)
     });
-    Ok(Settings {
+    let mut settings = Settings {
         networks,
         // `None` before torrents could be on I2P.
         i2p: Some(settings.i2p.unwrap_or_default()),
         webrtc: Some(stored_webrtc(json)),
         ..settings
-    })
+    };
+    // `None` before there was a choice.
+    settings.proxy.way.get_or_insert_default();
+    if let Some(i2p) = &mut settings.i2p {
+        i2p.way.get_or_insert_default();
+    }
+    Ok(settings)
+}
+
+/// What an update of the settings doesn't say about the ways to the proxy and the I2P router
+/// stays as it is: a password, which the API never gives out, and the ways, which a client that
+/// doesn't know them leaves out.
+pub(crate) fn keep_unsaid(new: &mut Settings, now: &Settings) {
+    let password = |new: &mut Option<String>, now: Option<&String>| match new.as_deref() {
+        None => *new = now.cloned(),
+        Some("") => *new = None,
+        Some(_) => {}
+    };
+    password(&mut new.proxy.password, now.proxy.password.as_ref());
+    new.proxy.password_set = false;
+    if new.proxy.way.is_none() {
+        new.proxy.way.clone_from(&now.proxy.way);
+    }
+    let Some(i2p) = &mut new.i2p else {
+        new.i2p.clone_from(&now.i2p);
+        return;
+    };
+    let before = now.i2p.as_ref();
+    if i2p.way.is_none() {
+        i2p.way = before.and_then(|b| b.way.clone());
+    }
+    if let Some(own) = i2p.own_proxy_mut() {
+        let before = before.and_then(apitorrent_types::i2p::I2pSettings::own_proxy);
+        password(&mut own.password, before.and_then(|p| p.password.as_ref()));
+        own.password_set = false;
+    }
 }
 
 /// The stored WebRTC settings: the defaults when they are from before there were any, and off
@@ -183,12 +218,7 @@ pub(crate) fn validate_networks(s: &NetworkSettings) -> Result<(), String> {
     for c in &s.interfaces {
         // An interface that isn't there now may come later, so only its form is checked.
         let name = c.interface.trim();
-        if name.is_empty() || name.len() > 255 || name.chars().any(char::is_control) {
-            return Err(format!(
-                "{:?} is not the name of a network interface",
-                c.interface
-            ));
-        }
+        validate_interface(name)?;
         if !names.insert(name) {
             return Err(format!("the network interface {name} is listed twice"));
         }
@@ -201,24 +231,40 @@ pub(crate) fn validate_networks(s: &NetworkSettings) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn validate_interface(name: &str) -> Result<(), String> {
+    let bare = name.trim();
+    if bare.is_empty() || bare.len() > 255 || bare.chars().any(char::is_control) {
+        return Err(format!("{name:?} is not the name of a network interface"));
+    }
+    Ok(())
+}
+
+/// How a network interface is, and what it has when it is up. `None` for what isn't one.
+pub(crate) fn link_and_state(
+    path: netif::Path,
+) -> Option<(Option<netif::Link>, network::NetworkState)> {
+    use network::NetworkState;
+    Some(match path {
+        netif::Path::Up(l) => (Some(l), NetworkState::Up),
+        netif::Path::Down { why, .. } => (
+            None,
+            match why {
+                netif::Why::Missing => NetworkState::Missing,
+                netif::Why::Off => NetworkState::Off,
+                netif::Why::NoAddress => NetworkState::NoAddress,
+            },
+        ),
+        netif::Path::Any | netif::Path::Standby | netif::Path::Overlay => return None,
+    })
+}
+
 /// How the interfaces of a set are doing; empty when it is any interface.
 pub(crate) fn network_statuses(uplinks: Vec<UplinkReport>) -> Vec<network::NetworkStatus> {
-    use network::{NetworkState, NetworkStatus};
+    use network::NetworkStatus;
     uplinks
         .into_iter()
         .filter_map(|u| {
-            let (link, state) = match u.path {
-                netif::Path::Up(l) => (Some(l), NetworkState::Up),
-                netif::Path::Down { why, .. } => (
-                    None,
-                    match why {
-                        netif::Why::Missing => NetworkState::Missing,
-                        netif::Why::Off => NetworkState::Off,
-                        netif::Why::NoAddress => NetworkState::NoAddress,
-                    },
-                ),
-                netif::Path::Any | netif::Path::Standby | netif::Path::Overlay => return None,
-            };
+            let (link, state) = link_and_state(u.path)?;
             let address = |ip: Option<IpAddr>| ip.map(|ip| ip.to_string());
             Some(NetworkStatus {
                 interface: u.interface?,
@@ -263,9 +309,41 @@ pub(crate) fn network_interfaces() -> Vec<network::NetworkInterface> {
 }
 
 /// The engine's proxy settings; `None` when there is no proxy.
-pub fn proxy_settings(
+pub fn proxy_settings(s: &Settings) -> Option<apitorrent_engine::ProxySettings> {
+    use apitorrent_engine::Way;
+    let p = &s.proxy;
+    Some(apitorrent_engine::ProxySettings {
+        proxy: engine_proxy(p)?,
+        way: match p.way.as_ref() {
+            None | Some(ProxyWay::AsTorrents) => Way::AsTorrents,
+            Some(ProxyWay::Own { interface }) => own_way(s, interface),
+            Some(ProxyWay::Direct) => Way::Direct,
+        },
+        peers: p.proxy_peers,
+        trackers: p.proxy_trackers,
+        force: p.force,
+    })
+}
+
+/// A way over this interface alone, which asks the DNS servers chosen for it, if it is one of
+/// the torrents' too.
+pub(crate) fn own_way(s: &Settings, interface: &str) -> apitorrent_engine::Way {
+    let interface = interface.trim();
+    let chosen = s.networks.iter().flat_map(|n| &n.interfaces);
+    let same = chosen.filter(|c| c.interface.trim() == interface);
+    apitorrent_engine::Way::Own(netif::Binding {
+        interface: interface.to_owned(),
+        dns: same
+            .flat_map(|c| &c.dns)
+            .filter_map(|d| d.trim().parse().ok())
+            .collect(),
+    })
+}
+
+/// The proxy itself; `None` when there is none.
+pub(crate) fn engine_proxy(
     p: &apitorrent_types::ProxySettings,
-) -> Option<apitorrent_engine::ProxySettings> {
+) -> Option<apitorrent_engine::Proxy> {
     use apitorrent_engine::ProxyKind;
     use apitorrent_types::ProxyType;
     let kind = match p.kind {
@@ -280,17 +358,10 @@ pub fn proxy_settings(
             username: p.username.clone(),
             password,
         });
-    Some(apitorrent_engine::ProxySettings {
-        proxy: apitorrent_engine::Proxy {
-            kind,
-            host: p.host.trim().to_owned(),
-            port: p.port,
-            credentials,
-            remote_dns: p.proxy_hostnames,
-        },
-        peers: p.proxy_peers,
-        trackers: p.proxy_trackers,
-        force: p.force,
+    Some(apitorrent_engine::Proxy {
+        credentials,
+        remote_dns: p.proxy_hostnames,
+        ..apitorrent_engine::Proxy::new(kind, p.host.trim(), p.port)
     })
 }
 
@@ -303,6 +374,9 @@ pub fn forces_proxy(s: &Settings) -> bool {
 /// Reject proxy settings that can't be used.
 pub(crate) fn validate_proxy(p: &apitorrent_types::ProxySettings) -> Result<(), String> {
     use apitorrent_types::ProxyType;
+    if let Some(ProxyWay::Own { interface }) = &p.way {
+        validate_interface(interface)?;
+    }
     if p.kind == ProxyType::None {
         return Ok(());
     }
@@ -334,12 +408,19 @@ pub(crate) fn validate_proxy(p: &apitorrent_types::ProxySettings) -> Result<(), 
     if p.kind == ProxyType::Http && p.username.contains(':') {
         return Err("an HTTP proxy username can't hold a colon".into());
     }
-    let engine = proxy_settings(p).expect("a proxy kind");
-    engine
-        .proxy
-        .url()
-        .map_err(|_| format!("{host:?} is not a host name or address"))?;
+    if !is_host(host) {
+        return Err(format!("{host:?} is not a host name or address"));
+    }
     Ok(())
+}
+
+/// Whether something could be at this name or IP address, an IPv6 one with brackets or without.
+fn is_host(host: &str) -> bool {
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    bare.parse::<IpAddr>().is_ok() || url::Host::parse(host).is_ok()
 }
 
 /// The engine's policy for an encryption setting.
@@ -554,6 +635,61 @@ mod tests {
         }
     }
 
+    #[test]
+    fn what_an_update_leaves_out_stays() {
+        use apitorrent_types::i2p::{I2pSettings, RouterProxy, RouterWay};
+        let own = |password: Option<&str>| RouterWay::Own {
+            interface: None,
+            proxy: Some(RouterProxy {
+                kind: ProxyType::Http,
+                host: "other.example".into(),
+                port: 3128,
+                username: "me".into(),
+                password: password.map(str::to_owned),
+                password_set: false,
+            }),
+        };
+        let i2p = |way| {
+            Some(I2pSettings {
+                way,
+                ..I2pSettings::default()
+            })
+        };
+        let now = Settings {
+            proxy: ProxySettings {
+                way: Some(ProxyWay::Direct),
+                ..socks5()
+            },
+            i2p: i2p(Some(own(Some("hush")))),
+            ..defaults(&SessionConfig::default())
+        };
+        let password = |s: &Settings| {
+            let own = s.i2p.as_ref().unwrap().own_proxy().unwrap();
+            assert!(!own.password_set);
+            own.password.clone()
+        };
+        // As from a client that has never heard of the ways.
+        let mut json = serde_json::to_value(now.clone().redacted()).unwrap();
+        assert!(!json.to_string().contains("hush"), "{json}");
+        json["proxy"].as_object_mut().unwrap().remove("way");
+        json["i2p"].as_object_mut().unwrap().remove("way");
+        let mut new: Settings = serde_json::from_value(json).unwrap();
+        assert_eq!(new.proxy.way, None);
+        keep_unsaid(&mut new, &now);
+        assert_eq!(new.proxy, now.proxy);
+        assert_eq!(new.i2p.unwrap().way, now.i2p.as_ref().unwrap().way);
+        // As from the web UI, which sends back what it was given.
+        let mut new = now.clone().redacted();
+        keep_unsaid(&mut new, &now);
+        assert_eq!(password(&new).as_deref(), Some("hush"));
+        new.i2p = i2p(Some(own(Some(""))));
+        keep_unsaid(&mut new, &now);
+        assert_eq!(password(&new), None);
+        new.i2p = i2p(Some(RouterWay::Direct));
+        keep_unsaid(&mut new, &now);
+        assert_eq!(new.i2p.unwrap().way, Some(RouterWay::Direct));
+    }
+
     fn choice(interface: &str, dns: &[&str]) -> NetworkChoice {
         NetworkChoice {
             interface: interface.into(),
@@ -674,11 +810,16 @@ mod tests {
 
     #[test]
     fn proxy_maps_to_the_engine() {
-        assert_eq!(proxy_settings(&ProxySettings::default()), None);
+        assert_eq!(engine_proxy(&ProxySettings::default()), None);
         let mut p = socks5();
         p.proxy_trackers = false;
         p.proxy_hostnames = false;
-        let e = proxy_settings(&p).unwrap();
+        let session = SessionConfig::default();
+        let with = |proxy: &ProxySettings| Settings {
+            proxy: proxy.clone(),
+            ..defaults(&session)
+        };
+        let e = proxy_settings(&with(&p)).unwrap();
         assert_eq!(e.proxy.kind, apitorrent_engine::ProxyKind::Socks5);
         assert_eq!(e.proxy.host, "proxy.example");
         assert!(!e.proxy.remote_dns);
@@ -688,7 +829,7 @@ mod tests {
         // No username and no password: no authentication.
         p.username.clear();
         p.password = None;
-        assert_eq!(proxy_settings(&p).unwrap().proxy.credentials, None);
+        assert_eq!(engine_proxy(&p).unwrap().credentials, None);
     }
 
     #[test]

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use apitorrent_engine::{
     AddTorrent, EntryParams, PeerHost, ProxySettings, Session, SessionConfig, TorrentHandle,
-    Transport, Via, WebRtc,
+    Transport, Via, Way, WebRtc,
 };
 use apitorrent_metainfo::{FileSource, Magnet, Torrent, TorrentBuilder, Version};
 use apitorrent_proxy::testing::TestProxy;
@@ -270,6 +270,7 @@ async fn a_proxy_is_never_gone_around() {
         let session = Session::start(config()).await.unwrap();
         let settings = ProxySettings {
             proxy: proxy.proxy(),
+            way: Way::AsTorrents,
             peers,
             trackers,
             force,
@@ -300,6 +301,7 @@ async fn turning_it_off_closes_what_is_open() {
             if by_proxy {
                 let settings = ProxySettings {
                     proxy: proxy.proxy(),
+                    way: Way::AsTorrents,
                     peers: false,
                     trackers: true,
                     force: false,

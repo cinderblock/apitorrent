@@ -166,6 +166,7 @@ fn proxy_settings(p: &apitorrent_import::ClientProxy) -> apitorrent_types::Proxy
         },
         host: p.hostname.clone(),
         port: p.port,
+        way: Some(apitorrent_types::network::ProxyWay::default()),
         username: p.username.clone(),
         password: Some(p.password.clone()),
         password_set: false,

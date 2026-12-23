@@ -1,7 +1,8 @@
-//! HTTP over connections a bound [`Net`] opens. reqwest opens its own sockets and closes
-//! them as it likes; the system then finishes them over any interface (see
-//! [`apitorrent_netif::Connection`]). So here hyper gets its connections from the [`Net`],
-//! and everything above a single request stays the same (see [`crate::strict`]).
+//! HTTP over connections we open ourselves: over a bound [`Net`], or through a proxy. reqwest
+//! opens its own sockets and closes them as it likes; the system then finishes them over any
+//! interface (see [`apitorrent_netif::Connection`]). So here hyper gets its connections from
+//! the [`Net`] or the [`Proxy`], and everything above a single request stays the same (see
+//! [`crate::strict`]).
 
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -30,7 +31,7 @@ use crate::error::{BoxError, RequestError};
 use crate::guarded::is_redirect;
 use crate::strict::{TOO_MANY, may_follow};
 
-/// Sends single requests over a bound [`Net`].
+/// Sends single requests over a bound [`Net`], or through a proxy.
 pub(crate) struct BoundClient {
     http: legacy::Client<Through, reqwest::Body>,
     user_agent: HeaderValue,
@@ -195,7 +196,7 @@ impl Through {
         let tcp = match &route.proxy {
             Some(proxy) if proxy.kind == ProxyKind::Http && !secure => {
                 proxied = true;
-                route.net.connect_host(&proxy.host, proxy.port).await?
+                proxy.reach(&route.net).await?
             }
             Some(proxy) => {
                 let target = if proxy.remote_dns && host.parse::<IpAddr>().is_err() {

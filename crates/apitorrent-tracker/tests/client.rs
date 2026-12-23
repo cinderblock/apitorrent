@@ -829,13 +829,11 @@ async fn a_dead_proxy_is_not_bypassed() {
     drop(dead);
     for client in both(&fast_config()) {
         client
-            .set_proxy(Some(apitorrent_proxy::Proxy {
-                kind: apitorrent_proxy::ProxyKind::Socks5,
-                host: "127.0.0.1".into(),
+            .set_proxy(Some(apitorrent_proxy::Proxy::new(
+                apitorrent_proxy::ProxyKind::Socks5,
+                "127.0.0.1",
                 port,
-                credentials: None,
-                remote_dns: true,
-            }))
+            )))
             .unwrap();
         let err = client
             .announce(&format!("http://{addr}/announce"), &request(HASH))

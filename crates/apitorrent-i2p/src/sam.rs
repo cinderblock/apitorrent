@@ -13,6 +13,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use apitorrent_netif::{Connection, Net, is_i2p_host};
+use apitorrent_proxy::{Proxy, Target};
 
 use crate::name::{BadName, DestHash, Destination};
 
@@ -240,9 +241,23 @@ impl fmt::Display for To {
     }
 }
 
+/// The way to the router.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Way {
+    pub net: Net,
+    /// Go through it, never around it.
+    pub proxy: Option<Proxy>,
+}
+
+impl From<Net> for Way {
+    fn from(net: Net) -> Self {
+        Self { net, proxy: None }
+    }
+}
+
 /// Make keys for a new destination.
-pub async fn generate_keys(net: &Net, router: &Router) -> Result<Keys, SamError> {
-    let mut io = open(net, router).await?;
+pub async fn generate_keys(way: &Way, router: &Router) -> Result<Keys, SamError> {
+    let mut io = open(way, router).await?;
     // Ed25519. What a router picks by itself is long outdated.
     say(&mut io, "DEST GENERATE SIGNATURE_TYPE=7").await?;
     let line = answer(&mut io, ANSWER_TIMEOUT).await?;
@@ -256,7 +271,7 @@ pub async fn generate_keys(net: &Net, router: &Router) -> Result<Keys, SamError>
 /// A destination of ours that is on the network.
 #[derive(Debug)]
 pub struct Session {
-    net: Net,
+    way: Way,
     router: Router,
     id: String,
     destination: Destination,
@@ -270,12 +285,12 @@ impl Session {
     /// Put the destination `keys` belong to on the network. It is there when this returns, which
     /// takes the router seconds to minutes.
     pub async fn create(
-        net: &Net,
+        way: &Way,
         router: &Router,
         keys: &Keys,
         tunnels: Tunnels,
     ) -> Result<(Self, Control), SamError> {
-        let mut io = open(net, router).await?;
+        let mut io = open(way, router).await?;
         // The session waits here for as long as it lasts, and mustn't outlive its router.
         io.get_ref().keep_alive()?;
         // Random, since all programs that use the router share the names. It doesn't leave the
@@ -292,7 +307,7 @@ impl Session {
         let line = answer(&mut io, SESSION_TIMEOUT).await?;
         Reply::expect(&line, "SESSION", "STATUS", router)?.ok()?;
         let session = Self {
-            net: net.clone(),
+            way: way.clone(),
             router: router.clone(),
             id,
             destination: keys.destination.clone(),
@@ -306,7 +321,7 @@ impl Session {
 
     /// Open a stream to somebody.
     pub async fn connect(&self, to: &To) -> Result<Stream, SamError> {
-        let mut io = open(&self.net, &self.router).await?;
+        let mut io = open(&self.way, &self.router).await?;
         let command = format!("STREAM CONNECT ID={} DESTINATION={to}", self.id);
         say(&mut io, &command).await?;
         let line = answer(&mut io, STREAM_TIMEOUT).await?;
@@ -316,7 +331,7 @@ impl Session {
 
     /// Get ready to take a stream somebody opens to us.
     pub async fn listen(&self) -> Result<Listening, SamError> {
-        let mut io = open(&self.net, &self.router).await?;
+        let mut io = open(&self.way, &self.router).await?;
         say(&mut io, &format!("STREAM ACCEPT ID={}", self.id)).await?;
         let line = answer(&mut io, ANSWER_TIMEOUT).await?;
         Reply::expect(&line, "STREAM", "STATUS", &self.router)?.ok()?;
@@ -360,12 +375,17 @@ impl Control {
 }
 
 /// Connect to the router and agree on a version.
-async fn open(net: &Net, router: &Router) -> Result<BufReader<Connection>, SamError> {
+async fn open(way: &Way, router: &Router) -> Result<BufReader<Connection>, SamError> {
     let unreachable = |error| SamError::Unreachable {
         router: router.clone(),
         error,
     };
+    let Way { net, proxy } = way;
     let connecting = async {
+        if let Some(proxy) = proxy {
+            let target = Target::Name(router.host.clone(), router.port);
+            return proxy.connect(net, &target).await;
+        }
         // This machine, whatever a DNS server would say it is.
         if router.host.eq_ignore_ascii_case("localhost") {
             let v4 = net.connect((Ipv4Addr::LOCALHOST, router.port).into());

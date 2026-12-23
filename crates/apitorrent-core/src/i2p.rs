@@ -13,9 +13,13 @@ use apitorrent_engine::{I2pAddress, I2pConfig, I2pKeys, I2pReport, I2pRouter, I2
 use apitorrent_i2p::{is_i2p_host, is_i2p_url};
 use apitorrent_metainfo::{InfoHashes, Magnet, Sha1Hash};
 use apitorrent_types::Settings;
-use apitorrent_types::i2p::{I2pSettings, I2pState, I2pStatus, TorrentNetwork};
+use apitorrent_types::i2p::{
+    I2pSettings, I2pState, I2pStatus, RouterProxy, RouterWay, TorrentNetwork,
+};
+use apitorrent_types::{ProxySettings, ProxyType};
 
 use crate::db::Database;
+use crate::settings::{own_way, proxy_settings, validate_interface, validate_proxy};
 use crate::{Core, CoreError, Key};
 
 /// The most routers a tunnel passes through, and tunnels a session has each way, that routers
@@ -73,8 +77,21 @@ pub(crate) fn guess<'a>(trackers: impl IntoIterator<Item = &'a str>, on: bool) -
 }
 
 /// How the engine reaches the router; `None` while I2P is off.
-pub(crate) fn config(s: &Settings) -> Option<I2pConfig> {
-    let s = s.i2p.as_ref().filter(|s| s.enabled)?;
+pub(crate) fn config(all: &Settings) -> Option<I2pConfig> {
+    let s = all.i2p.as_ref().filter(|s| s.enabled)?;
+    let (way, proxy) = match s.way.clone().unwrap_or_default() {
+        RouterWay::AsTorrents => {
+            let proxy = proxy_settings(all).filter(engine::ProxySettings::for_peers);
+            (engine::Way::AsTorrents, proxy.map(|p| (p.proxy, p.way)))
+        }
+        RouterWay::Direct => (engine::Way::Direct, None),
+        RouterWay::Own { interface, proxy } => {
+            let way = interface.map_or(engine::Way::Direct, |i| own_way(all, &i));
+            // The proxy is reached the way the router would be.
+            let proxy = proxy.and_then(|p| engine_proxy(&p));
+            (way, proxy.map(|p| (p, engine::Way::AsTorrents)))
+        }
+    };
     Some(I2pConfig {
         router: I2pRouter {
             host: host(s).to_owned(),
@@ -84,7 +101,25 @@ pub(crate) fn config(s: &Settings) -> Option<I2pConfig> {
             length: s.tunnel_length,
             count: s.tunnel_count,
         },
+        way,
+        proxy,
     })
+}
+
+/// A proxy for the router alone, as one for everything. It looks the router's name up.
+fn as_proxy(p: &RouterProxy) -> ProxySettings {
+    ProxySettings {
+        kind: p.kind,
+        host: p.host.clone(),
+        port: p.port,
+        username: p.username.clone(),
+        password: p.password.clone(),
+        ..ProxySettings::default()
+    }
+}
+
+fn engine_proxy(p: &RouterProxy) -> Option<engine::Proxy> {
+    crate::settings::engine_proxy(&as_proxy(p))
 }
 
 /// An IPv6 address may be in brackets.
@@ -119,6 +154,22 @@ pub(crate) fn validate(s: &I2pSettings) -> Result<(), String> {
     }
     if !(1..=MAX_COUNT).contains(&s.tunnel_count) {
         return Err(format!("I2P needs 1 to {MAX_COUNT} tunnels each way"));
+    }
+    if let Some(RouterWay::Own { interface, proxy }) = &s.way {
+        if interface.is_none() && proxy.is_none() {
+            return Err(
+                "the I2P router's own way needs a network interface, a proxy, or both".into(),
+            );
+        }
+        if let Some(name) = interface {
+            validate_interface(name)?;
+        }
+        if let Some(p) = proxy {
+            if p.kind == ProxyType::None {
+                return Err("the proxy for the I2P router needs a type".into());
+            }
+            validate_proxy(&as_proxy(p)).map_err(|e| format!("for the I2P router: {e}"))?;
+        }
     }
     Ok(())
 }
@@ -425,6 +476,93 @@ mod tests {
         assert_eq!(config(&s).unwrap().router.host, "::1");
         s.i2p = None;
         assert_eq!(config(&s), None);
+    }
+
+    #[test]
+    fn the_router_is_reached_as_the_settings_say() {
+        let mut s = crate::settings::defaults(&apitorrent_engine::SessionConfig::default());
+        s.proxy = ProxySettings {
+            kind: ProxyType::Socks5,
+            host: "proxy.example".into(),
+            way: Some(apitorrent_types::network::ProxyWay::Direct),
+            ..ProxySettings::default()
+        };
+        s.networks = Some(apitorrent_types::network::NetworkSettings {
+            interfaces: vec![apitorrent_types::network::NetworkChoice {
+                interface: "wg0".into(),
+                dns: vec!["10.2.0.1".into()],
+                ..Default::default()
+            }],
+            private_on_all: false,
+        });
+        let mut with = |way, peers| {
+            s.proxy.proxy_peers = peers;
+            s.i2p = Some(I2pSettings {
+                enabled: true,
+                host: "192.0.2.9".into(),
+                way,
+                ..I2pSettings::default()
+            });
+            validate(s.i2p.as_ref().unwrap()).unwrap();
+            let c = config(&s).unwrap();
+            (c.way, c.proxy.map(|(p, way)| (p.host, way)))
+        };
+        let general = ("proxy.example".to_owned(), engine::Way::Direct);
+        for unsaid in [None, Some(RouterWay::AsTorrents)] {
+            let got = with(unsaid, true);
+            assert_eq!(got, (engine::Way::AsTorrents, Some(general.clone())));
+        }
+        let got = with(Some(RouterWay::AsTorrents), false);
+        assert_eq!(got, (engine::Way::AsTorrents, None), "peers don't use it");
+        let got = with(Some(RouterWay::Direct), true);
+        assert_eq!(got, (engine::Way::Direct, None));
+        let own = RouterProxy {
+            kind: ProxyType::Http,
+            host: "other.example".into(),
+            port: 3128,
+            username: String::new(),
+            password: None,
+            password_set: false,
+        };
+        let (way, proxy) = with(
+            Some(RouterWay::Own {
+                interface: Some("wg0".into()),
+                proxy: Some(own.clone()),
+            }),
+            true,
+        );
+        let engine::Way::Own(binding) = way else {
+            panic!("not its own: {way:?}");
+        };
+        assert_eq!(binding.interface, "wg0");
+        assert_eq!(binding.dns.len(), 1, "the DNS servers chosen for it");
+        let expected = ("other.example".to_owned(), engine::Way::AsTorrents);
+        assert_eq!(proxy, Some(expected));
+        let refused = |interface: Option<&str>, proxy: Option<RouterProxy>| {
+            let way = Some(RouterWay::Own {
+                interface: interface.map(str::to_owned),
+                proxy,
+            });
+            let s = I2pSettings {
+                way,
+                ..I2pSettings::default()
+            };
+            assert!(validate(&s).is_err(), "{s:?}");
+        };
+        refused(None, None);
+        refused(Some(" "), None);
+        for kind in [ProxyType::None, ProxyType::Socks5] {
+            let (host, port) = (String::new(), own.port);
+            refused(
+                None,
+                Some(RouterProxy {
+                    kind,
+                    host,
+                    port,
+                    ..own.clone()
+                }),
+            );
+        }
     }
 
     #[test]

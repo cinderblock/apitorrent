@@ -9,7 +9,8 @@
 //! the daemon starts without it. With two: both carry torrents, then one is a backup that
 //! carries nothing until the other is gone, and nothing again once it is back. With spaces on
 //! different VPNs: neither sends anything of the other's. With torrents on I2P: nothing about
-//! them is on the ordinary network, whatever the I2P router does.
+//! them is on the ordinary network, whatever the I2P router does. With a proxy and an I2P router
+//! elsewhere: each is reached the way it was given, and no other.
 //!
 //! It needs root, for the namespaces, and changes nothing outside them:
 //!
@@ -25,6 +26,8 @@ mod i2p;
 mod internet;
 #[path = "interface_leak/namespace.rs"]
 mod namespace;
+#[path = "interface_leak/ways.rs"]
+mod ways;
 #[path = "interface_leak/wire.rs"]
 mod wire;
 
