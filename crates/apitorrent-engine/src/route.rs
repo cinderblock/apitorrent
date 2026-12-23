@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::watch;
@@ -72,30 +72,58 @@ pub enum Via {
     Internet,
     /// I2P, and nothing else.
     I2p,
+    /// The same, for a torrent we have been on the ordinary network with. It goes by the I2P
+    /// address for torrents that are in both places: at the other one, it would link that
+    /// address, and every torrent there, to us. An entry that is [`Via::I2p`] becomes this once
+    /// another entry of the torrent isn't, and stays it.
+    I2pApart,
     /// Both. Whoever meets us in both places can tell that we are the same client.
     Both,
 }
 
-/// How an entry gets to its peers: its [`Via`], in view of the torrent's other entries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub(crate) enum Way {
-    #[default]
-    Internet,
-    I2p,
-    /// Over I2P only, but another entry has the torrent on the ordinary network. It goes by the
-    /// I2P address for that, so the other one isn't linked to us.
-    Apart,
-    Both,
+impl Via {
+    /// What it is for a torrent that has been `before`.
+    pub(crate) fn after(self, before: Self) -> Self {
+        if self == Self::I2p && before != Self::I2p {
+            Self::I2pApart
+        } else {
+            self
+        }
+    }
 }
 
-impl Way {
-    pub(crate) fn new(via: Via, also_ordinary: bool) -> Self {
-        match via {
-            Via::Internet => Self::Internet,
-            Via::I2p if also_ordinary => Self::Apart,
-            Via::I2p => Self::I2p,
-            Via::Both => Self::Both,
-        }
+/// What decides an entry's route: its space, and the networks it is on. Shared with what the
+/// entry has open, whose [`Lease`]s end when it moves.
+#[derive(Debug, Default)]
+pub(crate) struct Tenant(Mutex<(Option<Arc<str>>, Via)>);
+
+impl Tenant {
+    pub(crate) fn new(space: Option<&str>, via: Via) -> Arc<Self> {
+        Arc::new(Self(Mutex::new((space.map(Arc::from), via))))
+    }
+
+    fn now(&self) -> MutexGuard<'_, (Option<Arc<str>>, Via)> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn via(&self) -> Via {
+        self.now().1
+    }
+
+    /// The leases notice at the next [`recheck_leases`], as after [`Self::set_space`].
+    ///
+    /// [`recheck_leases`]: crate::session::Shared::recheck_leases
+    pub(crate) fn set_via(&self, via: Via) {
+        self.now().1 = via;
+    }
+
+    pub(crate) fn set_space(&self, space: Option<&str>) {
+        self.now().0 = space.map(Arc::from);
+    }
+
+    pub(crate) fn route<'a>(&self, routes: &'a Routes) -> &'a Arc<Route> {
+        let now = self.now();
+        routes.of(now.0.as_deref(), now.1)
     }
 }
 
@@ -221,6 +249,11 @@ impl Route {
         self.uplinks(private).iter().any(|u| u.speaks(peer))
     }
 
+    /// Whether they are, or would be once its interfaces are up.
+    pub(crate) fn may_speak(&self, peer: &PeerAddr, private: bool) -> bool {
+        self.speaks(peer, private) || (peer.socket().is_some() && self.on_internet())
+    }
+
     /// Whether a torrent keeps to one address at a time.
     pub(crate) fn one_address(&self, private: bool) -> bool {
         private && !self.private_on_all
@@ -276,17 +309,17 @@ pub(crate) struct Routes {
 }
 
 impl Routes {
-    /// The route of `space`'s torrents that go this way.
-    pub(crate) fn of(&self, space: Option<&str>, way: Way) -> &Arc<Route> {
+    /// The route of `space`'s torrents that are on these networks.
+    pub(crate) fn of(&self, space: Option<&str>, via: Via) -> &Arc<Route> {
         let set = || {
             let own = space.and_then(|s| self.spaces.get(s));
             own.unwrap_or(&self.server)
         };
-        match way {
-            Way::Internet => &set().internet,
-            Way::Both => &set().both,
-            Way::I2p => &self.i2p,
-            Way::Apart => &self.apart,
+        match via {
+            Via::Internet => &set().internet,
+            Via::Both => &set().both,
+            Via::I2p => &self.i2p,
+            Via::I2pApart => &self.apart,
         }
     }
 
@@ -299,14 +332,14 @@ impl Routes {
 }
 
 /// The right to use an uplink for a torrent. It ends when the uplink's network changes, or
-/// when the torrent's route no longer has the uplink.
+/// when the torrent's route no longer has the uplink: its space uses others now, or the torrent
+/// moved to other networks.
 #[derive(Debug, Clone)]
 pub(crate) struct Lease {
     pub(crate) uplink: Arc<Uplink>,
     /// The network's generation it is for.
     pub(crate) generation: u64,
-    pub(crate) space: Option<Arc<str>>,
-    pub(crate) way: Way,
+    pub(crate) tenant: Arc<Tenant>,
     pub(crate) private: bool,
     pub(crate) routes: watch::Receiver<Option<Arc<Routes>>>,
 }
@@ -327,10 +360,8 @@ impl Lease {
     async fn revoked(&self) {
         let mut routes = self.routes.clone();
         let gone = |r: &Option<Arc<Routes>>| {
-            r.as_ref().is_some_and(|r| {
-                !r.of(self.space.as_deref(), self.way)
-                    .allows(self.uplink.id, self.private)
-            })
+            r.as_ref()
+                .is_some_and(|r| !self.tenant.route(r).allows(self.uplink.id, self.private))
         };
         if routes.wait_for(gone).await.is_err() {
             // The session is gone, and what is left ends by itself.

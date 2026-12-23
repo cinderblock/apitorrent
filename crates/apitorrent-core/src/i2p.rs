@@ -3,6 +3,7 @@
 //! A torrent's networks are decided once, when it is added, and stored. After that only its
 //! user changes them: not a tracker someone adds, nor I2P being turned on or off.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -10,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use apitorrent_engine as engine;
 use apitorrent_engine::{I2pAddress, I2pConfig, I2pKeys, I2pReport, I2pRouter, I2pTunnels, Via};
 use apitorrent_i2p::{is_i2p_host, is_i2p_url};
+use apitorrent_metainfo::Magnet;
 use apitorrent_types::Settings;
 use apitorrent_types::i2p::{I2pSettings, I2pState, I2pStatus, TorrentNetwork};
 
@@ -21,14 +23,9 @@ use crate::{Core, CoreError, Key};
 const MAX_LENGTH: u8 = 7;
 const MAX_COUNT: u8 = 16;
 
-pub(crate) fn via(network: TorrentNetwork) -> Via {
-    match network {
-        TorrentNetwork::Internet => Via::Internet,
-        TorrentNetwork::I2p => Via::I2p,
-        TorrentNetwork::Both => Via::Both,
-    }
-}
-
+/// How a torrent's networks are stored. A torrent that is only on I2P now, and has been on the
+/// ordinary network, in this space or another, is 3: it never goes by our I2P address for
+/// torrents nobody can link to us (see [`Via::I2pApart`]).
 pub(crate) fn to_byte(network: TorrentNetwork) -> u8 {
     match network {
         TorrentNetwork::Internet => 0,
@@ -46,7 +43,15 @@ pub(crate) fn from_byte(b: u8) -> TorrentNetwork {
     }
 }
 
+/// What a magnet link says about where its torrent is: its trackers, and the peers on I2P.
+pub(crate) fn places(magnet: &Magnet) -> impl Iterator<Item = &str> {
+    let peers = magnet.peers.iter().map(String::as_str);
+    let there = peers.filter(|p| is_i2p_host(p.split(':').next().unwrap_or(p)));
+    magnet.trackers.iter().map(String::as_str).chain(there)
+}
+
 /// The networks of a new torrent with these trackers of its own, when its user didn't choose.
+/// A magnet link has [`places`] instead.
 ///
 /// One whose trackers are all on I2P was made for I2P, and waits there rather than show itself
 /// anywhere else. One that has both kinds is only on I2P as long as that is turned on, since
@@ -54,7 +59,7 @@ pub(crate) fn from_byte(b: u8) -> TorrentNetwork {
 pub(crate) fn guess<'a>(trackers: impl IntoIterator<Item = &'a str>, on: bool) -> TorrentNetwork {
     let (mut there, mut here) = (false, false);
     for t in trackers {
-        if is_i2p_url(t) {
+        if is_i2p_url(t) || is_i2p_host(t.split(':').next().unwrap_or(t)) {
             there = true;
         } else {
             here = true;
@@ -161,7 +166,65 @@ impl I2pKeys for StoredKeys {
     }
 }
 
+/// The torrents we have been on the ordinary network with, by id: those stored that way, and
+/// every one since the start. Whoever saw one there can link our I2P address for it to us.
+#[derive(Debug)]
+pub(crate) struct SeenOnInternet(Mutex<HashSet<String>>);
+
+impl SeenOnInternet {
+    pub(crate) fn new(ids: HashSet<String>) -> Self {
+        Self(Mutex::new(ids))
+    }
+
+    fn add(&self, id: &str) -> bool {
+        let mut ids = self.0.lock().expect("lock poisoned");
+        !ids.contains(id) && ids.insert(id.to_owned())
+    }
+
+    fn has(&self, id: &str) -> bool {
+        self.0.lock().expect("lock poisoned").contains(id)
+    }
+}
+
 impl Core {
+    /// How a torrent that is on `network` gets there.
+    pub(crate) fn via(&self, id: &str, network: TorrentNetwork) -> Via {
+        match network {
+            TorrentNetwork::Internet => Via::Internet,
+            TorrentNetwork::I2p if self.inner.seen_on_internet.has(id) => Via::I2pApart,
+            TorrentNetwork::I2p => Via::I2p,
+            TorrentNetwork::Both => Via::Both,
+        }
+    }
+
+    /// The same, for one that is about to go there. The first time on the ordinary network,
+    /// other spaces' entries of it that are only on I2P leave the address we have for those.
+    pub(crate) fn enter(&self, id: &str, network: TorrentNetwork) -> Via {
+        if network != TorrentNetwork::I2p && self.inner.seen_on_internet.add(id) {
+            let fetching: Vec<Key> = {
+                let pending = self.inner.pending.read().expect("pending lock poisoned");
+                let there = pending.iter().filter(|(k, p)| {
+                    k.id == id && p.network == TorrentNetwork::I2p && p.fetch.is_some()
+                });
+                there.map(|(k, _)| k.clone()).collect()
+            };
+            for key in fetching {
+                self.start_fetch(&key);
+            }
+            let running: Vec<_> = {
+                let torrents = self.inner.torrents.read().expect("torrents lock poisoned");
+                let there = (torrents.iter())
+                    .filter(|(k, e)| k.id == id && e.network == TorrentNetwork::I2p);
+                there.map(|(k, e)| (k.engine(), e.handle.clone())).collect()
+            };
+            // The engine does this itself when both are in one swarm.
+            for (key, handle) in running {
+                tokio::spawn(async move { handle.set_via(key, Via::I2pApart).await });
+            }
+        }
+        self.via(id, network)
+    }
+
     /// The networks of a new torrent: what its user chose, or what its trackers suggest.
     pub(crate) fn network_for_new<'a>(
         &self,
@@ -220,7 +283,8 @@ impl Core {
             e.network = network;
             e.handle.clone()
         };
-        handle.set_via(key.engine(), via(network)).await;
+        let via = self.enter(&key.id, network);
+        handle.set_via(key.engine(), via).await;
         Ok(())
     }
 }
@@ -243,6 +307,20 @@ mod tests {
         ] {
             let got = [true, false].map(|on| guess(trackers.iter().copied(), on));
             assert_eq!(got, [on, off], "{trackers:?}");
+        }
+    }
+
+    #[test]
+    fn a_magnet_link_with_a_peer_on_i2p_is_for_i2p() {
+        let hash = "ab".repeat(20);
+        let peer = format!("{}.b32.i2p", "a".repeat(52));
+        for (rest, network) in [
+            (format!("x.pe={peer}"), TorrentNetwork::I2p),
+            ("x.pe=192.0.2.1:6881".to_owned(), TorrentNetwork::Internet),
+        ] {
+            let link = format!("magnet:?xt=urn:btih:{hash}&{rest}");
+            let magnet = Magnet::parse(&link).unwrap();
+            assert_eq!(guess(places(&magnet), true), network, "{rest}");
         }
     }
 

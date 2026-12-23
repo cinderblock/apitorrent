@@ -33,7 +33,7 @@ use crate::announce::{AnnounceNow, AnnounceRefused, Job, Totals, credits_account
 use crate::limits::Throttle;
 use crate::peer::{self, PeerCmd, PeerEvent};
 use crate::picker::PeerKey;
-use crate::route::{Route, Via, Way};
+use crate::route::{Route, Tenant, Via};
 use crate::session::Shared;
 use crate::voices::{Heard, Outgoing, VoiceId, Voices};
 
@@ -271,9 +271,8 @@ struct Fetcher {
     pieces: Vec<Option<(Bytes, PeerAddr)>>,
     last_dht: Option<Instant>,
     last_error: Option<String>,
-    /// Whose network interfaces it uses.
-    space: Option<Arc<str>>,
-    way: Way,
+    /// Whose network interfaces it uses, and the networks it is on.
+    tenant: Arc<Tenant>,
     /// It keeps to one address at a time, as a private torrent does: some tracker in the link
     /// keeps an account's counts.
     private: bool,
@@ -304,9 +303,9 @@ pub(crate) fn start(
     ));
     // The tiers `torrent_file` gives the torrent: one tracker each.
     let tiers: Vec<Vec<String>> = trackers.iter().map(|t| vec![t.clone()]).collect();
-    let way = Way::new(via, false);
-    shared.i2p().want(way);
-    let route = shared.route_of(space, way);
+    let tenant = Tenant::new(space, via);
+    shared.i2p().want(via);
+    let route = tenant.route(&shared.routes()).clone();
     let voices = Voices::new(
         tiers,
         crate::torrent::announce_hashes(&hashes),
@@ -317,8 +316,7 @@ pub(crate) fn start(
     );
     let (answers_tx, answers) = mpsc::unbounded_channel();
     let mut f = Fetcher {
-        space: space.map(Arc::from),
-        way,
+        tenant,
         private: trackers.iter().any(|t| credits_accounts(t, false)),
         route,
         turn: 0,
@@ -375,7 +373,7 @@ impl Fetcher {
     /// After a change of network, start over with every peer seen: failing to reach them, or
     /// the trackers, said nothing about them.
     fn follow_network(&mut self) {
-        let route = self.shared.route_of(self.space.as_deref(), self.way);
+        let route = self.tenant.route(&self.shared.routes()).clone();
         if Arc::ptr_eq(&route, &self.route) {
             return;
         }
@@ -506,8 +504,7 @@ impl Fetcher {
     fn spawn_announce(&self, out: Outgoing) {
         let req = crate::torrent::announce_request(&out, LEFT_UNKNOWN, false);
         let answers = self.answers_tx.clone();
-        let sending =
-            crate::torrent::send_announce(&self.shared, self.space.as_ref(), self.way, out, req);
+        let sending = crate::torrent::send_announce(&self.shared, &self.tenant, out, req);
         tokio::spawn(async move {
             let (out, result) = sending.await;
             let _ = answers.send((out.voice, out.job, result));
@@ -560,9 +557,7 @@ impl Fetcher {
                 continue;
             };
             let identity = self.route.identity_on(uplink, self.private);
-            let lease = self
-                .shared
-                .lease(uplink, self.space.clone(), self.way, self.private);
+            let lease = self.shared.lease(uplink, &self.tenant, self.private);
             let key = self.shared.next_key();
             self.peers.insert(
                 key,

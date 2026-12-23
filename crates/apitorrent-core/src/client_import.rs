@@ -988,7 +988,7 @@ pub fn plan(state: &ClientState, t: &Target<'_>) -> Plan {
                     linked: None,
                     file_paths: None,
                     trackers: None,
-                    network: crate::i2p::guess(magnet.trackers.iter().map(String::as_str), t.i2p),
+                    network: crate::i2p::guess(crate::i2p::places(&magnet), t.i2p),
                 };
                 position += 1;
                 out.magnets.push(PlannedMagnet {

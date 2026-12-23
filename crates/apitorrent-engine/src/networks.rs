@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use apitorrent_netif::{Binding, Interface, Net, WATCH_EVERY, interfaces};
 
 use crate::i2p::I2pAddress;
-use crate::route::{Choice, Name, NetworkSet, Networks, Route, Routes, Way, Ways, choose};
+use crate::route::{Choice, Name, NetworkSet, Networks, Route, Routes, Via, Ways, choose};
 use crate::session::Shared;
 use crate::uplink::{Identity, Uplink};
 
@@ -210,11 +210,11 @@ impl Shared {
 
         let before = self.routes.borrow().clone();
         // The one there was, when nothing about it is new.
-        let settle = |route: Route, space: Option<&str>, way: Way| {
+        let settle = |route: Route, space: Option<&str>, via: Via| {
             let old = before
                 .as_ref()
                 .filter(|b| space.is_none_or(|s| b.spaces.contains_key(s)));
-            match old.map(|b| b.of(space, way)) {
+            match old.map(|b| b.of(space, via)) {
                 Some(old) if old.same(&route) => old.clone(),
                 _ => Arc::new(route),
             }
@@ -253,8 +253,8 @@ impl Shared {
             };
             let space = owner.as_deref();
             Ways {
-                both: settle(route.with(mixed), space, Way::Both),
-                internet: settle(route, space, Way::Internet),
+                both: settle(route.with(mixed), space, Via::Both),
+                internet: settle(route, space, Via::Internet),
             }
         };
         let mut server = None;
@@ -271,8 +271,8 @@ impl Shared {
         let routes = Routes {
             server: server.expect("the server always has a set"),
             spaces,
-            i2p: settle(Route::only(i2p.uplink(I2pAddress::Alone)), None, Way::I2p),
-            apart: settle(Route::only(mixed), None, Way::Apart),
+            i2p: settle(Route::only(i2p.uplink(I2pAddress::Alone)), None, Via::I2p),
+            apart: settle(Route::only(mixed), None, Via::I2pApart),
         };
         let same = before.as_ref().is_some_and(|b| {
             b.spaces.len() == routes.spaces.len()

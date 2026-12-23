@@ -500,6 +500,7 @@ struct Inner {
     /// The queue had limits at its last pass (see `Core::apply_queue`).
     queue_was_limited: std::sync::atomic::AtomicBool,
     pending: RwLock<HashMap<Key, Pending>>,
+    seen_on_internet: i2p::SeenOnInternet,
     /// The engine torrents, by torrent id. Locked after `torrents` when both are needed.
     swarms: Mutex<HashMap<TorrentId, Swarm>>,
     spaces: RwLock<BTreeMap<SpaceId, Space>>,
@@ -677,6 +678,7 @@ impl Core {
             dht.state = apitorrent_dht::PersistedState::from_bytes(&bytes).ok();
         }
         let automation = automation::Automation::open(&config.data_dir)?;
+        let seen_on_internet = db.seen_on_internet()?;
         let db = Arc::new(Mutex::new(db));
         session_config.i2p = i2p::config(&settings);
         session_config.i2p_keys = Arc::new(i2p::StoredKeys(db.clone()));
@@ -695,6 +697,7 @@ impl Core {
                 showing: Mutex::default(),
                 queue_was_limited: std::sync::atomic::AtomicBool::new(false),
                 pending: RwLock::new(HashMap::new()),
+                seen_on_internet: i2p::SeenOnInternet::new(seen_on_internet),
                 swarms: Mutex::new(HashMap::new()),
                 spaces: RwLock::new(spaces),
                 store: Store::new(),
@@ -3081,14 +3084,20 @@ impl Core {
     /// Start (or restart) the metadata fetch for a pending magnet link. When it finishes,
     /// the torrent starts for real.
     fn start_fetch(&self, key: &Key) {
+        let network = {
+            let pending = self.inner.pending.read().expect("pending lock poisoned");
+            pending.get(key).map(|p| p.network)
+        };
+        let Some(network) = network else { return };
+        let via = self.enter(&key.id, network);
         let mut pending = self.inner.pending.write().expect("pending lock poisoned");
-        let Some(p) = pending.get_mut(key) else {
+        // Whoever moved it to another network since starts it there.
+        let Some(p) = pending.get_mut(key).filter(|p| p.network == network) else {
             return;
         };
-        let network = p.network;
         let space = engine_space(key.space);
         let session = &self.inner.session;
-        let mut fetch = session.fetch_metadata(&p.magnet, Some(&space), i2p::via(network));
+        let mut fetch = session.fetch_metadata(&p.magnet, Some(&space), via);
         let (cancel_tx, cancel_rx) = oneshot::channel();
         p.fetch = Some((fetch.watch(), cancel_tx));
         p.announce = Some(fetch.announce_handle());
@@ -3635,7 +3644,7 @@ impl Core {
                 let suggested_space =
                     crate::spaces::suggest_space(&writable, &name, &trackers, &[]);
                 Ok(TorrentPreview {
-                    network: self.network_for_new(None, magnet.trackers.iter().map(String::as_str)),
+                    network: self.network_for_new(None, i2p::places(&magnet)),
                     already_in_spaces: present_in(&id),
                     id,
                     name,
@@ -3721,7 +3730,7 @@ impl Core {
         };
         let name = magnet.display_name.clone().unwrap_or_else(|| id.clone());
         let naming = self.choose_naming(&save_path).await;
-        let network = self.network_for_new(req.network, magnet.trackers.iter().map(String::as_str));
+        let network = self.network_for_new(req.network, i2p::places(&magnet));
         let limits = req.limits.unwrap_or_default();
         let file_options = crate::files::FileOptions {
             order: req.file_order,
@@ -3870,7 +3879,7 @@ impl Core {
             limits: engine_limits(limits),
             group: group.clone(),
             space: Some(engine_space(key.space)),
-            via: i2p::via(network),
+            via: self.enter(&key.id, network),
             paused: paused || queued,
             certificate: certificate.as_deref().cloned(),
             tracker_session,
@@ -5489,7 +5498,7 @@ impl Core {
                     limits: engine_limits(x.limits),
                     group: x.group.clone(),
                     space: Some(engine_space(k.space)),
-                    via: i2p::via(x.network),
+                    via: self.via(id, x.network),
                     paused: x.paused || x.queued,
                     certificate: x.certificate.as_deref().cloned(),
                     tracker_session: None,
@@ -5513,7 +5522,7 @@ impl Core {
                 entry: first.engine(),
                 trackers: Some(e.trackers.clone()),
                 space: Some(engine_space(first.space)),
-                via: i2p::via(e.network),
+                via: self.via(id, e.network),
                 file_paths,
                 file_locations: e.files.locations(e.torrent.info.files.len()),
                 hold_downloads: e.held_for_space,

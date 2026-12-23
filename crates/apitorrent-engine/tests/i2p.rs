@@ -406,7 +406,8 @@ async fn a_torrent_on_i2p_is_nowhere_else() {
     ]);
     let of_hidden = world.heard_of(&hidden.torrent);
     assert_eq!(of_hidden, BTreeSet::new(), "before the comparison");
-    let deadline = tokio::time::Instant::now() + PATIENCE;
+    // On a busy machine the DHT's first query can go unanswered. It asks again after 30 s.
+    let deadline = tokio::time::Instant::now() + 2 * PATIENCE;
     loop {
         let heard = world.heard_of(&open.torrent);
         if heard == all {
@@ -511,13 +512,18 @@ async fn when_the_router_goes_away_it_waits_and_says_why() {
 async fn a_magnet_link_over_i2p() {
     let world = Ordinary::start().await;
     let router = TestRouter::start().await.unwrap();
-    TestTracker::start(&router, "tracker.i2p");
+    let tracker = TestTracker::start(&router, "tracker.i2p");
     let (a, b) = (
         session(&world, &router).await,
         session(&world, &router).await,
     );
     let hidden = sample(&world, "hidden.bin", &[TRACKER]);
     hidden.seed(&a, Via::I2p).await;
+    // Or the link asks first, and isn't to ask again for a minute.
+    eventually("the tracker knows the seed", || {
+        !tracker.requests().is_empty()
+    })
+    .await;
     let uri = format!(
         "magnet:?xt=urn:btih:{}&tr={}&tr={}&x.pe={}",
         hash_of(&hidden),
@@ -564,7 +570,8 @@ async fn a_mixed_torrent_is_in_both_places_at_an_address_of_its_own() {
     assert_eq!(there, [PeerAddr::from(other)]);
 
     // Another entry has it over I2P only: it goes by the address that is given away already.
-    // Once the other one stops, by the one that isn't.
+    // It stays there when the other one stops: at the one that isn't, whoever saw the torrent
+    // on the ordinary network could link that address to us.
     seed.add_entry(EntryParams {
         via: Via::I2p,
         ..EntryParams::new(1)
@@ -575,9 +582,9 @@ async fn a_mixed_torrent_is_in_both_places_at_an_address_of_its_own() {
     let c = session(&world, &router).await;
     let late = mixed.fetch(&c, Via::I2p);
     late.add_peers([other, alone]).await;
-    let there = peers_until_finished("the download from the hidden one", &late).await;
+    let there = peers_until_finished("the download from the other entry", &late).await;
     let there: Vec<_> = there.into_iter().map(|p| p.addr).collect();
-    assert_eq!(there, [PeerAddr::from(alone)]);
+    assert_eq!(there, [PeerAddr::from(other)]);
 
     // Taken off I2P, nothing of it stays there.
     seed.remove_entry(1).await;
@@ -586,6 +593,89 @@ async fn a_mixed_torrent_is_in_both_places_at_an_address_of_its_own() {
     let used = seed.trackers().await;
     let used: Vec<_> = used.iter().filter(|t| !t.unused).collect();
     assert!(used.iter().all(|t| t.url != TRACKER), "{used:?}");
+    late.pause().await;
+
+    // Only on I2P from now on, it still isn't where nobody knows us.
+    seed.set_via(0, Via::I2p).await;
+    let d = session(&world, &router).await;
+    let last = mixed.fetch(&d, Via::I2p);
+    last.add_peers([other, alone]).await;
+    let there = peers_until_finished("the download after the move", &last).await;
+    let there: Vec<_> = there.into_iter().map(|p| p.addr).collect();
+    assert_eq!(there, [PeerAddr::from(other)]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn moved_to_i2p_it_drops_what_it_was_asking_for() {
+    let world = Ordinary::start().await;
+    let router = TestRouter::start().await.unwrap();
+    let s = session(&world, &router).await;
+    let slow = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/announce", slow.local_addr().unwrap());
+    let t = sample(&world, "open.bin", &[&url]).fetch(&s, Via::Internet);
+    let (mut asked, _) = slow.accept().await.unwrap();
+    let mut request = [0; 4096];
+    assert_ne!(asked.read(&mut request).await.unwrap(), 0);
+    t.set_via(0, Via::I2p).await;
+    let closed = tokio::time::timeout(QUIET, asked.read(&mut request)).await;
+    assert!(
+        matches!(closed.expect("it is still waiting"), Ok(0) | Err(_)),
+        "it said more"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_router_that_forgets_us_is_told_again() {
+    let world = Ordinary::start().await;
+    let router = TestRouter::start().await.unwrap();
+    TestTracker::start(&router, "tracker.i2p");
+    let s = session(&world, &router).await;
+    sample(&world, "hidden.bin", &[TRACKER])
+        .seed(&s, Via::I2p)
+        .await;
+    let us = alone(&s).await;
+    router.forget();
+    eventually("back on the network", || router.online() == [us]).await;
+    assert_eq!(alone(&s).await, us);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn made_up_peers_on_i2p_hold_up_nobody_else() {
+    let world = Ordinary::start().await;
+    let router = TestRouter::start().await.unwrap();
+    let s = session(&world, &router).await;
+    let (one, two) = (
+        sample(&world, "one.bin", &[]),
+        sample(&world, "two.bin", &[]),
+    );
+    let (liar, honest) = (Puppet::new(&router).await, Puppet::new(&router).await);
+    let t = one.fetch(&s, Via::I2p);
+    t.add_peers([liar.address()]).await;
+    let (mut stream, _, ext) = liar.meet(hash_of(&one)).await;
+    let pex = ext.id_of(names::I2P_PEX).unwrap();
+    router.keep_waiting();
+    let tried = || {
+        let connects = |l: &&String| l.starts_with("STREAM CONNECT");
+        router.log().iter().filter(connects).count()
+    };
+    let before = tried();
+    for n in 0..20 {
+        let lies = I2pPexMessage {
+            added: (0..100)
+                .map(|m| ([[n, m]; 16].concat().try_into().unwrap(), PexFlags(0)))
+                .collect(),
+            dropped: Vec::new(),
+        };
+        say(&mut stream, pex, &lies.encode()).await;
+    }
+    eventually("it tries some", || tried() - before == 16).await;
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(tried() - before, 16, "at a time");
+    let other = two.fetch(&s, Via::I2p);
+    other.add_peers([honest.address()]).await;
+    tokio::time::timeout(PATIENCE, honest.meet(hash_of(&two)))
+        .await
+        .expect("another torrent connects");
 }
 
 /// A peer on I2P that is played by hand.

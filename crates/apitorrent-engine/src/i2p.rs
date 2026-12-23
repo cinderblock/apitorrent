@@ -7,9 +7,9 @@
 //!
 //! We are at two I2P addresses at most, each on the network only once a torrent needs it:
 //! - *alone*, for torrents that are only on I2P;
-//! - *mixed*, for torrents that are on the ordinary network too. Whoever meets one of those in
-//!   both places can tell that they are the same client. That gives this address away, and says
-//!   nothing about the other.
+//! - *mixed*, for torrents that are on the ordinary network too, or have been. Whoever meets one
+//!   of those in both places can tell that they are the same client. That gives this address
+//!   away, and says nothing about the other.
 
 use std::fmt;
 use std::io;
@@ -26,7 +26,7 @@ use apitorrent_tracker::i2p::announce;
 use crate::address::{PeerAddr, Transport};
 use crate::limits::Counter;
 use crate::peer::{Announcing, BoxIo, Connecting, Overlay};
-use crate::route::Way;
+use crate::route::Via;
 use crate::session::{Arrival, CameIn, Shared, route_incoming};
 use crate::uplink::{Told, Uplink};
 
@@ -42,6 +42,10 @@ const ACCEPTS: usize = 3;
 /// Connections being opened at once. They take up to a minute and a half, so they don't count
 /// with those on the ordinary network, which they would hold up.
 const HALF_OPEN: usize = 32;
+/// Of those, one torrent's. A swarm full of made-up addresses doesn't hold up the others.
+pub(crate) const HALF_OPEN_EACH: usize = 16;
+/// Incoming connections that haven't said yet which torrent they are for.
+const ARRIVING: usize = 64;
 
 /// How to reach the I2P router, and what it does for us.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,7 +59,7 @@ pub struct I2pConfig {
 pub enum I2pAddress {
     /// For torrents that are only on I2P.
     Alone,
-    /// For torrents that are on the ordinary network too.
+    /// For torrents that are on the ordinary network too, or have been.
     Mixed,
 }
 
@@ -175,6 +179,7 @@ pub(crate) struct I2p {
     config: watch::Sender<Option<I2pConfig>>,
     keys: Arc<dyn I2pKeys>,
     pub(crate) half_open: Arc<Counter>,
+    arriving: Arc<Counter>,
 }
 
 impl I2p {
@@ -205,6 +210,7 @@ impl I2p {
             config: watch::Sender::new(config),
             keys,
             half_open: Counter::new(HALF_OPEN),
+            arriving: Counter::new(ARRIVING),
         })
     }
 
@@ -219,12 +225,12 @@ impl I2p {
         &self.side(which).uplink
     }
 
-    /// A torrent goes this way now.
-    pub(crate) fn want(&self, way: Way) {
-        let side = match way {
-            Way::Internet => return,
-            Way::I2p => &self.alone,
-            Way::Apart | Way::Both => &self.mixed,
+    /// A torrent is on these networks now.
+    pub(crate) fn want(&self, via: Via) {
+        let side = match via {
+            Via::Internet => return,
+            Via::I2p => &self.alone,
+            Via::I2pApart | Via::Both => &self.mixed,
         };
         side.wanted
             .send_if_modified(|w| !std::mem::replace(w, true));
@@ -426,25 +432,31 @@ async fn serve(
         generation: uplink.net.generation(),
         uplink,
     };
-    let accepting = (0..ACCEPTS).map(|n| accept(weak, &session, &way, n));
+    let accepting = (0..ACCEPTS).map(|n| Box::pin(accept(weak, &session, &way, n)));
     tokio::select! {
         why = control.ended() => why.to_string(),
-        _ = futures_util::future::join_all(accepting) => String::new(),
+        (why, ..) = futures_util::future::select_all(accepting) => why,
     }
 }
 
-/// Take incoming connections, one at a time. Ends only with the engine's session.
-async fn accept(weak: &Weak<Shared>, session: &sam::Session, way: &CameIn, n: usize) {
+/// Take incoming connections, one at a time. Ends with the session, and says why.
+async fn accept(weak: &Weak<Shared>, session: &sam::Session, way: &CameIn, n: usize) -> String {
     loop {
         let taken = async { session.listen().await?.accept().await };
         match taken.await {
             Ok((stream, from)) => {
-                let Some(shared) = weak.upgrade() else { return };
+                let Some(shared) = weak.upgrade() else {
+                    return String::new();
+                };
                 let addr = PeerAddr::from(from);
                 if shared.filter.is_blocked(&addr.host()) {
                     tracing::debug!(%addr, "refused a blocked peer");
                     continue;
                 }
+                let Some(slot) = shared.i2p().arriving.try_acquire() else {
+                    tracing::debug!(%addr, "refused a peer: too many are arriving");
+                    continue;
+                };
                 let arrival = Arrival {
                     stream: Box::new(stream),
                     transport: Transport::I2p,
@@ -452,14 +464,23 @@ async fn accept(weak: &Weak<Shared>, session: &sam::Session, way: &CameIn, n: us
                     from_self: false,
                     way: way.clone(),
                 };
-                tokio::spawn(route_incoming(arrival, shared));
+                tokio::spawn(async move {
+                    route_incoming(arrival, shared).await;
+                    drop(slot);
+                });
             }
             // An older router. The first one has it.
             Err(SamError::Refused {
                 why: Refusal::AlreadyAccepting,
                 ..
             }) if n > 0 => std::future::pending().await,
-            // When it is the session that is over, `control` says so.
+            // The router started again, and what was connected to it hasn't noticed.
+            Err(
+                error @ SamError::Refused {
+                    why: Refusal::InvalidId,
+                    ..
+                },
+            ) => return error.to_string(),
             Err(error) => {
                 tracing::debug!(%error, "I2P: could not take a connection");
                 tokio::time::sleep(ACCEPT_RETRY).await;

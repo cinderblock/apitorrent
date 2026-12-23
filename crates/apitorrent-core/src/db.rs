@@ -1,5 +1,6 @@
 //! The instance database: SQLite in WAL mode with embedded, forward-only migrations.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use rusqlite::types::{Assign, FromSql, FromSqlResult, ToSql, ValueRef};
@@ -764,10 +765,7 @@ impl Database {
     }
 
     /// The torrent ids a space has (with metadata or not).
-    pub fn torrent_ids(
-        &self,
-        space: SpaceId,
-    ) -> rusqlite::Result<std::collections::HashSet<String>> {
+    pub fn torrent_ids(&self, space: SpaceId) -> rusqlite::Result<HashSet<String>> {
         let mut stmt = self
             .conn
             .prepare("SELECT id FROM torrents WHERE space_id = ?1")?;
@@ -870,7 +868,7 @@ impl Database {
                 crate::i2p::to_byte(row.network),
             ],
         )?;
-        Ok(())
+        self.mark_seen_on_internet(&row.id)
     }
 
     pub fn contains(&self, key: &Key) -> rusqlite::Result<bool> {
@@ -1033,7 +1031,7 @@ impl Database {
     }
 
     /// Every torrent started by force.
-    pub fn forced(&self) -> rusqlite::Result<std::collections::HashSet<Key>> {
+    pub fn forced(&self) -> rusqlite::Result<HashSet<Key>> {
         let mut stmt = self
             .conn
             .prepare("SELECT space_id, id FROM torrents WHERE forced")?;
@@ -1261,12 +1259,32 @@ impl Database {
         Ok(())
     }
 
+    /// One that has been on the ordinary network stays marked as such (see `i2p::to_byte`).
     pub fn set_network(&self, key: &Key, network: TorrentNetwork) -> rusqlite::Result<()> {
         self.conn.execute(
-            "UPDATE torrents SET network = ?3 WHERE space_id = ?1 AND id = ?2",
+            "UPDATE torrents SET network = iif(?3 = 1 AND network <> 1, 3, ?3)
+             WHERE space_id = ?1 AND id = ?2",
             params![key.space, key.id, crate::i2p::to_byte(network)],
         )?;
+        self.mark_seen_on_internet(&key.id)
+    }
+
+    /// Mark a torrent's entries that are only on I2P, if another one isn't.
+    fn mark_seen_on_internet(&self, id: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET network = 3 WHERE id = ?1 AND network = 1
+             AND EXISTS (SELECT 1 FROM torrents WHERE id = ?1 AND network <> 1)",
+            [id],
+        )?;
         Ok(())
+    }
+
+    /// The torrents that are, or have been, on the ordinary network.
+    pub fn seen_on_internet(&self) -> rusqlite::Result<HashSet<String>> {
+        self.conn
+            .prepare("SELECT DISTINCT id FROM torrents WHERE network <> 1")?
+            .query_map([], |r| r.get(0))?
+            .collect()
     }
 
     pub fn set_label(&self, key: &Key, label: Option<&str>) -> rusqlite::Result<()> {
@@ -2242,6 +2260,43 @@ mod tests {
             db.set_network(&Key::new(1, "a"), choice).unwrap();
             assert_eq!(network(&db), choice);
         }
+    }
+
+    /// Whoever saw a torrent on the ordinary network could link our I2P address for it to us,
+    /// so it is remembered for as long as some space has the torrent.
+    #[test]
+    fn having_been_on_the_ordinary_network_is_kept() {
+        use TorrentNetwork::{Both, I2p, Internet};
+        let db = Database::open_in_memory().unwrap();
+        db.conn
+            .execute_batch("INSERT INTO spaces (slug, name, created_at) VALUES ('tv', 'TV', 1);")
+            .unwrap();
+        let add = |space, id: &str, network| {
+            db.insert_torrent(&TorrentRow {
+                space,
+                network,
+                ..row(id)
+            })
+            .unwrap();
+            Key::new(space, id)
+        };
+        let seen = || {
+            let mut ids: Vec<_> = db.seen_on_internet().unwrap().into_iter().collect();
+            ids.sort();
+            ids
+        };
+        let (a, b) = (add(1, "a", I2p), add(1, "b", Both));
+        assert_eq!(seen(), ["b"]);
+        // Moved, and moved again.
+        db.set_network(&a, I2p).unwrap();
+        db.set_network(&b, I2p).unwrap();
+        db.set_network(&b, I2p).unwrap();
+        assert_eq!(seen(), ["b"]);
+        assert!(db.torrents().unwrap().iter().all(|t| t.network == I2p));
+        // Another space has it too, for a while.
+        let other = add(2, "a", Internet);
+        db.remove_torrent(&other).unwrap();
+        assert_eq!(seen(), ["a", "b"]);
     }
 
     #[test]

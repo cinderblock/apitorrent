@@ -23,7 +23,7 @@ use crate::networks::{self, Planner};
 use crate::online;
 use crate::peer;
 use crate::reachability::ReachabilityReport;
-use crate::route::{Lease, Name, Networks, Route, Routes, Via, Way};
+use crate::route::{Lease, Name, Networks, Route, Routes, Tenant, Via};
 use crate::ssl::{self, Tls};
 use crate::torrent::{ActorMsg, AddTorrent, Incoming, TorrentActor, TorrentHandle};
 use crate::uplink::{Common, Identity, Uplink, web_seed_http};
@@ -277,10 +277,8 @@ pub(crate) type Claims = Arc<Mutex<Vec<Claim>>>;
 
 #[derive(Debug)]
 pub(crate) struct Claim {
-    /// Its space, on whose network interfaces the torrent may be found.
-    pub(crate) space: Option<Arc<str>>,
-    /// The networks it is on.
-    pub(crate) way: Way,
+    /// Where the torrent may be found.
+    pub(crate) tenant: Arc<Tenant>,
     /// In an SSL torrent, how it meets its peers.
     pub(crate) tls: Option<Arc<Tls>>,
 }
@@ -413,12 +411,7 @@ impl Shared {
 
     /// What `space`, or the server, uses now on the ordinary network.
     pub(crate) fn route(&self, space: Option<&str>) -> Arc<Route> {
-        self.route_of(space, Way::Internet)
-    }
-
-    /// What torrents of `space` that go this way use now.
-    pub(crate) fn route_of(&self, space: Option<&str>, way: Way) -> Arc<Route> {
-        self.routes().of(space, way).clone()
+        self.routes().of(space, Via::Internet).clone()
     }
 
     /// The server's first interface that is up: where the session is, when it can only be in
@@ -434,19 +427,17 @@ impl Shared {
             .or_else(|| self.uplinks().into_iter().next())
     }
 
-    /// The right to use `uplink` for a torrent of `space`, as it is now.
-    pub(crate) fn lease(
-        &self,
-        uplink: &Arc<Uplink>,
-        space: Option<Arc<str>>,
-        way: Way,
-        private: bool,
-    ) -> Lease {
+    /// Have every [`Lease`] look whether it still holds.
+    pub(crate) fn recheck_leases(&self) {
+        self.routes.send_modify(|_| {});
+    }
+
+    /// The right to use `uplink` for a torrent, as it is now.
+    pub(crate) fn lease(&self, uplink: &Arc<Uplink>, tenant: &Arc<Tenant>, private: bool) -> Lease {
         Lease {
             uplink: uplink.clone(),
             generation: uplink.net.generation(),
-            space,
-            way,
+            tenant: tenant.clone(),
             private,
             routes: self.routes.subscribe(),
         }
@@ -559,9 +550,7 @@ impl Registered {
 
 impl Claim {
     fn on(&self, routes: &Routes, uplink: u32, private: bool) -> bool {
-        routes
-            .of(self.space.as_deref(), self.way)
-            .allows(uplink, private)
+        self.tenant.route(routes).allows(uplink, private)
     }
 }
 

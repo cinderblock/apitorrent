@@ -2632,4 +2632,10 @@ async fn peers_added_by_hand_say_what_stops_them() {
     wait_for("the interface to go", || leech.stats().peers == 0).await;
     let answers = add(&[seeder.listen_addr()]).await;
     assert!(matches!(answers[..], [ByHand::NoNetwork]), "{answers:?}");
+    // The same with nothing but a backup.
+    let mut backup = NetworkSet::only(to(MISSING));
+    backup.members[0].backup = true;
+    leecher.set_networks(server(backup)).unwrap();
+    let answers = add(&[seeder.listen_addr()]).await;
+    assert!(matches!(answers[..], [ByHand::NoNetwork]), "{answers:?}");
 }
