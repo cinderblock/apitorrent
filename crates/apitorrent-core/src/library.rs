@@ -484,7 +484,7 @@ pub fn materialize(from: &Path, to: &Path, full: bool, allow_copy: bool) -> Opti
     }
     // Clone or copy beside the target, then rename, so a half-made file never sits at the
     // target path.
-    let tmp = to.with_extension("apitorrent-copy");
+    let tmp = apitorrent_engine::storage::beside(to, "apitorrent-copy");
     let _ = std::fs::remove_file(&tmp);
     let how = if reflink_copy::reflink(from, &tmp).is_ok() {
         Linked::Reflink
