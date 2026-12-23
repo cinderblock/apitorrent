@@ -384,8 +384,9 @@ I2P only never touches the ordinary network, and that nothing has to remember it
   that are on the ordinary network too. Whoever links the second to our IP address learns nothing
   about the first. Each is brought up when a torrent first needs it. A torrent that has been on
   the ordinary network, in any space, keeps to the second (`Via::I2pApart`), also after it is
-  moved to I2P only and after a restart. That is forgotten with its last entry. One that goes the
-  other way gives the first address away, and the UI says so.
+  moved to I2P only and after a restart. That is forgotten with its last entry. Torrents are
+  compared by each of their hashes, since a hybrid torrent and a link for it can have different
+  IDs. One that goes the other way gives the first address away, and the UI says so.
 - **A move takes effect at once**: every request and connection of a torrent holds a `Lease`,
   which ends when the torrent leaves that network. Only its goodbyes to the trackers there are
   still sent.
@@ -395,8 +396,10 @@ I2P only never touches the ordinary network, and that nothing has to remember it
 - **When the router can't be reached**, those torrents wait. It is tried again after 5 seconds,
   and then less often, up to every 2 minutes. `SessionStats::i2p` says how each address is doing.
 - **Addresses there cost nothing to make up**, so what strangers can cause is limited: a torrent
-  keeps track of 1000 peers on I2P, of which peer exchange can add 200, and dials 16 at once, of
-  32 in all. At most 64 incoming connections may be on their first message.
+  keeps track of 1000 peers on I2P, of which peer exchange can add 200, and forgets the ones it
+  couldn't reach to make room. It dials 16 at once, of 32 in all, and at most 64 incoming
+  connections may be on their first message. Both of those are counted for each address on its
+  own, so that using one up doesn't show at the other.
 - **Names ending in `.i2p` are never looked up**, whichever torrent or request they come from.
 - **The keys of the addresses** are in the database's `meta` table. They are never shown,
   logged, or put in a backup, and damaged ones are reported, not replaced.

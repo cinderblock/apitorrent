@@ -18,7 +18,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -90,6 +90,8 @@ pub(crate) struct Carried {
     post: Option<Post>,
     /// Answers to announces still under way.
     answers: Option<mpsc::UnboundedReceiver<Answer>>,
+    /// What the announces under way go by.
+    tenant: Arc<Tenant>,
 }
 
 impl Carried {
@@ -102,6 +104,13 @@ impl Carried {
             .take()
             .unwrap_or_else(|| mpsc::unbounded_channel().1);
         (voices, self.post.take(), answers)
+    }
+
+    /// The fetch's tenant, for the entry it was for, which is where `entry` says. What the
+    /// fetch has under way ends when the entry moves.
+    pub(crate) fn tenant(&self, entry: &Tenant) -> Arc<Tenant> {
+        self.tenant.replace(entry);
+        self.tenant.clone()
     }
 
     /// Drop the sessions without telling the trackers: someone else speaks for this peer
@@ -174,9 +183,21 @@ enum Cmd {
 pub struct FetchAnnounce {
     cmd: mpsc::WeakUnboundedSender<Cmd>,
     trackers: bool,
+    tenant: Arc<Tenant>,
+    shared: Weak<Shared>,
 }
 
 impl FetchAnnounce {
+    /// The link is on these networks from now on. The fetch doesn't move: drop it, and start
+    /// another. This ends what it has under way on a network the link isn't on any more, which
+    /// would outlive it.
+    pub fn moved(&self, via: Via) {
+        self.tenant.set_via(via);
+        if let Some(shared) = self.shared.upgrade() {
+            shared.recheck_leases();
+        }
+    }
+
     /// Try these peers too. `false` when the fetch is over.
     pub fn add_peers(&self, peers: impl IntoIterator<Item = impl Into<PeerAddr>>) -> bool {
         let peers = peers.into_iter().map(Into::into).collect();
@@ -209,6 +230,8 @@ pub struct MetadataFetch {
     trackers: bool,
     status: watch::Receiver<FetchStatus>,
     done: Option<oneshot::Receiver<Fetched>>,
+    tenant: Arc<Tenant>,
+    shared: Weak<Shared>,
 }
 
 impl MetadataFetch {
@@ -231,6 +254,8 @@ impl MetadataFetch {
         FetchAnnounce {
             cmd: self.cmd.downgrade(),
             trackers: self.trackers,
+            tenant: self.tenant.clone(),
+            shared: self.shared.clone(),
         }
     }
 
@@ -341,6 +366,7 @@ pub(crate) fn start(
     );
     let (answers_tx, answers) = mpsc::unbounded_channel();
     let (met_tx, met) = mpsc::unbounded_channel();
+    let (moves, weak) = (tenant.clone(), Arc::downgrade(&shared));
     let mut f = Fetcher {
         tenant,
         private: trackers.iter().any(|t| credits_accounts(t, false)),
@@ -353,6 +379,7 @@ pub(crate) fn start(
             voices: Some(voices),
             post: None,
             answers: None,
+            tenant: moves.clone(),
         },
         answers_tx,
         answers,
@@ -382,6 +409,8 @@ pub(crate) fn start(
         trackers: !trackers.is_empty(),
         status: status_rx,
         done: Some(done_rx),
+        tenant: moves,
+        shared: weak,
     }
 }
 

@@ -87,7 +87,7 @@ use apitorrent_engine::port_check::PortChecker;
 use apitorrent_engine::storage::Placement;
 use apitorrent_engine::{
     AddTorrent, EntryKey, EntryParams, EntryStats, PeerAddr, Session, SessionConfig, SpaceState,
-    TorrentHandle, TorrentState as EngineState, UnwantedPolicy as EnginePolicy,
+    TorrentHandle, TorrentState as EngineState, UnwantedPolicy as EnginePolicy, Via,
 };
 use apitorrent_metainfo::sanitize::Naming;
 use apitorrent_metainfo::{Magnet, Torrent};
@@ -3095,17 +3095,26 @@ impl Core {
     /// Start (or restart) the metadata fetch for a pending magnet link. When it finishes,
     /// the torrent starts for real.
     fn start_fetch(&self, key: &Key) {
-        let network = {
+        let link = {
             let pending = self.inner.pending.read().expect("pending lock poisoned");
-            pending.get(key).map(|p| p.network)
+            pending.get(key).map(|p| (p.magnet.info_hashes, p.network))
         };
-        let Some(network) = network else { return };
-        let via = self.enter(&key.id, network);
-        let mut pending = self.inner.pending.write().expect("pending lock poisoned");
-        // Whoever moved it to another network since starts it there.
-        let Some(p) = pending.get_mut(key).filter(|p| p.network == network) else {
+        let Some((hashes, network)) = link else {
             return;
         };
+        self.enter(hashes, network);
+        let mut pending = self.inner.pending.write().expect("pending lock poisoned");
+        // Whoever moved it to another network since starts it there.
+        let as_it_was = |p: &&mut Pending| p.network == network && !p.paused;
+        let Some(p) = pending.get_mut(key).filter(as_it_was) else {
+            return;
+        };
+        // Only now: another space can take the torrent to the ordinary network at any moment,
+        // and then looks for the fetches there are.
+        let via = self.via(hashes, network);
+        if let Some(old) = p.announce.take() {
+            old.moved(via);
+        }
         let space = engine_space(key.space);
         let session = &self.inner.session;
         let mut fetch = session.fetch_metadata(&p.magnet, Some(&space), via);
@@ -3604,14 +3613,8 @@ impl Core {
                     &trackers,
                     &match_files,
                 );
-                let network = if extra_trackers.is_empty() {
-                    self.network_for_new(None, tracker_urls(torrent))
-                } else {
-                    // A magnet link's take the place of the torrent's.
-                    self.network_for_new(None, extra_trackers.iter().map(String::as_str))
-                };
                 TorrentPreview {
-                    network,
+                    network: self.network_for_new(None, tracker_urls(torrent)),
                     already_in_spaces: present_in(&id),
                     id,
                     name: torrent.info.name.clone(),
@@ -3648,7 +3651,11 @@ impl Core {
                 if let Some(bytes) = known
                     && let Ok(torrent) = Torrent::from_bytes(&bytes)
                 {
-                    return Ok(preview_from_torrent(&torrent, &magnet.trackers));
+                    let preview = preview_from_torrent(&torrent, &magnet.trackers);
+                    return Ok(TorrentPreview {
+                        network: self.network_of_link(&magnet).unwrap_or(preview.network),
+                        ..preview
+                    });
                 }
                 let name = magnet.display_name.clone().unwrap_or_else(|| id.clone());
                 let trackers = tracker_hosts(magnet.trackers.iter().map(String::as_str));
@@ -3717,6 +3724,7 @@ impl Core {
                             .skip_files
                             .or(req.file_priorities.is_none().then_some(true)),
                         file_priorities: req.file_priorities.clone().or(prios),
+                        network: req.network.or_else(|| self.network_of_link(&magnet)),
                         ..req
                     },
                 )
@@ -3890,7 +3898,7 @@ impl Core {
             limits: engine_limits(limits),
             group: group.clone(),
             space: Some(engine_space(key.space)),
-            via: self.enter(&key.id, network),
+            via: self.enter(torrent.info_hashes(), network),
             paused: paused || queued,
             certificate: certificate.as_deref().cloned(),
             tracker_session,
@@ -3945,6 +3953,7 @@ impl Core {
             tracing::info!(torrent = %key, "joined the swarm another space runs");
         }
         let files = torrent.info.files.len();
+        let (hashes, started) = (torrent.info_hashes(), handle.clone());
         self.inner
             .torrents
             .write()
@@ -3992,6 +4001,10 @@ impl Core {
                     certificate,
                 },
             );
+        if self.via(hashes, network) == Via::I2pApart {
+            // Since it was started, perhaps.
+            started.set_apart(key.engine()).await;
+        }
         if joined {
             self.sync_priorities(&key.id).await;
         }
@@ -5509,7 +5522,7 @@ impl Core {
                     limits: engine_limits(x.limits),
                     group: x.group.clone(),
                     space: Some(engine_space(k.space)),
-                    via: self.via(id, x.network),
+                    via: self.via(x.torrent.info_hashes(), x.network),
                     paused: x.paused || x.queued,
                     certificate: x.certificate.as_deref().cloned(),
                     tracker_session: None,
@@ -5533,7 +5546,7 @@ impl Core {
                 entry: first.engine(),
                 trackers: Some(e.trackers.clone()),
                 space: Some(engine_space(first.space)),
-                via: self.via(id, e.network),
+                via: self.via(e.torrent.info_hashes(), e.network),
                 file_paths,
                 file_locations: e.files.locations(e.torrent.info.files.len()),
                 hold_downloads: e.held_for_space,
@@ -5583,6 +5596,11 @@ impl Core {
                 e.stats_seen = Mutex::new(handle.watch());
                 e.saved_seen = Mutex::new(handle.watch());
                 e.placed.iter_mut().for_each(|p| *p = false);
+                if self.via(e.torrent.info_hashes(), e.network) == Via::I2pApart {
+                    // Since it was started, perhaps.
+                    let (key, handle) = (k.engine(), handle.clone());
+                    tokio::spawn(async move { handle.set_apart(key).await });
+                }
             }
         }
         tracing::info!(torrent = %first, "the swarm moved to this space's files");

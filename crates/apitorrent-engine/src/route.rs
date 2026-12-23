@@ -121,6 +121,12 @@ impl Tenant {
         self.now().0 = space.map(Arc::from);
     }
 
+    /// Be where `other` is, in its place.
+    pub(crate) fn replace(&self, other: &Self) {
+        let there = other.now().clone();
+        *self.now() = there;
+    }
+
     pub(crate) fn route<'a>(&self, routes: &'a Routes) -> &'a Arc<Route> {
         let now = self.now();
         routes.of(now.0.as_deref(), now.1)

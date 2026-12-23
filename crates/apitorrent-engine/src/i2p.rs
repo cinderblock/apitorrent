@@ -169,6 +169,10 @@ struct Side {
     /// Set by the first torrent that needs it, and never cleared.
     wanted: watch::Sender<bool>,
     state: watch::Sender<I2pState>,
+    // Not shared with the other address: whoever used up one and saw the other wait would know
+    // that both are ours.
+    half_open: Arc<Counter>,
+    arriving: Arc<Counter>,
 }
 
 /// I2P, for a whole session.
@@ -178,8 +182,6 @@ pub(crate) struct I2p {
     mixed: Side,
     config: watch::Sender<Option<I2pConfig>>,
     keys: Arc<dyn I2pKeys>,
-    pub(crate) half_open: Arc<Counter>,
-    arriving: Arc<Counter>,
 }
 
 impl I2p {
@@ -202,6 +204,8 @@ impl I2p {
                 } else {
                     I2pState::Off
                 }),
+                half_open: Counter::new(HALF_OPEN),
+                arriving: Counter::new(ARRIVING),
             })
         };
         Ok(Self {
@@ -209,8 +213,6 @@ impl I2p {
             mixed: side(I2pAddress::Mixed)?,
             config: watch::Sender::new(config),
             keys,
-            half_open: Counter::new(HALF_OPEN),
-            arriving: Counter::new(ARRIVING),
         })
     }
 
@@ -223,6 +225,13 @@ impl I2p {
 
     pub(crate) fn uplink(&self, which: I2pAddress) -> &Arc<Uplink> {
         &self.side(which).uplink
+    }
+
+    /// Connections being opened from the address `uplink` is.
+    pub(crate) fn half_open(&self, uplink: &Uplink) -> &Arc<Counter> {
+        let mixed = uplink.id == self.mixed.uplink.id;
+        let side = if mixed { &self.mixed } else { &self.alone };
+        &side.half_open
     }
 
     /// A torrent is on these networks now.
@@ -432,7 +441,7 @@ async fn serve(
         generation: uplink.net.generation(),
         uplink,
     };
-    let accepting = (0..ACCEPTS).map(|n| Box::pin(accept(weak, &session, &way, n)));
+    let accepting = (0..ACCEPTS).map(|n| Box::pin(accept(weak, which, &session, &way, n)));
     tokio::select! {
         why = control.ended() => why.to_string(),
         (why, ..) = futures_util::future::select_all(accepting) => why,
@@ -440,7 +449,13 @@ async fn serve(
 }
 
 /// Take incoming connections, one at a time. Ends with the session, and says why.
-async fn accept(weak: &Weak<Shared>, session: &sam::Session, way: &CameIn, n: usize) -> String {
+async fn accept(
+    weak: &Weak<Shared>,
+    which: I2pAddress,
+    session: &sam::Session,
+    way: &CameIn,
+    n: usize,
+) -> String {
     loop {
         let taken = async { session.listen().await?.accept().await };
         match taken.await {
@@ -453,7 +468,7 @@ async fn accept(weak: &Weak<Shared>, session: &sam::Session, way: &CameIn, n: us
                     tracing::debug!(%addr, "refused a blocked peer");
                     continue;
                 }
-                let Some(slot) = shared.i2p().arriving.try_acquire() else {
+                let Some(slot) = shared.i2p().side(which).arriving.try_acquire() else {
                     tracing::debug!(%addr, "refused a peer: too many are arriving");
                     continue;
                 };

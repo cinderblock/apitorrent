@@ -49,8 +49,8 @@ two for that torrent.
   around. A tracker is only announced to over its own network; one that isn't used is listed as
   such (`TrackerInfo.unused`).
 - **Peer exchange stays on its network**: `i2p_pex` with I2P peers, `ut_pex` with the others.
-- **I2P dials have their own limit** (32 at once, 16 for one torrent), since each can take over
-  a minute.
+- **I2P dials have their own limit** (32 at once for each address, 16 for one torrent), since
+  each can take over a minute.
 - **The router's connection.** One on loopback is reached directly. Any other goes over the
   server's network interfaces, so it fails closed like the rest. Never through the proxy. Force
   proxy doesn't turn I2P off.
@@ -135,6 +135,10 @@ Each one gets a test that an I2P torrent doesn't use it over the ordinary networ
   Fixed: it keeps to the *mixed* one. Also fixed: requests under way outlived a move to I2P; a
   router that vanished without closing its connections was taken for a working one; made-up peers
   could fill the dial limit; and a few smaller ones.
+- 2026-12-23: a second review, of those fixes, found narrower ways to the same link: a hybrid
+  torrent that one space has by its v1 hash and another by its v2 hash; a magnet link to I2P for
+  a torrent another space already has, which went by that torrent's trackers; requests of a magnet
+  link that was moved while they were under way; and limits that both addresses shared. All fixed.
 - What remains: a torrent added on I2P that later goes on the ordinary network, because its user
   moves it or another space adds it, was seen at the *alone* address until then. The UI warns
   before the first. A torrent that is removed and added again is a new one.
