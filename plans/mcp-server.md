@@ -80,7 +80,8 @@ API's own sign-in and permissions. Off until a server admin turns it on.
 - [x] `/mcp`, its setting, and the tools
 - [x] `apitorrent mcp`
 - [x] Settings and Account page, in every language
-- [ ] Tests with the SDK's client
+- [x] Tests with the SDK's client
+- [x] CI on Linux, Windows, and macOS: [run 51301558872](https://github.com/cinderblock/apitorrent/actions/runs/51301558872)
 - [x] Docs: how to connect; README; `docs/features.json`
 - [x] Tried with a real client: Claude Code 2.1.354 against a daemon on Linux, over HTTP and through
   `apitorrent mcp`; read-only and revoked tokens. Not tried: Claude Desktop, its custom connectors, and VS Code
