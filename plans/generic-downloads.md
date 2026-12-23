@@ -128,14 +128,19 @@ user didn't ask for them.
 1. [x] The \*arr gap: recheck and set location through the qBittorrent-compatible API
    (`790dca5e`, `0ffdb72c`)
 2. [x] WebTorrent peers (`1a8ce43e`)
-3. [ ] **Links to files**
-   - [ ] `apitorrent-fetch`: the trait and the HTTP backend, tested against a server that
-     drops connections, changes the file, and ignores ranges
+3. [ ] **Links to files** (all written; the checks on the build host are what is left)
+   - [ ] `apitorrent-fetch`: the HTTP backend, tested against a server that drops connections,
+     changes the file, and ignores ranges
    - [ ] credentials, saved per server
-   - [ ] core: the table, the queue, limits, floor, events; a restart in the middle
-   - [ ] API: `/downloads`, and `AddSource::Url` that leads to a file
-   - [ ] web: the Add dialog, the list, the details
-   - [ ] CLI, MCP, OpenAPI, README, architecture, `docs/features.json`
+   - [ ] core: the table, the queue, limits, floor; a restart in the middle
+   - [ ] API: `/downloads`. `POST /torrents` stays for torrents: a URL that leads to a file is
+     still refused there, and clients ask `/downloads/inspect` first
+   - [x] web: the Add dialog, the list, the details, the settings, six languages (614 web tests
+     pass; wording reviewed)
+   - [ ] CLI (`add`, `list`, `show`, `start`, `stop`, `remove`, `label`, `tag`, `limits`) and MCP
+     (`add_torrent`, `list_files`, `control_files`)
+   - [ ] notifications and "run a program" for a finished file: only torrents have them so far
+   - [x] README, architecture, `docs/mcp.md`, `docs/features.json`
 4. [ ] **Usenet: downloading**: the NNTP client, yEnc, NZB, servers in the settings
 5. [ ] **Usenet: repair, unpack, tidy up**
 6. [ ] **Usenet for \*arr apps, and Newznab search**
@@ -156,6 +161,13 @@ Each step lands on master alone, works by itself, and follows the rules in
   wrongly said the \*arr gap was open and WebTorrent missing. Read `origin/master`.
 - `apply_queue` returns early when there are no limits, and pauses through torrent handles.
   Both need care when downloads join.
+
+- The scan for files that nothing uses would have offered finished downloads for removal. It
+  counts them as used now, and so does the check before a torrent's files are removed.
+- The advanced options in the Add dialog are a torrent's. They are hidden when only files are
+  being added.
+- MCP can't remove files from links. Removal there takes two calls with a confirm code, which is
+  written for torrents only.
 
 ## Things not to do
 
