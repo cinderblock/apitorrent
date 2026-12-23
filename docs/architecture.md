@@ -965,8 +965,8 @@ plugin runs. Undeclared calls throw `NotCapable`.
   `torrents:control` changes nothing on disk; moving torrents' files and renaming them
   takes `torrents:files`, and goes through the core's own moves. A plugin's save path is
   relative to the download directory; absolute paths and `..` are refused.
-  `torrents:trackers` replaces a torrent's trackers, since a tracker learns the server's
-  address. `speeds:control` switches the alternative speed limits, `speeds:limits` sets the
+  `torrents:trackers` replaces a torrent's trackers and adds peers, since both learn the
+  server's address. `speeds:control` switches the alternative speed limits, `speeds:limits` sets the
   limits in force, and `peers:ban` bans an address. Those three change the whole server: a
   plugin that does it for a caller must allow only server admins.
 - **`tokens:verify`** (only with the `api-compat` role): `api.auth.login(token)` checks an

@@ -150,6 +150,53 @@
   font-variant-numeric: tabular-nums;
 }
 
+.peers-add {
+  margin: 0 0 10px;
+}
+
+.peers-add p {
+  margin: 0;
+}
+
+.peers-add-text {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+}
+
+.peers-added {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.peers-added code {
+  overflow-wrap: anywhere;
+}
+
+.peers-added-ok {
+  color: var(--ok);
+}
+
+.peers-added-wait {
+  color: var(--muted);
+}
+
+.peers-added-err {
+  color: var(--err);
+}
+
 /* On a phone the peers scroll sideways, so an address keeps its room. */
 .peers-table-wrap {
   overflow-x: auto;

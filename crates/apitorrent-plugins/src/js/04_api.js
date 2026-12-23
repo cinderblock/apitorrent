@@ -13,6 +13,7 @@ import {
   op_at_auth_logout,
   op_at_auth_session,
   op_at_ban_peer,
+  op_at_add_peers,
   op_at_blocklist_clear,
   op_at_blocklist_set,
   op_at_email_send,
@@ -284,6 +285,8 @@ export const api = Object.freeze({
     setSuperSeed: (id, on = true) => control(id, { action: "setSuperSeed", on: Boolean(on) }),
     setTrackers: (id, tiers) =>
       control(id, { action: "setTrackers", tiers: Array.from(tiers, (t) => Array.from(t, String)) }),
+    addPeers: async (id, peers) =>
+      unwrap(await op_at_add_peers(String(id), JSON.stringify(Array.from(peers, String)))),
     async remove(id, { deleteFiles = false } = {}) {
       unwrap(await op_at_torrent_remove(String(id), Boolean(deleteFiles)));
     },

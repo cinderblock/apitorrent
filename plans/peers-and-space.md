@@ -64,7 +64,7 @@ Step 17 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/peers-and-space`.
 2. [x] Reserving: core, API, qBittorrent `preallocate_all`, web, docs
 3. [x] Peers: engine and core, API, qBittorrent `torrents/addPeers`
 4. [x] Peers: web
-5. [ ] Gemini review, CI, deploy, clean up, tick step 17
+5. [x] Gemini review, CI, clean up, tick step 17
 
 ## Findings
 
@@ -79,6 +79,8 @@ Step 17 of [`feature-gaps.md`](feature-gaps.md). Branch `gaps/peers-and-space`.
     again.
 - rustix's `fallocate` on macOS also shortens a file that is longer than what is asked for, and
   counts from the end of what is allocated. So `reserve.rs` makes that call itself.
+- 2026-12-22, two debug builds on Windows, one with reserving on: a peer added by hand connected at
+  once, and 40 MiB arrived identical. The debug build only starts with a bigger stack (`ISSUES.md`).
 - `place_files` took any file with a size above 0 for one with data. A reserved file always has
   its full size.
 

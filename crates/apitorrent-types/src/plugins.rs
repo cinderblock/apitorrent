@@ -116,7 +116,7 @@ pub enum PluginApiScope {
     /// Move torrents' files within the download directory, and rename them.
     #[serde(rename = "torrents:files")]
     TorrentsFiles,
-    /// Change which trackers torrents announce to.
+    /// Change which trackers torrents announce to, and add peers.
     #[serde(rename = "torrents:trackers")]
     TorrentsTrackers,
     /// Remove torrents, optionally with their data.

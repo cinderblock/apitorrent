@@ -17,6 +17,7 @@ import type { AppEvent } from "./generated/AppEvent";
 import type { AppInfo } from "./generated/AppInfo";
 import type { AppStats } from "./generated/AppStats";
 import type { PackQuery } from "./generated/PackQuery";
+import type { AddPeersReport } from "./generated/AddPeersReport";
 import type { TorrentUpdate } from "./generated/TorrentUpdate";
 import type { UpdateFetch } from "./generated/UpdateFetch";
 import type { PluginBlocklist } from "./generated/PluginBlocklist";
@@ -31,6 +32,8 @@ import type { TorrentSummary } from "./generated/TorrentSummary";
 import type { UnregisteredQuery } from "./generated/UnregisteredQuery";
 
 export type { AddOutcome } from "./generated/AddOutcome";
+export type { AddPeerOutcome } from "./generated/AddPeerOutcome";
+export type { AddPeersReport } from "./generated/AddPeersReport";
 export type { AppEvent } from "./generated/AppEvent";
 export type { AppInfo } from "./generated/AppInfo";
 export type { AppStats } from "./generated/AppStats";
@@ -153,6 +156,12 @@ export interface Torrents {
   setSuperSeed(id: string, on?: boolean): Promise<void>;
   /** Replace its trackers: announce URLs, by tier. Needs `torrents:trackers`. */
   setTrackers(id: string, tiers: string[][]): Promise<void>;
+  /**
+   * Try peers, each `203.0.113.5:6881` or `[2001:db8::1]:6881`. Needs `torrents:trackers`. It
+   * says what became of each (one that is being tried is `connecting`), and fails for a private
+   * torrent, or when an address isn't one.
+   */
+  addPeers(id: string, peers: string[]): Promise<AddPeersReport>;
   /**
    * Needs `torrents:remove`. With `deleteFiles`, its files go to the trash or are deleted for
    * good, as the server's settings say. It fails, and the torrent stays, if they can't go to

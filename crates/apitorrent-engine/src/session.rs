@@ -1119,6 +1119,11 @@ impl Session {
         self.shared.filter.is_blocked(ip)
     }
 
+    /// The same, with why.
+    pub fn blocked(&self, ip: std::net::IpAddr) -> Option<crate::ban::Blocked> {
+        self.shared.filter.blocked(ip)
+    }
+
     pub fn add_torrent(&self, params: AddTorrent) -> Result<TorrentHandle, AddError> {
         let hashes = params.torrent.info.info_hashes();
         {

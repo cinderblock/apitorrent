@@ -2534,3 +2534,97 @@ async fn a_stop_keeps_the_blocks_of_a_piece_in_progress() {
     leech.shutdown().await;
     seed.shutdown().await;
 }
+
+/// Peers added by hand obey what others do, and what stops one is said.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn peers_added_by_hand_say_what_stops_them() {
+    use apitorrent_engine::ByHand;
+    use apitorrent_engine::ban::Blocked;
+    async fn end(answer: ByHand) -> Result<(), String> {
+        let ByHand::Dialing(end) = answer else {
+            panic!("not dialed: {answer:?}");
+        };
+        tokio::time::timeout(Duration::from_secs(30), end)
+            .await
+            .expect("it says nothing")
+            .expect("forgotten")
+    }
+    let fx = fixture(Version::V1);
+    let (dir, other_dir, leech_dir) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let (seeder, _seed) = seed_fixture(&fx, dir.path()).await;
+    let (other, _other_seed) = seed_fixture(&fx, other_dir.path()).await;
+    let leecher = Session::start(SessionConfig {
+        max_connections: 1,
+        ..local_config()
+    })
+    .await
+    .unwrap();
+    let (list, _) = apitorrent_engine::ban::Blocklist::parse("test:192.0.2.0-192.0.2.9");
+    leecher.set_blocklist(apitorrent_engine::ban::BlocklistSource::Settings, list);
+    leecher.ban("192.0.2.50".parse().unwrap());
+    let pieces = u32::try_from(fx.torrent.info.piece_count()).unwrap();
+    let leech = leecher
+        .add_torrent(AddTorrent {
+            have: Some(Bitfield::new(pieces)),
+            paused: true,
+            limits: apitorrent_engine::limits::TorrentLimits {
+                download_rate: 200_000,
+                ..Default::default()
+            },
+            ..AddTorrent::new(fx.torrent.clone(), leech_dir.path().to_path_buf())
+        })
+        .unwrap();
+    let entry = leech.stats().entries[0].key;
+    let add = async |peers: &[std::net::SocketAddr]| {
+        leech
+            .add_peers_by_hand(entry, peers.to_vec())
+            .await
+            .unwrap()
+    };
+    let [listed, banned, kept] = <[ByHand; 3]>::try_from(
+        add(&[
+            "[::ffff:192.0.2.1]:1".parse().unwrap(),
+            "192.0.2.50:1".parse().unwrap(),
+            seeder.listen_addr(),
+        ])
+        .await,
+    )
+    .unwrap();
+    assert!(matches!(listed, ByHand::Blocked(Blocked::Listed)));
+    assert!(matches!(banned, ByHand::Blocked(Blocked::Banned)));
+    assert!(matches!(kept, ByHand::NotRunning));
+
+    // It is remembered, and there is no room for another.
+    leech.resume().await;
+    wait_for("the peer", || leech.stats().peers == 1).await;
+    let answers = add(&[seeder.listen_addr(), other.listen_addr()]).await;
+    assert!(
+        matches!(answers[..], [ByHand::AlreadyConnected, ByHand::NoSlot]),
+        "{answers:?}"
+    );
+    leecher.set_connection_limits(10, 10, 0);
+    let [now] = <[ByHand; 1]>::try_from(add(&[other.listen_addr()]).await).unwrap();
+    assert_eq!(end(now).await, Ok(()));
+
+    // Nobody is there.
+    let gone = {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        l.local_addr().unwrap()
+    };
+    let [failed] = <[ByHand; 1]>::try_from(add(&[gone]).await).unwrap();
+    assert!(end(failed).await.is_err_and(|why| !why.is_empty()));
+    // Nor are we somebody.
+    let [own] = <[ByHand; 1]>::try_from(add(&[leecher.listen_addr()]).await).unwrap();
+    assert!(end(own).await.is_err());
+
+    leecher
+        .set_networks(server(NetworkSet::only(to(MISSING))))
+        .unwrap();
+    wait_for("the interface to go", || leech.stats().peers == 0).await;
+    let answers = add(&[seeder.listen_addr()]).await;
+    assert!(matches!(answers[..], [ByHand::NoNetwork]), "{answers:?}");
+}

@@ -151,7 +151,7 @@ const SCOPES: Record<string, string> = {
   "torrents:add": t`add torrents and magnet links`,
   "torrents:control": t`start, pause, and recheck torrents, choose their files, and change their display names, labels, tags, and limits`,
   "torrents:files": t`move torrent data within the download folder, and rename files and folders`,
-  "torrents:trackers": t`change which trackers torrents announce to`,
+  "torrents:trackers": t`change torrents' trackers, and add peers to torrents`,
   "torrents:remove": t`remove torrents, and delete their data`,
   "events:read": t`be told when torrents are added, change state or finish`,
   "speeds:control": t`turn the alternative speed limits on and off for the whole server`,

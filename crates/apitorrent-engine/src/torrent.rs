@@ -25,6 +25,7 @@ use apitorrent_wire::{BlockRef, Decoder, Handshake, HashRequest, MAX_BLOCK_LEN, 
 
 use crate::announce::{AnnounceNow, AnnounceRefused, Job, Totals, TrackerStatus};
 use crate::ban::BanReason;
+use crate::ban::Blocked;
 use crate::bitfield::Bitfield;
 use crate::foreign_parts::ForeignParts;
 use crate::hashreq::LayerShape;
@@ -149,6 +150,24 @@ pub enum TorrentState {
     Seeding,
     Paused,
     Error,
+}
+
+/// What becomes of a peer added by hand (see [`TorrentHandle::add_peers_by_hand`]).
+#[derive(Debug)]
+pub enum ByHand {
+    /// Being dialed, or next in line. Says how that ends: connected, or why not. A peer that
+    /// can't be reached is tried again later, like any other.
+    Dialing(oneshot::Receiver<Result<(), String>>),
+    AlreadyConnected,
+    /// Kept for when the torrent runs: it is paused, being checked, or stopped by an error.
+    NotRunning,
+    /// Kept for when a connection closes: the torrent, its group or space, or the session has
+    /// as many as it may.
+    NoSlot,
+    /// Kept for when an interface it may use is up and has an address of the peer's kind.
+    NoNetwork,
+    /// Refused, and forgotten.
+    Blocked(Blocked),
 }
 
 /// Whether the files of a torrent that reserves its space have it (see
@@ -482,6 +501,11 @@ impl AddTorrent {
 
 pub(crate) enum Command {
     AddPeers(Vec<SocketAddr>),
+    AddByHand {
+        entry: EntryKey,
+        peers: Vec<SocketAddr>,
+        reply: oneshot::Sender<Vec<ByHand>>,
+    },
     /// The pieces we have right now, for resume data.
     Have(oneshot::Sender<Bitfield>),
     /// The trackers of one entry, or of every entry.
@@ -674,6 +698,24 @@ impl TorrentHandle {
     /// A receiver that changes whenever the stats are refreshed.
     pub fn watch(&self) -> watch::Receiver<TorrentStats> {
         self.stats.clone()
+    }
+
+    /// Try these peers for `entry` now, before all others, and say what becomes of each, in
+    /// their order. They get no exemption from bans, limits or the network settings. The
+    /// caller has to leave private torrents alone. `None` when the torrent is stopping.
+    pub async fn add_peers_by_hand(
+        &self,
+        entry: EntryKey,
+        peers: Vec<SocketAddr>,
+    ) -> Option<Vec<ByHand>> {
+        let (reply, rx) = oneshot::channel();
+        let command = Command::AddByHand {
+            entry,
+            peers,
+            reply,
+        };
+        self.tx.send(ActorMsg::Command(command)).await.ok()?;
+        rx.await.ok()
     }
 
     pub async fn add_peers(&self, peers: Vec<SocketAddr>) {
@@ -1316,6 +1358,8 @@ pub(crate) struct TorrentActor {
     /// Addresses to dial, with the entry whose tracker named them (`None`: found by DHT,
     /// PEX or LSD, so the oldest running entry's).
     candidates: VecDeque<(SocketAddr, Option<EntryKey>)>,
+    /// Who wants to know how dialing a peer added by hand ends.
+    by_hand: HashMap<SocketAddr, oneshot::Sender<Result<(), String>>>,
     /// What PEX said about candidates' uTP support, until they are dialed.
     utp_hints: HashMap<SocketAddr, peer::UtpHint>,
     /// Candidates to dial on one uplink, by its id: a holepunch works only from the address the
@@ -1565,6 +1609,7 @@ impl TorrentActor {
             peers: HashMap::new(),
             buffers: HashMap::new(),
             candidates: VecDeque::new(),
+            by_hand: HashMap::new(),
             utp_hints: HashMap::new(),
             dial_on: HashMap::new(),
             introducers: HashMap::new(),
@@ -2621,6 +2666,13 @@ impl TorrentActor {
                     self.add_candidates(peers, None);
                     self.connect_more();
                 }
+                Command::AddByHand {
+                    entry,
+                    peers,
+                    reply,
+                } => {
+                    let _ = reply.send(self.add_by_hand(entry, &peers));
+                }
                 Command::Pause => {
                     let keys: Vec<EntryKey> = self.entries.iter().map(|e| e.key).collect();
                     for key in keys {
@@ -3094,6 +3146,71 @@ impl TorrentActor {
         }
     }
 
+    fn add_by_hand(&mut self, entry: EntryKey, peers: &[SocketAddr]) -> Vec<ByHand> {
+        self.by_hand.retain(|_, waiting| !waiting.is_closed());
+        let mut out = Vec::with_capacity(peers.len());
+        for &addr in peers {
+            let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
+            out.push(if let Some(why) = self.shared.filter.blocked(addr.ip()) {
+                ByHand::Blocked(why)
+            } else if self
+                .peers
+                .values()
+                .any(|p| p.addr == addr && p.tx.is_some())
+            {
+                ByHand::AlreadyConnected
+            } else {
+                // Whatever was held against it: the user knows better.
+                self.known.insert(addr);
+                self.retry_at.remove(&addr);
+                self.seed_addrs.remove(&addr);
+                self.candidates.retain(|(a, _)| *a != addr);
+                let (tx, rx) = oneshot::channel();
+                self.by_hand.insert(addr, tx);
+                ByHand::Dialing(rx)
+            });
+        }
+        // In front of the others, the first one first.
+        for (&addr, _) in peers
+            .iter()
+            .zip(&out)
+            .rev()
+            .filter(|(_, o)| matches!(o, ByHand::Dialing(_)))
+        {
+            let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
+            self.candidates.push_front((addr, Some(entry)));
+        }
+        self.connect_more();
+        for (&addr, out) in peers.iter().zip(&mut out) {
+            let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
+            if matches!(out, ByHand::Dialing(_))
+                && !self.peers.values().any(|p| p.addr == addr)
+                && let Some(why) = self.held_back(entry, addr)
+            {
+                self.by_hand.remove(&addr);
+                *out = why;
+            }
+        }
+        out
+    }
+
+    /// Why a candidate isn't dialed now. `None` when it is only waiting its turn.
+    fn held_back(&self, from: EntryKey, addr: SocketAddr) -> Option<ByHand> {
+        if !self.running() || self.picker.is_none() {
+            return Some(ByHand::NotRunning);
+        }
+        let Some(entry) = self.entry_for(Some(from)) else {
+            return Some(ByHand::NotRunning);
+        };
+        if self.uplink_to(entry, addr).is_none() {
+            return Some(ByHand::NoNetwork);
+        }
+        if !self.has_room(entry) || self.connection_slots(entry).is_none() {
+            return Some(ByHand::NoSlot);
+        }
+        None
+    }
+
     // ----- entries ----------------------------------------------------------------------
 
     fn entry(&self, key: EntryKey) -> Option<&Entry> {
@@ -3480,6 +3597,9 @@ impl TorrentActor {
                 if let Some(p) = self.peers.get_mut(&key) {
                     p.link = link;
                     p.buffers = Some(buffers);
+                    if let Some(waiting) = self.by_hand.remove(&p.addr) {
+                        let _ = waiting.send(Ok(()));
+                    }
                 }
                 self.on_ready(key, reserved, peer_id, tx);
             }
@@ -3502,6 +3622,9 @@ impl TorrentActor {
                 if let Some(p) = self.peers.get(&key) {
                     tracing::debug!(key, addr = %p.addr, %reason, "peer closed");
                     if p.outbound {
+                        if let Some(waiting) = self.by_hand.remove(&p.addr) {
+                            let _ = waiting.send(Err(reason));
+                        }
                         // Never reached: back off longer than after a normal close.
                         let wait = if p.tx.is_none() {
                             RETRY_AFTER

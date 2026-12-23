@@ -42,6 +42,7 @@ import { bool, cookie, num, readParams, type Params } from "./form";
 import {
   fromFilePriority,
   hashMatches,
+  isPeer,
   pieceStates,
   preferences,
   qbHash,
@@ -867,6 +868,32 @@ async function removeTrackers({ api, params }: Call): Promise<Response> {
   return ok();
 }
 
+/**
+ * Add peers: `ip:port`, separated by `|`. Answers how many each torrent took. One that is banned
+ * or on the blocklist counts as failed, and so do all of them for a private torrent.
+ */
+async function addPeers({ api, params }: Call): Promise<Response> {
+  const hashes = need(params, "hashes");
+  const peers = need(params, "peers").split("|").map((p) => p.trim());
+  const good = peers.filter(isPeer);
+  if (good.length === 0) throw new Refused("No valid peers were specified", 400);
+  const out: Record<string, { added: number; failed: number }> = {};
+  for (const t of select(await api.torrents.list(), hashes)) {
+    let added = 0;
+    // One by one, so that one apitorrent refuses doesn't stop the others.
+    for (const p of good) {
+      try {
+        const [peer] = (await api.torrents.addPeers(t.id, [p])).peers;
+        if (peer && peer.outcome !== "banned" && peer.outcome !== "blocklisted") added++;
+      } catch (e) {
+        if (refusal(e) === undefined) throw e;
+      }
+    }
+    out[qbHash(t)] = { added, failed: peers.length - added };
+  }
+  return json(out);
+}
+
 // --- App, transfer, sync --------------------------------------------------------------
 
 async function transferInfo(api: Api_) {
@@ -1038,6 +1065,7 @@ const WRITES: Record<string, Handler> = {
   "torrents/addTrackers": addTrackers,
   "torrents/editTracker": editTracker,
   "torrents/removeTrackers": removeTrackers,
+  "torrents/addPeers": addPeers,
   "transfer/setDownloadLimit": (c) => setServerLimit(c, "download"),
   "transfer/setUploadLimit": (c) => setServerLimit(c, "upload"),
   "transfer/banPeers": banPeers,

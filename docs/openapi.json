@@ -207,6 +207,52 @@
         ],
         "type": "object"
       },
+      "AddPeerOutcome": {
+        "enum": [
+          "connected",
+          "alreadyConnected",
+          "connecting",
+          "failed",
+          "notRunning",
+          "noSlot",
+          "noNetwork",
+          "banned",
+          "blocklisted"
+        ],
+        "type": "string"
+      },
+      "AddPeersReport": {
+        "description": "What became of the peers of an `AddPeersRequest`.",
+        "properties": {
+          "peers": {
+            "description": "In the order of the request, each address once.",
+            "items": {
+              "$ref": "#/components/schemas/AddedPeer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "peers"
+        ],
+        "type": "object"
+      },
+      "AddPeersRequest": {
+        "description": "`POST /torrents/{id}/peers`: peers to try now. Not for private torrents, whose peers come\nfrom their trackers alone.",
+        "properties": {
+          "peers": {
+            "description": "`203.0.113.5:6881` or `[2001:db8::1]:6881` each. One that isn't refuses them all.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "peers"
+        ],
+        "type": "object"
+      },
       "AddSource": {
         "description": "Where a new torrent comes from.",
         "oneOf": [
@@ -438,6 +484,28 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "AddedPeer": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "detail": {
+            "description": "For `failed`, what went wrong, in English.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/AddPeerOutcome"
+          }
+        },
+        "required": [
+          "address",
+          "outcome"
         ],
         "type": "object"
       },
@@ -21121,6 +21189,59 @@
           }
         },
         "summary": "Pause a torrent.",
+        "tags": [
+          "Torrents"
+        ]
+      }
+    },
+    "/torrents/{id}/peers": {
+      "post": {
+        "description": "They are tried before all others, and are subject to everything other peers are: bans, the\nblocklist, the proxy, the network interfaces, and the connection limits. Answers for each one\nwhether it connected, or what stopped it, after 6 seconds at most. A private torrent answers\n409: its peers come from its trackers alone.",
+        "operationId": "addPeers",
+        "parameters": [
+          {
+            "description": "The torrent's id: its info-hash.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPeersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddPeersReport"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "It didn't work."
+          }
+        },
+        "summary": "Try peers for a torrent.",
         "tags": [
           "Torrents"
         ]

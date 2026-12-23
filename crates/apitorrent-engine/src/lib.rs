@@ -48,7 +48,7 @@ pub use session::{
 };
 pub use storage::{AdoptMode, Adopted};
 pub use torrent::{
-    AddTorrent, AdoptRefused, Adoption, CantRead, EntryKey, EntryParams, EntryStats, FileEvent,
-    FilePieces, FileReader, Offered, PeerInfo, PieceEvent, PieceOrigin, SpaceState, TorrentHandle,
-    TorrentHeap, TorrentState, TorrentStats, UnwantedPolicy,
+    AddTorrent, AdoptRefused, Adoption, ByHand, CantRead, EntryKey, EntryParams, EntryStats,
+    FileEvent, FilePieces, FileReader, Offered, PeerInfo, PieceEvent, PieceOrigin, SpaceState,
+    TorrentHandle, TorrentHeap, TorrentState, TorrentStats, UnwantedPolicy,
 };

@@ -398,6 +398,7 @@ pub(crate) fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::set_label))
         .routes(routes!(routes::set_tags))
         .routes(routes!(routes::set_trackers))
+        .routes(routes!(routes::add_peers))
         .routes(routes!(routes::queue_move))
         .routes(routes!(routes::force_start))
         .routes(routes!(routes::find_clients))

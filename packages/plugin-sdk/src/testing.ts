@@ -44,6 +44,7 @@ import type {
   TagEdit,
   TorrentDetail,
   TorrentSummary,
+  AddPeersReport,
 } from "./index";
 import { allows, allowsMail, grantFromSetting, grantFromUrl, parseGrant, stringsAt } from "./grants";
 import { withDefaults } from "./schema";
@@ -75,6 +76,8 @@ export interface TestHostOptions<S> {
    * `ApitorrentError` to refuse one.
    */
   control?: (control: Control) => unknown;
+  /** What becomes of peers the plugin adds: `connecting` without this. Throw to refuse them. */
+  addPeers?: (id: string, peers: string[]) => AddPeersReport;
   /** Who calls the plugin's routes in `request()`. */
   caller?: PluginCaller;
 }
@@ -171,6 +174,7 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
   /** The speed limits in force, once a plugin set them. */
   const speedLimits: { download?: number; upload?: number } = {};
   const bans: string[] = [];
+  const addedPeers: { id: string; peers: string[] }[] = [];
   let plugin: Plugin<S> | null = null;
   let realFetch: typeof globalThis.fetch | null = null;
 
@@ -376,6 +380,14 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
       setSuperSeed: (id: string, on = true) => control({ id, action: "setSuperSeed", on }),
       setTrackers: (id: string, tiers: string[][]) =>
         control({ id, action: "setTrackers", tiers }, "torrents:trackers"),
+      async addPeers(id: string, peers: string[]) {
+        scope("torrents:trackers");
+        const report = options.addPeers?.(id, peers) ?? {
+          peers: peers.map((address) => ({ address, outcome: "connecting" as const, detail: null })),
+        };
+        addedPeers.push({ id, peers });
+        return report;
+      },
       async remove(id: string, o?: { deleteFiles?: boolean }) {
         scope("torrents:remove");
         removed.push({ id, deleteFiles: Boolean(o?.deleteFiles) });
@@ -524,6 +536,8 @@ export function createTestHost<S = Record<string, unknown>>(options: TestHostOpt
     },
     /** The addresses the plugin banned. */
     bans,
+    /** The peers the plugin added. */
+    addedPeers,
     /** The speed limits the plugin set. */
     speedLimits,
     /** Every request the plugin's `fetch` made (and was allowed to make). */

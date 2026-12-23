@@ -22,6 +22,7 @@ import {
   peerIpFromAddress,
   saveDetailHeight,
 } from "../state/detailHeight";
+import { AddPeers } from "./AddPeers";
 import { announceMessage, WAITS_MS } from "./announce";
 import { clientInfo, clientName } from "./clients";
 import { CopyableValue } from "./CopyableValue";
@@ -532,7 +533,17 @@ function MoveCompletedEditor({ id, detail, refetch, readOnly }: { id: string; de
   );
 }
 
-function PeersTab({ detail, readOnly, refetch }: { detail: TorrentDetail; readOnly: boolean; refetch: () => void }) {
+export function PeersTab(props: { detail: TorrentDetail; readOnly: boolean; refetch: () => void }) {
+  const { id, private: isPrivate } = props.detail.summary;
+  return (
+    <>
+      {!props.readOnly && <AddPeers key={id} id={id} isPrivate={isPrivate} refetch={props.refetch} />}
+      <PeerList {...props} />
+    </>
+  );
+}
+
+function PeerList({ detail, readOnly, refetch }: { detail: TorrentDetail; readOnly: boolean; refetch: () => void }) {
   const [peerMenu, setPeerMenu] = useState<{ anchor: Point; peer: PeerInfo } | null>(null);
   const [banning, setBanning] = useState<string | null>(null);
 

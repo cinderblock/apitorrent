@@ -336,6 +336,15 @@ export function splitAddress(address: string): { ip: string; port: number } | un
   return m ? { ip: m[1] ?? m[2]!, port: Number(m[3]) } : undefined;
 }
 
+/** Whether it is what qBittorrent takes for a peer: an IPv4 or a bracketed IPv6 address, and a port. */
+export function isPeer(address: string): boolean {
+  const a = splitAddress(address);
+  if (!a || a.port < 1 || a.port > 65535) return false;
+  if (address.trim().startsWith("[")) return a.ip.includes(":") && URL.canParse(`http://[${a.ip}]/`);
+  const parts = a.ip.split(".");
+  return parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+}
+
 /** qBittorrent's peer flags, in its order, with its words for them and when they apply. */
 const PEER_FLAGS: [string, string, (has: (flag: string) => boolean) => boolean][] = [
   ["D", "Interested (local) and unchoked (peer)", (has) => has("I") && !has("c")],

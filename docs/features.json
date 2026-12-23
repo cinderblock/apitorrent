@@ -248,7 +248,7 @@
         },
         {
           "name": "Add a peer by hand",
-          "apitorrent": "no",
+          "apitorrent": "yes",
           "clients": {
             "qbt": "yes",
             "qui": "yes",
@@ -256,7 +256,7 @@
             "rt": "yes",
             "biglybt": "yes"
           },
-          "notes": "Built into the engine. To do: API and UI."
+          "notes": "Says whether each one connected, or what stopped it. Not for private torrents, whose peers come from their trackers alone."
         }
       ]
     },

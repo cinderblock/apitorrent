@@ -913,6 +913,10 @@ msgstr ""
 msgid "{more, plural, one {# more archive couldn't be unpacked.} other {# more archives couldn't be unpacked.}}"
 msgstr ""
 
+#: src/components/addPeersModel.ts
+msgid "{more, plural, one {# more line is also invalid.} other {# more lines are also invalid.}}"
+msgstr ""
+
 #: src/components/CreateTorrent.tsx
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr ""
@@ -2080,6 +2084,7 @@ msgstr ""
 msgid "adapt behaviour to specific trackers"
 msgstr ""
 
+#: src/components/AddPeers.tsx
 #: src/plugins/SchemaForm.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Add"
@@ -2161,6 +2166,10 @@ msgstr ""
 #: src/rules/RuleEditor.tsx
 #: src/settings/WatchFoldersCard.tsx
 msgid "Add paused"
+msgstr ""
+
+#: src/components/AddPeers.tsx
+msgid "Add peers"
 msgstr ""
 
 #: src/desktop/ServersPage.tsx
@@ -2407,6 +2416,10 @@ msgstr ""
 
 #: src/settings/watchFolders.ts
 msgid "Already added"
+msgstr ""
+
+#: src/components/addPeersModel.ts
+msgid "Already connected"
 msgstr ""
 
 #: src/components/AddTorrent.tsx
@@ -3178,7 +3191,7 @@ msgid "change the speed limits for the whole server"
 msgstr ""
 
 #: src/plugins/settingsSchema.ts
-msgid "change which trackers torrents announce to"
+msgid "change torrents' trackers, and add peers to torrents"
 msgstr ""
 
 #: src/components/TrackerPasskeysSection.tsx
@@ -3434,6 +3447,7 @@ msgstr ""
 msgid "clone"
 msgstr ""
 
+#: src/components/AddPeers.tsx
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/CreateTorrent.tsx
@@ -3595,6 +3609,7 @@ msgstr ""
 msgid "Connect with this profile to check mappings against the server."
 msgstr ""
 
+#: src/components/addPeersModel.ts
 #: src/components/StatusTips.tsx
 #: src/desktop/serverSwitcherModel.ts
 msgid "Connected"
@@ -3625,6 +3640,7 @@ msgid "Connecting, all spaces"
 msgstr ""
 
 #: src/App.tsx
+#: src/components/AddPeers.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/TorrentWindow.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -3796,6 +3812,14 @@ msgstr ""
 
 #: src/desktop/ProfilesPanel.tsx
 msgid "Couldn't connect: {connectError}"
+msgstr ""
+
+#: src/components/addPeersModel.ts
+msgid "Couldn't connect: {reason}. Retrying later."
+msgstr ""
+
+#: src/components/addPeersModel.ts
+msgid "Couldn't connect. Retrying later."
 msgstr ""
 
 #: src/components/Toast.tsx
@@ -6571,6 +6595,10 @@ msgstr ""
 msgid "Limits"
 msgstr ""
 
+#: src/components/addPeersModel.ts
+msgid "Line {line}: “{text}” isn't a valid IP address and port."
+msgstr ""
+
 #: src/components/OtherMachine.tsx
 msgid "Line for authorized_keys"
 msgstr ""
@@ -7786,6 +7814,14 @@ msgstr ""
 msgid "Not added yet, trying again"
 msgstr ""
 
+#: src/components/addPeersModel.ts
+msgid "Not added: this IP address is banned in Settings → Blocked peers"
+msgstr ""
+
+#: src/components/addPeersModel.ts
+msgid "Not added: this IP address is on a blocklist"
+msgstr ""
+
 #: src/components/trackerTiers.ts
 msgid "Not an http, https or udp tracker URL: {urls}"
 msgstr ""
@@ -8093,6 +8129,10 @@ msgstr ""
 
 #: src/components/BulkEdit.tsx
 msgid "One label for all of them"
+msgstr ""
+
+#: src/components/AddPeers.tsx
+msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. Your blocklist, banned peers, proxy, network interfaces, and connection limits apply to these peers too."
 msgstr ""
 
 #: src/settings/ServerSections.tsx
@@ -8627,6 +8667,10 @@ msgstr ""
 
 #: src/settings/ServerSections.tsx
 msgid "Peers on the same network, found by multicast"
+msgstr ""
+
+#: src/components/AddPeers.tsx
+msgid "Peers to add"
 msgstr ""
 
 #: src/components/DetailPane.tsx
@@ -10914,6 +10958,10 @@ msgstr ""
 msgid "Still to download"
 msgstr ""
 
+#: src/components/addPeersModel.ts
+msgid "Still trying to connect"
+msgstr ""
+
 #: src/settings/blocklist.ts
 msgid "Still using the last good list."
 msgstr ""
@@ -11766,6 +11814,11 @@ msgstr ""
 
 #: src/auth/EnrollPage.tsx
 msgid "This invitation makes a server admin, so it can only create a new account."
+msgstr ""
+
+#: src/auth/flow.ts
+#: src/components/AddPeers.tsx
+msgid "This is a private torrent. Its peers come only from its trackers, so you can't add peers manually."
 msgstr ""
 
 #: src/components/CreateTorrent.tsx
@@ -12817,8 +12870,20 @@ msgstr ""
 msgid "Waiting to be walked."
 msgstr ""
 
+#: src/components/addPeersModel.ts
+msgid "Waiting until the torrent starts"
+msgstr ""
+
 #: src/components/PlayerDialog.tsx
 msgid "Waiting until the torrent's files are checked…"
+msgstr ""
+
+#: src/components/addPeersModel.ts
+msgid "Waiting: connection limit reached"
+msgstr ""
+
+#: src/components/addPeersModel.ts
+msgid "Waiting: no network interface in Settings → Network can currently reach this address"
 msgstr ""
 
 #: src/rules/cleanup.ts
@@ -13247,6 +13312,10 @@ msgstr ""
 
 #: src/plugins/PluginsPage.tsx
 msgid "You approve which addresses a plugin can contact, what it can do with torrents, and anything else it asks for. If an update asks for new permissions, it waits for your approval while the current version keeps running. Plugin files are <0>*.plugin.json</0>, built with <1>apitorrent-plugin-build</1>."
+msgstr ""
+
+#: src/components/addPeersModel.ts
+msgid "You can add up to {max} peers at a time."
 msgstr ""
 
 #: src/settings/SettingsPage.tsx

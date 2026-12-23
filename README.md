@@ -140,6 +140,9 @@ Most of this is built.
 - **See every piece.** A torrent's Pieces tab maps which pieces are here, downloading, or
   missing, and how many connected peers have the missing ones. It updates live, and stays fast
   at 100,000 pieces.
+- **Add peers manually.** Paste IPv4 or IPv6 peer addresses, and see whether each one connected,
+  or why it didn't. Your blocklist, proxy, and connection limits still apply. Private torrents
+  take peers only from their trackers.
 - **See which country peers are in.** The server looks it up in a local database, so peers'
   addresses aren't sent anywhere. It uses DB-IP's free database, updated while you use it, or a
   file you supply, and you can switch it off.
@@ -471,8 +474,8 @@ as a qBittorrent download client:
 
 It reports itself as qBittorrent 4.6.7 (Web API 2.9.3). Clients can add, start, force start,
 pause, queue, recheck, reannounce, move, export, and remove torrents. They can also rename a
-torrent or its files and folders, choose its files and their order, and change labels, tags,
-trackers, and limits. A server admin's token can also change the server's speed limits, turn the
+torrent or its files and folders, choose its files and their order, add peers, and change labels,
+tags, trackers, and limits. A server admin's token can also change the server's speed limits, turn the
 alternative speed limits on and off, and ban peers. Anything else returns an error.
 
 What differs from qBittorrent: completion times are approximate, and `sync/maindata` always

@@ -11,8 +11,8 @@ use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::speeds::AltSpeedsStatus;
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
-    AddTorrentRequest, FilePriority, QueueMove, QueueSettings, SeedLimits, TorrentDetail,
-    TorrentId, TorrentState, TorrentSummary,
+    AddPeersReport, AddTorrentRequest, FilePriority, QueueMove, QueueSettings, SeedLimits,
+    TorrentDetail, TorrentId, TorrentState, TorrentSummary,
 };
 
 use crate::BoxFuture;
@@ -266,6 +266,17 @@ pub trait AppApi: Send + Sync + 'static {
             "unsupported",
             "this server doesn't ban peers",
         ))
+    }
+
+    /// Try these peers (`address:port` each) for a torrent. Doesn't wait for how that ends.
+    /// Needs `torrents:trackers`.
+    fn add_peers(
+        &self,
+        id: TorrentId,
+        peers: Vec<String>,
+    ) -> BoxFuture<Result<AddPeersReport, AppError>> {
+        let _ = peers;
+        Box::pin(async move { Err(AppError::new("not_found", format!("no torrent {id}"))) })
     }
 
     fn stats(&self) -> BoxFuture<Result<AppStats, AppError>> {

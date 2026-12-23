@@ -913,6 +913,10 @@ msgstr "{more, plural, one {(et # autre problème)} many {(et # d’autres pro
 msgid "{more, plural, one {# more archive couldn't be unpacked.} other {# more archives couldn't be unpacked.}}"
 msgstr "{more, plural, one {# autre archive n’a pas pu être extraite.} many {# d’autres archives n’ont pas pu être extraites.} other {# autres archives n’ont pas pu être extraites.}}"
 
+#: src/components/addPeersModel.ts
+msgid "{more, plural, one {# more line is also invalid.} other {# more lines are also invalid.}}"
+msgstr "{more, plural, one {# autre ligne n’est pas valide non plus.} many {# autres lignes ne sont pas valides non plus.} other {# autres lignes ne sont pas valides non plus.}}"
+
 #: src/components/CreateTorrent.tsx
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr "{more, plural, one {et # de plus} many {et # de plus} other {et # de plus}}"
@@ -2080,6 +2084,7 @@ msgstr "Options du graphique d’activité"
 msgid "adapt behaviour to specific trackers"
 msgstr "adapter le comportement à certains trackers"
 
+#: src/components/AddPeers.tsx
 #: src/plugins/SchemaForm.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Add"
@@ -2162,6 +2167,10 @@ msgstr "Ajouter une correspondance"
 #: src/settings/WatchFoldersCard.tsx
 msgid "Add paused"
 msgstr "Ajouter en pause"
+
+#: src/components/AddPeers.tsx
+msgid "Add peers"
+msgstr "Ajouter des pairs"
 
 #: src/desktop/ServersPage.tsx
 msgid "Add server…"
@@ -2408,6 +2417,10 @@ msgstr "Autoriser HTTP non chiffré sans proxy"
 #: src/settings/watchFolders.ts
 msgid "Already added"
 msgstr "Déjà ajouté"
+
+#: src/components/addPeersModel.ts
+msgid "Already connected"
+msgstr "Déjà connecté"
 
 #: src/components/AddTorrent.tsx
 msgid "Already in {name}"
@@ -3178,8 +3191,8 @@ msgid "change the speed limits for the whole server"
 msgstr "modifier les limites de vitesse pour tout le serveur"
 
 #: src/plugins/settingsSchema.ts
-msgid "change which trackers torrents announce to"
-msgstr "modifier les trackers auxquels les torrents annoncent"
+msgid "change torrents' trackers, and add peers to torrents"
+msgstr "modifier les trackers des torrents et leur ajouter des pairs"
 
 #: src/components/TrackerPasskeysSection.tsx
 #: src/rules/RulesPage.tsx
@@ -3434,6 +3447,7 @@ msgstr "Client vu par les trackers privés"
 msgid "clone"
 msgstr "clone"
 
+#: src/components/AddPeers.tsx
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/CreateTorrent.tsx
@@ -3595,6 +3609,7 @@ msgstr "se connecter aux hôtes que vous saisissez dans son paramètre `{p}`, y 
 msgid "Connect with this profile to check mappings against the server."
 msgstr "Connectez-vous avec ce profil pour vérifier les correspondances auprès du serveur."
 
+#: src/components/addPeersModel.ts
 #: src/components/StatusTips.tsx
 #: src/desktop/serverSwitcherModel.ts
 msgid "Connected"
@@ -3625,6 +3640,7 @@ msgid "Connecting, all spaces"
 msgstr "En connexion, tous les espaces"
 
 #: src/App.tsx
+#: src/components/AddPeers.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/TorrentWindow.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -3797,6 +3813,14 @@ msgstr "Impossible de confirmer cette adresse"
 #: src/desktop/ProfilesPanel.tsx
 msgid "Couldn't connect: {connectError}"
 msgstr "Impossible de se connecter : {connectError}"
+
+#: src/components/addPeersModel.ts
+msgid "Couldn't connect: {reason}. Retrying later."
+msgstr "Connexion impossible : {reason}. Nouvelle tentative plus tard."
+
+#: src/components/addPeersModel.ts
+msgid "Couldn't connect. Retrying later."
+msgstr "Connexion impossible. Nouvelle tentative plus tard."
 
 #: src/components/Toast.tsx
 msgid "Couldn't copy"
@@ -6571,6 +6595,10 @@ msgstr "Comme son groupe ou les paramètres ({order})"
 msgid "Limits"
 msgstr "Limites"
 
+#: src/components/addPeersModel.ts
+msgid "Line {line}: “{text}” isn't a valid IP address and port."
+msgstr "Ligne {line} : « {text} » n’est pas une adresse IP avec port valide."
+
 #: src/components/OtherMachine.tsx
 msgid "Line for authorized_keys"
 msgstr "Ligne pour authorized_keys"
@@ -7786,6 +7814,14 @@ msgstr "Ni un torrent ni un lien magnet valide"
 msgid "Not added yet, trying again"
 msgstr "Pas encore ajouté, nouvelle tentative"
 
+#: src/components/addPeersModel.ts
+msgid "Not added: this IP address is banned in Settings → Blocked peers"
+msgstr "Non ajouté : cette adresse IP est bannie dans Paramètres → Pairs bloqués"
+
+#: src/components/addPeersModel.ts
+msgid "Not added: this IP address is on a blocklist"
+msgstr "Non ajouté : cette adresse IP est sur une liste de blocage"
+
 #: src/components/trackerTiers.ts
 msgid "Not an http, https or udp tracker URL: {urls}"
 msgstr "Ce n’est pas une URL de tracker http, https ou udp : {urls}"
@@ -8094,6 +8130,10 @@ msgstr "Une URL d’annonce par ligne. Les niveaux sont essayés l’un après l
 #: src/components/BulkEdit.tsx
 msgid "One label for all of them"
 msgstr "Une même étiquette pour tous"
+
+#: src/components/AddPeers.tsx
+msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. Your blocklist, banned peers, proxy, network interfaces, and connection limits apply to these peers too."
+msgstr "Un pair par ligne : une adresse IP et un port. Mettez les adresses IPv6 entre crochets. La liste de blocage, les pairs bannis, le proxy, les interfaces réseau et les limites de connexions s’appliquent aussi à ces pairs."
 
 #: src/settings/ServerSections.tsx
 msgid "One per line. <0>*.nfo</0> matches a name in any folder, and <1>**/Sample/**</1> everything in a folder called Sample. Capital letters don't matter."
@@ -8628,6 +8668,10 @@ msgstr "Des pairs pour les torrents publics sans tracker, et les liens magnet"
 #: src/settings/ServerSections.tsx
 msgid "Peers on the same network, found by multicast"
 msgstr "Des pairs sur le même réseau, trouvés par multicast"
+
+#: src/components/AddPeers.tsx
+msgid "Peers to add"
+msgstr "Pairs à ajouter"
 
 #: src/components/DetailPane.tsx
 msgid "Peers uploaded to at once"
@@ -10914,6 +10958,10 @@ msgstr "Encore dans un autre client"
 msgid "Still to download"
 msgstr "Reste à télécharger"
 
+#: src/components/addPeersModel.ts
+msgid "Still trying to connect"
+msgstr "Tentative de connexion toujours en cours"
+
 #: src/settings/blocklist.ts
 msgid "Still using the last good list."
 msgstr "La dernière liste valable reste utilisée."
@@ -11767,6 +11815,11 @@ msgstr "Cette instance demande votre mot de passe après votre clé d’accès, 
 #: src/auth/EnrollPage.tsx
 msgid "This invitation makes a server admin, so it can only create a new account."
 msgstr "Cette invitation crée un admin du serveur : elle ne peut donc servir qu’à créer un nouveau compte."
+
+#: src/auth/flow.ts
+#: src/components/AddPeers.tsx
+msgid "This is a private torrent. Its peers come only from its trackers, so you can't add peers manually."
+msgstr "Ce torrent est privé. Ses pairs viennent uniquement de ses trackers, il n’est donc pas possible d’en ajouter manuellement."
 
 #: src/components/CreateTorrent.tsx
 msgid "This is outside the space's storage folders, so it can't be seeded from there. You can still create and download the .torrent file."
@@ -12817,9 +12870,21 @@ msgstr "En attente d’extraction"
 msgid "Waiting to be walked."
 msgstr "En attente de parcours."
 
+#: src/components/addPeersModel.ts
+msgid "Waiting until the torrent starts"
+msgstr "En attente du démarrage du torrent"
+
 #: src/components/PlayerDialog.tsx
 msgid "Waiting until the torrent's files are checked…"
 msgstr "En attente de la vérification des fichiers du torrent…"
+
+#: src/components/addPeersModel.ts
+msgid "Waiting: connection limit reached"
+msgstr "En attente : limite de connexions atteinte"
+
+#: src/components/addPeersModel.ts
+msgid "Waiting: no network interface in Settings → Network can currently reach this address"
+msgstr "En attente : aucune interface réseau de Paramètres → Réseau ne peut joindre cette adresse pour le moment"
 
 #: src/rules/cleanup.ts
 msgid "Waits: {host} hasn't said anything about it"
@@ -13248,6 +13313,10 @@ msgstr "vous"
 #: src/plugins/PluginsPage.tsx
 msgid "You approve which addresses a plugin can contact, what it can do with torrents, and anything else it asks for. If an update asks for new permissions, it waits for your approval while the current version keeps running. Plugin files are <0>*.plugin.json</0>, built with <1>apitorrent-plugin-build</1>."
 msgstr "Vous approuvez les adresses qu’un plugin peut contacter, ce qu’il peut faire avec les torrents et tout ce qu’il demande d’autre. Si une mise à jour demande de nouvelles autorisations, elle attend votre approbation pendant que la version actuelle continue de fonctionner. Les fichiers de plugin sont des <0>*.plugin.json</0>, créés avec <1>apitorrent-plugin-build</1>."
+
+#: src/components/addPeersModel.ts
+msgid "You can add up to {max} peers at a time."
+msgstr "Vous pouvez ajouter jusqu’à {max} pairs à la fois."
 
 #: src/settings/SettingsPage.tsx
 msgid "You changed {dirty} and haven't saved."

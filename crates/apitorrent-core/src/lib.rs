@@ -8,6 +8,7 @@ pub mod adapters;
 pub mod automation;
 pub mod backup;
 mod blocklist;
+mod by_hand;
 pub mod catch_up;
 pub mod client_import;
 pub mod clients;
@@ -178,6 +179,9 @@ pub enum CoreError {
     /// The client it was imported from still runs it, and couldn't be made to stop.
     #[error("{0}")]
     OtherOwner(String),
+    /// Its peers come from its trackers alone (see `by_hand`).
+    #[error("peers can't be added to a private torrent: they come from its tracker alone")]
+    Private,
     /// The same work is already running (an import into the space, say).
     #[error("{0}")]
     Busy(String),
@@ -206,6 +210,7 @@ impl CoreError {
             CoreError::Unsupported(_) => "unsupported",
             CoreError::InvalidRequest(_) => "invalid_request",
             CoreError::OtherOwner(_) => "other_owner",
+            CoreError::Private => "private_torrent",
             CoreError::Busy(_) => "busy",
             CoreError::Trash(_) => "trash_failed",
             CoreError::Fetch(_) => "fetch_failed",

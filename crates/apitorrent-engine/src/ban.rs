@@ -69,6 +69,14 @@ pub enum BlocklistSource {
     Plugin(String),
 }
 
+/// Why peers at an address are refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blocked {
+    Banned,
+    /// On a blocklist.
+    Listed,
+}
+
 /// The session's bans and blocklists.
 #[derive(Debug, Default)]
 pub struct IpFilter {
@@ -88,6 +96,11 @@ impl IpFilter {
 
     /// Whether peers at `ip` should be refused: banned now, or on the blocklist.
     pub fn is_blocked(&self, ip: IpAddr) -> bool {
+        self.blocked(ip).is_some()
+    }
+
+    /// The same, with why.
+    pub fn blocked(&self, ip: IpAddr) -> Option<Blocked> {
         let ip = canonical(ip);
         let banned = self
             .bans
@@ -95,13 +108,15 @@ impl IpFilter {
             .expect("ban list poisoned")
             .get(&ip)
             .is_some_and(|e| Instant::now() < e.until);
-        banned
-            || self
-                .blocklists
-                .lock()
-                .expect("blocklist poisoned")
-                .values()
-                .any(|l| l.contains(ip))
+        if banned {
+            return Some(Blocked::Banned);
+        }
+        self.blocklists
+            .lock()
+            .expect("blocklist poisoned")
+            .values()
+            .any(|l| l.contains(ip))
+            .then_some(Blocked::Listed)
     }
 
     /// Ban `ip`. Returns how long the ban lasts. Banning an address that is already banned

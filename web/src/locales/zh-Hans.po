@@ -913,6 +913,10 @@ msgstr "{more, plural, other {（以及另外 # 个问题）}}"
 msgid "{more, plural, one {# more archive couldn't be unpacked.} other {# more archives couldn't be unpacked.}}"
 msgstr "{more, plural, other {另有 # 个压缩包无法解压。}}"
 
+#: src/components/addPeersModel.ts
+msgid "{more, plural, one {# more line is also invalid.} other {# more lines are also invalid.}}"
+msgstr "{more, plural, other {另有 # 行也无效。}}"
+
 #: src/components/CreateTorrent.tsx
 msgid "{more, plural, one {and # more} other {and # more}}"
 msgstr "{more, plural, other {以及另外 # 个}}"
@@ -2080,6 +2084,7 @@ msgstr "活动图表选项"
 msgid "adapt behaviour to specific trackers"
 msgstr "针对特定 Tracker 调整行为"
 
+#: src/components/AddPeers.tsx
 #: src/plugins/SchemaForm.tsx
 #: src/spaces/SpacesPage.tsx
 msgid "Add"
@@ -2162,6 +2167,10 @@ msgstr "添加映射"
 #: src/settings/WatchFoldersCard.tsx
 msgid "Add paused"
 msgstr "添加后暂停"
+
+#: src/components/AddPeers.tsx
+msgid "Add peers"
+msgstr "添加节点"
 
 #: src/desktop/ServersPage.tsx
 msgid "Add server…"
@@ -2408,6 +2417,10 @@ msgstr "允许不经代理使用普通 HTTP"
 #: src/settings/watchFolders.ts
 msgid "Already added"
 msgstr "之前已添加"
+
+#: src/components/addPeersModel.ts
+msgid "Already connected"
+msgstr "已经连接"
 
 #: src/components/AddTorrent.tsx
 msgid "Already in {name}"
@@ -3178,8 +3191,8 @@ msgid "change the speed limits for the whole server"
 msgstr "更改整个服务器的速度限制"
 
 #: src/plugins/settingsSchema.ts
-msgid "change which trackers torrents announce to"
-msgstr "更改种子向哪些 Tracker 汇报"
+msgid "change torrents' trackers, and add peers to torrents"
+msgstr "更改种子的 Tracker，以及为种子添加节点"
 
 #: src/components/TrackerPasskeysSection.tsx
 #: src/rules/RulesPage.tsx
@@ -3434,6 +3447,7 @@ msgstr "私有 Tracker 看到的客户端"
 msgid "clone"
 msgstr "克隆"
 
+#: src/components/AddPeers.tsx
 #: src/components/AddTorrent.tsx
 #: src/components/BulkEdit.tsx
 #: src/components/CreateTorrent.tsx
@@ -3595,6 +3609,7 @@ msgstr "连接到在其 `{p}` 设置中填写的主机，包括你自己网络�
 msgid "Connect with this profile to check mappings against the server."
 msgstr "请使用此配置连接，以便对照服务器检查映射。"
 
+#: src/components/addPeersModel.ts
 #: src/components/StatusTips.tsx
 #: src/desktop/serverSwitcherModel.ts
 msgid "Connected"
@@ -3625,6 +3640,7 @@ msgid "Connecting, all spaces"
 msgstr "正在连接，所有空间"
 
 #: src/App.tsx
+#: src/components/AddPeers.tsx
 #: src/components/OtherMachine.tsx
 #: src/components/TorrentWindow.tsx
 #: src/desktop/ProfileEditor.tsx
@@ -3797,6 +3813,14 @@ msgstr "无法确认此地址"
 #: src/desktop/ProfilesPanel.tsx
 msgid "Couldn't connect: {connectError}"
 msgstr "无法连接：{connectError}"
+
+#: src/components/addPeersModel.ts
+msgid "Couldn't connect: {reason}. Retrying later."
+msgstr "无法连接：{reason}。稍后重试。"
+
+#: src/components/addPeersModel.ts
+msgid "Couldn't connect. Retrying later."
+msgstr "无法连接。稍后重试。"
 
 #: src/components/Toast.tsx
 msgid "Couldn't copy"
@@ -6571,6 +6595,10 @@ msgstr "与所在分组或设置相同（{order}）"
 msgid "Limits"
 msgstr "限制"
 
+#: src/components/addPeersModel.ts
+msgid "Line {line}: “{text}” isn't a valid IP address and port."
+msgstr "第 {line} 行：“{text}”不是有效的 IP 地址和端口。"
+
 #: src/components/OtherMachine.tsx
 msgid "Line for authorized_keys"
 msgstr "用于 authorized_keys 的行"
@@ -7786,6 +7814,14 @@ msgstr "不是有效的种子或磁力链接"
 msgid "Not added yet, trying again"
 msgstr "尚未添加，正在重试"
 
+#: src/components/addPeersModel.ts
+msgid "Not added: this IP address is banned in Settings → Blocked peers"
+msgstr "未添加：此 IP 地址已在“设置 → 屏蔽的节点”中封禁"
+
+#: src/components/addPeersModel.ts
+msgid "Not added: this IP address is on a blocklist"
+msgstr "未添加：此 IP 地址在屏蔽列表中"
+
 #: src/components/trackerTiers.ts
 msgid "Not an http, https or udp tracker URL: {urls}"
 msgstr "不是 http、https 或 udp 的 Tracker URL：{urls}"
@@ -8094,6 +8130,10 @@ msgstr "每行一个汇报 URL。依次尝试各层级，同一层级内逐个�
 #: src/components/BulkEdit.tsx
 msgid "One label for all of them"
 msgstr "全部使用同一个分类"
+
+#: src/components/AddPeers.tsx
+msgid "One peer per line: an IP address and a port. Put IPv6 addresses in square brackets. Your blocklist, banned peers, proxy, network interfaces, and connection limits apply to these peers too."
+msgstr "每行一个节点：IP 地址和端口。IPv6 地址请放在方括号中。屏蔽列表、封禁的节点、代理、网络接口和连接数限制同样适用于这些节点。"
 
 #: src/settings/ServerSections.tsx
 msgid "One per line. <0>*.nfo</0> matches a name in any folder, and <1>**/Sample/**</1> everything in a folder called Sample. Capital letters don't matter."
@@ -8628,6 +8668,10 @@ msgstr "为没有 Tracker 的公开种子和磁力链接寻找节点"
 #: src/settings/ServerSections.tsx
 msgid "Peers on the same network, found by multicast"
 msgstr "通过多播发现同一网络中的节点"
+
+#: src/components/AddPeers.tsx
+msgid "Peers to add"
+msgstr "要添加的节点"
 
 #: src/components/DetailPane.tsx
 msgid "Peers uploaded to at once"
@@ -10914,6 +10958,10 @@ msgstr "仍在其他客户端中"
 msgid "Still to download"
 msgstr "尚待下载"
 
+#: src/components/addPeersModel.ts
+msgid "Still trying to connect"
+msgstr "仍在尝试连接"
+
 #: src/settings/blocklist.ts
 msgid "Still using the last good list."
 msgstr "仍在使用上一份有效的列表。"
@@ -11767,6 +11815,11 @@ msgstr "如果设置了密码，此实例会在通行密钥之后再要求输入
 #: src/auth/EnrollPage.tsx
 msgid "This invitation makes a server admin, so it can only create a new account."
 msgstr "此邀请会创建服务器管理员，因此只能用来创建新账号。"
+
+#: src/auth/flow.ts
+#: src/components/AddPeers.tsx
+msgid "This is a private torrent. Its peers come only from its trackers, so you can't add peers manually."
+msgstr "这是私有种子。它的节点只来自其 Tracker，因此无法手动添加节点。"
 
 #: src/components/CreateTorrent.tsx
 msgid "This is outside the space's storage folders, so it can't be seeded from there. You can still create and download the .torrent file."
@@ -12817,9 +12870,21 @@ msgstr "等待解压"
 msgid "Waiting to be walked."
 msgstr "等待扫描。"
 
+#: src/components/addPeersModel.ts
+msgid "Waiting until the torrent starts"
+msgstr "等待种子启动"
+
 #: src/components/PlayerDialog.tsx
 msgid "Waiting until the torrent's files are checked…"
 msgstr "正在等待种子的文件完成校验…"
+
+#: src/components/addPeersModel.ts
+msgid "Waiting: connection limit reached"
+msgstr "等待中：已达到连接数限制"
+
+#: src/components/addPeersModel.ts
+msgid "Waiting: no network interface in Settings → Network can currently reach this address"
+msgstr "等待中：“设置 → 网络”中的网络接口目前都无法访问此地址"
 
 #: src/rules/cleanup.ts
 msgid "Waits: {host} hasn't said anything about it"
@@ -13248,6 +13313,10 @@ msgstr "你"
 #: src/plugins/PluginsPage.tsx
 msgid "You approve which addresses a plugin can contact, what it can do with torrents, and anything else it asks for. If an update asks for new permissions, it waits for your approval while the current version keeps running. Plugin files are <0>*.plugin.json</0>, built with <1>apitorrent-plugin-build</1>."
 msgstr "插件可以访问哪些地址、可以对种子执行哪些操作，以及它请求的其他所有权限，都需要批准。如果更新请求新权限，则会等待批准，在此期间当前版本继续运行。插件文件为 <0>*.plugin.json</0>，使用 <1>apitorrent-plugin-build</1> 构建。"
+
+#: src/components/addPeersModel.ts
+msgid "You can add up to {max} peers at a time."
+msgstr "一次最多可添加 {max} 个节点。"
 
 #: src/settings/SettingsPage.tsx
 msgid "You changed {dirty} and haven't saved."

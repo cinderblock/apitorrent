@@ -1,5 +1,7 @@
 //! HTTP handlers.
 
+use std::time::Duration;
+
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
@@ -15,11 +17,11 @@ use apitorrent_types::pieces::{PieceMapQuery, PieceMapUpdate};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::transfer::TransferQuery;
 use apitorrent_types::{
-    API_VERSION, AddTorrentRequest, AddTorrentResponse, ApiError, Ban, BanRequest, ClientKind,
-    ExportTorrentsRequest, ImportReport, ImportRequest, InspectTorrentRequest, QueueMoveRequest,
-    QueuePlaceRequest, ReleaseHeldRequest, ServerInfo, SessionStats, SetFilePrioritiesRequest,
-    SetLabelRequest, SetTagsRequest, SetTrackersRequest, SetUnwantedPolicyRequest, Settings,
-    TorrentDetail, TorrentLimits,
+    API_VERSION, AddPeersReport, AddPeersRequest, AddTorrentRequest, AddTorrentResponse, ApiError,
+    Ban, BanRequest, ClientKind, ExportTorrentsRequest, ImportReport, ImportRequest,
+    InspectTorrentRequest, QueueMoveRequest, QueuePlaceRequest, ReleaseHeldRequest, ServerInfo,
+    SessionStats, SetFilePrioritiesRequest, SetLabelRequest, SetTagsRequest, SetTrackersRequest,
+    SetUnwantedPolicyRequest, Settings, TorrentDetail, TorrentLimits,
 };
 
 use crate::AppState;
@@ -56,6 +58,7 @@ impl IntoResponse for Failure {
             CoreError::InvalidTorrent(_) | CoreError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
             CoreError::Duplicate
             | CoreError::OtherOwner(_)
+            | CoreError::Private
             | CoreError::Busy(_)
             | CoreError::NeedsCopy(_)
             | CoreError::Trash(_) => StatusCode::CONFLICT,
@@ -1113,6 +1116,33 @@ pub(crate) async fn set_trackers(
 ) -> ApiResult<StatusCode> {
     s.core.set_trackers(&here.key(id), req.tiers).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// How long adding peers waits to see whether they connect.
+const PEERS_PATIENCE: Duration = Duration::from_secs(6);
+
+/// Try peers for a torrent.
+///
+/// They are tried before all others, and are subject to everything other peers are: bans, the
+/// blocklist, the proxy, the network interfaces, and the connection limits. Answers for each one
+/// whether it connected, or what stopped it, after 6 seconds at most. A private torrent answers
+/// 409: its peers come from its trackers alone.
+#[utoipa::path(
+    post,
+    path = "/torrents/{id}/peers",
+    operation_id = "addPeers",
+    tag = "Torrents",
+    responses((status = 200, body = AddPeersReport))
+)]
+pub(crate) async fn add_peers(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<AddPeersRequest>,
+) -> ApiResult<Json<AddPeersReport>> {
+    let key = here.key(id);
+    let report = s.core.add_peers(&key, &req.peers, PEERS_PATIENCE).await?;
+    Ok(Json(report))
 }
 
 /// Change settings of several torrents at once.

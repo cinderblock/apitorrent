@@ -282,5 +282,21 @@ async fn a_dead_proxy_is_never_bypassed() {
     assert_eq!(stats.downloaded, 0, "{stats:?}");
     let trackers = leech.trackers().await;
     assert!(trackers[0].error.is_some(), "{trackers:?}");
+    // One added by hand isn't either, and what stopped it is said.
+    let entry = stats.entries[0].key;
+    let mut answers = leech
+        .add_peers_by_hand(entry, vec![swarm.seeder.listen_addr()])
+        .await
+        .unwrap();
+    let Some(apitorrent_engine::ByHand::Dialing(end)) = answers.pop() else {
+        panic!("not dialed: {answers:?}");
+    };
+    let why = tokio::time::timeout(Duration::from_secs(30), end)
+        .await
+        .expect("it says nothing")
+        .unwrap()
+        .unwrap_err();
+    assert!(why.to_lowercase().contains("proxy"), "{why}");
+    assert_eq!(leech.stats().downloaded, 0);
     leech.shutdown().await;
 }

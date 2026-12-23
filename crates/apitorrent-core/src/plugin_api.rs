@@ -13,6 +13,7 @@
 
 use std::path::{Component, Path};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::broadcast;
 
@@ -23,7 +24,7 @@ use apitorrent_plugin_api::{
 use apitorrent_types::blocklist::PluginBlocklist;
 use apitorrent_types::spaces::{DEFAULT_SPACE, SpaceId};
 use apitorrent_types::{
-    AddTorrentRequest, TorrentDetail, TorrentId, TorrentLimits, TorrentSummary,
+    AddPeersReport, AddTorrentRequest, TorrentDetail, TorrentId, TorrentLimits, TorrentSummary,
 };
 
 use crate::{Core, CoreError, Key, events};
@@ -230,6 +231,15 @@ impl AppApi for CorePluginApi {
 
     fn ban_peer(&self, ip: &str) -> Result<(), AppError> {
         Ok(self.core.ban(ip)?)
+    }
+
+    fn add_peers(
+        &self,
+        id: TorrentId,
+        peers: Vec<String>,
+    ) -> BoxFuture<Result<AddPeersReport, AppError>> {
+        let (core, key) = (self.core.clone(), self.key(id));
+        Box::pin(async move { Ok(core.add_peers(&key, &peers, Duration::ZERO).await?) })
     }
 
     fn stats(&self) -> BoxFuture<Result<AppStats, AppError>> {

@@ -74,6 +74,58 @@ pub enum TorrentState {
     Moving,
 }
 
+/// `POST /torrents/{id}/peers`: peers to try now. Not for private torrents, whose peers come
+/// from their trackers alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AddPeersRequest {
+    /// `203.0.113.5:6881` or `[2001:db8::1]:6881` each. One that isn't refuses them all.
+    pub peers: Vec<String>,
+}
+
+/// What became of the peers of an [`AddPeersRequest`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AddPeersReport {
+    /// In the order of the request, each address once.
+    pub peers: Vec<AddedPeer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AddedPeer {
+    pub address: String,
+    pub outcome: AddPeerOutcome,
+    /// For `failed`, what went wrong, in English.
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum AddPeerOutcome {
+    Connected,
+    AlreadyConnected,
+    /// Not known yet: it is being tried, or next in line.
+    Connecting,
+    /// It couldn't be reached now, directly or through the proxy. It is tried again later.
+    Failed,
+    /// Kept until the torrent runs.
+    NotRunning,
+    /// Kept until a connection closes: the torrent, its group, its space, or the server has as
+    /// many as it may.
+    NoSlot,
+    /// Kept until one of the network interfaces torrents may use is up and can reach it.
+    NoNetwork,
+    /// Refused: its address is banned.
+    Banned,
+    /// Refused: its address is on a blocklist.
+    Blocklisted,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

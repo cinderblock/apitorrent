@@ -417,6 +417,7 @@ async fn trackers_limits_and_bans_have_permissions_of_their_own() {
             firstLast: () => t.setFirstLast('aa', false),
             superSeed: () => t.setSuperSeed('aa', true),
             trackers: () => t.setTrackers('aa', [['https://a.example/announce'], []]),
+            peers: async () => (await t.addPeers('aa', ['192.0.2.1:1'])).peers[0],
             limits: () => api.app.setSpeedLimits({ download: 1000 }),
             badLimits: () => api.app.setSpeedLimits({ upload: -1 }),
             ban: () => api.app.banPeer('192.0.2.1'),
@@ -453,7 +454,7 @@ async fn trackers_limits_and_bans_have_permissions_of_their_own() {
         probe("control", control).await,
         json!({
             "files": null, "sequential": null, "firstLast": null, "superSeed": null,
-            "trackers": "NotCapable", "limits": "NotCapable", "badLimits": "RangeError",
+            "trackers": "NotCapable", "peers": "NotCapable", "limits": "NotCapable", "badLimits": "RangeError",
             "ban": "NotCapable", "pieces": [0, 1, 2, 3], "exported": ["Show", true, 0, 255, 7],
             "stats": null,
         })
@@ -486,6 +487,7 @@ async fn trackers_limits_and_bans_have_permissions_of_their_own() {
         json!({
             "files": "NotCapable", "sequential": "NotCapable", "firstLast": "NotCapable",
             "superSeed": "NotCapable", "trackers": null, "limits": null,
+            "peers": { "address": "aa 192.0.2.1:1", "outcome": "noSlot", "detail": null },
             "badLimits": "RangeError", "ban": null, "pieces": "NotCapable",
             "exported": "NotCapable", "stats": "NotCapable",
         })

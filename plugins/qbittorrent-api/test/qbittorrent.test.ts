@@ -61,6 +61,11 @@ function app(refuse: (c: Control, t: TorrentSummary | undefined) => string | und
     pieces: { [MAGNET_HASH]: [2, 1, 0, 3] },
     torrentFiles: { [MAGNET_HASH]: TORRENT },
     tokens: { [TOKEN]: admin, [READ_TOKEN]: reader },
+    addPeers: (_, peers) => {
+      if (refusePeers) throw new ApitorrentError("private_torrent", "its peers come from its tracker alone");
+      const outcome = (p: string) => (p.startsWith("192.0.2.66:") ? "banned" : "connecting");
+      return { peers: peers.map((address) => ({ address, outcome: outcome(address), detail: null })) };
+    },
     control: (c) => {
       const why = refuse(c, host.torrents.find((t) => t.id === c.id));
       if (why) throw new ApitorrentError("invalid_request", why);
@@ -371,6 +376,9 @@ describe("what the conversations leave behind", () => {
   });
 });
 
+/** Have apitorrent refuse added peers, as it does for a private torrent. */
+let refusePeers = false;
+
 /** The plugin running over `app()`, with one magnet added, called as an admin. */
 async function running(refuse?: Parameters<typeof app>[0]) {
   const a = app(refuse);
@@ -453,7 +461,9 @@ describe("changes reach apitorrent", () => {
       ["torrents/setDownloadPath", { id: H, path: `${DOWNLOADS}/x` }, 404, /Not Found/],
       ["app/setPreferences", { json: "{}" }, 404, /Not Found/],
       ["torrents/setAutoManagement", { hashes: H, enable: "true" }, 404, /Not Found/],
-      ["torrents/addPeers", { hashes: H, peers: "192.0.2.1:1" }, 404, /Not Found/],
+      ["torrents/addPeers", { hashes: H }, 400, /peers/],
+      ["torrents/addPeers", { peers: "192.0.2.1:1" }, 400, /hashes/],
+      ["torrents/addPeers", { hashes: H, peers: "192.0.2.1|tracker.example:1|2001:db8::1:1|192.0.2.256:1|192.0.2.1:0|[192.0.2.1]:1" }, 400, /^No valid peers were specified$/],
       ["torrents/add", { urls: MAGNET2, stopCondition: "MetadataReceived" }, 409, /Add it paused/],
       ["torrents/add", { urls: MAGNET2, stopCondition: "FilesChecked" }, 409, /after its files are checked/],
       ["torrents/add", { urls: MAGNET2, shareLimitsMode: "MatchAll" }, 409, /first limit/],
@@ -614,6 +624,24 @@ describe("changes reach apitorrent", () => {
     expect((await call("GET", "transfer/downloadLimit", undefined, owner)).text).toBe("2048");
     await post("transfer/banPeers", { peers: "192.0.2.1:6881|[2001:db8::1]:51413" });
     expect(host.bans).toEqual(["192.0.2.1", "2001:db8::1"]);
+    await host.stop();
+  });
+
+  test("added peers are counted as qBittorrent does", async () => {
+    const { host, post } = await running();
+    const add = async (hashes: string, peers: string) => {
+      const r = await post("torrents/addPeers", { hashes, peers });
+      expect(r.status).toBe(200);
+      return JSON.parse(r.text);
+    };
+    expect(await add(H, "192.0.2.1:6881| [2001:db8::1]:51413 |nonsense")).toEqual({ [H]: { added: 2, failed: 1 } });
+    expect(host.addedPeers.flatMap((p) => p.peers)).toEqual(["192.0.2.1:6881", "[2001:db8::1]:51413"]);
+    // The first of these is banned.
+    expect(await add("all", "192.0.2.66:1|192.0.2.2:1")).toEqual({ [H]: { added: 1, failed: 1 } });
+    expect(await add("0".repeat(40), "192.0.2.1:1")).toEqual({});
+    refusePeers = true;
+    expect(await add(H, "192.0.2.1:1")).toEqual({ [H]: { added: 0, failed: 1 } });
+    refusePeers = false;
     await host.stop();
   });
 

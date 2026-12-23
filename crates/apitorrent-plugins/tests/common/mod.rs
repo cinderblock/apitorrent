@@ -177,6 +177,22 @@ impl AppApi for FakeApp {
         Ok(())
     }
 
+    fn add_peers(
+        &self,
+        id: TorrentId,
+        peers: Vec<String>,
+    ) -> BoxFuture<Result<apitorrent_types::AddPeersReport, AppError>> {
+        let answers = peers
+            .into_iter()
+            .map(|p| apitorrent_types::AddedPeer {
+                address: format!("{id} {p}"),
+                outcome: apitorrent_types::AddPeerOutcome::NoSlot,
+                detail: None,
+            })
+            .collect();
+        Box::pin(async { Ok(apitorrent_types::AddPeersReport { peers: answers }) })
+    }
+
     fn pieces(&self, _id: TorrentId) -> BoxFuture<Result<Option<Vec<PieceStanding>>, AppError>> {
         use PieceStanding::{Downloading, Here, Missing, Skipped};
         Box::pin(async { Ok(Some(vec![Missing, Downloading, Here, Skipped])) })

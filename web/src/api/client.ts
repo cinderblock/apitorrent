@@ -6,6 +6,8 @@ import type { AltSpeedsStatus } from "./generated/AltSpeedsStatus";
 import type { AnnounceReport } from "./generated/AnnounceReport";
 import type { ClientKind } from "./generated/ClientKind";
 import type { AddPasskeyFinishRequest } from "./generated/AddPasskeyFinishRequest";
+import type { AddPeersReport } from "./generated/AddPeersReport";
+import type { AddPeersRequest } from "./generated/AddPeersRequest";
 import type { AddSource } from "./generated/AddSource";
 import type { AddTorrentRequest } from "./generated/AddTorrentRequest";
 import type { ArchiveContents } from "./generated/ArchiveContents";
@@ -372,6 +374,8 @@ export const api = {
     request<void>("POST", `/torrents/${enc(id)}/rename`, { from, to } satisfies RenamePathRequest),
   /** This space's announce tiers for the torrent (each URL once). */
   setTrackers: (id: string, tiers: string[][]) => request<void>("PUT", `/torrents/${enc(id)}/trackers`, { tiers }),
+  /** Try these peers now, `address:port` each. Answers after a few seconds what became of each one. */
+  addPeers: (id: string, peers: string[]) => request<AddPeersReport>("POST", `/torrents/${enc(id)}/peers`, { peers } satisfies AddPeersRequest),
   /** The server's HTTPS: certificate, pairing code, ACME progress. */
   tls: () => request<TlsStatus>("GET", "/tls"),
   /** A torrent's own seed limits; null follows its group's or the instance's. */

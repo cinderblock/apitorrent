@@ -70,9 +70,9 @@ Each step owns only what is listed. Tick it here in the commit that finishes it.
       packages for Linux distros, Homebrew, and NAS systems. Submitting a package to someone
       else's project needs the user's yes for each one.
 
-17. [ ] **Peers and disk space** (branch `gaps/peers-and-space`)
+17. [x] **Peers and disk space** (branch `gaps/peers-and-space`)
     - Add a peer by hand: API and UI over what the engine has. Preallocate files, as a setting
-      that is off by default.
+      that is off by default. See [`peers-and-space.md`](peers-and-space.md).
 18. [ ] **Finish what is partly there** (branch `gaps/partly`)
     - Notifications: chat and push services that are missing. Cross-seed search built in.
       Phone apps: tried on a phone, with the user.

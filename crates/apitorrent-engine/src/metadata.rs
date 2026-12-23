@@ -160,7 +160,7 @@ enum Cmd {
     AnnounceNow(oneshot::Sender<AnnounceNow>),
 }
 
-/// Asks a fetch to announce. It doesn't keep the fetch going: dropping the
+/// Asks a fetch to announce, or to try a peer. It doesn't keep the fetch going: dropping the
 /// [`MetadataFetch`] still cancels it.
 #[derive(Debug, Clone)]
 pub struct FetchAnnounce {
@@ -169,6 +169,13 @@ pub struct FetchAnnounce {
 }
 
 impl FetchAnnounce {
+    /// Try these peers too. `false` when the fetch is over.
+    pub fn add_peers(&self, peers: Vec<SocketAddr>) -> bool {
+        self.cmd
+            .upgrade()
+            .is_some_and(|cmd| cmd.send(Cmd::AddPeers(peers)).is_ok())
+    }
+
     /// Announce to the magnet link's trackers now, or as soon as each one allows, and ask
     /// the DHT again.
     pub async fn announce_now(&self) -> Result<AnnounceNow, AnnounceRefused> {
@@ -395,7 +402,14 @@ impl Fetcher {
             }
             tokio::select! {
                 cmd = self.cmd.recv() => match cmd {
-                    Some(Cmd::AddPeers(p)) => self.add(p),
+                    Some(Cmd::AddPeers(p)) => {
+                        // Even those that failed before.
+                        for addr in &p {
+                            self.failed.remove(addr);
+                            self.known.remove(addr);
+                        }
+                        self.add(p);
+                    }
                     // What becomes due goes out at the top of the loop.
                     Some(Cmd::AnnounceNow(reply)) => {
                         let mut out = AnnounceNow::default();

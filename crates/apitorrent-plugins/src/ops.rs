@@ -172,6 +172,7 @@ deno_core::extension!(
         op_at_alt_speeds,
         op_at_speed_limits,
         op_at_ban_peer,
+        op_at_add_peers,
         op_at_app_stats,
         op_at_app_info,
         op_at_auth_login,
@@ -804,6 +805,20 @@ fn op_at_ban_peer(state: &OpState, #[string] ip: &str) -> Result<String, JsError
     let c = ctx(state);
     require(&c, PluginApiScope::PeersBan)?;
     to_json(&AppResult::from(c.app.ban_peer(ip)))
+}
+
+/// Try peers for a torrent.
+#[op2]
+#[string]
+async fn op_at_add_peers(
+    state: Rc<RefCell<OpState>>,
+    #[string] id: String,
+    #[string] peers: String,
+) -> Result<String, JsErrorBox> {
+    let c = ctx(&state.borrow());
+    require(&c, PluginApiScope::TorrentsTrackers)?;
+    let peers: Vec<String> = from_json(&peers, "peers")?;
+    on_main(&c.main, c.app.add_peers(id, peers)).await
 }
 
 #[op2]

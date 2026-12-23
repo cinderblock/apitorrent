@@ -273,6 +273,8 @@ test("the harness has permissions of their own for trackers, speed limits, and b
   await torrents.setTrackers("aa", [["https://a.example/announce"]]);
   await app.setSpeedLimits({ download: 1000 });
   await app.banPeer("192.0.2.1");
+  expect((await torrents.addPeers("aa", ["192.0.2.2:1"])).peers).toEqual([{ address: "192.0.2.2:1", outcome: "connecting", detail: null }]);
+  expect(host.addedPeers).toEqual([{ id: "aa", peers: ["192.0.2.2:1"] }]);
   expect(host.controls).toEqual([{ id: "aa", action: "setTrackers", tiers: [["https://a.example/announce"]] }]);
   expect(host.speedLimits).toEqual({ download: 1000 });
   expect((await app.info()).speeds.downloadRate).toBe(1000);
@@ -283,6 +285,7 @@ test("the harness has permissions of their own for trackers, speed limits, and b
   await expect(torrents.setSequential("aa")).rejects.toThrow("torrents:control");
   const without = createTestHost({ manifest: manifest(["torrents:control", "speeds:control"]) }).api;
   await expect(without.torrents.setTrackers("aa", [])).rejects.toThrow("torrents:trackers");
+  await expect(without.torrents.addPeers("aa", [])).rejects.toThrow("torrents:trackers");
   await expect(without.app.setSpeedLimits({ upload: 0 })).rejects.toThrow("speeds:limits");
   await expect(without.app.banPeer("192.0.2.1")).rejects.toThrow("peers:ban");
 });

@@ -100,6 +100,8 @@ export function describeCode(code: string): string | null {
       return t`Too many files are being unpacked at once. Close a player, or wait for a download to finish.`;
     case "archive_reading":
       return t`The archive is still being read. Try again in a moment.`;
+    case "private_torrent":
+      return t`This is a private torrent. Its peers come only from its trackers, so you can't add peers manually.`;
   }
   return null;
 }
