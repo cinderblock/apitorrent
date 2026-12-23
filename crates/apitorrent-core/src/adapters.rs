@@ -17,7 +17,8 @@
 //!   The two are linked, and once the newer one is complete the `updatedVersions` setting
 //!   says what happens to the old one.
 //!
-//! A torrent is asked about at most once per [`PACK_RETRY`].
+//! A torrent is asked about at most once per [`PACK_RETRY`]. One that is only on I2P never is:
+//! adapters look things up on the ordinary network.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, RwLock};
@@ -26,6 +27,7 @@ use std::time::{Duration, Instant};
 use apitorrent_engine::TorrentHandle;
 use apitorrent_metainfo::Torrent;
 use apitorrent_plugin_api::{PackFile, PackQuery, TrackerAdapters, UnregisteredQuery, UpdateFetch};
+use apitorrent_types::i2p::TorrentNetwork;
 use apitorrent_types::library::UpdatedVersions;
 use apitorrent_types::{AddSource, AddTorrentRequest, TorrentDetail, TorrentId, TorrentState};
 use base64::Engine as _;
@@ -82,6 +84,7 @@ struct Candidate {
     name: String,
     handle: TorrentHandle,
     link: Link,
+    only_i2p: bool,
 }
 
 /// Whether a torrent's trackers know it.
@@ -101,9 +104,12 @@ impl Core {
         let Ok(handle) = self.handle(key) else {
             return Known::Yes;
         };
-        let adapters = self.tracker_adapters();
+        let adapters = self.tracker_adapters().filter(|_| !self.only_on_i2p(key));
         let (mut gone, mut silent) = (None, None);
         for t in handle.trackers_of(Some(key.engine())).await {
+            if t.unused {
+                continue;
+            }
             let host = || crate::client_import::tracker_host(&t.url).unwrap_or_default();
             let Some(message) = t.error.as_deref() else {
                 if t.peers.is_some() {
@@ -148,6 +154,15 @@ impl Core {
             .expect("adapters lock poisoned") = adapters;
     }
 
+    fn only_on_i2p(&self, key: &Key) -> bool {
+        self.inner
+            .torrents
+            .read()
+            .expect("torrents lock poisoned")
+            .get(key)
+            .is_some_and(|e| e.network == TorrentNetwork::I2p)
+    }
+
     fn tracker_adapters(&self) -> Option<Arc<dyn TrackerAdapters>> {
         self.inner
             .adapters
@@ -175,9 +190,11 @@ pub(crate) async fn retire_superseded(core: &Core) {
             name: e.torrent.info.name.clone(),
             handle: e.handle.clone(),
             link: e.superseded.clone(),
+            only_i2p: e.network == TorrentNetwork::I2p,
         })
         .collect();
     for mut c in candidates {
+        let adapters = adapters.as_ref().filter(|_| !c.only_i2p);
         if let Link::Update(by) = &c.link
             && !core.taken(&Key::new(c.id.space, by.clone()))
         {
@@ -202,7 +219,7 @@ pub(crate) async fn retire_superseded(core: &Core) {
             let Some(message) = t.error.as_deref() else {
                 continue;
             };
-            let covering = adapters.as_ref().filter(|a| a.covers(&t.url));
+            let covering = adapters.filter(|a| a.covers(&t.url));
             let verdict = match covering {
                 Some(a) => a
                     .unregistered(UnregisteredQuery {
@@ -241,7 +258,7 @@ pub(crate) async fn retire_superseded(core: &Core) {
                 }
             }
             Link::None => {
-                if let (Some(a), Some(tracker)) = (&adapters, covered_by) {
+                if let (Some(a), Some(tracker)) = (adapters, covered_by) {
                     find_replacement(core, a.as_ref(), &c, tracker, library.retire_superseded)
                         .await;
                 }
@@ -419,12 +436,13 @@ async fn update(
     tracing::info!(id = %c.id, %by, newer = %newer.name, "linked a dropped torrent to its newer version");
 }
 
-/// A request to add `source` next to a torrent: same folder, label, and tags.
+/// A request to add `source` next to a torrent: same folder, label, tags, and networks.
 fn beside(detail: &TorrentDetail, source: AddSource) -> AddTorrentRequest {
     AddTorrentRequest {
         save_path: Some(detail.summary.save_path.clone()),
         label: detail.summary.label.clone(),
         tags: detail.summary.tags.clone(),
+        network: Some(detail.summary.network),
         ..AddTorrentRequest::new(source)
     }
 }

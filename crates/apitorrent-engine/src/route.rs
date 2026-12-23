@@ -16,6 +16,7 @@ use tokio::sync::watch;
 
 use apitorrent_netif::{Binding, Changed, Net};
 
+use crate::address::PeerAddr;
 use crate::uplink::{Identity, Uplink};
 
 /// A network interface in a [`NetworkSet`].
@@ -61,6 +62,41 @@ pub struct Networks {
     /// Spaces with a set of their own, by the name in [`crate::EntryParams::space`]. The
     /// others follow the server's.
     pub spaces: HashMap<String, NetworkSet>,
+}
+
+/// The networks an entry of a torrent is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Via {
+    /// The ordinary network, over the interfaces of its space.
+    #[default]
+    Internet,
+    /// I2P, and nothing else.
+    I2p,
+    /// Both. Whoever meets us in both places can tell that we are the same client.
+    Both,
+}
+
+/// How an entry gets to its peers: its [`Via`], in view of the torrent's other entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub(crate) enum Way {
+    #[default]
+    Internet,
+    I2p,
+    /// Over I2P only, but another entry has the torrent on the ordinary network. It goes by the
+    /// I2P address for that, so the other one isn't linked to us.
+    Apart,
+    Both,
+}
+
+impl Way {
+    pub(crate) fn new(via: Via, also_ordinary: bool) -> Self {
+        match via {
+            Via::Internet => Self::Internet,
+            Via::I2p if also_ordinary => Self::Apart,
+            Via::I2p => Self::I2p,
+            Via::Both => Self::Both,
+        }
+    }
 }
 
 /// An interface's name; `None` is any interface.
@@ -124,11 +160,14 @@ pub(crate) fn choose(
 /// What a set uses now.
 #[derive(Debug)]
 pub(crate) struct Route {
-    /// Every main interface, up or not, and the backup in use.
+    /// Every main interface, up or not, and the backup in use; then the overlay.
     pub(crate) using: Vec<Arc<Uplink>>,
-    /// The one for what must come from a single address. `None` only for a set of backups
-    /// that are all down.
+    /// The interface for what must come from a single IP address. `None` for a set of backups
+    /// that are all down, and for a route that has only an overlay: nothing of its torrents
+    /// may come from an IP address.
     pub(crate) single: Option<Arc<Uplink>>,
+    /// What a torrent that keeps to one address uses: `single`, and the overlay.
+    pub(crate) one: Vec<Arc<Uplink>>,
     /// The set's backups, in use or not.
     pub(crate) backups: Vec<Arc<Uplink>>,
     pub(crate) private_on_all: bool,
@@ -141,6 +180,47 @@ pub(crate) struct Route {
 }
 
 impl Route {
+    /// An overlay, and nothing else.
+    pub(crate) fn only(overlay: &Arc<Uplink>) -> Self {
+        Self {
+            using: vec![overlay.clone()],
+            single: None,
+            one: vec![overlay.clone()],
+            backups: Vec::new(),
+            private_on_all: false,
+            identity: overlay.identity,
+            net: overlay.net.clone(),
+            generations: vec![overlay.net.generation()],
+        }
+    }
+
+    /// This route, and an overlay beside it.
+    pub(crate) fn with(&self, overlay: &Arc<Uplink>) -> Self {
+        let and = |all: &[Arc<Uplink>]| all.iter().chain([overlay]).cloned().collect();
+        let mut generations = self.generations.clone();
+        generations.push(overlay.net.generation());
+        Self {
+            using: and(&self.using),
+            single: self.single.clone(),
+            one: and(self.single.as_slice()),
+            backups: self.backups.clone(),
+            private_on_all: self.private_on_all,
+            identity: self.identity,
+            net: self.net.clone(),
+            generations,
+        }
+    }
+
+    /// Whether its torrents are on the ordinary network, up or not.
+    pub(crate) fn on_internet(&self) -> bool {
+        !self.backups.is_empty() || self.using.iter().any(|u| !u.is_overlay())
+    }
+
+    /// Whether peers with this kind of address are a torrent's here, up or not.
+    pub(crate) fn speaks(&self, peer: &PeerAddr, private: bool) -> bool {
+        self.uplinks(private).iter().any(|u| u.speaks(peer))
+    }
+
     /// Whether a torrent keeps to one address at a time.
     pub(crate) fn one_address(&self, private: bool) -> bool {
         private && !self.private_on_all
@@ -149,7 +229,7 @@ impl Route {
     /// The uplinks a torrent uses, up or not.
     pub(crate) fn uplinks(&self, private: bool) -> &[Arc<Uplink>] {
         if self.one_address(private) {
-            self.single.as_slice()
+            &self.one
         } else {
             &self.using
         }
@@ -161,7 +241,7 @@ impl Route {
 
     /// Who we are to a torrent's peers on `uplink`.
     pub(crate) fn identity_on(&self, uplink: &Uplink, private: bool) -> Identity {
-        if self.one_address(private) {
+        if self.one_address(private) && !uplink.is_overlay() {
             self.identity
         } else {
             uplink.identity
@@ -179,19 +259,42 @@ impl Route {
     }
 }
 
-/// Every set's route.
+/// A set's routes: its own, and with I2P beside it.
+#[derive(Debug, Clone)]
+pub(crate) struct Ways {
+    pub(crate) internet: Arc<Route>,
+    pub(crate) both: Arc<Route>,
+}
+
+/// Every set's routes, and those over I2P only, which are the same for all.
 #[derive(Debug, Clone)]
 pub(crate) struct Routes {
-    pub(crate) server: Arc<Route>,
-    pub(crate) spaces: HashMap<String, Arc<Route>>,
+    pub(crate) server: Ways,
+    pub(crate) spaces: HashMap<String, Ways>,
+    pub(crate) i2p: Arc<Route>,
+    pub(crate) apart: Arc<Route>,
 }
 
 impl Routes {
-    /// The route of `space`'s torrents.
-    pub(crate) fn of(&self, space: Option<&str>) -> &Arc<Route> {
-        space
-            .and_then(|s| self.spaces.get(s))
-            .unwrap_or(&self.server)
+    /// The route of `space`'s torrents that go this way.
+    pub(crate) fn of(&self, space: Option<&str>, way: Way) -> &Arc<Route> {
+        let set = || {
+            let own = space.and_then(|s| self.spaces.get(s));
+            own.unwrap_or(&self.server)
+        };
+        match way {
+            Way::Internet => &set().internet,
+            Way::Both => &set().both,
+            Way::I2p => &self.i2p,
+            Way::Apart => &self.apart,
+        }
+    }
+
+    /// Every route there is.
+    pub(crate) fn all(&self) -> impl Iterator<Item = &Arc<Route>> {
+        let sets = std::iter::once(&self.server).chain(self.spaces.values());
+        let sets = sets.flat_map(|w| [&w.internet, &w.both]);
+        sets.chain([&self.i2p, &self.apart])
     }
 }
 
@@ -203,6 +306,7 @@ pub(crate) struct Lease {
     /// The network's generation it is for.
     pub(crate) generation: u64,
     pub(crate) space: Option<Arc<str>>,
+    pub(crate) way: Way,
     pub(crate) private: bool,
     pub(crate) routes: watch::Receiver<Option<Arc<Routes>>>,
 }
@@ -224,7 +328,7 @@ impl Lease {
         let mut routes = self.routes.clone();
         let gone = |r: &Option<Arc<Routes>>| {
             r.as_ref().is_some_and(|r| {
-                !r.of(self.space.as_deref())
+                !r.of(self.space.as_deref(), self.way)
                     .allows(self.uplink.id, self.private)
             })
         };

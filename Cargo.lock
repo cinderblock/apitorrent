@@ -261,6 +261,7 @@ dependencies = [
  "apitorrent-deluge",
  "apitorrent-dht",
  "apitorrent-engine",
+ "apitorrent-i2p",
  "apitorrent-import",
  "apitorrent-memory",
  "apitorrent-metainfo",

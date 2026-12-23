@@ -1123,6 +1123,28 @@ pub(crate) async fn set_trackers(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Move a torrent to other networks: the ordinary one, I2P, or both.
+///
+/// On I2P it uses nothing else, and waits while the I2P router can't be reached. On both, whoever
+/// meets it in both places can tell that they are the same client, so I2P no longer hides the
+/// server's IP address. Its connections on a network it leaves are closed.
+#[utoipa::path(
+    put,
+    path = "/torrents/{id}/network",
+    operation_id = "setNetwork",
+    tag = "Torrents",
+    responses((status = 204))
+)]
+pub(crate) async fn set_network(
+    State(s): State<AppState>,
+    here: Here,
+    Path(id): Path<String>,
+    Json(req): Json<apitorrent_types::i2p::SetNetworkRequest>,
+) -> ApiResult<StatusCode> {
+    s.core.set_network(&here.key(id), req.network).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// How long adding peers waits to see whether they connect.
 const PEERS_PATIENCE: Duration = Duration::from_secs(6);
 

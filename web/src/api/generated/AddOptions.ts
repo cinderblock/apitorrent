@@ -4,6 +4,7 @@ import type { MoveCompleted } from "./MoveCompleted";
 import type { SeedLimits } from "./SeedLimits";
 import type { TopFolder } from "./TopFolder";
 import type { TorrentLimits } from "./TorrentLimits";
+import type { TorrentNetwork } from "./TorrentNetwork";
 import type { Unpack } from "./Unpack";
 import type { UnwantedPolicy } from "./UnwantedPolicy";
 
@@ -23,4 +24,8 @@ skipFiles?: boolean,
 /**
  * `None`: as [`crate::Settings::top_folder`] says.
  */
-topFolder?: TopFolder, unwantedPolicy?: UnwantedPolicy, limits?: TorrentLimits, seedLimits?: SeedLimits, fileOrder?: FileOrder, sequential?: boolean, firstLast?: boolean, superSeed?: boolean, moveCompleted?: MoveCompleted, unpack?: Unpack, queueTop?: boolean, };
+topFolder?: TopFolder, unwantedPolicy?: UnwantedPolicy, limits?: TorrentLimits, seedLimits?: SeedLimits, fileOrder?: FileOrder, sequential?: boolean, firstLast?: boolean, superSeed?: boolean, moveCompleted?: MoveCompleted, unpack?: Unpack, queueTop?: boolean, 
+/**
+ * `None`: as its trackers suggest (see [`AddTorrentRequest::network`]).
+ */
+network?: TorrentNetwork, };

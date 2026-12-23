@@ -1,0 +1,328 @@
+//! Torrents over I2P: the router's settings, our keys there, and which networks a torrent is on.
+//!
+//! A torrent's networks are decided once, when it is added, and stored. After that only its
+//! user changes them: not a tracker someone adds, nor I2P being turned on or off.
+
+use std::fmt;
+use std::io;
+use std::sync::{Arc, Mutex};
+
+use apitorrent_engine as engine;
+use apitorrent_engine::{I2pAddress, I2pConfig, I2pKeys, I2pReport, I2pRouter, I2pTunnels, Via};
+use apitorrent_i2p::{is_i2p_host, is_i2p_url};
+use apitorrent_types::Settings;
+use apitorrent_types::i2p::{I2pSettings, I2pState, I2pStatus, TorrentNetwork};
+
+use crate::db::Database;
+use crate::{Core, CoreError, Key};
+
+/// The most routers a tunnel passes through, and tunnels a session has each way, that routers
+/// allow.
+const MAX_LENGTH: u8 = 7;
+const MAX_COUNT: u8 = 16;
+
+pub(crate) fn via(network: TorrentNetwork) -> Via {
+    match network {
+        TorrentNetwork::Internet => Via::Internet,
+        TorrentNetwork::I2p => Via::I2p,
+        TorrentNetwork::Both => Via::Both,
+    }
+}
+
+pub(crate) fn to_byte(network: TorrentNetwork) -> u8 {
+    match network {
+        TorrentNetwork::Internet => 0,
+        TorrentNetwork::I2p => 1,
+        TorrentNetwork::Both => 2,
+    }
+}
+
+/// One that isn't known never goes out over the ordinary network.
+pub(crate) fn from_byte(b: u8) -> TorrentNetwork {
+    match b {
+        0 => TorrentNetwork::Internet,
+        2 => TorrentNetwork::Both,
+        _ => TorrentNetwork::I2p,
+    }
+}
+
+/// The networks of a new torrent with these trackers of its own, when its user didn't choose.
+///
+/// One whose trackers are all on I2P was made for I2P, and waits there rather than show itself
+/// anywhere else. One that has both kinds is only on I2P as long as that is turned on, since
+/// being in both places gives away who we are on I2P.
+pub(crate) fn guess<'a>(trackers: impl IntoIterator<Item = &'a str>, on: bool) -> TorrentNetwork {
+    let (mut there, mut here) = (false, false);
+    for t in trackers {
+        if is_i2p_url(t) {
+            there = true;
+        } else {
+            here = true;
+        }
+    }
+    if there && (on || !here) {
+        TorrentNetwork::I2p
+    } else {
+        TorrentNetwork::Internet
+    }
+}
+
+/// How the engine reaches the router; `None` while I2P is off.
+pub(crate) fn config(s: &Settings) -> Option<I2pConfig> {
+    let s = s.i2p.as_ref().filter(|s| s.enabled)?;
+    Some(I2pConfig {
+        router: I2pRouter {
+            host: host(s).to_owned(),
+            port: s.port,
+        },
+        tunnels: I2pTunnels {
+            length: s.tunnel_length,
+            count: s.tunnel_count,
+        },
+    })
+}
+
+/// An IPv6 address may be in brackets.
+fn host(s: &I2pSettings) -> &str {
+    let h = s.host.trim();
+    h.strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(h)
+}
+
+pub(crate) fn validate(s: &I2pSettings) -> Result<(), String> {
+    let host = host(s);
+    let address = host.parse::<std::net::IpAddr>().is_ok();
+    if s.enabled && host.is_empty() {
+        return Err("I2P needs the host name or IP address of the router's SAM interface".into());
+    }
+    if !address && host.contains(|c: char| c.is_whitespace() || "/:@[]".contains(c)) {
+        return Err(format!(
+            "{host:?} isn't a host name or IP address for the I2P router; the port goes in its own field"
+        ));
+    }
+    if is_i2p_host(host) {
+        return Err("the I2P router itself can't be on I2P".into());
+    }
+    if s.port == 0 {
+        return Err("I2P needs the port of the router's SAM interface, usually 7656".into());
+    }
+    if !(1..=MAX_LENGTH).contains(&s.tunnel_length) {
+        return Err(format!(
+            "an I2P tunnel passes through 1 to {MAX_LENGTH} routers"
+        ));
+    }
+    if !(1..=MAX_COUNT).contains(&s.tunnel_count) {
+        return Err(format!("I2P needs 1 to {MAX_COUNT} tunnels each way"));
+    }
+    Ok(())
+}
+
+pub(crate) fn status(r: I2pReport) -> I2pStatus {
+    let state = |s| match s {
+        engine::I2pState::Off => I2pState::Off,
+        engine::I2pState::Unused => I2pState::Unused,
+        engine::I2pState::Connecting => I2pState::Connecting,
+        engine::I2pState::Up { address } => I2pState::Up { address },
+        engine::I2pState::Problem(detail) => I2pState::Problem { detail },
+    };
+    I2pStatus {
+        alone: state(r.alone),
+        mixed: state(r.mixed),
+    }
+}
+
+/// Our keys on I2P, in the database. Backups leave them out, like everything of `meta` but the
+/// settings: whoever has them can take our place there.
+pub(crate) struct StoredKeys(pub(crate) Arc<Mutex<Database>>);
+
+impl fmt::Debug for StoredKeys {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("StoredKeys")
+    }
+}
+
+fn meta_key(of: I2pAddress) -> &'static str {
+    match of {
+        I2pAddress::Alone => "i2p_keys",
+        I2pAddress::Mixed => "i2p_keys_mixed",
+    }
+}
+
+impl I2pKeys for StoredKeys {
+    fn load(&self, of: I2pAddress) -> io::Result<Option<String>> {
+        let db = self.0.lock().expect("database lock poisoned");
+        db.meta(meta_key(of)).map_err(io::Error::other)
+    }
+
+    fn save(&self, of: I2pAddress, keys: &str) -> io::Result<()> {
+        let db = self.0.lock().expect("database lock poisoned");
+        db.set_meta(meta_key(of), keys).map_err(io::Error::other)
+    }
+}
+
+impl Core {
+    /// The networks of a new torrent: what its user chose, or what its trackers suggest.
+    pub(crate) fn network_for_new<'a>(
+        &self,
+        chosen: Option<TorrentNetwork>,
+        trackers: impl IntoIterator<Item = &'a str>,
+    ) -> TorrentNetwork {
+        chosen.unwrap_or_else(|| {
+            let settings = self.inner.settings.read().expect("settings lock poisoned");
+            guess(trackers, settings.i2p.as_ref().is_some_and(|s| s.enabled))
+        })
+    }
+
+    /// Move a torrent to other networks. What it has open on those it leaves is closed.
+    pub async fn set_network(&self, key: &Key, network: TorrentNetwork) -> Result<(), CoreError> {
+        if !self.taken(key) {
+            return Err(CoreError::NotFound);
+        }
+        let k = key.clone();
+        self.db(move |db| db.set_network(&k, network)).await?;
+        let fetching = {
+            let mut pending = self.inner.pending.write().expect("pending lock poisoned");
+            pending.get_mut(key).map(|p| {
+                let changed = std::mem::replace(&mut p.network, network) != network;
+                if changed {
+                    // It would go on over the network it was started on.
+                    p.fetch = None;
+                    p.announce = None;
+                }
+                changed && !p.paused
+            })
+        };
+        let is_magnet = fetching.is_some();
+        match fetching {
+            Some(true) => self.start_fetch(key),
+            Some(false) => {}
+            None => self.move_to_network(key, network).await?,
+        }
+        tracing::info!(torrent = %key, ?network, "moved to other networks");
+        if is_magnet {
+            self.refresh();
+        } else {
+            self.refresh_one(key);
+        }
+        Ok(())
+    }
+
+    /// The same for a torrent that has its metadata, in the engine.
+    pub(crate) async fn move_to_network(
+        &self,
+        key: &Key,
+        network: TorrentNetwork,
+    ) -> Result<(), CoreError> {
+        let handle = {
+            let mut torrents = self.inner.torrents.write().expect("torrents lock poisoned");
+            let e = torrents.get_mut(key).ok_or(CoreError::NotFound)?;
+            e.network = network;
+            e.handle.clone()
+        };
+        handle.set_via(key.engine(), via(network)).await;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trackers_suggest_the_network() {
+        use TorrentNetwork::{I2p, Internet};
+        let there = "http://tracker2.postman.i2p/announce.php";
+        let here = "udp://tracker.example:1337/announce";
+        for (trackers, on, off) in [
+            (&[][..], Internet, Internet),
+            (&[here], Internet, Internet),
+            // Off or not: it waits rather than show itself.
+            (&[there], I2p, I2p),
+            (&[there, here], I2p, Internet),
+        ] {
+            let got = [true, false].map(|on| guess(trackers.iter().copied(), on));
+            assert_eq!(got, [on, off], "{trackers:?}");
+        }
+    }
+
+    #[test]
+    fn networks_read_back_and_unknown_ones_stay_hidden() {
+        for n in [
+            TorrentNetwork::Internet,
+            TorrentNetwork::I2p,
+            TorrentNetwork::Both,
+        ] {
+            assert_eq!(from_byte(to_byte(n)), n);
+        }
+        assert_eq!(from_byte(9), TorrentNetwork::I2p);
+    }
+
+    #[test]
+    fn settings_that_cannot_work_are_refused() {
+        let ok = I2pSettings {
+            enabled: true,
+            ..I2pSettings::default()
+        };
+        assert_eq!(validate(&ok), Ok(()));
+        for host in ["router.lan", "::1", "[::1]", " 10.0.0.2 "] {
+            let s = I2pSettings {
+                host: host.into(),
+                ..ok.clone()
+            };
+            assert_eq!(validate(&s), Ok(()), "{host}");
+        }
+        let with = |f: fn(&mut I2pSettings)| {
+            let mut s = ok.clone();
+            f(&mut s);
+            validate(&s)
+        };
+        for bad in [
+            with(|s| s.host.clear()),
+            with(|s| s.host = "http://127.0.0.1".into()),
+            with(|s| s.host = "127.0.0.1:7656".into()),
+            with(|s| s.host = "router.i2p".into()),
+            with(|s| s.port = 0),
+            with(|s| s.tunnel_length = 0),
+            with(|s| s.tunnel_length = 8),
+            with(|s| s.tunnel_count = 0),
+            with(|s| s.tunnel_count = 17),
+        ] {
+            assert!(bad.is_err());
+        }
+        assert_eq!(
+            validate(&I2pSettings {
+                host: String::new(),
+                ..I2pSettings::default()
+            }),
+            Ok(()),
+            "off, it needs no host"
+        );
+    }
+
+    #[test]
+    fn the_router_is_only_used_when_on() {
+        let mut s = crate::settings::defaults(&apitorrent_engine::SessionConfig::default());
+        assert_eq!(config(&s), None);
+        s.i2p = Some(I2pSettings {
+            enabled: true,
+            host: "[::1]".into(),
+            ..I2pSettings::default()
+        });
+        assert_eq!(config(&s).unwrap().router.host, "::1");
+        s.i2p = None;
+        assert_eq!(config(&s), None);
+    }
+
+    #[test]
+    fn keys_are_kept_apart_and_never_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("a.db")).unwrap();
+        let keys = StoredKeys(Arc::new(Mutex::new(db)));
+        assert_eq!(keys.load(I2pAddress::Alone).unwrap(), None);
+        keys.save(I2pAddress::Alone, "secret").unwrap();
+        assert_eq!(keys.load(I2pAddress::Alone).unwrap().unwrap(), "secret");
+        assert_eq!(keys.load(I2pAddress::Mixed).unwrap(), None);
+        assert!(!format!("{keys:?}").contains("secret"));
+    }
+}

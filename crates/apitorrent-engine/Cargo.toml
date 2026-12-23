@@ -50,6 +50,7 @@ libc.workspace = true
 windows-sys.workspace = true
 
 [dev-dependencies]
+apitorrent-i2p = { workspace = true, features = ["testing"] }
 apitorrent-proxy = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 rcgen.workspace = true

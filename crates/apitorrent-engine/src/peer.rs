@@ -25,6 +25,7 @@ use crate::limits::{Direction, Throttle};
 use crate::picker::PeerKey;
 use crate::route::Lease;
 use crate::ssl::{self, Tls};
+use crate::uplink::Told;
 
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -105,10 +106,20 @@ pub(crate) struct Link {
 /// A connection an [`Overlay`] is opening.
 pub(crate) type Connecting<'a> = Pin<Box<dyn Future<Output = Result<BoxIo, String>> + Send + 'a>>;
 
+/// An announce an [`Overlay`] is making.
+pub(crate) type Announcing<'a> = Pin<Box<dyn Future<Output = Result<Told, String>> + Send + 'a>>;
+
 /// A network with addresses of its own, for peers that no socket of ours reaches.
 pub(crate) trait Overlay: std::fmt::Debug + Send + Sync {
     /// Connect to a peer there. It gives up by itself.
     fn connect<'a>(&'a self, to: &'a PeerAddr) -> Connecting<'a>;
+
+    /// Announce to a tracker there.
+    fn announce<'a>(
+        &'a self,
+        url: &'a str,
+        req: &'a apitorrent_tracker::AnnounceRequest,
+    ) -> Announcing<'a>;
 }
 
 impl Transport {
@@ -677,8 +688,8 @@ pub(crate) fn our_handshake(
 #[cfg(test)]
 mod tests {
     use super::{
-        BoxIo, Connecting, Dialer, Net, Overlay, PeerAddr, UtpHint, check_answer, our_handshake,
-        reaches, read_handshake,
+        Announcing, BoxIo, Connecting, Dialer, Net, Overlay, PeerAddr, UtpHint, check_answer,
+        our_handshake, reaches, read_handshake,
     };
     use crate::address::Transport::{I2p, Tcp, Utp};
     use apitorrent_i2p::DestHash;
@@ -768,6 +779,14 @@ mod tests {
                 theirs.write_all(&answer.encode()).await.unwrap();
             });
             Box::pin(async { Ok(Box::new(ours) as BoxIo) })
+        }
+
+        fn announce<'a>(
+            &'a self,
+            _url: &'a str,
+            _req: &'a apitorrent_tracker::AnnounceRequest,
+        ) -> Announcing<'a> {
+            Box::pin(async { Err("no trackers here".to_owned()) })
         }
     }
 

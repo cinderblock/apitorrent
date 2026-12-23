@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use apitorrent_netif::{Binding, Interface, Net, WATCH_EVERY, interfaces};
 
-use crate::route::{Choice, Name, NetworkSet, Networks, Route, Routes, choose};
+use crate::i2p::I2pAddress;
+use crate::route::{Choice, Name, NetworkSet, Networks, Route, Routes, Way, Ways, choose};
 use crate::session::Shared;
 use crate::uplink::{Identity, Uplink};
 
@@ -208,7 +209,19 @@ impl Shared {
         }
 
         let before = self.routes.borrow().clone();
-        let route = |owner: &Owner, set: &NetworkSet| {
+        // The one there was, when nothing about it is new.
+        let settle = |route: Route, space: Option<&str>, way: Way| {
+            let old = before
+                .as_ref()
+                .filter(|b| space.is_none_or(|s| b.spaces.contains_key(s)));
+            match old.map(|b| b.of(space, way)) {
+                Some(old) if old.same(&route) => old.clone(),
+                _ => Arc::new(route),
+            }
+        };
+        let i2p = self.i2p();
+        let mixed = i2p.uplink(I2pAddress::Mixed);
+        let ways = |owner: &Owner, set: &NetworkSet| {
             let kept = &planner.kept[owner];
             let using: Vec<Arc<Uplink>> =
                 kept.choice.using.iter().filter_map(find).cloned().collect();
@@ -221,9 +234,11 @@ impl Shared {
             let dns = named.iter().find(|w| w.name == name).map(|w| &w.dns);
             kept.net
                 .set_from(binding(&name, dns.map_or(&[], |d| d.as_slice())), all);
+            let single = kept.choice.single.as_ref().and_then(find).cloned();
             let route = Route {
                 generations: using.iter().map(|u| u.net.generation()).collect(),
-                single: kept.choice.single.as_ref().and_then(find).cloned(),
+                one: single.iter().cloned().collect(),
+                single,
                 using,
                 backups: set
                     .members
@@ -236,37 +251,33 @@ impl Shared {
                 identity: kept.identity,
                 net: kept.net.clone(),
             };
-            let old = match owner {
-                None => before.as_ref().map(|r| &r.server),
-                Some(s) => before.as_ref().and_then(|r| r.spaces.get(s)),
-            };
-            match old {
-                Some(old) if old.same(&route) => old.clone(),
-                _ => Arc::new(route),
+            let space = owner.as_deref();
+            Ways {
+                both: settle(route.with(mixed), space, Way::Both),
+                internet: settle(route, space, Way::Internet),
             }
         };
         let mut server = None;
         let mut spaces = HashMap::new();
         for (owner, set) in &sets {
-            let route = route(owner, set);
+            let ways = ways(owner, set);
             match owner {
-                None => server = Some(route),
+                None => server = Some(ways),
                 Some(s) => {
-                    spaces.insert(s.clone(), route);
+                    spaces.insert(s.clone(), ways);
                 }
             }
         }
         let routes = Routes {
             server: server.expect("the server always has a set"),
             spaces,
+            i2p: settle(Route::only(i2p.uplink(I2pAddress::Alone)), None, Way::I2p),
+            apart: settle(Route::only(mixed), None, Way::Apart),
         };
         let same = before.as_ref().is_some_and(|b| {
-            Arc::ptr_eq(&b.server, &routes.server)
-                && b.spaces.len() == routes.spaces.len()
-                && routes
-                    .spaces
-                    .iter()
-                    .all(|(s, r)| b.spaces.get(s).is_some_and(|b| Arc::ptr_eq(b, r)))
+            b.spaces.len() == routes.spaces.len()
+                && routes.spaces.keys().all(|s| b.spaces.contains_key(s))
+                && routes.all().all(|r| b.all().any(|b| Arc::ptr_eq(b, r)))
         });
         if !same {
             self.routes.send_replace(Some(Arc::new(routes)));

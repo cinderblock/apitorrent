@@ -6,24 +6,27 @@
 //! time: every tracker of a private torrent, and any whose URL carries a passkey. That voice
 //! keeps its peer id when it moves to another interface, so the tracker sees one peer move.
 //!
+//! An overlay like I2P has trackers of its own. Those hear the overlay's voice, which reports what
+//! went over the overlay, and nobody else does.
+//!
 //! When the set lets private torrents use every interface, theirs are announced like public
 //! ones, each voice reporting the bytes that went over its uplink.
 
 use std::sync::Arc;
 use std::time::Instant;
 
+use apitorrent_i2p::is_i2p_url;
 use apitorrent_metainfo::Sha1Hash;
-use apitorrent_tracker::AnnounceResponse;
 
 use crate::announce::{AnnounceNow, Announcer, Job, Totals, TrackerStatus, credits_accounts};
 use crate::route::Route;
-use crate::uplink::{Identity, Uplink};
+use crate::uplink::{Identity, Told, Uplink};
 
 /// Which voice something is about: an uplink's by its id, or the account's (`None`).
 pub(crate) type VoiceId = Option<u32>;
 
 /// What came of an announce; `None` when its network went away first.
-pub(crate) type Heard = Option<Result<AnnounceResponse, String>>;
+pub(crate) type Heard = Option<Result<Told, String>>;
 
 /// An announce to send.
 #[derive(Debug)]
@@ -70,6 +73,8 @@ pub(crate) struct Voices {
     hashes: Vec<Sha1Hash>,
     private: bool,
     list: Vec<Voice>,
+    /// Whether the entry is on the ordinary network, and on the overlay, up or not.
+    on: (bool, bool),
 }
 
 impl Voices {
@@ -85,6 +90,7 @@ impl Voices {
             hashes,
             private,
             list: Vec::new(),
+            on: (false, false),
         };
         // Nobody spoke yet, so there are no goodbyes.
         out.fit(route, now, |_| Totals::default());
@@ -104,27 +110,19 @@ impl Voices {
 
     fn plan(&self, route: &Route) -> Vec<Planned> {
         // Each tier keeps its place, which is shown. Empty ones are left out later.
-        let tiers = |account: bool| -> Vec<Vec<String>> {
-            let is_account = |t: &[String]| t.iter().any(|u| credits_accounts(u, self.private));
-            self.tiers
-                .iter()
-                .map(|t| {
-                    if is_account(t) == account {
-                        t.clone()
-                    } else {
-                        Vec::new()
-                    }
-                })
-                .collect()
+        let split = |tiers: &[Vec<String>], keep: &dyn Fn(&[String], &str) -> bool| {
+            let kept = |t: &Vec<String>| t.iter().filter(|u| keep(t, u)).cloned().collect();
+            tiers.iter().map(kept).collect::<Vec<Vec<String>>>()
         };
         let any = |tiers: &[Vec<String>]| tiers.iter().any(|t| !t.is_empty());
-        let one_each = |tiers: &Vec<Vec<String>>| -> Vec<Planned> {
+        let one_each = |tiers: &Vec<Vec<String>>, overlay: bool| -> Vec<Planned> {
             if !any(tiers) {
                 return Vec::new();
             }
             route
                 .using
                 .iter()
+                .filter(|u| u.is_overlay() == overlay)
                 .map(|u| Planned {
                     id: Some(u.id),
                     uplink: u.clone(),
@@ -133,10 +131,15 @@ impl Voices {
                 })
                 .collect()
         };
+        let over_i2p = one_each(&split(&self.tiers, &|_, u| is_i2p_url(u)), true);
+        let ordinary = split(&self.tiers, &|_, u| !is_i2p_url(u));
         if self.private && route.private_on_all {
-            return one_each(&self.tiers);
+            let mut out = one_each(&ordinary, false);
+            out.extend(over_i2p);
+            return out;
         }
-        let account = tiers(true);
+        let is_account = |t: &[String]| t.iter().any(|u| credits_accounts(u, self.private));
+        let account = split(&ordinary, &|t, _| is_account(t));
         let mut out = Vec::new();
         if any(&account)
             && let Some(uplink) = route.single.clone()
@@ -148,7 +151,8 @@ impl Voices {
                 tiers: account,
             });
         }
-        out.extend(one_each(&tiers(false)));
+        out.extend(one_each(&split(&ordinary, &|t, _| !is_account(t)), false));
+        out.extend(over_i2p);
         out
     }
 
@@ -161,6 +165,10 @@ impl Voices {
         totals: impl Fn(VoiceId) -> Totals,
     ) -> Vec<Outgoing> {
         let mut out = Vec::new();
+        self.on = (
+            route.on_internet(),
+            route.using.iter().any(|u| u.is_overlay()),
+        );
         let mut old = std::mem::take(&mut self.list);
         for p in self.plan(route) {
             let generation = p.uplink.net.generation();
@@ -305,15 +313,9 @@ impl Voices {
         Some(&mut voice.announcer)
     }
 
-    pub(crate) fn on_success(
-        &mut self,
-        voice: VoiceId,
-        job: &Job,
-        resp: &AnnounceResponse,
-        now: Instant,
-    ) {
+    pub(crate) fn on_success(&mut self, voice: VoiceId, job: &Job, told: &Told, now: Instant) {
         if let Some(a) = self.voice(voice) {
-            a.on_success(job, resp, now);
+            a.on_success(job, &told.response, told.peer_count(), now);
         }
     }
 
@@ -361,7 +363,9 @@ impl Voices {
             .min()
     }
 
-    /// Each tracker's status, once: what the first uplink that is up heard.
+    /// Each tracker's status, once: what the first uplink that is up heard. One that no uplink can
+    /// speak to is there too: nothing is up to reach it, or the entry isn't on its network and it
+    /// isn't used.
     pub(crate) fn status(&self) -> Vec<TrackerStatus> {
         let mut out: Vec<TrackerStatus> = Vec::new();
         let (up, down): (Vec<&Voice>, Vec<&Voice>) =
@@ -373,6 +377,15 @@ impl Voices {
         {
             if out.iter().all(|o| o.url != s.url) {
                 out.push(s);
+            }
+        }
+        for (tier, url) in
+            (self.tiers.iter().enumerate()).flat_map(|(n, t)| t.iter().map(move |u| (n, u)))
+        {
+            if out.iter().all(|o| o.url != *url) {
+                let (ordinary, overlay) = self.on;
+                let used = if is_i2p_url(url) { overlay } else { ordinary };
+                out.push(TrackerStatus::idle(url, tier, !used));
             }
         }
         out.sort_by_key(|s| s.tier);
@@ -393,7 +406,7 @@ mod tests {
     use std::time::Duration;
 
     use apitorrent_netif::Net;
-    use apitorrent_tracker::AnnounceEvent;
+    use apitorrent_tracker::{AnnounceEvent, AnnounceResponse};
 
     use super::*;
 
@@ -404,6 +417,7 @@ mod tests {
         Route {
             using: using.to_vec(),
             single: using.get(single).cloned(),
+            one: using.get(single).cloned().into_iter().collect(),
             backups: Vec::new(),
             private_on_all,
             identity: Identity {
@@ -443,7 +457,7 @@ mod tests {
                 external_ip: None,
                 quirks: Vec::new(),
             };
-            v.on_success(o.voice, &o.job, &resp, now);
+            v.on_success(o.voice, &o.job, &resp.into(), now);
         }
         out
     }
@@ -563,6 +577,54 @@ mod tests {
         // Over a network that is gone, nothing can be said.
         up[0].net.set_in_use(false);
         assert!(v.stop(now, totals).iter().all(|o| !o.uplink.net.is_up()));
+    }
+
+    #[test]
+    fn trackers_hear_from_us_on_their_own_network_only() {
+        const I2P: &str = "http://tracker2.postman.i2p/announce.php";
+        let up = [Uplink::for_test(0)];
+        let overlay = Uplink::overlay_for_test();
+        let ordinary = route(&up, 0, false);
+        let now = Instant::now();
+        let heard = |private: bool, r: &Route| -> Vec<(String, u32)> {
+            let mut v = voices(&[PUBLIC, I2P, PASSKEY], private, r, now);
+            assert_eq!(v.status().len(), 3, "all are shown");
+            let used = v.status().iter().filter(|s| !s.unused).count();
+            let out = announce(&mut v, now);
+            assert_eq!(used, out.len());
+            assert!(out.iter().all(|o| o.job.report == Totals::default()));
+            let mut who: Vec<_> = out
+                .iter()
+                .map(|o| (o.job.url.clone(), o.uplink.id))
+                .collect();
+            who.sort();
+            who
+        };
+        for private in [false, true] {
+            let there = |url: &str| (url.to_owned(), overlay.id);
+            let here = |url: &str| (url.to_owned(), 0);
+            assert_eq!(heard(private, &Route::only(&overlay)), [there(I2P)]);
+            assert_eq!(heard(private, &ordinary), [here(PASSKEY), here(PUBLIC)]);
+            let both = heard(private, &ordinary.with(&overlay));
+            assert_eq!(both, [here(PASSKEY), here(PUBLIC), there(I2P)]);
+        }
+        // With nothing but backups, and all of them down, its trackers wait: they aren't unused.
+        let waiting = Route {
+            backups: up.to_vec(),
+            ..route(&[], 0, false)
+        };
+        let unused = |r: &Route| -> Vec<bool> {
+            let v = voices(&[PUBLIC, I2P], false, r, now);
+            v.status().iter().map(|s| s.unused).collect()
+        };
+        assert_eq!(unused(&waiting), [false, true]);
+        assert_eq!(unused(&waiting.with(&overlay)), [false, false]);
+        assert_eq!(unused(&Route::only(&overlay)), [true, false]);
+        // To each network, somebody else.
+        let mut v = voices(&[PUBLIC, I2P], true, &ordinary.with(&overlay), now);
+        let out = announce(&mut v, now);
+        assert_ne!(out[0].identity, out[1].identity);
+        assert_eq!(out[1].identity, overlay.identity);
     }
 
     #[test]

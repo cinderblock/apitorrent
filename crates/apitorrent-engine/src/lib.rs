@@ -13,6 +13,7 @@ pub mod fileid;
 pub mod filepool;
 pub mod foreign_parts;
 pub mod hashreq;
+mod i2p;
 pub mod layout;
 pub mod limits;
 pub mod lsd;
@@ -40,11 +41,13 @@ mod webseed;
 
 pub use address::{PeerAddr, PeerHost, Transport};
 pub use announce::{AnnounceNow, AnnounceRefused, TrackerStatus};
+pub use apitorrent_i2p::sam::{Router as I2pRouter, Tunnels as I2pTunnels};
 pub use apitorrent_netif as netif;
 pub use apitorrent_proxy::{Credentials, Proxy, ProxyKind};
+pub use i2p::{I2pAddress, I2pConfig, I2pKeys, I2pReport, I2pState, NewKeys};
 pub use picker::PieceMap;
 pub use reserve::Reservation;
-pub use route::{NetworkMember, NetworkSet, Networks};
+pub use route::{NetworkMember, NetworkSet, Networks, Via};
 pub use session::{
     AddError, DhtReport, PortAnswers, ProxySettings, Session, SessionConfig, SessionHeap,
     UplinkReport, listen_everywhere, peer_port_free,

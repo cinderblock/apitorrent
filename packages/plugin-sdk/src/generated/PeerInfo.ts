@@ -5,7 +5,7 @@
  */
 export type PeerInfo = { 
 /**
- * `ip:port`.
+ * `ip:port`, or for a peer on I2P its name there, ending in `.b32.i2p`.
  */
 address: string, client: string, progress: number, downloadRate: number, uploadRate: number, downloaded: number, uploaded: number, 
 /**

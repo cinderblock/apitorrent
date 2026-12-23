@@ -6,6 +6,7 @@ use rusqlite::types::{Assign, FromSql, FromSqlResult, ToSql, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use apitorrent_types::filters::{SavedFilter, TorrentFilters};
+use apitorrent_types::i2p::TorrentNetwork;
 use apitorrent_types::spaces::{Space, SpaceId, SpaceSettings};
 use apitorrent_types::ssl::CertificateFiles;
 use apitorrent_types::{ClientKind, ImportOrigin};
@@ -435,6 +436,11 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (space_id, torrent)
     ) WITHOUT ROWID;
     ",
+    // 36: the networks a torrent is on (`i2p::to_byte`). Those from before this stay on the
+    // ordinary network, whatever trackers they have.
+    "
+    ALTER TABLE torrents ADD COLUMN network INTEGER NOT NULL DEFAULT 0;
+    ",
 ];
 
 /// When a torrent first had every file it wants. Choosing more files later, or a recheck
@@ -676,13 +682,14 @@ pub struct TorrentRow {
     pub file_paths: Option<String>,
     /// The entry's announce tiers as JSON, once edited; `None` uses the `.torrent`'s own.
     pub trackers: Option<String>,
+    pub network: TorrentNetwork,
 }
 
 const TORRENT_COLUMNS: &str = "id, info_hash_v1, info_hash_v2, name, torrent, save_path, \
      label, added_at, paused, have, file_priorities, downloaded_total, uploaded_total, \
      placements, held_path, unwanted_policy, queue_position, download_rate, upload_rate, \
      max_connections, magnet, naming, linked, file_paths, space_id, trackers, upload_slots, \
-     completed_at, tags";
+     completed_at, tags, network";
 
 fn torrent_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TorrentRow> {
     let id: String = r.get(0)?;
@@ -715,6 +722,7 @@ fn torrent_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TorrentRow> {
         file_paths: r.get(23)?,
         trackers: r.get(25)?,
         upload_slots: r.get(26)?,
+        network: crate::i2p::from_byte(r.get(29)?),
         completed: r.get(27)?,
     })
 }
@@ -826,9 +834,9 @@ impl Database {
                  label, added_at, paused, have, file_priorities, downloaded_total, uploaded_total,
                  placements, held_path, unwanted_policy, queue_position, download_rate,
                  upload_rate, max_connections, magnet, naming, linked, file_paths, space_id,
-                 trackers, upload_slots, completed_at, tags)
+                 trackers, upload_slots, completed_at, tags, network)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)",
+                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)",
             params![
                 row.id,
                 row.info_hash_v1,
@@ -859,6 +867,7 @@ impl Database {
                 row.upload_slots,
                 row.completed,
                 tags_json(&row.tags),
+                crate::i2p::to_byte(row.network),
             ],
         )?;
         Ok(())
@@ -1248,6 +1257,14 @@ impl Database {
         self.conn.execute(
             "UPDATE torrents SET trackers = ?3 WHERE space_id = ?1 AND id = ?2",
             params![key.space, key.id, trackers],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_network(&self, key: &Key, network: TorrentNetwork) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE torrents SET network = ?3 WHERE space_id = ?1 AND id = ?2",
+            params![key.space, key.id, crate::i2p::to_byte(network)],
         )?;
         Ok(())
     }
@@ -2089,6 +2106,7 @@ mod tests {
             upload_rate: 0,
             max_connections: None,
             upload_slots: None,
+            network: TorrentNetwork::Internet,
             magnet: None,
             naming: 0,
             linked: None,
@@ -2196,6 +2214,34 @@ mod tests {
             assert!(row.since > 1_700_000_000_000);
         }
         assert_eq!(totals.len(), 3);
+    }
+
+    /// Torrents from before there was a choice (migration 36) stay on the ordinary network, and
+    /// the choice is kept.
+    #[test]
+    fn older_torrents_are_on_the_ordinary_network() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            for sql in &MIGRATIONS[..35] {
+                conn.execute_batch(sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 35).unwrap();
+            conn.execute(
+                "INSERT INTO torrents (space_id, id, name, torrent, save_path, added_at)
+                 VALUES (1, 'a', 'A', x'01', '/d', 1)",
+                [],
+            )
+            .unwrap();
+        }
+        let network = |db: &Database| db.torrents().unwrap()[0].network;
+        let db = Database::open(&path).unwrap();
+        assert_eq!(network(&db), TorrentNetwork::Internet);
+        for choice in [TorrentNetwork::I2p, TorrentNetwork::Both] {
+            db.set_network(&Key::new(1, "a"), choice).unwrap();
+            assert_eq!(network(&db), choice);
+        }
     }
 
     #[test]

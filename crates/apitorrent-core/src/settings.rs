@@ -59,6 +59,7 @@ pub fn defaults(session: &SessionConfig) -> Settings {
         read_only_folder: apitorrent_types::read_only_folder::ReadOnlyFolder::default(),
         backup: apitorrent_types::backup::BackupSettings::default(),
         networks: Some(NetworkSettings::default()),
+        i2p: Some(apitorrent_types::i2p::I2pSettings::default()),
     }
 }
 
@@ -84,6 +85,8 @@ pub fn from_stored(stored: Option<&str>, session: &SessionConfig) -> Result<Sett
     });
     Ok(Settings {
         networks,
+        // `None` before torrents could be on I2P.
+        i2p: Some(settings.i2p.unwrap_or_default()),
         ..settings
     })
 }
@@ -375,6 +378,9 @@ pub fn validate(s: &Settings) -> Result<(), String> {
         if s.dht_port != 0 && n.interfaces.iter().any(|c| c.peer_port == s.dht_port) {
             return Err("a peer port and the DHT port must differ".into());
         }
+    }
+    if let Some(i2p) = &s.i2p {
+        crate::i2p::validate(i2p)?;
     }
     crate::blocklist::validate(&s.blocklist)?;
     crate::countries::validate(&s.peer_countries)?;

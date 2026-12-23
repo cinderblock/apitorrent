@@ -17,12 +17,13 @@ use apitorrent_wire::PeerId;
 use crate::address::{PeerAddr, PeerHost, Transport};
 use crate::ban::{BanInfo, BanPolicy, BanReason, Blocklist, BlocklistSource, IpFilter};
 use crate::filepool::FilePool;
+use crate::i2p::{I2p, I2pAddress, I2pConfig, I2pKeys, I2pReport, NewKeys};
 use crate::limits::{Bucket, Counter, Group, GroupLimits, SpaceConnections};
 use crate::networks::{self, Planner};
 use crate::online;
 use crate::peer;
 use crate::reachability::ReachabilityReport;
-use crate::route::{Lease, Name, Networks, Route, Routes};
+use crate::route::{Lease, Name, Networks, Route, Routes, Via, Way};
 use crate::ssl::{self, Tls};
 use crate::torrent::{ActorMsg, AddTorrent, Incoming, TorrentActor, TorrentHandle};
 use crate::uplink::{Common, Identity, Uplink, web_seed_http};
@@ -98,6 +99,11 @@ pub struct SessionConfig {
     /// How long an interface that comes back has to stay up before it takes over again from
     /// the one that stood in for it.
     pub network_settle: std::time::Duration,
+    /// The I2P router for torrents on I2P. `None`: I2P is off, and they wait. It can change while
+    /// the session runs (see [`Session::set_i2p`]).
+    pub i2p: Option<I2pConfig>,
+    /// Where the keys of our I2P addresses are kept.
+    pub i2p_keys: Arc<dyn I2pKeys>,
 }
 
 impl Default for SessionConfig {
@@ -127,6 +133,8 @@ impl Default for SessionConfig {
             port_mapping: None,
             networks: Networks::default(),
             network_settle: std::time::Duration::from_secs(30),
+            i2p: None,
+            i2p_keys: Arc::new(NewKeys),
         }
     }
 }
@@ -213,6 +221,9 @@ pub(crate) struct Shared {
     /// Every interface used so far, the server's first one first. They are kept when nothing
     /// uses them any more, on standby.
     uplinks: RwLock<Vec<Arc<Uplink>>>,
+    /// The way to I2P. Its uplinks aren't among `uplinks`: what is done on every interface isn't
+    /// done there. Set when the session starts.
+    i2p: std::sync::OnceLock<I2p>,
     pub(crate) planner: Mutex<Planner>,
     /// What each set of interfaces uses now. `None` only until the session has started.
     pub(crate) routes: watch::Sender<Option<Arc<Routes>>>,
@@ -268,6 +279,8 @@ pub(crate) type Claims = Arc<Mutex<Vec<Claim>>>;
 pub(crate) struct Claim {
     /// Its space, on whose network interfaces the torrent may be found.
     pub(crate) space: Option<Arc<str>>,
+    /// The networks it is on.
+    pub(crate) way: Way,
     /// In an SSL torrent, how it meets its peers.
     pub(crate) tls: Option<Arc<Tls>>,
 }
@@ -327,8 +340,8 @@ impl Shared {
             .clone()
     }
 
-    pub(crate) fn new_uplink(&self, name: Name, net: Net, port: u16) -> io::Result<Arc<Uplink>> {
-        let common = Common {
+    fn common(&self) -> Common<'_> {
+        Common {
             config: &self.config,
             encryption: self.encryption.clone(),
             peer_proxy: self.peer_proxy.clone(),
@@ -340,7 +353,35 @@ impl Shared {
                 .filter(|p| p.for_trackers())
                 .map(|p| p.proxy.clone()),
             ours: self.ours.clone(),
+        }
+    }
+
+    pub(crate) fn i2p(&self) -> &I2p {
+        self.i2p.get().expect("made when the session starts")
+    }
+
+    fn make_i2p(&self) -> io::Result<()> {
+        // No proxy of ours is on the way there.
+        let common = Common {
+            tracker_proxy: None,
+            peer_proxy: Arc::default(),
+            ..self.common()
         };
+        let (config, keys) = (self.config.i2p.clone(), self.config.i2p_keys.clone());
+        let i2p = I2p::new(config, keys, |which, net, overlay| {
+            let n = match which {
+                I2pAddress::Alone => 0,
+                I2pAddress::Mixed => 1,
+            };
+            let identity = self.keep_identity(Identity::anonymous());
+            Uplink::overlay(n, net, overlay, identity, &common).map(Arc::new)
+        })?;
+        self.i2p.set(i2p).expect("made once");
+        Ok(())
+    }
+
+    pub(crate) fn new_uplink(&self, name: Name, net: Net, port: u16) -> io::Result<Arc<Uplink>> {
+        let common = self.common();
         let identity = self.new_identity();
         let mut all = self.uplinks.write().unwrap_or_else(PoisonError::into_inner);
         let id = u32::try_from(all.len()).expect("few interfaces");
@@ -350,7 +391,11 @@ impl Shared {
     }
 
     pub(crate) fn new_identity(&self) -> Identity {
-        let identity = Identity::random();
+        self.keep_identity(Identity::random())
+    }
+
+    /// Know it as ours from now on.
+    fn keep_identity(&self, identity: Identity) -> Identity {
         self.ours
             .write()
             .unwrap_or_else(PoisonError::into_inner)
@@ -366,15 +411,24 @@ impl Shared {
             .expect("the session has started")
     }
 
-    /// What the torrents of `space` use now, or the server's.
+    /// What `space`, or the server, uses now on the ordinary network.
     pub(crate) fn route(&self, space: Option<&str>) -> Arc<Route> {
-        self.routes().of(space).clone()
+        self.route_of(space, Way::Internet)
+    }
+
+    /// What torrents of `space` that go this way use now.
+    pub(crate) fn route_of(&self, space: Option<&str>, way: Way) -> Arc<Route> {
+        self.routes().of(space, way).clone()
     }
 
     /// The server's first interface that is up: where the session is, when it can only be in
     /// one place.
     fn main_uplink(&self) -> Option<Arc<Uplink>> {
-        let route = self.routes.borrow().as_ref().map(|r| r.server.clone());
+        let route = self
+            .routes
+            .borrow()
+            .as_ref()
+            .map(|r| r.server.internet.clone());
         route
             .and_then(|r| r.single.clone())
             .or_else(|| self.uplinks().into_iter().next())
@@ -385,12 +439,14 @@ impl Shared {
         &self,
         uplink: &Arc<Uplink>,
         space: Option<Arc<str>>,
+        way: Way,
         private: bool,
     ) -> Lease {
         Lease {
             uplink: uplink.clone(),
             generation: uplink.net.generation(),
             space,
+            way,
             private,
             routes: self.routes.subscribe(),
         }
@@ -503,7 +559,9 @@ impl Registered {
 
 impl Claim {
     fn on(&self, routes: &Routes, uplink: u32, private: bool) -> bool {
-        routes.of(self.space.as_deref()).allows(uplink, private)
+        routes
+            .of(self.space.as_deref(), self.way)
+            .allows(uplink, private)
     }
 }
 
@@ -537,6 +595,7 @@ impl Session {
             groups: Mutex::new(HashMap::new()),
             spaces: Mutex::new(HashMap::new()),
             uplinks: RwLock::default(),
+            i2p: std::sync::OnceLock::new(),
             planner: Mutex::default(),
             routes: watch::Sender::new(None),
             ours: Arc::default(),
@@ -557,6 +616,7 @@ impl Session {
             pieces: tokio::sync::broadcast::channel(PIECE_EVENTS).0,
             files: tokio::sync::broadcast::channel(PIECE_EVENTS).0,
         });
+        shared.make_i2p()?;
         let networks = shared.config.networks.clone();
         let planned = {
             let shared = shared.clone();
@@ -570,6 +630,7 @@ impl Session {
             tokio::spawn(dht_announcer(Arc::downgrade(&shared)));
         }
         tokio::spawn(networks::watch(Arc::downgrade(&shared)));
+        crate::i2p::start(&shared);
         Ok(Self {
             shared,
             port_checks: Arc::default(),
@@ -584,6 +645,21 @@ impl Session {
             tokio::spawn(online::follow(Arc::downgrade(&self.shared), uplink, None));
         }
         Ok(())
+    }
+
+    /// Use another I2P router, or none. What was open over the one before is closed.
+    pub fn set_i2p(&self, config: Option<I2pConfig>) {
+        self.shared.i2p().configure(config);
+    }
+
+    /// The I2P router in use.
+    pub fn i2p_config(&self) -> Option<I2pConfig> {
+        self.shared.i2p().config()
+    }
+
+    /// How our I2P addresses are doing.
+    pub fn i2p(&self) -> I2pReport {
+        self.shared.i2p().report()
     }
 
     /// Where the server's own requests go, and whether they can: over the first of its network
@@ -1106,11 +1182,12 @@ impl Session {
 
     /// Start fetching the info dictionary for a magnet link (BEP 9). The peers in the link
     /// (`x.pe`) and its trackers are used; more can be added to the returned fetch. `space` is
-    /// the one it is for, whose network interfaces it uses.
+    /// the one it is for, whose network interfaces it uses. `via`: the networks to find it on.
     pub fn fetch_metadata(
         &self,
         magnet: &apitorrent_metainfo::Magnet,
         space: Option<&str>,
+        via: Via,
     ) -> crate::metadata::MetadataFetch {
         let peers = magnet
             .peers
@@ -1120,6 +1197,7 @@ impl Session {
         crate::metadata::start(
             self.shared.clone(),
             space,
+            via,
             magnet.info_hashes,
             &magnet.trackers,
             peers,

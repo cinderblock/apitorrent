@@ -26,6 +26,7 @@ pub mod files;
 pub mod fingerprint;
 pub mod folders;
 mod from_url;
+mod i2p;
 mod identity_removed;
 pub mod import;
 pub mod inside;
@@ -92,6 +93,7 @@ use apitorrent_metainfo::sanitize::Naming;
 use apitorrent_metainfo::{Magnet, Torrent};
 use apitorrent_types::bulk::{BulkEdit, BulkFailure, BulkReport, TorrentSettings};
 use apitorrent_types::files::{Reservation, TopFolder};
+use apitorrent_types::i2p::TorrentNetwork;
 use apitorrent_types::spaces::{DEFAULT_SPACE, Space, SpaceId};
 use apitorrent_types::tags::TagEdit;
 use apitorrent_types::{
@@ -242,6 +244,7 @@ struct Entry {
     save_path: PathBuf,
     /// This entry's announce list (from its own `.torrent`).
     trackers: Vec<Vec<String>>,
+    network: TorrentNetwork,
     /// Files placed in this entry's save path while it isn't the swarm's primary (see
     /// `place_secondaries`). The primary's files are the engine's own.
     placed: Vec<bool>,
@@ -388,6 +391,7 @@ struct SwarmResume {
 struct PendingSnapshot {
     /// It came from another client, and keeps the trackers it had there.
     imported: bool,
+    network: TorrentNetwork,
     held_path: PathBuf,
     paused: bool,
     forced: bool,
@@ -411,6 +415,7 @@ struct Pending {
     added_at: i64,
     /// When it was imported from another client; `None` if it was added here.
     imported_at: Option<i64>,
+    network: TorrentNetwork,
     paused: bool,
     /// Started by force, for the torrent it becomes.
     forced: bool,
@@ -444,6 +449,7 @@ struct Spawn {
     torrent: Arc<Torrent>,
     /// The entry's announce list (from its own `.torrent`).
     trackers: Vec<Vec<String>>,
+    network: TorrentNetwork,
     save_path: PathBuf,
     held_path: PathBuf,
     have: Option<Bitfield>,
@@ -671,12 +677,15 @@ impl Core {
             dht.state = apitorrent_dht::PersistedState::from_bytes(&bytes).ok();
         }
         let automation = automation::Automation::open(&config.data_dir)?;
+        let db = Arc::new(Mutex::new(db));
+        session_config.i2p = i2p::config(&settings);
+        session_config.i2p_keys = Arc::new(i2p::StoredKeys(db.clone()));
         let session = Session::start(session_config).await?;
         tracing::info!(peer_port = session.listen_port(), "engine started");
         let core = Core {
             inner: Arc::new(Inner {
                 config,
-                db: Arc::new(Mutex::new(db)),
+                db,
                 session,
                 torrents: Torrents::new(),
                 refreshed_writes: std::sync::atomic::AtomicU64::new(u64::MAX),
@@ -784,7 +793,7 @@ impl Core {
     ///
     /// The proxy password is write-only (see [`apitorrent_types::ProxySettings`]): `None`
     /// keeps the stored one, an empty string removes it. Settings without `networks`
-    /// keep the network interfaces.
+    /// keep the network interfaces, and those without `i2p` keep that.
     pub async fn set_settings(&self, mut new: Settings) -> Result<(), CoreError> {
         match new.proxy.password.as_deref() {
             None => new.proxy.password = self.settings().proxy.password,
@@ -798,6 +807,9 @@ impl Core {
         new.unpack_password_count = 0;
         if new.networks.is_none() {
             new.networks = self.settings().networks;
+        }
+        if new.i2p.is_none() {
+            new.i2p = self.settings().i2p;
         }
         new.new_torrent_trackers = clean_tiers(std::mem::take(&mut new.new_torrent_trackers))?;
         settings::validate(&new).map_err(CoreError::InvalidRequest)?;
@@ -822,6 +834,7 @@ impl Core {
         );
         // First, so nothing the rest starts goes out the old way.
         self.apply_networks().await?;
+        self.inner.session.set_i2p(i2p::config(&self.settings()));
         self.blocklist_settings_changed(&old.blocklist);
         self.countries_settings_changed(&old.peer_countries);
         self.alt_speeds_settings_changed(&old.alt_speeds).await?;
@@ -2256,6 +2269,7 @@ impl Core {
             let (paused, choices) = (req.paused || req.take_over, choices.clone());
             let download_dir = download_dir.clone();
             let limits_per_torrent = space != DEFAULT_SPACE && pick.seed_limits;
+            let i2p = i2p::config(&self.settings()).is_some();
             Arc::new(move |state: &apitorrent_import::ClientState| {
                 client_import::plan(
                     state,
@@ -2270,6 +2284,7 @@ impl Core {
                         limits_per_torrent,
                         options: &choices.options,
                         first_position,
+                        i2p,
                     },
                 )
             })
@@ -2485,6 +2500,7 @@ impl Core {
                 key: key.clone(),
                 peers: Vec::new(),
                 trackers: t.torrent.trackers.clone(),
+                network: t.row.network,
                 torrent: t.torrent,
                 save_path: PathBuf::from(&t.row.save_path),
                 held_path: PathBuf::from(t.row.held_path.expect("set before it is stored")),
@@ -2962,6 +2978,7 @@ impl Core {
             key: Key::new(row.space, row.id),
             peers: Vec::new(),
             trackers,
+            network: row.network,
             torrent,
             save_path,
             held_path,
@@ -3039,6 +3056,7 @@ impl Core {
                     tags: row.tags,
                     added_at: row.added_at,
                     imported_at,
+                    network: row.network,
                     paused: row.paused,
                     forced,
                     unwanted: policy_from_byte(row.unwanted_policy),
@@ -3067,10 +3085,10 @@ impl Core {
         let Some(p) = pending.get_mut(key) else {
             return;
         };
-        let mut fetch = self
-            .inner
-            .session
-            .fetch_metadata(&p.magnet, Some(&engine_space(key.space)));
+        let network = p.network;
+        let space = engine_space(key.space);
+        let session = &self.inner.session;
+        let mut fetch = session.fetch_metadata(&p.magnet, Some(&space), i2p::via(network));
         let (cancel_tx, cancel_rx) = oneshot::channel();
         p.fetch = Some((fetch.watch(), cancel_tx));
         p.announce = Some(fetch.announce_handle());
@@ -3080,7 +3098,7 @@ impl Core {
             tokio::select! {
                 fetched = fetch.wait() => {
                     if let Some(fetched) = fetched
-                        && let Err(e) = Box::pin(core.metadata_arrived(&key, fetched)).await
+                        && let Err(e) = Box::pin(core.metadata_arrived(&key, fetched, network)).await
                     {
                         tracing::error!(torrent = %key, error = %e, "could not start the torrent from its metadata");
                     }
@@ -3090,11 +3108,13 @@ impl Core {
         });
     }
 
-    /// A magnet link's metadata is here: store it as a `.torrent` and start the torrent.
+    /// A magnet link's metadata is here, fetched over `network`: store it as a `.torrent` and
+    /// start the torrent.
     async fn metadata_arrived(
         &self,
         key: &Key,
         fetched: apitorrent_engine::metadata::Fetched,
+        network: TorrentNetwork,
     ) -> Result<(), CoreError> {
         // The pending entry stays visible (to the list, details, pause and remove) until
         // the torrent replaces it below; removing it first left a gap in which the torrent
@@ -3168,6 +3188,7 @@ impl Core {
             .get(key)
             .map(|p| PendingSnapshot {
                 imported: p.imported_at.is_some(),
+                network: p.network,
                 held_path: p.held_path.clone(),
                 paused: p.paused,
                 forced: p.forced,
@@ -3218,7 +3239,7 @@ impl Core {
         let trackers = if snapshot.imported {
             None
         } else {
-            self.trackers_for_new(&torrent)
+            self.trackers_for_new(&torrent, snapshot.network)
         };
         if let Some(t) = &trackers {
             let (k, json) = (
@@ -3227,10 +3248,17 @@ impl Core {
             );
             self.db(move |db| db.set_trackers(&k, Some(&json))).await?;
         }
+        // Moved to another network meanwhile: it has no business with who it met on the first.
+        let (peers, tracker_session) = if snapshot.network == network {
+            (fetched.peers, Some(fetched.trackers))
+        } else {
+            (Vec::new(), None)
+        };
         self.spawn_entry(Spawn {
             key: key.clone(),
-            peers: fetched.peers,
-            tracker_session: Some(fetched.trackers),
+            peers,
+            tracker_session,
+            network: snapshot.network,
             trackers: trackers.unwrap_or_else(|| torrent.trackers.clone()),
             torrent,
             save_path,
@@ -3272,6 +3300,9 @@ impl Core {
             }
             // Changed in that moment: carry the change over.
             Some(p) => {
+                if p.network != snapshot.network {
+                    self.move_to_network(key, p.network).await?;
+                }
                 if p.paused != asked_paused {
                     self.set_paused(key, p.paused).await?;
                 }
@@ -3359,13 +3390,24 @@ impl Core {
 
     /// The trackers a new torrent announces to when the settings add some to its own:
     /// `None` for just its own. A private torrent never gets any: its trackers alone may
-    /// know who has it.
-    fn trackers_for_new(&self, torrent: &Torrent) -> Option<Vec<Vec<String>>> {
+    /// know who has it. One on I2P gets only those on I2P, since it can't use the others.
+    fn trackers_for_new(
+        &self,
+        torrent: &Torrent,
+        network: TorrentNetwork,
+    ) -> Option<Vec<Vec<String>>> {
         if torrent.info.private {
             return None;
         }
         let settings = self.inner.settings.read().expect("settings lock poisoned");
-        add_trackers(&torrent.trackers, &settings.new_torrent_trackers)
+        let mut more = settings.new_torrent_trackers.clone();
+        if network == TorrentNetwork::I2p {
+            for tier in &mut more {
+                tier.retain(|t| apitorrent_i2p::is_i2p_url(t));
+            }
+            more.retain(|tier| !tier.is_empty());
+        }
+        add_trackers(&torrent.trackers, &more)
     }
 
     /// Whether some space already has this torrent running in the engine.
@@ -3542,7 +3584,14 @@ impl Core {
                     &trackers,
                     &match_files,
                 );
+                let network = if extra_trackers.is_empty() {
+                    self.network_for_new(None, tracker_urls(torrent))
+                } else {
+                    // A magnet link's take the place of the torrent's.
+                    self.network_for_new(None, extra_trackers.iter().map(String::as_str))
+                };
                 TorrentPreview {
+                    network,
                     already_in_spaces: present_in(&id),
                     id,
                     name: torrent.info.name.clone(),
@@ -3586,6 +3635,7 @@ impl Core {
                 let suggested_space =
                     crate::spaces::suggest_space(&writable, &name, &trackers, &[]);
                 Ok(TorrentPreview {
+                    network: self.network_for_new(None, magnet.trackers.iter().map(String::as_str)),
                     already_in_spaces: present_in(&id),
                     id,
                     name,
@@ -3671,6 +3721,7 @@ impl Core {
         };
         let name = magnet.display_name.clone().unwrap_or_else(|| id.clone());
         let naming = self.choose_naming(&save_path).await;
+        let network = self.network_for_new(req.network, magnet.trackers.iter().map(String::as_str));
         let limits = req.limits.unwrap_or_default();
         let file_options = crate::files::FileOptions {
             order: req.file_order,
@@ -3716,6 +3767,7 @@ impl Core {
             linked: None,
             file_paths: None,
             trackers: None,
+            network,
         };
         let (added_at, queue_position) = (row.added_at, row.queue_position);
         self.db(move |db| db.insert_torrent(&row)).await?;
@@ -3741,6 +3793,7 @@ impl Core {
                     tags,
                     added_at,
                     imported_at: None,
+                    network,
                     paused: req.paused,
                     forced: false,
                     unwanted: req.unwanted_policy,
@@ -3772,6 +3825,7 @@ impl Core {
             peers,
             torrent,
             trackers,
+            network,
             save_path,
             held_path,
             have,
@@ -3816,6 +3870,7 @@ impl Core {
             limits: engine_limits(limits),
             group: group.clone(),
             space: Some(engine_space(key.space)),
+            via: i2p::via(network),
             paused: paused || queued,
             certificate: certificate.as_deref().cloned(),
             tracker_session,
@@ -3846,6 +3901,7 @@ impl Core {
                         entry: entry.key,
                         trackers: entry.trackers.clone(),
                         space: entry.space.clone(),
+                        via: entry.via,
                         file_paths,
                         linked,
                         file_locations: file_options.locations(torrent.info.files.len()),
@@ -3883,6 +3939,7 @@ impl Core {
                     handle,
                     save_path,
                     trackers,
+                    network,
                     placed: vec![false; files],
                     place_retry: None,
                     label,
@@ -4039,7 +4096,8 @@ impl Core {
             ..crate::files::FileOptions::default()
         };
         file_options.expand_sequential_all(&torrent, &prios);
-        let trackers = self.trackers_for_new(&torrent);
+        let network = self.network_for_new(req.network, tracker_urls(&torrent));
+        let trackers = self.trackers_for_new(&torrent, network);
         let row = TorrentRow {
             space,
             id: id.clone(),
@@ -4072,6 +4130,7 @@ impl Core {
             trackers: trackers
                 .as_ref()
                 .map(|t| serde_json::to_string(t).expect("tiers serialize")),
+            network,
         };
         let queue_position = row.queue_position;
         let added_at = row.added_at;
@@ -4117,6 +4176,7 @@ impl Core {
                 key: key.clone(),
                 peers: Vec::new(),
                 trackers: trackers.unwrap_or_else(|| torrent.trackers.clone()),
+                network,
                 torrent,
                 save_path,
                 held_path,
@@ -5429,6 +5489,7 @@ impl Core {
                     limits: engine_limits(x.limits),
                     group: x.group.clone(),
                     space: Some(engine_space(k.space)),
+                    via: i2p::via(x.network),
                     paused: x.paused || x.queued,
                     certificate: x.certificate.as_deref().cloned(),
                     tracker_session: None,
@@ -5452,6 +5513,7 @@ impl Core {
                 entry: first.engine(),
                 trackers: Some(e.trackers.clone()),
                 space: Some(engine_space(first.space)),
+                via: i2p::via(e.network),
                 file_paths,
                 file_locations: e.files.locations(e.torrent.info.files.len()),
                 hold_downloads: e.held_for_space,
@@ -5881,6 +5943,7 @@ impl Core {
                     warning: t.warning,
                     notes: t.quirks.iter().copied().map(tracker_note).collect(),
                     next_announce_at: t.next.map(unix_ms),
+                    unused: t.unused,
                 })
                 .collect(),
         })
@@ -6095,6 +6158,7 @@ impl Core {
             library_bytes: self.inner.reuse.total(),
             alt_speeds: self.alt_speeds_status(),
             networks: settings::network_statuses(uplinks),
+            i2p: i2p::status(s.i2p()),
             connection_stats,
             dht,
             dht_off_reason,
@@ -6666,6 +6730,7 @@ fn summarize(key: &Key, e: &Entry, seed_ms: u64, library_bytes: u64) -> TorrentS
         tags: e.tags.clone(),
         save_path: e.save_path.to_string_lossy().into_owned(),
         private: info.private,
+        network: e.network,
         error: stats
             .error
             .or_else(|| mine.certificate.map(|p| p.to_string()))
@@ -6729,6 +6794,7 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         tags: p.tags.clone(),
         save_path: p.save_path.to_string_lossy().into_owned(),
         private: false,
+        network: p.network,
         error: status.last_error,
         certificate_problem: None,
         queue_position: p.queue_position,
@@ -6746,6 +6812,11 @@ fn summarize_pending(key: &Key, p: &Pending) -> TorrentSummary {
         seeding_secs: 0,
         library_bytes: 0,
     }
+}
+
+/// Every tracker of a torrent's own.
+pub(crate) fn tracker_urls(torrent: &Torrent) -> impl Iterator<Item = &str> {
+    torrent.trackers.iter().flatten().map(String::as_str)
 }
 
 /// File priorities from a magnet link's `so` selection (BEP 53). Its indices count the

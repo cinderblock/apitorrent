@@ -23,6 +23,7 @@ pub mod create;
 pub mod files;
 pub mod filters;
 pub mod folders;
+pub mod i2p;
 pub mod leftovers;
 pub mod library;
 pub mod links;
@@ -82,7 +83,8 @@ pub enum TorrentState {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AddPeersRequest {
-    /// `203.0.113.5:6881` or `[2001:db8::1]:6881` each. One that isn't refuses them all.
+    /// `203.0.113.5:6881`, `[2001:db8::1]:6881`, or a name on I2P ending in `.b32.i2p` each. One
+    /// that isn't refuses them all.
     pub peers: Vec<String>,
 }
 
@@ -120,8 +122,11 @@ pub enum AddPeerOutcome {
     /// Kept until a connection closes: the torrent, its group, its space, or the server has as
     /// many as it may.
     NoSlot,
-    /// Kept until one of the network interfaces torrents may use is up and can reach it.
+    /// Kept until one of the network interfaces torrents may use is up and can reach it, or
+    /// for one on I2P until that is up.
     NoNetwork,
+    /// Refused: it is on I2P and the torrent isn't, or the other way around.
+    OtherNetwork,
     /// Refused: its address is banned.
     Banned,
     /// Refused: its address is on a blocklist.
@@ -207,6 +212,10 @@ pub struct TorrentSummary {
     pub tags: Vec<String>,
     pub save_path: String,
     pub private: bool,
+    /// The networks it is on. While I2P isn't up (see [`SessionStats::i2p`]), one that is only
+    /// there waits. Daemons from before this don't send it.
+    #[serde(default)]
+    pub network: i2p::TorrentNetwork,
     pub error: Option<String>,
     /// Why an SSL torrent can't connect to its peers, which `error` says in English. While it
     /// should run, its state is `error`. Daemons from before SSL torrents don't send it.
@@ -474,7 +483,7 @@ pub struct TorrentDetail {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PeerInfo {
-    /// `ip:port`.
+    /// `ip:port`, or for a peer on I2P its name there, ending in `.b32.i2p`.
     pub address: String,
     pub client: String,
     pub progress: f64,
@@ -514,6 +523,10 @@ pub struct TrackerInfo {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub next_announce_at: Option<i64>,
+    /// It is on a network the torrent isn't on, so nothing is ever sent there. Daemons from
+    /// before this don't send it.
+    #[serde(default)]
+    pub unused: bool,
 }
 
 /// Something wrong with a tracker's responses that apitorrent works around.
@@ -561,6 +574,9 @@ pub struct SessionStats {
     /// the reachability above are the first one's that is up.
     #[serde(default)]
     pub networks: Vec<network::NetworkStatus>,
+    /// How I2P is doing. Daemons from before this don't send it.
+    #[serde(default)]
+    pub i2p: i2p::I2pStatus,
     /// Breakdown of peer connections and limits for the status bar hover.
     #[serde(default)]
     pub connection_stats: Option<ConnectionStats>,
@@ -867,6 +883,11 @@ pub struct Settings {
     #[serde(default)]
     #[ts(as = "network::NetworkSettings")]
     pub networks: Option<network::NetworkSettings>,
+    /// The I2P router for torrents on I2P. Applies at once. A settings update without it keeps
+    /// the stored one; the API always gives it.
+    #[serde(default)]
+    #[ts(as = "i2p::I2pSettings")]
+    pub i2p: Option<i2p::I2pSettings>,
 }
 
 impl Settings {
@@ -1479,6 +1500,11 @@ pub struct AddTorrentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub certificate: Option<ssl::CertificateFiles>,
+    /// The networks it is on. `None`: only I2P when its trackers are all on I2P, or when some
+    /// are and I2P is on; otherwise the ordinary network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub network: Option<i2p::TorrentNetwork>,
 }
 
 impl AddTorrentRequest {
@@ -1505,6 +1531,7 @@ impl AddTorrentRequest {
             unpack: None,
             queue_top: false,
             certificate: None,
+            network: None,
         }
     }
 }
@@ -1572,6 +1599,10 @@ pub struct TorrentPreview {
     pub already_in_spaces: Vec<spaces::SpaceId>,
     /// Best matching writable space based on `SpaceMatchRules`, if any.
     pub suggested_space: Option<spaces::SpaceSuggestion>,
+    /// The networks it is on when it is added without saying (see
+    /// [`AddTorrentRequest::network`]). Daemons from before this don't send it.
+    #[serde(default)]
+    pub network: i2p::TorrentNetwork,
     /// For a URL: the `.torrent` file or magnet link it led to. Adding that instead saves a
     /// second download, which a link that works once would refuse.
     #[serde(default)]

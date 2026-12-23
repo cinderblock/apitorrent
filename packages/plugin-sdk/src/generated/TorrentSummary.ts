@@ -2,6 +2,7 @@
 import type { CertificateProblem } from "./CertificateProblem";
 import type { ImportOrigin } from "./ImportOrigin";
 import type { Reservation } from "./Reservation";
+import type { TorrentNetwork } from "./TorrentNetwork";
 import type { TorrentState } from "./TorrentState";
 
 export type TorrentSummary = { id: string, 
@@ -74,7 +75,12 @@ importedAt: number | null, label: string | null,
 /**
  * Its tags, sorted (see [`tags`]). Daemons from before this don't send them.
  */
-tags: Array<string>, savePath: string, private: boolean, error: string | null, 
+tags: Array<string>, savePath: string, private: boolean, 
+/**
+ * The networks it is on. While I2P isn't up (see [`SessionStats::i2p`]), one that is only
+ * there waits. Daemons from before this don't send it.
+ */
+network: TorrentNetwork, error: string | null, 
 /**
  * Why an SSL torrent can't connect to its peers, which `error` says in English. While it
  * should run, its state is `error`. Daemons from before SSL torrents don't send it.
